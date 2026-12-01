@@ -78,6 +78,7 @@
 ////   creature it puts on a fight finds it, ordered with the moves its connection
 ////   tells (genesis_prime/unit/creature/creature_fight).
 
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type Address}
@@ -90,7 +91,6 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
-import genesis_prime/table/id.{type Spell4EffectsId, type Spell4Id}
 import gleam/option.{type Option}
 
 /// How long a round waits for its answers, in milliseconds. A creature's respawn time

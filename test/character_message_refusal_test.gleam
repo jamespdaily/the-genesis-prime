@@ -6,13 +6,13 @@
 //// the schema.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/character_list_entry.{CharacterListEntry}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_result.{CreateCharacterResult}
-import genesis_prime/message/create_result
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/character_list_entry.{CharacterListEntry}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_result.{CreateCharacterResult}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import owned_test
 
 pub fn a_create_character_path_wider_than_3_bits_is_refused_test() -> Nil {

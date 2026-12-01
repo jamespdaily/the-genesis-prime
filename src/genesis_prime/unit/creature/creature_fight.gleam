@@ -395,6 +395,7 @@
 //// | a viewer arrives in flight | it is sent the rest of the path from where the creature is now | `an_arriving_viewer_mid_flight_is_sent_the_rest_of_the_path_test` |
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Facing, type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -415,7 +416,6 @@ import genesis_prime/shared/creature/creature_path.{
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_news.{type News}
-import genesis_prime/table/id.{type Spell4Id}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature_life

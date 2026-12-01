@@ -16,21 +16,21 @@
 import character_tables
 import client_tables
 import fixture_tables
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/platform/store/store.{LookEntry}
-import genesis_prime/shared/item/appearance
-import genesis_prime/table/character_customization.{
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/character_customization.{
   type CharacterCustomization, CharacterCustomization,
 }
-import genesis_prime/table/character_customization_label.{
+import genesis_prime/data/table/character_customization_label.{
   type CharacterCustomizationLabel, CharacterCustomizationLabel,
 }
-import genesis_prime/table/customization_parameter
-import genesis_prime/table/customization_parameter_map
-import genesis_prime/table/id.{
+import genesis_prime/data/table/customization_parameter
+import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, RaceId,
 }
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{LookEntry}
+import genesis_prime/shared/item/appearance
 import gleam/int
 import gleam/list
 import owned_test

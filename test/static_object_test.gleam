@@ -26,16 +26,16 @@
 ////   swapped and the same tail bytes after them (a script of bit shifts, not the
 ////   encoder).
 
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place.{Facing}
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_create_static
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, Health, StaticObject,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/sight/frames
 import gleam/list
 import gleam/option.{Some}

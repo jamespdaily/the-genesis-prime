@@ -36,13 +36,14 @@
 ////   (`unit_fields.spawned_tail`).
 
 import genesis_prime/data/message/bit_stream.{type EncodeError}
-import genesis_prime/message/static_unit_type
-import genesis_prime/message/unit_create_cast.{type UnitCreateCast}
-import genesis_prime/message/unit_create_creature.{
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_cast.{type UnitCreateCast}
+import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
-import genesis_prime/message/unit_create_static.{UnitCreateStatic}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_unit_type.{
   type CreatureUnitType, NonPlayer, Turret,
@@ -50,7 +51,6 @@ import genesis_prime/shared/creature/creature_unit_type.{
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties.{type Properties}
-import genesis_prime/table/id.{Creature2Id}
 import gleam/option.{type Option, None, Some}
 import gleam/result
 

@@ -39,14 +39,15 @@ import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/connection/tell_route
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -58,7 +59,6 @@ import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/root/server
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/unit/state as unit_state

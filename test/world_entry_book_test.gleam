@@ -12,8 +12,8 @@
 ////   ones `ability_book_test` lists; Class `spell4IdInnateAbilityActive00` gives the innate.
 
 import ability_book_support as support
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/shared/item/loadout
 import gleam/list
 import owned_test

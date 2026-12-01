@@ -6,12 +6,12 @@
 
 import class_resource_support
 import fixture_tables
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId, Spell4Id}
+import genesis_prime/data/table/spell4
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId, Spell4Id}
-import genesis_prime/table/spell4
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/dash

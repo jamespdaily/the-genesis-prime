@@ -14,10 +14,10 @@
 
 import exception
 import game_connection_support
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}

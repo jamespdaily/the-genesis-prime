@@ -24,8 +24,11 @@
 import attacker_support
 import cast_support as support
 import client_tables
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
@@ -44,9 +47,6 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties.{type Source}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate
 import genesis_prime/unit/cast/proc as cast_proc

@@ -22,6 +22,8 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Aim, type Kind, type RowReading, AimsAtArea, AimsAtCaster,
@@ -29,8 +31,6 @@ import genesis_prime/shared/spell/spell_plan.{
   AimsAtCasterPrimaryTargetAndArea, AimsAtPrimaryTarget,
   AimsAtPrimaryTargetAndArea, Applied,
 }
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import gleam/int
 import gleam/list
 import gleam/option

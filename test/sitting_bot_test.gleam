@@ -21,15 +21,15 @@ import game_wire_support.{
   type Seat, Seat, new_player, send_play, unit_of, wait_for_frame,
 }
 import genesis_prime/data/message/float32
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags
-import genesis_prime/message/movement_velocity
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_movement
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags
+import genesis_prime/data/message/movement_velocity
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/item/item_property
 import gleam/dynamic/decode

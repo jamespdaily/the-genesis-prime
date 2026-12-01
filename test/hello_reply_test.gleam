@@ -11,11 +11,11 @@
 ////   (sitting 2026-11-05-main, sequence 30, and the others).
 
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/link/hello_reply.{AccountNotHandedOff, NotWritten}
-import genesis_prime/message/client_message
-import genesis_prime/message/game_hello_reply.{
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/game_hello_reply.{
   type GameHelloReply, GameHelloReply,
 }
+import genesis_prime/link/hello_reply.{AccountNotHandedOff, NotWritten}
 import genesis_prime/platform/hand_off.{Holder}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/socket/client_refusal.{Unwritten}

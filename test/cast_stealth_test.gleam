@@ -25,7 +25,8 @@
 ////   cast's node; a camp writes nothing.
 
 import cast_support as support
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite
@@ -36,7 +37,6 @@ import genesis_prime/shared/spell/spell_plan.{
   RemoveStealthRow, Spell, StealthRow,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

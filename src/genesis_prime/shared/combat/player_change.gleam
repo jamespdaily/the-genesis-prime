@@ -2,11 +2,11 @@
 //// change on it: the change, how it keeps when its caster leaves sight, and the tell
 //// itself, which the map relays (genesis_prime/unit/sight/held_changes keeps what each unit holds).
 
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties.{type Source}
-import genesis_prime/table/id.{type Spell4Id}
 
 /// What a caster's cast changes on a player that is not the caster, as it is told: a
 /// property modifier (the UnitPropertyModifier and UnitPropertyConversion rows, and the

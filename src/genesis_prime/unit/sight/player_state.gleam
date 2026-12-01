@@ -25,8 +25,8 @@
 ////   group id the 0x262's; a change of either while the player is in sight reaches no viewer.
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/shared/unit/faction_level.{type Disposition}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/sight/held_state.{type HeldState}

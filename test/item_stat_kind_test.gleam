@@ -10,12 +10,12 @@
 ////   and every ItemRandomStat row (52) is kind 1 (`ItemRandomStat.itemRandomStatGroupId`).
 
 import client_tables
+import genesis_prime/data/table/id.{ItemRandomStatGroupId, UnitProperty2Id}
+import genesis_prime/data/table/item_random_stat
+import genesis_prime/data/table/item_stat
 import genesis_prime/shared/item/item_stat_kind.{
   CraftingSocket, NoStat, Property, RandomGroup, Unread,
 }
-import genesis_prime/table/id.{ItemRandomStatGroupId, UnitProperty2Id}
-import genesis_prime/table/item_random_stat
-import genesis_prime/table/item_stat
 import gleam/list
 import owned_test
 import unitest

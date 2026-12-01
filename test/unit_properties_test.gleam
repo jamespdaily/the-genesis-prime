@@ -15,13 +15,13 @@
 import cast_support
 import fixture_tables
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/loader/store
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/unit/unit_properties.{
   type Properties, Change, Changed,
 }
-import genesis_prime/table/id.{UnitProperty2Id}
-import genesis_prime/table/unit_property2
 import gleam/int
 import gleam/list
 import owned_test

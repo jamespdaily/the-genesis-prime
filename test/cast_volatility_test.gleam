@@ -18,12 +18,12 @@
 //// The bag indices are `cast_support.abilities`'.
 
 import cast_support as support
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/shared/spell/class_resource.{Gain, Payment}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/list

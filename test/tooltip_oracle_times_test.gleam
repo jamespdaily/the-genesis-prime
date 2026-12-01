@@ -36,11 +36,11 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/unit/cast/state.{type State} as cast_state
 import gleam/bool
 import gleam/dict

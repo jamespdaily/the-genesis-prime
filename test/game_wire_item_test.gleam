@@ -13,14 +13,14 @@ import game_wire_support.{
   supplier_ingavak,
 }
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/float32
-import genesis_prime/message/experience_gained
-import genesis_prime/message/item_place
-import genesis_prime/message/player_character_state
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/table/id.{XpPerLevelId}
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/root/server
-import genesis_prime/table/id.{XpPerLevelId}
-import genesis_prime/table/xp_per_level
 import gleam/int
 import gleam/list
 import login_support

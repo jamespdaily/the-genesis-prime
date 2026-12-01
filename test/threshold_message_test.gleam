@@ -5,10 +5,10 @@
 //// `opcode.0x817`: bits least significant first, the fields in the order the
 //// reader reads them.
 
-import genesis_prime/message/spell_threshold_closed.{SpellThresholdClosed}
-import genesis_prime/message/spell_threshold_ended.{SpellThresholdEnded}
-import genesis_prime/message/spell_threshold_index.{SpellThresholdIndex}
-import genesis_prime/message/spell_threshold_opened.{SpellThresholdOpened}
+import genesis_prime/data/message/spell_threshold_closed.{SpellThresholdClosed}
+import genesis_prime/data/message/spell_threshold_ended.{SpellThresholdEnded}
+import genesis_prime/data/message/spell_threshold_index.{SpellThresholdIndex}
+import genesis_prime/data/message/spell_threshold_opened.{SpellThresholdOpened}
 import message_support
 import owned_test
 import qcheck

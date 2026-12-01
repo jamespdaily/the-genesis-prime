@@ -32,19 +32,19 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/table/id.{Item2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
-import genesis_prime/message/item_added
-import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type QuestRow, CompletedRow, HeldItem, NewStack, Placed, StackGrowth,
 }
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/table/id.{Item2Id, Quest2Id}
-import genesis_prime/table/quest2
 import gleam/dict
 import gleam/int
 import gleam/list

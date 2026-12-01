@@ -4,7 +4,9 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/message/unit_float_stat_changed.{type UnitFloatStatChanged}
+import genesis_prime/data/message/unit_float_stat_changed.{
+  type UnitFloatStatChanged,
+}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, CancelTimer, OwnEffect, StartTimer, Unwatch,

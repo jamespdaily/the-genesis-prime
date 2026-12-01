@@ -4,11 +4,11 @@
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind.{type PlacedTarget}
 import genesis_prime/data/kind/target_group_kind
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   type Creature2Id, type Faction2Id, type UnitRaceId, Creature2Id, TargetGroupId,
 }
-import genesis_prime/table/target_group.{type TargetGroup}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/target_group.{type TargetGroup}
 import gleam/bool
 import gleam/list
 import gleam/result

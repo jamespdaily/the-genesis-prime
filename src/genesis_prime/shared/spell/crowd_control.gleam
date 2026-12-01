@@ -22,12 +22,12 @@
 ////   select, and `cast.restrictions_told` for the states on the caster itself. They
 ////   number the states of different units, a creature's and the caster's own.
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/cc_states
+import genesis_prime/data/table/id.{CCStatesId, Spell4CCConditionsId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/shared/spell/lasts.{type Lasts}
-import genesis_prime/table/cc_states
-import genesis_prime/table/id.{CCStatesId, Spell4CCConditionsId}
-import genesis_prime/table/spell4_cc_conditions
 import gleam/int
 import gleam/list
 import gleam/result

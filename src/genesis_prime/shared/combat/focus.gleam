@@ -27,11 +27,11 @@
 ////   falls back to +0x38 (`FUN_140462af0`, `FUN_1404602f0`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/rating.{type Formula, Formula}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId}
 import gleam/bool
 import gleam/float
 import gleam/int

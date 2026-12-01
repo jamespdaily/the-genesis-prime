@@ -19,10 +19,10 @@
 
 import client_tables
 import coverage_support
+import genesis_prime/data/table/class
+import genesis_prime/data/table/id
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/class
-import genesis_prime/table/id
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/int
 import gleam/list
 import gleam/set

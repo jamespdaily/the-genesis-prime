@@ -3,6 +3,7 @@
 //// on it.
 
 import character_tables
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step.{TimerId}
@@ -13,7 +14,6 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/shield
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/loadout
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/life/player_life.{
   type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
   ToViewers,

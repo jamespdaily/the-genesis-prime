@@ -18,11 +18,11 @@
 ////   special names an equip spell. `roots` returns it and the plans' load fails with it; the
 ////   inventory treats the same error as a broken item.
 
+import genesis_prime/data/table/id.{Item2Id, ItemSpecialId}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
-import genesis_prime/table/id.{Item2Id, ItemSpecialId}
-import genesis_prime/table/item2
-import genesis_prime/table/item_special
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

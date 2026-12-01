@@ -15,6 +15,7 @@
 //// The rows are planted on Telekinetic Strike's spell (`spell_tables`).
 
 import fixture_tables
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
@@ -25,7 +26,6 @@ import genesis_prime/shared/spell/spell_plan.{
   RemoveStealthEffect, StealthEffect, StruckMoveEffect, UnitStateEffect,
 }
 import genesis_prime/shared/spell/ticking
-import genesis_prime/table/spell4_effects
 import gleam/bool
 import gleam/list
 import gleam/option.{None}

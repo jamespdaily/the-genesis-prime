@@ -97,10 +97,22 @@ import genesis_prime/character/vendor/vendor_trade.{
 }
 import genesis_prime/data/gap
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  type Item2Id, GameFormulaId, Item2Id, LevelDifferentialAttributeId, Quest2Id,
+  XpPerLevelId,
+}
+import genesis_prime/data/table/level_differential_attribute.{
+  type LevelDifferentialAttribute,
+}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest2_difficulty
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
@@ -113,18 +125,6 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
-  type Item2Id, GameFormulaId, Item2Id, LevelDifferentialAttributeId, Quest2Id,
-  XpPerLevelId,
-}
-import genesis_prime/table/level_differential_attribute.{
-  type LevelDifferentialAttribute,
-}
-import genesis_prime/table/quest2.{type Quest2}
-import genesis_prime/table/quest2_difficulty
-import genesis_prime/table/quest2_reward.{type Quest2Reward}
-import genesis_prime/table/xp_per_level
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

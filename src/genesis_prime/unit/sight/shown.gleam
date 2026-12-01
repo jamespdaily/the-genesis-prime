@@ -48,12 +48,14 @@
 //// - **A creature's life** is the number of the map's watch it was started under,
 ////   which is part of its address (genesis_prime/platform/step/step `Creature`).
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/shared/combat/area.{
   type Candidate, type Point, type Pose, Candidate,
 }
@@ -73,8 +75,6 @@ import genesis_prime/shared/unit/player_faction.{
 import genesis_prime/shared/unit/unit_facts.{
   type Fact, type Facts, AnotherPlayer, Creature, Facts, Object, Talkable,
 }
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/held_state.{type HeldState}
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}

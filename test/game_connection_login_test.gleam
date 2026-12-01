@@ -13,7 +13,7 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/message/server_hello.{ServerHello}
+import genesis_prime/data/message/server_hello.{ServerHello}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning, OtherSocketFailure}
 import gleam/list

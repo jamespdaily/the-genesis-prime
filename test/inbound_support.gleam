@@ -2,6 +2,7 @@
 //// and the values inside them, so a test that sends every kind through the map and a
 //// test that reads each kind as the creature's message use the same ones.
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -12,7 +13,6 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts.{type CastView, CastView}
 import genesis_prime/shared/unit/unit_properties.{type Modifier, type Source}
-import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/unit/creature/creature
 import gleam/list
 import map_spawn_support

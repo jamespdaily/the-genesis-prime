@@ -40,7 +40,7 @@
 ////   number from the creature's rule (`control_timer`), never used twice in a creature's life.
 
 import genesis_prime/data/gap
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/platform/step/step.{type Address}
 import genesis_prime/shared/combat/strike_tell.{
   type ControlLanded, type Tell, ControlLanded,

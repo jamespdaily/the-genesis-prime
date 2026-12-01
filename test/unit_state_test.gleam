@@ -11,7 +11,7 @@
 ////   69781), 19 "Immune (Beneficial)" (row 219651, Spell4 83193), 1 Block, and 0, 2, 10 and
 ////   23 with no name that says what they do.
 
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
 import genesis_prime/shared/spell/unit_state.{
   ImmuneToBeneficial, Invulnerable, NoReading,
 }

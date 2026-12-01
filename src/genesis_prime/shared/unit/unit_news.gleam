@@ -4,19 +4,21 @@
 //// (genesis_prime/unit/sight/viewers). It sits below the map
 //// (genesis_prime/map/map) so that the map and the creature can name it.
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/item_visual.{type ItemVisual}
+import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_missed.{type SpellMissed}
+import genesis_prime/data/message/spell_stack_removed.{type SpellStackRemoved}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/spell_targets_removed.{
+  type SpellTargetsRemoved,
+}
+import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/item_visual.{type ItemVisual}
-import genesis_prime/message/spell_effect_tick.{type SpellEffectTick}
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_missed.{type SpellMissed}
-import genesis_prime/message/spell_stack_removed.{type SpellStackRemoved}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/spell_targets_removed.{type SpellTargetsRemoved}
-import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/shared/creature/creature_combat.{
   type Attackable, type Hostile,

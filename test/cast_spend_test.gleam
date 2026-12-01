@@ -21,6 +21,7 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource.{type Resources, Payment}
@@ -28,7 +29,6 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell, Proxy}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type GoAsked} as cast_state

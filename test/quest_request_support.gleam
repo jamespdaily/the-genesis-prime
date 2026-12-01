@@ -3,13 +3,13 @@
 
 import game_connection_support as connection_support
 import genesis_prime/character/quest/quest.{type Asker, Asker}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/id.{RaceId}
 import prerequisite_support
 import quest_support
 

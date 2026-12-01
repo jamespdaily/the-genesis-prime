@@ -25,13 +25,13 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/int

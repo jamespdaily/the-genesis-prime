@@ -27,9 +27,9 @@ import event_wait
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess} as world_map_registry
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/group_registry
 import genesis_prime/platform/service/service

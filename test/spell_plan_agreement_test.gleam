@@ -22,14 +22,14 @@
 
 import client_tables
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/spell4_thresholds
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{
   type PlanError, type RowReading, type Spell, Applied, Held, LeftOut,
   ReadByActivation, ReadByArea,
 }
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
-import genesis_prime/table/spell4_thresholds
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
 import gleam/int

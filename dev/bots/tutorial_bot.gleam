@@ -22,15 +22,15 @@ import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/quest_bot
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/combat_log_immunity
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/client_control_granted
-import genesis_prime/message/combat_log_immunity
-import genesis_prime/message/interaction_result
-import genesis_prime/message/quest_objective_progress
-import genesis_prime/message/quest_state
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/unit_create_static
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/sight
 import gleam/bool

@@ -36,9 +36,9 @@
 ////   unnamed game word at `0x7258` that can waive 323 for a PvP-flagged friendly target (read
 ////   as clear).
 
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/crowd_control

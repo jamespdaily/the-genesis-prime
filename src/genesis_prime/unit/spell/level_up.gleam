@@ -25,12 +25,12 @@
 //// - **The load fails** when a level from 2 to the highest has no tier, a tier cannot be
 ////   planned, or a tier holds no full-screen row aimed at the caster.
 
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/spell_plan.{type Spell}
-import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/table/spell4
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

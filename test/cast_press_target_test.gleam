@@ -23,17 +23,18 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick.{
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick.{
   type SpellEffectTick, SpellEffectTick,
 }
-import genesis_prime/message/spell_finished
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/strike_tell
@@ -45,7 +46,6 @@ import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
 import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_news.{CastTicked}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/proc as cast_proc

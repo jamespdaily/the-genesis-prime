@@ -25,11 +25,11 @@ import bots/login_client
 import bots/scripted_client.{StsLogin}
 import connection_rule_support as support
 import genesis_prime/data/message/bit_stream.{Endpoint}
-import genesis_prime/message/game_server_handoff.{GameServerHandoff}
-import genesis_prime/message/login_accepted.{LoginAccepted}
-import genesis_prime/message/login_refused
-import genesis_prime/message/login_request.{LoginRequest}
-import genesis_prime/message/server_hello.{ServerHello}
+import genesis_prime/data/message/game_server_handoff.{GameServerHandoff}
+import genesis_prime/data/message/login_accepted.{LoginAccepted}
+import genesis_prime/data/message/login_refused
+import genesis_prime/data/message/login_request.{LoginRequest}
+import genesis_prime/data/message/server_hello.{ServerHello}
 import genesis_prime/platform/hand_off.{
   AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
 }

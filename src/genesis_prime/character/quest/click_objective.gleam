@@ -35,14 +35,14 @@ import genesis_prime/character/quest/objective_row
 import genesis_prime/character/quest/quest
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Quest2Id}
-import genesis_prime/table/quest2
-import genesis_prime/table/spell4_effects
 import gleam/dict
 import gleam/list
 import gleam/set.{type Set}

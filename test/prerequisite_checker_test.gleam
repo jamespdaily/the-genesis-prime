@@ -14,8 +14,8 @@
 ////   step is decided for a caster.
 
 import client_tables
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

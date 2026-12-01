@@ -11,19 +11,19 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/quest2_reward
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/creature2
-import genesis_prime/table/prerequisite
-import genesis_prime/table/quest2_reward
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}

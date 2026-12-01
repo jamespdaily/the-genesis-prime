@@ -21,6 +21,7 @@
 
 import connection_rule_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/map/map.{type State}
@@ -28,7 +29,6 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source.{RunOnly, Summoned}
 import genesis_prime/platform/step/step.{CallerId, WatchId}
 import genesis_prime/shared/creature/spawn
-import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}

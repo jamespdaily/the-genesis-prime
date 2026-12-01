@@ -65,19 +65,21 @@
 
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
+import genesis_prime/data/message/dialog_responses_shown.{
+  type DialogResponsesShown,
+}
+import genesis_prime/data/message/interaction_request.{type InteractionRequest}
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
-import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
-import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/id.{type Creature2Id, Faction2Id}
 import gleam/bool
 import gleam/dict
 import gleam/float

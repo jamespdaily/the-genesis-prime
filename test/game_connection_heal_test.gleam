@@ -23,25 +23,26 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_float_stat_changed
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/message/cast_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_float_stat_changed
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -52,7 +53,6 @@ import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/spell/casting

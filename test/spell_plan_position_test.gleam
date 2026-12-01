@@ -16,12 +16,12 @@
 ////   Proxy, and a Proxy that may start no child on some unit has none to give.
 
 import client_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Proxy, type Spell, GatedOnCasterAndTarget,
 }
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import gleam/dict
 import gleam/int
 import gleam/list

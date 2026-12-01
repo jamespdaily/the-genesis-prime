@@ -7,6 +7,7 @@
 //// `MessageModule`).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/table/id.{type PrerequisiteId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{type Inbound, type Landing} as map_message
 import genesis_prime/platform/account_session
@@ -27,7 +28,6 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
-import genesis_prime/table/id.{type PrerequisiteId}
 import genesis_prime/unit/message.{type HostTold}
 import gleam/set.{type Set}
 

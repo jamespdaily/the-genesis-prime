@@ -19,10 +19,10 @@
 //// An objective in either set is one a cast does, so `objective.script_of` leaves a marked
 //// scripted one of them open until the cast counts for it.
 
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/effect_kind
-import genesis_prime/table/item2
-import genesis_prime/table/spell4_effects
 import gleam/list
 import gleam/set.{type Set}
 

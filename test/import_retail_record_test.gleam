@@ -17,9 +17,9 @@
 import ask_support
 import content_support
 import database_support
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/creature/creature_kind
-import genesis_prime/table/id.{Spell4Id}
 import gleam/dynamic/decode
 import gleam/int
 import gleam/list

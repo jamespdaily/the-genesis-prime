@@ -1,10 +1,10 @@
 //// The player a request is made by, as the rules that decide a talk, a purchase, a quest
 //// offer or a cast read it: its race, faction and place.
 
+import genesis_prime/data/table/id.{type RaceId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
-import genesis_prime/table/id.{type RaceId}
 
 /// The player a request is made by.
 pub type Player {

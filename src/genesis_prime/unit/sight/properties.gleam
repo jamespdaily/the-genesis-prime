@@ -47,11 +47,11 @@
 //// - **A player not held in the world** (a save, a leave) takes no change: the host runs the
 ////   rule on the unit it holds (the host's `unit_taken`).
 
+import genesis_prime/data/table/id.{type UnitProperty2Id}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type UnitProperty2Id}
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource

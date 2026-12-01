@@ -22,12 +22,12 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_mode
+import genesis_prime/data/message/movement_state_flags
+import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/link/link as game_link
-import genesis_prime/message/client_message
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_mode
-import genesis_prime/message/movement_state_flags
-import genesis_prime/message/ping.{Ping}
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/login/sts_connection

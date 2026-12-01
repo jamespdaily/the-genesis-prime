@@ -13,8 +13,8 @@
 
 import character_tables
 import genesis_prime/character/item/currency
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/option.{None, Some}

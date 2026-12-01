@@ -19,13 +19,13 @@
 ////   of the caster is clear.
 
 import client_tables
+import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/shared/spell/spell_plan.{
   type TargetAim, type TargetRows, CombatAllowed, FacesAnywhere, FacesWithin,
   Limits, MustBeInCombat, OutOfCombatOnly, PetBits, TargetAim, TargetRows,
 }
-import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

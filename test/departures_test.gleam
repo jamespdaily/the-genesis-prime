@@ -19,12 +19,12 @@
 import character_tables
 import departures_support
 import fixture_tables
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/player/departures.{NotATerminal, TravelClosed}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link, ClosedLink, OpenLink}
-import genesis_prime/table/id.{Creature2Id}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

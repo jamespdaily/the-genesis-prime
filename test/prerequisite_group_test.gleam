@@ -7,11 +7,11 @@
 //// - Spell4GroupList 845: group 313's 11 spells (Spell4 1488, 1490, 1495, 38730,
 ////   39857, 40838, 40862, 72921, 75093, 75179 and 77132).
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, Fails, Passes, Subject,
 }
 import genesis_prime/shared/spell/lasting
-import genesis_prime/table/id.{Spell4Id}
 import gleam/list
 import gleam/option.{None}
 import owned_test

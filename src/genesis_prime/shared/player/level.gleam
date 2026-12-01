@@ -4,11 +4,11 @@
 //// the row's experience (fact `CharacterCreation.xp`), so its level is this
 //// function's answer for that amount.
 
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId, XpPerLevelId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId, XpPerLevelId}
-import genesis_prime/table/xp_per_level
+import genesis_prime/data/table/xp_per_level
 import gleam/bool
 import gleam/int
 import gleam/list

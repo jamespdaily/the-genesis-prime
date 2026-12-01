@@ -7,11 +7,12 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/table/loader/store
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/area
@@ -19,7 +20,6 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
-import genesis_prime/table/id.{Spell4BaseId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature_control
 import gleam/dict

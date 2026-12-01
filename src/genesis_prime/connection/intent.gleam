@@ -20,14 +20,14 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/client_message.{type ClientMessage}
+import genesis_prime/data/message/create_character_carrier.{
+  type CreateCharacterCarrier,
+}
 import genesis_prime/link/dropped
 import genesis_prime/link/intent/link
 import genesis_prime/link/intent/reader.{
   type Owner, type Refusal, NotDecoded, NotTheOwners,
-}
-import genesis_prime/message/client_message.{type ClientMessage}
-import genesis_prime/message/create_character_carrier.{
-  type CreateCharacterCarrier,
 }
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/unit/intent/unit

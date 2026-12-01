@@ -6,26 +6,26 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/message/buyback_added
-import genesis_prime/message/buyback_entry.{type BuybackEntry}
-import genesis_prime/message/buyback_removed
-import genesis_prime/message/currency_changed.{type CurrencyChanged}
-import genesis_prime/message/held_item.{type HeldItem}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_action_failed.{type ItemActionFailed}
-import genesis_prime/message/item_added
-import genesis_prime/message/item_count_changed.{type ItemCountChanged}
-import genesis_prime/message/item_delete.{ItemDelete}
-import genesis_prime/message/item_move.{ItemMove}
-import genesis_prime/message/item_moved.{type ItemMoved}
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_removed.{type ItemRemoved}
-import genesis_prime/message/item_split.{ItemSplit}
-import genesis_prime/message/items_swapped.{type ItemsSwapped}
-import genesis_prime/message/vendor_buyback.{VendorBuyback}
-import genesis_prime/message/vendor_items.{type VendorItems}
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/message/vendor_sale.{VendorSale}
+import genesis_prime/data/message/buyback_added
+import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
+import genesis_prime/data/message/buyback_removed
+import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
+import genesis_prime/data/message/held_item.{type HeldItem}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
+import genesis_prime/data/message/item_delete.{ItemDelete}
+import genesis_prime/data/message/item_move.{ItemMove}
+import genesis_prime/data/message/item_moved.{type ItemMoved}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_removed.{type ItemRemoved}
+import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/items_swapped.{type ItemsSwapped}
+import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/data/message/vendor_items.{type VendorItems}
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{VendorSale}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/list

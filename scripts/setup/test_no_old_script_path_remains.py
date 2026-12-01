@@ -65,7 +65,7 @@ EMPTIED_FOLDERS = (
     "game", "world_map", "login", "content", "wire_recording", "step", "store", "service",
     "account_session", "application", "client_archive", "client_connection", "digest",
     "game_settings", "gap", "group_registry", "hand_off", "migration", "random", "readiness",
-    "seed", "server", "sitting", "terrain",
+    "seed", "server", "sitting", "terrain", "message", "table",
 )
 
 OLD_MODULE_PREFIX = re.compile(

@@ -750,6 +750,7 @@
 //// | a released object has a creature or a static object at its x and z | the creature takes 856's path (`Retire`, `Gone`, a restart after the wait); the static object is released with it, on its own timer (`a_released_creature_takes_the_creature_at_its_x_and_z_with_it_test`, `a_creature_keyed_release_also_unsees_a_static_captive_at_its_x_and_z_test`) |
 //// | a creature captive of a released object is not live at the release (dormant, waiting for a restart or failed) | it is not held out: a captive that is waiting or dormant may start during the release time, a failed one stays failed; the player who used the object stands in sight of it, so its captive is normally live (`a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_released_is_left_as_it_is_test`, `a_creature_captive_of_a_released_static_object_is_released_with_it_test`) |
 
+import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
@@ -797,7 +798,6 @@ import genesis_prime/shared/unit/player_unit.{type PlayerUnit}
 import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{type PeerNews, Appeared, PeerNews}
-import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/unit/start.{type UnitStart, Placement, UnitLaunch}
 import gleam/bool
 import gleam/dict.{type Dict}

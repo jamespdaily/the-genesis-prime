@@ -36,19 +36,21 @@
 ////   CharacterCustomization row the index files, each have their row, so a
 ////   lookup of one never finds none.
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/platform/store/store.{type Character, type LookEntry}
-import genesis_prime/table/character_customization.{type CharacterCustomization}
-import genesis_prime/table/character_customization_label.{
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/character_customization.{
+  type CharacterCustomization,
+}
+import genesis_prime/data/table/character_customization_label.{
   type CharacterCustomizationLabel,
 }
-import genesis_prime/table/customization_parameter
-import genesis_prime/table/customization_parameter_map
-import genesis_prime/table/id.{
+import genesis_prime/data/table/customization_parameter
+import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type Faction2Id, type ItemSlotId,
   type RaceId, CharacterCustomizationLabelId, Faction2Id,
 }
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type Character, type LookEntry}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

@@ -29,16 +29,21 @@
 import cast_support as support
 import client_tables
 import crowd_control_support
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
+  UnitProperty2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogDebug}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
@@ -61,11 +66,6 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{
-  type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
-  UnitProperty2Id,
-}
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/proc as cast_proc

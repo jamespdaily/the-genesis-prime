@@ -16,14 +16,15 @@
 import cast_support as support
 import character_tables
 import fixture_tables
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   CasterCannotBeDead, IllegalSpellCast, Other, SpellAlreadyCasting,
   SpellCancelled, SpellCooldown, SpellGlobalCooldown, SpellUnknown, WeaponSlot,
 }
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused.{SpellCastRefused}
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/platform/store/store.{HeldItem}
@@ -31,7 +32,6 @@ import genesis_prime/shared/spell/class_resource.{Gain}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_news.{CastFinished, CastStarted, CastWent}
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick

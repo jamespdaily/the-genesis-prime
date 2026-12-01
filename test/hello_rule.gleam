@@ -4,7 +4,7 @@
 
 import bots/frame_reader
 import connection_rule_support
-import genesis_prime/message/server_hello.{type ServerHello}
+import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/network_message.{
   Accepted, Answer, Malformed, NotNetwork,

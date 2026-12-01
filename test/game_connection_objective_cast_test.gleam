@@ -28,15 +28,15 @@
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{ObjectsUnseen}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/spell_cast_refused
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEvent,

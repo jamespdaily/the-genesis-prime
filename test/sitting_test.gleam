@@ -25,7 +25,7 @@ import database_support
 import driven_time
 import genesis_prime
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/message/game_server_handoff
+import genesis_prime/data/message/game_server_handoff
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/login/sts_xml

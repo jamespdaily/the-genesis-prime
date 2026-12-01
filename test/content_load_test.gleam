@@ -25,6 +25,7 @@ import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/spawn_source.{Summoned}
@@ -52,7 +53,6 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/table/id.{ClassId, Creature2Id, Spell4Id}
 import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/process
@@ -442,7 +442,7 @@ pub fn the_helpers_content_terms_equal_the_loads_test() -> Nil {
     as "a content term the test helper puts and the load does not"
 }
 
-/// A content term as `table/id`, for a failure that names it.
+/// A content term as `data/table/id`, for a failure that names it.
 fn term_name(term: #(String, Int)) -> String {
   term.0 <> "/" <> int.to_string(term.1)
 }

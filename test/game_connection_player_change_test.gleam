@@ -13,6 +13,9 @@
 ////   `Entered`; the ally is connection 2 in the stay `map_support.stay(count: 2)`.
 
 import game_connection_support as support
+import genesis_prime/data/table/id.{
+  type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Effect, Now, OwnEffect}
@@ -24,9 +27,6 @@ import genesis_prime/shared/combat/player_change.{
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/unit/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
 import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
-import genesis_prime/table/id.{
-  type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input

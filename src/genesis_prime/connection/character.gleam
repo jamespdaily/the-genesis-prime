@@ -41,9 +41,9 @@ import genesis_prime/character/message as character_message
 import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{type Session, Session} as connection_state
 import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/exchange.{Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{

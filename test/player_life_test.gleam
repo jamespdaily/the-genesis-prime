@@ -25,8 +25,11 @@ import cast_support
 import character_tables
 import fixture_tables
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{
+  ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/platform/step/step.{TimerId}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/rating
@@ -39,9 +42,6 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{
-  ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
 import genesis_prime/unit/life/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
   GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,

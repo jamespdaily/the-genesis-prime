@@ -20,14 +20,14 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/message/cast_result
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use.{ItemUse}
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_properties_changed
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store.{AccountId, SpendItem}

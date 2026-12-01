@@ -30,6 +30,10 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
@@ -38,8 +42,6 @@ import genesis_prime/shared/spell/spell_plan.{
   Absorption, AimsAtCaster, AimsAtPrimaryTarget, Always,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import gleam/list
 import gleam/option.{None}
 import gleam/result

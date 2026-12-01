@@ -10,33 +10,33 @@
 //// back to them, and every shorter run of the bytes ends inside a field.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/chat_channel_joined.{ChatChannelJoined}
-import genesis_prime/message/chat_channel_result
-import genesis_prime/message/chat_format.{
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/chat_format.{
   ArticleId, FilterMask, ItemGuid, ItemId, ItemRecord, Kind0, Kind1, Kind11,
   Kind2, Kind3, NavigationPoint, QuestId,
 }
-import genesis_prime/message/chat_format_article_id.{ChatFormatArticleId}
-import genesis_prime/message/chat_format_filter_mask.{ChatFormatFilterMask}
-import genesis_prime/message/chat_format_item_guid.{ChatFormatItemGuid}
-import genesis_prime/message/chat_format_item_id.{ChatFormatItemId}
-import genesis_prime/message/chat_format_item_record.{ChatFormatItemRecord}
-import genesis_prime/message/chat_format_kind_0.{ChatFormatKind0}
-import genesis_prime/message/chat_format_kind_1.{ChatFormatKind1}
-import genesis_prime/message/chat_format_kind_11.{ChatFormatKind11}
-import genesis_prime/message/chat_format_kind_2.{ChatFormatKind2}
-import genesis_prime/message/chat_format_kind_3.{ChatFormatKind3}
-import genesis_prime/message/chat_format_navigation_point.{
+import genesis_prime/data/message/chat_format_article_id.{ChatFormatArticleId}
+import genesis_prime/data/message/chat_format_filter_mask.{ChatFormatFilterMask}
+import genesis_prime/data/message/chat_format_item_guid.{ChatFormatItemGuid}
+import genesis_prime/data/message/chat_format_item_id.{ChatFormatItemId}
+import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
+import genesis_prime/data/message/chat_format_kind_0.{ChatFormatKind0}
+import genesis_prime/data/message/chat_format_kind_1.{ChatFormatKind1}
+import genesis_prime/data/message/chat_format_kind_11.{ChatFormatKind11}
+import genesis_prime/data/message/chat_format_kind_2.{ChatFormatKind2}
+import genesis_prime/data/message/chat_format_kind_3.{ChatFormatKind3}
+import genesis_prime/data/message/chat_format_navigation_point.{
   ChatFormatNavigationPoint,
 }
-import genesis_prime/message/chat_format_quest_id.{ChatFormatQuestId}
-import genesis_prime/message/chat_line.{ChatLine}
-import genesis_prime/message/chat_line_accepted.{ChatLineAccepted}
-import genesis_prime/message/chat_result.{ChatResult}
-import genesis_prime/message/chat_zone_named.{ChatZoneNamed}
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/message/whisper_failed.{WhisperFailed}
+import genesis_prime/data/message/chat_format_quest_id.{ChatFormatQuestId}
+import genesis_prime/data/message/chat_line.{ChatLine}
+import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
+import genesis_prime/data/message/chat_result.{ChatResult}
+import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/whisper_failed.{WhisperFailed}
 import gleam/list
 import gleam/string
 import message_support

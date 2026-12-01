@@ -10,12 +10,12 @@ import game_connection_support
 import genesis_prime/character/item/inventory.{
   type Effect, type Moving, type Taken, Send,
 }
+import genesis_prime/data/message/item_move.{ItemMove}
+import genesis_prime/data/message/item_place
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_move.{ItemMove}
-import genesis_prime/message/item_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/life/player_life
 import gleam/list
 import gleam/option.{type Option, None, Some}

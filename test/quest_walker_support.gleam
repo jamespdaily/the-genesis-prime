@@ -4,6 +4,7 @@
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -16,7 +17,6 @@ import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/unit/unit_news.{CreatureAppeared}
-import genesis_prime/table/id
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/unit/sight/shown
 import gleam/dict

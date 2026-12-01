@@ -9,8 +9,8 @@ import driven_time
 import game_wire_support.{
   TwoEntered, send_play, two_players_enter_one_map, unit_of,
 }
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_movement
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/list

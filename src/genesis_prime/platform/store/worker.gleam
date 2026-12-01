@@ -40,6 +40,7 @@
 ////   the `schema_migration` table: `Reached` (`NoRecord`, `Unreadable`) or `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
@@ -69,7 +70,6 @@ import genesis_prime/platform/store/store.{
   Renamed, SavePlace, SaveRefused, Select, SellToVendor, SetCurrency, SpendItem,
   SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
 }
-import genesis_prime/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import gleam/bool
 import gleam/erlang/process.{type Name}
 import gleam/json.{type Json}

@@ -11,10 +11,10 @@
 //// - `Spell4CastResult.vital_cost` and `0x1403b3320`: the result of each cost type.
 
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/shared/spell/spend.{AtLeast, EqualTo}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import gleam/list
 import gleam/string
 import owned_test

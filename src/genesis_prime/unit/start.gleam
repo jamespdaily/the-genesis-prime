@@ -3,8 +3,11 @@
 //// start. Types only (`code_rule/import_rule`, row `MessageModule`): the unit's start, the map's
 //// join and the world entry all name them, so they sit below each of the three.
 
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{
+  type ClassId, type PrerequisiteId, type RaceId,
+}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
@@ -13,7 +16,6 @@ import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
-import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 

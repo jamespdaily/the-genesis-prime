@@ -67,8 +67,8 @@
 ////     tell's dropped send, as for `Moved`.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/world/start_place
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}

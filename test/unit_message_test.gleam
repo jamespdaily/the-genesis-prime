@@ -18,9 +18,10 @@ import character_tables
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/camp_finished.{CampFinished}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/platform/store/store
@@ -33,7 +34,6 @@ import genesis_prime/shared/quest/quest_view
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{Report}
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input

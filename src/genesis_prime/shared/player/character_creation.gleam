@@ -18,10 +18,14 @@
 //// the real client would not send is no player's mistake, so the caller logs
 //// each refusal.
 
+import genesis_prime/data/message/create_character.{type CreateCharacter}
+import genesis_prime/data/message/create_result.{type CreateResult}
+import genesis_prime/data/table/character_creation.{type CharacterCreation}
+import genesis_prime/data/table/id.{
+  type ClassId, type Item2Id, CharacterCreationId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
-import genesis_prime/message/create_character.{type CreateCharacter}
-import genesis_prime/message/create_result.{type CreateResult}
 import genesis_prime/platform/store/store.{
   type LookEntry, type NewCharacter, type NewItem, NewCharacter, NewItem,
 }
@@ -29,8 +33,6 @@ import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/level
-import genesis_prime/table/character_creation.{type CharacterCreation}
-import genesis_prime/table/id.{type ClassId, type Item2Id, CharacterCreationId}
 import gleam/bool
 import gleam/int
 import gleam/list

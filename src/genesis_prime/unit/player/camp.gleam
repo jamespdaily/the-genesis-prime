@@ -48,7 +48,7 @@
 ////   connection.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/camp_countdown.{CampCountdown}
+import genesis_prime/data/message/camp_countdown.{CampCountdown}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/intent/unit as intent_unit
 import gleam/bool

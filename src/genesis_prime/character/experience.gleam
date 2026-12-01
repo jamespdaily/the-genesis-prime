@@ -38,14 +38,14 @@
 //// - **Not here:** kill objectives, group sharing and
 ////   tagging, rest experience, and the stats and points a level gives.
 
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_difficulty
+import genesis_prime/data/table/id.{XpPerLevelId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/player/level
-import genesis_prime/table/creature2
-import genesis_prime/table/creature2_difficulty
-import genesis_prime/table/id.{XpPerLevelId}
-import genesis_prime/table/xp_per_level
 import gleam/float
 import gleam/int
 import gleam/list

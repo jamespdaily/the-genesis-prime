@@ -5,8 +5,8 @@
 //// patterns, a `==`, `!=`, `<`, `<=`, `>` or `>=` of that field with an
 //// integer or a constant, and a `list.contains` of that field in a list of
 //// numbers are reported at their line; a tagged type, two type fields compared
-//// with each other, and the modules that read the table (`table/`) and the
-//// wire (`message/`) are not. Every case is planted in a made-up file; the
+//// with each other, and the modules that read the table (`data/table/`) and the
+//// wire (`data/message/`) are not. Every case is planted in a made-up file; the
 //// last tests read the source tree.
 
 import code_rule/planted
@@ -218,8 +218,8 @@ pub fn the_module_that_decodes_a_table_may_read_its_type_field_test() -> Nil {
     "}",
   ]
   let decoders = [
-    "src/genesis_prime/table/quest_objective.gleam",
-    "src/genesis_prime/message/quest_objective.gleam",
+    "src/genesis_prime/data/table/quest_objective.gleam",
+    "src/genesis_prime/data/message/quest_objective.gleam",
   ]
   list.each(decoders, fn(path) {
     let file = planted.file(path, lines)

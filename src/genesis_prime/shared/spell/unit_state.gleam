@@ -15,7 +15,7 @@
 //// - A spell is hostile or beneficial by one bit of its target mechanics, which the client
 ////   itself tests when it checks a unit's immunity (`Spell4TargetMechanics.flags` bit 0).
 
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
 import gleam/list
 import gleam/option.{type Option, None, Some}
 

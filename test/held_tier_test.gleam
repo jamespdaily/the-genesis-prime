@@ -13,10 +13,10 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import gleam/dict
 import gleam/int
 import gleam/list

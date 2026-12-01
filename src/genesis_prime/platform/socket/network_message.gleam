@@ -11,9 +11,9 @@
 //// close notice says the client is closing; neither gets an answer.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError}
-import genesis_prime/message/close_notice
-import genesis_prime/message/ping
-import genesis_prime/message/pong.{Pong}
+import genesis_prime/data/message/close_notice
+import genesis_prime/data/message/ping
+import genesis_prime/data/message/pong.{Pong}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/pair

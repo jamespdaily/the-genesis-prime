@@ -9,23 +9,24 @@
 //// times give its schedule is genesis_prime/shared/spell/ticking's.
 
 import cast_support as support
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick.{
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick.{
   type SpellEffectTick, SpellEffectTick,
 }
-import genesis_prime/message/spell_failed
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
@@ -40,7 +41,6 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit/unit_news.{type News, CastTicked}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

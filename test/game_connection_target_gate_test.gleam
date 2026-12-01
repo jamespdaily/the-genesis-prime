@@ -25,7 +25,7 @@ import fixture_tables
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_started
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int

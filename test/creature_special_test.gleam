@@ -24,6 +24,7 @@ import content_support
 import database_support
 import fixture_tables
 import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/combat/area
@@ -32,7 +33,6 @@ import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special.{type Row, Ref, Row}
 import genesis_prime/shared/spell/spell_area
-import genesis_prime/table/id.{Spell4Id}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

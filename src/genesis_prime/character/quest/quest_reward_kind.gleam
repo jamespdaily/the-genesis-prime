@@ -23,8 +23,8 @@
 ////   game module can name a kind.
 
 import genesis_prime/data/kind/currency_kind
-import genesis_prime/table/id.{type Item2Id, Item2Id}
-import genesis_prime/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 
 /// What a rule reads a Quest2Reward row as.
 pub type Kind {

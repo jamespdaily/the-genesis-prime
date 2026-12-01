@@ -24,13 +24,14 @@
 import cast_support as support
 import fixture_tables
 import game_connection_support
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_use.{ItemUse} as use_message
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_use.{ItemUse} as use_message
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_go
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -38,7 +39,6 @@ import genesis_prime/shared/spell/activate.{type Target, Usable}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_news.{CastStarted}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/spell/item_use

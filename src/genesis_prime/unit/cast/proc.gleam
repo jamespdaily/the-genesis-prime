@@ -185,8 +185,9 @@
 //// | a unit holding a node of a cast leaves the caster's sight | the node is dropped with no frame; a lingering cast left with no node ends with its 0x7fe |
 
 import genesis_prime/data/gap
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/damage_type
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/table/id.{type Spell4Id, Spell4Id}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/hit
@@ -196,7 +197,6 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Spell4Id, Spell4Id}
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{

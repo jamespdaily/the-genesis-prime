@@ -12,6 +12,7 @@ import character_tables
 import genesis_prime/character/character
 import genesis_prime/character/item/currency
 import genesis_prime/character/world_entry
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{ConnectionId}
@@ -19,7 +20,6 @@ import genesis_prime/platform/store/store.{
   type Character, type QuestRow, Character,
 }
 import genesis_prime/shared/item/buyback
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/readiness

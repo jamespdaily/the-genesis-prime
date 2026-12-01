@@ -151,6 +151,7 @@
 ////   no order holds; the live sitting checks it.
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
@@ -172,7 +173,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
-import genesis_prime/table/id.{type Spell4EffectsId}
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
   type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,

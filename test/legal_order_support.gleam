@@ -25,15 +25,15 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_death_state
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_health
+import genesis_prime/data/message/unit_movement
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_death_state
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_health
-import genesis_prime/message/unit_movement
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{

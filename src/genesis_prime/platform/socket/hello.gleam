@@ -6,7 +6,7 @@
 //// before it ends the client's login (0x1400370d0).
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/server_hello.{ServerHello}
+import genesis_prime/data/message/server_hello.{ServerHello}
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 

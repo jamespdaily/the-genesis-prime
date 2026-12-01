@@ -17,10 +17,10 @@
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step
 //// shows the client taking the 0x35c answer.
 
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_retry.{QuestRetry}
-import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_retry.{QuestRetry}
+import genesis_prime/data/message/quest_state.{QuestState}
 import message_support
 import owned_test
 

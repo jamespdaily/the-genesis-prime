@@ -19,20 +19,20 @@
 ////   name 16, big 24, record size 32; the type codes are 3, 4, 11, 130 and 20
 ////   (`game_table.column_type`).
 //// - the PathLevel row printed is the row the generated
-////   `genesis_prime/table/path_level` module reads from the same file.
+////   `genesis_prime/data/table/path_level` module reads from the same file.
 //// - the command and the generated decoders read every column type the same
 ////   way (`game_table.column_type`): the generated modules are the server's
 ////   readers of the client's tables.
 
 import client_tables
+import genesis_prime/data/table/account_item
+import genesis_prime/data/table/emotes
+import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{
   type Column, type Schema, Column, Schema,
 }
-import genesis_prime/table/account_item
-import genesis_prime/table/emotes
-import genesis_prime/table/item_slot
-import genesis_prime/table/path_level
+import genesis_prime/data/table/path_level
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/int

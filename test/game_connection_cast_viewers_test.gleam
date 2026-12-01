@@ -25,13 +25,13 @@ import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/connection/tell_route
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/spell_target_info
+import genesis_prime/data/message/unit_create_cast
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/map/message.{SeenBy}
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/spell_target_info
-import genesis_prime/message/unit_create_cast
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/exchange as connection_exchange

@@ -23,15 +23,15 @@ import cast_support as support
 import character_support
 import character_tables
 import client_tables
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/quest/prerequisite.{
   type Prerequisite, type Subject, type Verdict, Factions, Fails, NotRead,
   Passes, Subject,
 }
 import genesis_prime/shared/spell/spell_plan.{type Plans, CastGate, Spell}
-import genesis_prime/table/id.{PrerequisiteId}
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state

@@ -1201,7 +1201,7 @@ fn decode_references(file file: SourceFile) -> List(Breach) {
   let messages =
     list.filter(syntax.imported_modules(file), string.starts_with(
       _,
-      "genesis_prime/message/",
+      "genesis_prime/data/message/",
     ))
   syntax.references_to(syntax.parse(file), from: messages, named: ["decode"])
   |> list.map(fn(reference) {

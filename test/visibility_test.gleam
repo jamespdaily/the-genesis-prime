@@ -10,10 +10,10 @@
 ////   which are 21321 and 21324 at indexes 0 and 2, so a done mask of 0b101 opens it).
 
 import character_tables
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite, Subject}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/visibility
-import genesis_prime/table/id.{PrerequisiteId}
 import gleam/option.{Some}
 import gleam/set
 import owned_test

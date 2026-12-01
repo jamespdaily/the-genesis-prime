@@ -11,9 +11,10 @@
 ////                                     ToldCreature(Inbound) to a creature)
 //// ```
 
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
@@ -35,7 +36,6 @@ import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
 import gleam/option.{type Option}
 import gleam/set.{type Set}

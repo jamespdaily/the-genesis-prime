@@ -72,10 +72,10 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place.{type Facing, type Place}
 import genesis_prime/platform/random
 import genesis_prime/shared/creature/creature_path.{type Circle, type Path}
-import genesis_prime/table/spell4_effects
 import gleam/bool
 import gleam/float
 import gleam/int

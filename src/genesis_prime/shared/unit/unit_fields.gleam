@@ -13,18 +13,20 @@
 ////   (opcode.0x262.simple, `0x14043e900`).
 
 import genesis_prime/data/message/float32
-import genesis_prime/message/item_visual.{type ItemVisual}
-import genesis_prime/message/movement_rotation.{type MovementRotation}
-import genesis_prime/message/start_movement.{type StartMovement}
-import genesis_prime/message/unit_create_tail.{
+import genesis_prime/data/message/item_visual.{type ItemVisual}
+import genesis_prime/data/message/movement_rotation.{type MovementRotation}
+import genesis_prime/data/message/start_movement.{type StartMovement}
+import genesis_prime/data/message/unit_create_tail.{
   type UnitCreateTail, UnitCreateTail,
 }
-import genesis_prime/message/unit_position_command.{type UnitPositionCommand}
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/message/unit_stat.{type UnitStat, UnitStat}
-import genesis_prime/message/unit_stat_float.{UnitStatFloat}
-import genesis_prime/message/unit_stat_integer.{UnitStatInteger}
-import genesis_prime/message/unit_stat_value
+import genesis_prime/data/message/unit_position_command.{
+  type UnitPositionCommand,
+}
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stat.{type UnitStat, UnitStat}
+import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
+import genesis_prime/data/message/unit_stat_integer.{UnitStatInteger}
+import genesis_prime/data/message/unit_stat_value
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

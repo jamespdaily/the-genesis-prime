@@ -13,7 +13,9 @@ import character_tables
 import fixture_tables
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{
@@ -24,8 +26,6 @@ import genesis_prime/shared/quest/objective_event.{type SpawnedUnit, SpawnedUnit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/table/id
-import genesis_prime/table/quest2
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

@@ -9,8 +9,8 @@
 //// 700.0. The bytes decode to the values, the values encode back to them, and every
 //// shorter run of the bytes ends inside a field.
 
-import genesis_prime/message/unit_properties_changed.{UnitPropertiesChanged}
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import message_support
 import owned_test
 

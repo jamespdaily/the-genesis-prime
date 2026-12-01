@@ -8,15 +8,15 @@ import experience_support
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/ability_points
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
-import genesis_prime/message/ability_points
 import genesis_prime/platform/socket/exchange.{FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/loadout
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{Some}

@@ -11,7 +11,7 @@
 
 import ask_support
 import genesis_prime/data/message/bit_stream.{Endpoint}
-import genesis_prime/message/pong.{Pong}
+import genesis_prime/data/message/pong.{Pong}
 import gleam/bit_array
 import gleam/int
 import gleam/list

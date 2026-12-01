@@ -12,9 +12,9 @@
 ////   reader would refuse is the refusal.
 
 import character_support
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/world/start_place
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement.{
   type State, Reported, ReportedByTerrainReady, ReportedByZoneChanged,

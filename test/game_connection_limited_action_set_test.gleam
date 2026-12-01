@@ -13,10 +13,10 @@ import ability_points_support
 import connection_rule_support as support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option.{None}

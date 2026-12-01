@@ -5,11 +5,11 @@
 //// is no player faction, so no creature is hostile to it.
 
 import client_tables
+import genesis_prime/data/table/faction2
 import genesis_prime/map/map
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/faction2
 import gleam/int
 import gleam/list
 import gleam/string

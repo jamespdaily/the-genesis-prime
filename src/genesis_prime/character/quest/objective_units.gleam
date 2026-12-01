@@ -27,13 +27,13 @@
 ////   none counts as below. A count of 1 is finished by any unit.
 
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/id.{type Creature2Id}
-import genesis_prime/table/quest2
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

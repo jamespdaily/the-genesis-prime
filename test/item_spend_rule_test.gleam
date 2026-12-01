@@ -23,11 +23,11 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Breaks, Ends, Log, ToUnit,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_charges_changed
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_removed
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_added
-import genesis_prime/message/item_charges_changed
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_removed
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}

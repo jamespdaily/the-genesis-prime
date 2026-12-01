@@ -15,7 +15,7 @@ import genesis_prime/data/kind/target_group_kind.{
   AllOf, AnyOf, ByClass, ByCreature, ByFaction, ByRace, BySet, ByUnitRace,
   NotClass, NotCreature, NotFaction, NotRace, NotUnitRace, Unread,
 }
-import genesis_prime/table/target_group
+import genesis_prime/data/table/target_group
 import gleam/list
 import owned_test
 import unitest

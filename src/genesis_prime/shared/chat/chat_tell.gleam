@@ -14,7 +14,7 @@
 //// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
 //// ```
 
-import genesis_prime/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}

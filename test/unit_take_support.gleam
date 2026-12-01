@@ -2,10 +2,10 @@
 //// level 1 started, begun and taken inputs by the committed rows.
 
 import cast_support
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_casts.{ViewTarget}
-import genesis_prime/table/id.{PrerequisiteId}
 import genesis_prime/unit/cast/state.{Told} as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/input as unit_input

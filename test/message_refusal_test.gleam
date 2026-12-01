@@ -6,21 +6,21 @@
 //// server would otherwise hide. The widths are each field's in the schema.
 
 import genesis_prime/data/message/bit_stream.{Endpoint}
-import genesis_prime/message/client_wrapper.{ClientWrapper}
-import genesis_prime/message/enter_world.{EnterWorld}
-import genesis_prime/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/message/game_server_handoff.{GameServerHandoff}
-import genesis_prime/message/login_accepted.{LoginAccepted}
-import genesis_prime/message/login_request.{LoginRequest}
-import genesis_prime/message/movement_send_interval.{MovementSendInterval}
-import genesis_prime/message/ping.{Ping}
-import genesis_prime/message/pong
-import genesis_prime/message/realm_entry.{RealmEntry}
-import genesis_prime/message/realm_handoff.{RealmHandoff}
-import genesis_prime/message/realm_list.{RealmList}
-import genesis_prime/message/server_hello.{ServerHello}
-import genesis_prime/message/text_group.{TextGroup}
-import genesis_prime/message/world_message.{WorldMessage}
+import genesis_prime/data/message/client_wrapper.{ClientWrapper}
+import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/game_server_handoff.{GameServerHandoff}
+import genesis_prime/data/message/login_accepted.{LoginAccepted}
+import genesis_prime/data/message/login_request.{LoginRequest}
+import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
+import genesis_prime/data/message/ping.{Ping}
+import genesis_prime/data/message/pong
+import genesis_prime/data/message/realm_entry.{RealmEntry}
+import genesis_prime/data/message/realm_handoff.{RealmHandoff}
+import genesis_prime/data/message/realm_list.{RealmList}
+import genesis_prime/data/message/server_hello.{ServerHello}
+import genesis_prime/data/message/text_group.{TextGroup}
+import genesis_prime/data/message/world_message.{WorldMessage}
 import gleam/list
 import message_support
 import owned_test

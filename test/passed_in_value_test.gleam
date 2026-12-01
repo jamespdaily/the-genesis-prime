@@ -10,12 +10,12 @@
 import client_tables
 import fixture_tables
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/item/item_property
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
-import genesis_prime/table/item_special
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/spell/passed_in_value
 import gleam/float
 import gleam/int

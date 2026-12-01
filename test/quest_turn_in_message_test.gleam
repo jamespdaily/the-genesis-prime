@@ -11,7 +11,7 @@
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step
 //// shows the client's own turn-in taking the answer.
 
-import genesis_prime/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import gleam/result
 import message_support
 import owned_test

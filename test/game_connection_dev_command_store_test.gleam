@@ -15,16 +15,16 @@ import game_connection_dev_command_support as dev_support
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/item_added
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{
   CharacterLoaded, ForItems, ForMove, ForWorld, LoadCharacter, Move, PlaceSaved,
   SavePlace, World,
 }
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{type Option, None, Some}

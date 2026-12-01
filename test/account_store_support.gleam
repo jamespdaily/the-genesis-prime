@@ -4,6 +4,9 @@
 
 import ask_support
 import database_support
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, RaceId,
+}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
@@ -13,7 +16,6 @@ import genesis_prime/platform/store/store.{
   SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
-import genesis_prime/table/id.{CharacterCustomizationLabelId, ClassId, RaceId}
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor

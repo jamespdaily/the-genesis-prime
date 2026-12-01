@@ -18,16 +18,18 @@
 import client_tables
 import fixture_tables
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_telegraph_position.{
+  SpellTelegraphPosition,
+}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/data/world/start_place.{type Place, Facing}
-import genesis_prime/message/spell_initial_position.{SpellInitialPosition}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_telegraph_position.{SpellTelegraphPosition}
 import genesis_prime/shared/spell/telegraph_entries.{
   type Opening, type Placed, Placed,
 }
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4_telegraph
 import gleam/int
 import gleam/list
 import gleam/option

@@ -27,13 +27,13 @@ import character_tables
 import client_tables
 import fixture_tables
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{
   type Start, Level50, Novice, OtherStart, Veteran,
 }
-import genesis_prime/table/character_creation as creation_table
-import genesis_prime/table/id.{RaceId}
-import genesis_prime/table/world_location2
 import gleam/float
 import gleam/int
 import gleam/list

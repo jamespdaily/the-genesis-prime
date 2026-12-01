@@ -179,29 +179,31 @@
 ////   the viewer does not show is dropped by it.
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_create_cast.{type UnitCreateCast}
+import genesis_prime/data/message/unit_create_creature.{
+  type UnitCreateCreature, UnitCreateCreature,
+}
+import genesis_prime/data/message/unit_create_player.{
+  type UnitCreatePlayer, UnitCreatePlayer,
+}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{
+  type UnitPositionCommand, UnitPositionCommand,
+}
+import genesis_prime/data/message/unit_stat.{type UnitStat}
+import genesis_prime/data/message/unit_target.{UnitTarget}
+import genesis_prime/data/message/unit_threat.{UnitThreat}
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_cast.{type UnitCreateCast}
-import genesis_prime/message/unit_create_creature.{
-  type UnitCreateCreature, UnitCreateCreature,
-}
-import genesis_prime/message/unit_create_player.{
-  type UnitCreatePlayer, UnitCreatePlayer,
-}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_position_command.{
-  type UnitPositionCommand, UnitPositionCommand,
-}
-import genesis_prime/message/unit_stat.{type UnitStat}
-import genesis_prime/message/unit_target.{UnitTarget}
-import genesis_prime/message/unit_threat.{UnitThreat}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -219,8 +221,6 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/creature2_display_info
-import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state

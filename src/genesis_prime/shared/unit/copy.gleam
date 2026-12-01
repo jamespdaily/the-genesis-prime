@@ -21,11 +21,11 @@
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
 ////   back (genesis_prime/unit/player/copies, the Design of #1483, 4.6).
 
+import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import gleam/set.{type Set}
 
 /// The kinds of copy.

@@ -32,6 +32,10 @@ import client_tables
 import fixture_tables
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -57,10 +61,6 @@ import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
-  Creature2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
 import gleam/dict
 import gleam/float
 import gleam/int

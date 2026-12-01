@@ -21,9 +21,9 @@
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation),
 ////   as one record from zone id to top zone id.
 
+import genesis_prime/data/table/id.{WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{WorldZoneId}
-import genesis_prime/table/world_zone
+import genesis_prime/data/table/world_zone
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

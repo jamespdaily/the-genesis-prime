@@ -6,17 +6,19 @@
 //// fault of the test.
 
 import genesis_prime/connection/intent
+import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/cancel_cast
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_side_interaction_result
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/link/intent/reader
-import genesis_prime/message/ability_hold
-import genesis_prime/message/cancel_cast
-import genesis_prime/message/cast_ability
-import genesis_prime/message/cast_activate.{type CastActivate}
-import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
-import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/message/client_side_interaction_result
-import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
-import genesis_prime/message/item_use.{type ItemUse}
 import genesis_prime/unit/intent/unit.{type Cast, type Kind, type Movement}
 import gleam/bit_array
 

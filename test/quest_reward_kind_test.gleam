@@ -14,8 +14,8 @@ import genesis_prime/character/quest/quest_reward_kind.{
   TradeskillExperience, TradeskillGrant, Unread,
 }
 import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other, Renown}
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/quest2_reward
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/quest2_reward
 import gleam/dict
 import gleam/int
 import gleam/list

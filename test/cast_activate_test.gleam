@@ -22,8 +22,8 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_result
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{
@@ -36,19 +36,19 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/interaction_result.{type InteractionResult}
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_failed
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/int
 import gleam/list

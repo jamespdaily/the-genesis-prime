@@ -13,10 +13,10 @@
 
 import cast_support
 import game_connection_support
-import genesis_prime/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/table/id.{ItemDisplayId, ItemSlotId}
 import genesis_prime/shared/item/look.{Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
-import genesis_prime/table/id.{ItemDisplayId, ItemSlotId}
 import owned_test
 
 /// The EngineerMechSuit slot (`-- ItemSlot 64`) and WeaponPrimary (`-- ItemSlot 20`).

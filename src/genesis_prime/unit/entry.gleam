@@ -40,13 +40,13 @@
 ////   life's outs instead (`player_life.entering`).
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
+import genesis_prime/data/message/player_entered_world.{PlayerEnteredWorld}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/enter_world.{EnterWorld}
-import genesis_prime/message/movement_send_interval.{MovementSendInterval}
-import genesis_prime/message/player_entered_world.{PlayerEnteredWorld}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/shared/item/gear

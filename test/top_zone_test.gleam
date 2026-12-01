@@ -4,13 +4,13 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{WorldZoneId}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/world_zone
 import genesis_prime/root/table_loader/derivation
 import genesis_prime/root/table_loader/requirement
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/player/top_zone
-import genesis_prime/table/id.{WorldZoneId}
-import genesis_prime/table/world_zone
 import gleam/list
 import gleam/result
 import owned_test

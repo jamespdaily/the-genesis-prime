@@ -20,10 +20,11 @@ import connection_rule_support as support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_flags_changed
+import genesis_prime/data/message/item_place
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_added
-import genesis_prime/message/item_flags_changed
-import genesis_prime/message/item_place
 import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
@@ -31,7 +32,6 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, ForItems, Items, MoveItems,
   NewItem,
 }
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None}

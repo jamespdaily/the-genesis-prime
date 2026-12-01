@@ -43,14 +43,14 @@
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Quest2Id}
-import genesis_prime/table/quest2
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

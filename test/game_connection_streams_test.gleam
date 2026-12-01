@@ -13,6 +13,7 @@
 
 import fixture_tables
 import game_connection_support as support
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -24,7 +25,6 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_news.{type PeerNews, Appeared, PeerNews}
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list

@@ -19,15 +19,15 @@
 ////   server's choice (the effect type's gap).
 //// - ShieldMitigationMax is 0.625 for a Novice (`player.level1_gear_properties`).
 
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit.{
   type Defence, type Offence, type Rolls, Blow, Defence, Deflected, Landed,
   Offence, Rolls, Worked,
 }
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Spell4EffectsId}
 import gleam/float
 import gleam/int
 import gleam/list

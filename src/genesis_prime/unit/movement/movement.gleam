@@ -52,21 +52,21 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32.{type Bits}
+import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
+import genesis_prime/data/message/movement_kind_25.{MovementKind25}
+import genesis_prime/data/message/movement_kind_3.{MovementKind3}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/world/start_place.{type Facing, type Place, Facing}
-import genesis_prime/message/movement_command.{type MovementCommand}
-import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_kind_13.{MovementKind13}
-import genesis_prime/message/movement_kind_20.{MovementKind20}
-import genesis_prime/message/movement_kind_25.{MovementKind25}
-import genesis_prime/message/movement_kind_3.{MovementKind3}
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_platform.{MovementPlatform}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/player_movement.{type PlayerMovement}
-import genesis_prime/message/relayed_movement.{type RelayedMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/unit/intent/unit as intent_unit
 import gleam/bool
@@ -342,7 +342,7 @@ type Relay {
 /// The commands of a 0x0637 that other players are sent, in order, and the
 /// kinds of the others, each once in the order first sent: kind 0 is the
 /// sender's clock and is never relayed or named, and the kinds
-/// `genesis_prime/message/relayed_movement` does not hold are named.
+/// `genesis_prime/data/message/relayed_movement` does not hold are named.
 fn relayed(
   commands commands: List(MovementCommand),
 ) -> #(List(RelayedMovement), List(Int)) {

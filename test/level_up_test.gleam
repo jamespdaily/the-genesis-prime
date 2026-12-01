@@ -12,14 +12,14 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/table/sound_event
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_visual
+import genesis_prime/data/table/spell4_visual_group
+import genesis_prime/data/table/visual_effect
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/sound_event
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_visual
-import genesis_prime/table/spell4_visual_group
-import genesis_prime/table/visual_effect
 import genesis_prime/unit/spell/level_up
 import gleam/int
 import gleam/list

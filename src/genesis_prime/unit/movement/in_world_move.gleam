@@ -28,14 +28,14 @@
 //// | A 0x635 arrives when the player is not `Placed` | Taken; nothing changes | `echoed` |
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/client_control_withdrawn
-import genesis_prime/message/relayed_movement.{
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/client_control_withdrawn
+import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, Position, Rotation,
 }
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/world_loading_screen_shown
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/world_loading_screen_shown
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/server_clock

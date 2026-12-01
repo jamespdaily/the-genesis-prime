@@ -53,13 +53,13 @@
 import argv
 import envoy
 import genesis_prime/data/content/refusal
+import genesis_prime/data/table
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/platform/digest
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/creature/creature_unit_type
-import genesis_prime/table
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int

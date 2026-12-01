@@ -2,9 +2,9 @@
 //// row of that table by its id. It sits in the loader, not beside the generated GameFormula
 //// module, which the table generator writes and checks whole.
 
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId}
 
 /// A requirement that GameFormula row `id` exists, named for the rule `from_table` that reads it.
 pub fn row_present(

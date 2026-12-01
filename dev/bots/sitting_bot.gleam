@@ -101,14 +101,14 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/sql
-import genesis_prime/message/chat_channel_result
-import genesis_prime/message/chat_line_accepted
-import genesis_prime/message/chat_result
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_movement
-import genesis_prime/message/whisper_failed
+import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/whisper_failed
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}

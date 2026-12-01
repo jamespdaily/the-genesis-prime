@@ -16,14 +16,14 @@
 import cast_support as support
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{EldanAugmentationId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{EldanAugmentationId, Spell4Id}
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/spell/effect_row_read

@@ -30,18 +30,18 @@ import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/dev_command as connection_dev_command
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/float32
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message as map_message
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, AccountDisconnected, LostUserServer,
 }
-import genesis_prime/message/enter_world
-import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/unit_position_command.{
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{

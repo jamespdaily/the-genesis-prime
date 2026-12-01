@@ -25,8 +25,10 @@ import genesis_prime/character/chat/dev_command.{
   WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/id.{
+  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id,
+}
 import genesis_prime/data/world/start_place
-import genesis_prime/table/id.{Creature2Id, CurrencyTypeId, Item2Id, Quest2Id}
 import gleam/bool
 import gleam/float
 import gleam/int

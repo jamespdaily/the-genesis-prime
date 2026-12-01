@@ -4,13 +4,13 @@
 //// bytes for the same fields. This module imports only message records, so each of
 //// them can import it.
 
-import genesis_prime/message/combat_result.{type CombatResult}
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{
+import genesis_prime/data/message/combat_result.{type CombatResult}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
 }
-import genesis_prime/message/spell_effect_result.{type SpellEffectResult}
-import genesis_prime/message/spell_target_info.{
+import genesis_prime/data/message/spell_effect_result.{type SpellEffectResult}
+import genesis_prime/data/message/spell_target_info.{
   type SpellTargetInfo, SpellTargetInfo,
 }
 import gleam/int

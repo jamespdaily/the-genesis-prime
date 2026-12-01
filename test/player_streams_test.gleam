@@ -13,12 +13,13 @@
 
 import fixture_tables
 import game_connection_support as connection_support
+import genesis_prime/data/message/movement_mode
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/message/movement_mode
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_player
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step
@@ -28,7 +29,6 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_casts.{EndsAt, HeldEffect}
 import genesis_prime/shared/unit/unit_properties.{Source}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/spell/strike
 import gleam/float

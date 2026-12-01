@@ -53,7 +53,7 @@
 ////   the overlay in the 0x262 is built when `SeenBy` is taken, so a later change arrives
 ////   after it.
 
-import genesis_prime/message/item_visual.{type ItemVisual}
+import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/item/look
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties

@@ -28,8 +28,11 @@ import cast_support as support
 import class_resource_support
 import client_tables
 import fixture_tables
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_failed
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/table/id.{
+  PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
+}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
@@ -39,9 +42,6 @@ import genesis_prime/shared/spell/spell_plan.{type Spell, Always, Spell}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit/unit_news.{CastFinished}
-import genesis_prime/table/id.{
-  PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
-}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/persist as cast_persist
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

@@ -1,7 +1,7 @@
 //// The server's table list: the tables the server loads are the tables its
 //// rules read. The list is the generated table modules whose `entry()`
 //// `genesis_prime/root/table_loader/server_table` calls; a table is read by a
-//// module of `src/` outside `genesis_prime/table/` that imports its module,
+//// module of `src/` outside `genesis_prime/data/table/` that imports its module,
 //// and a type-only import counts as a read, so it only loads an extra table.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
@@ -16,9 +16,9 @@ pub const list_path = "src/genesis_prime/root/table_loader/server_table.gleam"
 
 /// The path of the generated module that imports every table module of the
 /// client.
-pub const registry_path = "src/genesis_prime/table.gleam"
+pub const registry_path = "src/genesis_prime/data/table.gleam"
 
-const table_folder = "genesis_prime/table/"
+const table_folder = "genesis_prime/data/table/"
 
 /// The folders of the table loader's modules, which hold the list and the readers of the tables.
 const loader_folders = [
@@ -26,7 +26,7 @@ const loader_folders = [
   "src/genesis_prime/root/table_loader/",
 ]
 
-/// Each import of a table module in `src/` outside `genesis_prime/table/`
+/// Each import of a table module in `src/` outside `genesis_prime/data/table/`
 /// whose table the list does not hold, and each table the list holds that no
 /// such module imports. A table module is one the registry imports, outside
 /// the loader's folder. The registry and the list are among `files`; when
@@ -82,7 +82,7 @@ fn not_found(path: String) -> Breach {
 }
 
 /// The table modules a file imports, as written in its imports: everything
-/// under `genesis_prime/table/` outside the loader's folder.
+/// under `genesis_prime/data/table/` outside the loader's folder.
 fn table_modules(file: SourceFile) -> List(String) {
   list.filter(syntax.imported_modules(file), is_table_module)
 }

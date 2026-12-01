@@ -9,6 +9,8 @@ import character_tables
 import class_resource_support
 import database_support
 import genesis_prime/character/vendor/vendor
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
@@ -44,8 +46,6 @@ import genesis_prime/shared/creature/static_object.{
 }
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
 import gleam/dict
 import gleam/int
 import gleam/list

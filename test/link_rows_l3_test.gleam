@@ -33,20 +33,20 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/world_entry
 import genesis_prime/connection/intent
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/character_list_entry.{CharacterListEntry}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/delete_character
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/rename_character
 import genesis_prime/link/character_select
 import genesis_prime/link/intent/reader as intent_reader
 import genesis_prime/link/link.{
   type Out, type Stage, AskAnswered, ClientSent, Do, InCharacterSelect,
   Log as LinkLog,
 } as game_link
-import genesis_prime/message/character_list
-import genesis_prime/message/character_list_entry.{CharacterListEntry}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_result
-import genesis_prime/message/delete_character
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/rename_character
 import genesis_prime/platform/client_connection.{
   type Opened, Broken, Inside, Settled,
 }

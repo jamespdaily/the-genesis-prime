@@ -20,10 +20,10 @@
 ////   `build` is the same walk's input for a reader that has the tables and no load
 ////   (genesis_prime/shared/creature/spawn).
 
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_combat
-import genesis_prime/table/faction2
-import genesis_prime/table/faction2_relationship
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/result

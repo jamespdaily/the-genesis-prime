@@ -28,11 +28,11 @@ import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{SeenBy}
-import genesis_prime/message/player_health
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEvent, TimerFired, TimerId,
 }

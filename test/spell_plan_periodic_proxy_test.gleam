@@ -27,18 +27,20 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
+import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes, Subject}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   Applied, LeftOut, ProxyNamesNoSpell, ReadProxy,
 }
 import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
-import genesis_prime/table/spell4_target_mechanics
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int

@@ -90,6 +90,7 @@ import genesis_prime/connection/state.{
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/connection/world as connection_world
+import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
@@ -97,7 +98,6 @@ import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now,
 }
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import gleam/float

@@ -7,7 +7,7 @@
 
 import client_tables
 import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other, Renown}
-import genesis_prime/table/currency_type
+import genesis_prime/data/table/currency_type
 import gleam/int
 import gleam/list
 import owned_test

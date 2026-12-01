@@ -19,12 +19,12 @@
 //// - **The link is read before the count** because the count can close the objective the
 ////   link opens, and the move is of the press that was offered.
 
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/spell/activate.{type Link}
-import genesis_prime/table/id.{type Creature2Id}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move

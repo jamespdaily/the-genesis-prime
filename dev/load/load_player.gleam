@@ -33,11 +33,11 @@
 import bots/game_client
 import bots/login_client.{type Ports}
 import bots/socket_read
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_result
-import genesis_prime/message/create_result
-import genesis_prime/message/game_server_handoff
-import genesis_prime/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/game_server_handoff
+import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Subject}

@@ -12,10 +12,10 @@
 ////   20684, 20325. The innate bases are the Class rows' (`innate_test`).
 
 import client_tables
+import genesis_prime/data/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/innate.{Passive}
-import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

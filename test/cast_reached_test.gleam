@@ -12,6 +12,7 @@
 //// The player 7 is the caster; the creature 77 is the primary target.
 
 import cast_support as support
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/shared/combat/cooldown.{AddMs, Base, Modifier}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/quest/prerequisite
@@ -20,7 +21,6 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/state as cast_state

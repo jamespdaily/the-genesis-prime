@@ -18,17 +18,17 @@
 import cast_item_use_test as items
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_go
 import genesis_prime/shared/quest/objective_advance.{Advance}
 import genesis_prime/shared/spell/activate.{type Target}
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{
   type Effect, type State, WithCast, WithNothing, WithUse,

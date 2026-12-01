@@ -34,11 +34,12 @@
 ////   seed draws nothing for it (the server's choice).
 
 import genesis_prime/data/gap
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
+import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
@@ -47,7 +48,6 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Spell4EffectsId}
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type Effect, type Healed, type Product, type Reached,

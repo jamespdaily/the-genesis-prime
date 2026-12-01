@@ -18,12 +18,12 @@
 //// - This module imports only the generated tables and typed ids, so any game module can
 ////   name a kind.
 
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   type ItemRandomStatGroupId, type UnitProperty2Id, ItemRandomStatGroupId,
   UnitProperty2Id,
 }
-import genesis_prime/table/item_random_stat.{type ItemRandomStat}
-import genesis_prime/table/item_stat.{type ItemStat}
+import genesis_prime/data/table/item_random_stat.{type ItemRandomStat}
+import genesis_prime/data/table/item_stat.{type ItemStat}
 
 /// What a rule reads an item stat entry as.
 pub type Kind {

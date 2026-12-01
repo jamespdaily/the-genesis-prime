@@ -23,19 +23,21 @@ import connection_rule_support as support
 import departures_support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/float32
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message.{ObjectsUnseen} as map_message
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_state
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_position_command.{
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message.{ObjectsUnseen} as map_message
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{

@@ -3,9 +3,9 @@
 //// and SpellslingerSurgedSpell `0x1405e7e50` swaps a press to the ability's alternate
 //// while one is held (`genesis_prime/unit/cast/cast`). A missing row fails the load.
 
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{type Spell4Id, GameFormulaId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{type Spell4Id, GameFormulaId, Spell4Id}
 import gleam/result
 
 /// The formula the client reads the Surge spell from.

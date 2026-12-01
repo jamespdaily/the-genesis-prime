@@ -11,10 +11,10 @@
 //// for a fact to support.
 
 import fact_file
-import genesis_prime/message/cast_result
-import genesis_prime/message/client_message
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_use
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
@@ -22,7 +22,7 @@ import owned_test
 import simplifile
 import tools/message_schema.{type Field}
 
-const schema_path = "src/genesis_prime/message/schema.toml"
+const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 /// The named fields of the cast messages the server sends a default for, by the
 /// owner's name, with the fact each names and the words of that fact's

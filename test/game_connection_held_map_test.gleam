@@ -30,19 +30,22 @@ import game_connection_dev_command_support as dev_support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/float32
-import genesis_prime/map/message.{Left}
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/enter_world
-import genesis_prime/message/experience_gained.{
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/experience_gained.{
   type ExperienceGained, ExperienceGained,
 }
-import genesis_prime/message/item_place
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
+}
+import genesis_prime/map/message.{Left}
 import genesis_prime/platform/account_session.{Claimed}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -58,9 +61,6 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{
-  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
-}
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap, SentByKill,
 }

@@ -19,9 +19,9 @@ import character_support
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/item_moved.{ItemMoved}
-import genesis_prime/message/item_place
-import genesis_prime/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/item_moved.{ItemMoved}
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{OwnEvent}
 import genesis_prime/platform/store/store.{

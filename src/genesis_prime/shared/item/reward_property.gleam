@@ -20,13 +20,13 @@
 ////   features the server does not serve; each joins the message in the step
 ////   that serves its feature.
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/reward_properties.{
+import genesis_prime/data/message/reward_properties.{
   type RewardProperties, RewardProperties,
 }
-import genesis_prime/message/reward_property_entry.{RewardPropertyEntry}
-import genesis_prime/message/reward_property_integer.{RewardPropertyInteger}
-import genesis_prime/table/reward_property_premium_modifier
+import genesis_prime/data/message/reward_property_entry.{RewardPropertyEntry}
+import genesis_prime/data/message/reward_property_integer.{RewardPropertyInteger}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/reward_property_premium_modifier
 import gleam/int
 import gleam/list
 

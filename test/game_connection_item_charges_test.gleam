@@ -33,15 +33,16 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_charges_changed
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/cast_result
-import genesis_prime/message/item_added
-import genesis_prime/message/item_charges_changed
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_removed
-import genesis_prime/message/player_health
-import genesis_prime/message/spell_cast_refused
 import genesis_prime/platform/socket/exchange.{FromStore} as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -51,7 +52,6 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
   ForItems, ItemsSaved, NewItem, SpendItem,
 }
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list

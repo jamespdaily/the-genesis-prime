@@ -22,32 +22,32 @@
 import client_tables
 import coverage_support
 import fixture_tables
-import genesis_prime/data/table/loader/store
-import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/spell/spell_area
-import genesis_prime/shared/spell/spell_plan.{Spell}
-import genesis_prime/table/class
-import genesis_prime/table/creature2
-import genesis_prime/table/eldan_augmentation
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
+import genesis_prime/data/table/class
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/eldan_augmentation
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
   EldanAugmentationId, LevelUpUnlockId, PrerequisiteId, Spell4EffectsId,
   Spell4Id,
 }
-import genesis_prime/table/item2_type
-import genesis_prime/table/item_display
-import genesis_prime/table/item_slot
-import genesis_prime/table/item_special
-import genesis_prime/table/level_up_unlock
-import genesis_prime/table/positional_requirement
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/spell4_group_list
-import genesis_prime/table/spell4_thresholds
-import genesis_prime/table/spell_phase
-import genesis_prime/table/unit_property2
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_display
+import genesis_prime/data/table/item_slot
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/level_up_unlock
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/positional_requirement
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell4_group_list
+import genesis_prime/data/table/spell4_thresholds
+import genesis_prime/data/table/spell_phase
+import genesis_prime/data/table/unit_property2
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan.{Spell}
 import gleam/dict
 import gleam/int
 import gleam/list

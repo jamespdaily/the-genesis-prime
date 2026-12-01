@@ -47,22 +47,22 @@
 
 import genesis_prime/character/item/currency
 import genesis_prime/data/gap
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place
-import genesis_prime/shared/item/item_property
-import genesis_prime/shared/player/level
-import genesis_prime/table/currency_type
-import genesis_prime/table/id.{
+import genesis_prime/data/table/currency_type
+import genesis_prime/data/table/id.{
   type Creature2Id, type CurrencyTypeId, type Item2Id, type Quest2Id,
   Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id,
   WorldZoneId, XpPerLevelId,
 }
-import genesis_prime/table/item2
-import genesis_prime/table/quest2
-import genesis_prime/table/world
-import genesis_prime/table/world_location2
-import genesis_prime/table/world_zone
-import genesis_prime/table/xp_per_level
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/world
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_zone
+import genesis_prime/data/table/xp_per_level
+import genesis_prime/data/world/start_place
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/player/level
 import gleam/bool
 import gleam/float
 import gleam/int

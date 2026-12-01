@@ -28,11 +28,11 @@ import genesis_prime/character/quest/objective.{
   Advanced, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_event.{Killed}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import gleam/list
 import gleam/set
 import owned_test

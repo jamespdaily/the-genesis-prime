@@ -40,10 +40,10 @@
 
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
-import genesis_prime/table/id.{Creature2Id}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

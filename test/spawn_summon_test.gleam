@@ -22,6 +22,7 @@
 import character_tables
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
@@ -32,7 +33,6 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}

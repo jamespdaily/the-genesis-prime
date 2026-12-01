@@ -14,12 +14,12 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Rules, ToLink, ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/chat_line
-import genesis_prime/message/chat_line_accepted
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/platform/recording/wire_recording
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service

@@ -30,18 +30,18 @@
 ////   whose travel is done.
 
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  type Creature2Id, Creature2Id, Faction2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/quest/quest_row.{type Quest}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
-  type Creature2Id, Creature2Id, Faction2Id, QuestObjectiveId, WorldLocation2Id,
-}
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option}

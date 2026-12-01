@@ -7,7 +7,7 @@
 
 import bots/game_client.{HeardLine}
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/chat_line
+import genesis_prime/data/message/chat_line
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import owned_test
 

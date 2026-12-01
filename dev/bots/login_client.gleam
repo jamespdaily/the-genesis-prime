@@ -13,7 +13,7 @@
 import bots/frame_reader
 import bots/scripted_client.{type Reply}
 import bots/socket_read.{type Limit}
-import genesis_prime/message/server_hello
+import genesis_prime/data/message/server_hello
 import genesis_prime/platform/login/rc4
 import genesis_prime/platform/login/sts_xml
 import genesis_prime/platform/socket/cipher

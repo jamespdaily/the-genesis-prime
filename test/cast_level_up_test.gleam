@@ -16,9 +16,9 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_news.{CastFinished, CastStarted, CastWent}
 import genesis_prime/unit/cast/cast

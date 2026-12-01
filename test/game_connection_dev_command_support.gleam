@@ -8,6 +8,7 @@ import departures_support
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
@@ -20,7 +21,6 @@ import genesis_prime/platform/step/step.{
   type ConnectionStep, type Outcome, OwnEvent,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange.{
   type Answer, type Request, AskMap, FromMap, SentByMap,
 }

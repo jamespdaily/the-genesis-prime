@@ -35,16 +35,17 @@ import game_connection_support as connection_support
 import genesis_prime/character/interaction
 import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_removed.{ItemRemoved}
+import genesis_prime/data/message/unit_item_visuals_changed
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/table/id
 import genesis_prime/data/world/start_place
-import genesis_prime/message/buyback_list.{BuybackList}
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
-import genesis_prime/message/dialog_responses_shown.{DialogResponsesShown}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_place
-import genesis_prime/message/item_removed.{ItemRemoved}
-import genesis_prime/message/unit_item_visuals_changed
-import genesis_prime/message/unit_properties_changed
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{type ConnectionEvent, type Event}
@@ -58,7 +59,6 @@ import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_news.{
   CreatureAppeared, LookChanged, PropertiesChanged,
 }
-import genesis_prime/table/id
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{None}

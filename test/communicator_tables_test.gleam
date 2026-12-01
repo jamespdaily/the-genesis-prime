@@ -5,8 +5,8 @@
 import character_tables
 import client_tables
 import genesis_prime/character/quest/communicator
-import genesis_prime/table/id.{Quest2Id}
-import genesis_prime/table/quest2
+import genesis_prime/data/table/id.{Quest2Id}
+import genesis_prime/data/table/quest2
 import gleam/int
 import gleam/list
 import owned_test

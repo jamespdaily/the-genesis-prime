@@ -16,11 +16,11 @@
 ////   lists; a despawn is not among them, and the client reads no row of the type.
 
 import cast_support as support
-import genesis_prime/message/spell_go
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/state.{type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict

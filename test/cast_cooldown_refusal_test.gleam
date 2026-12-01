@@ -5,7 +5,7 @@
 //// time left is past the queue window of 500 ms (`cast_state.queue_window_ms`); the time
 //// left of each kind decides only whether the press is refused, never which result.
 
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
 import genesis_prime/unit/cast/cost.{CooldownsLeft}
 import genesis_prime/unit/cast/state as cast_state
 import gleam/list

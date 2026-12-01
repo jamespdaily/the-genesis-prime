@@ -28,14 +28,14 @@
 ////   right-click of a unit), holds no suspend prerequisite (a Prerequisite the server does
 ////   not read gates when the row works).
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/unit_state
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

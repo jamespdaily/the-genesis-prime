@@ -15,9 +15,9 @@
 
 import character_tables
 import genesis_prime/character/world_entry
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
-import genesis_prime/table/id.{PrerequisiteId}
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}

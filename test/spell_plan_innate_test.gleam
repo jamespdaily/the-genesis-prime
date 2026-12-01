@@ -11,8 +11,8 @@
 ////   60724, 60868; Spellslinger 47273, 47439, 78307.
 
 import client_tables
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{Spell4BaseId}
 import gleam/int
 import gleam/list
 import owned_test

@@ -8,8 +8,8 @@ import client_tables
 import driven_time
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/world_message.{WorldMessage}
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/recorded_realm

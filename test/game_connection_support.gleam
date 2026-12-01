@@ -18,61 +18,66 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{type Settings, Settings} as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
+import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/game_hello_reply.{
+  type GameHelloReply, GameHelloReply,
+}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_kind_3.{MovementKind3}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_position
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_cast.{
+  type UnitCreateCast, UnitCreateCast,
+}
+import genesis_prime/data/message/unit_create_player.{
+  type UnitCreatePlayer, UnitCreatePlayer,
+}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/unit_position_command.{
+  type UnitPositionCommand, UnitPositionCommand,
+}
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stealth
+import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{VendorSale}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/id.{
+  ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/link as game_link
 import genesis_prime/map/map
 import genesis_prime/map/message.{Join, Leave, Left, SeenBy, Summon} as map_message
-import genesis_prime/message/cast_result
-import genesis_prime/message/chat_line
-import genesis_prime/message/combat_result
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/damage_type
-import genesis_prime/message/disconnect_notice.{DisconnectNotice}
-import genesis_prime/message/disconnect_reason
-import genesis_prime/message/game_hello_reply.{
-  type GameHelloReply, GameHelloReply,
-}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_move
-import genesis_prime/message/item_place
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_face_point.{MovementFacePoint}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_kind_3.{MovementKind3}
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/player_health
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_position
-import genesis_prime/message/spell_started
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/unit_create_cast.{
-  type UnitCreateCast, UnitCreateCast,
-}
-import genesis_prime/message/unit_create_player.{
-  type UnitCreatePlayer, UnitCreatePlayer,
-}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_movement
-import genesis_prime/message/unit_position_command.{
-  type UnitPositionCommand, UnitPositionCommand,
-}
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/message/unit_stealth
-import genesis_prime/message/vendor_buyback.{VendorBuyback}
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/message/vendor_sale.{VendorSale}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/platform/account_session.{Claim, Claimed, TakenOver}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -118,9 +123,6 @@ import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_news.{
   type News, type PeerNews, Appeared, CreatureAppeared, PeerNews,
-}
-import genesis_prime/table/id.{
-  ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{

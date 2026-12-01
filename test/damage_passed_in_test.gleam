@@ -12,11 +12,11 @@
 
 import attacker_support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/damage.{
   type OnCaster, Attacker, Formula, OnCaster, Parameter, Unread, Vitals,
 }
-import genesis_prime/table/id.{Spell4EffectsId}
-import genesis_prime/table/spell4_effects
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

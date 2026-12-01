@@ -66,20 +66,25 @@
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/quest_active.{type QuestActive, QuestActive}
+import genesis_prime/data/message/quest_completed.{
+  type QuestCompleted, QuestCompleted,
+}
+import genesis_prime/data/message/quest_known.{QuestKnown}
+import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_periodic_reset.{QuestPeriodicReset}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/table/id.{Quest2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{
   type LoadedSpawns, type SpawnId, SpawnId,
 }
-import genesis_prime/message/quest_active.{type QuestActive, QuestActive}
-import genesis_prime/message/quest_completed.{
-  type QuestCompleted, QuestCompleted,
-}
-import genesis_prime/message/quest_known.{QuestKnown}
-import genesis_prime/message/quest_log as quest_message
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_periodic_reset.{QuestPeriodicReset}
-import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{
@@ -90,9 +95,6 @@ import genesis_prime/shared/quest/quest_row.{type Objective, type Quest}
 import genesis_prime/shared/quest/quest_view.{
   type Entry, type QuestView, Active, Completed, Known,
 }
-import genesis_prime/table/id.{Quest2Id, QuestObjectiveId}
-import genesis_prime/table/quest2.{type Quest2}
-import genesis_prime/table/quest_objective
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

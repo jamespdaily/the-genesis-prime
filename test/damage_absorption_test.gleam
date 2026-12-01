@@ -18,8 +18,10 @@
 //// round(128.4878 + 35.2363) = round(163.724) = 164.
 
 import attacker_support
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
 import genesis_prime/shared/combat/damage.{Attacker, OnCaster}
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import owned_test
 import spell_tables
 

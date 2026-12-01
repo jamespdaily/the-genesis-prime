@@ -6,10 +6,10 @@
 //// - The client's table: all 61 rows are of kinds 0 to 8 (read from the extracted table).
 
 import client_tables
+import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/shared/spell/target_mechanic.{
   Caster, Ground, Targeted, Unread,
 }
-import genesis_prime/table/spell4_target_mechanics
 import gleam/list
 import owned_test
 import unitest

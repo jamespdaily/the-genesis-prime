@@ -12,7 +12,7 @@ import client_tables
 import genesis_prime/data/kind/creation_type.{
   BindPoint, NonPlayer, Other, Refused, SimpleCollidable, Turret,
 }
-import genesis_prime/table/creature2
+import genesis_prime/data/table/creature2
 import gleam/int
 import gleam/list
 import owned_test

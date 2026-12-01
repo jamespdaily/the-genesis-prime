@@ -16,13 +16,13 @@
 ////   `opcode.0x16f` says it never sends the index it already holds.
 
 import client_tables
-import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/spell/innate.{
   type Innate, Innate, InnateAlsoAnAbility, NoSpell, Passive, SlotZeroGated,
-}
-import genesis_prime/table/id.{
-  type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/unit/player/innate_choice.{NotHeld}
 import gleam/dict

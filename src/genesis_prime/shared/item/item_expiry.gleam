@@ -27,11 +27,11 @@
 //// - **A timed row saved before the moment was stored** holds none and never runs out: the
 ////   load gives it no moment. The play database held no such row when the column was added.
 
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/item_property
-import genesis_prime/table/id.{type Item2Id}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

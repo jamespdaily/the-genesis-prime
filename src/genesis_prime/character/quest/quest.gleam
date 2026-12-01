@@ -53,14 +53,25 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/gap
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
+import genesis_prime/data/message/quest_accept.{type QuestAccept}
+import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
+import genesis_prime/data/message/quest_mention.{type QuestMention}
+import genesis_prime/data/message/quest_retry.{type QuestRetry}
+import genesis_prime/data/message/quest_track.{type QuestTrack}
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/episode
+import genesis_prime/data/table/episode_quest
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  type Item2Id, EpisodeId, GameFormulaId, Item2Id, PeriodicQuestGroupId,
+  PrerequisiteId, Quest2Id,
+}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_place
-import genesis_prime/message/quest_abandon.{type QuestAbandon}
-import genesis_prime/message/quest_accept.{type QuestAccept}
-import genesis_prime/message/quest_ignore.{type QuestIgnore}
-import genesis_prime/message/quest_mention.{type QuestMention}
-import genesis_prime/message/quest_retry.{type QuestRetry}
-import genesis_prime/message/quest_track.{type QuestTrack}
+import genesis_prime/data/table/periodic_quest_group
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_quest
@@ -69,17 +80,6 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/episode
-import genesis_prime/table/episode_quest
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
-  type Item2Id, EpisodeId, GameFormulaId, Item2Id, PeriodicQuestGroupId,
-  PrerequisiteId, Quest2Id,
-}
-import genesis_prime/table/item2
-import genesis_prime/table/periodic_quest_group
-import genesis_prime/table/quest2.{type Quest2}
 import gleam/bool
 import gleam/dict
 import gleam/int

@@ -42,10 +42,10 @@
 
 import genesis_prime/character/quest/objective.{Advanced, SendProgress}
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/sight/shown.{ShownObject}
 import gleam/dict
 import gleam/list

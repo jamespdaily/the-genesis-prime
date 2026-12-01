@@ -4,6 +4,7 @@
 //// inputs' times, so no test waits.
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -20,7 +21,6 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
-import genesis_prime/table/id.{type PrerequisiteId, Spell4Id}
 import gleam/dict
 import gleam/int
 import gleam/list

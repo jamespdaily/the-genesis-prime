@@ -15,9 +15,9 @@
 //// 3 Gate. A Surge cast is a press of Spell Surge 47273 (base 31213) at Spell Power 100.
 
 import cast_support as support
+import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
 import genesis_prime/shared/spell/class_resource.{Payment}
 import genesis_prime/shared/unit/unit_news.{CastStarted}
-import genesis_prime/table/id.{type Spell4BaseId, Spell4BaseId}
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/list
 import owned_test

@@ -8,40 +8,43 @@
 ////   (`spell_plan.CooldownStart`, `0x14053e5a0`), the child casts none (kind 3).
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_log.{CombatLog}
-import genesis_prime/message/combat_log_cc_state.{CombatLogCcState}
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_immunity.{CombatLogImmunity}
-import genesis_prime/message/combat_log_interrupted.{CombatLogInterrupted}
-import genesis_prime/message/combat_log_modify_interrupt_armor.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_immunity.{CombatLogImmunity}
+import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
+import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
   CombatLogModifyInterruptArmor,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_result
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/miss_reason
-import genesis_prime/message/spell_cast_confirmed.{SpellCastConfirmed}
-import genesis_prime/message/spell_cast_refused.{SpellCastRefused}
-import genesis_prime/message/spell_effect_damage.{SpellEffectDamage}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick.{type SpellEffectTick}
-import genesis_prime/message/spell_failed.{SpellFailed}
-import genesis_prime/message/spell_finished.{SpellFinished}
-import genesis_prime/message/spell_go.{type SpellGo, SpellGo}
-import genesis_prime/message/spell_miss.{SpellMiss}
-import genesis_prime/message/spell_missed.{type SpellMissed, SpellMissed}
-import genesis_prime/message/spell_stack_removed.{type SpellStackRemoved}
-import genesis_prime/message/spell_started.{type SpellStarted, SpellStarted}
-import genesis_prime/message/spell_target_info.{type SpellTargetInfo}
-import genesis_prime/message/spell_targets_removed.{type SpellTargetsRemoved}
-import genesis_prime/message/spell_threshold_closed.{SpellThresholdClosed}
-import genesis_prime/message/spell_threshold_index.{SpellThresholdIndex}
-import genesis_prime/message/spell_threshold_opened.{SpellThresholdOpened}
-import genesis_prime/message/unit_cc_state_applied.{UnitCcStateApplied}
-import genesis_prime/message/unit_cc_state_ended.{UnitCcStateEnded}
-import genesis_prime/message/unit_tether_anchor.{UnitTetherAnchor}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_result
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/miss_reason
+import genesis_prime/data/message/spell_cast_confirmed.{SpellCastConfirmed}
+import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
+import genesis_prime/data/message/spell_failed.{SpellFailed}
+import genesis_prime/data/message/spell_finished.{SpellFinished}
+import genesis_prime/data/message/spell_go.{type SpellGo, SpellGo}
+import genesis_prime/data/message/spell_miss.{SpellMiss}
+import genesis_prime/data/message/spell_missed.{type SpellMissed, SpellMissed}
+import genesis_prime/data/message/spell_stack_removed.{type SpellStackRemoved}
+import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
+import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/spell_targets_removed.{
+  type SpellTargetsRemoved,
+}
+import genesis_prime/data/message/spell_threshold_closed.{SpellThresholdClosed}
+import genesis_prime/data/message/spell_threshold_index.{SpellThresholdIndex}
+import genesis_prime/data/message/spell_threshold_opened.{SpellThresholdOpened}
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
+import genesis_prime/data/message/unit_tether_anchor.{UnitTetherAnchor}
+import genesis_prime/data/table/id.{type Spell4Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
@@ -49,7 +52,6 @@ import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_info
 import genesis_prime/shared/spell/telegraph_entries.{type Opening}
 import genesis_prime/shared/unit/unit_casts
-import genesis_prime/table/id.{type Spell4Id}
 import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,

@@ -3,6 +3,9 @@
 //// formulas its combat values are worked out with again, and the values a change of a
 //// property gives (genesis_prime/shared/creature/spawn `values_of`).
 
+import genesis_prime/data/table/id.{
+  type Creature2Id, type PrerequisiteId, type UnitProperty2Id,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/damage
@@ -12,9 +15,6 @@ import genesis_prime/shared/combat/shield.{type Regeneration}
 import genesis_prime/shared/creature/creature_combat.{type Combat}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/unit/unit_fields.{type HealthSource}
-import genesis_prime/table/id.{
-  type Creature2Id, type PrerequisiteId, type UnitProperty2Id,
-}
 import gleam/option.{type Option}
 
 /// One creature's place and values, as its 0x262 carries them, so the 0x262

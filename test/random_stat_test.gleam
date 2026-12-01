@@ -16,10 +16,10 @@
 import client_tables
 import fixture_tables
 import genesis_prime/character/item/random_stat
+import genesis_prime/data/table/item2
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
-import genesis_prime/table/item2
 import gleam/int
 import gleam/list
 import gleam/result

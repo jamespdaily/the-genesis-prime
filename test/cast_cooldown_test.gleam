@@ -35,6 +35,7 @@
 ////   moves, and the hold's repeat timer does the same (`cast.hold_repeat`).
 
 import cast_support as support
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/cooldown.{
   type Operation, AddMs, Base, Modifier, NoLonger, SetMs,
@@ -43,7 +44,6 @@ import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell, Always}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state

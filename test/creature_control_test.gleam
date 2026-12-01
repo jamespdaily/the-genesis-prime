@@ -12,7 +12,7 @@
 
 import crowd_control_support
 import fixture_tables
-import genesis_prime/message/crowd_control_state.{
+import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, Fear, Polymorph, Root, Snare, Stun, Tether,
 }
 import genesis_prime/platform/step/step

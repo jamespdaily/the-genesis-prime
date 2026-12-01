@@ -2,7 +2,7 @@
 //// the character's chat and the unit's relayed local line both write.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/chat_line.{ChatLine}
+import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel

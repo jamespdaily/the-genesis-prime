@@ -21,6 +21,7 @@
 ////   input's, so no test waits.
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
@@ -31,7 +32,6 @@ import genesis_prime/platform/step/step.{
   StartServiceTimer, WatchEnded, WatchId,
 }
 import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
-import genesis_prime/table/id.{Spell4Id}
 import gleam/dict
 import gleam/int
 import gleam/list

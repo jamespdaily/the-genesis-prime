@@ -32,16 +32,17 @@ import character_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_health.{UnitHealth}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message.{Gone, ObjectsSeen, ObjectsUnseen, UnitUnseen}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_death_state.{UnitDeathState}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_health.{UnitHealth}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/strike_tell
@@ -50,7 +51,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_news.{PeerNews, Removed}
-import genesis_prime/table/id.{Spell4BaseId}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,

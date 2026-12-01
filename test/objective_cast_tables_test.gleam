@@ -5,16 +5,16 @@
 import client_tables
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/id.{Spell4Id, Spell4TargetMechanicsId}
 import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{Spell4Id, Spell4TargetMechanicsId}
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_target_mechanics
 import genesis_prime/unit/spell/shortcut_spell.{Aimed, CannotBePlanned, Planned}
 import gleam/dict
 import gleam/int

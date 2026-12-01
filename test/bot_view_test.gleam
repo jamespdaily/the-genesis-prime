@@ -13,12 +13,12 @@
 import bots/game_client
 import character_support
 import genesis_prime/data/message/float32
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/player_unit

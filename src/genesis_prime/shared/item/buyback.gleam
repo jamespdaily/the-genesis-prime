@@ -2,8 +2,8 @@
 //// back (genesis_prime/character/vendor/vendor_sale adds an entry, genesis_prime/character/vendor/vendor_purchase
 //// takes one). Types only.
 
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/platform/store/store
-import genesis_prime/table/id.{type Item2Id}
 
 /// What a character has sold to vendors since it entered, newest last: the id the
 /// next sale gets, which the client names an entry by, and each entry.

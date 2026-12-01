@@ -43,12 +43,12 @@
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/server_tutorial.{ServerTutorial}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/server_tutorial.{ServerTutorial}
+import genesis_prime/data/table/tutorial
+import genesis_prime/data/table/world_zone
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/player/top_zone
-import genesis_prime/table/tutorial
-import genesis_prime/table/world_zone
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

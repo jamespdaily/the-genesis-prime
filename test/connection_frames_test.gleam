@@ -9,38 +9,38 @@ import ask_support
 import client_tables
 import creature_path_support as support
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
+import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_21.{MovementKind21}
+import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_timed_path.{MovementTimedPath}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_cast.{UnitCreateCast}
+import genesis_prime/data/message/unit_create_ghost
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_movement.{type UnitMovement, UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/item_slot
+import genesis_prime/data/table/unit_property2
 import genesis_prime/data/world/start_place.{type Place, Facing}
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/movement_face_point.{MovementFacePoint}
-import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_kind_13.{MovementKind13}
-import genesis_prime/message/movement_kind_21.{MovementKind21}
-import genesis_prime/message/movement_kind_26.{MovementKind26}
-import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_timed_path.{MovementTimedPath}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_cast.{UnitCreateCast}
-import genesis_prime/message/unit_create_ghost
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
-import genesis_prime/message/unit_movement.{type UnitMovement, UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/item/look
 import genesis_prime/shared/unit/unit_frame
-import genesis_prime/table/item_slot
-import genesis_prime/table/unit_property2
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state

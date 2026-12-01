@@ -15,12 +15,12 @@
 ////   unit, and a new one at the cap takes the oldest off; a cap of 0 keeps one per
 ////   spell.
 
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/lasting.{
   type Hold, Base, EndsAt, Group, Hold, LastingRow, NoLife, Node, NodeOff, Spell,
   Stack, StackOff, UntilRemoved,
 }
 import genesis_prime/shared/spell/lasts
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

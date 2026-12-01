@@ -16,13 +16,13 @@
 ////   which has no row; no row for 99999.
 
 import character_tables
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/table/id.{Item2Id, Spell4BaseId}
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/id.{Item2Id, Spell4BaseId}
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/prerequisite_player

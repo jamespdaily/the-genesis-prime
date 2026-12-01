@@ -163,15 +163,16 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/player_path.{PlayerPath}
+import genesis_prime/data/message/reward_properties
+import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/message/play_character.{type PlayCharacter}
-import genesis_prime/message/player_path.{PlayerPath}
-import genesis_prime/message/reward_properties
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
@@ -197,7 +198,6 @@ import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/unit/start.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
   ArrivesFromWorld, Identity, Placement, UnitStart,

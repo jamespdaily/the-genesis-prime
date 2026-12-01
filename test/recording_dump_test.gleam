@@ -10,8 +10,8 @@
 //// `wire_client_message_test`'s are.
 
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/game_hello_reply
 import genesis_prime/link/link as game_link
-import genesis_prime/message/game_hello_reply
 import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame

@@ -31,6 +31,7 @@
 import cast_support as support
 import class_resource_support
 import client_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/platform/step/step.{type TimerId, LogWarning, TimerId}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
@@ -40,7 +41,6 @@ import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, CastGate, NoCasterCast, RequirementWaiver, Spell,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick

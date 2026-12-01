@@ -37,16 +37,16 @@ import genesis_prime/character/quest/quest.{
   type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
 }
 import genesis_prime/character/quest/quest_log
-import genesis_prime/message/quest_accept
-import genesis_prime/message/quest_retry.{QuestRetry}
+import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/quest_retry.{QuestRetry}
+import genesis_prime/data/table/id.{Item2Id, Quest2Id}
+import genesis_prime/data/table/quest2.{type Quest2, Quest2}
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, Accepted, ActiveQuest, ActiveRow, HeldItem,
 }
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Factions, Player}
-import genesis_prime/table/id.{Item2Id, Quest2Id}
-import genesis_prime/table/quest2.{type Quest2, Quest2}
 import genesis_prime/unit/sight/shown.{type Picture}
 import gleam/dict
 import gleam/int

@@ -28,19 +28,19 @@ import cast_support
 import connection_rule_support
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_stealth.{CombatLogStealth}
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/unit_stealth.{UnitStealth}
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/map/message.{Left, SeenBy}
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_stealth.{CombatLogStealth}
-import genesis_prime/message/spell_finished
-import genesis_prime/message/unit_stealth.{UnitStealth}
 import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{Character, ForSelect, Listed}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_news.{Appeared, PeerNews, Stealth}
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list

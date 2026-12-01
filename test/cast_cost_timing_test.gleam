@@ -23,7 +23,8 @@
 
 import cast_support as support
 import channel_support
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/spell/class_resource.{
   type Payment, type Resources, Payment,
@@ -31,7 +32,6 @@ import genesis_prime/shared/spell/class_resource.{
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/state.{type Effect} as cast_state

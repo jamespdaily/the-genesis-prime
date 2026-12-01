@@ -6,6 +6,7 @@
 //// measure, through the real protocol.
 
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -17,7 +18,6 @@ import genesis_prime/root/server
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/unit/copy.{Bars, Quests, Revisions}
-import genesis_prime/table/id.{ClassId, RaceId}
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{
   type UnitStart, ArrivesFromPlay, Identity, UnitStart,

@@ -35,9 +35,9 @@
 //// - **Instance ids** of the opening's effects are the creature's own counter, from 1, never used
 ////   twice in its life.
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/shared/creature/creature_guard_spells.{type Guard}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/telegraph_entries

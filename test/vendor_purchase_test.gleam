@@ -46,15 +46,16 @@ import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/buyback_removed
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/data/message/vendor_buyback
+import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/buyback_removed
-import genesis_prime/message/chat_line
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained
-import genesis_prime/message/item_added
-import genesis_prime/message/item_count_changed.{ItemCountChanged}
-import genesis_prime/message/vendor_buyback
-import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, AccountId, Bought, HeldItem, ItemsNotSaved, NewStack,
@@ -63,7 +64,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback, BuybackEntry}
 import genesis_prime/shared/unit/interaction_player.{Player}
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/life/player_life.{type Life}
 import gleam/int
 import gleam/list

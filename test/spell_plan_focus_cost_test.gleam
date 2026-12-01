@@ -7,11 +7,11 @@
 //// client's own reader of type 15.
 
 import client_tables
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{FocusCost}
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

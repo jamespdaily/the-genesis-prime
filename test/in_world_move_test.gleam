@@ -4,14 +4,14 @@
 //// before it has taken the placement, lifted by the 0x635 that echoes the move's value.
 
 import character_tables
+import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/client_control_withdrawn
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/relayed_movement.{Position, Rotation}
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/world_loading_screen_shown
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/client_control_granted
-import genesis_prime/message/client_control_withdrawn
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/relayed_movement.{Position, Rotation}
-import genesis_prime/message/unit_movement
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/world_loading_screen_shown
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/unit/movement/in_world_move

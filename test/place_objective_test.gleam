@@ -27,12 +27,12 @@ import client_tables
 import content_support
 import database_support
 import genesis_prime/character/quest/place_objective
+import genesis_prime/data/table/quest_objective
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/quest_objective
 import gleam/int
 import gleam/list
 import gleam/set

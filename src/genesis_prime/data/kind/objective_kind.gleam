@@ -20,16 +20,16 @@
 //// - This module imports only the generated tables and typed ids, so any game module
 ////   can name a kind.
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   type Creature2DifficultyId, type Creature2Id, type Item2Id,
   type PathSoldierActivateId, type Quest2Id, type Spell4Id, type TargetGroupId,
   type TradeskillSchematic2Id, type VirtualItemId, type WorldZoneId,
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
   Spell4Id, TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
 }
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
 
 /// What a rule reads a QuestObjective row as.
 pub type Kind {

@@ -20,12 +20,12 @@ import genesis_prime/data/kind/objective_kind.{
   Placeholder, ReachPlace, Scripted, ServerChecklist, TalkTo, Unconditional,
   UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
 }
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
   Spell4Id, TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
 }
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest_objective
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest_objective
 import gleam/int
 import gleam/list
 import owned_test

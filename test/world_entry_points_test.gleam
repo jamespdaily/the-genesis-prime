@@ -14,10 +14,10 @@ import ability_points_support as support
 import cast_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
-import genesis_prime/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
-import genesis_prime/table/id.{Spell4BaseId}
 import gleam/list
 import limited_action_set_support as limited
 import owned_test

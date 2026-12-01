@@ -17,11 +17,14 @@
 ////   (`map_ring_test`).
 
 import connection_rule_support as support
+import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
+import genesis_prime/data/table/id.{
+  type PrerequisiteId, Creature2Id, PrerequisiteId,
+}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, Reply, Started,
@@ -30,7 +33,6 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, CreatedWithChecklist, StaticObject,
 }
-import genesis_prime/table/id.{type PrerequisiteId, Creature2Id, PrerequisiteId}
 import gleam/list
 import gleam/option.{Some}
 import gleam/set

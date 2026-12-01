@@ -20,13 +20,13 @@
 ////   (percentage of the maximum, in 32-bit floats; 0 of 0 is not a number, which
 ////   is equal and nothing else) and `.73` (the current value cut toward zero).
 
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, AtLeast, AtMost, Equal, Fails, Greater, Less, NeverRelation,
   NotEqual, NotRead, Passes, Subject, Vital,
 }
 import genesis_prime/shared/spell/lasting
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/dict
 import gleam/int
 import gleam/list

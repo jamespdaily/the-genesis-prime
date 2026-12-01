@@ -21,10 +21,10 @@ import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/player_health.{PlayerHealth}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/map/message.{SeenBy}
-import genesis_prime/message/player_health.{PlayerHealth}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/step/step.{
   type ConnectionStep, LogError, OwnEvent, PeerClosed, TimerFired, TimerId,

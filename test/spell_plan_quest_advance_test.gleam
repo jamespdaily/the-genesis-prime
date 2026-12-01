@@ -15,14 +15,14 @@
 //// - `Spell4Effects.phaseFlags`: bit n is phase n.
 
 import cast_support
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{
   AimsAtCaster, AimsAtPrimaryTarget, Always, Applied, GatedOnCaster, LeftOut,
   QuestAdvance, QuestAdvanceEffect,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4EffectsId}
-import genesis_prime/table/spell4_effects
 import gleam/list
 import gleam/option.{None}
 import owned_test

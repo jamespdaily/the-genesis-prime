@@ -15,12 +15,12 @@ import content_support
 import database_support
 import event_wait
 import exception
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
 }
 import genesis_prime/platform/store/worker
-import genesis_prime/table/id.{Item2Id}
 import gleam/erlang/process
 import gleam/option.{None}
 import gleam/result

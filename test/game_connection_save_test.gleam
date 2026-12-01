@@ -6,7 +6,7 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/state.{Settings}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
 import genesis_prime/platform/socket/exchange as _

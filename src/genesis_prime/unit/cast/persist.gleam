@@ -28,7 +28,7 @@
 ////   (`Spell4Effects.prerequisiteIdTargetApply`), not the primary target the spell
 ////   column's check passes (`spell_plan.proxy_persistences`).
 
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{type Spell}

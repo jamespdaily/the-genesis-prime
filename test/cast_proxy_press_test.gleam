@@ -38,9 +38,9 @@
 import bots/game_client
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
-import genesis_prime/table/id.{type Spell4BaseId, Spell4BaseId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

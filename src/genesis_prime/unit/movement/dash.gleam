@@ -32,15 +32,15 @@
 ////   procs (`gaps`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/dash
+import genesis_prime/data/message/dash_press
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/dash
-import genesis_prime/message/dash_press
+import genesis_prime/data/table/spell4
 import genesis_prime/platform/socket/client_refusal.{type Unwritten}
 import genesis_prime/shared/spell/class_resource.{type Payment, type Resources}
 import genesis_prime/shared/spell/spell_plan.{type Cost}
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId, Spell4Id}
-import genesis_prime/table/spell4
 import genesis_prime/unit/cast/cost
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/intent/unit.{type Kind, Knockdown, Press}

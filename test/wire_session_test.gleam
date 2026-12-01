@@ -29,6 +29,7 @@
 import client_tables
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
@@ -40,7 +41,6 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{Now}
-import genesis_prime/table/world
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

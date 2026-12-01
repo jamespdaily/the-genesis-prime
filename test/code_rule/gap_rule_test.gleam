@@ -144,7 +144,7 @@ fn registry_cases() -> List(Case) {
     ),
     Case(
       Registry(registry_importing(
-        "import genesis_prime/message/planted_message",
+        "import genesis_prime/data/message/planted_message",
         "planted_message.gaps()",
       )),
       [generated_module()],
@@ -154,7 +154,7 @@ fn registry_cases() -> List(Case) {
   ]
 }
 
-const generated_path = "src/genesis_prime/message/planted_message.gleam"
+const generated_path = "src/genesis_prime/data/message/planted_message.gleam"
 
 fn generated_module() -> SourceFile {
   planted.file(generated_path, [

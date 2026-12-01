@@ -32,16 +32,16 @@
 ////   (item_property), so the 0x4000 rule here is the client's, kept for an item
 ////   outside a Novice set.
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/table/id.{
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/id.{
   type Item2Id, type ItemDisplayId, type ItemSlotId, Item2Id, Item2TypeId,
   ItemDisplayId, ItemSlotId,
 }
-import genesis_prime/table/item2
-import genesis_prime/table/item2_type
-import genesis_prime/table/item_display
-import genesis_prime/table/item_display_source_entry
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_display
+import genesis_prime/data/table/item_display_source_entry
+import genesis_prime/data/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

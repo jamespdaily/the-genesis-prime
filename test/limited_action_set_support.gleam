@@ -11,17 +11,17 @@ import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set.{
   type Effect, Log, Send,
 }
+import genesis_prime/data/message/action_set.{type ActionSet}
+import genesis_prime/data/message/action_set_amps
+import genesis_prime/data/message/action_set_saved
+import genesis_prime/data/table/id.{type Spell4BaseId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/action_set.{type ActionSet}
-import genesis_prime/message/action_set_amps
-import genesis_prime/message/action_set_saved
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
-import genesis_prime/table/id.{type Spell4BaseId, ClassId}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

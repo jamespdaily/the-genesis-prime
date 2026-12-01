@@ -24,7 +24,7 @@
 
 import cast_support as support
 import channel_support.{type Run, type Scene, type Step}
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}

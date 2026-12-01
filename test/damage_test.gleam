@@ -28,13 +28,13 @@
 
 import attacker_support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/damage.{
   Attacker, Attributes, Formula, Known, OfTarget, OnCaster, Parameter, Unread,
   Vitals,
 }
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Spell4EffectsId, UnitProperty2Id}
-import genesis_prime/table/spell4_effects
 import gleam/float
 import gleam/int
 import gleam/list

@@ -16,6 +16,14 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/create_character
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/disconnect_reason.{
+  type DisconnectReason, AccountDisconnected, LostUserServer,
+}
+import genesis_prime/data/message/game_hello_reply
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/link/character_select
 import genesis_prime/link/hello_reply
 import genesis_prime/link/intent/reader as intent_reader
@@ -29,14 +37,6 @@ import genesis_prime/link/link.{
 import genesis_prime/link/message as link_message
 import genesis_prime/link/routing
 import genesis_prime/map/message as map_message
-import genesis_prime/message/create_character
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/disconnect_reason.{
-  type DisconnectReason, AccountDisconnected, LostUserServer,
-}
-import genesis_prime/message/game_hello_reply
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/rename_character.{RenameCharacter}
 import genesis_prime/platform/account_session.{Claimed, TakenOver}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_connection

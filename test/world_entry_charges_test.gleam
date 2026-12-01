@@ -19,11 +19,11 @@ import equip_requirement_support
 import fixture_tables
 import genesis_prime/character/item/inventory
 import genesis_prime/character/world_entry
-import genesis_prime/message/item_split
+import genesis_prime/data/message/item_split
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   AccountId, FillCharges, ItemFill, ItemMade, Placed,
 }
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/life/player_life
 import gleam/int
 import gleam/list

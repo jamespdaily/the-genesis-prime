@@ -39,29 +39,29 @@
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/float32
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place
-import genesis_prime/message/account_entitlements.{AccountEntitlements}
-import genesis_prime/message/character_list.{CharacterList}
-import genesis_prime/message/character_list_entry.{
+import genesis_prime/data/message/character_list.{CharacterList}
+import genesis_prime/data/message/character_list_entry.{
   type CharacterListEntry, CharacterListEntry,
 }
-import genesis_prime/message/create_character.{type CreateCharacter}
-import genesis_prime/message/create_character_result.{CreateCharacterResult}
-import genesis_prime/message/create_result.{type CreateResult}
-import genesis_prime/message/delete_character.{type DeleteCharacter}
-import genesis_prime/message/delete_character_result.{DeleteCharacterResult}
-import genesis_prime/message/delete_result.{type DeleteResult}
-import genesis_prime/message/held_entitlement.{HeldEntitlement}
-import genesis_prime/message/max_character_level.{MaxCharacterLevel}
-import genesis_prime/message/play_character_refused.{PlayCharacterRefused}
-import genesis_prime/message/play_refusal
-import genesis_prime/message/premium_tier.{PremiumTier}
-import genesis_prime/message/rename_character.{type RenameCharacter}
-import genesis_prime/message/rename_character_result.{RenameCharacterResult}
-import genesis_prime/message/rename_result.{type RenameResult}
+import genesis_prime/data/message/create_character.{type CreateCharacter}
+import genesis_prime/data/message/create_character_result.{CreateCharacterResult}
+import genesis_prime/data/message/create_result.{type CreateResult}
+import genesis_prime/data/message/delete_character.{type DeleteCharacter}
+import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
+import genesis_prime/data/message/delete_result.{type DeleteResult}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/held_entitlement.{HeldEntitlement}
+import genesis_prime/data/message/max_character_level.{MaxCharacterLevel}
+import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
+import genesis_prime/data/message/play_refusal
+import genesis_prime/data/message/premium_tier.{PremiumTier}
+import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/rename_character_result.{RenameCharacterResult}
+import genesis_prime/data/message/rename_result.{type RenameResult}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{

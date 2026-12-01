@@ -35,7 +35,13 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{
+  Creature2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
@@ -47,10 +53,6 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
-import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/id.{Creature2Id, QuestObjectiveId, WorldLocation2Id}
-import genesis_prime/table/quest_objective.{type QuestObjective}
-import genesis_prime/table/world_location2.{type WorldLocation2}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

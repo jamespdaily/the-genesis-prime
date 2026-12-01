@@ -14,9 +14,9 @@ import genesis_prime/connection/state.{
   Waiting,
 } as connection_state
 import genesis_prime/connection/world as connection_world
+import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/link/character_select
 import genesis_prime/link/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
-import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{

@@ -18,9 +18,11 @@
 import cast_support
 import character_tables
 import client_tables
+import genesis_prime/data/message/player_character_state.{
+  type PlayerCharacterState,
+}
+import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/player_character_state.{type PlayerCharacterState}
-import genesis_prime/message/reputation_list.{ReputationList}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type Character, HeldCurrency}
 import gleam/bit_array

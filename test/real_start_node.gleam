@@ -25,10 +25,10 @@ import driven_time
 import fixed_seed
 import game_wire_support
 import genesis_prime
-import genesis_prime/message/create_result
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/quest_objective_progress
-import genesis_prime/message/quest_state
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/listener
 import genesis_prime/root/server

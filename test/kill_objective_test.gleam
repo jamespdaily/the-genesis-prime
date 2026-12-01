@@ -32,15 +32,15 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, QuestObjectiveId}
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
 import gleam/int
 import gleam/list
 import gleam/set

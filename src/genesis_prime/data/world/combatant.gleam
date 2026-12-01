@@ -40,10 +40,10 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
-import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/quest_objective
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}

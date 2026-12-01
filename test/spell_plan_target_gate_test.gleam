@@ -24,12 +24,12 @@
 ////   client's own type 80 remove 173068 (Spell4 41193, target apply 650) is one.
 
 import fixture_tables
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{
   type Condition, type Spell, GatedOnCasterAndTarget, GatedOnTarget,
 }
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
-import genesis_prime/table/spell4_effects
 import gleam/list
 import gleam/string
 import owned_test

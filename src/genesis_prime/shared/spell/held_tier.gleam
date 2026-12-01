@@ -35,9 +35,9 @@
 ////   the held ability, since the key up names the bag index and a tier change between the key
 ////   down and the key up gives another Spell4 id (genesis_prime/unit/cast/press).
 
+import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan.{type Plans, type TierPlans}
 import genesis_prime/shared/spell/spell_tier.{type SpellTiers}
-import genesis_prime/table/id.{type Spell4BaseId}
 import gleam/bool
 import gleam/dict
 import gleam/list

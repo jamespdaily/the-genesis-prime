@@ -5,9 +5,9 @@
 //// - A use or a cast counts a unit once by its spawn (`quest_log.used`), so the event
 ////   carries the spawn's id beside the unit id the client knows it by.
 
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/table/id.{type Spell4Id}
 import gleam/option.{type Option}
 
 /// A creature or object the player's client shows, as a use or a cast counts it: the unit

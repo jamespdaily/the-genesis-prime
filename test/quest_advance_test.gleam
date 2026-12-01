@@ -27,14 +27,14 @@ import genesis_prime/character/quest/objective.{
 }
 import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/objective_advance.{type Advance, Advance}
 import genesis_prime/shared/quest/objective_event.{
   type Event, Cast, CastTarget, Used,
 }
-import genesis_prime/table/id.{Quest2Id, Spell4Id}
-import genesis_prime/table/quest2
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

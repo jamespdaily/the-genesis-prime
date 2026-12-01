@@ -76,9 +76,9 @@ import genesis_prime/connection/state.{
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}

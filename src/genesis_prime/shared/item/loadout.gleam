@@ -47,7 +47,15 @@
 ////   connection reads a player's gear from the items it holds (genesis_prime/shared/item/gear),
 ////   and the set is what character creation saves there.
 
+import genesis_prime/data/table/character_creation.{type CharacterCreation}
+import genesis_prime/data/table/creature_level
+import genesis_prime/data/table/id.{
+  type ClassId, type Item2Id, type Spell4BaseId, ClassId, CreatureLevelId,
+  Item2Id, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level.{type SpellLevel}
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, type ItemPropertyError,
 }
@@ -57,14 +65,6 @@ import genesis_prime/shared/item/worn_visual.{
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/innate.{type Innate}
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/character_creation.{type CharacterCreation}
-import genesis_prime/table/creature_level
-import genesis_prime/table/id.{
-  type ClassId, type Item2Id, type Spell4BaseId, ClassId, CreatureLevelId,
-  Item2Id, Spell4BaseId, Spell4Id,
-}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level.{type SpellLevel}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

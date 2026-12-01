@@ -3,10 +3,10 @@
 //// specials, its interrupt armor and its defence. The creature's life and fight rules
 //// (genesis_prime/unit/creature/creature_life, creature_fight) read these types.
 
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/area.{type Anchor, type Inside, type Row}
 import genesis_prime/shared/combat/hit.{type Defence, type Offence}
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
-import genesis_prime/table/id.{type Spell4Id}
 import gleam/float
 import gleam/option.{type Option}
 

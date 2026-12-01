@@ -13,8 +13,9 @@
 //// - A caster's unit id is 100 plus its connection number in these tests, as the connection
 ////   tests' map gives it (`game_connection_support.viewer_unit_id`).
 
-import genesis_prime/message/spell_effect_info
-import genesis_prime/message/spell_target_info
+import genesis_prime/data/message/spell_effect_info
+import genesis_prime/data/message/spell_target_info
+import genesis_prime/data/table/id.{type Spell4Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/player_change.{
   type Sight, EndsWhenUnseen, KeptWhenUnseen,
@@ -24,7 +25,6 @@ import genesis_prime/shared/unit/unit_casts.{
   type HeldEffect, CastView, EndsAt, HeldEffect, ViewTarget,
 }
 import genesis_prime/shared/unit/unit_properties.{type Source, Source}
-import genesis_prime/table/id.{type Spell4Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/sight/held_changes.{type Held}
 import gleam/list
 import gleam/option.{None, Some}

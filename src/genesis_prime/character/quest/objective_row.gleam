@@ -19,11 +19,11 @@
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/id.{QuestObjectiveId}
-import genesis_prime/table/quest_objective
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

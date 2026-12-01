@@ -78,8 +78,9 @@
 ////   release or a cancel.
 
 import genesis_prime/data/gap
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -88,7 +89,6 @@ import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate

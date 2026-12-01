@@ -42,20 +42,22 @@
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/dev_command
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/chat_channel_joined.{ChatChannelJoined}
-import genesis_prime/message/chat_channel_result.{
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/chat_channel_result.{
   type ChatChannelResult, DoesntExist, InvalidMessageText, NoPermissions,
   NotInGroup,
 }
-import genesis_prime/message/chat_format.{type ChatFormat}
-import genesis_prime/message/chat_line.{ChatLine}
-import genesis_prime/message/chat_line_accepted.{ChatLineAccepted}
-import genesis_prime/message/chat_result.{ChatResult}
-import genesis_prime/message/chat_zone_named.{ChatZoneNamed}
-import genesis_prime/message/send_chat_line.{type SendChatLine}
-import genesis_prime/message/send_whisper.{type SendWhisper}
-import genesis_prime/message/whisper_failed.{WhisperFailed}
+import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_line.{ChatLine}
+import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
+import genesis_prime/data/message/chat_result.{ChatResult}
+import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/send_chat_line.{type SendChatLine}
+import genesis_prime/data/message/send_whisper.{type SendWhisper}
+import genesis_prime/data/message/whisper_failed.{WhisperFailed}
+import genesis_prime/data/table/chat_channel.{type ChatChannel} as chat_channel_table
+import genesis_prime/data/table/id.{ChatChannelId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -67,8 +69,6 @@ import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, type Tell, Line,
 }
 import genesis_prime/shared/player/top_zone.{type TopZones}
-import genesis_prime/table/chat_channel.{type ChatChannel} as chat_channel_table
-import genesis_prime/table/id.{ChatChannelId}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

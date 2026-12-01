@@ -2,12 +2,12 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/login/guid.{type Guid}
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
   CharacterCustomizationLabelId,
 }
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/login/guid.{type Guid}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}

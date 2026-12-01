@@ -29,22 +29,27 @@ import fixture_tables
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
-import genesis_prime/map/message as map_message
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/unit_create_cast.{
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
-import genesis_prime/message/unit_create_player.{
+import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
+import genesis_prime/data/table/id.{
+  type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/exchange.{AskGame} as connection_exchange
@@ -67,9 +72,6 @@ import genesis_prime/shared/unit/unit_news.{
   HeldCastStarted, InterruptArmor, PropertiesChanged, Removed,
 }
 import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
-import genesis_prime/table/id.{
-  type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, TellBroadcast,
 }

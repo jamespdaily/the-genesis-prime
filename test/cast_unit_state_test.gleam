@@ -25,17 +25,21 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_immunity.{CombatLogImmunity}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state.{
+  type CrowdControlState, Stun,
+}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_immunity.{CombatLogImmunity}
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state.{type CrowdControlState, Stun}
-import genesis_prime/message/spell_go
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature/creature_path
@@ -44,8 +48,6 @@ import genesis_prime/shared/spell/activate.{Body, Usable}
 import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/unit_state
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick

@@ -18,11 +18,11 @@
 ////   modifiers are (`genesis_prime/shared/unit/unit_properties`).
 
 import cast_support
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/shared/combat/cooldown.{
   type Book, type Operation, AddMs, Base, CooldownGroup, EverySpell, Modifier,
   Multiply, NoLonger, SetMs, Spell, SpellGroup, Unchanged,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import gleam/list
 import owned_test
 

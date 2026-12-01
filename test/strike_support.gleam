@@ -2,6 +2,7 @@
 //// begin a round with.
 
 import attacker_support
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type LogLevel, type TimerId}
@@ -15,7 +16,6 @@ import genesis_prime/shared/spell/spell_area.{DamageEffect}
 import genesis_prime/shared/spell/spell_plan.{AimsAtArea}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/player_faction.{Exile}
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown.{ShownCreature}

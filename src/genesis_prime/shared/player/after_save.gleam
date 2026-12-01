@@ -1,7 +1,7 @@
 //// What a save of the player's place is for, so its answer knows what comes next. Types only:
 //// the character's `Save` message names it, and the unit's rule for a finished camp builds it.
 
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import gleam/option.{type Option}
 
 /// What a save of the player's place is for, so its answer knows what comes next.

@@ -1,7 +1,7 @@
 //// The quests a creature gives and receives, read from its Creature2 columns
 //// questIdGiven00 to 24 and questIdReceive00 to 24.
 
-import genesis_prime/table/creature2.{type Creature2}
+import genesis_prime/data/table/creature2.{type Creature2}
 import gleam/list
 
 /// The quests the creature gives and receives, by quest id, in the order of its

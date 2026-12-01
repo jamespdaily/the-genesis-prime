@@ -16,13 +16,13 @@ import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_turn_in.{type Taken}
 import genesis_prime/character/vendor/vendor_trade.{type Effect}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/platform/store/store.{type HeldItem, type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{type Factions, Factions}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/id.{RaceId}
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/shown
 import gleam/int

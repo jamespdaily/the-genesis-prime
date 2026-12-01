@@ -21,15 +21,15 @@
 import dropped_support
 import fixture_tables
 import genesis_prime/connection/intent
+import genesis_prime/data/message/client_option
+import genesis_prime/data/message/statistic_event.{StatisticEvent}
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }
 import genesis_prime/link/intent/link
-import genesis_prime/message/client_option
-import genesis_prime/message/statistic_event.{StatisticEvent}
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
-import genesis_prime/table/game_formula
 import gleam/bit_array
 import gleam/int
 import gleam/list

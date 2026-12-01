@@ -19,21 +19,21 @@ import fixture_tables
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
-import genesis_prime/message/item_place
-import genesis_prime/message/unit_float_stat_changed.{
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty}
-import genesis_prime/message/unit_stat.{UnitStat}
-import genesis_prime/message/unit_stat_float.{UnitStatFloat}
-import genesis_prime/message/unit_stat_value
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/message/unit_stat.{UnitStat}
+import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
+import genesis_prime/data/message/unit_stat_value
+import genesis_prime/data/table/id.{ClassId, Item2Id}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{type HeldItem, Character, HeldItem}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{ClassId, Item2Id}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

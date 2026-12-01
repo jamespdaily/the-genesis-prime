@@ -15,6 +15,7 @@
 //// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
@@ -27,7 +28,6 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_casts.{EndsAt, HeldEffect}
 import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
 import genesis_prime/shared/unit/unit_properties.{Source}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import gleam/bool
 import gleam/int
 import gleam/list

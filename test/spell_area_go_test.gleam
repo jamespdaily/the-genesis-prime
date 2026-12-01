@@ -11,13 +11,13 @@
 ////   param00 by param02, shape 2 a box of param00 by param02.
 
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/area.{
   type Inside, type Placement, Box, Circle, Cone, InsideRow, InsideShapes,
   Placement, Rectangle,
 }
 import genesis_prime/shared/spell/spell_area
-import genesis_prime/table/id.{Spell4Id}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import owned_test

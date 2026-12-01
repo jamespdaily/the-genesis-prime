@@ -25,33 +25,34 @@
 
 import cast_support as support
 import crowd_control_support
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_log_cc_state.{CombatLogCcState}
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_immunity.{CombatLogImmunity}
-import genesis_prime/message/combat_log_interrupted.{CombatLogInterrupted}
-import genesis_prime/message/combat_log_modify_interrupt_armor.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_immunity.{CombatLogImmunity}
+import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
+import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
   CombatLogModifyInterruptArmor,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_result
-import genesis_prime/message/crowd_control_state.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_result
+import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, AbilityRestriction, Knockdown, Root, Silence, Stun,
   Tether,
 }
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_failed
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/unit_cc_state_applied
-import genesis_prime/message/unit_cc_state_ended.{
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/unit_cc_state_applied
+import genesis_prime/data/message/unit_cc_state_ended.{
   type UnitCcStateEnded, UnitCcStateEnded,
 }
-import genesis_prime/message/unit_tether_anchor
+import genesis_prime/data/message/unit_tether_anchor
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasting
@@ -59,7 +60,6 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell, GlobalCooldown, Spell}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/gate as cast_gate

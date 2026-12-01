@@ -41,8 +41,14 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/data/gap
+import genesis_prime/data/message/action_set_save
+import genesis_prime/data/table/action_slot_prereq
+import genesis_prime/data/table/id.{
+  type ClassId, type EldanAugmentationId, type Spell4BaseId, EldanAugmentationId,
+  PrerequisiteId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/action_set_save
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store.{
@@ -53,12 +59,6 @@ import genesis_prime/shared/quest/prerequisite.{type Relation}
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy
-import genesis_prime/table/action_slot_prereq
-import genesis_prime/table/id.{
-  type ClassId, type EldanAugmentationId, type Spell4BaseId, EldanAugmentationId,
-  PrerequisiteId, Spell4BaseId,
-}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

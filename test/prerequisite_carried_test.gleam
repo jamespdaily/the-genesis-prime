@@ -10,11 +10,11 @@
 //// - Spell4GroupList 464 is the group of Cripple's first hit, the one Prerequisite 13148
 ////   asks the caster's own cast of.
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, Fails, NotRead, Passes, Subject,
 }
 import genesis_prime/shared/spell/lasting
-import genesis_prime/table/id.{Spell4Id}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

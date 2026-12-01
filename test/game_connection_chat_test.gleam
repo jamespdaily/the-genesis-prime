@@ -10,10 +10,10 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/send_chat_line
+import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/map/message.{Left, SeenBy, Summoned} as _
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/send_chat_line
-import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{

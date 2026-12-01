@@ -27,21 +27,26 @@ import connection_rule_support as support
 import creature_news_support
 import crowd_control_support
 import fixture_tables
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/spell_telegraph_position.{
+  SpellTelegraphPosition,
+}
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_initial_position.{SpellInitialPosition}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_target_info.{SpellTargetInfo}
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
-import genesis_prime/message/spell_telegraph_position.{SpellTelegraphPosition}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
@@ -72,7 +77,6 @@ import genesis_prime/shared/unit/unit_news.{
   CreatureFaces, CreatureMoved, CreaturePlaced, PeerNews,
 }
 import genesis_prime/shared/unit/unit_properties.{type Modifier, Change}
-import genesis_prime/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
 import gleam/dict

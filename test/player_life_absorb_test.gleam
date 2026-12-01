@@ -20,11 +20,11 @@
 //// A Magic blow here has no mitigation: the defence is `hit.unprotected` with the shield's
 //// 0.625.
 
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/shared/combat/hit.{type Defence, Defence}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{Source}
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/life/player_life.{
   type Effect, type Life, OwnAbsorption, OwnDeathState, OwnHealth, OwnShield,
   StartTimer, ToClient, ToViewers,

@@ -11,21 +11,21 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/data/world/start_place
-import genesis_prime/message/spell_position
-import genesis_prime/message/spell_started.{SpellStarted}
-import genesis_prime/message/spell_target_info.{type SpellTargetInfo}
-import genesis_prime/message/unit_create_cast.{
+import genesis_prime/data/message/spell_position
+import genesis_prime/data/message/spell_started.{SpellStarted}
+import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/world/start_place
 import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Node}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts.{
   type CastView, type HeldEffect, CastView, HeldEffect, UntilRemoved, ViewTarget,
 }
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/int
 import gleam/list

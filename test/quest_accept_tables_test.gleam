@@ -20,12 +20,12 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest.{
   type Verdict, Acceptable, Asker, NotRead, Refused,
 }
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/quest2.{type Quest2}
 import gleam/dict
 import gleam/int
 import gleam/io

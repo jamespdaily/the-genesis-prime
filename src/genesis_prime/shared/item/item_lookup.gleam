@@ -1,6 +1,6 @@
 //// Finding a held item in the character's items: by the place it is held at, or by its guid.
 
-import genesis_prime/message/item_place.{type ItemPlace}
+import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/platform/store/store.{type HeldItem}
 import gleam/list
 import gleam/option.{type Option}

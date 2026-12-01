@@ -11,9 +11,9 @@
 ////   game object, so the Holocrypt's burst sends no second 0x25E.
 
 import game_connection_support
-import genesis_prime/message/player_character_state
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/store/store
-import genesis_prime/table/id.{ClassId}
 import gleam/list
 import owned_test
 

@@ -23,9 +23,9 @@ import cast_support as support
 import client_tables
 import fixture_tables
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/world/start_place
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/cast_result
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate.{type Target, Body, Usable}
@@ -38,19 +38,21 @@ import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/shortcut_spell
 
+import genesis_prime/data/message/crowd_control_state.{
+  type CrowdControlState, Stun,
+}
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState, Stun}
-import genesis_prime/message/interaction_result
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_go
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/table/prerequisite
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}

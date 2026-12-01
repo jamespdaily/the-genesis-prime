@@ -26,9 +26,10 @@
 import character_tables
 import connection_rule_support as support
 import exception
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{Join, Joined, Leave, Left} as map_message
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -39,7 +40,6 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/unit/player_unit
-import genesis_prime/table/id.{ClassId, RaceId}
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int

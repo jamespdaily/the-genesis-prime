@@ -28,10 +28,10 @@ import fixture_tables
 import genesis_prime/character/item/equip_requirement.{
   type Wearer, PrerequisiteNotRead, Refused, Wearable, Wearer,
 }
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/shared/item/item_property
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import gleam/list
 import owned_test
 import planted_table.{Integer}

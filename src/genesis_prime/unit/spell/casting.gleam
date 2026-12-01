@@ -115,15 +115,23 @@ import genesis_prime/unit/sight/look as connection_look
 import genesis_prime/unit/spell/item_spend as connection_item_spend
 import genesis_prime/unit/spell/item_use
 
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/unit_health.{UnitHealth}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/eldan_augmentation
+import genesis_prime/data/table/id.{
+  type Creature2Id, type Item2Id, Creature2Id, Faction2Id, RaceId, Spell4Id,
+}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/message/cast_activate.{type CastActivate}
-import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
-import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/message/item_use as item_use_message
-import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
@@ -141,12 +149,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/unit_state as held_unit_state
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/creature2
-import genesis_prime/table/eldan_augmentation
-import genesis_prime/table/id.{
-  type Creature2Id, type Item2Id, Creature2Id, Faction2Id, RaceId, Spell4Id,
-}
-import genesis_prime/table/item2
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}

@@ -9,16 +9,19 @@ import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_effect_tick.{SpellEffectTick}
+import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_stack_removed.{SpellStackRemoved}
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_effect_tick.{SpellEffectTick}
-import genesis_prime/message/spell_go.{SpellGo}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_stack_removed.{SpellStackRemoved}
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{OwnEvent}
@@ -26,7 +29,6 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{
   Appeared, CastFinished, CastStarted, CastWent, Removed,
 }
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange
 import gleam/list

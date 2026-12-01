@@ -20,11 +20,11 @@ import cast_support
 import client_tables
 import fixture_tables
 import genesis_prime/character/ability/limited_action_set
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/item/gear

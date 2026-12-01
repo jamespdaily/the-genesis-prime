@@ -2,8 +2,8 @@
 //// same way: 0x262 for a unit and 0x636 for the control of one.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// 0x262 for a unit, as the map built it: the entry burst's own player and

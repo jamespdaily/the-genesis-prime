@@ -21,16 +21,16 @@
 
 import character_tables
 import fixture_tables
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   ItemCharges, ItemObjectiveComplete, ItemQuestRequirementsNotMet,
   ItemTooHighLevel, SpellPreRequisites,
 }
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/table/id.{type Spell4Id, Item2Id, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/table/id.{type Spell4Id, Item2Id, Spell4Id}
 import genesis_prime/unit/spell/item_use.{
   Declined, NotSentByClient, UnreadPrerequisite,
 }

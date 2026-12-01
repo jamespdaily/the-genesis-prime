@@ -38,7 +38,17 @@
 ////   else every hit row (`SpellArea.inside_by_go`), a server guess (`opcode.0x7f4.phase`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{
+  type Spell4EffectsId, type Spell4Id, Spell4AoeTargetConstraintsId,
+  Spell4EffectsId, TelegraphDamageId,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_aoe_target_constraints
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell4_telegraph
+import genesis_prime/data/table/telegraph_damage
 import genesis_prime/shared/combat/area.{
   type Anchor, type Inside, type Placement, type Row, Box, Circle, Cone,
   FixedAtCaster, FixedAtTarget, FollowsCaster, FollowsTarget, Furthest,
@@ -54,16 +64,6 @@ import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/spell/telegraph_window
 import genesis_prime/shared/spell/ticking
-import genesis_prime/table/id.{
-  type Spell4EffectsId, type Spell4Id, Spell4AoeTargetConstraintsId,
-  Spell4EffectsId, TelegraphDamageId,
-}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_aoe_target_constraints
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/spell4_telegraph
-import genesis_prime/table/telegraph_damage
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

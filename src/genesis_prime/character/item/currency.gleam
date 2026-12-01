@@ -25,15 +25,15 @@
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/table/currency_type
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{CurrencyTypeId, GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
-import genesis_prime/table/currency_type
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{CurrencyTypeId, GameFormulaId}
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int

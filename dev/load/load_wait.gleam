@@ -52,10 +52,10 @@
 import argv
 import exception
 import genesis_prime
-import genesis_prime/message/vendor_item.{type VendorItem}
+import genesis_prime/data/message/vendor_item.{type VendorItem}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/platform/step/runtime
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
 import gleam/bool
 import gleam/erlang/process
 import gleam/float

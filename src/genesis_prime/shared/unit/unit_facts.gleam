@@ -3,9 +3,9 @@
 //// own life and the place it stands at. The unit builds one (genesis_prime/unit/sight/shown
 //// `facts`) and sends it with each message that asks the character to decide.
 
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
-import genesis_prime/table/id.{type Creature2Id}
 import gleam/dict.{type Dict}
 
 /// A unit a player may talk to, as the client's click reads it: what its 0x262 gave it

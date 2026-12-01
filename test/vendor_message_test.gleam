@@ -11,15 +11,15 @@
 //// client's 0x166 (`opcode.0x166`) is a place (location 9 bits, bag index 32) and a
 //// quantity (32).
 
-import genesis_prime/message/buyback_added.{BuybackAdded}
-import genesis_prime/message/buyback_entry.{type BuybackEntry, BuybackEntry}
-import genesis_prime/message/buyback_list.{BuybackList}
-import genesis_prime/message/buyback_removed.{BuybackRemoved}
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/vendor_buyback.{VendorBuyback}
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/message/vendor_sale.{VendorSale}
+import genesis_prime/data/message/buyback_added.{BuybackAdded}
+import genesis_prime/data/message/buyback_entry.{type BuybackEntry, BuybackEntry}
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/buyback_removed.{BuybackRemoved}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{VendorSale}
 import gleam/bit_array
 import gleam/int
 import gleam/list

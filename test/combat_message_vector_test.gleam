@@ -16,89 +16,93 @@
 //// values, the values encode back to them, and every shorter run of the bytes
 //// ends inside a field.
 
+import genesis_prime/data/message/ability_hold.{AbilityHold}
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers.{AbilityTiers}
+import genesis_prime/data/message/action_set.{ActionSet}
+import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
+import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/ability_hold.{AbilityHold}
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers.{AbilityTiers}
-import genesis_prime/message/action_set.{ActionSet}
-import genesis_prime/message/action_set_save.{ActionSetSave}
-import genesis_prime/message/action_set_saved.{ActionSetSaved}
-import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/cancel_cast.{CancelCast}
-import genesis_prime/message/cast_ability.{CastAbility}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/cast_result.{SpellCancelled, TargetRangeMax}
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/cancel_cast.{CancelCast}
+import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/cast_result.{SpellCancelled, TargetRangeMax}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/combat_log.{CombatLog}
-import genesis_prime/message/combat_log_death.{CombatLogDeath}
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_resurrect.{CombatLogResurrect}
-import genesis_prime/message/combat_log_stealth.{CombatLogStealth}
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/held_item.{HeldItem}
-import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
-import genesis_prime/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/message/interaction_result
-import genesis_prime/message/item_added.{ItemAdded}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_path.{MovementPath}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_timed_path.{MovementTimedPath}
-import genesis_prime/message/player_health.{PlayerHealth}
-import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/resurrection_window.{ResurrectionWindow}
-import genesis_prime/message/shared_item.{SharedItem}
-import genesis_prime/message/spell_cast_confirmed.{SpellCastConfirmed}
-import genesis_prime/message/spell_cast_refused.{SpellCastRefused}
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_damage.{SpellEffectDamage}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick.{SpellEffectTick}
-import genesis_prime/message/spell_finished.{SpellFinished}
-import genesis_prime/message/spell_go.{type SpellGo, SpellGo}
-import genesis_prime/message/spell_hit_entry.{SpellHitEntry}
-import genesis_prime/message/spell_initial_position.{
+import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_death.{CombatLogDeath}
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_resurrect.{CombatLogResurrect}
+import genesis_prime/data/message/combat_log_stealth.{CombatLogStealth}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/held_item.{HeldItem}
+import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/item_added.{ItemAdded}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_path.{MovementPath}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_timed_path.{MovementTimedPath}
+import genesis_prime/data/message/player_health.{PlayerHealth}
+import genesis_prime/data/message/quest_spell_shortcut.{QuestSpellShortcut}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
+import genesis_prime/data/message/shared_item.{SharedItem}
+import genesis_prime/data/message/spell_cast_confirmed.{SpellCastConfirmed}
+import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick.{SpellEffectTick}
+import genesis_prime/data/message/spell_finished.{SpellFinished}
+import genesis_prime/data/message/spell_go.{type SpellGo, SpellGo}
+import genesis_prime/data/message/spell_hit_entry.{SpellHitEntry}
+import genesis_prime/data/message/spell_initial_position.{
   type SpellInitialPosition, SpellInitialPosition,
 }
-import genesis_prime/message/spell_missile_info.{SpellMissileInfo}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_started.{SpellStarted}
-import genesis_prime/message/spell_target_info.{SpellTargetInfo}
-import genesis_prime/message/spell_telegraph_position.{
+import genesis_prime/data/message/spell_missile_info.{SpellMissileInfo}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_started.{SpellStarted}
+import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
+import genesis_prime/data/message/spell_telegraph_position.{
   type SpellTelegraphPosition, SpellTelegraphPosition,
 }
-import genesis_prime/message/start_movement
-import genesis_prime/message/static_unit_type
-import genesis_prime/message/unit_combat_state.{UnitCombatState}
-import genesis_prime/message/unit_create_creature.{UnitCreateCreature}
-import genesis_prime/message/unit_create_ghost.{UnitCreateGhost}
-import genesis_prime/message/unit_create_static.{UnitCreateStatic}
-import genesis_prime/message/unit_create_tail.{
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_create_creature.{UnitCreateCreature}
+import genesis_prime/data/message/unit_create_ghost.{UnitCreateGhost}
+import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
+import genesis_prime/data/message/unit_create_tail.{
   type UnitCreateTail, UnitCreateTail,
 }
-import genesis_prime/message/unit_death_state.{UnitDeathState}
-import genesis_prime/message/unit_health.{UnitHealth}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property
-import genesis_prime/message/unit_stat.{type UnitStat}
-import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/message/unit_stealth.{UnitStealth}
-import genesis_prime/message/unit_target.{UnitTarget}
-import genesis_prime/message/unit_threat.{UnitThreat}
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
+import genesis_prime/data/message/unit_health.{UnitHealth}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property
+import genesis_prime/data/message/unit_stat.{type UnitStat}
+import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/message/unit_stealth.{UnitStealth}
+import genesis_prime/data/message/unit_target.{UnitTarget}
+import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
 import gleam/bit_array

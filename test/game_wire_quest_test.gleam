@@ -14,12 +14,14 @@ import game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
   read_settled, send_play, world_on,
 }
+import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
-import genesis_prime/message/create_character_result
-import genesis_prime/message/create_result
-import genesis_prime/message/enter_world
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/player/place_save

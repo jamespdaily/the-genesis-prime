@@ -15,11 +15,11 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/spell_plan.{type Spell}
-import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import genesis_prime/unit/spell/spell_surge
 import gleam/int
 import gleam/list

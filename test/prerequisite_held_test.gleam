@@ -12,8 +12,8 @@
 ////   over the casts whose caster is the check's second unit; with no second unit
 ////   comparison 2 passes and every other fails; a second unit 0 counts 0.
 
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

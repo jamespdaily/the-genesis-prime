@@ -172,7 +172,7 @@ fn reference_tables() -> List(#(String, BitArray)) {
 
 fn module_of(files: dict.Dict(String, String), name: String) -> String {
   let assert Ok(text) =
-    dict.get(files, "genesis_prime/table/" <> name <> ".gleam")
+    dict.get(files, "genesis_prime/data/table/" <> name <> ".gleam")
     as { "the generated files hold the module " <> name }
   text
 }
@@ -190,13 +190,13 @@ pub fn a_planted_table_gets_a_module_with_its_row_type_and_the_registry_names_it
     as "a well-formed planted table is generated"
   assert dict.keys(files) |> list.sort(string.compare)
     == [
-      "genesis_prime/table.gleam",
-      "genesis_prime/table/id.gleam",
-      "genesis_prime/table/planted_thing.gleam",
+      "genesis_prime/data/table.gleam",
+      "genesis_prime/data/table/id.gleam",
+      "genesis_prime/data/table/planted_thing.gleam",
     ]
     as "one module for the table, in the table folder, the module of the typed ids, and the registry"
   let assert Ok(module) =
-    dict.get(files, "genesis_prime/table/planted_thing.gleam")
+    dict.get(files, "genesis_prime/data/table/planted_thing.gleam")
     as "the table's module is among the files"
   assert string.starts_with(module, difference.generated_marker)
     as "every generated file starts with the marker the check recognises"
@@ -217,7 +217,7 @@ pub fn a_planted_table_gets_a_module_with_its_row_type_and_the_registry_names_it
         }
     },
   )
-  let assert Ok(registry) = dict.get(files, "genesis_prime/table.gleam")
+  let assert Ok(registry) = dict.get(files, "genesis_prime/data/table.gleam")
     as "the registry is among the files"
   assert string.starts_with(registry, difference.generated_marker)
     as "the registry starts with the marker"
@@ -319,12 +319,12 @@ pub fn a_hand_edit_of_a_generated_module_is_a_difference_test() -> Nil {
   use folder, source <- with_written_code
   let assert Ok(Nil) =
     simplifile.append(
-      source <> "/genesis_prime/table/planted_thing.gleam",
+      source <> "/genesis_prime/data/table/planted_thing.gleam",
       "\npub const edited_by_hand = 1\n",
     )
     as "the generated module can be edited"
   assert differences(folder, source)
-    == Ok([Changed("genesis_prime/table/planted_thing.gleam")])
+    == Ok([Changed("genesis_prime/data/table/planted_thing.gleam")])
     as "CLAUDE.md: the codec is generated and never edited by hand; the check names the edited file"
 }
 
@@ -332,10 +332,10 @@ pub fn a_deleted_generated_module_is_a_difference_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder, source <- with_written_code
   let assert Ok(Nil) =
-    simplifile.delete(source <> "/genesis_prime/table/planted_other.gleam")
+    simplifile.delete(source <> "/genesis_prime/data/table/planted_other.gleam")
     as "the generated module can be deleted"
   assert differences(folder, source)
-    == Ok([Missing("genesis_prime/table/planted_other.gleam")])
+    == Ok([Missing("genesis_prime/data/table/planted_other.gleam")])
     as "the generator writes the module and the source has none"
 }
 
@@ -346,9 +346,9 @@ pub fn a_generated_module_of_a_table_the_client_lacks_is_a_difference_test() -> 
     as "the planted table can be removed from the client's folder"
   assert differences(folder, source)
     == Ok([
-      Changed("genesis_prime/table.gleam"),
-      Changed("genesis_prime/table/id.gleam"),
-      Extra("genesis_prime/table/planted_other.gleam"),
+      Changed("genesis_prime/data/table.gleam"),
+      Changed("genesis_prime/data/table/id.gleam"),
+      Extra("genesis_prime/data/table/planted_other.gleam"),
     ])
     as "the registry no longer lists the table, the id module still holds its id, and its module is left over"
 }
@@ -356,10 +356,10 @@ pub fn a_generated_module_of_a_table_the_client_lacks_is_a_difference_test() -> 
 pub fn a_file_the_repository_wrote_by_hand_is_not_a_difference_test() -> Nil {
   use <- owned_test.run(5000)
   let text = difference.generated_marker <> "\n"
-  let generated = dict.from_list([#("genesis_prime/table/a.gleam", text)])
+  let generated = dict.from_list([#("genesis_prime/data/table/a.gleam", text)])
   let committed =
     dict.from_list([
-      #("genesis_prime/table/a.gleam", text),
+      #("genesis_prime/data/table/a.gleam", text),
       #(
         "genesis_prime/data/table/loader/store.gleam",
         "//// Reads the tables.\n",
@@ -411,9 +411,11 @@ pub fn the_id_module_holds_one_typed_id_for_each_table_and_nothing_else_test() -
 
 pub fn the_committed_id_module_holds_one_typed_id_for_each_table_of_the_registry_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert Ok(registry) = simplifile.read("src/genesis_prime/table.gleam")
+  let assert Ok(registry) =
+    simplifile.read("src/genesis_prime/data/table.gleam")
     as "the committed registry reads"
-  let assert Ok(id_module) = simplifile.read("src/genesis_prime/table/id.gleam")
+  let assert Ok(id_module) =
+    simplifile.read("src/genesis_prime/data/table/id.gleam")
     as "the committed id module reads"
   let entries =
     string.split(registry, "\n")
@@ -533,7 +535,7 @@ pub fn a_table_whose_module_would_be_the_id_module_is_refused_test() -> Nil {
   use <- owned_test.run(5000)
   assert generated([#("Id", planted_file(id_only_schema("Id")))])
     == Error(table_generator.ReservedModule(module: "id", file: "Id"))
-    as "genesis_prime/table/id is the module of the typed ids"
+    as "genesis_prime/data/table/id is the module of the typed ids"
 }
 
 pub fn a_hand_edit_of_the_id_module_is_a_difference_test() -> Nil {
@@ -541,12 +543,12 @@ pub fn a_hand_edit_of_the_id_module_is_a_difference_test() -> Nil {
   use folder, source <- with_written_code
   let assert Ok(Nil) =
     simplifile.append(
-      source <> "/genesis_prime/table/id.gleam",
+      source <> "/genesis_prime/data/table/id.gleam",
       "\npub const edited_by_hand = 1\n",
     )
     as "the id module can be edited"
   assert differences(folder, source)
-    == Ok([Changed("genesis_prime/table/id.gleam")])
+    == Ok([Changed("genesis_prime/data/table/id.gleam")])
     as "CLAUDE.md: generated code is never edited by hand; the check names the edited file"
 }
 

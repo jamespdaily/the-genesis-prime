@@ -17,16 +17,16 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/crowd_control_state.{
+import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, Knockback, PositionSwitch, Pull, Pushback,
 }
+import genesis_prime/data/table/cc_state_additional_data
+import genesis_prime/data/table/id.{CCStateAdditionalDataId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/cc_state_additional_data
-import genesis_prime/table/id.{CCStateAdditionalDataId}
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list

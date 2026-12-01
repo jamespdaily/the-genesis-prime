@@ -13,36 +13,41 @@ import bots/game_client
 import class_resource_support
 import client_tables
 import fixture_tables
-import genesis_prime/data/message/float32
-import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/data/world/start_place
-import genesis_prime/message/cancel_cast.{CancelCast}
-import genesis_prime/message/cast_result.{type CastResult}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/cancel_cast.{CancelCast}
+import genesis_prime/data/message/cast_result.{type CastResult}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/interaction_result
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_damage
-import genesis_prime/message/spell_effect_info.{
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_damage
+import genesis_prime/data/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
 }
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_stack_removed
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_target_info.{
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_stack_removed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_target_info.{
   type SpellTargetInfo, SpellTargetInfo,
 }
-import genesis_prime/message/spell_targets_removed
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
+  ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type LogLevel, type Now, type TimerId, Now, TimerId,
@@ -72,11 +77,6 @@ import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
-  type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
-  ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/press as cast_press

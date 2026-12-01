@@ -25,12 +25,12 @@
 ////   (`cast_tick.subject_of`), with the checker: the items, the ability book and the
 ////   world difficulty.
 
+import genesis_prime/data/table/id.{type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite, type Subject}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
-import genesis_prime/table/id.{type PrerequisiteId}
 import gleam/list
 import gleam/option.{type Option}
 import gleam/set.{type Set}

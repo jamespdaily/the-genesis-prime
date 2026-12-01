@@ -3,7 +3,7 @@
 //// delivers each message at once, in the order the character's step made it,
 //// before the next input is taken. The constructors are those the host uses.
 
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/option.{type Option}

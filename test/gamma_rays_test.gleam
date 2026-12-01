@@ -20,14 +20,16 @@
 
 import attacker_support
 import client_tables
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/id.{
+  Creature2DisplayInfoId, Creature2Id, Spell4Id,
+}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/unit/player_faction.{Exile}
-import genesis_prime/table/creature2_display_info
-import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, Spell4Id}
 import genesis_prime/unit/cast/state.{GoAsked}
 import genesis_prime/unit/sight/shown.{ShownCreature}
 import genesis_prime/unit/spell/strike.{type Attacker, Attacker}

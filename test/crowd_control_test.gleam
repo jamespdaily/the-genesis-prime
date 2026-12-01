@@ -6,11 +6,11 @@
 //// 2^20, the bound the cast ids already hold (`cast_state.cast_id`).
 
 import fixture_tables
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/cc_states
 import genesis_prime/data/table/loader/store
-import genesis_prime/message/crowd_control_state
+import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/shared/spell/crowd_control
-import genesis_prime/table/cc_states
-import genesis_prime/table/spell4_cc_conditions
 import genesis_prime/unit/cast/state as cast_state
 import gleam/int
 import gleam/list

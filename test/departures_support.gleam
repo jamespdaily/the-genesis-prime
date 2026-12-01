@@ -8,15 +8,17 @@ import character_tables
 import connection_rule_support as support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{Join, ObjectsSeen}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/client_side_interaction_result.{
-  ClientSideInteractionResult,
-}
-import genesis_prime/message/interaction_result.{type InteractionResult}
-import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
 import genesis_prime/platform/step/step.{
@@ -28,8 +30,6 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}

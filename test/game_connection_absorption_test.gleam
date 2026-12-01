@@ -23,10 +23,10 @@
 
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_fields

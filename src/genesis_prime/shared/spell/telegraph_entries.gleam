@@ -33,18 +33,20 @@
 ////   `spell_area.TelegraphNotOnCaster` for the ground and for two units at once).
 
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/spell_initial_position.{SpellInitialPosition}
-import genesis_prime/message/spell_position.{type SpellPosition, SpellPosition}
-import genesis_prime/message/spell_telegraph_position.{
+import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
+import genesis_prime/data/message/spell_position.{
+  type SpellPosition, SpellPosition,
+}
+import genesis_prime/data/message/spell_telegraph_position.{
   type SpellTelegraphPosition, SpellTelegraphPosition,
 }
+import genesis_prime/data/table/id.{type Spell4Id, TelegraphDamageId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_telegraph
+import genesis_prime/data/table/telegraph_damage
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/spell_effect
-import genesis_prime/table/id.{type Spell4Id, TelegraphDamageId}
-import genesis_prime/table/spell4_telegraph
-import genesis_prime/table/telegraph_damage
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam_community/maths

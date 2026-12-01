@@ -42,15 +42,16 @@
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/item_flags
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
+import genesis_prime/data/message/item_delete
+import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_moved.{ItemMoved}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_split
+import genesis_prime/data/message/items_swapped.{ItemsSwapped}
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_action_failed.{ItemActionFailed}
-import genesis_prime/message/item_delete
-import genesis_prime/message/item_flags_changed.{ItemFlagsChanged}
-import genesis_prime/message/item_move
-import genesis_prime/message/item_moved.{ItemMoved}
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_split
-import genesis_prime/message/items_swapped.{ItemsSwapped}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
@@ -63,7 +64,6 @@ import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/unit_facts.{type OwnLife}
-import genesis_prime/table/id.{type Item2Id}
 import gleam/bool
 import gleam/int
 import gleam/list

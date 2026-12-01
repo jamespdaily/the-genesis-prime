@@ -16,11 +16,12 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
+import genesis_prime/data/message/player_health.{type PlayerHealth, PlayerHealth}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/player_health.{type PlayerHealth, PlayerHealth}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed.{type UnitStatChanged}
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/shared/combat/heal_parts.{Split}
@@ -29,7 +30,6 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import map_support

@@ -4,7 +4,7 @@
 //// connection to move it. Anything else is refused with no change
 //// (`opcode.0x15a`, `death.server_choices`).
 
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/unit/life/player_life.{type Effect, type Life, Alive}
 import gleam/bool
 import gleam/int

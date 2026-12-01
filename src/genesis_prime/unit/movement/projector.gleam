@@ -41,19 +41,19 @@
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  type Creature2Id, Creature2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate.{type Link, OpenLink}
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
-  type Creature2Id, Creature2Id, QuestObjectiveId, WorldLocation2Id,
-}
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

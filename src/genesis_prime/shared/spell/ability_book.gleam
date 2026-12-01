@@ -23,10 +23,10 @@
 ////   `spell_plan.unplanned` lists them, and `give_unplanned_abilities` in
 ////   genesis_prime/root/table_loader/derivation holds the one switch that leaves them out.
 
+import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{type Spell4BaseId}
 import gleam/list
 import gleam/option.{None, Some}
 

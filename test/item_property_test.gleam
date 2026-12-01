@@ -18,13 +18,13 @@ import client_tables
 import fixture_tables
 import game_connection_support
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId, UnitProperty2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, ItemProperties,
 }
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId, UnitProperty2Id}
-import genesis_prime/table/item2
 import gleam/dict
 import gleam/float
 import gleam/int

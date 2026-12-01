@@ -47,7 +47,11 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index.{Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
@@ -60,10 +64,6 @@ import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, QuestObjectiveId}
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int

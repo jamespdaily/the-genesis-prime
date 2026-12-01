@@ -69,14 +69,14 @@
 ////   (tier 9 of Protection Probes), are listed on it by the caster's own node and by no
 ////   ledger.
 
-import genesis_prime/message/combat_result
-import genesis_prime/message/spell_target_info.{type SpellTargetInfo}
-import genesis_prime/message/unit_create_cast.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/target_info
-import genesis_prime/table/id.{type Spell4EffectsId, type Spell4Id}
 import gleam/int
 import gleam/list
 import gleam/result

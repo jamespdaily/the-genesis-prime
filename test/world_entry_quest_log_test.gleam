@@ -23,14 +23,14 @@ import character_tables
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/quest_active.{QuestActive}
+import genesis_prime/data/message/quest_completed.{QuestCompleted}
+import genesis_prime/data/message/quest_known.{QuestKnown}
+import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/table/id.{Item2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/quest_active.{QuestActive}
-import genesis_prime/message/quest_completed.{QuestCompleted}
-import genesis_prime/message/quest_known.{QuestKnown}
-import genesis_prime/message/quest_log as quest_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldItem}
-import genesis_prime/table/id.{Item2Id, Spell4Id}
 import gleam/list
 import gleam/option
 import gleam/set

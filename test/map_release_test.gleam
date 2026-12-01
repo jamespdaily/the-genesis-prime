@@ -27,6 +27,7 @@
 ////   (`creature_life_test`, `on_retire`).
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -38,7 +39,6 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
-import genesis_prime/table/id.{Creature2Id, PrerequisiteId}
 import gleam/dict
 import gleam/int
 import gleam/list

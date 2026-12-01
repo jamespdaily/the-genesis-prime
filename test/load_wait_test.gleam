@@ -16,12 +16,12 @@
 import ask_support
 import exception
 import fixture_tables
-import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
-import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/message/vendor_item.{type VendorItem, VendorItem}
+import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/platform/group_registry
 import genesis_prime/platform/step/step
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
 import genesis_prime/unit/registry as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}

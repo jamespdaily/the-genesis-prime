@@ -25,14 +25,15 @@ import cast_support
 import creature_news_support
 import driven_time
 import event_wait
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_position_command
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess}
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_position_command
 import genesis_prime/platform/service/service
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/hit
@@ -41,7 +42,6 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{PeerNews}
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry

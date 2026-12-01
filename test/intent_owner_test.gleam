@@ -15,10 +15,10 @@
 
 import client_message_test
 import genesis_prime/connection/intent
+import genesis_prime/data/message/client_message
 import genesis_prime/link/intent/reader.{
   Character, Link, NotDecoded, NotTheOwners, Unit, Wire,
 }
-import genesis_prime/message/client_message
 import genesis_prime/platform/socket/frame
 import gleam/list
 import owned_test

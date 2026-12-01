@@ -14,7 +14,7 @@
 import ask_support
 import driven_time
 import event_wait
-import genesis_prime/message/server_hello.{ServerHello}
+import genesis_prime/data/message/server_hello.{ServerHello}
 import genesis_prime/platform/socket/script.{Elapsed, Issued, Script}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,

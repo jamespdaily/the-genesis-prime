@@ -22,12 +22,13 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_combat_state.{UnitCombatState}
-import genesis_prime/message/unit_properties_changed
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{
@@ -44,7 +45,6 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/shared/unit/unit_properties.{Source}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
 import genesis_prime/unit/rules as unit_rules

@@ -111,11 +111,12 @@
 //// above its minimum. The longest queue is printed beside them.
 
 import argv
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
-import genesis_prime/message/crowd_control_state
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/group_registry
@@ -139,7 +140,6 @@ import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,

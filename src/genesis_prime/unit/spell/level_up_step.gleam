@@ -5,7 +5,7 @@
 //// writes a debug line for a level with no fanfare. A refusal ends the connection with the
 //// sentence the rule gives.
 
-import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/out.{type Out}

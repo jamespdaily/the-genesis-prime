@@ -38,14 +38,14 @@
 
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
+import genesis_prime/data/message/reputation_list.{ReputationList}
+import genesis_prime/data/table/class
+import genesis_prime/data/table/id.{type ClassId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/player_character_state.{PlayerCharacterState}
-import genesis_prime/message/reputation_list.{ReputationList}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/spell/class_resource
-import genesis_prime/table/class
-import genesis_prime/table/id.{type ClassId, ClassId}
 import gleam/list
 import gleam/result
 

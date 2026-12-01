@@ -18,10 +18,10 @@
 import fixture_tables
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{NewStack, Placed}
-import genesis_prime/table/id.{Item2Id}
 import gleam/list
 import gleam/option
 import gleam/set

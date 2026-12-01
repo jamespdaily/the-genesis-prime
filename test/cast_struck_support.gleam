@@ -4,12 +4,12 @@
 //// strike the go begins, at the time of the go.
 
 import cast_support as support
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/spell/spell_plan.{
   type Spell, AimsAtArea, AimsAtCaster,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/strike.{Aimed, Selection}

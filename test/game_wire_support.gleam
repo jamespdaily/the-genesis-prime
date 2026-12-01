@@ -18,20 +18,20 @@ import fixture_tables
 import genesis_prime
 import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/character_list_entry
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
-import genesis_prime/message/character_list
-import genesis_prime/message/character_list_entry
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_result
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_destroyed
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid

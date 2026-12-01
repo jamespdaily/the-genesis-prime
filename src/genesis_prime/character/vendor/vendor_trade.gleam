@@ -9,12 +9,12 @@
 
 import genesis_prime/character/interaction
 import genesis_prime/character/vendor/vendor
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
-import genesis_prime/table/id.{type Item2Id}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}

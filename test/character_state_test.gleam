@@ -19,8 +19,8 @@ import client_tables
 import fixture_tables
 import genesis_prime/character/character_state
 import genesis_prime/character/world_entry
+import genesis_prime/data/table/class
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/class
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

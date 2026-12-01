@@ -27,10 +27,10 @@
 //// - **A reason** is the first part the starting abilities' measure leaves out that holds
 ////   the spell (`starting_ability.left_out_spells`), as it explains why no row reaches it.
 
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import gleam/dict
 import gleam/int
 import gleam/list

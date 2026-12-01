@@ -43,8 +43,8 @@
 //// reads.
 
 import argv
-import genesis_prime/message/client_message
-import genesis_prime/message/server_message
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/server_message
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{

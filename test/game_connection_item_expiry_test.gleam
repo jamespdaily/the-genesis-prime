@@ -21,8 +21,8 @@
 ////   `character_rows_c3_test`.
 
 import game_connection_support
+import genesis_prime/data/message/item_removed
 import genesis_prime/map/message as map_message
-import genesis_prime/message/item_removed
 import genesis_prime/platform/account_session.{Claimed}
 import genesis_prime/platform/socket/exchange.{
   AskStore, FromGame, FromSessions, FromStore,

@@ -21,11 +21,11 @@
 ////   so the points they spend are the same after a map change, a Holocrypt rejoin, a camp
 ////   and a login.
 
+import genesis_prime/data/message/ability_points.{AbilityPoints}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/ability_points.{AbilityPoints}
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/table/xp_per_level
 import gleam/bool
 import gleam/list
 

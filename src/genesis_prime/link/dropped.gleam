@@ -37,24 +37,24 @@
 ////   are the same, and nothing is done with the value.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/client_option
+import genesis_prime/data/message/credd_exchange_request
+import genesis_prime/data/message/frame_time_report
+import genesis_prime/data/message/graphics_report
+import genesis_prime/data/message/input_key_set_request
+import genesis_prime/data/message/network_report
+import genesis_prime/data/message/own_auctions_request
+import genesis_prime/data/message/own_commodity_orders_request
+import genesis_prime/data/message/pre_game_activity
+import genesis_prime/data/message/scanbot_request
+import genesis_prime/data/message/statistic_event
+import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/watchdog_report
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/client_option
-import genesis_prime/message/credd_exchange_request
-import genesis_prime/message/frame_time_report
-import genesis_prime/message/graphics_report
-import genesis_prime/message/input_key_set_request
-import genesis_prime/message/network_report
-import genesis_prime/message/own_auctions_request
-import genesis_prime/message/own_commodity_orders_request
-import genesis_prime/message/pre_game_activity
-import genesis_prime/message/scanbot_request
-import genesis_prime/message/statistic_event
-import genesis_prime/message/trade_cancel
-import genesis_prime/message/watchdog_report
 import genesis_prime/platform/socket/client_refusal.{type Unwritten}
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId}
 import gleam/bool
 import gleam/int
 import gleam/list

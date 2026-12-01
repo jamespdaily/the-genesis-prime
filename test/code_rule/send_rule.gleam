@@ -613,7 +613,7 @@ const move_stamp_path = "src/genesis_prime/shared/unit/move_stamp.gleam"
 
 const move_modules = [
   "genesis_prime/shared/unit/move_stamp",
-  "genesis_prime/message/relayed_movement",
+  "genesis_prime/data/message/relayed_movement",
 ]
 
 fn imports_a_move(file file: SourceFile) -> List(String) {

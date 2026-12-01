@@ -6,17 +6,17 @@
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
 //// bytes and holds the one list of who takes each message.
 
-import genesis_prime/link/dropped
-import genesis_prime/link/intent/reader
-import genesis_prime/message/create_character.{type CreateCharacter}
-import genesis_prime/message/create_character_carrier.{
+import genesis_prime/data/message/create_character.{type CreateCharacter}
+import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
 }
-import genesis_prime/message/delete_character.{type DeleteCharacter}
-import genesis_prime/message/game_hello_reply.{type GameHelloReply}
-import genesis_prime/message/play_character.{type PlayCharacter}
-import genesis_prime/message/rename_character.{type RenameCharacter}
-import genesis_prime/message/world_message.{type WorldMessage}
+import genesis_prime/data/message/delete_character.{type DeleteCharacter}
+import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/world_message.{type WorldMessage}
+import genesis_prime/link/dropped
+import genesis_prime/link/intent/reader
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/platform/socket/frame
 import gleam/bool

@@ -31,7 +31,8 @@ import character_tables
 import fixture_tables
 import genesis_prime/character/character
 import genesis_prime/character/quest/quest_log
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{
   type Prerequisite, type Subject, type Verdict, Fails, NotRead, Passes, Subject,
@@ -42,7 +43,6 @@ import genesis_prime/shared/spell/spell_plan.{
   type Plans, CastGate, GatedOnCasterAndTarget, Proxy, Spell,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/spell/casting

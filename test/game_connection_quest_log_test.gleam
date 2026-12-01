@@ -27,7 +27,7 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/message/quest_periodic_reset.{
+import genesis_prime/data/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
 }
 import genesis_prime/platform/account_session.{Claimed}

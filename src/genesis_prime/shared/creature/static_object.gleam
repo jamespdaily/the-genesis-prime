@@ -33,28 +33,28 @@
 //// - Every other field as every spawned unit's (`unit_fields.spawned_tail`).
 
 import genesis_prime/data/message/float32
-import genesis_prime/data/world/spawn_id.{type SpawnId}
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/start_movement
-import genesis_prime/message/static_unit_type
-import genesis_prime/message/unit_create_door.{
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_door.{
   type UnitCreateDoor, UnitCreateDoor,
 }
-import genesis_prime/message/unit_create_mailbox.{
+import genesis_prime/data/message/unit_create_mailbox.{
   type UnitCreateMailbox, UnitCreateMailbox,
 }
-import genesis_prime/message/unit_create_portal.{
+import genesis_prime/data/message/unit_create_portal.{
   type UnitCreatePortal, UnitCreatePortal,
 }
-import genesis_prime/message/unit_create_static.{
+import genesis_prime/data/message/unit_create_static.{
   type UnitCreateStatic, UnitCreateStatic,
 }
-import genesis_prime/message/unit_create_tail.{type UnitCreateTail}
-import genesis_prime/shared/unit/player_unit
-import genesis_prime/shared/unit/unit_fields.{type HealthSource}
-import genesis_prime/table/id.{
+import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
+import genesis_prime/data/table/id.{
   type Creature2Id, type PrerequisiteId, Creature2Id,
 }
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields.{type HealthSource}
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result

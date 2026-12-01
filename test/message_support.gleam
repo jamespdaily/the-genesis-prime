@@ -4,7 +4,7 @@
 import connection_vectors
 import fact_file
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import gleam/bit_array
 import gleam/int
 import gleam/list

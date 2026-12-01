@@ -16,14 +16,15 @@
 ////   unit inside the area when it is aimed at the area, which the connection finds at the
 ////   tick (`FindProxyTickUnits`), `Spell4Effects.effectType.26.periodic`.
 
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_tick.{SpellEffectTick}
-import genesis_prime/message/spell_stack_removed.{SpellStackRemoved}
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/spell_effect_tick.{SpellEffectTick}
+import genesis_prime/data/message/spell_stack_removed.{SpellStackRemoved}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/table/id.{type Spell4EffectsId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
@@ -37,7 +38,6 @@ import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Spell4EffectsId}
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate

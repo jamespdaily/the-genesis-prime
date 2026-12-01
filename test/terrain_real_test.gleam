@@ -9,15 +9,15 @@ import database_support
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/data/table/id
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/id
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int

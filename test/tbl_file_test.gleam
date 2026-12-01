@@ -18,12 +18,12 @@
 
 import client_tables
 import envoy
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/tbl_file.{Column, Description, Field}
-import genesis_prime/table/creature2
-import genesis_prime/table/item2
-import genesis_prime/table/localized_text
-import genesis_prime/table/spell4
-import genesis_prime/table/spline2_node
+import genesis_prime/data/table/localized_text
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spline2_node
 import gleam/bit_array
 import gleam/list
 import owned_test

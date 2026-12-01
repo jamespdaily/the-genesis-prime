@@ -56,11 +56,11 @@
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/spell/spell_tier
-import genesis_prime/table/id.{Spell4BaseId}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

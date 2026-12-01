@@ -16,9 +16,10 @@ import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
-import genesis_prime/message/unit_float_stat_changed.{
+import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{
   type ConnectionStep, Now, OwnEvent, TimerFired,
@@ -31,7 +32,6 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/out as unit_out

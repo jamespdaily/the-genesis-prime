@@ -17,13 +17,13 @@
 import genesis_prime/data/kind/objective_kind.{
   type Kind, UnitOfSoldier, UnitsOfGroup,
 }
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit}
-import genesis_prime/table/id.{Creature2Id, QuestObjectiveId}
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

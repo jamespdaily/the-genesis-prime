@@ -33,7 +33,10 @@ import content_support
 import database_support
 import fixture_tables
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level
 import genesis_prime/platform/step/step
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/shared/spell/class_resource.{
@@ -42,9 +45,6 @@ import genesis_prime/shared/spell/class_resource.{
 }
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/id.{ClassId}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level
 import genesis_prime/unit/cast/cost
 import genesis_prime/unit/cast/state as cast_state
 import gleam/float

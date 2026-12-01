@@ -30,16 +30,16 @@
 ////   their number in the description then the Spell4 id, the specials as the page lists them,
 ////   a special's cooldown a fixed 10,000 ms.
 
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/map_zone
+import genesis_prime/data/table/map_zone_world_join
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/world_zone
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Spell4Id}
-import genesis_prime/table/map_zone
-import genesis_prime/table/map_zone_world_join
-import genesis_prime/table/spell4
-import genesis_prime/table/world_zone
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

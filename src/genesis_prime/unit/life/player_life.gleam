@@ -229,6 +229,7 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
@@ -245,7 +246,6 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_facts.{type OwnLife, OwnLife}
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
-import genesis_prime/table/id.{UnitProperty2Id}
 import genesis_prime/unit/life/heal_split
 import gleam/bool
 import gleam/dict.{type Dict}

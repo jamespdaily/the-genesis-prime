@@ -18,10 +18,10 @@ import genesis_prime/character/quest/communicator.{
   NoDeliveringRow, ReputationCondition, Unread,
 }
 import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/table/id.{Quest2Id}
-import genesis_prime/table/quest2
 import gleam/dict
 import gleam/list
 import gleam/string

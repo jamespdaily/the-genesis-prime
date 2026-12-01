@@ -38,6 +38,7 @@
 ////   creatures started in any second; and the time the creatures took to end.
 
 import argv
+import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
@@ -54,7 +55,6 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn_cell
 import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews}
-import genesis_prime/table/id.{ClassId, RaceId}
 import genesis_prime/unit/exchange.{SentByPeer}
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry as unit_registry

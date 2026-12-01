@@ -23,11 +23,12 @@
 
 import cast_support as support
 import channel_support
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_effect_info.{
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
 }
-import genesis_prime/message/spell_go
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/player_change
@@ -40,7 +41,6 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_news.{CastWent}
 import genesis_prime/shared/unit/unit_properties.{type Source, Change}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state

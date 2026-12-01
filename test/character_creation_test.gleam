@@ -22,14 +22,19 @@ import character_support
 import character_tables
 import client_tables
 import fixture_tables
+import genesis_prime/data/message/create_character.{
+  type CreateCharacter, CreateCharacter,
+}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{
+  CharacterCreationId, CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
+}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{
   Level50, Novice, OtherStart, Veteran,
 }
-import genesis_prime/message/create_character.{
-  type CreateCharacter, CreateCharacter,
-}
-import genesis_prime/message/create_result
 import genesis_prime/platform/store/store.{
   type NewCharacter, LookEntry, NewCharacter, NewItem,
 }
@@ -41,11 +46,6 @@ import genesis_prime/shared/player/character_creation.{
   NoStartPlace, NoSuchRow, PathAbove3, RowDisabled, TooManyLabels,
   WrongBoneCount,
 }
-import genesis_prime/table/character_creation as creation_table
-import genesis_prime/table/id.{
-  CharacterCreationId, CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
-}
-import genesis_prime/table/item2
 import gleam/int
 import gleam/list
 import gleam/option.{None}

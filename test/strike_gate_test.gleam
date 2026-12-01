@@ -33,6 +33,8 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/step/step.{LogDebug, Now}
 import genesis_prime/shared/combat/area.{type Pose}
@@ -53,8 +55,6 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/cast/state.{type Caster, GoAsked} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/player_address.{

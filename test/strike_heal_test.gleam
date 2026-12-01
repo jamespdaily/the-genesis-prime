@@ -18,6 +18,7 @@ import attacker_support
 import cast_support
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
@@ -32,7 +33,6 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/unit/cast/state.{GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,

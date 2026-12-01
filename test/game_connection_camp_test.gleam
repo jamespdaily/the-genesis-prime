@@ -9,6 +9,7 @@ import connection_rule_support as support
 import game_connection_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/connection/state.{Settings} as connection_state
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
@@ -24,7 +25,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/unit/state as unit_state

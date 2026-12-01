@@ -21,7 +21,9 @@ import content_support
 import database_support
 import fixture_tables
 import genesis_prime/data/content/refusal.{Refusal, RowId}
-import genesis_prime/message/crowd_control_state
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/sql
 import genesis_prime/shared/combat/strike_tell
@@ -29,8 +31,6 @@ import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_guard_spells as guard_spells
 import genesis_prime/shared/creature/creature_kind.{Kind, Kinds, Row}
 import genesis_prime/shared/creature/creature_special
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4
 import gleam/dict
 import gleam/list
 import gleam/option

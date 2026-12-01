@@ -32,9 +32,9 @@ import character_tables
 import genesis_prime/character/quest/objective_units.{
   Listed, NoUnitEvent, Unlisted,
 }
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/list
 import gleam/set

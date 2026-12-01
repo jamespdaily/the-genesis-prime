@@ -39,8 +39,8 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{type Spell4BaseId, type Spell4Id}
 import genesis_prime/shared/unit/unit_properties.{type Source}
-import genesis_prime/table/id.{type Spell4BaseId, type Spell4Id}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

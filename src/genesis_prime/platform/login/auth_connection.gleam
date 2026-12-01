@@ -49,10 +49,10 @@
 ////   as unhandled and the connection goes on.
 
 import genesis_prime/data/message/bit_stream.{type Endpoint}
-import genesis_prime/message/game_server_handoff.{GameServerHandoff}
-import genesis_prime/message/login_accepted.{LoginAccepted}
-import genesis_prime/message/login_refused.{LoginRefused}
-import genesis_prime/message/login_request
+import genesis_prime/data/message/game_server_handoff.{GameServerHandoff}
+import genesis_prime/data/message/login_accepted.{LoginAccepted}
+import genesis_prime/data/message/login_refused.{LoginRefused}
+import genesis_prime/data/message/login_request
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/client_connection.{
   type Bucket, type Link, Bytes, Connect, Otherwise,

@@ -7,14 +7,14 @@
 //// a unit and its place ─▶ at ─▶ Standing
 //// ```
 
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
 import genesis_prime/shared/unit/unit_facts.{
   type Facts, AnotherPlayer, Creature, Object,
 }
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Faction2Id}
 import gleam/dict
 import gleam/int
 import gleam/list

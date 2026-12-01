@@ -12,15 +12,15 @@ import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/world_entry
 import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/disconnect_reason.{
+  type DisconnectReason, LostUserServer,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/disconnect_reason.{
-  type DisconnectReason, LostUserServer,
-}
 import genesis_prime/platform/client_connection.{type Bucket, type Link}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{type Holder}

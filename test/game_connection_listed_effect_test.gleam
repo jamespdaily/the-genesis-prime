@@ -21,9 +21,9 @@ import client_tables
 import connection_rule_support
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/unit_properties_changed
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEvent, TimerFired,

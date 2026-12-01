@@ -12,10 +12,10 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/message/spell_effect_info.{type SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_info.{type SpellEffectInfo}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan.{type Plans, Spell}
-import genesis_prime/table/id.{Spell4BaseId}
 import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/list
 import owned_test

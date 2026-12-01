@@ -39,12 +39,12 @@
 import character_tables
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/quest/objective_event.{Killed}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

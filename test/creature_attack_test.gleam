@@ -11,10 +11,10 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/creature/creature_attack.{
   FormulaNotRead, MultiplierNotFinite,
 }
-import genesis_prime/table/spell4_effects
 import gleam/dict
 import gleam/int
 import gleam/list

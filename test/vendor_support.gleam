@@ -11,9 +11,10 @@ import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/item_place
+import genesis_prime/data/table/id
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
-import genesis_prime/message/item_place
 import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
@@ -21,7 +22,6 @@ import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/buyback
-import genesis_prime/table/id
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import genesis_prime/unit/sight/shown
 import gleam/dict

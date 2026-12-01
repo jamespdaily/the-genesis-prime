@@ -12,10 +12,12 @@
 import character_tables
 import facts_support
 import fixture_tables
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
-import genesis_prime/message/crowd_control_state
 import genesis_prime/shared/combat/area.{Candidate, Point, Pose}
 import genesis_prime/shared/creature/creature_combat.{
   type Attackable, Attackable, Hostile,
@@ -25,8 +27,6 @@ import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/table/id.{Creature2Id, Spell4BaseId}
-import genesis_prime/table/spell4_base
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}

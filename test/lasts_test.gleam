@@ -6,10 +6,10 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/spell4_effects.{Spell4Effects}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/spell4_effects.{Spell4Effects}
 import gleam/list
 import owned_test
 import planted_table.{Integer}

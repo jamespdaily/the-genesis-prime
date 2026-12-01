@@ -33,7 +33,7 @@ import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/strike
 
-import genesis_prime/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

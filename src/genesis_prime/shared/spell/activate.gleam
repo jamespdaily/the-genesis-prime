@@ -43,26 +43,26 @@
 ////   crowd-control and fight-state conditions and the unit word 0xc4 that bit 5 reads.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  type Spell4EffectsId, GameFormulaId, PrerequisiteId, Spell4ConditionsId,
+  Spell4EffectsId, Spell4Id,
+}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_conditions
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Limits, type Spell, Limits}
-import genesis_prime/table/creature2
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
-  type Spell4EffectsId, GameFormulaId, PrerequisiteId, Spell4ConditionsId,
-  Spell4EffectsId, Spell4Id,
-}
-import genesis_prime/table/item2
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_conditions
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

@@ -1,4 +1,4 @@
-//// The tables the server loads at its start (`genesis_prime/table/loader/
+//// The tables the server loads at its start (`genesis_prime/data/table/loader/
 //// server_table`). Expected values are these.
 //// - The list: the tables the server's rules read, each with a committed fixture file. Of the client's 384,
 ////   the Creature2 table with its ArcheType, Difficulty, DisplayGroupEntry,
@@ -33,14 +33,14 @@
 
 import fixture_tables
 import fresh_node
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/table/customization_parameter
+import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/platform/store/store.{LookEntry}
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/appearance
-import genesis_prime/table/customization_parameter
-import genesis_prime/table/customization_parameter_map
-import genesis_prime/table/id.{CharacterCustomizationLabelId, RaceId}
 import gleam/list
 import gleam/string
 import owned_test

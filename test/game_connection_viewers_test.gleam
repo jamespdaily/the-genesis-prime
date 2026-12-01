@@ -14,50 +14,53 @@ import game_connection_support.{
 }
 import game_wire_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_timed_path.{MovementTimedPath}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_effect_info
+import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_target_info
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
+import genesis_prime/data/message/unit_create_cast.{
+  type UnitCreateCast, UnitCreateCast,
+}
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_player.{
+  type UnitCreatePlayer, UnitCreatePlayer,
+}
+import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
+import genesis_prime/data/table/id.{ClassId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message.{
   Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/item_place
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_timed_path.{MovementTimedPath}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_effect_info
-import genesis_prime/message/spell_effect_tick
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_target_info
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_cc_state_applied.{UnitCcStateApplied}
-import genesis_prime/message/unit_cc_state_ended.{UnitCcStateEnded}
-import genesis_prime/message/unit_create_cast.{
-  type UnitCreateCast, UnitCreateCast,
-}
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_create_player.{
-  type UnitCreatePlayer, UnitCreatePlayer,
-}
-import genesis_prime/message/unit_create_static
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -84,7 +87,6 @@ import genesis_prime/shared/unit/unit_news.{
   PropertiesChanged, Removed,
 }
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMoved}

@@ -16,9 +16,9 @@
 
 import cast_support
 import character_tables
-import genesis_prime/message/reward_properties.{RewardProperties}
-import genesis_prime/message/reward_property_entry.{RewardPropertyEntry}
-import genesis_prime/message/reward_property_integer.{RewardPropertyInteger}
+import genesis_prime/data/message/reward_properties.{RewardProperties}
+import genesis_prime/data/message/reward_property_entry.{RewardPropertyEntry}
+import genesis_prime/data/message/reward_property_integer.{RewardPropertyInteger}
 import gleam/list
 import owned_test
 import world_entry_support

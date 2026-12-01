@@ -18,20 +18,20 @@ import character_support
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/character/ability/limited_action_set
-import genesis_prime/map/message.{Join}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/message/unit_stat.{UnitStat}
-import genesis_prime/message/unit_stat_float.{UnitStatFloat}
-import genesis_prime/message/unit_stat_value
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_stat.{UnitStat}
+import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
+import genesis_prime/data/message/unit_stat_value
+import genesis_prime/map/message.{Join}
 import genesis_prime/platform/account_session.{Claimed}
 import genesis_prime/platform/hand_off.{Kept}
 import genesis_prime/platform/socket/exchange.{

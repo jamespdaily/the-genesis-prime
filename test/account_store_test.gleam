@@ -31,6 +31,9 @@ import driven_time
 import event_wait
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_name
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
+}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration
@@ -52,9 +55,6 @@ import genesis_prime/platform/store/store.{
   UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
-import genesis_prime/table/id.{
-  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
-}
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode

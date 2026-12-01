@@ -20,12 +20,12 @@
 
 import cast_support
 import genesis_prime/data/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{
   type Changed, type Properties, type Source, Change, Changed,
 }
-import genesis_prime/table/id.{UnitProperty2Id}
 import genesis_prime/unit/life/player_life.{
   type Life, OwnInterruptArmor, Regeneration, ToClient, ToViewers,
 }

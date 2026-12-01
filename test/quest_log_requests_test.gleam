@@ -44,21 +44,21 @@ import genesis_prime/character/quest/quest.{
   type Asker, type Taken, Acceptable, Asker, SendState,
 }
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/quest_ignore.{QuestIgnore}
+import genesis_prime/data/message/quest_mention.{QuestMention}
+import genesis_prime/data/message/quest_track.{QuestTrack}
+import genesis_prime/data/table/id.{Item2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_accept
-import genesis_prime/message/quest_ignore.{QuestIgnore}
-import genesis_prime/message/quest_mention.{QuestMention}
-import genesis_prime/message/quest_track.{QuestTrack}
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, HeldItem,
 }
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
-import genesis_prime/table/id.{Item2Id, Quest2Id}
-import genesis_prime/table/quest2
 import gleam/int
 import gleam/list
 import gleam/option

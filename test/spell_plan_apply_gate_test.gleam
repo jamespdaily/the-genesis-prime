@@ -20,14 +20,14 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Condition, type CrowdControl, Always, GatedOnCaster, GatedOnTarget,
 }
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/list

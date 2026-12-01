@@ -9,7 +9,7 @@
 //// library's own vectors.
 
 import bots/frame_reader
-import genesis_prime/message/login_request.{type LoginRequest, LoginRequest}
+import genesis_prime/data/message/login_request.{type LoginRequest, LoginRequest}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/login/srp
 import genesis_prime/platform/login/sts_xml.{type Element}

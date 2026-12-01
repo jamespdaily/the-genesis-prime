@@ -1,7 +1,7 @@
 //// The credit for a kill, which the map relays from the creature to the connection of the
 //// player whose blow killed it (genesis_prime/character/experience turns it into experience).
 
-import genesis_prime/table/id.{type Creature2Id, type Faction2Id}
+import genesis_prime/data/table/id.{type Creature2Id, type Faction2Id}
 
 /// The credit for a kill a creature tells the connection of the player whose blow
 /// killed it: the creature's unit, its Creature2 row, its Faction2 (the one its 0x262

@@ -41,9 +41,9 @@
 //// (`requirement`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{type RaceId, RaceId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{type RaceId, RaceId, WorldLocation2Id}
-import genesis_prime/table/world_location2
+import genesis_prime/data/table/world_location2
 import gleam/float
 import gleam/list
 import gleam/result

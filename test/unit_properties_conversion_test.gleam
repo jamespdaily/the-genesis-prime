@@ -18,11 +18,11 @@
 ////   (`table_rows -- UnitProperty2 7 42 47 60`).
 
 import cast_support
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/unit/unit_properties.{
   type Properties, Change, Changed, Conversion,
 }
-import genesis_prime/table/id.{UnitProperty2Id}
 import gleam/float
 import owned_test
 import properties_support

@@ -17,23 +17,24 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/unit_stealth
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/camp_finished.{CampFinished}
-import genesis_prime/message/camp_request.{CampRequest}
-import genesis_prime/message/cast_ability.{CastAbility}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
-import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use.{ItemUse}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/replay_level_up.{ReplayLevelUp}
-import genesis_prime/message/spell_failed
-import genesis_prime/message/unit_stealth
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -52,7 +53,6 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange

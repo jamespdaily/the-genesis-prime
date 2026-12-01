@@ -259,6 +259,7 @@
 //// | a creature at a run speed of 0 or below is out of reach of a target | it leashes when the target is beyond the leash range from home, as a turret does (`creature_that_cannot_run_leashes_by_the_turret_rule_test`); at home it rests at once (`rooted_creature_leashing_at_home_rests_test`); away from home it holds, since it has no walk (`rooted_creature_at_the_circle_does_not_leash_test`) |
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{type Spell4Id, Faction2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -296,7 +297,6 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/shared/unit/unit_properties.{
   type Modifier, type Properties, type Source,
 }
-import genesis_prime/table/id.{type Spell4Id, Faction2Id}
 import genesis_prime/unit/creature/creature_control
 import genesis_prime/unit/creature/creature_fight.{
   type Fighter, AttackTick, CastEnds, ChaseArrival, Fighter, FlightEnds,

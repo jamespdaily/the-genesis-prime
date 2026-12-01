@@ -10,29 +10,33 @@
 //// genesis_prime/unit/movement/movement, `Camp`, `Cast`), so a feature cannot
 //// be given another feature's message.
 
-import genesis_prime/message/ability_hold.{type AbilityHold}
-import genesis_prime/message/camp_finished.{type CampFinished}
-import genesis_prime/message/camp_request.{type CampRequest}
-import genesis_prime/message/cancel_cast.{type CancelCast}
-import genesis_prime/message/cast_ability.{type CastAbility}
-import genesis_prime/message/cast_activate.{type CastActivate}
-import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
-import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/message/client_control_echoed.{type ClientControlEchoed}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/camp_finished.{type CampFinished}
+import genesis_prime/data/message/camp_request.{type CampRequest}
+import genesis_prime/data/message/cancel_cast.{type CancelCast}
+import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_control_echoed.{
+  type ClientControlEchoed,
+}
+import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
 }
-import genesis_prime/message/fell_below_floor.{type FellBelowFloor}
-import genesis_prime/message/impact_severity.{type ImpactSeverity}
-import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
-import genesis_prime/message/item_use.{type ItemUse}
-import genesis_prime/message/move_speed_setting.{type MoveSpeedSetting}
-import genesis_prime/message/player_movement.{type PlayerMovement}
-import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
-import genesis_prime/message/terrain_loaded.{type TerrainLoaded}
-import genesis_prime/message/world_entry_options.{type WorldEntryOptions}
-import genesis_prime/message/world_zone_changed.{type WorldZoneChanged}
+import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
+import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
+import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
 /// Which message the client sent a dash in: both are paid by the same rule.
 pub type Kind {

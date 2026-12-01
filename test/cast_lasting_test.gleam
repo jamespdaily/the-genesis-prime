@@ -17,16 +17,17 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state.{AbilityRestriction}
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state.{AbilityRestriction}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed.{
   type SpellTargetsRemoved, SpellTargetsRemoved,
 }
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/heal_parts
@@ -45,7 +46,6 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{
   type News, CastFinished, CastTargetsRemoved,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/proc as cast_proc

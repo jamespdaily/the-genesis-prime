@@ -17,7 +17,7 @@
 //// - Types 10 and 11 hold when every, or any, sub-group its words name passes.
 //// - This module imports only the generated tables, so any game module can name a kind.
 
-import genesis_prime/table/target_group.{type TargetGroup}
+import genesis_prime/data/table/target_group.{type TargetGroup}
 
 /// What a rule reads a TargetGroup row as.
 pub type Kind {

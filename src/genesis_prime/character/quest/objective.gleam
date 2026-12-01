@@ -47,12 +47,21 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/quest_spell_shortcut.{QuestSpellShortcut}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  type Creature2Id, type Item2Id, type PathSoldierActivateId, type Spell4Id,
+  Creature2Id, Quest2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
-import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_quest
@@ -66,15 +75,6 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
-  type Creature2Id, type Item2Id, type PathSoldierActivateId, type Spell4Id,
-  Creature2Id, Quest2Id,
-}
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest2
-import genesis_prime/table/spell4
-import genesis_prime/table/tradeskill_schematic2
 import gleam/bool
 import gleam/int
 import gleam/list

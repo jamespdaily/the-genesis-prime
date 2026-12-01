@@ -13,9 +13,9 @@ import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/disconnect_notice
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/disconnect_notice
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}

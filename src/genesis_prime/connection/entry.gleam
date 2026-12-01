@@ -8,7 +8,7 @@ import genesis_prime/connection/effects as connection_effects
 import genesis_prime/connection/state.{
   type EntryFrom, type Session, Entering, FromCharacterSelect, Session, Waiting,
 }
-import genesis_prime/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now,

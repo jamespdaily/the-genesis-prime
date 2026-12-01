@@ -92,9 +92,9 @@
 ////   a deflect misses all, a critical hit multiplies all and a glance reduces all.
 
 import genesis_prime/data/gap
-import genesis_prime/message/combat_result.{Critical, Hit}
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/combat_result.{Critical, Hit}
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
 import genesis_prime/platform/random

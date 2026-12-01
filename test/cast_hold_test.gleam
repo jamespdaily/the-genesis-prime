@@ -9,13 +9,13 @@
 //// hidden result 13 (`cast.hold_repeat`): the client holds no repeat timer.
 
 import cast_support as support
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/spell/spell_plan.{type Plans, Spell}
 import genesis_prime/shared/unit/unit_news.{CastStarted}
-import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick

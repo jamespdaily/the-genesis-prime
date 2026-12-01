@@ -9,11 +9,11 @@
 //// - The rows an edge case needs are changed rows of the committed Item2 rows.
 
 import fixture_tables
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/worn_visual.{
   type Worn, NoDisplaySource, SlotMask, Worn,
 }
-import genesis_prime/table/id.{Item2Id}
 import gleam/int
 import gleam/list
 import gleam/result

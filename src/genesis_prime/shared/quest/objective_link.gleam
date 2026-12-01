@@ -25,13 +25,13 @@
 ////   it is closed; the client's offer of a closed link is nothing at all
 ////   (`0x140479560.anim_state_exit`).
 
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{type Creature2Id}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list

@@ -24,14 +24,14 @@
 ////   like any unit.
 
 import client_tables
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/table/positional_requirement
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, type Verdict, Fails, NoSecondUnit, NotPlaced, NotRead, Passes,
   PlaceOnly, Placed, Subject,
 }
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/positional_requirement
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

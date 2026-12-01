@@ -20,11 +20,11 @@ import bots/game_client
 import bots/login_client.{Ports}
 import bots/socket_read
 import envoy
-import genesis_prime/message/character_list
-import genesis_prime/message/character_list_entry
-import genesis_prime/message/disconnect_notice
-import genesis_prime/message/disconnect_reason
-import genesis_prime/message/game_server_handoff
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/character_list_entry
+import genesis_prime/data/message/disconnect_notice
+import genesis_prime/data/message/disconnect_reason
+import genesis_prime/data/message/game_server_handoff
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int

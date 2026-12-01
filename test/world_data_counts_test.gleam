@@ -84,6 +84,11 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/readiness
@@ -99,11 +104,6 @@ import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world
 import gleam/dict
 import gleam/erlang/process
 import gleam/int

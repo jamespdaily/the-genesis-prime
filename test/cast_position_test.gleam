@@ -20,6 +20,7 @@
 
 import cast_support as support
 import character_tables
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/area.{type Pose}
@@ -30,7 +31,6 @@ import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, GatedOnCasterAndTarget, Proxy, Spell,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict

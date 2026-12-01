@@ -15,9 +15,9 @@
 ////   lags), the only value here the client does not give.
 
 import cast_support as support
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/world/start_place
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state
 import genesis_prime/shared/spell/spell_plan.{
   type Spell, type TargetAim, FacesWithin, Limits, MustBeDead, MustBeInCombat,
   OutOfCombatOnly, PetBits, Spell, TargetAim,

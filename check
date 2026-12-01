@@ -91,7 +91,7 @@
 #   glinter        glinter, started on the built code    (after gleam-build); a finding of
 #                  its style group (glinter_style_rules) only warns, any other fails
 #   generated-tables  tools/table_generator check, started on the built code
-#                  regenerates src/genesis_prime/table* from the client's
+#                  regenerates src/genesis_prime/data/table* from the client's
 #                  game tables in $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py
 #                  fills it) and compares; skipped where GENESIS_NO_CLIENT=1
 #                                                       (after gleam-build)

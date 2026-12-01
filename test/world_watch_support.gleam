@@ -6,10 +6,11 @@ import ask_support
 import cast_support
 import driven_time
 import event_wait
+import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess} as world_map_registry
-import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/recording/wire_recording
@@ -26,7 +27,6 @@ import genesis_prime/shared/unit/unit_news.{
   type PeerNews, CreatureAppeared, CreatureMoved, PeerNews,
 }
 import genesis_prime/shared/unit/unit_properties.{Change}
-import genesis_prime/table/id.{UnitProperty2Id}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry

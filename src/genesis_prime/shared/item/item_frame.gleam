@@ -8,12 +8,12 @@
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
-import genesis_prime/message/held_item
-import genesis_prime/message/item_added.{ItemAdded}
-import genesis_prime/message/item_charges_changed.{ItemChargesChanged}
-import genesis_prime/message/item_count_changed.{ItemCountChanged}
-import genesis_prime/message/item_removed.{ItemRemoved}
-import genesis_prime/message/shared_item.{SharedItem}
+import genesis_prime/data/message/held_item
+import genesis_prime/data/message/item_added.{ItemAdded}
+import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
+import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/data/message/item_removed.{ItemRemoved}
+import genesis_prime/data/message/shared_item.{SharedItem}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_expiry

@@ -53,12 +53,12 @@ import genesis_prime/connection/state.{
   Waiting,
 } as connection_state
 import genesis_prime/connection/world as connection_world
+import genesis_prime/data/message/create_character
+import genesis_prime/data/message/world_message
 import genesis_prime/link/intent/link as intent_link
 import genesis_prime/link/intent/reader as intent_reader
 import genesis_prime/link/link as game_link
 import genesis_prime/link/routing
-import genesis_prime/message/create_character
-import genesis_prime/message/world_message
 import genesis_prime/platform/account_session
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_connection.{

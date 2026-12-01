@@ -9,9 +9,9 @@
 ////   as its child, which applies the row by that route.
 
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
 import gleam/list

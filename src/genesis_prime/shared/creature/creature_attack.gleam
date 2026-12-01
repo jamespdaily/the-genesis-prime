@@ -35,17 +35,17 @@
 //// - **The client applies no effect itself**: the server names the effect in
 ////   0x7f4, so the server follows the table's prerequisite (`Spell4Effects.184741`).
 
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{PrerequisiteId, Spell4Id}
-import genesis_prime/table/prerequisite
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

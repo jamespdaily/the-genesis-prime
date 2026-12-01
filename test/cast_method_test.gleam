@@ -15,18 +15,18 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   type CastResult, CasterVitalCostResource1, CasterVitalCostResource3,
   CasterVitalCostResource5, Other, SpellCancelled,
 }
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/spell_threshold_closed
-import genesis_prime/message/spell_threshold_index
-import genesis_prime/message/spell_threshold_opened
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/spell_threshold_closed
+import genesis_prime/data/message/spell_threshold_index
+import genesis_prime/data/message/spell_threshold_opened
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/combat/strike_tell

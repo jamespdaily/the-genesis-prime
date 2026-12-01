@@ -67,7 +67,7 @@ const folder_modules = ["client_tables", "fixture_tables"]
 const folder_function = "folder"
 
 pub const loading_modules = [
-  "genesis_prime/table",
+  "genesis_prime/data/table",
   "genesis_prime/data/table/loader/store",
   "genesis_prime/root/table_loader/server_table",
 ]

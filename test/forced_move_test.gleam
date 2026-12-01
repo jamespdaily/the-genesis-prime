@@ -12,13 +12,13 @@
 //// - `genesis_prime/shared/creature/creature_path`: the leash circle clips a path.
 //// The places are chosen so the arithmetic is exact: a 3-4-5 triangle between the units.
 
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move.{
   type Move, AlongVelocity, AtOnce, Away, Draws, Flight, Launch, Move, Random,
   Reference, ToUnit, Toward,
 }
 import genesis_prime/shared/creature/creature_path.{Circle, Standing, Timed}
-import genesis_prime/table/spell4_effects
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

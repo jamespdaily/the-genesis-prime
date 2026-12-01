@@ -46,18 +46,18 @@ import game_wire_support.{
   session_key, start,
 }
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/camp_countdown
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/map/registry as world_map_registry
-import genesis_prime/message/camp_countdown
-import genesis_prime/message/character_list
-import genesis_prime/message/create_result
-import genesis_prime/message/disconnect_notice.{DisconnectNotice}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/enter_world
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/socket/frame.{Frame}

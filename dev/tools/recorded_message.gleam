@@ -36,11 +36,11 @@
 import bots/frame_reader
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream.{type DecodeError}
-import genesis_prime/link/link as game_link
-import genesis_prime/message/client_message.{
+import genesis_prime/data/message/client_message.{
   type ClientMessage, type ClientMessageError,
 }
-import genesis_prime/message/server_message.{type ServerMessage}
+import genesis_prime/data/message/server_message.{type ServerMessage}
+import genesis_prime/link/link as game_link
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/login/sts_message.{

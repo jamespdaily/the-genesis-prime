@@ -13,8 +13,8 @@
 import character_tables
 import content_support
 import database_support
-import genesis_prime/table/id.{WorldLocation2Id}
-import genesis_prime/table/world_location2
+import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/world_location2
 import gleam/float
 import gleam/list
 import gleam/string

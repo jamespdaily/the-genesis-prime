@@ -4,13 +4,13 @@
 //// The test that builds this project runs it and reads what it prints.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/client_message
-import genesis_prime/message/planted_message.{type PlantedMessage, PlantedMessage}
-import genesis_prime/message/planted_mode.{First, Other}
-import genesis_prime/message/planted_flag.{PlantedFlag}
-import genesis_prime/message/planted_pair.{PlantedPair}
-import genesis_prime/message/planted_record.{PlantedRecord}
-import genesis_prime/message/planted_union.{Flag, Pair}
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/planted_message.{type PlantedMessage, PlantedMessage}
+import genesis_prime/data/message/planted_mode.{First, Other}
+import genesis_prime/data/message/planted_flag.{PlantedFlag}
+import genesis_prime/data/message/planted_pair.{PlantedPair}
+import genesis_prime/data/message/planted_record.{PlantedRecord}
+import genesis_prime/data/message/planted_union.{Flag, Pair}
 import gleam/bit_array
 import gleam/int
 import gleam/io

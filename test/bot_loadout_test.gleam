@@ -20,18 +20,18 @@ import bots/game_client.{Loadout, Sheet}
 import character_support
 import character_tables
 import fixture_tables
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers.{AbilityTiers}
+import genesis_prime/data/message/action_set.{ActionSet}
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers.{AbilityTiers}
-import genesis_prime/message/action_set.{ActionSet}
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/held_item.{HeldItem}
-import genesis_prime/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/message/item_added
-import genesis_prime/message/shared_item.{type SharedItem, SharedItem}
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/held_item.{HeldItem}
+import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/unit/player_unit
 import gleam/list

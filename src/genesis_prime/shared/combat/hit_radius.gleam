@@ -11,11 +11,11 @@
 ////   that is set (Creature2DisplayInfo.scale, which is 1.0 in 13,370 of 13,948 rows,
 ////   or Creature2.modelScale, 1.0 in 41,616 of 56,369 rows) is not read.
 
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/id.{type RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/race
 import genesis_prime/data/world/start_place
-import genesis_prime/table/creature2_display_info
-import genesis_prime/table/id.{type RaceId}
-import genesis_prime/table/race
 import gleam/list
 import gleam/result
 

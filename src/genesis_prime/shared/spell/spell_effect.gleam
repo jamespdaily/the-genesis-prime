@@ -16,8 +16,8 @@
 ////   (`Spell4Effects.phaseFlags.channel`), and a mask keeps bit k for pulse k (`gaps`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{type Spell4EffectsId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}

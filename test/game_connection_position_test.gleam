@@ -17,7 +17,7 @@
 import client_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/message/spell_started
+import genesis_prime/data/message/spell_started
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}

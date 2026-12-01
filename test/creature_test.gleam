@@ -28,15 +28,18 @@ import creature_fight_test
 import creature_news_support
 import crowd_control_support
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_create_cast.{
+  type UnitCreateCast, UnitCreateCast,
+}
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_cast.{
-  type UnitCreateCast, UnitCreateCast,
-}
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
@@ -68,9 +71,6 @@ import genesis_prime/shared/unit/unit_news.{
 }
 import genesis_prime/shared/unit/unit_properties.{
   type Modifier, type Source, Change,
-}
-import genesis_prime/table/id.{
-  Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature.{type State, Retire, Settings}

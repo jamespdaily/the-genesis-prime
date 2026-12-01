@@ -5,18 +5,18 @@
 //// = 52 and 10 = 1, kind 2 at (-131.5, -875.25, 333.5), kind 14 with yaw 1.5,
 //// both factions 1441, display 26565.
 
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_creature.{UnitCreateCreature}
+import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
-import genesis_prime/message/static_unit_type
-import genesis_prime/message/unit_create_creature.{UnitCreateCreature}
-import genesis_prime/message/unit_create_static
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer, Turret}
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/id.{Creature2Id}
 import gleam/list
 import gleam/option
 import message_support

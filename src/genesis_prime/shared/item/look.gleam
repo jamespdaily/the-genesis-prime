@@ -59,7 +59,7 @@
 //// | The caster leaves | `unit/state.State` goes with its look; the next entry starts from the base | | |
 
 import genesis_prime/data/gap
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/shared/item/worn_visual.{type WornVisual}
 import genesis_prime/shared/unit/unit_properties
 import gleam/bool

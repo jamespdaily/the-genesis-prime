@@ -17,10 +17,10 @@
 ////   a join at 6000 of a map started at 5000 stamps 1000.
 
 import connection_rule_support as support
+import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, Reply, Send, Started,
 }

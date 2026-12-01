@@ -28,12 +28,12 @@
 
 import client_tables
 import coverage_support
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

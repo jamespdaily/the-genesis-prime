@@ -35,11 +35,13 @@ import genesis_prime/character/interaction.{
 }
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
-import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
@@ -47,8 +49,6 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
-import genesis_prime/table/creature2
-import genesis_prime/table/id
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/option

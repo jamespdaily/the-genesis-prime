@@ -18,6 +18,7 @@
 
 import cast_support as support
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite
@@ -25,7 +26,6 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_news.{CastStarted}
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

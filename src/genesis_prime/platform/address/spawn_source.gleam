@@ -21,9 +21,9 @@
 //// - **A run-only spawn is not saved.** A map that ends or restarts loses its run
 ////   spawns with the rest of its state.
 
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/table/id.{type Creature2Id}
 import gleam/option.{type Option}
 
 /// What a run-only spawn is made from: a creature, the level it stands at if the

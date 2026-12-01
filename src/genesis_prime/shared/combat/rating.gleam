@@ -24,9 +24,9 @@
 ////   callers hand to `to_fraction` as `base`; a Novice's ratings for each are 0
 ////   (`player.level1_gear_properties`).
 
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId}
 import gleam/bool
 import gleam/float
 import gleam/int

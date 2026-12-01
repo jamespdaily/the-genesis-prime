@@ -17,6 +17,7 @@
 ////   (`Spell4Effects.effectType.14.client_evaluation`).
 
 import cast_support
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/combat/proc_event.{type EventSpell, EventSpell}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/lasting.{LastingRow}
@@ -26,7 +27,6 @@ import genesis_prime/shared/spell/spell_plan.{
   OfBase, OneSpell, ProcRow,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/spell/proc.{
   CannotTell, EventGateFails, FilteredOut, Fires, HolderGateFails, MissedChance,
   OutOfLimit,

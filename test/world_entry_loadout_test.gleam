@@ -37,14 +37,16 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/item_added
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_property.{type UnitProperty}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/id.{ClassId, Item2Id, Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type Character, HeldItem}
 import genesis_prime/shared/item/gear
@@ -52,8 +54,6 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/table/character_creation
-import genesis_prime/table/id.{ClassId, Item2Id, Spell4BaseId}
 import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int

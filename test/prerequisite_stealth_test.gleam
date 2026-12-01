@@ -13,11 +13,11 @@
 ////   a creature's side, gives `NotRead(116)`.
 
 import client_tables
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{
   type Verdict, Fails, NotRead, Passes, Subject,
 }
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

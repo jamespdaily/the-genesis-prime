@@ -8,8 +8,8 @@
 ////   corrupt one is rebuilt and saved again.
 
 import client_tables
+import genesis_prime/data/table/class
 import genesis_prime/data/table/loader/store
-import genesis_prime/table/class
 import gleam/erlang/process
 import gleam/list
 import owned_test

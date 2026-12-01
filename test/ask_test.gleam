@@ -28,11 +28,12 @@ import fixture_tables
 import game_wire_support
 import gate_rule
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/experience_gained
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/vendor_items
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/experience_gained
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/vendor_items
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
@@ -43,7 +44,6 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/root/server
 import genesis_prime/shared/combat/kill_credit.{Credit}
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process

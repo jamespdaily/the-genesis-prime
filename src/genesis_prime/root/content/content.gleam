@@ -130,6 +130,7 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/spawn_id
 import genesis_prime/map/objective_spawn
@@ -161,7 +162,6 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/sight
-import genesis_prime/table/quest_objective.{type QuestObjective}
 import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/process

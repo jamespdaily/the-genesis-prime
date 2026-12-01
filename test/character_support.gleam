@@ -8,17 +8,25 @@
 import ask_support
 import driven_time
 import genesis_prime/character/character
+import genesis_prime/data/message/create_character.{
+  type CreateCharacter, CreateCharacter,
+}
+import genesis_prime/data/message/create_character_result.{
+  type CreateCharacterResult,
+}
+import genesis_prime/data/message/delete_character_result.{
+  type DeleteCharacterResult,
+}
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/rename_character_result.{
+  type RenameCharacterResult,
+}
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{Novice, Veteran}
 import genesis_prime/map/registry as world_map_registry
-import genesis_prime/message/create_character.{
-  type CreateCharacter, CreateCharacter,
-}
-import genesis_prime/message/create_character_result.{type CreateCharacterResult}
-import genesis_prime/message/delete_character_result.{type DeleteCharacterResult}
-import genesis_prime/message/item_place
-import genesis_prime/message/item_split.{ItemSplit}
-import genesis_prime/message/rename_character_result.{type RenameCharacterResult}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
@@ -27,8 +35,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/root/server
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/player/character_creation
-import genesis_prime/table/character_creation as creation_table
-import genesis_prime/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/movement/movement
 import gleam/dynamic/decode

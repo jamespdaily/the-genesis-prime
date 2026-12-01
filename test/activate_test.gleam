@@ -5,17 +5,17 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
 import genesis_prime/shared/spell/activate.{
   ActivateEffect, CannotBePlanned, Column, Creature, NoActivateSpell, Picked,
   Planned, Unread,
 }
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

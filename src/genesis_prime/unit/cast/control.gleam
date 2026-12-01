@@ -40,7 +40,8 @@
 ////   (`opcode.0x7fe`); the global cooldown never changes (`0x14046b920`), and no 0x804 is sent.
 
 import genesis_prime/data/gap
-import genesis_prime/message/crowd_control_state
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/player_change
@@ -54,7 +55,6 @@ import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type Spell4EffectsId}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/heal as cast_heal

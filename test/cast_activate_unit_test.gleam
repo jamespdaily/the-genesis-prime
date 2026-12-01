@@ -17,13 +17,13 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{type Effect} as cast_state

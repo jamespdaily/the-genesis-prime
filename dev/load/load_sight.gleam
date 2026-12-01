@@ -33,13 +33,13 @@
 ////   reading, as `load_respawn.needed` owes a respawn for a death.
 
 import bots/game_client
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_death_state
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_health
-import genesis_prime/message/unit_movement
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_death_state
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_health
+import genesis_prime/data/message/unit_movement
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/dict.{type Dict}

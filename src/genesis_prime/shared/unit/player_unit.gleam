@@ -49,26 +49,26 @@
 ////   (opcode.0x262.player_fields, opcode.0x262.unit_fields).
 
 import genesis_prime/data/message/float32
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/item_visual.{type ItemVisual}
-import genesis_prime/message/movement_rotation.{
+import genesis_prime/data/message/item_visual.{type ItemVisual}
+import genesis_prime/data/message/movement_rotation.{
   type MovementRotation, MovementRotation,
 }
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_player.{
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_position_command.{
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{type RaceId, type UnitProperty2Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/class_resource.{type Resource}
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{type RaceId, type UnitProperty2Id}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

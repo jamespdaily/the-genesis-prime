@@ -3,12 +3,12 @@
 //// (genesis_prime/shared/item/gear `of_items`) and the unit holds the copy it reads. Types only:
 //// the rules that make and read it are genesis_prime/shared/item/gear's.
 
-import genesis_prime/message/item_visual.{type ItemVisual}
+import genesis_prime/data/message/item_visual.{type ItemVisual}
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, type ItemPropertyError,
 }
 import genesis_prime/shared/item/worn_visual.{type WornVisualError}
-import genesis_prime/table/id.{type Item2Id}
 import gleam/option.{type Option}
 
 /// What the worn items give: their summed properties, the item visuals of those that

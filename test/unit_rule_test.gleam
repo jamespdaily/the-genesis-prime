@@ -7,14 +7,17 @@ import character_tables
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/id.{
+  ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
+}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -33,9 +36,6 @@ import genesis_prime/shared/unit/copy.{type Revisions, Revisions}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_report.{Report}
-import genesis_prime/table/id.{
-  ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
-}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange

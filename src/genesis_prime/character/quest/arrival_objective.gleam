@@ -24,9 +24,9 @@ import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/objective_row
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal.{type Refusal}
+import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{QuestObjectiveId}
-import genesis_prime/table/quest_objective
+import genesis_prime/data/table/quest_objective
 import gleam/list
 import gleam/set.{type Set}
 

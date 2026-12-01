@@ -40,7 +40,8 @@
 ////   point and the excess is the cast's n, read at each go (`GoAsked.spent`, `opcode.0x935`).
 
 import genesis_prime/data/gap
-import genesis_prime/message/cast_result
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource.{
@@ -48,7 +49,6 @@ import genesis_prime/shared/spell/class_resource.{
 }
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{type Spell}
-import genesis_prime/table/id.{type Spell4Id}
 import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
   type Verdict, Activated, Broadcast, CancelTimer, Caster, CasterChangeEnds,

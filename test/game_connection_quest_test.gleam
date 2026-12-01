@@ -23,11 +23,11 @@ import cast_support
 import fixture_tables
 import game_connection_support
 import genesis_prime/connection/state.{Settings}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_log as quest_log_message
-import genesis_prime/message/quest_objective_progress
-import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_log as quest_log_message
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/platform/socket/exchange.{AskStore}
 import genesis_prime/platform/step/step.{OwnEvent, TimerFired, TimerId}
 import genesis_prime/platform/store/store.{Character, Move, SavePlace}

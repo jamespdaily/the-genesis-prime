@@ -26,9 +26,9 @@
 ////   (`TelegraphDamage.telegraphDamageFlags.0x2000`), so `timed_from_a_go` names it for the
 ////   caller to refuse.
 
+import genesis_prime/data/table/telegraph_damage.{type TelegraphDamage}
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/telegraph_entries
-import genesis_prime/table/telegraph_damage.{type TelegraphDamage}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 

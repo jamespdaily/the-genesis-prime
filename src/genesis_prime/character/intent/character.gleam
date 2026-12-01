@@ -12,10 +12,10 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
-import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/quest_turn_in.{type QuestTurnIn}
-import genesis_prime/message/vendor_buyback.{type VendorBuyback}
-import genesis_prime/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 
 /// A message the character takes, with what it says.
 pub type Intent {

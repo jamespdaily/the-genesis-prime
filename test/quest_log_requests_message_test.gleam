@@ -17,10 +17,10 @@
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step
 //// shows the client's own requests being taken.
 
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_ignore.{QuestIgnore}
-import genesis_prime/message/quest_mention.{QuestMention}
-import genesis_prime/message/quest_track.{QuestTrack}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_ignore.{QuestIgnore}
+import genesis_prime/data/message/quest_mention.{QuestMention}
+import genesis_prime/data/message/quest_track.{QuestTrack}
 import message_support
 import owned_test
 

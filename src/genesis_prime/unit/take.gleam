@@ -31,8 +31,8 @@
 ////   before its revision is read.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}

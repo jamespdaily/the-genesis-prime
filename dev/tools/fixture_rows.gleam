@@ -23,10 +23,10 @@
 ////   carriage return escaped (`\\`, `\t`, `\n`, `\r`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/root/table_loader/server_table
-import genesis_prime/table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

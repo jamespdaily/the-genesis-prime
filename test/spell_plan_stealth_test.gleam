@@ -20,6 +20,11 @@
 ////   target apply prerequisite is the row's gate, checked on the caster.
 
 import client_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/data/table/spell4_conditions.{Spell4Conditions}
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{
@@ -27,9 +32,6 @@ import genesis_prime/shared/spell/spell_plan.{
   GatedOnCaster, KeepsStealth, KeptOnDamage, RemoveStealthRow, StealthRow,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
-import genesis_prime/table/spell4_conditions.{Spell4Conditions}
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

@@ -13,9 +13,9 @@ import content_support
 import database_support
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/root/content/content
 import genesis_prime/root/content/vendor as content_vendor
-import genesis_prime/table/id.{Item2Id}
 import gleam/list
 import owned_test
 import vendor_support

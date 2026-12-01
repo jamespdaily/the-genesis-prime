@@ -13,41 +13,45 @@ import fixture_tables
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_21.{MovementKind21}
+import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_move_asked
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags
+import genesis_prime/data/message/movement_time
+import genesis_prime/data/message/player_health.{PlayerHealth}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_position
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_health.{UnitHealth}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/message/unit_target.{UnitTarget}
+import genesis_prime/data/message/unit_threat.{UnitThreat}
+import genesis_prime/data/table/id.{
+  ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{Left} as map_message
-import genesis_prime/message/cast_result
-import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_kind_13.{MovementKind13}
-import genesis_prime/message/movement_kind_21.{MovementKind21}
-import genesis_prime/message/movement_kind_26.{MovementKind26}
-import genesis_prime/message/movement_move_asked
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags
-import genesis_prime/message/movement_time
-import genesis_prime/message/player_health.{PlayerHealth}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_position
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_combat_state.{UnitCombatState}
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_death_state.{UnitDeathState}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_health.{UnitHealth}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/message/unit_target.{UnitTarget}
-import genesis_prime/message/unit_threat.{UnitThreat}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/exchange.{FromGame} as connection_exchange
@@ -69,8 +73,6 @@ import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_news.{
   type News, Appeared, CastFinished, CastStarted, CastWent, Removed,
 }
-import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,

@@ -38,15 +38,15 @@
 ////   Item2 row GameFormula 1214 names, which has no ItemStat (`0x1404445d0.proxy`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{type ItemRandomStatGroupId, Item2Id}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_random_stat.{type ItemRandomStat}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type NewStack}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
-import genesis_prime/table/id.{type ItemRandomStatGroupId, Item2Id}
-import genesis_prime/table/item2
-import genesis_prime/table/item_random_stat.{type ItemRandomStat}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list

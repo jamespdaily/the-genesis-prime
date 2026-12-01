@@ -28,11 +28,11 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/damage
-import genesis_prime/table/id.{Spell4BaseId}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/int

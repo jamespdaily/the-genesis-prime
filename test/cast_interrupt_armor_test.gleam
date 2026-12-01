@@ -18,14 +18,14 @@
 ////   its timers; a later go of the cast arms it again from that go.
 
 import cast_support as support
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{AimsAtCaster, Always}
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import gleam/list

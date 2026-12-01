@@ -26,11 +26,11 @@
 //// The codes are the client's `GameLib.CodeEnumGenericError`.
 
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/data/table/id.{type Item2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/table/id.{type Item2Id, PrerequisiteId}
-import genesis_prime/table/quest2_reward.{type Quest2Reward}
 import gleam/bool
 import gleam/int
 import gleam/list

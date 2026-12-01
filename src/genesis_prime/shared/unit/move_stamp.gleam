@@ -34,7 +34,7 @@
 ////   remembers as ended, is refused: the map relays notices of one pair in the order
 ////   it issues their generations, so the viewer shows nothing for it.
 
-import genesis_prime/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/platform/address/generation.{type Generation}
 import gleam/dict.{type Dict}
 import gleam/list

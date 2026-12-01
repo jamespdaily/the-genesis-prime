@@ -7,18 +7,18 @@
 import genesis_prime/character/vendor/vendor.{type Vendor}
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
-import genesis_prime/message/buyback_list.{BuybackList}
-import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/generic_error.{GenericError}
-import genesis_prime/message/leave_world.{LeaveWorld}
-import genesis_prime/message/unit_dialog_open.{UnitDialogOpen}
-import genesis_prime/message/vendor_item.{VendorItem}
-import genesis_prime/message/vendor_items.{type VendorItems, VendorItems}
-import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/message/generic_error.{GenericError}
+import genesis_prime/data/message/leave_world.{LeaveWorld}
+import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
+import genesis_prime/data/message/vendor_item.{VendorItem}
+import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
+import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/item/buyback
-import genesis_prime/table/id.{Item2Id}
 import gleam/list
 
 /// 0x357, which opens the dialog of a unit (`opcode.0x357`): the unit's id and the

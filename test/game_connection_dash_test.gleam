@@ -18,7 +18,7 @@ import connection_rule_support as support
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
-import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/platform/socket/exchange.{AskStore} as _
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEvent, TimerFired,

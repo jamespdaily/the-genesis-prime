@@ -26,12 +26,15 @@
 import character_tables
 import game_connection_support as support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_item_visuals_changed.{
+  UnitItemVisualsChanged,
+}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/id.{ClassId, Spell4BaseId}
 import genesis_prime/map/message.{SeenBy, UnseenBy} as map_message
-import genesis_prime/message/item_place
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_item_visuals_changed.{UnitItemVisualsChanged}
-import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/platform/socket/exchange.{FromGame} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{Character}
@@ -40,7 +43,6 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_news.{
   type News, Appeared, LookChanged, PeerNews, Removed,
 }
-import genesis_prime/table/id.{ClassId, Spell4BaseId}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None}

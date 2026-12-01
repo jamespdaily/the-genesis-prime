@@ -45,15 +45,15 @@
 ////   and the id in the reason.
 
 import fixture_tables
+import genesis_prime/data/table/id.{
+  ClassId, Item2Id, ItemDisplayId, ItemSlotId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property.{Shield}
 import genesis_prime/shared/item/loadout.{type Loadout, Equipped}
 import genesis_prime/shared/item/worn_visual
-import genesis_prime/table/id.{
-  ClassId, Item2Id, ItemDisplayId, ItemSlotId, Spell4BaseId,
-}
 import gleam/float
 import gleam/int
 import gleam/list

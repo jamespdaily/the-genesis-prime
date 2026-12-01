@@ -21,6 +21,7 @@
 //// cast time and one Proxy.
 
 import cast_support as support
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/strike_tell
@@ -35,7 +36,6 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/gate as cast_gate

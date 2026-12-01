@@ -59,11 +59,11 @@
 ////   32-bit float (`0x140565600`, `0x1405659f5`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/column_reading.{
   type ColumnVerdict, Open, Question, Reads, Unexplained,
 }
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/spell4_effects
 import gleam/bool
 import gleam/float
 import gleam/int

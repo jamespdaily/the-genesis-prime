@@ -6,9 +6,9 @@
 ////   `table_rows Creature2DisplayInfo 26120 26565`).
 
 import client_tables
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/id.{Creature2DisplayInfoId}
 import genesis_prime/shared/combat/hit_radius
-import genesis_prime/table/creature2_display_info
-import genesis_prime/table/id.{Creature2DisplayInfoId}
 import owned_test
 import unitest
 

@@ -17,7 +17,7 @@
 //// - **The account name** is read and not compared (`gaps`).
 
 import genesis_prime/data/gap
-import genesis_prime/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/client_refusal.{type Unwritten}
 import genesis_prime/platform/store/store.{type AccountId}

@@ -21,6 +21,9 @@
 ////   type 11's coefficients do.
 
 import client_tables
+import genesis_prime/data/table/id.{
+  PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
+}
 import genesis_prime/shared/combat/cooldown.{
   AddMs, Base, CooldownGroup, EverySpell, Modifier, NoLonger, SetMs, Spell,
   SpellGroup,
@@ -33,9 +36,6 @@ import genesis_prime/shared/spell/spell_plan.{
   type Spell as PlannedSpell, Always, GatedOnCaster, GatedOnTarget,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{
-  PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
-}
 import gleam/list
 import gleam/option.{None}
 import owned_test

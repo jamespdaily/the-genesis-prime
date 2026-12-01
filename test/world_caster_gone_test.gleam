@@ -14,8 +14,8 @@
 
 import crowd_control_support
 import driven_time
+import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{

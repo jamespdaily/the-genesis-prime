@@ -28,14 +28,14 @@
 ////   (`genesis_prime/shared/combat/area.faces`).
 
 import bots/sitting_bot/sql
+import genesis_prime/data/table/class
+import genesis_prime/data/table/id.{type ClassId, ClassId, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_base
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/character_creation
-import genesis_prime/table/class
-import genesis_prime/table/id.{type ClassId, ClassId, Spell4BaseId}
-import genesis_prime/table/spell4_base
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

@@ -1,8 +1,8 @@
 //// An event of a proc's holder, which a caster's connection tells another player's and
 //// the proc rule reads (genesis_prime/unit/spell/proc `decide`).
 
+import genesis_prime/data/table/id.{type Spell4BaseId, type Spell4Id}
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{type Spell4BaseId, type Spell4Id}
 import gleam/option.{type Option}
 
 /// An event of a proc's holder. `other_unit` is the unit the event concerns besides the

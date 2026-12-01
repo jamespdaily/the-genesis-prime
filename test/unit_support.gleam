@@ -2,14 +2,14 @@
 //// (so a test of the unit's place, body or level reads no table) and the unit of
 //// a character with the loadout the tables give its class and faction.
 
+import genesis_prime/data/message/item_visual.{type ItemVisual}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/item/item_property.{ItemProperties}
 import genesis_prime/shared/item/loadout.{type Loadout, Loadout}
 import genesis_prime/shared/unit/player_unit.{type PlayerUnit}
-import genesis_prime/table/id.{Item2Id}
 import gleam/dict
 import gleam/option.{None}
 

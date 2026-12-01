@@ -35,7 +35,7 @@
 import client_tables
 import genesis_prime/character/quest/objective_units
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/table/quest_objective
+import genesis_prime/data/table/quest_objective
 import gleam/dict
 import gleam/list
 import gleam/result

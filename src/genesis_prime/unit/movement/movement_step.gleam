@@ -18,10 +18,10 @@
 ////   after the move (genesis_prime/shared/unit/unit_facts).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/player_movement.{type PlayerMovement}
-import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/shared/combat/hit_radius

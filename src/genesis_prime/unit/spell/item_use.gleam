@@ -39,23 +39,23 @@
 //// quest record's word 0x18, is not made.
 
 import genesis_prime/data/gap
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   type CastResult, ItemCharges, ItemObjectiveComplete,
   ItemQuestRequirementsNotMet, ItemTooHighLevel, SpellPreRequisites,
 }
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/table/id.{
+  type Item2Id, type Spell4Id, ItemSpecialId, Spell4Id,
+}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/target_mechanic
-import genesis_prime/table/id.{
-  type Item2Id, type Spell4Id, ItemSpecialId, Spell4Id,
-}
-import genesis_prime/table/item2
-import genesis_prime/table/item_special
-import genesis_prime/table/spell4
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
 import gleam/list

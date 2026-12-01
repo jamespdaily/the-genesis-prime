@@ -22,17 +22,17 @@
 ////   creature's activate cast (genesis_prime/shared/spell/activate).
 
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/id.{Spell4ConditionsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_conditions
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_mechanic
-import genesis_prime/table/id.{Spell4ConditionsId, Spell4Id}
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_conditions
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/spell4_target_mechanics
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
 import gleam/list

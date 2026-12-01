@@ -15,9 +15,9 @@
 //// - `0x1403d02a0`, `0x1403d5640`: the order of the client's checks.
 
 import fixture_tables
+import genesis_prime/data/table/id.{ClassId, EldanAugmentationId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/spell/amp_spec
-import genesis_prime/table/id.{ClassId, EldanAugmentationId}
 import gleam/list
 import gleam/result
 import gleam/string

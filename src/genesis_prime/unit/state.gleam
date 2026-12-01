@@ -24,9 +24,10 @@
 ////   connection's stream.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/random.{type Random}
@@ -42,7 +43,6 @@ import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/table/id.{type PrerequisiteId}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement

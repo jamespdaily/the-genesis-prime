@@ -26,11 +26,11 @@ import content_support
 import database_support
 import fixture_tables
 import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/creature/creature_auto_attack.{type Row, Row}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
-import genesis_prime/table/id.{Spell4Id}
 import gleam/list
 import gleam/option
 import gleam/string

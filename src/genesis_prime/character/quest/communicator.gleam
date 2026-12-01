@@ -33,15 +33,15 @@
 
 import genesis_prime/character/quest/quest
 import genesis_prime/data/gap
+import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/table/communicator_messages.{type CommunicatorMessages}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Quest2Id}
-import genesis_prime/table/quest2.{type Quest2}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

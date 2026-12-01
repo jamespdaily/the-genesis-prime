@@ -14,9 +14,9 @@ import genesis_prime/character/experience.{
   type NotRaised, type Progress, Already, Credited, GainSent, LevelRose,
   Lowering, Progress, ToExperience, ToLevel,
 }
+import genesis_prime/data/table/id.{XpPerLevelId}
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/shared/player/level
-import genesis_prime/table/id.{XpPerLevelId}
-import genesis_prime/table/xp_per_level
 import gleam/int
 import gleam/list
 import gleam/order

@@ -806,7 +806,8 @@ fn unclassified_movement_tags(
 pub fn the_movement_unions_classify_every_kind_the_client_reads_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is not a schema"
@@ -840,12 +841,16 @@ pub fn the_movement_unions_classify_every_kind_the_client_reads_test() -> Nil {
 pub fn the_real_schema_has_no_untraced_field_or_unclassified_tag_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   rule_report.check_breaches(
     rule: "schema_evidence",
     breaches: schema_evidence.breaches(
-      file: SourceFile(path: "src/genesis_prime/message/schema.toml", text:),
+      file: SourceFile(
+        path: "src/genesis_prime/data/message/schema.toml",
+        text:,
+      ),
       fact_keys: repository.fact_keys(),
     ),
   )
@@ -857,7 +862,8 @@ pub fn the_real_schema_has_no_untraced_field_or_unclassified_tag_test() -> Nil {
 pub fn no_message_the_client_sends_holds_an_unmarked_placeholder_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is not a schema"
@@ -917,7 +923,8 @@ const combat_and_stat_rows = [
 pub fn the_combat_log_and_stat_unions_classify_every_tag_the_client_reads_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is not a schema"
@@ -1012,7 +1019,8 @@ fn untraced_fields(
 
 /// Asserts that every field of each owner is traced or open.
 fn assert_owners_are_traced(owners: List(String)) -> Nil {
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is not a schema"

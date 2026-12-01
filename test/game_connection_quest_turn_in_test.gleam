@@ -16,15 +16,15 @@
 import character_tables
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   AccountId, Character, CompletedRow, ForItems, Items, Move, SavePlace,
   TurnInQuest, TurnedIn,
 }
-import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange
 import gleam/list
 import limited_action_set_support as limited

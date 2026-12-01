@@ -22,7 +22,7 @@ import gleam/list
 import gleam/option.{type Option}
 
 import genesis_prime/character/message as character_message
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, type TimerId}

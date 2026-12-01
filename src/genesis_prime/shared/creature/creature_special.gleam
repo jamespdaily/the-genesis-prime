@@ -49,13 +49,13 @@
 ////   walks (genesis_prime/unit/creature/creature_fight).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Spell4Id}
-import genesis_prime/table/spell4
 import gleam/int
 import gleam/list
 

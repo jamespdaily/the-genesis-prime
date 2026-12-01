@@ -6,10 +6,10 @@
 //// (`0x1404585c0`). Each list holds one word per column of its table's row, in
 //// column order, and no value is worked out here.
 
-import genesis_prime/table/creature2_arche_type.{type Creature2ArcheType}
-import genesis_prime/table/creature2_difficulty.{type Creature2Difficulty}
-import genesis_prime/table/creature2_tier.{type Creature2Tier}
-import genesis_prime/table/creature_level.{type CreatureLevel}
+import genesis_prime/data/table/creature2_arche_type.{type Creature2ArcheType}
+import genesis_prime/data/table/creature2_difficulty.{type Creature2Difficulty}
+import genesis_prime/data/table/creature2_tier.{type Creature2Tier}
+import genesis_prime/data/table/creature_level.{type CreatureLevel}
 
 /// The CreatureLevel row's 100 values, columns 0 to 99.
 pub fn level_values(row row: CreatureLevel) -> List(Float) {

@@ -12,10 +12,10 @@
 ////   GameFormula row 145 or a missing XpPerLevel record fails the table load.
 
 import fixture_tables
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/shared/player/level
-import genesis_prime/table/game_formula
-import genesis_prime/table/xp_per_level
 import gleam/int
 import gleam/list
 import owned_test

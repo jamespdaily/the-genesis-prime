@@ -15,7 +15,16 @@
 
 import cast_support
 import client_tables
+import genesis_prime/data/table/id.{
+  ItemDisplayId, ItemSlotId, PrerequisiteId, Spell4BaseId, Spell4EffectsId,
+}
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_display
+import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
 import genesis_prime/shared/item/look.{Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
 import genesis_prime/shared/quest/prerequisite
@@ -26,13 +35,6 @@ import genesis_prime/shared/spell/spell_plan.{
   type PropertyModifier, Always, GatedOnCaster, LookChange, PropertyModifier,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/table/id.{
-  ItemDisplayId, ItemSlotId, PrerequisiteId, Spell4BaseId, Spell4EffectsId,
-}
-import genesis_prime/table/item2_type
-import genesis_prime/table/item_display
-import genesis_prime/table/item_slot
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import gleam/list
 import gleam/option.{None}
 import owned_test

@@ -2,7 +2,7 @@
 //// (`table_rows -- Spell4Effects 140382 83827 100836`): every row removes 1 Interrupt
 //// Armor (dataBits03), and each takes the instance id a caster gave it.
 
-import genesis_prime/message/crowd_control_state.{
+import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, Knockdown, Stun,
 }
 import genesis_prime/shared/combat/strike_tell.{ControlLanded, ControlTell}

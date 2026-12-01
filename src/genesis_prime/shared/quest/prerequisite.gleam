@@ -41,7 +41,13 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{
+  type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
+  type Spell4Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/positional_requirement
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/combat/area.{type Pose}
@@ -49,12 +55,6 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/lasting
-import genesis_prime/table/id.{
-  type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
-  type Spell4Id, PrerequisiteId, Spell4BaseId, Spell4Id,
-}
-import genesis_prime/table/positional_requirement
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

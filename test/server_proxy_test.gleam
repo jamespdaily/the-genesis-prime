@@ -11,10 +11,10 @@
 
 import fixture_tables
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/spell/server_proxy.{Row}
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
-import genesis_prime/table/id.{Spell4BaseId}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

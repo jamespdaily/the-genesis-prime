@@ -33,7 +33,7 @@ fn raw_type_breach() -> List(String) {
 fn server_table_breach() -> List(String) {
   let registry =
     planted.file(path: server_table.registry_path, lines: [
-      "import genesis_prime/table/creature2",
+      "import genesis_prime/data/table/creature2",
     ])
   let listing =
     planted.file(path: server_table.list_path, lines: [
@@ -43,7 +43,7 @@ fn server_table_breach() -> List(String) {
     ])
   let reader =
     planted.file(path: "src/genesis_prime/unit/creature/creature.gleam", lines: [
-      "import genesis_prime/table/creature2",
+      "import genesis_prime/data/table/creature2",
     ])
   rule_report.breach_lines(server_table.breaches([registry, listing, reader]))
 }

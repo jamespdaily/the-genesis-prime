@@ -98,16 +98,18 @@ import genesis_prime/character/vendor/vendor_trade.{
 }
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/buyback_added
+import genesis_prime/data/message/buyback_entry
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/buyback_removed
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_place.{type ItemPlace}
+import genesis_prime/data/message/vendor_sale.{type VendorSale} as vendor_sale_message
+import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/message/buyback_added
-import genesis_prime/message/buyback_entry
-import genesis_prime/message/buyback_list.{BuybackList}
-import genesis_prime/message/buyback_removed
-import genesis_prime/message/item_place.{type ItemPlace}
-import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
-import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
@@ -122,8 +124,6 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
-import genesis_prime/table/id.{type Item2Id, Item2Id}
-import genesis_prime/table/item2
 import gleam/bit_array
 import gleam/bool
 import gleam/dict

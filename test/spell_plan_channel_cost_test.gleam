@@ -14,9 +14,9 @@
 
 import client_tables
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4.{type Spell4}
+import genesis_prime/data/table/spell4_base
 import genesis_prime/shared/spell/spell_plan.{type Cost}
-import genesis_prime/table/spell4.{type Spell4}
-import genesis_prime/table/spell4_base
 import gleam/dict
 import gleam/int
 import gleam/list

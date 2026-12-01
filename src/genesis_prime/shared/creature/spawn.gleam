@@ -82,8 +82,34 @@
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/creature2_arche_type
+import genesis_prime/data/table/creature2_difficulty
+import genesis_prime/data/table/creature2_display_group_entry
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/creature2_outfit_group_entry
+import genesis_prime/data/table/creature2_outfit_info
+import genesis_prime/data/table/creature2_override_properties
+import genesis_prime/data/table/creature2_resist
+import genesis_prime/data/table/creature2_tier
+import genesis_prime/data/table/creature_level
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  type Creature2Id, type PrerequisiteId, type Spell4Id, type UnitProperty2Id,
+  Creature2ArcheTypeId, Creature2DifficultyId, Creature2DisplayInfoId,
+  Creature2Id, Creature2ResistId, Creature2TierId, CreatureLevelId, Faction2Id,
+  InstancePortalId, PathMissionId, UnitProperty2Id,
+}
+import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_mission
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/unit_property2
+import genesis_prime/data/table/world
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{
@@ -91,7 +117,6 @@ import genesis_prime/data/world/spawn_id.{
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
-import genesis_prime/message/damage_type
 import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
@@ -128,31 +153,6 @@ import genesis_prime/shared/unit/unit_fields.{
   type HealthSource, ClientDefault, Recorded,
 }
 import genesis_prime/shared/unit/unit_properties.{type Properties}
-import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/creature2_arche_type
-import genesis_prime/table/creature2_difficulty
-import genesis_prime/table/creature2_display_group_entry
-import genesis_prime/table/creature2_display_info
-import genesis_prime/table/creature2_outfit_group_entry
-import genesis_prime/table/creature2_outfit_info
-import genesis_prime/table/creature2_override_properties
-import genesis_prime/table/creature2_resist
-import genesis_prime/table/creature2_tier
-import genesis_prime/table/creature_level
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
-  type Creature2Id, type PrerequisiteId, type Spell4Id, type UnitProperty2Id,
-  Creature2ArcheTypeId, Creature2DifficultyId, Creature2DisplayInfoId,
-  Creature2Id, Creature2ResistId, Creature2TierId, CreatureLevelId, Faction2Id,
-  InstancePortalId, PathMissionId, UnitProperty2Id,
-}
-import genesis_prime/table/instance_portal
-import genesis_prime/table/path_mission
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/unit_property2
-import genesis_prime/table/world
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

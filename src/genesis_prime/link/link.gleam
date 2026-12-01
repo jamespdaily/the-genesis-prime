@@ -28,6 +28,10 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/character_select
 import genesis_prime/link/dropped
@@ -36,10 +40,6 @@ import genesis_prime/link/intent/link as intent_link
 import genesis_prime/link/intent/reader as intent_reader
 import genesis_prime/link/message as link_message
 import genesis_prime/link/routing
-import genesis_prime/message/disconnect_notice.{DisconnectNotice}
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
-import genesis_prime/message/game_hello_reply.{type GameHelloReply}
-import genesis_prime/message/world_message.{type WorldMessage}
 import genesis_prime/platform/account_session
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
@@ -1508,7 +1508,7 @@ pub fn rekeyed(
   |> result.try(cipher.new)
 }
 
-/// 0x036A with the reason (genesis_prime/message/disconnect_notice), so the
+/// 0x036A with the reason (genesis_prime/data/message/disconnect_notice), so the
 /// client leaves its prompt.
 pub fn notice_frame(reason reason: DisconnectReason) -> Frame {
   Frame(

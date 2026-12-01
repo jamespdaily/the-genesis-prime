@@ -7,7 +7,7 @@
 //// 0x880 (instance id)        ─▶ ended   ─▶ held list         states ─▶ what a press's crowd-control conditions read
 //// ```
 
-import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import gleam/list
 
 /// A crowd-control state a shown unit holds, with the instance id its 0x87f gave.

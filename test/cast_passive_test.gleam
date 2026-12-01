@@ -33,11 +33,11 @@
 
 import cast_support as support
 import client_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, GlobalCooldown, ShowsCastBar, Spell,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state

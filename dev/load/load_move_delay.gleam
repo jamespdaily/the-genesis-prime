@@ -39,11 +39,11 @@ import bots/game_client
 import bots/item_bot
 import bots/login_client.{type Ports}
 import exception
-import genesis_prime/message/item_added
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_movement
-import genesis_prime/message/vendor_item.{type VendorItem}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/vendor_item.{type VendorItem}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import gleam/bool

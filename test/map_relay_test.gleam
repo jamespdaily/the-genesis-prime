@@ -12,6 +12,7 @@
 //// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
@@ -27,7 +28,6 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, PrerequisiteId}
 import genesis_prime/unit/creature/creature
 import gleam/int
 import gleam/list

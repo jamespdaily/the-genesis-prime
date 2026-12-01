@@ -1,5 +1,5 @@
 //// Writes the Gleam codec of every message, record and union in the schema:
-//// one module for each under `src/genesis_prime/message/`, with its type, and
+//// one module for each under `src/genesis_prime/data/message/`, with its type, and
 //// for a message `encode` and `decode`, for a record or a union `write` and
 //// `read`; and the `client_message` and `server_message` modules, which decode
 //// a message the client or the server sends by its number. A message or record
@@ -44,10 +44,10 @@ pub const generated_marker = "//// Generated from `schema.toml`"
 /// The longest line `gleam format` leaves whole.
 const width = 80
 
-const directory = "src/genesis_prime/message"
+const directory = "src/genesis_prime/data/message"
 
 /// The schema file the codec is generated from.
-pub const schema_path = "src/genesis_prime/message/schema.toml"
+pub const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 /// Why the schema or the committed files could not be read.
 pub type ReadFailure {
@@ -957,18 +957,15 @@ fn string_literal(text: String) -> String {
   "\"" <> string.replace(table_rows.escaped(text), "\"", "\\\"") <> "\""
 }
 
-/// The imports of message modules in the order `gleam format` keeps them: the
-/// bit stream module (under `data/`), then the messages by name.
+/// The imports of the bit stream module and the message modules in the order
+/// `gleam format` keeps them: by their modules' names.
 fn sorted_message_imports(
   bit_stream bit_stream: List(String),
   messages messages: List(#(String, List(String))),
 ) -> List(String) {
-  list.append(
-    bit_stream,
-    messages
-      |> list.sort(fn(first, second) { string.compare(first.0, second.0) })
-      |> list.flat_map(fn(entry) { entry.1 }),
-  )
+  [#("bit_stream", bit_stream), ..messages]
+  |> list.sort(fn(first, second) { string.compare(first.0, second.0) })
+  |> list.flat_map(fn(entry) { entry.1 })
 }
 
 /// The import of the bit stream module with the types the code names, on one
@@ -994,7 +991,7 @@ fn type_import(
   module module: String,
   type_name type_name: String,
 ) -> List(String) {
-  let path = "import genesis_prime/message/" <> module <> ".{"
+  let path = "import genesis_prime/data/message/" <> module <> ".{"
   let item = "type " <> type_name
   // `gleam format` keeps the import whole when it fits without its last brace.
   case string.length(path <> item) <= width {

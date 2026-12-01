@@ -7,10 +7,10 @@
 import character_tables
 import departures_support
 import genesis_prime/data/content/refusal.{type Refusal, RowId}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link, ClosedLink, OpenLink}
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/movement/projector.{NotAProjector, NotOffered, Row}
 import gleam/list
 import gleam/string

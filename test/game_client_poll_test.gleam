@@ -9,7 +9,7 @@ import bots/game_client
 import bots/login_client
 import bots/socket_read
 import driven_time
-import genesis_prime/message/unit_destroyed
+import genesis_prime/data/message/unit_destroyed
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/bit_array

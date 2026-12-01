@@ -12,11 +12,11 @@
 
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
-import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import spawn_support

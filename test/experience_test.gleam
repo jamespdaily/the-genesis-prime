@@ -21,9 +21,9 @@
 
 import experience_support as experience
 import game_connection_support as support
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
-import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news
 import gleam/option.{Some}

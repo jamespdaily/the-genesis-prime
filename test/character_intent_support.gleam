@@ -11,13 +11,13 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
-import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/quest_abandon
-import genesis_prime/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
-import genesis_prime/message/vendor_buyback.{type VendorBuyback}
-import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
-import genesis_prime/message/vendor_sale as vendor_sale_message
-import genesis_prime/message/vendor_sell_junk
+import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/quest_abandon
+import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
+import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
+import genesis_prime/data/message/vendor_sale as vendor_sale_message
+import genesis_prime/data/message/vendor_sell_junk
 
 fn decoded(
   message_id message_id: Int,

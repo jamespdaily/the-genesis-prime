@@ -27,9 +27,10 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
-import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
@@ -42,7 +43,6 @@ import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
-import genesis_prime/table/id.{type Item2Id}
 import gleam/option.{type Option}
 
 /// A message the link sends the character.

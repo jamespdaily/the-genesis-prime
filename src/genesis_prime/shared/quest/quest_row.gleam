@@ -15,11 +15,11 @@
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{Quest2Id, QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{Quest2Id, QuestObjectiveId, WorldLocation2Id}
-import genesis_prime/table/quest2.{type Quest2}
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
+import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import gleam/bool
 import gleam/float
 import gleam/int

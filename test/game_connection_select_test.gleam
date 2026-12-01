@@ -18,12 +18,15 @@ import character_tables
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/create_character
+import genesis_prime/data/message/create_character_result.{CreateCharacterResult}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
+import genesis_prime/data/message/play_refusal
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, RaceId,
+}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/create_character
-import genesis_prime/message/create_character_result.{CreateCharacterResult}
-import genesis_prime/message/create_result
-import genesis_prime/message/play_character_refused.{PlayCharacterRefused}
-import genesis_prime/message/play_refusal
 import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep, LogWarning}
@@ -31,7 +34,6 @@ import genesis_prime/platform/store/store.{
   AccountId, CharacterCreated, Created, ForSelect, ListCharacters, LookEntry,
   NewCharacter, Select,
 }
-import genesis_prime/table/id.{CharacterCustomizationLabelId, ClassId, RaceId}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/option.{None}
 import owned_test

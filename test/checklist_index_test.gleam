@@ -19,12 +19,12 @@
 
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/checklist_index.{Candidate}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

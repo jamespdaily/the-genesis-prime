@@ -26,8 +26,8 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_failed
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_failed
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEvent, TimerFired,
 }

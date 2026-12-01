@@ -22,7 +22,7 @@
 ////   the client allows.
 //// - **No state is kept**: the index cannot change while one slot is held.
 
-import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug}
 import genesis_prime/shared/spell/innate.{type Innate}
 import gleam/int

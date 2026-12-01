@@ -19,15 +19,15 @@
 
 import dropped_support
 import genesis_prime/connection/intent
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
+import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/link/dropped
 import genesis_prime/link/intent/link
 import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/message/world_message.{WorldMessage}
 import gleam/bit_array
 import gleam/int
 import gleam/list

@@ -23,12 +23,12 @@
 ////   (`Class.spell4IdInnateAbilityPassive00`), so the server starts it itself at each
 ////   join (genesis_prime/unit/cast/cast).
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/class
-import genesis_prime/table/id.{
+import genesis_prime/data/table/class
+import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4Id,
 }
-import genesis_prime/table/spell4
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

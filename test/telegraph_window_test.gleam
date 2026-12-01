@@ -14,9 +14,9 @@
 ////   4,600; 47033 1,500, 2,500, 2,750 and 3,200; 39943 500, 1,500, 1,600, 1,650 and 1,700.
 
 import fixture_tables
+import genesis_prime/data/table/id.{TelegraphDamageId}
+import genesis_prime/data/table/telegraph_damage
 import genesis_prime/shared/spell/telegraph_window
-import genesis_prime/table/id.{TelegraphDamageId}
-import genesis_prime/table/telegraph_damage
 import gleam/int
 import gleam/list
 import owned_test

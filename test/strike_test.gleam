@@ -23,9 +23,10 @@ import class_resource_support
 import client_tables
 import crowd_control_support
 import fixture_tables
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/combat/damage
@@ -48,7 +49,6 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/state.{type GoAsked, GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown.{ShownPlayer}

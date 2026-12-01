@@ -18,10 +18,12 @@ import fixture_tables
 import game_connection_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
-import genesis_prime/message/spell_failed
-import genesis_prime/message/unit_float_stat_changed.{
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
 import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, CancelTimer, OwnEffect, OwnEvent,
   StartTimer, TimerFired,
@@ -29,8 +31,6 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list

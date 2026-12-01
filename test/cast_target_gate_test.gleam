@@ -35,6 +35,7 @@
 ////   leaves a positional condition unread.
 
 import cast_support as support
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
@@ -47,7 +48,6 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{type Effect, type Struck} as cast_state

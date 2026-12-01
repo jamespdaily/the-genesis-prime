@@ -34,6 +34,7 @@
 ////   when the last source of one has ended, which is when the client is written its end.
 ////
 
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/player_change.{
   type Sight, type Told, Applies, Awaits, EndsWhenUnseen, KeptWhenUnseen,
@@ -41,7 +42,6 @@ import genesis_prime/shared/combat/player_change.{
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties.{type Source}
-import genesis_prime/table/id.{type Spell4Id}
 import gleam/bool
 import gleam/int
 import gleam/list

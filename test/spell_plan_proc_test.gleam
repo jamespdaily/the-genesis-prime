@@ -32,6 +32,13 @@
 import cast_support
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
+import genesis_prime/data/table/spell4_group_list
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/effect_kind
@@ -44,11 +51,6 @@ import genesis_prime/shared/spell/spell_plan.{
   OfBase, OneSpell, ProcIsLeftOut, ProcIsRead, ProcKindNotRead, ProcNotRead,
   ProcReading,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
-import genesis_prime/table/spell4_group_list
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/spell/effect_row_read
 import gleam/int

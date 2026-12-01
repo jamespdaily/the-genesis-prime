@@ -68,19 +68,22 @@ import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/disconnect_reason.{
+  type DisconnectReason, LostUserServer,
+}
+import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/vendor_buyback
+import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/currency_type
+import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/disconnect_reason.{
-  type DisconnectReason, LostUserServer,
-}
-import genesis_prime/message/quest_turn_in as quest_turn_in_message
-import genesis_prime/message/vendor_buyback
-import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -117,9 +120,6 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/table/creature2
-import genesis_prime/table/currency_type
-import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/unit/message as unit_message
 import gleam/bool
 import gleam/int

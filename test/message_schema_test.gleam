@@ -22,7 +22,7 @@ import tools/message_schema.{
   WrongTypeOfKey,
 }
 
-const schema_path = "src/genesis_prime/message/schema.toml"
+const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 fn schema_with(fields: String) -> String {
   "[[message]]\nid = 0x0001\nname = \"planted\"\ndirection = \"client_to_server\"\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = [\n"
@@ -239,7 +239,7 @@ pub fn a_valued_field_is_a_custom_type_in_a_module_of_its_own_with_other_test() 
   let message = generated_file(files, "planted")
   list.each(
     [
-      "import genesis_prime/message/cause.{type Cause}",
+      "import genesis_prime/data/message/cause.{type Cause}",
       "Planted(cause: Cause)",
       "bit_stream.write_unsigned(\"cause\", cause.to_value(message.cause), 5)",
       "let cause = cause.from_value(cause)",
@@ -532,7 +532,7 @@ pub fn a_union_is_a_module_that_peeks_its_kind_and_refuses_one_no_variant_has_te
   let message = generated_file(files, "planted")
   list.each(
     [
-      "import genesis_prime/message/planted_union.{type PlantedUnion}",
+      "import genesis_prime/data/message/planted_union.{type PlantedUnion}",
       "Planted(shapes: List(PlantedUnion))",
       "bit_stream.write_array(\"shapes\", message.shapes, 4, planted_union.write)",
       "bit_stream.read_array(\n    reader,\n    4,\n    planted_union.read,\n  )",
@@ -815,7 +815,7 @@ pub fn records_counted_by_an_array_are_written_and_read_with_no_count_of_their_o
   let message = generated_file(files, "planted")
   list.each(
     [
-      "import genesis_prime/message/planted_pair.{type PlantedPair}",
+      "import genesis_prime/data/message/planted_pair.{type PlantedPair}",
       "Planted(ids: List(Int), pairs: List(PlantedPair))",
       "bit_stream.write_array_like(\n    \"pairs\",\n    message.pairs,\n    message.ids,\n    planted_pair.write,\n  )",
       "bit_stream.read_array_like(\n    reader,\n    ids,\n    planted_pair.read,\n  )",
@@ -878,7 +878,7 @@ pub fn a_record_in_place_is_written_and_read_by_its_module_and_a_half_float_refu
   let message = generated_file(files, "planted")
   list.each(
     [
-      "import genesis_prime/message/planted_union.{type PlantedUnion}",
+      "import genesis_prime/data/message/planted_union.{type PlantedUnion}",
       "Planted(shape: PlantedUnion, speed: Int)",
       "|> planted_union.write(message.shape)",
       "bit_stream.write_half_float_at_least(\"speed\", message.speed, 1.0e-5)",
@@ -892,7 +892,7 @@ pub fn a_record_in_place_is_written_and_read_by_its_module_and_a_half_float_refu
   )
 }
 
-pub fn the_bit_stream_is_imported_before_the_message_modules_test() -> Nil {
+pub fn a_module_that_sorts_before_the_bit_stream_is_imported_before_it_test() -> Nil {
   use <- owned_test.run(5000)
   let files =
     generated(string.replace(
@@ -903,17 +903,17 @@ pub fn the_bit_stream_is_imported_before_the_message_modules_test() -> Nil {
       "aaa_record",
     ))
   let message = generated_file(files, "planted")
-  let assert Ok(#(_, after_bit_stream)) =
+  let assert Ok(#(before_bit_stream, _)) =
     string.split_once(
       message,
       "import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}",
     )
     as "the message imports the bit stream"
   assert string.contains(
-    after_bit_stream,
-    "import genesis_prime/message/aaa_record.{type AaaRecord}",
+    before_bit_stream,
+    "import genesis_prime/data/message/aaa_record.{type AaaRecord}",
   )
-    as "`gleam format` keeps imports in the order of their modules' names and `data/` sorts before `message/`, so the codec writes the bit stream first and the full check's comparison of the generated files holds"
+    as "`gleam format` keeps imports in the order of their modules' names, so the codec writes them in that order and the full check's comparison of the generated files holds"
 }
 
 // ---- the modules that read a message by its number ----
@@ -1006,20 +1006,17 @@ pub fn an_import_of_exactly_81_characters_is_one_line_and_one_of_82_is_split_tes
   // `gleam format` keeps an import whole when it fits in 80 characters without
   // its closing brace, so a line of 81 with the brace stays on one line.
   let whole =
-    "import genesis_prime/message/aaaaaaaa_bbbbbbbb_ccccc.{type AaaaaaaaBbbbbbbbCcccc}"
+    "import genesis_prime/data/message/aaaaa_bbbbb_cccc_dddd.{type AaaaaBbbbbCcccDddd}"
   assert string.length(whole) == 81
     as "the planted name makes the import 81 characters"
   let reader =
-    generated_file(named_both_ways("aaaaaaaa_bbbbbbbb_ccccc"), "server_message")
+    generated_file(named_both_ways("aaaaa_bbbbb_cccc_dddd"), "server_message")
   assert string.contains(reader, whole <> "\n")
     as "the import is one line, as `gleam format` lays it out"
   let split =
-    "import genesis_prime/message/aaaaaa_bbbbbb_cccccc_ddd.{\n  type AaaaaaBbbbbbCcccccDdd,\n}"
+    "import genesis_prime/data/message/aaaa_bbbb_cccc_ddd_eee.{\n  type AaaaBbbbCcccDddEee,\n}"
   let longer =
-    generated_file(
-      named_both_ways("aaaaaa_bbbbbb_cccccc_ddd"),
-      "server_message",
-    )
+    generated_file(named_both_ways("aaaa_bbbb_cccc_ddd_eee"), "server_message")
   assert string.contains(longer, split)
     as "an import of 82 characters is split, one type to a line"
 }

@@ -10,8 +10,8 @@ import driven_time
 import event_wait
 import game_wire_support.{type Seat, Seat, new_player, send_play, wait_for_frame}
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/whisper_failed
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/whisper_failed
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/registry
 import gleam/erlang/process

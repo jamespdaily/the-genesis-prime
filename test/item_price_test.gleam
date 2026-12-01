@@ -18,9 +18,9 @@ import fixture_tables
 import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor.{ItemRow, VendorRow}
 import genesis_prime/data/content/refusal.{Refusal, RowName}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/shared/item/item_property
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
 import gleam/list
 import gleam/string
 import owned_test

@@ -23,6 +23,8 @@ import ask_support
 import asking_rule
 import driven_time
 import event_wait
+import genesis_prime/data/table/class
+import genesis_prime/data/table/localized_text
 import genesis_prime/platform/recording/wire_recording.{
   Accepted, Answered, Client, NoAnswerInTime, PeerClosed, Read, Server,
   TimerFired, WatchEnded, Woken,
@@ -32,8 +34,6 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/script
 import genesis_prime/platform/step/step.{type Now}
-import genesis_prime/table/class
-import genesis_prime/table/localized_text
 import gleam/bit_array
 import gleam/bool
 import gleam/dict

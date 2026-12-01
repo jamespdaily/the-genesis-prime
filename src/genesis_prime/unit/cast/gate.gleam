@@ -28,6 +28,7 @@
 ////   seed before it calls `cast.went`, and none when there is no such condition, so no other
 ////   roll of the connection moves.
 
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/prerequisite
@@ -36,7 +37,6 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
-import genesis_prime/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/unit/cast/state.{
   type Caster, type Effect, type GainVerdict, type GateDecision, type Live,
   type State, type Struck, type TargetVerdict, CannotTell, Deflected, Gain,

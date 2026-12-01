@@ -75,30 +75,30 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/shared/item/item_stat_kind
-import genesis_prime/shared/item/random_stat_word
-import genesis_prime/shared/unit/unit_fields
-import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
   type ItemRandomStatGroupId, type UnitProperty2Id, GameFormulaId,
   Item2CategoryId, Item2FamilyId, Item2Id, Item2TypeId, ItemBudgetId,
   ItemProficiencyId, ItemSlotId, ItemSpecialId, ItemStatId, PrerequisiteId,
   UnitProperty2Id,
 }
-import genesis_prime/table/item2
-import genesis_prime/table/item2_category
-import genesis_prime/table/item2_family
-import genesis_prime/table/item2_type
-import genesis_prime/table/item_budget
-import genesis_prime/table/item_proficiency
-import genesis_prime/table/item_random_stat
-import genesis_prime/table/item_slot
-import genesis_prime/table/item_special
-import genesis_prime/table/item_stat
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/unit_property2
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item2_category
+import genesis_prime/data/table/item2_family
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_budget
+import genesis_prime/data/table/item_proficiency
+import genesis_prime/data/table/item_random_stat
+import genesis_prime/data/table/item_slot
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/item_stat
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/unit_property2
+import genesis_prime/shared/item/item_stat_kind
+import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_properties
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float

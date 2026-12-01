@@ -41,6 +41,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
@@ -51,7 +52,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/table/id.{type Creature2Id}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 

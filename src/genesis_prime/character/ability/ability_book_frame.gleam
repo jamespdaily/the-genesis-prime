@@ -10,19 +10,19 @@
 //// a save     ─▶ 0x00B2 (one bit)                     the answer to the builder's Save
 //// ```
 
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers.{AbilityTiers}
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
+import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/bit_stream
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers.{AbilityTiers}
-import genesis_prime/message/action_set
-import genesis_prime/message/action_set_amps.{ActionSetAmps}
-import genesis_prime/message/action_set_saved.{ActionSetSaved}
-import genesis_prime/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 

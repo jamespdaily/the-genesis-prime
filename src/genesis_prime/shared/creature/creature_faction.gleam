@@ -20,10 +20,10 @@
 ////   is 14 bits, and a faction the client holds no row for has no relationships.
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/creature2
-import genesis_prime/table/faction2
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

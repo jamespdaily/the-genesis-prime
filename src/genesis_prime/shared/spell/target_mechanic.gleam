@@ -14,13 +14,15 @@
 //// - This module imports only the generated tables and their store, so any game module can
 ////   name a kind.
 
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   type Spell4BaseId, Spell4TargetMechanicsId, Spell4ValidTargetsId,
 }
-import genesis_prime/table/spell4_base.{type Spell4Base}
-import genesis_prime/table/spell4_target_mechanics.{type Spell4TargetMechanics}
-import genesis_prime/table/spell4_valid_targets
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_base.{type Spell4Base}
+import genesis_prime/data/table/spell4_target_mechanics.{
+  type Spell4TargetMechanics,
+}
+import genesis_prime/data/table/spell4_valid_targets
 import gleam/int
 import gleam/result
 

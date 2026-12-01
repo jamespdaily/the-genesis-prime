@@ -19,9 +19,9 @@
 //// of the case: the client's table has no row of that type or shape.
 
 import fixture_tables
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group.{Unit}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import gleam/int
 import gleam/list
 import owned_test

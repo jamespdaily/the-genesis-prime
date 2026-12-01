@@ -13,8 +13,8 @@ import game_wire_support.{
   read_after_the_map_and_the_creature_took_it, read_settled, refusals,
   two_players_enter_after, unit_of, walk_to, world_with_a_dagun_on,
 }
-import genesis_prime/message/spell_started
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/list

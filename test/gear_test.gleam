@@ -27,8 +27,11 @@
 import character_support
 import fixture_tables
 import genesis_prime/data/message/float32
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/creature_level
+import genesis_prime/data/table/id.{ClassId, Item2Id, UnitProperty2Id}
+import genesis_prime/data/table/unit_property2
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/item/gear
@@ -38,9 +41,6 @@ import genesis_prime/shared/item/worn_gear.{EquipSpell}
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_properties
-import genesis_prime/table/creature_level
-import genesis_prime/table/id.{ClassId, Item2Id, UnitProperty2Id}
-import genesis_prime/table/unit_property2
 import gleam/dict
 import gleam/float
 import gleam/int

@@ -37,7 +37,14 @@
 import cast_support
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
+import genesis_prime/data/table/spell_level
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
@@ -50,11 +57,6 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/ticking
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/prerequisite
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
-import genesis_prime/table/spell_level
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
