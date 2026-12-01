@@ -38,6 +38,8 @@ import genesis_prime/game/quest_log
 import genesis_prime/link/message as link_message
 import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/item_added
+import genesis_prime/message/item_delete
+import genesis_prime/message/item_place
 import genesis_prime/message/item_removed
 import genesis_prime/message/item_split
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
@@ -1284,4 +1286,108 @@ pub fn an_expiry_firing_during_an_ask_is_taken_after_its_answer_test() -> Nil {
     )
   assert deleting(after_the_turn_in, dorian_rules) == 104
     as "TurningIn: the firing that arrived during the turn-in is taken after its answer"
+}
+
+/// The player's delete of the item in inventory slot `bag_index`, as the unit forwards it.
+fn deleting_slot(bag_index bag_index: Int) -> character_message.Message {
+  let assert Ok(body) =
+    item_delete.encode(
+      item_delete.ItemDelete(place: item_place.ItemPlace(
+        location: 1,
+        bag_index:,
+      )),
+    )
+    as "a place fits the message"
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Inventory(
+      asked: character_intent_support.inventory(
+        message_id: item_delete.message_id,
+        body:,
+      ),
+    ),
+    facts: facts_support.none(),
+  )
+}
+
+/// The timer follows the earliest moment of the items held (`item_expiry.next_deadline`): a
+/// delete of the earliest timed item moves it to the next, a delete of an item with no moment
+/// leaves it, and a delete of the last timed item cancels it. The move is made with the answer,
+/// not with the ask.
+pub fn the_expiry_timer_follows_the_items_a_delete_leaves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- item_expiry_support.tables_with(lifetimes: [
+    #(item_expiry_support.single, 60),
+  ])
+  // g101 out at 60,000 ms, g102 at 30,000 ms and the lasting g103.
+  let #(entered, rules, _) =
+    a_player_holding(
+      tables:,
+      quests: [],
+      items: list.filter(timed_items(), fn(item) { item.item_guid != 104 }),
+    )
+  // name, the slot deleted, the moves the answer makes at 5,000 ms
+  let rows = [
+    #(
+      "the earliest, g102: the timer moves to g101's 60,000 ms, 55,000 ms away",
+      11,
+      [
+        deadline_timer.CancelDeadlineTimer,
+        deadline_timer.StartDeadlineTimer(after_ms: 55_000),
+      ],
+    ),
+    #("an item with no moment is no deadline: the timer stays", 12, []),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, slot, moves) = row
+    let #(asking, outs) =
+      at(
+        state: entered,
+        rules:,
+        after_ms: 5000,
+        message: deleting_slot(bag_index: slot),
+      )
+    assert expiry_moves(outs) == []
+      as { name <> ": the ask is out, the timer moves with the answer" }
+    let #(_, outs) =
+      at(
+        state: asking,
+        rules:,
+        after_ms: 5000,
+        message: character_message.Answered(
+          outcome: character_ask.Answered(answer: ForItems(
+            answer: store.ItemsSaved,
+          )),
+        ),
+      )
+    assert expiry_moves(outs) == moves as name
+  })
+  let #(alone, rules, _) =
+    a_player_holding(tables:, quests: [], items: [
+      item_expiry_support.single_in_slot(
+        guid: 101,
+        bag_index: 10,
+        expires_at_unix_ms: unix_at(after_ms: 60_000),
+      ),
+    ])
+  let #(asking, _) =
+    at(
+      state: alone,
+      rules:,
+      after_ms: 5000,
+      message: deleting_slot(bag_index: 10),
+    )
+  let #(_, outs) =
+    at(
+      state: asking,
+      rules:,
+      after_ms: 5000,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(answer: ForItems(
+          answer: store.ItemsSaved,
+        )),
+      ),
+    )
+  assert expiry_moves(outs) == [deadline_timer.CancelDeadlineTimer]
+    as "no timed item is left, so the timer is cancelled and not started"
 }
