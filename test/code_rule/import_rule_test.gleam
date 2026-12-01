@@ -59,7 +59,7 @@ pub fn a_hand_written_module_outside_every_level_folder_is_a_breach_test() -> Ni
   list.each(
     [
       "genesis_prime/loose",
-      "genesis_prime/game/rule",
+      "genesis_prime/notes/rule",
       "genesis_prime/level/rule",
       "genesis_prime/unit",
     ],
@@ -94,7 +94,7 @@ pub fn a_generated_module_is_read_for_no_level_test() -> Nil {
   list.each(
     [
       "genesis_prime/loose",
-      "genesis_prime/game/queries",
+      "genesis_prime/notes/queries",
       "genesis_prime/data/queries",
     ],
     fn(module) {
