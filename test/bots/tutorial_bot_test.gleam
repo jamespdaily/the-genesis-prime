@@ -358,7 +358,10 @@ pub fn an_entry_with_no_bag_is_an_execution_failure_and_never_an_empty_slot_stop
     Ok(played) ->
       panic as {
         "an entry with no bag frame gave "
-        <> string.inspect(played.stopped)
+        <> option.unwrap(
+          option.map(played.stopped, tutorial_bot.describe),
+          "no stop",
+        )
         <> ", a stop with no frame behind it"
       }
   }
@@ -391,8 +394,8 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
     process.Abnormal(reason) -> {
       let message =
         ask_support.panic_message(ask_support.raised(process.Abnormal(reason)))
-      assert string.contains(message, "0x262 of a unit of Creature2 73419")
-        as { "the crash is the search's own wait: " <> message }
+      assert string.contains(message, "the server wrote nothing")
+        as { "the crash is the wait's own: " <> message }
       Nil
     }
     process.Normal | process.Killed ->

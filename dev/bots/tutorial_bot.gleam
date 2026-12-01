@@ -360,7 +360,9 @@ pub fn play_opening(
   Ok(played(bot))
 }
 
-/// Plays only the search for a unit of one of the creatures, from the entry.
+/// Plays only the search for a unit of one of the creatures, from the entry: the run
+/// stops at `missing_spawn` when no creature has a loaded row, else it waits for a unit.
+/// It gives every frame the server wrote, or the step it stopped at.
 pub fn play_search(
   game game: Game,
   have have: BitArray,
@@ -368,8 +370,12 @@ pub fn play_search(
   env env: Env,
   creatures creatures: List(Int),
 ) -> Result(Played, Stuck) {
-  let _ = #(game, have, env, creatures)
-  Ok(Played(frames: entry, stopped: None))
+  let bot = at_the_entry(game:, have:, entry:, env:)
+  use bot <- step(bot, "the search for a unit", fn(bot) {
+    use #(bot, _, _) <- result.try(find(bot, creatures, StoredSpawn))
+    Ok(bot)
+  })
+  Ok(played(bot))
 }
 
 /// What the bot has heard of the units around it.
@@ -482,9 +488,17 @@ fn step(
 
 /// Stops the path when the entry gave what the script cannot play.
 fn preflight(bot: Bot) -> Result(Bot, Halt) {
-  case entry_stop(frames_of(bot)) {
-    Some(stop) -> Error(Stopped(bot:, stop:))
-    None -> Ok(bot)
+  let entry = frames_of(bot)
+  case game_client.loadout_in(frames: entry).abilities {
+    [] ->
+      Error(Blocked(
+        "the entry held no 0x111 of a bag item to read the slot from",
+      ))
+    [_, ..] ->
+      case entry_stop(entry) {
+        Some(stop) -> Error(Stopped(bot:, stop:))
+        None -> Ok(bot)
+      }
   }
 }
 

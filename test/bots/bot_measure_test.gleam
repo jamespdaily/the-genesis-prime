@@ -225,7 +225,7 @@ pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint
     #(
       last - 1,
       None,
-      Error("the run stopped nowhere and reached 55 of 56 checkpoints"),
+      Error(bot_measure.NotLanded(reached: last - 1, of: last)),
       "no stop and the landing not reached is an execution failure, not a finish",
     ),
     #(

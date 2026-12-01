@@ -138,16 +138,24 @@ pub type Ended {
   Stopped(reason: String)
 }
 
+/// A run that stopped nowhere and did not reach the route's last checkpoint.
+pub type NotLanded {
+  NotLanded(reached: Int, of: Int)
+}
+
 /// How a run ended: stopped for the reason the bot gave, or finished when it reached the
 /// route's last checkpoint.
 pub fn ended(
   reached reached: Int,
   stopped stopped: Option(String),
-) -> Result(Ended, String) {
-  let _ = reached
+) -> Result(Ended, NotLanded) {
   case stopped {
-    None -> Ok(Finished)
     Some(reason) -> Ok(Stopped(reason:))
+    None ->
+      case reached == list.length(route()) {
+        True -> Ok(Finished)
+        False -> Error(NotLanded(reached:, of: list.length(route())))
+      }
   }
 }
 

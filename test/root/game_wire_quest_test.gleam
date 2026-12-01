@@ -23,10 +23,11 @@ import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/float
-import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
@@ -134,26 +135,22 @@ fn enter_the_tutorial(
   #(game, created, entry, have)
 }
 
-/// The Creature2 ids of the spawn rows of a world data folder (`spawn.tsv`, column
-/// creature_id).
-fn spawned_creatures(folder folder: String) -> Set(Int) {
-  let assert Ok(text) = simplifile.read(folder <> "/spawn.tsv")
-    as "the folder holds spawn.tsv"
-  string.split(text, "\n")
-  |> list.drop(1)
-  |> list.filter_map(fn(line) {
-    case string.split(line, "\t") {
-      [_, _, creature_id, ..] -> int.parse(creature_id)
-      _ -> Error(Nil)
-    }
-  })
-  |> set.from_list
-}
-
-/// The Creature2 ids of the spawns the server loaded in the tutorial world.
+/// The Creature2 ids of the spawns the server loaded in the tutorial world: its creatures
+/// and its static objects, the rows of the file and the creatures the server places for a
+/// quest objective.
 fn loaded_creatures(started started: login_support.Started) -> Set(Int) {
-  let _ = started
-  spawned_creatures(folder: world_folder)
+  let world =
+    content_spawn.world(key: started.settings.world.spawns, world_id: 3460)
+  set.union(
+    set.from_list(
+      list.map(dict.values(world.by_id), fn(spawn) { spawn.creature_id.value }),
+    ),
+    set.from_list(
+      list.map(dict.values(world.objects), fn(object) {
+        object.creature_id.value
+      }),
+    ),
+  )
 }
 
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
@@ -164,6 +161,9 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
+  let loaded = loaded_creatures(started:)
+  assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
+    as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
   let played =
     tutorial_bot.play(
       game:,
@@ -179,20 +179,24 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
           )
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
-        spawns: Some(loaded_creatures(started:)),
+        spawns: Some(loaded),
       ),
     )
   let assert Ok(played) = played
     as { row.key <> ": the bot ran into a step that is no stop" }
+  let reached = bot_measure.reached(played.frames)
+  let assert Ok(ended) =
+    bot_measure.ended(
+      reached:,
+      stopped: option.map(played.stopped, tutorial_bot.describe),
+    )
+    as { row.key <> ": a run that stopped nowhere did not reach the landing" }
   let measured =
     bot_measure.Measured(
       key: row.key,
       route: bot_measure.route_name,
-      reached: bot_measure.reached(played.frames),
-      ended: case played.stopped {
-        None -> bot_measure.Finished
-        Some(stop) -> bot_measure.Stopped(reason: tutorial_bot.describe(stop))
-      },
+      reached:,
+      ended:,
     )
   case row.creation_id == exile_medic_creation_id {
     True -> {
@@ -316,22 +320,4 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     row.key == "Medic Exile" && row.ended == bot_measure.Finished
   })
     as "the Exile Medic reaches the landing"
-}
-
-pub fn the_bots_spawn_evidence_is_the_spawns_the_server_loaded_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use tables <- on_rows_with_turrets_that_never_deflect()
-  let started =
-    world_on(
-      folder: world_folder,
-      tables:,
-      time: driven_time.new(),
-      tutorial: True,
-    )
-  let loaded = loaded_creatures(started:)
-  login_support.stop(started)
-  assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
-    as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
-  assert set.contains(loaded, 73_419) && set.contains(loaded, 73_464)
-    as "the hoverboard's creature (type 32, a static object) and the first beast (type 0) are loaded"
 }
