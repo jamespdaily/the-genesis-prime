@@ -58,6 +58,9 @@ import genesis_prime/game/intent
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/link.{Do, InCharacterSelect, Log as LinkLog, TimerDue} as game_link
 import genesis_prime/game/movement
+import genesis_prime/game/routing.{
+  AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
+}
 import genesis_prime/game/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -85,6 +88,7 @@ import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address
 import gleam/bit_array
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
@@ -978,4 +982,29 @@ pub fn a_save_timer_firing_in_character_select_is_a_bug_that_ends_the_connection
       Do(Stop),
     ]
     as "no player is in the world, so no save timer runs: the 60 s timer firing is no timer the link started, and ends the connection with an error and nothing written"
+}
+
+// ---- the messages of the client's old world, after its camp ----
+
+pub fn the_old_worlds_0x7ea_0x549_0xbf_and_0xc0_are_taken_at_no_stage_before_the_world_test() -> Nil {
+  use <- owned_test.run(5000)
+  // opcode.0x594.world_teardown: the client's old world may send 0x7EA and
+  // 0x549 around its 0x7E0, and its camp messages are taken in the world only.
+  list.each([0x07EA, 0x0549, 0x00BF, 0x00C0], fn(message_id) {
+    list.each([BeforeHelloReply, AtCharacterSelect], fn(stage) {
+      list.each([OnItsOwn, InsideWorldMessage], fn(arrival) {
+        assert routing.route(stage:, arrival:, message_id:) == Error(Nil)
+          as {
+            "0x"
+            <> int.to_base16(message_id)
+            <> " has no row at character select: the link logs it as unhandled"
+          }
+      })
+    })
+  })
+  list.each([OnItsOwn, InsideWorldMessage], fn(arrival) {
+    assert routing.route(stage: AtWorld, arrival:, message_id: 0x0549)
+      == Error(Nil)
+      as "0x549 has no row in the world either"
+  })
 }
