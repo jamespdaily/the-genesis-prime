@@ -72,6 +72,18 @@ OLD_MODULE_PREFIX = re.compile(
     r"(?<![\w@])genesis_prime(?:/|@)(?:" + "|".join(EMPTIED_FOLDERS) + r")(?!\w)"
 )
 
+# The three names recordings are made under (header `rule`, and the file name with dots): fixed,
+# so a module's move never renames a recording (`rule_name` of the three listeners).
+RECORDING_NAMES = re.compile(
+    r"(?<![\w@])genesis_prime(?:/|\.|@)(?:game(?:/|\.|@)connection|login(?:/|\.|@)(?:sts|auth)_connection)(?!\w)"
+)
+
+
+def old_module_prefixes(line: str) -> list[str]:
+    """Each old module prefix in `line`, but for the names a recording is made under."""
+    return [match.group(0) for match in OLD_MODULE_PREFIX.finditer(RECORDING_NAMES.sub("", line))]
+
+
 OLD_PATH = re.compile(
     r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w)"
     r"|test/(?:" + "|".join(re.escape(name) for name in MOVED_FROM_TEST) + r")(?![\w.]))"
@@ -143,9 +155,9 @@ class NoOldScriptPathRemains(unittest.TestCase):
             except UnicodeDecodeError:
                 continue
             found += [
-                f"{name}:{number}: {match.group(0)}"
+                f"{name}:{number}: {prefix}"
                 for number, line in enumerate(text.splitlines(), 1)
-                for match in OLD_MODULE_PREFIX.finditer(line)
+                for prefix in old_module_prefixes(line)
             ]
         self.assertEqual([], found, "module prefixes that moved into level folders")
 
@@ -154,10 +166,15 @@ class NoOldScriptPathRemains(unittest.TestCase):
             "import genesis_prime/" + "game/chat\nsrc/genesis_prime/" + "world_map/terrain.gleam\n"
             "genesis_prime@" + "login@srp\nimport genesis_prime/" + "gap\n"
         )
-        found = [match.group(0) for line in planted.splitlines() for match in OLD_MODULE_PREFIX.finditer(line)]
+        found = [prefix for line in planted.splitlines() for prefix in old_module_prefixes(line)]
         self.assertEqual(4, len(found))
-        kept = "import genesis_prime/root/content/content\nimport genesis_prime/data/gap\ngenesis_prime@@main\n"
-        self.assertEqual([], [m.group(0) for m in OLD_MODULE_PREFIX.finditer(kept)])
+        kept = (
+            "import genesis_prime/root/content/content\nimport genesis_prime/data/gap\ngenesis_prime@@main\n"
+            "rule: genesis_prime/game/connection\ngenesis_prime.login.sts_connection-3.jsonl\n"
+            "genesis_prime/login/auth_connection\n"
+        )
+        self.assertEqual([], [prefix for line in kept.splitlines() for prefix in old_module_prefixes(line)])
+        self.assertEqual(1, len(old_module_prefixes("genesis_prime/" + "login/srp")))
 
 
 if __name__ == "__main__":
