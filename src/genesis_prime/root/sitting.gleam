@@ -34,6 +34,8 @@ pub type Failure {
   FolderNotMade(path: String, reason: String)
   /// `GENESIS_PLAY_ACCOUNT` is not set, so the fixture would keep no account.
   NoPlayAccount
+  /// A name in `GENESIS_RECORD_ACCOUNTS` is empty.
+  EmptyAccountName
   /// The pool for the fixture could not be started or never had a connection.
   DatabaseUnreachable
   /// The fixture could not be saved.
@@ -118,6 +120,8 @@ pub fn describe(failure: Failure) -> String {
       "the recording folder " <> path <> " could not be made: " <> reason
     NoPlayAccount ->
       "GENESIS_PLAY_ACCOUNT names no account: set it to the login name of the account the client logs in with"
+    EmptyAccountName ->
+      "GENESIS_RECORD_ACCOUNTS holds an empty name: list login names separated by commas"
     DatabaseUnreachable ->
       "the fixture could not be saved: the database could not be reached: check PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE"
     FixtureNotSaved(error:) ->

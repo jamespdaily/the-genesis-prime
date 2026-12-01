@@ -341,3 +341,123 @@ pub fn the_servers_start_records_nothing_when_the_record_directory_is_not_set_te
     == settings
     as "the settings are the server's own, with no recorder on any listener"
 }
+
+/// How many times the fixture's text names the account, quoted as an insert
+/// statement quotes a login name.
+fn times_named(text: String, login_name: String) -> Int {
+  list.length(string.split(text, "'" <> login_name <> "'")) - 1
+}
+
+pub fn a_sitting_saves_every_configured_account_and_refuses_one_the_database_lacks_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let _inserted =
+    content_support.psql(
+      database:,
+      sql: "insert into account (login_name, srp_salt, srp_verifier, game_account_id) values ('genesis', '\\x01'::bytea, '\\x02'::bytea, '01234567-89ab-cdef-0123-456789abcdef'), ('sitting-bot', '\\x01'::bytea, '\\x02'::bytea, '01234567-89ab-cdef-0123-456789abcdee')",
+    )
+  let play = #("GENESIS_PLAY_ACCOUNT", "Genesis")
+  // Each row: the environment, then what the fixture holds of the play account
+  // and of the bot's (every account of the list, once), or why the sitting is
+  // refused.
+  let rows = [
+    #([play], Ok(#(1, 0)), "no list: the play account alone"),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "genesis,Sitting-Bot")],
+      Ok(#(1, 1)),
+      "the play account and the bot's, named in any case",
+    ),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "genesis, Genesis ,genesis")],
+      Ok(#(1, 0)),
+      "a name repeated is saved once",
+    ),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "genesis,nobody")],
+      Error(
+        sitting.FixtureNotSaved(fixture.NoSuchAccount(login_name: "nobody")),
+      ),
+      "a name the database lacks refuses the sitting",
+    ),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "")],
+      Error(sitting.EmptyAccountName),
+      "an empty list names no account",
+    ),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "genesis,,sitting-bot")],
+      Error(sitting.EmptyAccountName),
+      "an empty entry of the list is refused",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(environment, expected, reason) = row
+    use folder <- recording_support.in_folder
+    let began =
+      sitting.begin(
+        folder:,
+        database: pool_config(shared, database),
+        read: list.key_find(environment, _),
+      )
+    case expected {
+      Ok(#(play_times, bot_times)) -> {
+        assert began == Ok(Nil) as reason
+        let assert Ok(text) =
+          simplifile.read(folder <> "/" <> fixture.file_name)
+          as "the fixture was saved"
+        assert #(times_named(text, "genesis"), times_named(text, "sitting-bot"))
+          == #(play_times, bot_times)
+          as reason
+      }
+      Error(failure) -> {
+        assert began == Error(failure) as reason
+        assert simplifile.is_file(folder <> "/" <> fixture.file_name)
+          == Ok(False)
+          as "a refused sitting leaves no fixture"
+      }
+    }
+  })
+}
+
+pub fn a_fixture_write_that_fails_stops_the_server_before_it_serves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let _inserted =
+    content_support.psql(
+      database:,
+      sql: "insert into account (login_name, srp_salt, srp_verifier, game_account_id) values ('genesis', '\\x01'::bytea, '\\x02'::bytea, '01234567-89ab-cdef-0123-456789abcdef')",
+    )
+  let environment = [
+    #("GENESIS_RECORD_DIR", folder),
+    #("GENESIS_PLAY_ACCOUNT", "genesis"),
+  ]
+  let path = folder <> "/" <> fixture.file_name
+  let assert Ok(Nil) = simplifile.write(path, "-- a fixture already here\n")
+    as "a fixture is planted"
+  let settings = login_support.servers_settings()
+  let refused =
+    genesis_prime.try_sitting(
+      settings:,
+      tables: character_tables.shared(),
+      database: pool_config(shared, database),
+      read: list.key_find(environment, _),
+    )
+  let assert Error(reason) = refused
+    as "a fixture file already there refuses the sitting, so the server is not started"
+  assert string.contains(sitting.describe(reason), path)
+    as "the reason names the file the fixture could not be written to"
+  assert simplifile.read(path) == Ok("-- a fixture already here\n")
+    as "the file already there is never overwritten"
+  let missing =
+    genesis_prime.try_sitting(
+      settings:,
+      tables: character_tables.shared(),
+      database: pool_config(shared, database),
+      read: list.key_find([#("GENESIS_RECORD_DIR", folder <> "/b")], _),
+    )
+  let assert Error(reason) = missing as "a sitting with no account is refused"
+  assert reason == sitting.NoPlayAccount
+}

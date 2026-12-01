@@ -129,6 +129,17 @@ pub fn with_sitting(
   }
 }
 
+/// `with_sitting`, giving the reason in place of stopping when the sitting
+/// cannot begin.
+pub fn try_sitting(
+  settings settings: server.Settings,
+  tables _tables: store.Tables,
+  database _database: pog.Config,
+  read _read: fn(String) -> Result(String, Nil),
+) -> Result(server.Settings, sitting.Failure) {
+  Ok(settings)
+}
+
 /// Loads the content tables (genesis_prime/root/content/content) into the server's own
 /// persistent terms, after the client's tables and before the tree, so the
 /// listeners open once the world's spawns are in place: waits for the database

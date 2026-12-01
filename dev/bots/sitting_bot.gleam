@@ -146,7 +146,7 @@ type Options {
 
 /// `--press` and `--at`: the ability's name or Spell4Base id, the player it is
 /// pressed at, and the seconds between presses.
-type PressOptions {
+pub type PressOptions {
   PressOptions(ability: String, at: String, every_s: Int)
 }
 
@@ -167,7 +167,7 @@ const client_follow = Follow(delay_ms: 2000)
 pub const client_circle = Circle(move_every_ms: 125)
 
 /// Why the arguments are not a run.
-type Usage {
+pub type Usage {
   MissingNear
   NotMinutes(text: String)
   NotAWalk(text: String)
@@ -1256,7 +1256,7 @@ fn os_pid() -> String
 // ---- the tool ----
 
 /// Why the tool did not run to its end.
-type Failure {
+pub type Failure {
   BadArguments(usage: Usage)
   NotSeated(failure: SeatFailure)
   /// The tables or the language file the ability is found in could not be read.
@@ -1324,7 +1324,7 @@ fn run() -> Result(String, Failure) {
 
 /// What a press needs the bot to hold: the tables, the ability and the faction
 /// of the player pressed at.
-type Equipment {
+pub type Equipment {
   NoEquipment
   Equipment(
     known: ability.Known,
@@ -1408,6 +1408,31 @@ fn equip(
       ))
     }
   }
+}
+
+/// The bot's character as `prepare` leaves it, and the press it makes.
+pub type Prepared {
+  Prepared(seat: Seat, press: Option(Press))
+}
+
+/// Makes the bot's character ready for a sitting without connecting to
+/// anything: creates it, seats it at the place of the character `near` and
+/// equips it for the press.
+pub fn prepare(
+  pool _pool: pog.Connection,
+  near _near: String,
+  character_name character_name: String,
+  equipment _equipment: Equipment,
+) -> Result(Prepared, Failure) {
+  Error(NotSeated(failure: NoSuchCharacter(name: character_name)))
+}
+
+/// The seat of a bot that `prepare` made, read as it stands: no row is changed.
+pub fn prepared_seat(
+  pool _pool: pog.Connection,
+  character_name character_name: String,
+) -> Result(Seat, SeatFailure) {
+  Error(NoSuchCharacter(name: character_name))
 }
 
 /// Prints a line with the local time.
