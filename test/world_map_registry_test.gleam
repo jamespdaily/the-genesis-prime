@@ -484,6 +484,8 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
   let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
     as "the unit supervisor is registered"
+  let assert Ok(map_supervisor_pid) = process.named(world.map_supervisor)
+    as "the map supervisor is registered"
   let assert Ok(units_pid) =
     group_registry.process(unit_registry.scope(world.units))
     as "the unit registry's scope is running"
@@ -506,6 +508,13 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
       not: unit_supervisor_pid,
     )
   let _new_maps = ask_support.await_new_pid(name: world.maps, not: maps_pid)
+  // The map supervisor is the last child the world's restart starts: a find that reaches Maps
+  // before it is up cannot start a run.
+  let _new_map_supervisor =
+    ask_support.await_new_pid(
+      name: world.map_supervisor,
+      not: map_supervisor_pid,
+    )
   assert unit_registry.find(world.units, placement.address) == Error(Nil)
     as "the restarted registry holds no unit: rest_for_one ended the unit and the map that held its stay"
   let again = started(world, ship)
