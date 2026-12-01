@@ -59,6 +59,11 @@ pub type Step {
   Closed(connection: Int, by: Side)
 }
 
+/// The one connection of a session of the replay rule: seeded 1, with the accept ordinal 1.
+pub fn one_connection() -> List(Planted) {
+  [Planted(rule: "replay_rule", seed: seed(1), ordinal: 1)]
+}
+
 /// The clock reading `n` milliseconds in, as a recording writes it: the file
 /// time is ten times the monotonic time.
 pub fn now_at(n: Int) -> Now {

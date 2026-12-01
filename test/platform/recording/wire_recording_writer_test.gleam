@@ -16,7 +16,6 @@ import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import simplifile
 import support/event_wait
@@ -48,19 +47,6 @@ fn opened(folder folder: String) -> #(WireWriter, String) {
   #(wire, folder <> "/" <> name)
 }
 
-/// A writer supervisor under a supervisor of the test's own, and its name.
-fn started_supervisor() -> process.Name(writer.WriterSupervisor) {
-  let name = process.new_name("writers")
-  let assert Ok(started) =
-    supervisor.new(supervisor.OneForOne)
-    |> supervisor.restart_tolerance(intensity: 3, period: 10)
-    |> supervisor.add(writer.supervisor(name:, shutdown_ms: 1000))
-    |> supervisor.start
-    as "the writer supervisor started"
-  process.unlink(started.pid)
-  name
-}
-
 /// A process that starts the writer of `wire` as the link's shell does, hands it to the test and
 /// waits to be told to end. It is the writer's owner.
 fn an_owner(
@@ -90,13 +76,6 @@ fn writer_pid(writer writer: Writer) -> Pid {
   pid
 }
 
-fn read_back(path path: String) -> wire_recording.Recording {
-  let assert Ok(text) = simplifile.read(path) as "the file reads"
-  let assert Ok(recording) = wire_recording.read(text)
-    as "the file is a recording whose sequence numbers grow"
-  recording
-}
-
 /// The numbers 1 to 50, one for each line a shell takes.
 fn fifty() -> List(Int) {
   list.index_map(list.repeat(Nil, 50), fn(_, index) { index + 1 })
@@ -112,7 +91,7 @@ fn sequence_of(line line: Line) -> Int {
 pub fn lines_of_two_shells_of_one_player_reach_the_file_in_sequence_order_through_one_writer_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let #(_owner, link, _end) = an_owner(supervisor:, wire:)
   // The unit's shell takes inputs while the link's shell writes: each call answers the sequence
@@ -140,7 +119,7 @@ pub fn lines_of_two_shells_of_one_player_reach_the_file_in_sequence_order_throug
     open_wait.received(from: unit_lines, what: "the unit's lines")
   let assert Ok(closing) = writer.closed(link, by: Client)
     as "the closing line is written"
-  let recording = read_back(path:)
+  let recording = recording_support.whole_recording(path:)
   let sequences = list.map(recording.lines, sequence_of)
   assert list.length(sequences) == 100
   assert sequences == list.sort(sequences, int.compare)
@@ -156,7 +135,7 @@ pub fn lines_of_two_shells_of_one_player_reach_the_file_in_sequence_order_throug
 pub fn a_recorder_that_fails_ends_the_recording_and_no_shell_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let #(owner, link, _end) = an_owner(supervisor:, wire:)
   let lines = process.new_subject()
@@ -188,7 +167,7 @@ pub fn a_recorder_that_fails_ends_the_recording_and_no_shell_test() -> Nil {
 pub fn a_writer_ends_with_the_connection_that_owns_it_and_leaves_none_behind_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, _path) = opened(folder:)
   let #(owner, link, _end) = an_owner(supervisor:, wire:)
   let pid = writer_pid(writer: link)
@@ -210,7 +189,7 @@ pub fn a_writer_ends_with_the_connection_that_owns_it_and_leaves_none_behind_tes
 pub fn a_unit_line_that_reaches_the_writer_after_its_owner_died_fails_the_call_and_ends_no_shell_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let #(owner, link, _end) = an_owner(supervisor:, wire:)
   let pid = writer_pid(writer: link)
@@ -234,13 +213,14 @@ pub fn a_unit_line_that_reaches_the_writer_after_its_owner_died_fails_the_call_a
     as "the call to a writer that has ended fails"
   assert error.path == path
   assert process.is_alive(unit) as "the unit's shell goes on"
-  assert read_back_so_far(path:).lines == [] as "nothing was written"
+  assert recording_support.recording_so_far(path:).lines == []
+    as "nothing was written"
 }
 
 pub fn a_unit_line_sent_before_its_owner_died_is_written_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let #(owner, link, _end) = an_owner(supervisor:, wire:)
   let pid = writer_pid(writer: link)
@@ -271,18 +251,11 @@ pub fn a_unit_line_sent_before_its_owner_died_is_written_test() -> Nil {
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
     |> process.selector_receive_forever
-  let recording = read_back_so_far(path:)
+  let recording = recording_support.recording_so_far(path:)
   assert list.map(recording.lines, sequence_of) == [sequence]
     as "the file holds the line"
   assert recording.closing == None
     as "a connection that crashed leaves no closing line"
-}
-
-fn read_back_so_far(path path: String) -> wire_recording.Recording {
-  let assert Ok(text) = simplifile.read(path) as "the file reads"
-  let assert Ok(recording) = wire_recording.read_so_far(text)
-    as "the file reads as far as it goes"
-  recording
 }
 
 pub fn a_recorder_that_dies_ends_the_recording_and_no_shell_test() -> Nil {
@@ -292,7 +265,7 @@ pub fn a_recorder_that_dies_ends_the_recording_and_no_shell_test() -> Nil {
   // player fails with the writer's end and writes nothing; the supervisor, which starts the
   // writer as a temporary child, starts no other.
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let #(owner, link, _end) = an_owner(supervisor:, wire:)
   let assert Ok(first) =
@@ -315,7 +288,8 @@ pub fn a_recorder_that_dies_ends_the_recording_and_no_shell_test() -> Nil {
     supervisor_children.in_start_order(supervisor_pid) == []
   })
   assert process.is_alive(owner) as "no shell ended with the recording"
-  assert list.map(read_back_so_far(path:).lines, sequence_of) == [first]
+  assert list.map(recording_support.recording_so_far(path:).lines, sequence_of)
+    == [first]
     as "the file holds the line written before the end and none after"
 }
 
@@ -325,7 +299,7 @@ pub fn a_call_to_a_writer_that_is_alive_and_answers_nothing_fails_when_its_wait_
   // the writer's `answer_ms` and then fails, so a shell is never blocked on it for ever. A wait
   // of 0 ms is over when no answer is in the mailbox, which the held writer guarantees.
   use folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(wire, path) = opened(folder:)
   let started = process.new_subject()
   let assert Ok(impatient) =
@@ -348,7 +322,7 @@ pub fn a_closed_recording_and_a_failed_one_are_told_apart_and_a_failed_one_gets_
   // dropped and is no fault. A recording that failed answers `Failed` to every call, the call
   // to close included, and its file never gets a closing line.
   use closed_folder <- recording_support.in_folder
-  let supervisor = started_supervisor()
+  let supervisor = recording_support.started_writers()
   let #(closed_wire, closed_path) = opened(folder: closed_folder)
   let #(_owner, closed, _end) = an_owner(supervisor:, wire: closed_wire)
   let assert Ok(_closing) = writer.closed(closed, by: Client)
@@ -364,7 +338,7 @@ pub fn a_closed_recording_and_a_failed_one_are_told_apart_and_a_failed_one_gets_
   assert writer.sent(closed, bytes: <<1>>) == Error(writer.Closed)
   assert writer.closed(closed, by: Client) == Error(writer.Closed)
     as "a recording closes once"
-  assert read_back(path: closed_path).lines == []
+  assert recording_support.whole_recording(path: closed_path).lines == []
     as "nothing was written after the closing line"
   use failed_folder <- recording_support.in_folder
   let #(failed_wire, failed_path) = opened(folder: failed_folder)

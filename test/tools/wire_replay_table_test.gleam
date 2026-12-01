@@ -39,17 +39,11 @@ const quiet_ms = 500
 
 /// A session of one connection that is accepted and closes.
 fn write_session(folder: String) -> Nil {
-  support.write(
-    folder:,
-    connections: [
-      support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1),
-    ],
-    steps: [
-      support.In(0, support.now_at(1), Accepted),
-      support.In(0, support.now_at(2), PeerClosed),
-      support.Closed(0, Client),
-    ],
-  )
+  support.write(folder:, connections: support.one_connection(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), PeerClosed),
+    support.Closed(0, Client),
+  ])
 }
 
 pub fn a_timer_start_a_waiting_client_took_is_not_kept_for_the_next_wait_test() -> Nil {
@@ -121,13 +115,7 @@ fn handed_out(
   folder folder: String,
   steps steps: List(support.Step),
 ) -> #(wire_replay.Replay, script.Script) {
-  support.write(
-    folder:,
-    connections: [
-      support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1),
-    ],
-    steps:,
-  )
+  support.write(folder:, connections: support.one_connection(), steps:)
   let replay = support.start_replay(support.load(folder))
   let assert Ok(issued) = replay.scripts() as "the connection's script"
   #(replay, issued.script)
@@ -681,7 +669,7 @@ pub fn a_unit_line_names_its_shell_and_replay_gives_it_to_that_shell_test() -> N
   ]
   support.write(
     folder: folder <> "/read",
-    connections: one_connection(),
+    connections: support.one_connection(),
     steps:,
   )
   let assert Ok(recording) =
@@ -733,7 +721,7 @@ pub fn a_recording_without_shell_names_replays_as_before_test() -> Nil {
   ]
   support.write(
     folder: folder <> "/read",
-    connections: one_connection(),
+    connections: support.one_connection(),
     steps:,
   )
   let assert Ok(recording) =
@@ -755,11 +743,6 @@ pub fn a_recording_without_shell_names_replays_as_before_test() -> Nil {
     as "and the other shell's take of the kind is ambiguous, as before"
   let _lines = wire_replay.finish(replay)
   Nil
-}
-
-/// The one connection of the sessions above, as `handed_out` plants it.
-fn one_connection() -> List(support.Planted) {
-  [support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1)]
 }
 
 /// The text of the recording `support.write` made in `folder`.

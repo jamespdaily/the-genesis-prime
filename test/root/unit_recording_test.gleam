@@ -61,15 +61,6 @@ fn connection_number(name: String) -> Int {
   number
 }
 
-/// The lines of the recording at `path` once its connection has closed it: `read` refuses a
-/// file whose sequence numbers do not grow, and one that was never closed.
-fn whole_recording(path path: String) -> List(Line) {
-  let assert Ok(text) = simplifile.read(path) as "the file reads"
-  let assert Ok(recording) = wire_recording.read(text)
-    as "the file is a whole recording whose sequence numbers grow"
-  recording.lines
-}
-
 fn unit_lines(lines lines: List(Line)) -> List(wire_recording.Input) {
   list.filter_map(lines, fn(line) {
     case line {
@@ -112,7 +103,8 @@ pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_t
   login_support.stop(started)
   let files = recording_files(folder:)
   assert list.length(files) == 2 as "one recording for each game connection"
-  let lines = list.map(files, whole_recording)
+  let lines =
+    list.map(files, fn(path) { recording_support.whole_recording(path:).lines })
   assert list.any(lines, fn(of_one) { unit_lines(lines: of_one) != [] })
     as "a unit's input is a line of its connection's file, named by the unit's rule"
   assert list.all(lines, fn(of_one) {

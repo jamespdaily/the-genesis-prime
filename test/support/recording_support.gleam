@@ -11,7 +11,7 @@ import genesis_prime/platform/recording/writer.{
 import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
-import gleam/erlang/process
+import gleam/erlang/process.{type Name}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -77,13 +77,9 @@ pub fn wire_recorder(folder folder: String) -> WireRecorder {
   recorder.new(folder:, client_build: 16_042, tables_digest: None, realm: None)
 }
 
-/// How long a shell waits for a writer's answer in a test, which no test reaches.
-pub const answer_ms = 3_600_000
-
-/// The recording of a listener whose connections are recorded into `folder`: a wire recorder, a
-/// writer supervisor started for the test and linked to the calling process, so it ends with the
-/// test, and a wait for a writer's answer that no test reaches (`answer_ms`).
-pub fn records(folder folder: String) -> Records {
+/// A writer supervisor started for the test and linked to the calling process, so it ends with
+/// the test, and its name.
+pub fn started_writers() -> Name(writer.WriterSupervisor) {
   let writers = process.new_name("test_writers")
   let assert Ok(_started) =
     supervisor.new(supervisor.OneForOne)
@@ -91,7 +87,21 @@ pub fn records(folder folder: String) -> Records {
     |> supervisor.add(writer.supervisor(name: writers, shutdown_ms: 1000))
     |> supervisor.start
     as "the writer supervisor started"
-  Records(recorder: wire_recorder(folder:), writers:, answer_ms:)
+  writers
+}
+
+/// How long a shell waits for a writer's answer in a test, which no test reaches.
+pub const answer_ms = 3_600_000
+
+/// The recording of a listener whose connections are recorded into `folder`: a wire recorder,
+/// a writer supervisor (`started_writers`), and a wait for a writer's answer that no test reaches
+/// (`answer_ms`).
+pub fn records(folder folder: String) -> Records {
+  Records(
+    recorder: wire_recorder(folder:),
+    writers: started_writers(),
+    answer_ms:,
+  )
 }
 
 /// The writer of a connection's recording in `folder`, owned by the calling process as the
@@ -118,12 +128,26 @@ pub fn started_writer(
   #(started, recorder.path(wire:))
 }
 
-/// The lines of the recording at `path` as far as it goes, whether or not it is closed.
-pub fn lines_so_far(path path: String) -> List(wire_recording.Line) {
+/// The recording at `path`, closed by its connection: `read` refuses a file whose sequence
+/// numbers do not grow, and one that was never closed.
+pub fn whole_recording(path path: String) -> wire_recording.Recording {
+  let assert Ok(text) = simplifile.read(path) as "the file reads"
+  let assert Ok(recording) = wire_recording.read(text)
+    as "the file is a whole recording whose sequence numbers grow"
+  recording
+}
+
+/// The recording at `path` as far as it goes, whether or not it is closed.
+pub fn recording_so_far(path path: String) -> wire_recording.Recording {
   let assert Ok(text) = simplifile.read(path) as "the file reads"
   let assert Ok(recording) = wire_recording.read_so_far(text)
     as "the file is a recording as far as it goes"
-  recording.lines
+  recording
+}
+
+/// The lines of the recording at `path` as far as it goes.
+pub fn lines_so_far(path path: String) -> List(wire_recording.Line) {
+  recording_so_far(path:).lines
 }
 
 /// The seed of `counting_seed_bytes`.
