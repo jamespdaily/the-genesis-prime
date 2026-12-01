@@ -48,7 +48,6 @@
 import account_store_support.{type Stored}
 import experience_support
 import fixture_tables
-import game_client
 import game_connection_dev_command_store_support as store_support
 import game_connection_support as connection_support
 import genesis_prime/connection/exchange.{AskStore} as _
@@ -58,76 +57,30 @@ import genesis_prime/game/connection/state as connection_state
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use.{ItemUse}
 import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_log as quest_message
-import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/static_object.{StaticObject}
-import genesis_prime/step.{type ConnectionEvent, type Event, OwnEvent}
+import genesis_prime/step.{OwnEvent}
 import genesis_prime/store.{
-  type QuestRow, CharacterLoaded, ForMove, ForWorld, HeldItem, LoadCharacter,
-  Move, PlaceSaved, SavePlace, World,
+  type QuestRow, CharacterLoaded, ForMove, ForWorld, LoadCharacter, Move,
+  PlaceSaved, SavePlace, World,
 }
-import genesis_prime/table/id.{Creature2Id, Item2Id}
+import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/table/loader/store as store_tables
-import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
-import gleam/option
 import gleam/set
 import message_support
 import owned_test
 import planted_table.{Integer}
 import quest_support
 import spawn_support
-import vendor_support
 import world_entry_support
 
 const unit = 40
 
 const client_cast_id = 9
-
-/// The edge gap a talk is within the reach of (`opcode.0x7ea`) is far above this one.
-const talk_gap = 1.0
-
-/// The 0x262 news of a creature of the given rows as unit 40, standing `talk_gap` from
-/// the player's edge straight ahead of the player, alive and hostile to nobody. The
-/// creature's number, health and the rest of its spawn are Dorian Walker's, whom the
-/// tests of a talk already use; the identity the client's marking reads (creature id,
-/// display, outfit and hit radius) is the creature's own.
-fn appears(
-  creature_id creature_id: Int,
-  display_info_id display_info_id: Int,
-  outfit_info_id outfit_info_id: Int,
-  hit_radius hit_radius: Float,
-) -> Event(ConnectionEvent(Message, Answer)) {
-  appears_as(
-    unit_id: unit,
-    creature_id:,
-    display_info_id:,
-    outfit_info_id:,
-    hit_radius:,
-  )
-}
-
-/// `appears` as this unit.
-fn appears_as(
-  unit_id unit_id: Int,
-  creature_id creature_id: Int,
-  display_info_id display_info_id: Int,
-  outfit_info_id outfit_info_id: Int,
-  hit_radius hit_radius: Float,
-) -> Event(ConnectionEvent(Message, Answer)) {
-  connection_support.creature_appears(
-    unit_id:,
-    creature_id:,
-    display_info_id:,
-    outfit_info_id:,
-    hit_radius:,
-    place: vendor_support.ahead_of_the_player(hit_radius:, gap: talk_gap),
-    hostile_to: Hostile(exile: False, dominion: False),
-  )
-}
 
 /// The ids and bodies the step writes to the client, in order.
 fn frames(taken taken: step.ConnectionStep(Request)) -> List(Frame) {
@@ -150,68 +103,6 @@ fn state_frame(quest quest: Int, state state: Int) -> #(Int, BitArray) {
 
 fn as_pairs(frames frames: List(Frame)) -> List(#(Int, BitArray)) {
   list.map(frames, fn(frame) { #(frame.message_id, frame.body) })
-}
-
-pub fn talking_to_a_target_sends_its_dialog_progress_and_achieved_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Quest 6961 (objective 12889, type 3, Creature2 57050): the talk is its last open
-  // objective, so 0x357 is followed by 0x361 and 0x35c state 2.
-  let #(state, _) =
-    connection_support.entered_with_quests(quests: [
-      quest_support.accepted(quest_id: 6961, progress: [0]),
-    ])
-  let state =
-    connection_support.feed(
-      state:,
-      event: appears(
-        creature_id: 57_050,
-        display_info_id: 27_879,
-        outfit_info_id: 9074,
-        hit_radius: 1.2,
-      ),
-    ).0
-  let #(state, talked) =
-    connection_support.interaction_requested(state:, unit_id: unit, kind: 37)
-  let written = as_pairs(frames: frames(taken: talked))
-  let assert [dialog, progress, achieved] = written
-    as "a talk that finishes a quest writes 0x357, then 0x361, then 0x35c"
-  assert dialog.0 == 0x0357
-    as "opcode.0x357: the dialog opens first, as for any talk"
-  assert progress == progress_frame(quest: 6961, index: 0, progress: 1)
-    as "opcode.0x361: objective 0 of quest 6961 is at 1 of 1"
-  assert achieved == state_frame(quest: 6961, state: 2)
-    as "opcode.0x35c: the last open objective is done, so the quest is Achieved"
-  let #(_, again) =
-    connection_support.interaction_requested(state:, unit_id: unit, kind: 37)
-  assert connection_support.written_ids(again) == []
-    as "a second talk to the same creature opens no dialog the client would show: it holds no open objective naming the creature and no quest of its own, so the request is declined and logged"
-
-  // Quest 3668 (objective 4744, type 3, Creature2 12484): objectives 1 and 2 stay open.
-  let #(partial, _) =
-    connection_support.entered_with_quests(quests: [
-      quest_support.accepted(quest_id: 3668, progress: [0, 0, 0]),
-    ])
-  let partial =
-    connection_support.feed(
-      state: partial,
-      event: appears(
-        creature_id: 12_484,
-        display_info_id: 27_273,
-        outfit_info_id: 0,
-        hit_radius: 1.0,
-      ),
-    ).0
-  let #(_, talked) =
-    connection_support.interaction_requested(
-      state: partial,
-      unit_id: unit,
-      kind: 37,
-    )
-  let assert [dialog, progress] = as_pairs(frames: frames(taken: talked))
-    as "a talk that leaves the quest open writes 0x357 and 0x361 and no 0x35c"
-  assert dialog.0 == 0x0357
-  assert progress == progress_frame(quest: 3668, index: 0, progress: 1)
-    as "opcode.0x361: objective 0 of quest 3668 is at 1 of 1"
 }
 
 /// The connection of a player whose log holds quest 9207 (objective 17932, type 12,
@@ -308,6 +199,9 @@ fn ids_of(steps steps: List(step.ConnectionStep(Request))) -> List(Int) {
 
 pub fn using_a_target_sends_progress_after_the_activate_go_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Kept (host, until 11b): the go and the finish the unit writes come before the character's
+  // 0x361 and 0x35c, the host's order of the two writers; what the use counts is
+  // `objective_rows_1_test` and `objective_rows_2_test`.
   let #(state, started) =
     connection_support.at(
       state: seeing_the_use_target(),
@@ -416,131 +310,6 @@ fn quest_frames(
   list.filter(as_pairs(frames: frames(taken:)), fn(frame) {
     frame.0 == 0x0361 || frame.0 == 0x035C
   })
-}
-
-pub fn activating_a_quest_anim_collectible_sends_its_progress_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Creature2 12919 (display 21373) names quest 3741, objective index 0 (objective
-  // 4813, type 32, count 6), and its activate spell 1817 takes 2000 ms with a
-  // maximum range of 5.0 (`Creature2.12919`).
-  let #(state, started) =
-    connection_support.at(
-      state: seeing_a_use_target(
-        quest: 3741,
-        creature_id: 12_919,
-        display_info_id: 21_373,
-      ),
-      ms: 0,
-      event: OwnEvent(step.Read(right_click())),
-    )
-  let #(_, go) =
-    connection_support.casts_run(
-      state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 2000,
-      steps: [],
-    )
-  assert list.map(list.flat_map(go, fn(taken) { frames(taken:) }), fn(frame) {
-      frame.message_id
-    })
-    == [0x07F4, 0x07FE, 0x0361]
-    as "opcode.0x7f4 and 0x7fe at 2000 ms, then 0x361 only: 1 of 6, so the quest stays Accepted"
-  assert list.flat_map(go, fn(taken) { quest_frames(taken:) })
-    == [progress_frame(quest: 3741, index: 0, progress: 1)]
-    as "opcode.0x361: one virtual item of the six"
-}
-
-const grenade = 12_444
-
-const slaver_shack = 17_397
-
-/// Creature2DisplayGroupEntry 33992 puts Creature2 17397 (display group 32860) on
-/// Creature2DisplayInfo 30233.
-const slaver_shack_display = 30_233
-
-/// The connection of a player who holds the grenade (Item2 12444) at {1, 0} and quest
-/// 4743 accepted, and sees Creature2 17397 as unit 40, 5.0 east of the player.
-fn seeing_a_slaver_shack_holding_the_grenade() -> game_connection.State {
-  let state =
-    connection_support.entered_with_items_and_quests(
-      items: [
-        HeldItem(
-          item_guid: 4_000_001,
-          item2_id: Item2Id(grenade),
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: option.None,
-          ),
-        ),
-      ],
-      quests: [quest_support.accepted(quest_id: 4743, progress: [0, 0, 0, 0])],
-    )
-  let place =
-    connection_support.standing_at(
-      x: 29.128599166870117 +. 5.0,
-      y: -853.87158203125,
-      z: -560.18798828125,
-    )
-  connection_support.feed(
-    state:,
-    event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        spawn_support.seen(
-          object: StaticObject(
-            ..spawn_support.holoring(number: unit, place:),
-            creature_id: Creature2Id(slaver_shack),
-            display_info_id: slaver_shack_display,
-          ),
-          unit_id: unit,
-        ),
-      ]),
-    ),
-  ).0
-}
-
-/// The client's 0x943 of the grenade at {1, 0}, at unit 40, inside the client's 0x038C.
-fn grenade_thrown() -> BitArray {
-  let assert Ok(body) =
-    item_use.encode(ItemUse(
-      client_cast_id:,
-      item: ItemPlace(location: 1, bag_index: 0),
-      target_unit_id: unit,
-      second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
-      position_x: 0,
-      position_y: 0,
-      position_z: 0,
-    ))
-    as "the message fits"
-  connection_support.world_message(message_id: item_use.message_id, body:)
-}
-
-pub fn throwing_the_grenade_at_a_slaver_shack_sends_its_progress_after_the_go_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Spell4 26663's castTime is 0, so its go is written with the start. Quest 4743 has
-  // four objectives, and the use of Creature2 17397 counts two of them: QuestObjective
-  // 6553 (type 14, TargetGroup 2187 holding the shack, 1 of 3) and QuestObjective 7616
-  // (type 12, data 17397, count 1). Two of the four are not all, so the quest stays
-  // Accepted: two 0x361 and no 0x35c.
-  let #(_, thrown) =
-    connection_support.at(
-      state: seeing_a_slaver_shack_holding_the_grenade(),
-      ms: 0,
-      event: OwnEvent(step.Read(grenade_thrown())),
-    )
-  assert list.map(frames(taken: thrown), fn(frame) { frame.message_id })
-    == [0x07FD, 0x07F4, 0x07FE, 0x0361, 0x0361]
-    as "opcode.0x7fd, then the go and the finish of the cast at its start, then the use counts: 0x361 for each of the two objectives it counts"
-  assert list.drop(as_pairs(frames: frames(taken: thrown)), 3)
-    == [
-      progress_frame(quest: 4743, index: 0, progress: 1),
-      progress_frame(quest: 4743, index: 1, progress: 1),
-    ]
-    as "opcode.0x361: objective 0 of quest 4743 (QuestObjective 6553) is at 1 of 3, and objective 1 (QuestObjective 7616) at 1 of 1"
 }
 
 const other_unit = 41
@@ -769,46 +538,6 @@ fn arriving_at_the_tower(
   )
 }
 
-pub fn moving_into_the_marker_of_a_place_script_sends_its_progress_and_achieved_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- with_the_tower_marker_at(
-    x: 60.0,
-    y: -853.8716,
-    z: -560.188,
-    also: [],
-  )
-  let #(state, entry) =
-    connection_support.entered_with_quests_in(
-      settings: arriving_at_the_tower(tables:),
-      quests: [quest_support.accepted(quest_id: 3667, progress: [0])],
-    )
-  assert quest_frames(taken: entry) == []
-    as "the player enters 31 from the marker, so the entry settle completes nothing"
-  // 2.0 east of the marker's centre, inside its radius 5.
-  let #(state, moved) =
-    connection_support.read(
-      state:,
-      bytes: connection_support.moves_message([
-        game_client.position_command(x: 62.0, y: -853.8716, z: -560.188),
-      ]),
-    )
-  assert quest_frames(taken: moved)
-    == [
-      progress_frame(quest: 3667, index: 0, progress: 1),
-      state_frame(quest: 3667, state: 2),
-    ]
-    as "opcode.0x361 sets the objective to its count 1, then 0x35c state 2: the Master Control Panel receives the quest"
-  let #(_, again) =
-    connection_support.read(
-      state:,
-      bytes: connection_support.moves_message([
-        game_client.position_command(x: 63.0, y: -853.8716, z: -560.188),
-      ]),
-    )
-  assert quest_frames(taken: again) == []
-    as "a second update inside the marker sends nothing: the objective is done"
-}
-
 pub fn accepting_a_quest_at_its_place_script_marker_completes_it_test() -> Nil {
   use <- owned_test.run(10_000)
   // Kept: no rule test pins the accept that settles at the player's place; the character's rule has no
@@ -860,37 +589,6 @@ pub fn accepting_a_quest_at_its_place_script_marker_completes_it_test() -> Nil {
     as "0x35c 1 for the accept, then 0x361 and 0x35c 2: the player already stands in the marker, so the objective completes at accept"
 }
 
-pub fn entering_the_world_at_the_marker_of_a_place_script_holds_it_done_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The saved quest is Accepted with nothing done and the player enters standing in the
-  // marker (WorldLocation2 51596's place): the entry settle completes the objective, so
-  // the log the client is sent holds the quest Achieved with the objective at 1
-  // (`opcode.0x35f`).
-  use tables <- with_the_tower_marker_at(
-    x: 29.128599166870117,
-    y: -853.87158203125,
-    z: -560.18798828125,
-    also: [],
-  )
-  let #(_, entry) =
-    connection_support.entered_with_quests_in(
-      settings: arriving_at_the_tower(tables:),
-      quests: [quest_support.accepted(quest_id: 3667, progress: [0])],
-    )
-  let log_frame =
-    world_entry_support.only_frame(
-      frames: connection_support.written(taken: entry),
-      message_id: quest_message.message_id,
-    )
-  let assert Ok(message) = quest_message.decode(log_frame.body)
-    as "the quest log frame decodes"
-  assert list.map(message.active, fn(active) {
-      #(active.quest_id, active.state, active.progress)
-    })
-    == [#(3667, 2, [1])]
-    as "the entry log holds quest 3667 Achieved with objective 4770 at its count 1"
-}
-
 // ---- a place that left the stand-in ----
 //
 // Quest 5362 "Missing in Action": objective 8074 (index 0, type 5, count 1, "Travel to ... last
@@ -930,54 +628,4 @@ fn with_marker_at(
       },
     )
   fixture_tables.on_rows(rows:, reaching: [], body:)
-}
-
-pub fn travelling_to_the_last_known_position_sends_progress_and_achieved_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- with_marker_at(
-    marker: 17_073,
-    x: 60.0,
-    y: -853.8716,
-    z: -560.188,
-    also: [],
-  )
-  let settings =
-    connection_state.Settings(
-      ..connection_support.settings(),
-      tables:,
-      arrival_objectives: set.from_list([8074]),
-    )
-  let moves_in =
-    connection_support.moves_message([
-      game_client.position_command(x: 60.5, y: -853.8716, z: -560.188),
-    ])
-  let #(state, entry) =
-    connection_support.entered_with_quests_in(settings:, quests: [
-      quest_support.accepted(quest_id: 5362, progress: [0, 0]),
-    ])
-  assert quest_frames(taken: entry) == []
-    as "the player enters 31 m from the marker, so the entry settle completes nothing"
-  let #(_, moved) = connection_support.read(state:, bytes: moves_in)
-  assert quest_frames(taken: moved)
-    == [progress_frame(quest: 5362, index: 0, progress: 1)]
-    as "opcode.0x361 sets objective 8074 to its count 1 within the marker's 1 m; the quest stays Accepted, for the type 12 objective after it is open now"
-  // The quest saved with the objective after it already done: the place finishes the quest.
-  let #(state, _) =
-    connection_support.entered_with_quests_in(settings:, quests: [
-      quest_support.active(
-        quest_id: 5362,
-        state: 1,
-        placeholder: 0,
-        tracked: False,
-        done_mask: 2,
-        progress: [0, 1],
-      ),
-    ])
-  let #(_, achieved) = connection_support.read(state:, bytes: moves_in)
-  assert quest_frames(taken: achieved)
-    == [
-      progress_frame(quest: 5362, index: 0, progress: 1),
-      state_frame(quest: 5362, state: 2),
-    ]
-    as "opcode.0x361 then 0x35c state 2: the last open objective is done"
 }
