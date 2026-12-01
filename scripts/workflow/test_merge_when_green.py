@@ -103,6 +103,7 @@ planted="$PLANT_DIR/prs/$number"
 case "$1 $2" in
   "pr view")
     case "$*" in
+      *closingIssuesReferences*) for issue in $PLANT_CLOSES; do echo "$issue"; done ;;
       *baseRefName*)
         if [ -f "$planted" ]; then
           read -r branch head draft state < "$planted"
@@ -116,6 +117,11 @@ case "$1 $2" in
   "pr merge") ;;
   *) echo "planted gh: unexpected $*" >&2; exit 9 ;;
 esac
+"""
+
+CARD_STUB = """#!/bin/bash
+echo "card $*" >> "$PLANT_DIR/calls"
+if [ -n "$PLANT_CARD_FAILS" ]; then echo "card: the board refused #$2" >&2; exit 1; fi
 """
 
 PR_WAIT_STUB = """#!/bin/bash
@@ -165,6 +171,7 @@ class MergeWhenGreenTest(unittest.TestCase):
         executable(root / "bin" / "git", GIT_STUB)
         executable(root / "bin" / "gh", GH_STUB)
         executable(root / "repository" / "scripts" / "workflow" / "pr_wait.sh", PR_WAIT_STUB)
+        executable(root / "repository" / "scripts" / "workflow" / "card.sh", CARD_STUB)
         shutil.copyfile(SCRIPT, root / "repository" / "scripts" / "workflow" / "merge_when_green.sh")
         shutil.copyfile(LOCK_HELPER, root / "repository" / "scripts" / "workflow" / "merge_lock.py")
         environment = {
@@ -267,6 +274,24 @@ class MergeWhenGreenTest(unittest.TestCase):
         self.assertEqual(steps(done.calls), ["reset", "wait"])
         self.assertFalse(any(c.startswith("gh pr merge") for c in done.calls), done.calls)
         self.assert_worktree_kept_and_reset(done)
+
+    def test_a_merge_sets_the_card_of_each_issue_it_closes_to_done(self):
+        for closes, cards in [("5", ["card status 5 Done"]), ("5 6", ["card status 5 Done", "card status 6 Done"]), ("", [])]:
+            with self.subTest(closes=closes):
+                done = self.merge(["yes"], PLANT_CLOSES=closes)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual([c for c in done.calls if c.startswith("card ")], cards)
+                merged = next(i for i, c in enumerate(done.calls) if c.startswith("gh pr merge 7 "))
+                self.assertTrue(all(done.calls.index(card) > merged for card in cards), done.calls)
+
+    def test_a_card_that_cannot_be_moved_is_reported_and_the_merge_stands(self):
+        done = self.merge(["yes"], PLANT_CLOSES="5", PLANT_CARD_FAILS="1")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("#5", done.stderr)
+        self.assertIn("the board refused #5", done.stderr)
+        self.assertEqual(steps(done.calls), ["reset", "wait", "merge"])
+        self.assertEqual([c for c in done.calls if c.startswith("card ")], ["card status 5 Done"], "retried")
+        self.assertFalse(any(c.startswith("gh pr close") or "revert" in c for c in done.calls), done.calls)
 
 
 HOLDER = """
