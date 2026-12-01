@@ -27,7 +27,9 @@ import bots/fight_bot
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -90,8 +92,9 @@ pub type Stop {
   PressRefused(client_cast_id: Int, results: List(Int))
   /// The creature has no row among the loaded spawns.
   MissingSpawn(creature_id: Int)
-  /// The press of the interrupter was answered and went, its cast ran its whole life, and the
-  /// turret's charge was not broken: the units its gos named are all the stun reached.
+  /// The press of the interrupter was answered, a go of its cast or of a Proxy child it
+  /// started named the turret, its cast ran its whole life, and the turret's charge was not
+  /// broken: `struck` is every unit those gos named.
   ChargeNotBroken(client_cast_id: Int, struck: List(Int))
 }
 
@@ -141,15 +144,90 @@ pub fn charge_verdict(
   turret turret: Int,
   strikes_damage strikes_damage: Bool,
 ) -> ChargeVerdict {
-  let _ = #(
-    frames,
-    client_cast_id,
-    charge_cast,
-    guard_cast,
-    turret,
-    strikes_damage,
-  )
-  Broken
+  let events = game_client.casts_in(frames:)
+  let broken =
+    list.contains(events, game_client.CastFinished(cast_id: charge_cast))
+    && game_client.starts_of(events:, spell4_id: 85_472) != []
+    && list.contains(
+      game_client.targets_removed_in(frames:),
+      #(guard_cast, [turret]),
+    )
+    && list.any(frames, fn(frame) { frame.message_id == 0x087F })
+  case fight_bot.refusals_in(frames:, cast_id: client_cast_id) != [], broken {
+    True, _ -> InterruptRefused
+    False, True ->
+      case strikes_damage && !immunity_shown(frames:, turret:) {
+        True -> ImmunityMissing
+        False -> Broken
+      }
+    False, False -> {
+      let struck =
+        press_go_targets(
+          frames:,
+          events:,
+          press: press_answer(frames:, client_cast_id:),
+        )
+      case list.contains(struck, turret) {
+        True -> StunnedUnbroken(struck:)
+        False -> NotStunned(struck:)
+      }
+    }
+  }
+}
+
+/// The units named by the gos of the confirmed press's own cast and of the casts its Proxy
+/// children start, which name the press's spell as their root (0x7ff): the turret's casts
+/// and every other unit's are none of the press's.
+fn press_go_targets(
+  frames frames: List(Frame),
+  events events: List(game_client.CastEvent),
+  press press: PressAnswer,
+) -> List(Int) {
+  case press {
+    PressConfirmed(server_cast_id:) -> {
+      let spell4_ids =
+        list.filter_map(events, fn(event) {
+          case event {
+            game_client.CastStarted(cast_id:, spell4_id:, ..)
+              if cast_id == server_cast_id
+            -> Ok(spell4_id)
+            _ -> Error(Nil)
+          }
+        })
+      let children =
+        list.filter_map(events, fn(event) {
+          case event {
+            game_client.CastStarted(cast_id:, root_spell4_id:, ..) ->
+              case list.contains(spell4_ids, root_spell4_id) {
+                True -> Ok(cast_id)
+                False -> Error(Nil)
+              }
+            _ -> Error(Nil)
+          }
+        })
+      let casts = [server_cast_id, ..children]
+      list.filter(game_client.go_targets_in(frames:), fn(go) {
+        list.contains(casts, go.0)
+      })
+      |> list.flat_map(fn(go) { go.1 })
+    }
+    PressRefusedWith(..) | PressUnanswered -> []
+  }
+}
+
+/// Whether a 0x247 shows the turret immune to a hit (combat log entry type 18).
+fn immunity_shown(frames frames: List(Frame), turret turret: Int) -> Bool {
+  list.any(frames, fn(frame) {
+    frame.message_id == 0x0247
+    && result.map(
+      combat_log_immunity.read(bit_stream.new_reader(frame.body)),
+      fn(read) {
+        let #(immunity, _) = read
+        immunity.target_unit_id == turret
+      },
+    )
+    |> result.unwrap(or: False)
+  })
 }
 
 /// The quest the entry grants a new Exile: the first of the chain the script plays
@@ -1523,24 +1601,21 @@ fn open_and_press(
   )
   bot.env.advance(interrupter.lands_ms)
   let interrupt_cast = bot.cast_id
-  let interrupted = fn(frames) {
-    fight_bot.refusals_in(frames:, cast_id: interrupt_cast) != []
-    || list.contains(
-      game_client.casts_in(frames:),
-      game_client.CastFinished(cast_id: charge_cast),
+  let verdict_of = fn(frames) {
+    charge_verdict(
+      frames:,
+      client_cast_id: interrupt_cast,
+      charge_cast:,
+      guard_cast:,
+      turret:,
+      strikes_damage: interrupter.strikes_damage,
     )
-    && game_client.starts_of(
-      events: game_client.casts_in(frames:),
-      spell4_id: 85_472,
-    )
-    != []
-    && list.contains(
-      game_client.targets_removed_in(frames:),
-      #(guard_cast, [
-        turret,
-      ]),
-    )
-    && list.any(frames, fn(frame) { frame.message_id == 0x087F })
+  }
+  let settled = fn(frames) {
+    case verdict_of(frames) {
+      InterruptRefused | Broken -> True
+      ImmunityMissing | StunnedUnbroken(..) | NotStunned(..) -> False
+    }
   }
   // The press's own frames are all the server wrote after it: the stun lands at the cast's
   // delays, which the clock has run, and a connection's pong follows every frame the turret
@@ -1554,7 +1629,7 @@ fn open_and_press(
   }
   turret_settled(bot:, turret:, when: "before the read of the interrupt")
   let bot = settle(bot)
-  let #(bot, lingered) = case interrupted(since(bot)) {
+  let #(bot, lingered) = case settled(since(bot)) {
     True -> #(bot, False)
     False -> {
       bot.env.advance(interrupter.linger_ms)
@@ -1563,7 +1638,7 @@ fn open_and_press(
     }
   }
   use <- bool.guard(
-    when: !interrupted(since(bot))
+    when: !settled(since(bot))
       && press_answer(frames: since(bot), client_cast_id: interrupt_cast)
       == PressUnanswered,
     return: Error(Blocked(
@@ -1572,19 +1647,28 @@ fn open_and_press(
       <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
     )),
   )
-  use <- bool.guard(
-    when: !interrupted(since(bot)),
-    return: Error(Stopped(
-      bot:,
-      stop: ChargeNotBroken(
-        client_cast_id: interrupt_cast,
-        struck: list.flat_map(
-          game_client.go_targets_in(frames: since(bot)),
-          fn(go) { go.1 },
-        ),
-      ),
-    )),
-  )
+  use _ <- result.try(case verdict_of(since(bot)) {
+    ImmunityMissing ->
+      Error(Blocked(
+        "the interrupting press "
+        <> int.to_string(interrupt_cast)
+        <> " broke the charge, and its tree holds a damage effect, but the turret wrote no 0x247 of type 18",
+      ))
+    NotStunned(struck:) ->
+      Error(Blocked(
+        "the interrupting press "
+        <> int.to_string(interrupt_cast)
+        <> " broke no charge and its gos named units ["
+        <> string.join(list.map(struck, int.to_string), " ")
+        <> "], none the turret",
+      ))
+    StunnedUnbroken(struck:) ->
+      Error(Stopped(
+        bot:,
+        stop: ChargeNotBroken(client_cast_id: interrupt_cast, struck:),
+      ))
+    InterruptRefused | Broken -> Ok(Nil)
+  })
   let refusals =
     fight_bot.refusals_in(
       frames: list.flatten(bot.chunks),

@@ -51,13 +51,11 @@ pub fn a_press_that_opened_a_threshold_and_struck_nothing_is_not_struck_test() -
   use <- owned_test.run(5000)
   assert !fight_bot.struck_or_missed(
     seen: [opened(), go_on(unit_id: other)],
-    pressed: [opened(), go_on(unit_id: other)],
     target:,
   )
     as "a 0x816 with no go on the target is a press that struck nothing"
   assert fight_bot.struck_or_missed(
     seen: [opened(), go_on(unit_id: target)],
-    pressed: [opened(), go_on(unit_id: target)],
     target:,
   )
     as "a go on the target is a strike"

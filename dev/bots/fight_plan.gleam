@@ -11,8 +11,7 @@
 //// - **The killer** is the first bag slot, in slot order, whose spell costs nothing, has no
 ////   recharge of its own and strikes with a damage effect somewhere in its tree: its stages
 ////   and the Proxy children it starts (`Spell4Effects` type 8). A RapidTap ability's first tap
-////   opens its threshold and strikes nothing; the taps after it cast its stages
-////   (`opcode.0x816`).
+////   strikes with the Damage 1 spell its base proxies (`Spell4Effects` 177146 and 83776).
 //// - **The interrupter** is the first slot whose tree puts a crowd-control state on a unit past
 ////   the caster (`Spell4Effects` type 4), at no cost; a turret's charge is broken by any state
 ////   that lands in it (`creature_fight`).
@@ -76,8 +75,9 @@ pub type Press {
     stand_metres: Float,
     /// The nearest and the farthest distance at which the press strikes a creature.
     reach_metres: #(Float, Float),
-    /// Whether a damage effect sits in the press's tree: a creature that is immune answers
-    /// it with the 'Immune' log (0x247 type 18).
+    /// Whether a damage effect sits in the press's tree that strikes by the area, so a press
+    /// with no primary target strikes with it: a creature that is immune answers it with the
+    /// 'Immune' log (0x247 type 18).
     strikes_damage: Bool,
   )
 }
@@ -174,9 +174,17 @@ fn first_press(
     let #(#(bag_index, base), spell) = entry
     let free =
       spell.costs == [] && { !free_of_recharge || spell.cooldown_ms == 0 }
+    let strikes_damage =
+      lands_ms(
+        spell:,
+        strike: area_damage_delay_ms,
+        areas: rows.areas,
+        from_ms: 0,
+      )
+      |> option.is_some
     case free, lands_ms(spell:, strike:, areas: rows.areas, from_ms: 0) {
       True, Some(lands_ms) ->
-        press_of(bag_index:, base:, spell:, lands_ms:, rows:)
+        press_of(bag_index:, base:, spell:, lands_ms:, strikes_damage:, rows:)
       True, None | False, _ -> Error(Nil)
     }
   })
@@ -202,12 +210,31 @@ fn last_go_ms(spell spell: Spell) -> Int {
 /// The delay of the damage a spell's own effects strike with, after its go: the shortest of
 /// its damage rows' delays.
 fn damage_delay_ms(spell: Spell, areas: spell_area.Areas) -> Option(Int) {
+  damage_delay_where(spell:, areas:, keep: fn(_) { True })
+}
+
+/// The same for the damage rows that strike a unit the press names no primary target for, by
+/// the area (`Spell4Effects.targetFlags` of the area); a row aimed at the primary target alone
+/// strikes nothing from a press with none.
+fn area_damage_delay_ms(spell: Spell, areas: spell_area.Areas) -> Option(Int) {
+  damage_delay_where(spell:, areas:, keep: fn(damage) {
+    spell_plan.reaches_area(aim: damage.aim)
+  })
+}
+
+fn damage_delay_where(
+  spell spell: Spell,
+  areas areas: spell_area.Areas,
+  keep keep: fn(spell_area.DamageEffect) -> Bool,
+) -> Option(Int) {
   case spell_area.of_spell(areas:, spell4_id: spell.spell4_id) {
     Ok(found) ->
       list.append(
-        list.map(found.damage, fn(damage) { damage.delay_ms }),
-        list.map(found.ticking, fn(ticking) { ticking.damage.delay_ms }),
+        list.filter(found.damage, keep),
+        list.map(found.ticking, fn(ticking) { ticking.damage })
+          |> list.filter(keep),
       )
+      |> list.map(fn(damage) { damage.delay_ms })
       |> list.reduce(int.min)
       |> option.from_result
     Error(Nil) -> None
@@ -266,6 +293,7 @@ fn press_of(
   base base: Int,
   spell spell: Spell,
   lands_ms lands_ms: Int,
+  strikes_damage strikes_damage: Bool,
   rows rows: Rows,
 ) -> Result(Press, Nil) {
   let cast_ms = first_go_ms(spell:)
@@ -306,7 +334,7 @@ fn press_of(
     wait_ms:,
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
-    strikes_damage: False,
+    strikes_damage:,
   )
 }
 

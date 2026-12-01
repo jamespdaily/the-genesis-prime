@@ -226,15 +226,28 @@ pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failur
 
 pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_stun_test() -> Nil {
   use <- owned_test.run(5000)
-  // Each row: the class and whether its interrupter's tree holds a damage effect.
-  // Kick 58591 holds Spell4Effects 140383 (type 8) beside its stun 140382, Paralytic Surge
-  // 42352 holds 96125 (type 8) beside its stun 96126; Gate's child 30436 holds only the stun
-  // 100836 and Stagger's child 38780 only its stun.
+  // Each row: the class and whether its interrupter's tree holds a damage effect
+  // (Spell4Effects type 8) that strikes by the area (targetFlags 4 or 6), in the stun's own
+  // spell or a Proxy child it starts.
   let cases = [
-    #("Warrior", True, "Kick: damage 140383 at the stun's delay"),
-    #("Medic", True, "Paralytic Surge: damage 96125 beside the stun"),
-    #("Spellslinger", False, "Gate: its child holds only the stun 100836"),
-    #("Stalker", False, "Stagger: its child holds only the stun"),
+    #("Warrior", True, "Kick 58591: damage 140383 beside its stun 140382"),
+    #("Engineer", True, "Zap 41438: damage 125182 beside its stun 125183"),
+    #(
+      "ESPer",
+      True,
+      "Crush: its child 42297 holds damage 95950 beside the stun",
+    ),
+    #("Medic", True, "Paralytic Surge 42352: damage 96125 beside stun 96126"),
+    #(
+      "Stalker",
+      False,
+      "Stagger: its child 38780 proxies 38781, whose damage 83829 has targetFlags 2, the primary target alone, and the press names none",
+    ),
+    #(
+      "Spellslinger",
+      False,
+      "Gate: its child 30436 holds only the stun 100836 and 25190 is type 17",
+    ),
   ]
   list.each(cases, fn(row) {
     let #(class, strikes_damage, why) = row

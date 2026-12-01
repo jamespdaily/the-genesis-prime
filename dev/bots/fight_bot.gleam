@@ -166,27 +166,16 @@ fn unstruck_message(
   <> health
 }
 
-/// Whether the press opened a RapidTap threshold (0x816): the ability's first tap casts the
-/// ability itself and strikes nothing, and each tap inside the threshold that follows casts
-/// the next stage (`opcode.0x816`, `press`).
-fn opened_a_threshold(pressed pressed: List(Frame)) -> Bool {
-  game_client.thresholds_opened_in(frames: pressed) != []
-}
-
-/// Whether the fight's frames show the target struck or missed by a go, or the press opened
-/// a threshold.
-pub fn struck_or_missed(
-  seen seen: List(Frame),
-  pressed pressed: List(Frame),
-  target target: Int,
-) -> Bool {
+/// Whether the fight's frames show the target struck or missed by a go. A RapidTap ability's
+/// first tap strikes too: its base proxies a Damage 1 spell (Spell4Effects 177146 to Spell4
+/// 70033, 83776 to 38767), so a press that struck nothing is never excused.
+pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   list.any(game_client.go_targets_in(frames: seen), fn(go) {
     list.contains(go.1, target)
   })
   || list.any(game_client.missed_in(frames: seen), fn(missed) {
     list.contains(missed.1, target)
   })
-  || opened_a_threshold(pressed:)
 }
 
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
@@ -228,7 +217,7 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert struck_or_missed(seen:, pressed:, target:)
+  assert struck_or_missed(seen:, target:)
     as unstruck_message(target:, cast_id:, pressed:, seen:)
   let dead = list.contains(game_client.deaths_in(frames: seen), #(target, True))
   let at_zero =

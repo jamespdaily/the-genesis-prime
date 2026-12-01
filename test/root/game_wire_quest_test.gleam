@@ -3,8 +3,11 @@
 //// far each got is held to the committed baseline. The Exile Medic plays the script to
 //// the Northern Wilds landing. The conditions are the fixture's, not the real world's:
 //// the planted world of `test/fixture/world_data_tutorial_path` (65 spawn rows), no
-//// Sim-Turret deflect and no recharge of Paralytic Surge
-//// (`on_rows_with_turrets_that_never_deflect`).
+//// Sim-Turret deflect, no recharge of Paralytic Surge and none of the other five classes'
+//// stuns: Kick (Spell4 58591), Zap (41438), Crush (32812), Stagger (38791) and Gate (34355)
+//// (`on_rows_with_turrets_that_never_deflect`). The turret fights of all six Exile rows rest
+//// on these planted recharges: with the client's 20 to 35 s, a second opening's interrupt is
+//// refused.
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
