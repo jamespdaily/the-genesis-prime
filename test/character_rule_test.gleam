@@ -7,6 +7,7 @@
 
 import cast_support
 import character_intent_support
+import character_rule_driver_support.{type Player, Player, Seen} as driver
 import character_tables
 import facts_support
 import game_connection_support
@@ -15,7 +16,7 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/barrier.{
   type Barrier, type Release, Release, Settled, Wait,
 }
-import genesis_prime/game/character.{type State, State}
+import genesis_prime/game/character.{State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Log, Rules, SaveDone, ToLink, ToUnit,
@@ -45,8 +46,6 @@ import genesis_prime/message/chat_zone_named
 import genesis_prime/message/disconnect_reason
 import genesis_prime/message/item_move
 import genesis_prime/message/item_place
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
@@ -59,7 +58,6 @@ import genesis_prime/shared/gear
 import genesis_prime/shared/item_charge
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/spawn
-import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report
@@ -69,9 +67,7 @@ import genesis_prime/store.{AccountId}
 import genesis_prime/table/id.{
   Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
 }
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address
 import gleam/list
@@ -87,8 +83,6 @@ import quest_walker_support
 import spawn_support
 import world_entry_support
 import worn_item_support
-
-const medic = 4
 
 /// The unit's end with no counters of interest and no report of its own.
 fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
@@ -660,32 +654,8 @@ pub fn a_character_frame_after_an_unapplied_level_waits_for_its_applied_test() -
 
 // ---- 4. the level message carries the character's frames in the client's order ----
 
-/// A player in the world as the character's rule tests hold it: its character and its unit.
-type Player {
-  Player(character: character.State, unit: unit_state.State)
-}
-
-fn a_medic_at(level level: Int) -> #(Player, Rules) {
-  a_character_of(class_id: medic, level:)
-}
-
 fn a_spellslinger_at(level level: Int) -> #(Player, Rules) {
-  a_character_of(class_id: limited.spellslinger, level:)
-}
-
-fn a_character_of(
-  class_id class_id: Int,
-  level level: Int,
-) -> #(Player, Rules) {
-  let #(_, character, unit) =
-    world_entry_support.entering_played(class_id:, level:)
-  #(
-    Player(character:, unit:),
-    world_entry_support.character_rules(
-      character:,
-      tables: character_tables.shared(),
-    ),
-  )
+  driver.a_character_of(class_id: limited.spellslinger, level:)
 }
 
 fn a_pick_of_amps() -> intent_character.Intent {
@@ -728,7 +698,7 @@ fn level_copy(out: Out) -> #(Int, Int, List(Int), List(Int)) {
 
 pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_medic_at(level: 3)
+  let #(entered, rules) = driver.a_medic_at(level: 3)
   let gain = fn(effects, level) {
     character_message.Credited(credited: Credited(
       progress: Progress(experience: 3000, level:),
@@ -778,7 +748,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     as "the gear follows the level with the next revision of its own"
   assert state.loaded.level == 4 as "the level is the character's"
   // A rise to 10 sends the points (0x169, the client's re-read after 0x938).
-  let #(ten, rules_ten) = a_medic_at(level: 9)
+  let #(ten, rules_ten) = driver.a_medic_at(level: 9)
   let #(_, outs) =
     character_rule.step(
       state: ten.character,
@@ -929,32 +899,6 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
 
 // ---- part 7a2: the save, the asks, the unattached senders, the events during an ask ----
 
-/// A player in the world with these quest rows, as the character holds it, the rule's
-/// reading of the content, and the facts of its unit.
-fn a_player_with(quests quests: List(store.QuestRow)) -> #(Player, Rules) {
-  a_player_in(tables: character_tables.shared(), level: 3, quests:)
-}
-
-fn a_player_in(
-  tables tables: table_store.Tables,
-  level level: Int,
-  quests quests: List(store.QuestRow),
-) -> #(Player, Rules) {
-  let character = world_entry_support.character(class: 1, faction: 166, level:)
-  let #(_, played, unit) =
-    world_entry_support.entry_at_played(
-      tables:,
-      character:,
-      items: world_entry_support.novice_items(character:),
-      quests:,
-      now: world_entry_support.now(),
-    )
-  #(
-    Player(character: played, unit:),
-    world_entry_support.character_rules(character: played, tables:),
-  )
-}
-
 fn the_unit_reports(
   revision revision: Int,
   at place: start_place.Place,
@@ -984,23 +928,6 @@ fn attached(
   )
 }
 
-/// What the rule did with the last of a run of messages: the state it ends in and the outs of
-/// that last message.
-fn steps(
-  state state: character.State,
-  rules rules: Rules,
-  messages messages: List(character_message.Message),
-) -> #(character.State, List(Out)) {
-  list.fold(messages, #(state, []), fn(so_far, message) {
-    character_rule.step(
-      state: so_far.0,
-      rules:,
-      now: world_entry_support.now(),
-      message:,
-    )
-  })
-}
-
 /// What a save row expects of its last message.
 type Saves {
   /// One statement saves the report's place and health, numbered `sequence`, then `then`;
@@ -1017,7 +944,7 @@ type Saves {
 
 pub fn the_save_rows_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let other = map_support.address(number: 99)
   let here = entered.unit.entered_at
@@ -1139,8 +1066,9 @@ pub fn the_save_rows_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, before, last, expected) = row
-    let #(held, _) = steps(state: entered.character, rules:, messages: before)
-    let #(after, outs) = steps(state: held, rules:, messages: [last])
+    let #(held, _) =
+      driver.steps(state: entered.character, rules:, messages: before)
+    let #(after, outs) = driver.steps(state: held, rules:, messages: [last])
     // The deadline of the pull an answer ends is cancelled first: `a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test`.
     let outs =
       list.filter(outs, fn(out) {
@@ -1196,12 +1124,12 @@ pub fn the_save_rows_test() -> Nil {
 
 pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_ends_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let bare = character.State(..entered.character, report: None)
   let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   let pull = character_message.Timer(timer: character_message.SaveTimer)
   let #(_, outs) =
-    steps(state: bare, rules:, messages: [
+    driver.steps(state: bare, rules:, messages: [
       pull,
       character_message.ReportLate(request: 1),
     ])
@@ -1209,7 +1137,7 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
     outs
     as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
   let #(after, outs) =
-    steps(state: bare, rules:, messages: [
+    driver.steps(state: bare, rules:, messages: [
       unit_ended(entered.unit.address),
     ])
   let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
@@ -1856,7 +1784,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
 
 pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each_kind_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let old = entered.unit.address
   let new = map_support.address(number: 100)
   let credit =
@@ -1908,8 +1836,10 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     let #(name, message) = kind
     let pulled = character_message.Timer(timer: character_message.SaveTimer)
     // Order 1: the old unit's message arrives while it is attached: it is taken.
-    let #(held, _) = steps(state: entered.character, rules:, messages: [pulled])
-    let #(_, taken) = steps(state: held, rules:, messages: [message(old)])
+    let #(held, _) =
+      driver.steps(state: entered.character, rules:, messages: [pulled])
+    let #(_, taken) =
+      driver.steps(state: held, rules:, messages: [message(old)])
     // An `Applied` that no wait is on, or a move with no quest open, changes nothing.
     assert list.contains(["Applied", "Moved"], name) || !list.all(taken, is_log)
       as { name <> " from the attached unit is taken" }
@@ -1925,14 +1855,14 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
         ),
       )
     let #(after, dropped) =
-      steps(state: moved, rules:, messages: [message(old)])
+      driver.steps(state: moved, rules:, messages: [message(old)])
     let assert [Log(level: LogDebug, ..)] = dropped
       as { name <> " from the old unit is dropped" }
     assert after == moved as { name <> " changes nothing" }
     // A message from an address that never was attached is dropped the same.
     let stranger = map_support.address(number: 99)
     let #(_, strange) =
-      steps(state: moved, rules:, messages: [message(stranger)])
+      driver.steps(state: moved, rules:, messages: [message(stranger)])
     let assert [Log(level: LogDebug, ..)] = strange
       as { name <> " from an unknown address is dropped" }
   })
@@ -1946,7 +1876,7 @@ const the_scientist = 26_037
 /// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
 fn a_hunter() -> #(Player, Rules) {
   let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
-  let #(entered, rules) = a_player_with(quests: rows)
+  let #(entered, rules) = driver.a_player_with(quests: rows)
   // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
   // log is the saved rows as they are.
   let assert Ok(log) = quest_log.from_rows(rows:, tables: rules.tables)
@@ -1991,16 +1921,6 @@ fn a_kill_of(
   )
 }
 
-/// The ids of the frames the outs write to the link, in order.
-fn written_ids(outs outs: List(Out)) -> List(Int) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
-      _ -> []
-    }
-  })
-}
-
 pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_its_legal_order_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_hunter()
@@ -2010,7 +1930,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   // after it. Each message's result is its own, whatever ask it waited behind.
   let saved_then = fn() {
     let #(out, _) =
-      steps(state: entered.character, rules:, messages: [
+      driver.steps(state: entered.character, rules:, messages: [
         character_message.Timer(timer: character_message.SaveTimer),
         character_message.Reported(
           from: unit,
@@ -2022,7 +1942,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
       == Some(character_ask.SavingPlace(then: after_save.Playing))
       as "the save is out"
     let #(answered, _) =
-      steps(state: out, rules:, messages: [
+      driver.steps(state: out, rules:, messages: [
         character_message.Answered(
           outcome: character_ask.Answered(answer: store.ForMove(
             answer: store.PlaceSaved,
@@ -2035,14 +1955,14 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let after_a_save = saved_then()
   // 1. A kill after the answer is counted at once: the experience, then the objective.
   let #(_, outs) =
-    steps(state: after_a_save, rules:, messages: [
+    driver.steps(state: after_a_save, rules:, messages: [
       a_kill_of(creature: the_scientist, from: unit),
     ])
-  assert written_ids(outs:) == [0x01AC, 0x0361]
+  assert driver.written_ids(outs:) == [0x01AC, 0x0361]
     as "a kill taken after a save's answer gives its experience and its objective's progress"
   // 2. The save timer after the answer pulls a report numbered after the save just made.
   let #(pulling, outs) =
-    steps(state: after_a_save, rules:, messages: [
+    driver.steps(state: after_a_save, rules:, messages: [
       character_message.Timer(timer: character_message.SaveTimer),
     ])
   assert outs
@@ -2056,14 +1976,14 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     == Some(character.Pulling(request: 2, then: after_save.Playing))
   // 3. The quest deadline timer with no quest running writes and asks nothing.
   let #(_, outs) =
-    steps(state: after_a_save, rules:, messages: [
+    driver.steps(state: after_a_save, rules:, messages: [
       character_message.Timer(timer: character_message.QuestDeadlineTimer),
     ])
-  assert written_ids(outs:) == [] && !list.any(outs, is_ask)
+  assert driver.written_ids(outs:) == [] && !list.any(outs, is_ask)
     as "no deadline is due"
   // 4. The quest reset timer starts the next reset's timer.
   let #(_, outs) =
-    steps(state: after_a_save, rules:, messages: [
+    driver.steps(state: after_a_save, rules:, messages: [
       character_message.Timer(timer: character_message.QuestResetTimer),
     ])
   assert list.any(outs, fn(out) {
@@ -2076,7 +1996,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   // The same four messages after a turn-in's answer. Source: Design 4.2, 4.9, R3.
   let #(dorian, dorian_rules, facts) = a_player_at_dorian()
   let #(turning, outs) =
-    steps(state: dorian.character, rules: dorian_rules, messages: [
+    driver.steps(state: dorian.character, rules: dorian_rules, messages: [
       character_message.Forwarded(
         seq: 1,
         intent: character_intent_support.turn_in_of(quest_id: 10_520),
@@ -2085,14 +2005,14 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   let #(turning, _) = case outs {
     [character_rule.Draw(count:)] ->
-      steps(state: turning, rules: dorian_rules, messages: [
+      driver.steps(state: turning, rules: dorian_rules, messages: [
         character_message.Drawn(entropy: zeros(count:)),
       ])
     _ -> #(turning, outs)
   }
   assert turning.asking != None as "the turn-in is out"
   let #(after_a_turn_in, _) =
-    steps(state: turning, rules: dorian_rules, messages: [
+    driver.steps(state: turning, rules: dorian_rules, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(answer: store.ForItems(
           answer: store.ItemsNotSaved,
@@ -2101,13 +2021,13 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert after_a_turn_in.asking == None as "the answer ends the ask"
   let #(_, outs) =
-    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+    driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       a_kill_of(creature: 73_464, from: dorian.unit.address),
     ])
-  assert written_ids(outs:) == [0x01AC]
+  assert driver.written_ids(outs:) == [0x01AC]
     as "a kill after a turn-in's answer gives its experience"
   let #(_, outs) =
-    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+    driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       character_message.Timer(timer: character_message.SaveTimer),
     ])
   assert outs
@@ -2118,13 +2038,13 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ]
     as "the first pull is numbered 1 whatever the turn-in's save was: pulls have their own count"
   let #(_, outs) =
-    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+    driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       character_message.Timer(timer: character_message.QuestDeadlineTimer),
     ])
-  assert written_ids(outs:) == [] && !list.any(outs, is_ask)
+  assert driver.written_ids(outs:) == [] && !list.any(outs, is_ask)
     as "no deadline is due after a turn-in's answer"
   let #(_, outs) =
-    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+    driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       character_message.Timer(timer: character_message.QuestResetTimer),
     ])
   assert list.any(outs, fn(out) {
@@ -2144,15 +2064,15 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   }
   let kill = a_kill_of(creature: the_scientist, from: unit)
   let #(kill_first, outs) =
-    steps(state: after_a_save, rules:, messages: [kill, abandon()])
+    driver.steps(state: after_a_save, rules:, messages: [kill, abandon()])
   assert list.contains(
     settled_ids(state: kill_first, rules:, unit:, outs:),
     0x035C,
   )
     as "a kill and then an abandon: the abandon answers 0x35c, when the unit applied the quests"
   let #(abandon_first, outs) =
-    steps(state: after_a_save, rules:, messages: [abandon(), kill])
-  assert written_ids(outs:) == [0x01AC]
+    driver.steps(state: after_a_save, rules:, messages: [abandon(), kill])
+  assert driver.written_ids(outs:) == [0x01AC]
     as "an abandon and then a kill: the kill counts for no objective of a quest that is gone"
   assert quest_log.stored_state(log: kill_first.quests, quest_id: 5895)
     == quest_log.stored_state(log: abandon_first.quests, quest_id: 5895)
@@ -2162,17 +2082,17 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     quest_turn_in_support.unreceived_5859(),
   ])
   let #(player, rules) =
-    a_player_in(tables:, level: 4, quests: [
+    driver.a_player_in(tables:, level: 4, quests: [
       quest_turn_in_support.achieved(quest_id: 5859),
     ])
   let owing = character.State(..player.character, completing: [5859])
   let #(asked, outs) =
-    steps(state: owing, rules:, messages: [
+    driver.steps(state: owing, rules:, messages: [
       character_message.Completing(facts: facts_support.none()),
     ])
   let #(asked, outs) = case outs {
     [character_rule.Draw(count:)] ->
-      steps(state: asked, rules:, messages: [
+      driver.steps(state: asked, rules:, messages: [
         character_message.Drawn(entropy: zeros(count:)),
       ])
     _ -> #(asked, outs)
@@ -2202,7 +2122,7 @@ fn copies_sent(outs outs: List(Out)) -> List(#(Kind, Int, List(Int))) {
 /// 0x569 of a move ride in the items copy, so the unit writes them first
 /// (`game_connection_item_expiry_test`, `game_connection_inventory_test`).
 fn items_during_an_ask() -> Nil {
-  let #(player, rules) = a_player_with(quests: [])
+  let #(player, rules) = driver.a_player_with(quests: [])
   let unit = player.unit.address
   let facts = facts_support.none()
   let items = player.character.items
@@ -2233,7 +2153,7 @@ fn items_during_an_ask() -> Nil {
     )
   // 1. A worn item runs out: the store is asked to delete it, for no intent.
   let #(asked, outs) =
-    steps(state: expiring, rules:, messages: [
+    driver.steps(state: expiring, rules:, messages: [
       character_message.Expiring(facts:),
     ])
   let assert [
@@ -2253,7 +2173,7 @@ fn items_during_an_ask() -> Nil {
   assert item.item_guid == worn.item_guid
   assert option.is_some(asked.asking) as "the ask is held"
   // 2. Its answer: the unit is given the items, with the 0x148 first, then the gear without it.
-  let #(answered, outs) = steps(state: asked, rules:, messages: [saved])
+  let #(answered, outs) = driver.steps(state: asked, rules:, messages: [saved])
   assert copies_sent(outs:) == [#(ItemsKind, 1, [0x0148]), #(GearKind, 1, [])]
     as "the items copy carries the 0x148, and the gear copy follows it with the next revision"
   assert answered.items == kept && answered.asking == None
@@ -2275,12 +2195,12 @@ fn items_during_an_ask() -> Nil {
   // 3. The firing that came during the ask, taken after the answer, finds nothing due: the item
   // is deleted once.
   let #(applied, _) =
-    steps(state: answered, rules:, messages: [
+    driver.steps(state: answered, rules:, messages: [
       character_message.Applied(from: unit, kind: ItemsKind, revision: 1),
       character_message.Applied(from: unit, kind: GearKind, revision: 1),
     ])
   let #(_, outs) =
-    steps(state: applied, rules:, messages: [
+    driver.steps(state: applied, rules:, messages: [
       character_message.Expiring(facts:),
     ])
   assert outs
@@ -2304,27 +2224,30 @@ fn items_during_an_ask() -> Nil {
       ),
       facts:,
     )
-  let #(moving, outs) = steps(state: expiring, rules:, messages: [unequip])
+  let #(moving, outs) =
+    driver.steps(state: expiring, rules:, messages: [unequip])
   let assert [Ask(kind: character_ask.MovingItem(seq: Some(1), ..), ..)] = outs
     as "the accepted move asks the store for the client's intent"
-  let #(moved, outs) = steps(state: moving, rules:, messages: [saved])
+  let #(moved, outs) = driver.steps(state: moving, rules:, messages: [saved])
   assert copies_sent(outs:) == [#(ItemsKind, 1, [0x0569]), #(GearKind, 1, [])]
     as "the 0x569 is the items copy's, as it was written before the look and the properties"
   let settled_at = ToLink(link_message.Settled(seq: 1, frames: []))
   let #(half, outs) =
-    steps(state: moved, rules:, messages: [
+    driver.steps(state: moved, rules:, messages: [
       character_message.Applied(from: unit, kind: ItemsKind, revision: 1),
     ])
   assert !list.contains(outs, settled_at) && half.barrier.unsettled != None
     as "the unit applied the items but not the gear: the intent waits"
   let #(moved, outs) =
-    steps(state: half, rules:, messages: [
+    driver.steps(state: half, rules:, messages: [
       character_message.Applied(from: unit, kind: GearKind, revision: 1),
     ])
   assert list.contains(outs, settled_at)
     as "the intent is settled by the unit's last Applied, with no frame after the unit's burst"
   let #(_, outs) =
-    steps(state: moved, rules:, messages: [character_message.Expiring(facts:)])
+    driver.steps(state: moved, rules:, messages: [
+      character_message.Expiring(facts:),
+    ])
   let assert [
     Ask(
       kind: character_ask.MovingItem(
@@ -2344,7 +2267,7 @@ fn items_during_an_ask() -> Nil {
   list.each(item_asks(), fn(entry) {
     let #(name, kind) = entry
     let #(after_answer, _) =
-      steps(
+      driver.steps(
         state: character.State(..expiring, asking: Some(kind)),
         rules:,
         messages: [
@@ -2357,7 +2280,7 @@ fn items_during_an_ask() -> Nil {
       )
     assert after_answer.asking == None as { name <> " ends its ask" }
     let #(_, outs) =
-      steps(state: after_answer, rules:, messages: [
+      driver.steps(state: after_answer, rules:, messages: [
         character_message.Expiring(facts:),
       ])
     let assert [
@@ -2409,7 +2332,7 @@ fn settled_ids(
         _ -> Error(Nil)
       }
     })
-  let #(_, released) = steps(state:, rules:, messages: applied)
+  let #(_, released) = driver.steps(state:, rules:, messages: applied)
   list.flat_map(released, fn(out) {
     case out {
       ToLink(link_message.Settled(frames:, ..)) -> cast_support.ids(frames:)
@@ -2433,7 +2356,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
   // Level 3 is one point short of level 4 (XpPerLevel 2860), so the kill's experience rises it.
   let state = character.State(..entered.character, experience: 2859)
   let #(_, outs) =
-    steps(state:, rules:, messages: [
+    driver.steps(state:, rules:, messages: [
       a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
   let assert [
@@ -2451,10 +2374,10 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
     as "the objective's progress comes after the level's own frames (part 0 row C); the gear's 0x93a follows both, as the client does not read their order (0x1403da360 raises one throttled UI event no quest UI hears)"
   // Without a rise the objective frames are the character's own.
   let #(_, outs) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
-  assert list.take(written_ids(outs:), 2) == [0x01AC, 0x0361]
+  assert list.take(driver.written_ids(outs:), 2) == [0x01AC, 0x0361]
     as "no rise: 0x1ac, then 0x361"
 }
 
@@ -2466,7 +2389,7 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
     quest_turn_in_support.unreceived_5859(),
   ])
   let #(entered, rules) =
-    a_player_in(tables:, level: 4, quests: [
+    driver.a_player_in(tables:, level: 4, quests: [
       quest_turn_in_support.achieved(quest_id: 5859),
     ])
   let unit = entered.unit.address
@@ -2475,7 +2398,7 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
   let facts = unit_facts.Facts(..facts_support.none(), place: there)
   // The save timer's report put the player at `here`; then a turn-in saved `there`.
   let #(state, _) =
-    steps(
+    driver.steps(
       state: character.State(..entered.character, completing: [5859]),
       rules:,
       messages: list.append(
@@ -2490,20 +2413,20 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
     )
   let #(state, _) = case outs_draw(state:) {
     Some(count) ->
-      steps(state:, rules:, messages: [
+      driver.steps(state:, rules:, messages: [
         character_message.Drawn(entropy: zeros(count:)),
       ])
     None -> #(state, [])
   }
   let #(state, _) =
-    steps(state:, rules:, messages: [
+    driver.steps(state:, rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(
           answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
         ),
       ),
     ])
-  let #(_, outs) = steps(state:, rules:, messages: [unit_ended(unit)])
+  let #(_, outs) = driver.steps(state:, rules:, messages: [unit_ended(unit)])
   let assert [
     Log(..),
     Ask(request: store.Move(store.SavePlace(place:, ..)), ..),
@@ -2586,10 +2509,10 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     )
   let asked = fn() {
     let #(state, outs) =
-      steps(state: entered.character, rules:, messages: [turn_in])
+      driver.steps(state: entered.character, rules:, messages: [turn_in])
     let #(state, outs) = case outs {
       [character_rule.Draw(count:)] ->
-        steps(state:, rules:, messages: [
+        driver.steps(state:, rules:, messages: [
           character_message.Drawn(entropy: zeros(count:)),
         ])
       _ -> #(state, outs)
@@ -2605,7 +2528,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
   }
   // The store did not save it: a line, nothing changes, and the intent is settled at once.
   let #(not_saved, outs) =
-    steps(state: asked(), rules:, messages: [
+    driver.steps(state: asked(), rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(answer: store.ForItems(
           answer: store.ItemsNotSaved,
@@ -2624,7 +2547,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     as "the ask is over and the log is as it was"
   // The turn-in saved: the intent is settled after the rewards' frames.
   let #(done, outs) =
-    steps(state: asked(), rules:, messages: [
+    driver.steps(state: asked(), rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(
           answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
@@ -2638,7 +2561,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
   ))) = list.last(outs)
     as "the completed quest changes the view the unit reads: the last out is that copy"
   let #(_, outs) =
-    steps(state: done, rules:, messages: [
+    driver.steps(state: done, rules:, messages: [
       character_message.Applied(
         from: entered.unit.address,
         kind: LevelKind,
@@ -2659,48 +2582,15 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
 
 // ---- 5. chat: written by the process that takes each input ----
 
-/// The player's speaker: the run of a map the chat tests use (opcode.0x1c8 names the speaker
-/// by realm, character, name, faction, unit, map and run).
-fn speaker() -> chat_tell.Speaker {
-  Speaker(
-    realm_id: 1,
-    character_id: 42,
-    name: "Ab Cd",
-    faction_id: 166,
-    unit_id: 5,
-    map: MapId(world_id: 3460, instance: 0),
-    incarnation: 77,
-  )
-}
-
 fn another_player() -> chat_tell.Speaker {
-  Speaker(..speaker(), character_id: 9, name: "Cd Ef", unit_id: 6)
+  Speaker(..driver.speaker(), character_id: 9, name: "Cd Ef", unit_id: 6)
 }
-
-/// WorldZone 6009 rolls up to the top zone 4961 (the chat tests' zone with a row).
-const top_zone_4961 = 4961
 
 fn the_zone_channel() -> step.Address {
   step.ZoneChannel(
     map: MapId(world_id: 3460, instance: 0),
     incarnation: 77,
-    top_zone_id: top_zone_4961,
-  )
-}
-
-/// A character in the world that has entered the zone 6009 of the run, at level 3.
-fn a_chatter() -> #(State, Rules, copy.Revisions) {
-  let #(entered, rules) = a_medic_at(level: 3)
-  let chat =
-    chat.entered_world(
-      chat: chat.new(speaker: speaker(), next_whisper: 1),
-      world_zone_id: 6009,
-      top_zones: top_zone.top_zones(character_tables.shared()),
-    ).0
-  #(
-    State(..entered.character, chat:),
-    rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+    top_zone_id: driver.top_zone_4961,
   )
 }
 
@@ -2713,88 +2603,6 @@ fn line_of(channel_type: chat_channel.ChannelType, channel_id: Int) -> Line {
   )
 }
 
-fn said_by_the_player(
-  channel_type: chat_channel.ChannelType,
-  channel_id: Int,
-  text: String,
-) -> character_message.Message {
-  let assert Ok(body) =
-    send_chat_line.encode(SendChatLine(
-      channel_type: chat_channel.id(channel_type),
-      channel_id:,
-      text: bit_stream.utf16_units(text),
-      formats: [],
-      chat_message_id: 1,
-    ))
-    as "the line fits its fields"
-  character_message.Chatted(asked: character_intent_support.chat(
-    message_id: send_chat_line.message_id,
-    body:,
-  ))
-}
-
-fn whispered_by_the_player(target: String) -> character_message.Message {
-  let assert Ok(body) =
-    send_whisper.encode(SendWhisper(
-      target_name: bit_stream.utf16_units(target),
-      target_realm_name: [],
-      text: bit_stream.utf16_units("Hi"),
-      formats: [],
-      chat_message_id: 3,
-      account: 0,
-    ))
-    as "the whisper fits its fields"
-  character_message.Chatted(asked: character_intent_support.chat(
-    message_id: send_whisper.message_id,
-    body:,
-  ))
-}
-
-/// What a step's outs say, by who carries each out: the frame ids the link writes, the lines
-/// the unit tells its map, the chat's other effects the host carries out, and whether a
-/// command is to be run.
-type Seen {
-  Seen(
-    frames: List(Int),
-    said: List(chat_tell.Said),
-    chatted: List(chat.Effect),
-    command: Bool,
-  )
-}
-
-fn seen(outs: List(Out)) -> Seen {
-  Seen(
-    frames: list.flat_map(outs, fn(out) {
-      case out {
-        ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
-        _ -> []
-      }
-    }),
-    said: list.filter_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Say(said:, ..)) -> Ok(said)
-        _ -> Error(Nil)
-      }
-    }),
-    chatted: list.filter_map(outs, fn(out) {
-      case out {
-        character_rule.Chatted(effect:) -> Ok(effect)
-        _ -> Error(Nil)
-      }
-    }),
-    command: list.any(outs, fn(out) {
-      case out {
-        character_rule.RunCommand(..) -> True
-        _ -> False
-      }
-    }),
-  )
-}
-
-fn nothing_seen() -> Seen {
-  Seen(frames: [], said: [], chatted: [], command: False)
-}
-
 /// A chat decision is written in one order while a level is unapplied: the character holds the
 /// whole decision (the 0x1c2, the line for the map, the chat's tells) until the level's
 /// `Applied`, so the speaker never gets the map's relay of its line (0x1c8) before the client's own
@@ -2803,7 +2611,7 @@ fn nothing_seen() -> Seen {
 /// the chat step (a say during a level wait wrote the 0x1c8 before its 0x1c2).
 pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules, _) = a_chatter()
+  let #(state, rules, _) = driver.a_chatter()
   let #(waiting, revision) =
     barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
   let step_on = fn(state, message) {
@@ -2816,36 +2624,44 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
   }
   let first_watch = step.WatchId(101)
   // The speaker's whisper was made before the level was sent, so its target's reply is read.
-  let #(whispered, _) = step_on(state, whispered_by_the_player("Cd Ef"))
+  let #(whispered, _) = step_on(state, driver.whispered_by_the_player("Cd Ef"))
   let rows = [
     #(
       "the player's say",
       state,
-      said_by_the_player(chat_channel.Say, 0, "Hello"),
-      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
-        Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
-      ]),
+      driver.said_by_the_player(chat_channel.Say, 0, "Hello"),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_line_accepted.message_id],
+        said: [
+          Said(speaker: driver.speaker(), line: line_of(chat_channel.Say, 0)),
+        ],
+      ),
     ),
     #(
       "the player's zone line",
       state,
-      said_by_the_player(chat_channel.Zone, 1, "Hello"),
-      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
-        chat.Tell(
-          to: the_zone_channel(),
-          tell: chat_tell.ZoneLine(
-            speaker: speaker(),
-            top_zone_id: top_zone_4961,
-            line: line_of(chat_channel.Zone, 1),
+      driver.said_by_the_player(chat_channel.Zone, 1, "Hello"),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_line_accepted.message_id],
+        chatted: [
+          chat.Tell(
+            to: the_zone_channel(),
+            tell: chat_tell.ZoneLine(
+              speaker: driver.speaker(),
+              top_zone_id: driver.top_zone_4961,
+              line: line_of(chat_channel.Zone, 1),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     ),
     #(
       "the player's whisper",
       state,
-      whispered_by_the_player("Cd Ef"),
-      Seen(..nothing_seen(), chatted: [
+      driver.whispered_by_the_player("Cd Ef"),
+      Seen(..driver.nothing_seen(), chatted: [
         chat.Watch(
           watch: first_watch,
           target: step.CharacterNamed(folded_name: "cd ef"),
@@ -2854,7 +2670,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
           watch: first_watch,
           tell: chat_tell.Whisper(
             whisper: 1,
-            speaker: speaker(),
+            speaker: driver.speaker(),
             from: ConnectionId(1),
             line: Line(
               ..line_of(chat_channel.Whisper, 0),
@@ -2873,7 +2689,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
         from: ConnectionId(2),
         line: line_of(chat_channel.Whisper, 0),
       )),
-      Seen(..nothing_seen(), frames: [chat_line.message_id], chatted: [
+      Seen(..driver.nothing_seen(), frames: [chat_line.message_id], chatted: [
         chat.Tell(
           to: step.Connection(ConnectionId(2)),
           tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
@@ -2884,19 +2700,23 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
       "the speaker's Heard: its 0x1c2 comes before the watch it drops",
       whispered,
       character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
-      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
-        chat.Unwatch(watch: first_watch),
-      ]),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_line_accepted.message_id],
+        chatted: [
+          chat.Unwatch(watch: first_watch),
+        ],
+      ),
     ),
   ]
   list.each(rows, fn(row) {
     let #(name, from, message, decided) = row
     let #(_, now) = step_on(from, message)
-    assert seen(now) == decided
+    assert driver.seen(now) == decided
       as { name <> ": with no level pending it is decided at once" }
     let pending = State(..from, barrier: waiting)
     let #(held, held_outs) = step_on(pending, message)
-    assert seen(held_outs) == nothing_seen()
+    assert driver.seen(held_outs) == driver.nothing_seen()
       as {
         name <> ": nothing is written, told or run while the level is unapplied"
       }
@@ -2909,7 +2729,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
           revision:,
         ),
       )
-    assert seen(released) == decided
+    assert driver.seen(released) == decided
       as { name <> ": the level's Applied decides it, as it would have been" }
     let position = fn(wanted: fn(Out) -> Bool) {
       list.index_map(released, fn(out, index) { #(out, index) })
@@ -2951,7 +2771,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
 /// settles it, so it is the order of every chat decision (the 0x1c2 first).
 pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_the_0x1c2_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules, _) = a_chatter()
+  let #(state, rules, _) = driver.a_chatter()
   let rules = Rules(..rules, dev_commands: True)
   let #(waiting, revision) =
     barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
@@ -3015,7 +2835,7 @@ pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_
       "not summoned: the map was not running",
     ),
   ]
-  let summon = said_by_the_player(chat_channel.Say, 0, "!summon 73464")
+  let summon = driver.said_by_the_player(chat_channel.Say, 0, "!summon 73464")
   list.each(rows, fn(row) {
     let #(name, outcome, line) = row
     let answer = character_message.Answered(outcome:)
@@ -3027,7 +2847,7 @@ pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_
     // A level pending: nothing is written until the Applied, which writes the 0x1c2 first.
     let #(asked, _) = step_on(State(..state, barrier: waiting), summon)
     let #(answered, outs) = step_on(asked, answer)
-    assert seen(outs) == nothing_seen()
+    assert driver.seen(outs) == driver.nothing_seen()
       as { name <> ": nothing is written while the level is unapplied" }
     let #(_, released) =
       step_on(
@@ -3058,7 +2878,7 @@ pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_
 /// `opcode.0x1c2` is the speaker's own answer.
 pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_frames_wait_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules, _) = a_chatter()
+  let #(state, rules, _) = driver.a_chatter()
   let rules = Rules(..rules, dev_commands: True)
   let #(waiting, revision) =
     barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
@@ -3085,10 +2905,10 @@ pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_fram
     fn(row) {
       let #(name, text) = row
       let #(held, outs) =
-        step_on(pending, said_by_the_player(chat_channel.Say, 0, text))
+        step_on(pending, driver.said_by_the_player(chat_channel.Say, 0, text))
       assert list.any(outs, is_ask_or_command)
         as { name <> ": it is carried out at once, not held for the level" }
-      assert seen(outs).frames == []
+      assert driver.seen(outs).frames == []
         as { name <> ": its 0x1c2 waits for the level's Applied" }
       let #(_, released) =
         step_on(
@@ -3099,7 +2919,7 @@ pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_fram
             revision:,
           ),
         )
-      assert seen(released).frames == [chat_line_accepted.message_id]
+      assert driver.seen(released).frames == [chat_line_accepted.message_id]
         as { name <> ": the Applied writes the 0x1c2 held" }
       assert !list.any(released, is_ask_or_command)
         as {
@@ -3112,7 +2932,7 @@ pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_fram
 
 pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules, _) = a_chatter()
+  let #(state, rules, _) = driver.a_chatter()
   let unit = world_entry_unit()
   let step_on = fn(state, message) {
     character_rule.step(
@@ -3130,29 +2950,37 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   let rows = [
     #(
       "the player's say: the character answers 0x1c2 and gives the unit the line for its map",
-      said_by_the_player(chat_channel.Say, 0, "Hello"),
-      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
-        Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
-      ]),
+      driver.said_by_the_player(chat_channel.Say, 0, "Hello"),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_line_accepted.message_id],
+        said: [
+          Said(speaker: driver.speaker(), line: line_of(chat_channel.Say, 0)),
+        ],
+      ),
     ),
     #(
       "the player's zone line: 0x1c2 and a tell to the zone channel of its run and top zone",
-      said_by_the_player(chat_channel.Zone, 1, "Hello"),
-      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
-        chat.Tell(
-          to: the_zone_channel(),
-          tell: chat_tell.ZoneLine(
-            speaker: speaker(),
-            top_zone_id: top_zone_4961,
-            line: line_of(chat_channel.Zone, 1),
+      driver.said_by_the_player(chat_channel.Zone, 1, "Hello"),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_line_accepted.message_id],
+        chatted: [
+          chat.Tell(
+            to: the_zone_channel(),
+            tell: chat_tell.ZoneLine(
+              speaker: driver.speaker(),
+              top_zone_id: driver.top_zone_4961,
+              line: line_of(chat_channel.Zone, 1),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     ),
     #(
       "the player's whisper: watched and told through the watch by the target's folded name",
-      whispered_by_the_player("Cd Ef"),
-      Seen(..nothing_seen(), chatted: [
+      driver.whispered_by_the_player("Cd Ef"),
+      Seen(..driver.nothing_seen(), chatted: [
         chat.Watch(
           watch: first_watch,
           target: step.CharacterNamed(folded_name: "cd ef"),
@@ -3161,7 +2989,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
           watch: first_watch,
           tell: chat_tell.Whisper(
             whisper: 1,
-            speaker: speaker(),
+            speaker: driver.speaker(),
             from: ConnectionId(1),
             line: Line(
               ..line_of(chat_channel.Whisper, 0),
@@ -3179,7 +3007,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
         from: ConnectionId(2),
         line: line_of(chat_channel.Whisper, 0),
       )),
-      Seen(..nothing_seen(), frames: [chat_line.message_id], chatted: [
+      Seen(..driver.nothing_seen(), frames: [chat_line.message_id], chatted: [
         chat.Tell(
           to: step.Connection(ConnectionId(2)),
           tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
@@ -3190,15 +3018,15 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
       "a zone line of another player of the run and top zone: written as 0x1c8",
       character_message.Told(tell: chat_tell.ZoneLine(
         speaker: another_player(),
-        top_zone_id: top_zone_4961,
+        top_zone_id: driver.top_zone_4961,
         line: line_of(chat_channel.Zone, 1),
       )),
-      Seen(..nothing_seen(), frames: [chat_line.message_id]),
+      Seen(..driver.nothing_seen(), frames: [chat_line.message_id]),
     ),
     #(
       "a reply to a whisper the player never made is dropped",
       character_message.Told(tell: chat_tell.Heard(whisper: 5, name: "Cd Ef")),
-      nothing_seen(),
+      driver.nothing_seen(),
     ),
     #(
       "the unit's report of zone 0: 0x1da with 0 and the zone channel left",
@@ -3207,9 +3035,13 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
         facts: facts_support.none(),
         event: character_message.ZoneChanged(world_zone_id: 0),
       ),
-      Seen(..nothing_seen(), frames: [chat_zone_named.message_id], chatted: [
-        chat.LeaveGroup(address: the_zone_channel()),
-      ]),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: [chat_zone_named.message_id],
+        chatted: [
+          chat.LeaveGroup(address: the_zone_channel()),
+        ],
+      ),
     ),
     #(
       "the unit's first terrain report of the stay writes the zone channel's 0x1bc again",
@@ -3218,7 +3050,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
         facts: facts_support.none(),
         event: character_message.TerrainReady(world_zone_id: 6009),
       ),
-      Seen(..nothing_seen(), frames: [chat_channel_joined.message_id]),
+      Seen(..driver.nothing_seen(), frames: [chat_channel_joined.message_id]),
     ),
     #(
       "a zone report from another unit is dropped",
@@ -3227,21 +3059,21 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
         facts: facts_support.none(),
         event: character_message.ZoneChanged(world_zone_id: 0),
       ),
-      nothing_seen(),
+      driver.nothing_seen(),
     ),
   ]
   list.each(rows, fn(row) {
     let #(name, message, expected) = row
     let #(_, outs) = step_on(state, message)
-    assert seen(outs) == expected as name
+    assert driver.seen(outs) == expected as name
   })
   // A relayed local line is written by the unit that took it from the map, never by the
   // character: the character has no message for it, and the write is the chat's `said`.
   let relayed =
     chat.said(
-      own_faction_id: speaker().faction_id,
-      map: speaker().map,
-      incarnation: speaker().incarnation,
+      own_faction_id: driver.speaker().faction_id,
+      map: driver.speaker().map,
+      incarnation: driver.speaker().incarnation,
       said: Said(speaker: another_player(), line: line_of(chat_channel.Say, 0)),
     )
   assert list.map(relayed, fn(effect) {
@@ -3267,18 +3099,19 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
     as "the whisper's speaker is told no one heard it"
   assert character_rule.without_player(tell: chat_tell.ZoneLine(
       speaker: another_player(),
-      top_zone_id: top_zone_4961,
+      top_zone_id: driver.top_zone_4961,
       line: line_of(chat_channel.Zone, 1),
     ))
     == []
     as "a zone line with no player is dropped"
   // The whisper counter is the character's: each whisper takes the next number, and the
   // number the next entry starts from is the count the state holds.
-  let #(one, _) = step_on(state, whispered_by_the_player("Cd Ef"))
-  let #(two, outs) = step_on(one, whispered_by_the_player("Ef Gh"))
+  let #(one, _) = step_on(state, driver.whispered_by_the_player("Cd Ef"))
+  let #(two, outs) = step_on(one, driver.whispered_by_the_player("Ef Gh"))
   assert chat.next_whisper(chat: two.chat) == 3
     as "two whispers made: the next is the third, and a camp carries that number on"
-  let assert [chat.Watch(watch: step.WatchId(102), ..), ..] = seen(outs).chatted
+  let assert [chat.Watch(watch: step.WatchId(102), ..), ..] =
+    driver.seen(outs).chatted
     as "the second whisper is watched under its own number"
   // A reply to the player's whisper writes its answer and forgets the whisper.
   let #(_, outs) =
@@ -3286,10 +3119,14 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
       one,
       character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
     )
-  assert seen(outs)
-    == Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
-      chat.Unwatch(watch: first_watch),
-    ])
+  assert driver.seen(outs)
+    == Seen(
+      ..driver.nothing_seen(),
+      frames: [chat_line_accepted.message_id],
+      chatted: [
+        chat.Unwatch(watch: first_watch),
+      ],
+    )
     as "opcode.0x1c2: the speaker's whisper is accepted once its target is heard"
   // While a level is unapplied the character holds its own frames: a tell's frames wait for
   // the unit's Applied (part 0 decision 1) and are written after it, in order.
@@ -3299,23 +3136,24 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   let line_told =
     character_message.Told(tell: chat_tell.ZoneLine(
       speaker: another_player(),
-      top_zone_id: top_zone_4961,
+      top_zone_id: driver.top_zone_4961,
       line: line_of(chat_channel.Zone, 1),
     ))
   let #(waiting, outs) = step_on(waiting, line_told)
-  assert seen(outs) == nothing_seen()
+  assert driver.seen(outs) == driver.nothing_seen()
     as "a zone line told while a level is unapplied is held"
   let #(_, outs) =
     step_on(
       waiting,
       character_message.Applied(from: unit, kind: LevelKind, revision:),
     )
-  assert seen(outs) == Seen(..nothing_seen(), frames: [chat_line.message_id])
+  assert driver.seen(outs)
+    == Seen(..driver.nothing_seen(), frames: [chat_line.message_id])
     as "the Applied releases the held line"
 }
 
 fn world_entry_unit() -> unit_address.UnitAddress {
-  let #(entered, _) = a_medic_at(level: 3)
+  let #(entered, _) = driver.a_medic_at(level: 3)
   entered.unit.address
 }
 
@@ -3360,7 +3198,7 @@ fn leave_words(outs outs: List(Out)) -> List(String) {
 
 pub fn the_leave_and_join_rows_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let state = entered.character
   let here = entered.unit.entered_at
@@ -3391,7 +3229,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   // runs before the save is asked), then the save, and only after its answer the map's leave.
   // Source: Design 4.7; `connection/effects.gleam` `LeavesWorld`.
   let #(camping, started) =
-    steps(state:, rules:, messages: [
+    driver.steps(state:, rules:, messages: [
       character_message.Save(then: after_save.Camped),
     ])
   assert leave_words(started)
@@ -3399,19 +3237,19 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     as "a camp starts with the leave's clean-up, then starts the report's deadline and pulls it"
   let assert Some(character.Pulling(request:, ..)) = camping.pulling
   let #(saving, asked) =
-    steps(state: camping, rules:, messages: [
+    driver.steps(state: camping, rules:, messages: [
       character_message.Reported(from: unit, request:, report:),
     ])
   assert leave_words(asked) == ["report deadline cancelled", "asks the store"]
     as "the camp's report is saved, its deadline cancelled"
-  let #(camped, outs) = steps(state: saving, rules:, messages: [saved])
+  let #(camped, outs) = driver.steps(state: saving, rules:, messages: [saved])
   assert leave_words(outs) == ["asks the camp's leave"]
     as "the save's answer goes on to the map's leave, with no SaveDone for the host"
   assert camped.leaving
     == Some(character.Leaving(unit:, then: to_select, left: False, ended: False))
     as "the leave is held"
   // A map change by the Holocrypt, a departures terminal or a `!go`: no save.
-  let #(moving, outs) = steps(state:, rules:, messages: [change])
+  let #(moving, outs) = driver.steps(state:, rules:, messages: [change])
   assert leave_words(outs)
     == ["chat", "unit leaves", "timers", "asks the move's leave"]
     as "a map change leaves with no save"
@@ -3448,19 +3286,19 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, from, messages, expected) = row
-    let #(after, outs) = steps(state: from, rules:, messages:)
+    let #(after, outs) = driver.steps(state: from, rules:, messages:)
     assert leave_words(outs) == expected as name
     assert after.leaving == None as { name <> ": the leave is done" }
   })
   // Neither order goes on before both have come.
   let #(half, quiet) =
-    steps(state: camped, rules:, messages: [answered(mapped)])
+    driver.steps(state: camped, rules:, messages: [answered(mapped)])
   assert quiet == [] && half.leaving != None as "Left waits for the unit's end"
-  let #(half, quiet) = steps(state: camped, rules:, messages: [ended])
+  let #(half, quiet) = driver.steps(state: camped, rules:, messages: [ended])
   assert quiet == [] && half.leaving != None as "the unit's end waits for Left"
   // The map's leave with no answer in time ends the connection, nothing saved.
   let #(_, outs) =
-    steps(state: camped, rules:, messages: [
+    driver.steps(state: camped, rules:, messages: [
       answered(character_ask.NoAnswerInTime),
     ])
   assert leave_words(outs) == ["other"]
@@ -3503,14 +3341,15 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   list.each([camped, moving], fn(leaving) {
     list.each(kinds, fn(kind) {
       let #(name, message) = kind
-      let #(after, outs) = steps(state: leaving, rules:, messages: [message])
+      let #(after, outs) =
+        driver.steps(state: leaving, rules:, messages: [message])
       let assert [Log(level: LogDebug, ..)] = outs
         as { name <> " from the leaving unit is dropped" }
       assert after == leaving as { name <> " changes nothing" }
     })
   })
   // The unit ends with no leave out: the unexpected end of the save rows, not a leave.
-  let #(_, unexpected) = steps(state:, rules:, messages: [ended])
+  let #(_, unexpected) = driver.steps(state:, rules:, messages: [ended])
   assert !list.contains(leave_words(unexpected), "to select")
     && !list.contains(leave_words(unexpected), "joins")
     as "an end with no leave out goes to neither select nor a join"
@@ -3520,7 +3359,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
 
 pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let rules = Rules(..rules, dev_commands: True)
   let state = entered.character
   let facts =
@@ -3539,7 +3378,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let rows = [
     #(
       "!summon asks the map through the character",
-      said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
+      driver.said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
       "asks summon",
     ),
     #(
@@ -3578,7 +3417,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   ]
   list.each(rows, fn(row) {
     let #(name, message, last) = row
-    let #(_, outs) = steps(state:, rules:, messages: [message])
+    let #(_, outs) = driver.steps(state:, rules:, messages: [message])
     let words = leave_words(outs)
     assert list.last(words) == Ok(last) as name
     assert !list.any(outs, fn(out) {
@@ -3593,7 +3432,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   // the client is told state 3 (0x35C) before the one system line (0x1C2), and the quest
   // deadline timer moves with the log (`dev_command.gleam` `CompleteQuest`).
   let #(after, outs) =
-    steps(state:, rules:, messages: [
+    driver.steps(state:, rules:, messages: [
       character_message.QuestDone(facts:, quest_id: 5972),
     ])
   assert after.quests != state.quests
@@ -3607,11 +3446,12 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   )
     as "the quest is Completed in the current period"
   let #(_, again) =
-    steps(state: after, rules:, messages: [
+    driver.steps(state: after, rules:, messages: [
       character_message.QuestDone(facts:, quest_id: 5972),
     ])
   let line = chat.system_line_frame(text: "").message_id
-  assert written_ids(outs) == [0x035C, line] && written_ids(again) == [line]
+  assert driver.written_ids(outs) == [0x035C, line]
+    && driver.written_ids(again) == [line]
     as "a quest not done writes 0x35C and a line, and one already done writes the line alone"
 }
 
@@ -3619,13 +3459,13 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
 /// from the join's answer, and it is saved, with a warning first (Design 4.7, 4.8).
 pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let other = map_support.address(number: 100)
   let entry =
     the_unit_reports(revision: 0, at: entered.unit.entered_at, health: 70)
   let #(state, _) =
     attached(state: entered.character, address: other, report: entry)
-  let #(_, outs) = steps(state:, rules:, messages: [unit_ended(other)])
+  let #(_, outs) = driver.steps(state:, rules:, messages: [unit_ended(other)])
   let assert [
     Log(level: LogWarning, ..),
     Ask(request: store.Move(store.SavePlace(place:, health:, ..)), ..),
@@ -3686,7 +3526,7 @@ fn the_answer_to_a_save() -> character_message.Message {
 
 pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let rules = Rules(..rules, dev_commands: True)
   let unit = entered.unit.address
   let facts = facts_support.none()
@@ -3731,7 +3571,7 @@ pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_
   list.each(rows, fn(row) {
     let #(name, trigger, direct) = row
     let #(probing, asked) =
-      steps(state: entered.character, rules:, messages: [
+      driver.steps(state: entered.character, rules:, messages: [
         character_message.Fired(trigger:),
       ])
     let assert [ToUnit(unit_message.Probe(from:, probe:))] = asked as name
@@ -3759,11 +3599,12 @@ pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_
 
 pub fn a_second_firing_of_a_trigger_while_its_probe_is_out_sends_no_second_probe_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let fire = character_message.Fired(trigger: character_message.ItemExpiry)
-  let #(once, first) = steps(state: entered.character, rules:, messages: [fire])
+  let #(once, first) =
+    driver.steps(state: entered.character, rules:, messages: [fire])
   assert list.length(first) == 1
-  let #(twice, second) = steps(state: once, rules:, messages: [fire])
+  let #(twice, second) = driver.steps(state: once, rules:, messages: [fire])
   assert !list.any(second, fn(out) {
     case out {
       ToUnit(..) -> True
@@ -3774,7 +3615,7 @@ pub fn a_second_firing_of_a_trigger_while_its_probe_is_out_sends_no_second_probe
   assert twice.probing == once.probing as "and keeps the one in flight"
   // Another trigger has its own probe.
   let #(both, other) =
-    steps(state: once, rules:, messages: [
+    driver.steps(state: once, rules:, messages: [
       character_message.Fired(trigger: character_message.QuestCompletion),
     ])
   assert list.length(both.probing) == 2
@@ -3790,7 +3631,7 @@ pub fn each_development_command_is_probed_while_another_of_its_kind_is_out_test(
   // same twice, give two items, as each did when it ran the moment it was typed
   // (`dev_command.gleam`). Only the timer and the end of an input, which a probe already out
   // answers for, wait for it.
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let item = fn(item2_id, count) {
     character_message.ItemGiven(
       item2_id: Item2Id(item2_id),
@@ -3815,11 +3656,11 @@ pub fn each_development_command_is_probed_while_another_of_its_kind_is_out_test(
   list.each(rows, fn(row) {
     let #(reason, first, second) = row
     let #(once, _) =
-      steps(state: entered.character, rules:, messages: [
+      driver.steps(state: entered.character, rules:, messages: [
         character_message.Fired(trigger: first),
       ])
     let #(twice, outs) =
-      steps(state: once, rules:, messages: [
+      driver.steps(state: once, rules:, messages: [
         character_message.Fired(trigger: second),
       ])
     let assert [ToUnit(unit_message.Probe(..))] = outs
@@ -3831,11 +3672,11 @@ pub fn each_development_command_is_probed_while_another_of_its_kind_is_out_test(
 
 pub fn a_faced_from_an_old_unit_or_for_no_probe_is_dropped_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let facts = facts_support.none()
   let #(probing, asked) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       character_message.Fired(trigger: character_message.ItemExpiry),
     ])
   let assert [ToUnit(unit_message.Probe(probe:, ..))] = asked
@@ -3874,11 +3715,11 @@ pub fn a_faced_from_an_old_unit_or_for_no_probe_is_dropped_test() -> Nil {
   })
   // Answered once, a second answer to the same probe is dropped.
   let #(answered, _) =
-    steps(state: probing, rules:, messages: [
+    driver.steps(state: probing, rules:, messages: [
       character_message.Faced(from: unit, probe:, facts:),
     ])
   let #(_, outs) =
-    steps(state: answered, rules:, messages: [
+    driver.steps(state: answered, rules:, messages: [
       character_message.Faced(from: unit, probe:, facts:),
     ])
   assert is_debug_line(outs) as "a second answer to a probe is dropped"
@@ -3886,7 +3727,7 @@ pub fn a_faced_from_an_old_unit_or_for_no_probe_is_dropped_test() -> Nil {
 
 pub fn a_pull_takes_its_id_from_its_own_counter_and_not_the_save_sequence_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let here = entered.unit.entered_at
   // A login that has asked five saves: the next save is 6, and the first pull is still 1.
@@ -3895,12 +3736,12 @@ pub fn a_pull_takes_its_id_from_its_own_counter_and_not_the_save_sequence_test()
       ..entered.character,
       saves: character.Saves(..entered.character.saves, save_sequence: 5),
     )
-  let #(pulling, outs) = steps(state:, rules:, messages: [periodic_save])
+  let #(pulling, outs) = driver.steps(state:, rules:, messages: [periodic_save])
   assert pulls_of(outs:) == [1]
     as "a pull takes the next number of its own counter, not the save sequence's"
   assert pulling.pull_counter == 1
   let #(saved, _) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.Reported(
         from: unit,
         request: 1,
@@ -3909,14 +3750,14 @@ pub fn a_pull_takes_its_id_from_its_own_counter_and_not_the_save_sequence_test()
       the_answer_to_a_save(),
     ])
   assert saved.saves.save_sequence == 6 as "the save took the next save number"
-  let #(_, outs) = steps(state: saved, rules:, messages: [periodic_save])
+  let #(_, outs) = driver.steps(state: saved, rules:, messages: [periodic_save])
   assert pulls_of(outs:) == [2]
     as "the second pull is 2, though the next save is 7"
 }
 
 pub fn a_camp_pull_supersedes_an_outstanding_periodic_pull_and_the_late_report_is_dropped_by_its_id_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let there = moved_to(place: entered.unit.entered_at, x: 100.0)
   let before_camp = the_unit_reports(revision: 1, at: there, health: 90)
@@ -3927,8 +3768,8 @@ pub fn a_camp_pull_supersedes_an_outstanding_periodic_pull_and_the_late_report_i
   }
   // A periodic pull, then the camp's: the camp's supersedes it.
   let #(periodic, _) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
-  let #(camping, outs) = steps(state: periodic, rules:, messages: [camp])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(camping, outs) = driver.steps(state: periodic, rules:, messages: [camp])
   assert pulls_of(outs:) == [2] as "the camp pulls with a number of its own"
   assert deadlines_cancelled(outs:) == [1]
     as "the periodic pull's deadline is cancelled: it fires for nothing"
@@ -3936,26 +3777,28 @@ pub fn a_camp_pull_supersedes_an_outstanding_periodic_pull_and_the_late_report_i
   assert camping.pulling
     == Some(character.Pulling(request: 2, then: after_save.Camped))
   let #(late, outs) =
-    steps(state: camping, rules:, messages: [reported(1, before_camp)])
+    driver.steps(state: camping, rules:, messages: [reported(1, before_camp)])
   assert is_debug_line(outs)
     as "the periodic pull's late report is dropped by its id"
   assert late.pulling == camping.pulling
   let #(saving, _) =
-    steps(state: camping, rules:, messages: [reported(2, after_camp)])
+    driver.steps(state: camping, rules:, messages: [reported(2, after_camp)])
   assert saving.report == Some(after_camp)
     as "the camp saves with its own report, taken after its cleanup"
   assert saving.asking
     == Some(character_ask.SavingPlace(then: after_save.Camped))
   // The camp first, then a periodic save: it sends no pull while one is out.
-  let #(camping, _) = steps(state: entered.character, rules:, messages: [camp])
-  let #(still, outs) = steps(state: camping, rules:, messages: [periodic_save])
+  let #(camping, _) =
+    driver.steps(state: entered.character, rules:, messages: [camp])
+  let #(still, outs) =
+    driver.steps(state: camping, rules:, messages: [periodic_save])
   assert pulls_of(outs:) == []
     as "a periodic save sends no pull while one is out"
   assert deadlines_started(outs:) == []
   assert still.pulling == camping.pulling
     && still.pull_counter == camping.pull_counter
   let #(saving, _) =
-    steps(state: still, rules:, messages: [reported(1, after_camp)])
+    driver.steps(state: still, rules:, messages: [reported(1, after_camp)])
   assert saving.report == Some(after_camp)
     as "the camp saves with its own report"
   assert saving.asking
@@ -3964,18 +3807,21 @@ pub fn a_camp_pull_supersedes_an_outstanding_periodic_pull_and_the_late_report_i
 
 pub fn the_report_deadline_is_per_pull_and_a_superseded_pulls_deadline_fires_for_nothing_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let camp = character_message.Save(then: after_save.Camped)
   let #(camping, _) =
-    steps(state: entered.character, rules:, messages: [periodic_save, camp])
+    driver.steps(state: entered.character, rules:, messages: [
+      periodic_save,
+      camp,
+    ])
   let #(after, outs) =
-    steps(state: camping, rules:, messages: [
+    driver.steps(state: camping, rules:, messages: [
       character_message.ReportLate(request: 1),
     ])
   assert is_debug_line(outs) as "a superseded pull's deadline fires for nothing"
   assert after == camping
   let #(_, outs) =
-    steps(state: camping, rules:, messages: [
+    driver.steps(state: camping, rules:, messages: [
       character_message.ReportLate(request: 2),
     ])
   let assert [Log(level: LogWarning, ..), Ask(..)] = outs
@@ -3985,10 +3831,10 @@ pub fn the_report_deadline_is_per_pull_and_a_superseded_pulls_deadline_fires_for
 
 pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let #(pulling, outs) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
   assert outs
     == [
       character_rule.StartsSaveTimer,
@@ -3997,7 +3843,7 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
     ]
     as "a pull starts its deadline, then asks the unit, after the next save's timer"
   let #(_, outs) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.Reported(
         from: unit,
         request: 1,
@@ -4015,14 +3861,14 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
 
 pub fn a_report_not_answered_in_time_saves_with_the_last_report_held_and_a_warning_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let entry = entered.character.report
   let #(pulling, pulled) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
   assert deadlines_started(outs: pulled) == [1]
     as "the pull started the deadline the host's timer fires"
   let #(after, outs) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.ReportLate(request: 1),
     ])
   let assert [Log(level: LogWarning, ..), Ask(..)] = outs
@@ -4032,18 +3878,18 @@ pub fn a_report_not_answered_in_time_saves_with_the_last_report_held_and_a_warni
 
 pub fn a_report_that_comes_after_the_deadline_is_dropped_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let #(pulling, pulled) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
   assert deadlines_started(outs: pulled) == [1]
     as "the pull started the deadline the host's timer fires"
   let #(late, _) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.ReportLate(request: 1),
     ])
   let #(after, outs) =
-    steps(state: late, rules:, messages: [
+    driver.steps(state: late, rules:, messages: [
       character_message.Reported(
         from: unit,
         request: 1,
@@ -4061,7 +3907,7 @@ pub fn a_report_that_comes_after_the_deadline_is_dropped_test() -> Nil {
 
 pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_taken_after_the_resume_is_carried_out_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let there = moved_to(place: entered.unit.entered_at, x: 500.0)
   let landing =
@@ -4083,7 +3929,7 @@ pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_take
   let paused = character_message.Pause
   let resumed = character_message.Resume
   let carried_out = fn(move) {
-    steps(state: entered.character, rules:, messages: [move_of(move)])
+    driver.steps(state: entered.character, rules:, messages: [move_of(move)])
   }
   let list_rows = [
     #("a departure", landing),
@@ -4093,7 +3939,10 @@ pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_take
     let #(name, move) = row
     // Pause, then the move: bounced whole to the unit, nothing else done.
     let #(held, outs) =
-      steps(state: entered.character, rules:, messages: [paused, move_of(move)])
+      driver.steps(state: entered.character, rules:, messages: [
+        paused,
+        move_of(move),
+      ])
     assert outs
       == [
         ToUnit(unit_message.DepartureHeld(
@@ -4107,13 +3956,16 @@ pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_take
     // The move, then the pause: the leave began and the pause changes nothing of it.
     let #(expected_state, expected_outs) = carried_out(move)
     let #(leaving, outs) =
-      steps(state: entered.character, rules:, messages: [move_of(move), paused])
+      driver.steps(state: entered.character, rules:, messages: [
+        move_of(move),
+        paused,
+      ])
     assert outs == [] as name
     assert leaving.leaving == expected_state.leaving as name
     assert expected_outs != [] as name
     // Resume, then the move: carried out as it is with no pause.
     let #(_, outs) =
-      steps(state: entered.character, rules:, messages: [
+      driver.steps(state: entered.character, rules:, messages: [
         paused,
         resumed,
         move_of(move),
@@ -4122,7 +3974,7 @@ pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_take
   })
   // A move from an old unit is dropped, paused or not.
   let #(_, outs) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       paused,
       character_message.MapChange(
         from: map_support.address(number: 99),
@@ -4134,13 +3986,13 @@ pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_take
 
 pub fn a_unit_gone_with_no_terminal_message_saves_the_last_report_and_ends_with_reason_8_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let entry = entered.character.report
   let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   // The unit stopped in the entry window: the report the character holds is the entry report.
   let #(after, outs) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       character_message.UnitLost(from: unit),
     ])
   let assert [Log(level: LogWarning, ..), Ask(request: store.Move(..), kind:)] =
@@ -4155,9 +4007,12 @@ pub fn a_unit_gone_with_no_terminal_message_saves_the_last_report_and_ends_with_
   ]
   list.each(rows, fn(row) {
     let #(name, before, from) = row
-    let #(held, _) = steps(state: entered.character, rules:, messages: before)
+    let #(held, _) =
+      driver.steps(state: entered.character, rules:, messages: before)
     let #(after, outs) =
-      steps(state: held, rules:, messages: [character_message.UnitLost(from:)])
+      driver.steps(state: held, rules:, messages: [
+        character_message.UnitLost(from:),
+      ])
     assert is_debug_line(outs) as name
     assert after == held as name
   })
@@ -4165,7 +4020,7 @@ pub fn a_unit_gone_with_no_terminal_message_saves_the_last_report_and_ends_with_
 
 pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let failed = fn(notice) {
     character_message.UnitFailed(
@@ -4188,7 +4043,7 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
   list.each(rows, fn(row) {
     let #(name, notice) = row
     let #(_, outs) =
-      steps(state: entered.character, rules:, messages: [failed(notice)])
+      driver.steps(state: entered.character, rules:, messages: [failed(notice)])
     assert outs == [character_rule.Fails(text: "the unit failed", notice:)]
       as name
   })
@@ -4211,8 +4066,9 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, before, message) = row
-    let #(held, _) = steps(state: entered.character, rules:, messages: before)
-    let #(after, outs) = steps(state: held, rules:, messages: [message])
+    let #(held, _) =
+      driver.steps(state: entered.character, rules:, messages: before)
+    let #(after, outs) = driver.steps(state: held, rules:, messages: [message])
     assert is_debug_line(outs) as name
     assert after == held as name
   })
@@ -4220,7 +4076,7 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
 
 pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second_answer_is_dropped_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let here = entered.unit.entered_at
   let there = moved_to(place: here, x: 100.0)
@@ -4228,9 +4084,9 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
   let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   // A pull is out when the map ends: the last message answers it, and the save carries its report.
   let #(pulling, _) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
   let #(after, outs) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.MapEnded(from: unit, report: last),
     ])
   assert deadlines_cancelled(outs:) == [1]
@@ -4241,7 +4097,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
     && after.asking == Some(character_ask.SavingPlace(then: lost))
     as "it is saved with the last message's report"
   let #(_, outs) =
-    steps(state: after, rules:, messages: [
+    driver.steps(state: after, rules:, messages: [
       character_message.Reported(
         from: unit,
         request: 1,
@@ -4262,7 +4118,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
       )),
     )
   let #(after, outs) =
-    steps(state: leaving, rules:, messages: [
+    driver.steps(state: leaving, rules:, messages: [
       character_message.UnitEnded(
         from: unit,
         carried: unit_carried.Carried(
@@ -4279,7 +4135,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
   // A report that answered the pull is not answered again by a later end: the older report of
   // the end is not newer than the one held, so the held one is saved.
   let #(answered, _) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.Reported(
         from: unit,
         request: 1,
@@ -4288,7 +4144,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
       the_answer_to_a_save(),
     ])
   let #(_, outs) =
-    steps(state: answered, rules:, messages: [
+    driver.steps(state: answered, rules:, messages: [
       character_message.MapEnded(
         from: unit,
         report: the_unit_reports(revision: 2, at: here, health: 10),
@@ -4305,16 +4161,16 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
 
 pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let there = moved_to(place: entered.unit.entered_at, x: 100.0)
   let last = the_unit_reports(revision: 5, at: there, health: 70)
   // A pull is out when the unit fails: its failure answers it, as a map's end does, and the
   // report it carries is the one the character holds when the connection ends.
   let #(pulling, _) =
-    steps(state: entered.character, rules:, messages: [periodic_save])
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
   let #(after, outs) =
-    steps(state: pulling, rules:, messages: [
+    driver.steps(state: pulling, rules:, messages: [
       character_message.UnitFailed(
         from: unit,
         text: "the unit failed",
@@ -4331,7 +4187,7 @@ pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() ->
     as "the connection ends as a failure does, after the report is taken"
   // With no pull out the report is only held.
   let #(after, outs) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       character_message.UnitFailed(
         from: unit,
         text: "the unit failed",
@@ -4348,12 +4204,12 @@ pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() ->
 /// the unit or waits for a deadline.
 pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(entered, rules) = a_player_with(quests: [])
+  let #(entered, rules) = driver.a_player_with(quests: [])
   let unit = entered.unit.address
   let there = moved_to(place: entered.unit.entered_at, x: 100.0)
   let last = the_unit_reports(revision: 5, at: there, health: 70)
   let #(failed, _) =
-    steps(state: entered.character, rules:, messages: [
+    driver.steps(state: entered.character, rules:, messages: [
       character_message.UnitFailed(
         from: unit,
         text: "the unit failed",
@@ -4362,7 +4218,7 @@ pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() ->
       ),
     ])
   let #(after, outs) =
-    steps(state: failed, rules:, messages: [
+    driver.steps(state: failed, rules:, messages: [
       character_message.Save(then: after_save.Leaving(notice: None)),
     ])
   let assert [Ask(request: store.Move(store.SavePlace(place:, ..)), ..)] = outs

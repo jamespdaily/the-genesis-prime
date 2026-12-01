@@ -20,7 +20,6 @@
 ////   float bits 0xc5f0a7c4, 0xc46b4091, 0xc424d2a8. WorldZone 1189 is in top zone 483 by
 ////   parentZoneId (1530, 495, 1215). The reply is the Design's choice (a System line).
 
-import character_support
 import character_tables
 import connection_rule_support as rule_support
 import departures_support
@@ -41,27 +40,23 @@ import genesis_prime/message/disconnect_reason.{
 import genesis_prime/message/enter_world
 import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/float32
-import genesis_prime/message/quest_state.{type QuestState, QuestState}
 import genesis_prime/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
-  CancelTimer, OwnEffect, OwnEvent, StoppedWaiting, TimerId,
+  type ConnectionEvent, type Event, type Outcome, CancelTimer, OwnEffect,
+  OwnEvent, StoppedWaiting, TimerId,
 }
-import genesis_prime/store.{Items, Move, SavePlace}
-import genesis_prime/table/id.{Item2Id}
+import genesis_prime/store.{Move, SavePlace}
 import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import item_expiry_support
 import owned_test
 import place_support
 import quest_support
-import quest_turn_in_support
 
 /// A Medic (class 4), level 3, holding 1800 experience: 90 past level 3's 1710.
 fn medic() -> game_connection.State {
@@ -83,6 +78,7 @@ type Raise {
   )
 }
 
+// Kept: `!level` and `!xp` are run by the host (`connection/dev_command`), and so are their frames and lines (host, until 11b).
 pub fn a_raise_writes_the_frames_of_an_experience_gain_and_the_level_rise_then_one_line_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -139,6 +135,7 @@ pub fn a_raise_writes_the_frames_of_an_experience_gain_and_the_level_rise_then_o
   )
 }
 
+// Kept: `!level` and `!xp` are run by the host (`connection/dev_command`), and so are their frames and lines (host, until 11b).
 pub fn a_lowering_or_an_equal_target_changes_nothing_and_says_so_in_one_system_line_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -175,15 +172,6 @@ pub fn a_lowering_or_an_equal_target_changes_nothing_and_says_so_in_one_system_l
   )
 }
 
-// ---- !item ----
-//
-// Expected values: Item2 90021 (maxStackCount 1, maxCharges 5), 14838 (maxStackCount 50),
-// 37649 (maxStackCount 1, maxCharges 1, expirationTimeMinutes 30) and 48169 (a random-stat
-// row, ItemStat 432) are the client's rows (`fixture_tables`); the stacks go to the first free
-// bag slots (`vendor_purchase`), and the Novice set is worn at location 0, so slot 0 is free.
-// A given item is a purchase of cost 0 in credits (the design's choice); its frames are
-// `opcode.0x111` and `opcode.0x17f` with the reason 4, Cheat (`opcode.0x111.reason_cheat`).
-
 /// The tests' connection with the development commands on, holding `credits`, in the world.
 fn holding(credits credits: Int) -> game_connection.State {
   support.entered_with_dev_commands(
@@ -191,189 +179,6 @@ fn holding(credits credits: Int) -> game_connection.State {
     quests: [],
     items: [],
     credits:,
-  )
-}
-
-/// The stack the connection's ask makes of a given item at the first bag slot.
-fn new_stack(
-  count count: Int,
-  charges charges: Int,
-  expires_at_unix_ms expires_at_unix_ms: Option(Int),
-) -> store.NewStack {
-  store.NewStack(
-    location: 1,
-    bag_index: 0,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges:,
-      item_flags: 0,
-      expires_at_unix_ms:,
-    ),
-  )
-}
-
-/// The purchase of cost 0 the connection asks the store for: the account 7, the character 42
-/// and the epoch 1 the tests' connection holds.
-fn asked_for(
-  item2_id item2_id: Int,
-  held held: Int,
-  make make: List(store.NewStack),
-) -> exchange.Request {
-  connection_exchange.AskStore(
-    store.Items(store.BuyFromVendor(
-      account_id: store.AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held:,
-      cost: 0,
-      grow: [],
-      make:,
-      item2_id: Item2Id(item2_id),
-    )),
-  )
-}
-
-pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let expires = Some(item_expiry_support.unix_at(30 * 60_000))
-  let #(state, taken) =
-    dev_support.said(state: holding(credits: 0), text: "!item 37649")
-  assert support.ask_request(taken)
-    == asked_for(item2_id: 37_649, held: 0, make: [
-      new_stack(count: 1, charges: 1, expires_at_unix_ms: expires),
-    ])
-    as "Item2 37649 runs out 30 minutes after it is made (expirationTimeMinutes 30)"
-  let #(state, answered) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        connection_exchange.FromStore(
-          store.ForItems(
-            store.Bought(amount: 0, made: [
-              item_expiry_support.held(
-                guid: 900,
-                item2: 37_649,
-                location: 1,
-                bag_index: 0,
-                count: 1,
-                expires_at_unix_ms: expires,
-              ),
-            ]),
-          ),
-        ),
-      ),
-    )
-  assert support.written_ids(answered) == [0x0111, 0x01C8]
-    as "the stack's 0x111 and one line, and no 0x919: the credits did not change"
-  assert support.system_lines(answered) == ["gave 1 x Item2 37649"]
-  assert item_expiry_support.timers(taken: answered) == [#("start", 1_800_000)]
-    as "the timed item starts the item expiry timer for its lifetime"
-  assert item_expiry_support.times_left(taken: answered) == [#(900, 1_800_000)]
-    as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
-  let #(_, next) = dev_support.said(state:, text: "!item 90021")
-  let assert connection_exchange.AskStore(Items(store.BuyFromVendor(
-    make: [second],
-    ..,
-  ))) = support.ask_request(next)
-    as "the next item is asked for"
-  assert second.bag_index == 1
-    as "the connection holds the new stack in slot 0, so the next one goes to slot 1"
-}
-
-// ---------------------------------------------------------------- !quest
-
-/// The Unix seconds of the tests' clock: the FILETIME 133,900,000,000,000,000 is
-/// 2025-04-24 20:26:40 UTC.
-const now_seconds = 1_745_526_400
-
-/// The quest states the step writes, decoded.
-fn quest_states_written(
-  taken taken: ConnectionStep(Request),
-) -> List(QuestState) {
-  support.decoded(
-    support.written(taken:),
-    quest_state.message_id,
-    quest_state.decode,
-  )
-}
-
-/// The effects of the step that start or cancel the quest deadline timer.
-fn deadline_timer_effects(
-  taken taken: ConnectionStep(Request),
-) -> List(step.Effect(step.ConnectionEffect(Request))) {
-  list.filter(rule_support.effects_of(taken), fn(effect) {
-    case effect {
-      step.OwnEffect(step.StartTimer(timer:, ..))
-      | step.OwnEffect(step.CancelTimer(timer:)) ->
-        timer == connection_state.quest_deadline_timer
-      step.OwnEffect(_)
-      | step.Watch(..)
-      | step.Unwatch(..)
-      | step.Log(..)
-      | step.Stop -> False
-    }
-  })
-}
-
-/// One quest done by command: what the log holds, the quest, the timer effects the step
-/// holds, and why.
-type Completion {
-  Completion(
-    held: List(store.QuestRow),
-    quest_id: Int,
-    timer: List(step.Effect(step.ConnectionEffect(Request))),
-    why: String,
-  )
-}
-
-pub fn a_completed_quest_is_completed_in_the_log_and_told_as_state_3_test() -> Nil {
-  use <- owned_test.run(60_000)
-  list.each(
-    [
-      Completion(
-        held: [],
-        quest_id: 5972,
-        timer: [],
-        why: "a quest with no entry: the client takes state 3 for it (opcode.0x35c.complete_unheld)",
-      ),
-      Completion(
-        held: [quest_support.timed(2910, progress: [0], quest_ms_left: 0)],
-        quest_id: 2910,
-        timer: [
-          step.OwnEffect(step.CancelTimer(connection_state.quest_deadline_timer)),
-        ],
-        why: "Quest2 2910's limit is 30000 ms: the entry's running deadline timer is cancelled with the quest completed",
-      ),
-      Completion(
-        held: [quest_turn_in_support.achieved(quest_id: 10_520)],
-        quest_id: 10_520,
-        timer: [],
-        why: "an Achieved quest a creature receives is completed in the log as well",
-      ),
-    ],
-    fn(row) {
-      let state =
-        dev_support.in_world_holding_quests(level: 1, quests: row.held)
-      let #(state, taken) =
-        dev_support.said(
-          state:,
-          text: "!quest " <> int.to_string(row.quest_id) <> " done",
-        )
-      assert support.written_ids(taken) == [0x01C2, 0x035C, 0x01C8] as row.why
-      assert quest_states_written(taken:)
-        == [QuestState(quest_id: row.quest_id, state: 3, objective_id: 0)]
-        as row.why
-      assert support.system_lines(taken)
-        == ["quest " <> int.to_string(row.quest_id) <> " completed"]
-        as row.why
-      assert deadline_timer_effects(taken:) == row.timer as row.why
-      assert dev_support.saved_quests(state:)
-        == [quest_support.completed(row.quest_id, at: now_seconds)]
-        as "the log holds the quest Completed at now, and nothing else"
-    },
   )
 }
 
@@ -385,6 +190,10 @@ pub fn a_completed_quest_is_completed_in_the_log_and_told_as_state_3_test() -> N
 // - `character_currency` holds one row for each currency the player has: the connection
 //   holds what the store's load gave (a missing row reads as 0) and the request names it.
 // - The tests' player is account 7, character 42, epoch 1 (`game_connection_support`).
+
+/// The Unix seconds of the tests' clock: the FILETIME 133,900,000,000,000,000 is
+/// 2025-04-24 20:26:40 UTC.
+const now_seconds = 1_745_526_400
 
 const credits_800 = store.HeldCurrency(currency_type_id: 1, amount: 800)
 
@@ -408,98 +217,7 @@ fn answered(
   support.answer(state:, taken:, outcome:)
 }
 
-/// One answer of the store to a `!currency 1 5000` of a player holding 800 credits.
-type Answered {
-  Answered(
-    why: String,
-    outcome: Outcome(Answer),
-    ids: List(Int),
-    lines: List(String),
-    warnings: Int,
-    errors: Int,
-    held_after: Int,
-  )
-}
-
-pub fn a_currency_answer_updates_the_amounts_and_writes_the_frames_and_one_line_test() -> Nil {
-  use <- owned_test.run(60_000)
-  list.each(
-    [
-      Answered(
-        why: "CurrencySet: the total and the gain, then the line",
-        outcome: dev_support.currency_set(amount: 5000),
-        ids: [0x0919, 0x00DD, 0x01C8],
-        lines: ["credits 5000"],
-        warnings: 0,
-        errors: 0,
-        held_after: 5000,
-      ),
-      Answered(
-        why: "ItemsNotSaved: the warning and the not-set line, nothing changed",
-        outcome: step.Answer(FromStore(store.ForItems(store.ItemsNotSaved))),
-        ids: [0x01C8],
-        lines: ["!currency 1 was not set"],
-        warnings: 1,
-        errors: 0,
-        held_after: 800,
-      ),
-      Answered(
-        why: "SaveRefused: the error and the not-set line, nothing changed",
-        outcome: step.Answer(
-          FromStore(
-            store.ForItems(store.SaveRefused(
-              constraint: "character_currency_type_is_kept",
-            )),
-          ),
-        ),
-        ids: [0x01C8],
-        lines: ["!currency 1 was not set"],
-        warnings: 0,
-        errors: 1,
-        held_after: 800,
-      ),
-    ],
-    fn(row) {
-      let #(state, taken) =
-        granting(currencies: [credits_800], text: "!currency 1 5000")
-      assert support.ask_request(taken)
-        == dev_support.currency_asked(
-          currency_type_id: 1,
-          held: 800,
-          after: 5000,
-        )
-        as "the line asks the store to set 5000 while the player holds 800"
-      assert support.written_ids(taken) == [0x01C2]
-        as "opcode.0x1c2: the line is answered before the ask, and nothing else is written until the answer"
-      let #(state, answer) = answered(state:, taken:, outcome: row.outcome)
-      assert support.written_ids(answer) == row.ids as row.why
-      assert support.system_lines(answer) == row.lines as row.why
-      assert list.length(rule_support.logs_of(
-          step: answer,
-          level: step.LogWarning,
-        ))
-        == row.warnings
-        as row.why
-      assert list.length(rule_support.logs_of(
-          step: answer,
-          level: step.LogError,
-        ))
-        == row.errors
-        as row.why
-      assert !rule_support.stops(answer) && rule_support.asked(answer) == None
-        as "the connection goes on in the world"
-      let #(_, next) = dev_support.said(state:, text: "!currency 1 1")
-      assert support.ask_request(next)
-        == dev_support.currency_asked(
-          currency_type_id: 1,
-          held: row.held_after,
-          after: 1,
-        )
-        as { row.why <> ": the next ask holds the total the answer left" }
-    },
-  )
-}
-
+// Kept: the end of a connection on a lost ask, its save and its 0x036A, is the host's (host, until 11b).
 pub fn a_store_that_gives_no_answer_to_a_currency_ask_ends_the_connection_with_reason_8_and_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -618,6 +336,7 @@ pub fn a_position_is_written_as_a_plain_decimal_test() -> Nil {
   )
 }
 
+// Kept: `!go` is run by the host, which places the unit and tells the map (host, until 11b).
 pub fn a_go_in_the_same_world_places_the_player_at_once_and_tells_the_map_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -740,6 +459,7 @@ type Refused {
   )
 }
 
+// Kept: the host runs a development command and answers a refusal (host, until 11b).
 pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -876,6 +596,7 @@ type Crossing {
   )
 }
 
+// Kept: the host carries the unit and the character across a `!go` to another world (host, until 11b).
 pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
   use <- owned_test.run(10_000)
   // The character is attached to the unit of the stay it joined; the kill credit comes from the
@@ -914,6 +635,7 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
     as "opcode.0x1ac: the kill of the new stay's unit gives its experience once"
 }
 
+// Kept: the host runs `!go` and carries out the leave and the join in order (host, until 11b).
 pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -1032,6 +754,7 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
   )
 }
 
+// Kept: the host carries the leave's outcome to the join (host, until 11b).
 pub fn an_old_map_that_is_gone_lets_the_join_go_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, leaving) = leaving_world_22()
@@ -1050,6 +773,7 @@ type Ending {
   )
 }
 
+// Kept: the end of a connection while the host leaves or enters is the host's (host, until 11b).
 pub fn a_connection_that_ends_while_leaving_or_entering_makes_no_final_save_test() -> Nil {
   use <- owned_test.run(60_000)
   let endings = [
@@ -1090,6 +814,7 @@ pub fn a_connection_that_ends_while_leaving_or_entering_makes_no_final_save_test
   })
 }
 
+// Kept: the host holds the stay a message is for across a join (host, until 11b).
 pub fn a_message_for_the_old_stay_is_dropped_once_the_join_has_given_a_new_one_test() -> Nil {
   use <- owned_test.run(60_000)
   // While the leave and the join are out the shell takes no message; what other processes sent

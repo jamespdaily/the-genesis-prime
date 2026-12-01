@@ -1,0 +1,222 @@
+//// A player in the world as the character's rule tests hold it, and the drivers they share:
+//// the character and its unit from world entry, the rule run over a list of messages, the
+//// chat speaker, and what a step's outs say. The rule tests (`character_rule_test`,
+//// `character_rows_c1_test`) read their expected values from the client's rows and the opcodes
+//// they name, never from these builders.
+
+import cast_support
+import character_intent_support
+import character_tables
+import genesis_prime/character/message as character_message
+import genesis_prime/game/character.{type State, State}
+import genesis_prime/game/character_rule.{type Out, type Rules, ToLink, ToUnit}
+import genesis_prime/game/chat
+import genesis_prime/link/message as link_message
+import genesis_prime/message/bit_stream
+import genesis_prime/message/send_chat_line.{SendChatLine}
+import genesis_prime/message/send_whisper.{SendWhisper}
+import genesis_prime/shared/chat_channel
+import genesis_prime/shared/chat_tell.{Speaker}
+import genesis_prime/shared/copy.{Revisions}
+import genesis_prime/shared/top_zone
+import genesis_prime/store
+import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/state as unit_state
+import genesis_prime/world_map/map_id.{MapId}
+import gleam/list
+import world_entry_support
+
+const medic = 4
+
+/// A player in the world as the character's rule tests hold it: its character and its unit.
+pub type Player {
+  Player(character: character.State, unit: unit_state.State)
+}
+
+pub fn a_medic_at(level level: Int) -> #(Player, Rules) {
+  a_character_of(class_id: medic, level:)
+}
+
+pub fn a_character_of(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(Player, Rules) {
+  let #(_, character, unit) =
+    world_entry_support.entering_played(class_id:, level:)
+  #(
+    Player(character:, unit:),
+    world_entry_support.character_rules(
+      character:,
+      tables: character_tables.shared(),
+    ),
+  )
+}
+
+/// A player in the world with these quest rows, as the character holds it, the rule's
+/// reading of the content, and the facts of its unit.
+pub fn a_player_with(quests quests: List(store.QuestRow)) -> #(Player, Rules) {
+  a_player_in(tables: character_tables.shared(), level: 3, quests:)
+}
+
+pub fn a_player_in(
+  tables tables: table_store.Tables,
+  level level: Int,
+  quests quests: List(store.QuestRow),
+) -> #(Player, Rules) {
+  let character = world_entry_support.character(class: 1, faction: 166, level:)
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items: world_entry_support.novice_items(character:),
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(
+    Player(character: played, unit:),
+    world_entry_support.character_rules(character: played, tables:),
+  )
+}
+
+/// What the rule did with the last of a run of messages: the state it ends in and the outs of
+/// that last message.
+pub fn steps(
+  state state: character.State,
+  rules rules: Rules,
+  messages messages: List(character_message.Message),
+) -> #(character.State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(
+      state: so_far.0,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  })
+}
+
+/// The ids of the frames the outs write to the link, in order.
+pub fn written_ids(outs outs: List(Out)) -> List(Int) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+      _ -> []
+    }
+  })
+}
+
+/// The player's speaker: the run of a map the chat tests use (opcode.0x1c8 names the speaker
+/// by realm, character, name, faction, unit, map and run).
+pub fn speaker() -> chat_tell.Speaker {
+  Speaker(
+    realm_id: 1,
+    character_id: 42,
+    name: "Ab Cd",
+    faction_id: 166,
+    unit_id: 5,
+    map: MapId(world_id: 3460, instance: 0),
+    incarnation: 77,
+  )
+}
+
+/// WorldZone 6009 rolls up to the top zone 4961 (the chat tests' zone with a row).
+pub const top_zone_4961 = 4961
+
+/// A character in the world that has entered the zone 6009 of the run, at level 3.
+pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
+  let #(entered, rules) = a_medic_at(level: 3)
+  let chat =
+    chat.entered_world(
+      chat: chat.new(speaker: speaker(), next_whisper: 1),
+      world_zone_id: 6009,
+      top_zones: top_zone.top_zones(character_tables.shared()),
+    ).0
+  #(
+    State(..entered.character, chat:),
+    rules,
+    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+  )
+}
+
+pub fn said_by_the_player(
+  channel_type: chat_channel.ChannelType,
+  channel_id: Int,
+  text: String,
+) -> character_message.Message {
+  let assert Ok(body) =
+    send_chat_line.encode(SendChatLine(
+      channel_type: chat_channel.id(channel_type),
+      channel_id:,
+      text: bit_stream.utf16_units(text),
+      formats: [],
+      chat_message_id: 1,
+    ))
+    as "the line fits its fields"
+  character_message.Chatted(asked: character_intent_support.chat(
+    message_id: send_chat_line.message_id,
+    body:,
+  ))
+}
+
+pub fn whispered_by_the_player(target: String) -> character_message.Message {
+  let assert Ok(body) =
+    send_whisper.encode(SendWhisper(
+      target_name: bit_stream.utf16_units(target),
+      target_realm_name: [],
+      text: bit_stream.utf16_units("Hi"),
+      formats: [],
+      chat_message_id: 3,
+      account: 0,
+    ))
+    as "the whisper fits its fields"
+  character_message.Chatted(asked: character_intent_support.chat(
+    message_id: send_whisper.message_id,
+    body:,
+  ))
+}
+
+/// What a step's outs say, by who carries each out: the frame ids the link writes, the lines
+/// the unit tells its map, the chat's other effects the host carries out, and whether a
+/// command is to be run.
+pub type Seen {
+  Seen(
+    frames: List(Int),
+    said: List(chat_tell.Said),
+    chatted: List(chat.Effect),
+    command: Bool,
+  )
+}
+
+pub fn seen(outs: List(Out)) -> Seen {
+  Seen(
+    frames: list.flat_map(outs, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+        _ -> []
+      }
+    }),
+    said: list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Say(said:, ..)) -> Ok(said)
+        _ -> Error(Nil)
+      }
+    }),
+    chatted: list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.Chatted(effect:) -> Ok(effect)
+        _ -> Error(Nil)
+      }
+    }),
+    command: list.any(outs, fn(out) {
+      case out {
+        character_rule.RunCommand(..) -> True
+        _ -> False
+      }
+    }),
+  )
+}
+
+pub fn nothing_seen() -> Seen {
+  Seen(frames: [], said: [], chatted: [], command: False)
+}
