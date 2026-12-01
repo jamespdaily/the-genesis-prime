@@ -24,30 +24,71 @@
 ////   world's frame (`movement_command.position_bound`).
 //// - The most bytes held, 131,070 and one read of 16,384: a server choice
 ////   (`client_connection.hold`).
+//// - The camp: 0xBF 1 is answered with a 0x92 of 285 bytes, the countdown then
+////   the cancel bit and every bonus 0 (`opcode.0x92`, `vector.opcode.0x92.body`),
+////   0xBF 0 is never answered (`lua.ExitWindow.OnPlayerCampCancel`), 0xC0 is
+////   taken only while a camp runs (`opcode.0xc0`), and the client's 0x594 with
+////   the byte 01 returns it to character select (`vector.opcode.0x594.body`).
+//// - What follows a save or a leave that got no answer, or the wrong one: a
+////   save goes on, a leave of a map that is gone is done, any other is the
+////   server's bug and ends the connection with reason 8 (the failure table of
+////   the game connection's save and camp tests, `genesis_prime/game/character_ask`).
 
+import character_rule_driver_support as driver
 import character_tables
+import connection_rule_support as support
 import dropped_support.{type Recorded, Recorded}
 import game_client
+import game_connection_support as connection_support
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Link, Flow}
 import genesis_prime/connection/exchange.{Asking, Continue, Done}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
+import genesis_prime/game/camp
+import genesis_prime/game/character
+import genesis_prime/game/character_ask
+import genesis_prime/game/character_rule.{
+  AskMap, Ends, SaveDone, StopsWaiting, ToLink, WaitsForTheStop,
+}
+import genesis_prime/game/character_select
 import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game/dev_command
 import genesis_prime/game/intent
+import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/link.{Do, InCharacterSelect, Log as LinkLog, TimerDue} as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/start_place
+import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
+import genesis_prime/message/camp_countdown.{CampCountdown}
+import genesis_prime/message/camp_finished.{CampFinished}
+import genesis_prime/message/camp_request.{CampRequest}
+import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/message/impact_severity.{ImpactSeverity}
 import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/shared/after_save
+import genesis_prime/shared/unit_carried
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{
-  Effects, EffectsThenAsk, Log, LogError, LogLine, LogWarning, Stop,
+  Effects, EffectsThenAsk, Log, LogError, LogInfo, LogLine, LogWarning, Stop,
+  TimerId,
 }
+import genesis_prime/store.{
+  ForMove, NothingSaved, PlaceRefused, PlaceSaved, Unavailable,
+}
+import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
+import genesis_prime/world_map/unit_address
 import gleam/bit_array
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set
+import gleam/string
 import intent_support
 import owned_test
 import world_entry_support
@@ -499,4 +540,442 @@ pub fn the_players_movement_messages_are_taken_with_no_answer_and_the_last_posit
         }
     },
   )
+}
+
+// ---- the camp: what each message is answered with, by whether a camp runs ----
+
+/// The 0x92 the client waits for after a 0xBF 1: the countdown in 32 bits, then
+/// 2248 zero bits (the cancel bit, the 32-bit experience and elder points and
+/// the 15 currencies and 19 account currencies of 64 bits), 285 bytes
+/// (`vector.opcode.0x92.body`).
+fn countdown_frame(countdown_ms: Int) -> Frame {
+  frame.Frame(message_id: 0x0092, body: <<
+    countdown_ms:size(32)-little,
+    0:size(2248),
+  >>)
+}
+
+/// What a taken camp message writes, or the refusal.
+fn camp_writes(
+  taken: Result(#(camp.Camp, List(camp.Effect)), camp.Refusal),
+) -> Result(List(camp.Effect), camp.Refusal) {
+  case taken {
+    Ok(#(_, effects)) -> Ok(effects)
+    Error(refusal) -> Error(refusal)
+  }
+}
+
+pub fn a_camp_message_is_answered_by_whether_a_camp_runs_and_the_countdown_is_the_one_given_test() -> Nil {
+  use <- owned_test.run(5000)
+  let start = intent_unit.CampAsked(request: CampRequest(start: 1))
+  let cancel = intent_unit.CampAsked(request: CampRequest(start: 0))
+  let finish = intent_unit.CampOver(finished: CampFinished)
+  let taking = fn(from, asked) {
+    camp.take(camp: from, asked:, countdown_ms: 12_345)
+  }
+  let assert Ok(#(running, _)) = taking(camp.none(), start)
+  let assert Ok(#(cancelled, _)) = taking(running, cancel)
+  let runs = fn(state) { camp.finished(camp: state) == Ok(camp.Finished) }
+  let answered = Ok([camp.Write(frame: countdown_frame(12_345))])
+  // #(the camp before, the message, what it writes, whether a camp runs after, reason)
+  let rows = [
+    #(
+      camp.none(),
+      start,
+      answered,
+      True,
+      "opcode.0xbf: 0xBF 1 starts a camp and is answered with the 0x92",
+    ),
+    #(
+      running,
+      start,
+      answered,
+      True,
+      "opcode.0xbf: a second 0xBF 1 restarts the client's countdown, so it is answered, and it is still one camp",
+    ),
+    #(
+      running,
+      cancel,
+      Ok([]),
+      False,
+      "lua.ExitWindow.OnPlayerCampCancel: the client cleared its own camp, and a cancelling 0x92 would be answered by another 0xBF 0 without end",
+    ),
+    #(
+      camp.none(),
+      cancel,
+      Ok([]),
+      False,
+      "lua.ExitWindow.OnPlayerCampCancel: the exit window sends 0xBF 0 after any cancelling 0x92, with no camp running: nothing written",
+    ),
+    #(
+      running,
+      finish,
+      Ok([camp.LeaveWorld]),
+      True,
+      "opcode.0xc0: a camp that runs is finished, whenever the 0xC0 comes (a Quit sends it at once after the 0x92)",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(before, asked, writes, runs_after, reason) = row
+    let taken = taking(before, asked)
+    assert camp_writes(taken) == writes as reason
+    let assert Ok(#(after, _)) = taken as reason
+    assert runs(after) == runs_after as { reason <> ": a camp runs after" }
+  })
+  assert camp_writes(taking(camp.none(), finish))
+    == Error(camp.FinishedWithNoCamp)
+    as "opcode.0xc0: the client sends 0xC0 only while a camp runs, so with none it is refused"
+  assert camp_writes(taking(cancelled, finish))
+    == Error(camp.FinishedWithNoCamp)
+    as "opcode.0xc0: a camp the client cancelled is no camp"
+  // The countdown is the one given, whatever it is, under 60 s
+  // (opcode.0x92.countdown_range), with the cancel bit and every bonus 0.
+  list.each([0, 1, 12_345, 59_999], fn(countdown_ms) {
+    let assert Ok(#(_, [camp.Write(frame:)])) =
+      camp.take(camp: camp.none(), asked: start, countdown_ms:)
+    assert frame == countdown_frame(countdown_ms)
+      as "opcode.0x92: the countdown in ms, then the cancel bit and every bonus 0"
+    assert bit_array.byte_size(frame.body) == 285
+    let assert Ok(decoded) = camp_countdown.decode(frame.body)
+    assert decoded
+      == CampCountdown(
+        countdown_ms:,
+        cancel: 0,
+        experience: 0,
+        elder_points: 0,
+        currencies: <<0:size(960)>>,
+        account_currencies: <<0:size(1216)>>,
+      )
+      as "opcode.0x92: 15 currencies and 19 account currencies of 64 bits, none given"
+  })
+}
+
+pub fn a_move_leaves_a_camp_running_and_the_place_a_camp_saves_is_the_last_one_moved_to_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let assert Ok(#(running, _)) =
+    camp.take(
+      camp: camp.none(),
+      asked: intent_unit.CampAsked(request: CampRequest(start: 1)),
+      countdown_ms: 12_345,
+    )
+  let camping = unit_state.State(..entered(), camp: running)
+  let moves = fn(x) {
+    game_client.moves_body(client_clock: 1, commands: [
+      game_client.position_command(x:, y: 2.5, z: 3.5),
+    ])
+  }
+  let #(first, _) =
+    taken(entered: camping, message_id: 0x0637, body: moves(1.5))
+  let #(second, _) = taken(entered: first, message_id: 0x0637, body: moves(7.5))
+  assert second.camp == running
+    as "lua.ExitWindow.OnCancel: nothing cancels the camp on the client but its exit window, so moving leaves it running"
+  assert camp.finished(camp: second.camp) == Ok(camp.Finished)
+    as "and the 0xC0 that follows is taken"
+  assert position_of(second) == #(7.5, 2.5, 3.5)
+    as "the place the camp's final report carries is the last one the client said the player stood at"
+}
+
+// ---- what follows a save or a leave that got no answer, or the wrong one ----
+
+fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
+  character_message.UnitEnded(
+    from:,
+    carried: unit_carried.Carried(
+      move_seq: 0,
+      report_seq: 0,
+      unrelayed_logged: set.new(),
+      moving: False,
+    ),
+    report: None,
+  )
+}
+
+pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let unit = entered.unit.address
+  let held = fn(kind) {
+    character.State(..entered.character, asking: Some(kind))
+  }
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  let saving = fn(then) { character_ask.SavingPlace(then:) }
+  let lost = after_save.Leaving(notice: Some(LostUserServer))
+  let leaving = character_ask.LeavingMap(then: character_ask.ToCharacterSelect)
+  let warned = fn(why) {
+    character_rule.Log(
+      level: LogWarning,
+      text: "the place was not saved: " <> why,
+    )
+  }
+  let to_leave = AskMap(message: map_message.Leave(unit:), kind: leaving)
+  let no_answers = [
+    #(character_ask.Answered(answer: Unavailable), "the store is unavailable"),
+    #(character_ask.NotRunning, "the store was not running"),
+    #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
+    #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
+  ]
+  let not_a_saves = "the answer is none a save of the player's place asked for"
+  let not_the_leaves = "the answer is none the leave of the map asked for"
+  // The answers none of a save's: a map's, another process's, the store's of
+  // something else.
+  let wrong_for_a_save = [
+    character_ask.Misdirected,
+    character_ask.Mapped(answer: map_message.Left),
+    character_ask.Answered(answer: store.ForItems(answer: store.ItemsSaved)),
+  ]
+  // The answers none of a leave's: the store's, another process's, the map's
+  // of something else.
+  let wrong_for_a_leave = [
+    character_ask.Misdirected,
+    character_ask.Answered(answer: ForMove(answer: PlaceSaved)),
+    character_ask.Answered(answer: Unavailable),
+    character_ask.Mapped(answer: map_message.Retire),
+  ]
+  let rows =
+    list.flatten([
+      // A 60 s save: the player goes on.
+      list.map(no_answers, fn(no_answer) {
+        #(
+          "a 60 s save with no answer goes on with a warning: " <> no_answer.1,
+          saving(after_save.Playing),
+          no_answer.0,
+          [warned(no_answer.1), SaveDone(then: after_save.Playing)],
+        )
+      }),
+      // The save of a connection that is ending: it ends all the same.
+      list.map(no_answers, fn(no_answer) {
+        #(
+          "the save of an end with no answer goes on to the end with a warning: "
+            <> no_answer.1,
+          saving(lost),
+          no_answer.0,
+          [warned(no_answer.1), SaveDone(then: lost)],
+        )
+      }),
+      // The camp's save: the leave of the map follows.
+      list.map(no_answers, fn(no_answer) {
+        #(
+          "the camp's save with no answer goes on to the leave with a warning: "
+            <> no_answer.1,
+          saving(after_save.Camped),
+          no_answer.0,
+          [warned(no_answer.1), to_leave],
+        )
+      }),
+      list.map(wrong_for_a_save, fn(wrong) {
+        #(
+          "an answer none a 60 s save asked for is the server's bug",
+          saving(after_save.Playing),
+          wrong,
+          [Ends(level: LogError, text: not_a_saves)],
+        )
+      }),
+      list.map(wrong_for_a_save, fn(wrong) {
+        #(
+          "an answer none the camp's save asked for is the server's bug, with no leave",
+          saving(after_save.Camped),
+          wrong,
+          [Ends(level: LogError, text: not_a_saves)],
+        )
+      }),
+      list.map(wrong_for_a_save, fn(wrong) {
+        #(
+          "an answer none an end's save asked for is the server's bug, and the end goes on",
+          saving(lost),
+          wrong,
+          [
+            character_rule.Log(level: LogError, text: not_a_saves),
+            SaveDone(then: lost),
+          ],
+        )
+      }),
+      [
+        #(
+          "the server stopping during a 60 s save leaves the player in the world",
+          saving(after_save.Playing),
+          character_ask.StoppedWaiting,
+          [WaitsForTheStop],
+        ),
+        #(
+          "the server stopping during the camp's save stops the connection",
+          saving(after_save.Camped),
+          character_ask.StoppedWaiting,
+          [StopsWaiting],
+        ),
+        #(
+          "the server stopping during an end's save goes on to the end",
+          saving(lost),
+          character_ask.StoppedWaiting,
+          [SaveDone(then: lost)],
+        ),
+        #(
+          "the server stopping during the leave stops the connection",
+          leaving,
+          character_ask.StoppedWaiting,
+          [StopsWaiting],
+        ),
+        #(
+          "a leave with no answer in time ends the connection with a warning",
+          leaving,
+          character_ask.NoAnswerInTime,
+          [Ends(level: LogWarning, text: "the map gave no answer in time")],
+        ),
+      ],
+      list.map(wrong_for_a_leave, fn(wrong) {
+        #(
+          "an answer none the leave asked for is the server's bug",
+          leaving,
+          wrong,
+          [Ends(level: LogError, text: not_the_leaves)],
+        )
+      }),
+    ])
+  list.each(rows, fn(row) {
+    let #(name, kind, outcome, expected) = row
+    let #(_, outs) =
+      driver.steps(state: held(kind), rules:, messages: [answered(outcome)])
+    assert outs == expected as name
+  })
+  // The store's answer to a save that changed nothing is a note, and one the
+  // database refused is a bug: the player goes on either way.
+  let #(_, outs) =
+    driver.steps(state: held(saving(after_save.Playing)), rules:, messages: [
+      answered(character_ask.Answered(answer: ForMove(answer: NothingSaved))),
+    ])
+  let assert [character_rule.Log(level: LogInfo, text:), SaveDone(..)] = outs
+    as "a save that changed nothing is an info line, then the player goes on"
+  assert string.contains(text, "changed nothing")
+  let #(_, outs) =
+    driver.steps(state: held(saving(after_save.Playing)), rules:, messages: [
+      answered(
+        character_ask.Answered(
+          answer: ForMove(answer: PlaceRefused(
+            constraint: "character_position_is_finite",
+          )),
+        ),
+      ),
+    ])
+  let assert [
+    character_rule.Log(level: LogError, text:),
+    SaveDone(then: after_save.Playing),
+  ] = outs
+    as "a place the database refused is an error line naming the constraint, then the player goes on"
+  assert string.contains(text, "character_position_is_finite")
+  // An end while an ask is out saves the place only while the player stands
+  // in the world with nothing of its own saving it.
+  let no_end_saves = [
+    #(saving(after_save.Camped), "a save"),
+    #(leaving, "the leave of a camp"),
+    #(character_ask.Loading, "the load of the character"),
+    #(character_ask.Joining, "the join of a map"),
+  ]
+  list.each(no_end_saves, fn(row) {
+    assert !character_ask.end_saves(kind: row.0)
+      as { row.1 <> ": the last save stands, a second would be one too many" }
+  })
+  let end_saves = [
+    #(
+      character_ask.Granting(grant: dev_command.Grant(
+        currency_type_id: 1,
+        held: 5,
+      )),
+      "a currency set",
+    ),
+    #(
+      character_ask.Summoning(creature2_id: Creature2Id(1), level: None),
+      "a summon",
+    ),
+  ]
+  list.each(end_saves, fn(row) {
+    assert character_ask.end_saves(kind: row.0)
+      as { row.1 <> ": the player stands in the world, so its place is saved" }
+  })
+}
+
+pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_with_the_byte_01_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let unit = entered.unit.address
+  let report =
+    unit_report.Report(
+      revision: 1,
+      place: entered.unit.entered_at,
+      health: Some(90),
+    )
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  list.each(
+    [
+      #(
+        "the store answered",
+        character_ask.Answered(answer: ForMove(answer: PlaceSaved)),
+      ),
+      #("the store gave no answer", character_ask.NoAnswerInTime),
+    ],
+    fn(save) {
+      let #(camping, _) =
+        driver.steps(state: entered.character, rules:, messages: [
+          character_message.Save(then: after_save.Camped),
+        ])
+      let assert Some(character.Pulling(request:, ..)) = camping.pulling
+      let #(saving, _) =
+        driver.steps(state: camping, rules:, messages: [
+          character_message.Reported(from: unit, request:, report:),
+        ])
+      let #(leaving, outs) =
+        driver.steps(state: saving, rules:, messages: [answered(save.1)])
+      let assert [AskMap(message: map_message.Leave(..), ..)] =
+        list.filter(outs, fn(out) {
+          case out {
+            AskMap(..) -> True
+            _ -> False
+          }
+        })
+        as { save.0 <> ": the map is asked to take the player out" }
+      let #(_, outs) =
+        driver.steps(state: leaving, rules:, messages: [
+          answered(character_ask.Mapped(answer: map_message.Left)),
+          unit_ended(unit),
+        ])
+      assert outs
+        == [
+          ToLink(
+            link_message.ToSelect(frames: [
+              frame.Frame(message_id: 0x0594, body: <<1>>),
+            ]),
+          ),
+        ]
+        as {
+          save.0
+          <> ": vector.opcode.0x594.body: the byte 01 is the bit set and reason 0, which returns the client to character select"
+        }
+    },
+  )
+}
+
+// ---- the link: a timer it did not start ----
+
+pub fn a_save_timer_firing_in_character_select_is_a_bug_that_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let selecting =
+    game_link.staged(
+      settings: connection_state.link_settings(connection_support.settings()),
+      connection: step.ConnectionId(1),
+      cipher: connection_support.keyed(),
+      stage: InCharacterSelect(
+        holder: connection_support.holder(),
+        select: character_select.new(),
+      ),
+    )
+  let #(_, outs) =
+    game_link.step(
+      selecting,
+      step.Now(monotonic_ms: support.now_ms, filetime: 0),
+      TimerDue(TimerId(2)),
+    )
+  assert outs
+    == [
+      LinkLog(level: LogError, text: "a timer the rule did not start fired"),
+      Do(Stop),
+    ]
+    as "no player is in the world, so no save timer runs: the 60 s timer firing is no timer the link started, and ends the connection with an error and nothing written"
 }
