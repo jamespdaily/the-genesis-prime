@@ -99,7 +99,8 @@
 #                  once (default 2; each group also runs its tests at once),
 #                  then the tests tagged serial, one at a time; the test tagged
 #                  world_data is left to the world-data part, the test tagged
-#                  real_start to the real-start part, the tests tagged
+#                  real_start to the real-start part, the test tagged
+#                  bot_measure to the bot-measure part, the tests tagged
 #                  real_tables to the real-tables part, the test tagged
 #                  client_rows to the client-suite part. A test that returns
 #                  after more than half its deadline prints a `check WARNING: test`
@@ -120,7 +121,7 @@
 #                  `. scripts/setup/environment.sh`, as CI's repeat step does;
 #                  scripts/workflow/repeat_tests.py refuses to start without the flag. The release
 #                  (release/vm.args) and the load runs' peer name `+hmqd off_heap` themselves.
-#                  No tag but serial, world_data, real_start, real_tables and client_rows is
+#                  No tag but serial, world_data, real_start, bot_measure, real_tables and client_rows is
 #                  skipped, so the first run also runs the tests tagged code_rule
 #                  (the tests of test/code_rule) and registry (each one comparing a
 #                  hand-kept list with a registry of the whole server: the tables
@@ -153,6 +154,11 @@
 #                  VM of its own beside gleam-test; skipped where its node cannot run:
 #                  GENESIS_NO_CLIENT=1 (the test needs the client's tables)
 #                                                       (after gleam-build)
+#   bot-measure    the test tagged bot_measure: a bot of each of the twelve class-and-faction
+#                  rows plays the tutorial script on a fresh server, and the table of how far
+#                  each got is held to test/fixture/bot_measure/baseline.tsv. It runs the files
+#                  that name the tag, as the fast tag parts do, and fails when no file names it
+#                  or no test ran; it needs the committed fixtures only, so no client#                                                       (after gleam-build)
 #   real-tables    the tests tagged real_tables, the tests that read the client's whole
 #                  tables (several minutes of test time), in a VM of its own beside
 #                  gleam-test, which records its literal area peak as the world-data
@@ -239,10 +245,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 started=$(date +%s)
 
 # The parts of the full check, in the order it lists them.
-full_parts="format gleam-build glinter generated-tables gleam-test real-start real-tables world-data literal-area migrations squirrel client-suite fact-checker"
+full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start real-tables world-data gleam-test"
+built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start bot-measure real-tables world-data gleam-test"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -376,11 +382,17 @@ fast_parts="format gleam-build glinter fact-checker"
 # check. Each runs the tests of one tag (tag_of_fast_part).
 fast_tag_parts="gap-tests code-rule-tests"
 
+# The parts of the full check that run the tests of one tag the way the fast tag parts do (the
+# files that name the tag, in a folder of their own; a run that counts no passed test fails),
+# and need no client: their tests run on the committed fixtures.
+full_tag_parts="bot-measure"
+
 # tag_of_fast_part PART: the tag whose tests the fast part PART runs.
 tag_of_fast_part() {
   case "$1" in
     gap-tests) echo gaps ;;
     code-rule-tests) echo code_rule ;;
+    bot-measure) echo bot_measure ;;
   esac
 }
 
@@ -899,7 +911,8 @@ wait_for_status() {
 # ports), so they run one at a time, in a second run; the first run skips them
 # (GENESIS_TEST_SKIP_SERIAL, read by test/genesis_prime_test.gleam). The test tagged
 # world_data, which takes about a minute alone, is the world-data part's: the first
-# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so is the test tagged real_start,
+# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so is the test tagged bot_measure, the
+# bot-measure part's (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start,
 # which boots the real server in a node of its own and takes most of a minute, the
 # real-start part's (GENESIS_TEST_SKIP_REAL_START); the tests tagged real_tables, which
 # read the client's whole tables and take minutes together, are the real-tables part's
@@ -1030,7 +1043,7 @@ ran_a_test() {
 
 gleam_test() {
   local status=0 first_run=(--reporter table --no-color) shard=()
-  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1)
+  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1)
   [ -z "$test_workers" ] || first_run=(--workers "$test_workers" --reporter table --no-color)
   if [ -n "${shard_count:-}" ]; then
     shard_directory "$shard_number" "$shard_count" || return 1
@@ -1085,14 +1098,15 @@ tagged_part_test() {
 }
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
-# own beside glinter. unitest parses every file of its test folder before it picks a tag, so the
+# own beside glinter (the bot-measure part, a part of the full check, runs the same way; the
+# test runner's own file, which names every tag it skips, is left out of the folder). unitest parses every file of its test folder before it picks a tag, so the
 # run reads a folder of symlinks to the files that name the tag (`"TAG"`), which hold every test
 # of it. A run that counts no passed test fails, as a shard's does: a folder that came out
 # empty, or a tag no test carries, must not pass.
 fast_tag_test_run() {
   local part=$1 tag files status=0
   tag=$(tag_of_fast_part "$part")
-  files=$(cd test && grep -rl --include='*.gleam' "\"$tag\"" . | sed 's|^\./||' | sort) || return 1
+  files=$(cd test && grep -rl --include='*.gleam' "\"$tag\"" . | sed 's|^\./||' | grep -v '^genesis_prime_test.gleam$' | sort) || return 1
   [ -n "$files" ] || {
     echo "no test file names the tag $tag"
     return 1
@@ -1260,7 +1274,7 @@ squirrel_after_migrations() {
 start_built_part() {
   case "$1" in
     glinter) ( step glinter glinter_part ) & ;;
-    gap-tests | code-rule-tests) ( step "$1" fast_tag_test_run "$1" ) & ;;
+    gap-tests | code-rule-tests | bot-measure) ( step "$1" fast_tag_test_run "$1" ) & ;;
     generated-tables)
       if [ "${GENESIS_NO_CLIENT:-}" = 1 ]; then
         skip generated-tables "the tables are compared with the client's tables (GENESIS_NO_CLIENT=1 here)"
@@ -1371,7 +1385,7 @@ for part in $parts; do
     failed="$failed $part"
     if [ "$hung" = yes ] && [ -f "$work/$part.started" ]; then
       printf '  %-18s FAILED  hung: %s\n' "$part" "$(hung_reason)"
-      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || [ "$part" = client-suite ] || in_list "$part" "$tagged_parts"; then
+      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || in_list "$part" "$full_tag_parts" || [ "$part" = client-suite ] || in_list "$part" "$tagged_parts"; then
         running_tests "$part" | sed 's/^/                       still running: /'
       fi
       hung_names="${hung_names:+$hung_names, }$part"
@@ -1430,7 +1444,7 @@ if [ -f "$work/literal-area.log" ]; then
 fi
 # A test's warning follows the dots the reporter printed on its line, so it is
 # cut out of the line rather than matched at its start.
-for part in gleam-test $fast_tag_parts $tagged_parts; do
+for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts; do
   if [ -f "$work/$part.log" ]; then
     grep -ho 'check WARNING: test .*' "$work/$part.log"
   fi
