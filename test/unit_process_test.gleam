@@ -868,3 +868,95 @@ pub fn a_departure_that_fires_before_the_pause_is_taken_does_not_change_maps_unt
   assert leaving.leaving == expected.leaving
     as "the leave the departure began stands"
 }
+
+/// What a unit of a real process sends its host from its `Begin` to its last message when the
+/// map's `Left` and the host's `Leave` (with the pull of its report that follows it) reach it in
+/// the order given: the messages in the order they were sent, ending with the `UnitEnded`.
+fn sent_until_ended(order order: List(Mail)) -> List(#(Address, Outgoing)) {
+  let world = started_world()
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  list.each(order, fn(sent) {
+    // A message to a unit that has already ended finds no process: the order's second message.
+    let _ = unit_registry.tell(world.registry, launch.placement.address, sent)
+    Nil
+  })
+  collected_until_ended(sink: world.sink, collected: [])
+}
+
+fn collected_until_ended(
+  sink sink: Subject(#(Address, Outgoing)),
+  collected collected: List(#(Address, Outgoing)),
+) -> List(#(Address, Outgoing)) {
+  let sent = process.receive_forever(sink)
+  let collected = list.append(collected, [sent])
+  case sent.1 {
+    mail.ToCharacter(message: character_message.UnitEnded(..), ..) -> collected
+    _ -> collected_until_ended(sink:, collected:)
+  }
+}
+
+pub fn a_left_that_reaches_the_unit_before_the_hosts_leave_still_ends_the_camp_with_the_same_frames_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // D10: the map's `Left` and the host's `Leave` go to the unit from two processes, so either may
+  // come first. The unit's end performs the cleanup once, whichever it is, so the frames it
+  // writes and the last message it sends are the same, and the queued `Leave` and the pull after
+  // it find the unit ended. The camp's order the client reads (0xC0, then 0x594) is the host's.
+  let leave =
+    mail.FromHost(
+      unit_message.FromCharacterTold(
+        unit_message.Leave(from: unit_take_support.the_character()),
+      ),
+    )
+  let pull =
+    mail.FromHost(
+      unit_message.FromCharacterTold(unit_message.ReportNow(
+        from: unit_take_support.the_character(),
+        request: 1,
+      )),
+    )
+  let leave_first = sent_until_ended(order: [leave, pull, mail.TakenOut])
+  let left_first = sent_until_ended(order: [mail.TakenOut, leave, pull])
+  let ended = fn(sent: List(#(Address, Outgoing))) {
+    let assert Ok(#(_, mail.ToCharacter(message: last, ..))) = list.last(sent)
+      as "the unit's last message goes to the character"
+    last
+  }
+  let assert character_message.UnitEnded(..) = ended(left_first)
+    as "a unit that was taken out first ends with its last message"
+  let frames = fn(sent: List(#(Address, Outgoing))) {
+    list.flat_map(sent, fn(one) {
+      case one.1 {
+        mail.ToLink(mail: exchange.Wrote(frames:, ..), ..) -> frames
+        _ -> []
+      }
+    })
+  }
+  assert frames(left_first) == frames(leave_first)
+    as "the frames the unit writes at its end are the same whichever of the two came first"
+  // The pull a `Leave` is followed by is answered while the unit lives, so a unit that got its
+  // `Leave` first has counted one more report; the place, the health and what it carried are the
+  // same.
+  let assert character_message.UnitEnded(
+    carried: carried_left_first,
+    report: Some(report_left_first),
+    ..,
+  ) = ended(left_first)
+  let assert character_message.UnitEnded(
+    carried: carried_leave_first,
+    report: Some(report_leave_first),
+    ..,
+  ) = ended(leave_first)
+  assert report_left_first.place == report_leave_first.place
+    && report_left_first.health == report_leave_first.health
+    as "the last report holds the same place and health"
+  assert carried_left_first.move_seq == carried_leave_first.move_seq
+    && carried_left_first.moving == carried_leave_first.moving
+    as "and the unit carried the same movement to the host"
+}
