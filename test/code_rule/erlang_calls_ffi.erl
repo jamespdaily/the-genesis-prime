@@ -6,7 +6,7 @@
 %% (followed by `/`). Gives the line of each, or the line where the text stops
 %% scanning.
 -module(erlang_calls_ffi).
--export([lines/2, atom_lines/2, timed_receive_lines/1]).
+-export([lines/2, atom_lines/2, timed_receive_lines/1, zero_receives/1]).
 
 %% Reads Text with the scanner and gives Fun the tokens; text that does not
 %% scan gives the line where it stops.
@@ -35,34 +35,67 @@ atom_lines(Text, Name) ->
 %% end empties the stack, since a `fun` in a type has no `end`. Text that does
 %% not scan gives the line where it stops.
 timed_receive_lines(Text) ->
-    scanned(Text, fun(Tokens) -> timed(Tokens, [], []) end).
+    scanned(Text, fun(Tokens) ->
+        [Line || {Line, _Function} <- timed(Tokens, [], none, [], timeout)]
+    end).
 
-timed([], _Open, Found) ->
+%% The line and function name of the `after` of each `receive` whose timeout is
+%% the integer 0, read as `timed_receive_lines` reads, so a receive that only
+%% looks is found and a `try`'s `after`, a comment or a string is not. The
+%% function is the one whose form holds the `receive` ({Line, Function}); text
+%% that does not scan gives {Line, <<>>} for the line where it stops.
+zero_receives(Text) ->
+    case erl_scan:string(unicode:characters_to_list(Text)) of
+        {ok, Tokens, _End} -> timed(Tokens, [], none, [], zero);
+        {error, {Anno, _Module, _Reason}, _} -> [{erl_anno:line(Anno), <<>>}]
+    end.
+
+%% Open is the stack of open blocks, Function the atom that starts the form
+%% being read (`none` between forms), Found the result so far, Want the timeout
+%% to find: `timeout` is one that is neither 0 nor `infinity`, `zero` is 0.
+timed([], _Open, _Function, Found, _Want) ->
     lists:reverse(Found);
-timed([{dot, _} | Rest], _Open, Found) ->
-    timed(Rest, [], Found);
-timed([{'receive', _} | Rest], Open, Found) ->
-    timed(Rest, ['receive' | Open], Found);
-timed([{'after', Anno} | Rest], ['receive' | _] = Open, Found) ->
+timed([{dot, _} | Rest], _Open, _Function, Found, Want) ->
+    timed(Rest, [], none, Found, Want);
+timed([{atom, _, Name} | Rest], Open, none, Found, Want) ->
     case Rest of
-        [{integer, _, 0}, {'->', _} | _] -> timed(Rest, Open, Found);
-        [{atom, _, infinity}, {'->', _} | _] -> timed(Rest, Open, Found);
-        _ -> timed(Rest, Open, [erl_anno:line(Anno) | Found])
+        [{'(', _} | _] -> timed(Rest, Open, Name, Found, Want);
+        _ -> timed(Rest, Open, none, Found, Want)
     end;
-timed([{'fun', _} | Rest], Open, Found) ->
+timed([{'receive', _} | Rest], Open, Function, Found, Want) ->
+    timed(Rest, ['receive' | Open], Function, Found, Want);
+timed([{'after', Anno} | Rest], ['receive' | _] = Open, Function, Found, Want) ->
+    Entry = {erl_anno:line(Anno), function_name(Function)},
+    case {Want, Rest} of
+        {zero, [{integer, _, 0}, {'->', _} | _]} ->
+            timed(Rest, Open, Function, [Entry | Found], Want);
+        {zero, _} ->
+            timed(Rest, Open, Function, Found, Want);
+        {timeout, [{integer, _, 0}, {'->', _} | _]} ->
+            timed(Rest, Open, Function, Found, Want);
+        {timeout, [{atom, _, infinity}, {'->', _} | _]} ->
+            timed(Rest, Open, Function, Found, Want);
+        {timeout, _} ->
+            timed(Rest, Open, Function, [Entry | Found], Want)
+    end;
+timed([{'fun', _} | Rest], Open, Function, Found, Want) ->
     case Rest of
-        [{'(', _} | _] -> timed(Rest, [block | Open], Found);
-        [{var, _, _}, {'(', _} | _] -> timed(Rest, [block | Open], Found);
-        _ -> timed(Rest, Open, Found)
+        [{'(', _} | _] -> timed(Rest, [block | Open], Function, Found, Want);
+        [{var, _, _}, {'(', _} | _] ->
+            timed(Rest, [block | Open], Function, Found, Want);
+        _ -> timed(Rest, Open, Function, Found, Want)
     end;
-timed([{Opener, _} | Rest], Open, Found)
+timed([{Opener, _} | Rest], Open, Function, Found, Want)
   when Opener =:= 'try'; Opener =:= 'case'; Opener =:= 'if'; Opener =:= 'begin';
        Opener =:= 'maybe' ->
-    timed(Rest, [block | Open], Found);
-timed([{'end', _} | Rest], [_ | Open], Found) ->
-    timed(Rest, Open, Found);
-timed([_ | Rest], Open, Found) ->
-    timed(Rest, Open, Found).
+    timed(Rest, [block | Open], Function, Found, Want);
+timed([{'end', _} | Rest], [_ | Open], Function, Found, Want) ->
+    timed(Rest, Open, Function, Found, Want);
+timed([_ | Rest], Open, Function, Found, Want) ->
+    timed(Rest, Open, Function, Found, Want).
+
+function_name(none) -> <<>>;
+function_name(Name) -> atom_to_binary(Name).
 
 lines(Text, Targets) ->
     Wanted = [{binary_to_atom(M), binary_to_atom(F)} || {target, M, F} <- Targets],

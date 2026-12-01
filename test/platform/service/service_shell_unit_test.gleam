@@ -12,6 +12,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/otp/supervision.{type ChildSpecification}
 import map/map_support
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/gate_rule
 import tools/open_wait
@@ -105,8 +106,11 @@ pub fn a_unit_that_does_not_start_gives_its_starter_the_failure_as_the_next_inpu
     )
     == gate_rule.Opened(-1)
     as "the failed start reached the rule as UnitNotStarted with the watch's id"
-  // Absence check: a look at the mailbox now, for a lookup that must not have happened.
-  assert process.receive(located, within: 0) == Error(Nil)
+  assert already_there.look(
+      located,
+      because: "the shell looks the address up inside start_unit, before the outcome it sent and the test took",
+    )
+    == Error(Nil)
     as "no watch was opened for a unit that did not start"
   process.kill(target)
   let _reason = ask_support.stop_tree(tree)

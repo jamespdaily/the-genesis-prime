@@ -1,8 +1,8 @@
 //// The real-time rule: what a test may not do about time and order. Its one table is
 //// `Rule`: the real-clock scan (`RealClock`), a probe of an eventual state outside
-//// `event_wait.until` (`EventualProbe`), a test body outside `owned_test.run` (`TestBody`)
-//// and a pong read outside the list (`PongBarrier`); each is described where its section
-//// starts.
+//// `event_wait.until` (`EventualProbe`), a test body outside `owned_test.run` (`TestBody`),
+//// a pong read outside the list (`PongBarrier`) and a look at a mailbox without waiting
+//// outside `already_there` (`ReceiveBound`); each is described where its section starts.
 ////
 //// The real-clock rule: a test file under `test/` names no source of real time
 //// and sets no short deadline in a setting a process runs by, unless it is on
@@ -103,6 +103,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/result
 import gleam/string
 
 /// A file the rule does not read, and why.
@@ -657,6 +658,31 @@ pub type Rule {
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
   /// `most_rows` long, in order, once each.
   PongBarrier(listed: List(Listed), most_rows: Int)
+  /// A look at a mailbox with no wait, outside `support/already_there`, in a Gleam or an
+  /// Erlang test file, and a call of that helper whose reason is not a plain string; the
+  /// functions in `exceptions` may make one look each.
+  ReceiveBound(exceptions: List(BoundException))
+}
+
+/// A function that may make one look at a mailbox with no wait, and why.
+pub type BoundException {
+  BoundException(path: String, function: String, reason: String)
+}
+
+/// The functions that may look at a mailbox without the helper, each once.
+pub fn receive_exceptions() -> List(BoundException) {
+  [
+    BoundException(
+      "test/tools/owned_test.gleam",
+      "wait",
+      "the runner's own wait, bounded by the time left of the test's deadline",
+    ),
+    BoundException(
+      "test/support/spawn_watch_ffi.erl",
+      "drain",
+      "runs after `erlang:trace_delivered(all)` and its `{trace_delivered, all, Ref}` reply, which guarantee that every trace message sent before it is delivered, for each process `set_on_spawn` traces",
+    ),
+  ]
 }
 
 /// The rows the real tests are checked against: the pong list read from its file.
@@ -666,6 +692,7 @@ pub fn rules() -> List(Rule) {
     EventualProbe,
     TestBody,
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
+    ReceiveBound(exceptions: receive_exceptions()),
   ]
 }
 
@@ -676,6 +703,7 @@ pub fn name(rule rule: Rule) -> String {
     EventualProbe -> "eventual probe"
     TestBody -> "test body"
     PongBarrier(..) -> "pong barrier"
+    ReceiveBound(..) -> "receive bound"
   }
 }
 
@@ -695,13 +723,15 @@ pub fn breaches(
     TestBody -> list.flat_map(files, test_body_breaches)
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
+    ReceiveBound(exceptions:) ->
+      list.flat_map(files, receive_bound_breaches(_, exceptions))
   }
 }
 
 /// The files of the test directory a row reads.
 pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
-    RealClock(..) ->
+    RealClock(..) | ReceiveBound(..) ->
       list.append(
         repository.sources(["test"]),
         repository.erlang_sources(["test"]),
@@ -1055,4 +1085,216 @@ fn list_breaches(
         <> ", so a gone row is no slack for a new function",
     )
   list.flatten([too_many, too_few, disordered])
+}
+
+// ── The receive bound ───────────────────────────────────────────────────────
+//
+// A look at a mailbox that does not wait passes or fails by whether the message has come,
+// which no test may leave to timing. A test looks only through `support/already_there`,
+// whose every call states why the message is there (`because`), and takes no other zero
+// bound. Read in every Gleam file under `test/` (the files `RealClock` lists too) and every
+// Erlang file:
+// - a reference to `process.receive` or `process.selector_receive` is allowed only as the
+//   function of a call (a capture too) whose `within` is a positive integer literal, or a
+//   constant of the same module holding one; a bound of 0, a variable, a constant of
+//   another module, and the function passed on as a value are refused. The one module
+//   that takes a bound of 0 is `already_there`.
+// - a reference to a function of `already_there` is allowed only as the function of a
+//   call whose `because` is a string written in the call, not blank; the helper's own
+//   functions pass their reason on freely.
+// - a test Erlang file's `receive ... after 0` is refused, found as `timed_receive_lines`
+//   finds a timeout, so a comment, a string and a `try`'s `after` are not one.
+// A function in `receive_exceptions` may make one look of its own kind, with its reason.
+//
+// The rule reads names, not scopes: an unqualified `receive` that a parameter or a local
+// shadows is read as the import, a refusal, which is the safe side. The other way it
+// lets one through: a module constant's name that a `let` or parameter rebinds to 0 is
+// still read as the constant. Not refused either: an Erlang `after (0)` or `after ?MACRO`,
+// a bound written in hex, octal or binary (refused as not a plain literal), and an
+// external that calls the select function directly.
+
+/// The module whose functions look at a mailbox without waiting, as a path and as an
+/// import.
+const look_path = "test/support/already_there.gleam"
+
+const look_module = "support/already_there"
+
+/// The functions of that module that take a `because`.
+const look_functions = ["look", "look_selected", "message", "nothing", "drained"]
+
+/// A refused place: its line, the function that holds it and what is wrong.
+type Refused {
+  Refused(line: Int, function: String, rule: String)
+}
+
+/// Each place of the file the receive-bound row refuses, outside the functions of
+/// `exceptions`, each of which excuses the first place it holds.
+fn receive_bound_breaches(
+  file: SourceFile,
+  exceptions: List(BoundException),
+) -> List(Breach) {
+  let found = case string.ends_with(file.path, ".erl") {
+    True -> zero_receives_refused(file)
+    False -> receives_refused(file)
+  }
+  list.fold(exceptions, found, fn(left, exception) {
+    case exception.path == file.path {
+      True -> without_first(left, in: exception.function)
+      False -> left
+    }
+  })
+  |> list.map(fn(refused) {
+    Breach(path: file.path, line: refused.line, rule: refused.rule)
+  })
+}
+
+fn without_first(refused: List(Refused), in function: String) -> List(Refused) {
+  case refused {
+    [] -> []
+    [first, ..rest] ->
+      case first.function == function {
+        True -> rest
+        False -> [first, ..without_first(rest, in: function)]
+      }
+  }
+}
+
+fn zero_receives_refused(file: SourceFile) -> List(Refused) {
+  list.map(erlang_calls.zero_receives(file.text), fn(found) {
+    Refused(
+      line: found.0,
+      function: found.1,
+      rule: "a receive with `after 0` looks at a mailbox without waiting: wait for the message, or say why it is there",
+    )
+  })
+}
+
+fn receives_refused(file: SourceFile) -> List(Refused) {
+  let module = syntax.parse(file)
+  let functions = syntax.function_starts(module)
+  let calls = syntax.calls(module)
+  let in_look_module = file.path == look_path
+  let receives =
+    syntax.references_to(
+      module:,
+      from: ["gleam/erlang/process"],
+      named: bounded_receives,
+    )
+    |> list.filter_map(fn(reference) {
+      let location = syntax.location_of(reference)
+      case list.find(calls, fn(call) { call.function == location }) {
+        Error(Nil) ->
+          Ok(#(
+            location.start,
+            "a receive passed on as a value: its bound cannot be read",
+          ))
+        Ok(call) ->
+          result.map(bound_refused(call:, module:, in_look_module:), fn(rule) {
+            #(location.start, rule)
+          })
+      }
+    })
+  let reasons = case in_look_module {
+    True -> []
+    False ->
+      syntax.references_to(module:, from: [look_module], named: look_functions)
+      |> list.filter_map(fn(reference) {
+        let location = syntax.location_of(reference)
+        case list.find(calls, fn(call) { call.function == location }) {
+          Error(Nil) ->
+            Ok(#(
+              location.start,
+              "a function of already_there passed on as a value: its reason cannot be read",
+            ))
+          Ok(call) ->
+            result.map(reason_refused(call), fn(rule) {
+              #(location.start, rule)
+            })
+        }
+      })
+  }
+  list.append(receives, reasons)
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.map(fn(found) {
+    Refused(
+      line: syntax.line_of(file.text, found.0),
+      function: syntax.enclosing(functions:, offset: found.0),
+      rule: found.1,
+    )
+  })
+}
+
+/// Why a call of `process.receive` or `selector_receive` is refused, or `Error(Nil)`
+/// when its bound is allowed.
+fn bound_refused(
+  call call: syntax.Call,
+  module module: glance.Module,
+  in_look_module in_look_module: Bool,
+) -> Result(String, Nil) {
+  let wrong =
+    "a receive whose bound is not a positive literal or a constant of this module holding one"
+  case
+    syntax.argument(
+      arguments: call.arguments,
+      label: "within",
+      position: syntax.LastArgument,
+    )
+  {
+    Some(glance.Int(value:, ..)) ->
+      case integer_of(value) {
+        Ok(0) if in_look_module -> Error(Nil)
+        Ok(0) ->
+          Ok(
+            "a receive at 0 looks at a mailbox without waiting: use `already_there` and say why the message is there",
+          )
+        Ok(bound) if bound > 0 -> Error(Nil)
+        Ok(_) | Error(Nil) -> Ok(wrong)
+      }
+    Some(glance.Variable(name:, ..)) ->
+      case list.contains(positive_constants(module), name) {
+        True -> Error(Nil)
+        False -> Ok(wrong)
+      }
+    Some(_) | None -> Ok(wrong)
+  }
+}
+
+/// The names of the module's constants whose value is a positive integer literal.
+fn positive_constants(module: glance.Module) -> List(String) {
+  list.filter_map(module.constants, fn(definition) {
+    case definition.definition.value {
+      glance.Int(value:, ..) ->
+        case integer_of(value) {
+          Ok(bound) if bound > 0 -> Ok(definition.definition.name)
+          Ok(_) | Error(Nil) -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn integer_of(value: String) -> Result(Int, Nil) {
+  int.parse(string.replace(value, "_", ""))
+}
+
+/// Why a call of a function of `already_there` is refused, or `Error(Nil)` when its
+/// `because` is a string written in the call that is not blank.
+fn reason_refused(call: syntax.Call) -> Result(String, Nil) {
+  case
+    syntax.argument(
+      arguments: call.arguments,
+      label: "because",
+      position: syntax.LastArgument,
+    )
+  {
+    Some(glance.String(value:, ..)) ->
+      case string.trim(value) {
+        "" -> Ok("a look at a mailbox whose `because` is blank")
+        _ -> Error(Nil)
+      }
+    Some(_) | None ->
+      Ok(
+        "a look at a mailbox whose `because` is not a string written in the call",
+      )
+  }
 }

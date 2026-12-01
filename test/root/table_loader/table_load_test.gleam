@@ -56,6 +56,7 @@ import gleam/option.{Some}
 import gleam/result
 import root/ask_support
 import simplifile
+import support/already_there
 import support/client_tables
 import support/fixture_tables
 import support/fresh_node
@@ -790,15 +791,21 @@ pub fn a_derived_value_is_built_once_from_the_loaded_tables_and_every_read_gives
       derivations: [ids_derivation(built)],
     )
     as "a planted table loads with a derivation"
-  assert process.receive(built, 0) == Ok(Nil)
+  assert already_there.look(
+      built,
+      because: "store.read runs the derivation in this process, so its send ran before read returned",
+    )
+    == Ok(Nil)
     as "the load built the derived value once"
   let first: List(Int) = store.derived(tables:, key: ids_key)
   let second: List(Int) = store.derived(tables:, key: ids_key)
   assert first == [1, 3] as "the ids of the two planted rows, read by the build"
   assert second == first as "every read gives the value the load built"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(built, 0) == Error(Nil)
+  assert already_there.look(
+      built,
+      because: "reading the value runs no derivation, and the one the load ran sent in this process before read returned",
+    )
+    == Error(Nil)
     as "reading the value does not build it again"
 }
 
@@ -846,8 +853,10 @@ pub fn a_derived_value_is_not_built_when_a_required_row_is_missing_test() -> Nil
     ),
   )
     as "Creature2 row 1 names a LocalizedText row the planted table lacks, so the load fails"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(built, 0) == Error(Nil)
+  assert already_there.look(
+      built,
+      because: "store.read returned its error in this process, and a derivation it ran would have sent before that",
+    )
+    == Error(Nil)
     as "a derivation reads tables the requirements have vouched for, so it is not built when one fails"
 }

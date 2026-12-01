@@ -4,7 +4,7 @@
 //// dropped.
 
 import gleam/erlang/atom.{type Atom}
-import gleam/erlang/process.{type Pid, type Subject}
+import gleam/erlang/process.{type Pid}
 import tools/open_wait
 
 /// The process, once it has taken every message that was in its mailbox when
@@ -36,17 +36,6 @@ pub fn queued(pid: Pid) -> Int
 /// the process does not copy the messages waiting for it.
 @external(erlang, "mailbox_support_ffi", "kept_off_heap")
 pub fn kept_off_heap(pid: Pid) -> Bool
-
-/// Every message waiting in the subject, in the order they came, taken out of
-/// it. A message a process sent before a signal it sent afterwards, such as
-/// its end, is waiting once that signal has come: Erlang orders signals per
-/// sender.
-pub fn drain(messages: Subject(message)) -> List(message) {
-  case process.receive(messages, 0) {
-    Ok(message) -> [message, ..drain(messages)]
-    Error(Nil) -> []
-  }
-}
 
 /// Whether a `gen_server` call made by `caller` is in the process's mailbox: a
 /// call made to a process that takes none, because it is suspended or stopping

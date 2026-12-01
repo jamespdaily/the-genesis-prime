@@ -12,6 +12,7 @@ import genesis_prime/data/table/loader/store
 import gleam/erlang/process
 import gleam/list
 import simplifile
+import support/already_there
 import support/client_tables
 import support/planted_table.{Integer}
 import support/table_cache
@@ -76,7 +77,12 @@ pub fn a_changed_table_source_rebuilds_the_saved_cache_test() -> Nil {
       planted_class_tables(folder)
     })
   }
-  let built = fn() { drained(builds, 0) }
+  let built = fn() {
+    list.length(already_there.drained(
+      builds,
+      because: "table_cache.load runs the build in this process, so each build's send ran before load returned",
+    ))
+  }
   // Nothing saved: built. The same source: not built again.
   let first = load(class_file([1, 2]), "code one")
   assert built() == 1
@@ -112,14 +118,6 @@ pub fn a_changed_table_source_rebuilds_the_saved_cache_test() -> Nil {
   assert rebuilt == planted_class_tables_of(class_file([1, 2, 3]))
   assert load(class_file([1, 2, 3]), "code two") == rebuilt
   assert built() == 0
-}
-
-/// How many builds have run since the last count.
-fn drained(builds: process.Subject(Nil), count: Int) -> Int {
-  case process.receive(builds, 0) {
-    Ok(Nil) -> drained(builds, count + 1)
-    Error(Nil) -> count
-  }
 }
 
 fn planted_class_tables_of(files: List(#(String, BitArray))) -> store.Tables {

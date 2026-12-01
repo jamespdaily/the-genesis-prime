@@ -30,6 +30,7 @@ import platform/service/asking_service_rule.{
 import platform/service/service_ask_support.{type Observed}
 import platform/service/service_shell_creature_test
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/gate_rule
@@ -264,7 +265,10 @@ pub fn an_answer_after_a_service_asks_deadline_gives_the_rule_no_input_and_is_ne
     fn() { !list.contains(mailbox_support.monitored(service_pid), gate_pid) },
   )
   let outcomes =
-    mailbox_support.drain(observed)
+    already_there.drained(
+      observed,
+      because: "the shell sends the observe before the step's effects, and the poll saw the monitor gone, an effect of that step",
+    )
     |> list.filter(fn(taken: Observed) {
       case taken.0 {
         OwnEvent(ServiceAnswered(..)) -> True
@@ -712,13 +716,21 @@ pub fn a_call_made_to_a_service_during_its_ask_is_answered_after_the_ask_and_a_l
       _,
     ),
     #(OwnEvent(Asked(caller: CallerId(2), message: Echo(9))), _),
-  ] = mailbox_support.drain(b_observed)
+  ] =
+    already_there.drained(
+      b_observed,
+      because: "settled(b_pid) shows B took what it was sent, and B sent every observe in its steps",
+    )
     as "B took A's call after its own ask ended"
   let assert [
     #(OwnEvent(Started), _),
     #(OwnEvent(Asked(..)), _),
     #(OwnEvent(ServiceAnswered(outcome: NoAnswerInTime, ..)), _),
-  ] = mailbox_support.drain(a_observed)
+  ] =
+    already_there.drained(
+      a_observed,
+      because: "settled(a_pid) shows A took what it was sent, and A sent every observe in its steps",
+    )
     as "A took nothing for B's late reply"
   let _reason = ask_support.stop_tree(a_tree)
   let _reason = ask_support.stop_tree(b_tree)
@@ -896,7 +908,11 @@ pub fn a_step_that_ends_in_an_ask_after_a_stop_during_an_earlier_ask_gets_stoppe
     #(Stopping(..), _),
   ] = drain_when(observed, count: 5)
     as "the second ask got StoppedWaiting from the step that took the first, and Stopping came after"
-  assert mailbox_support.drain(calls) == [OfGate(gate_rule.Await(1))]
+  assert already_there.drained(
+      calls,
+      because: "the directory hook runs in the service shell, which sent the fifth observed event, Stopping, after it",
+    )
+    == [OfGate(gate_rule.Await(1))]
     as "the directory was called for the first ask only"
   let _reason = ask_support.stop_tree(tree)
   Nil
@@ -960,7 +976,11 @@ pub fn a_service_that_crashes_during_its_ask_restarts_empty_and_the_answer_that_
   assert service_ask_support.reply(from: again)
     == Outcomed(ask: 1, outcome: Answer(FromGate(gate_rule.Echoed(2))))
     as "the restarted service begins from its rule's new: its first ask is numbered 1 again, and it got its own answer, not the old one"
-  let taken = mailbox_support.drain(b_observed)
+  let taken =
+    already_there.drained(
+      b_observed,
+      because: "instance 2 sent the observe of its second ask before it sent the reply the test took",
+    )
   let outcomes =
     list.filter(taken, fn(entry: Observed) {
       case entry.0 {

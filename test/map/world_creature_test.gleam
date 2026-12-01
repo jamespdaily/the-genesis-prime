@@ -48,6 +48,7 @@ import gleam/option.{None}
 import gleam/string
 import root/ask_support
 import shared/creature/spawn_support
+import support/already_there
 import support/creature_news_support
 import support/driven_time
 import support/event_wait
@@ -282,7 +283,11 @@ pub fn a_map_that_ends_while_its_burst_of_starts_runs_ends_every_creature_it_sta
     })
   event_wait.until("the first creature of the burst runs", fn() {
     world_support.creature_pids(world) != []
-    || process.receive(verdicts, 0) == Ok(Nil)
+    || already_there.look(
+      verdicts,
+      because: "each poll of this until looks again, and the settler sends once the map has taken its Join step",
+    )
+    == Ok(Nil)
   })
   assert world_support.creature_pids(world) != []
     as "the map took its Join step and no creature of the burst started"

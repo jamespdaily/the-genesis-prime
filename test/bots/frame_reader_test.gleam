@@ -12,7 +12,7 @@ import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
-import gleam/result
+import support/already_there
 import support/number_support
 import tools/owned_test
 
@@ -33,7 +33,12 @@ fn encoded(sent: Frame) -> BitArray {
 /// A reader of the reads queued on the subject: what is there, and an error
 /// once nothing is left, as a connection that went quiet.
 fn reads_from(reads: Subject(BitArray)) -> fn() -> Result(BitArray, Nil) {
-  fn() { process.receive(reads, 0) |> result.replace_error(Nil) }
+  fn() {
+    already_there.look(
+      reads,
+      because: "queue sent every read from this process before the reader runs",
+    )
+  }
 }
 
 fn queue(reads: List(BitArray)) -> fn() -> Result(BitArray, Nil) {

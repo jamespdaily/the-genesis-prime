@@ -20,6 +20,7 @@ import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import gleam/string
 import root/ask_support
+import support/already_there
 import support/event_wait
 import support/mailbox_support
 import tools/log_capture
@@ -132,9 +133,11 @@ pub fn an_asker_of_a_child_that_does_not_start_logs_the_reason_and_one_of_a_supe
     ))
     == Error(Nil)
   log_capture.stop(capture)
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(lines, 0) == Error(Nil)
+  assert already_there.look(
+      lines,
+      because: "the capture is of this process, start_child ran in it and the logger sends in line; stop orders nothing",
+    )
+    == Error(Nil)
     as "a supervisor that is not running logs nothing: it is stopping or restarting, and says so itself"
 }
 

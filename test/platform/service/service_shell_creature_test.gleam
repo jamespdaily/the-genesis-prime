@@ -21,6 +21,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/otp/supervision.{type ChildSpecification}
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/gate_rule
 import tools/open_wait
@@ -132,9 +133,11 @@ pub fn a_creature_that_does_not_start_comes_back_as_not_started_and_no_watch_is_
     )
     == gate_rule.Opened(-1)
     as "the failed start reached the rule as CreatureNotStarted with the watch's id"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(located, within: 0) == Error(Nil)
+  assert already_there.look(
+      located,
+      because: "the shell looks the address up inside start_creature, before the outcome it sent and the test took",
+    )
+    == Error(Nil)
     as "no watch was opened for a creature that did not start: its address was never looked up"
   process.kill(target)
   let _reason = ask_support.stop_tree(tree)
@@ -230,9 +233,12 @@ pub fn a_creature_that_starts_is_watched_at_its_address_and_its_end_comes_back_a
     )
     == a_creatures_address()
     as "the creature that started is watched at the address its unit gives"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(ended, within: 0) == Error(Nil)
+  driven_time.wait_until_quiet(time)
+  assert already_there.look(
+      ended,
+      because: "the clock's barrier suspended the shell after it took what the step caused, and its sends precede its reply",
+    )
+    == Error(Nil)
     as "the creature runs, so the watch has not ended"
   let down = process.monitor(target)
   process.kill(target)
@@ -271,19 +277,37 @@ pub fn a_timer_fires_once_and_a_cancelled_timer_never_fires_test() -> Nil {
   assert ask_support.call_gate(gate, gate_rule.StartTimerAs(3, 400))
     == gate_rule.Echoed(3)
   driven_time.advance(time:, ms: 19)
-  assert process.receive(fires, 0) == Error(Nil)
+  assert already_there.look(
+      fires,
+      because: "the advance(19) barrier suspended the shell after it took what was due, and its sends precede its reply",
+    )
+    == Error(Nil)
     as "the timer started for 20 ms has not fired at 19 ms"
   driven_time.advance(time:, ms: 1)
-  assert process.receive(fires, 0)
+  assert already_there.look(
+      fires,
+      because: "the advance(1) barrier suspended the shell after it took the Elapsed, and its sends precede its reply",
+    )
     == Ok(gate_rule.Opened(gate_rule.timer_key_base + 1))
     as "the timer's firing reached the rule as ServiceTimerFired with its id, at 20 ms"
-  assert process.receive(last, 0) == Error(Nil)
+  assert already_there.look(
+      last,
+      because: "the advance(1) barrier suspended the shell after it took what was due, and its sends precede its reply",
+    )
+    == Error(Nil)
     as "the timer started for 400 ms has not fired at 20 ms"
   driven_time.advance(time:, ms: 380)
-  assert process.receive(last, 0)
+  assert already_there.look(
+      last,
+      because: "the advance(380) barrier suspended the shell after it took the Elapsed, and its sends precede its reply",
+    )
     == Ok(gate_rule.Opened(gate_rule.timer_key_base + 3))
     as "the last timer fired at 400 ms"
-  assert process.receive(cancelled, 0) == Error(Nil)
+  assert already_there.look(
+      cancelled,
+      because: "the advance(380) barrier suspended the shell after it took what was due, and its sends precede its reply",
+    )
+    == Error(Nil)
     as "the cancelled timer, due before every other, never fired"
   let _reason = ask_support.stop_tree(tree)
   Nil
@@ -323,10 +347,17 @@ pub fn a_creature_timer_started_in_the_step_that_started_it_fires_when_the_drive
     == a_creature()
     as "the creature the rule named was started"
   driven_time.advance(time:, ms: 59_999)
-  assert process.receive(fires, 0) == Error(Nil)
+  assert already_there.look(
+      fires,
+      because: "the advance(59_999) barrier suspended the shell after it took what was due, and its sends precede its reply",
+    )
+    == Error(Nil)
     as "the timer started for 60 000 ms has not fired at 59 999 ms"
   driven_time.advance(time:, ms: 1)
-  assert process.receive(fires, 0)
+  assert already_there.look(
+      fires,
+      because: "the advance(1) barrier suspended the shell after it took the Elapsed, and its sends precede its reply",
+    )
     == Ok(gate_rule.Opened(gate_rule.timer_key_base + 9))
     as "the timer of the step that started a running creature fires when the clock reaches its time, not before"
   process.kill(target)
@@ -372,7 +403,11 @@ pub fn a_creature_that_exits_before_the_shell_watches_it_comes_back_as_watch_end
   // The clock's barrier waits for the shell to be quiet: what the step caused is in the
   // rule's mailbox by then.
   driven_time.advance(time:, ms: 0)
-  assert process.receive(ended, within: 0) == Ok(gate_rule.Opened(5))
+  assert already_there.look(
+      ended,
+      because: "the advance(0) barrier suspended the shell after it took what the step caused, and its sends precede its reply",
+    )
+    == Ok(gate_rule.Opened(5))
     as "the end of the watch the step opened reached the rule as WatchEnded with the watch's id"
   let _reason = ask_support.stop_tree(tree)
   Nil

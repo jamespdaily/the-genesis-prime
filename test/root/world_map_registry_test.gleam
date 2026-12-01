@@ -49,6 +49,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import root/ask_support
 import shared/creature/spawn_support
+import support/already_there
 import support/character_support
 import support/character_tables
 import support/connection_rule_support as support
@@ -419,9 +420,11 @@ pub fn an_ask_past_its_deadline_is_never_sent_to_maps_test() -> Nil {
     == Error(Nil)
   let anything =
     process.new_selector() |> process.select_other(fn(message) { message })
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.selector_receive(anything, within: 0) == Error(Nil)
+  assert already_there.look_selected(
+      anything,
+      because: "find_or_start ran in this process and the registered name is this process, so a send would be this process's own earlier send",
+    )
+    == Error(Nil)
     as "the asker's deadline had passed before it sent, so Maps is never asked: the find would start a map nobody waits for"
 }
 

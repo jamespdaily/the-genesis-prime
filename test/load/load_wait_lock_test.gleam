@@ -23,6 +23,7 @@ import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
 import root/ask_support
+import support/already_there
 import support/character_support
 import support/content_support
 import support/database_support
@@ -106,7 +107,11 @@ pub fn the_holders_lock_makes_the_saves_lock_statement_wait_until_it_is_released
     body: fn() {
       lock_for_save(scene:, account:, character_id:, done:)
       event_wait.until("the save's lock statement waits for the holder", fn() {
-        assert process.receive(done, 0) == Error(Nil)
+        assert already_there.look(
+            done,
+            because: "the holder keeps the row lock for the whole body, so the statement cannot return; each poll looks again",
+          )
+          == Error(Nil)
           as "the statement returned while the holder held the row"
         load_wait_lock.waiting(pool: scene.locks) == 1
       })
@@ -189,7 +194,11 @@ pub fn a_buy_asked_of_the_store_waits_while_the_holder_holds_the_buyers_row_and_
     body: fn() {
       ask_buy(scene:, account:, character_id:, epoch:, reply: replies)
       event_wait.until("the buy's statement waits for the holder", fn() {
-        assert process.receive(replies, 0) == Error(Nil)
+        assert already_there.look(
+            replies,
+            because: "the holder keeps the row lock for the whole body, so the buy cannot be answered; each poll looks again",
+          )
+          == Error(Nil)
           as "the buy was answered while the holder held the character's row"
         load_wait_lock.waiting(pool: scene.locks) >= 1
       })

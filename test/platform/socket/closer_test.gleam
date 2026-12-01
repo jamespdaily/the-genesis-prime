@@ -14,6 +14,7 @@ import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import root/ask_support
+import support/already_there
 import support/asking_rule
 import support/driven_time
 import support/event_wait
@@ -36,10 +37,19 @@ pub fn a_listener_the_closer_cannot_close_is_logged_as_a_warning_with_the_reason
       directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
       with: fn(builder) { supervisor.add(builder, closer.supervised([nobody])) },
     )
+  let assert [closer_pid, _listener] =
+    supervisor_children.in_start_order(server.supervisor)
+    as "the tree holds the closer, then its own listener"
+  let closer_ended = process.monitor(closer_pid)
   ask_support.stop(server)
+  let _reason =
+    ask_support.ended(watched: closer_ended, what: "the closer to end")
   log_capture.stop(capture)
   let closed =
-    mailbox_support.drain(lines)
+    already_there.drained(
+      lines,
+      because: "the closer logs in its own process before it ends, and its own DOWN was taken",
+    )
     |> list.filter(fn(line) { string.contains(line.1, "listener") })
     |> list.map(fn(line) { #(line.0, line.1) })
   assert list.contains(closed, #(
@@ -86,6 +96,7 @@ pub fn a_listener_whose_supervisor_ends_while_the_close_waits_does_not_stop_the_
   // waits, and the supervisor then ends while the call waits (an exit with the
   // reason `killed`, which the caller of a call sees as `{killed, {gen_server,
   // call, ...}}`).
+  let closer_ended = process.monitor(closer)
   let assert True = ask_support.suspend_process(first_supervisor)
     as "the listener's supervisor was suspended"
   let stopping = ask_support.begin_stop_tree(closing.supervisor)
@@ -99,13 +110,18 @@ pub fn a_listener_whose_supervisor_ends_while_the_close_waits_does_not_stop_the_
     )
     == ask_support.shutdown()
     as "the closing tree stopped as a stop ends it"
+  let _reason =
+    ask_support.ended(watched: closer_ended, what: "the closer to end")
   log_capture.stop(capture)
   assert ask_support.listening_sockets_of(second.name) == []
     as "the listener after the one that ended holds no listening socket"
   assert list.all(second_sockets, fn(socket) { !ask_support.is_open(socket) })
     as "the listener after the one that ended was closed to new connections: its socket is closed"
   let closed =
-    mailbox_support.drain(lines)
+    already_there.drained(
+      lines,
+      because: "the closer logs in its own process before it ends, and its own DOWN was taken",
+    )
     |> list.filter(fn(line) { string.contains(line.1, "listener") })
     |> list.map(fn(line) { #(line.0, line.1) })
   assert list.contains(closed, #(

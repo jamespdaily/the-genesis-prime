@@ -918,6 +918,401 @@ fn a_probe_breach_cases() -> List(Case) {
   ]
 }
 
+// ── The receive bound ───────────────────────────────────────────────────────
+
+fn receive_bound() -> real_time_rule.Rule {
+  real_time_rule.ReceiveBound(exceptions: real_time_rule.receive_exceptions())
+}
+
+/// A case of the receive-bound row over planted files.
+fn bound_case(
+  files: List(source.SourceFile),
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  Case(rule: receive_bound(), files:, expected: Lines(expected), reason:)
+}
+
+const bound_imports = [
+  "import gleam/erlang/process", "import gleam/list", "import other",
+]
+
+/// The planted file `path`: the imports, a blank line, then `pub fn planted() {`
+/// and the body. `at` are the body's lines, counted from 0, that the rule
+/// is expected to refuse.
+fn bound_in(
+  path path: String,
+  imports imports: List(String),
+  body body: List(String),
+  at at: List(Int),
+  reason reason: String,
+) -> Case {
+  let first = list.length(imports) + 3
+  bound_case(
+    [
+      planted.file(
+        path,
+        list.flatten([imports, ["", "pub fn planted() {"], body, ["}"]]),
+      ),
+    ],
+    list.map(at, fn(index) { first + index }),
+    reason,
+  )
+}
+
+fn bound_row(body: List(String), at: List(Int), reason: String) -> Case {
+  bound_in(
+    path: "test/planted_test.gleam",
+    imports: bound_imports,
+    body:,
+    at:,
+    reason:,
+  )
+}
+
+/// A planted file of exactly these lines, refused at `expected`.
+fn bound_lines(
+  path path: String,
+  lines lines: List(String),
+  expected expected: List(Int),
+  reason reason: String,
+) -> Case {
+  bound_case([planted.file(path, lines)], expected, reason)
+}
+
+fn erlang_bound(
+  lines: List(String),
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  bound_lines(path: "test/planted_ffi.erl", lines:, expected:, reason:)
+}
+
+fn receive_bound_cases() -> List(Case) {
+  let helper_row = fn(body, at, reason) {
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import support/already_there", "import gleam/list"],
+      body:,
+      at:,
+      reason:,
+    )
+  }
+  [
+    bound_row(["  process.receive(subject, 0)"], [0], "a receive at 0"),
+    bound_row(
+      ["  process.receive(from: subject, within: 0)"],
+      [0],
+      "a labelled receive at 0",
+    ),
+    bound_row(
+      ["  process.selector_receive(from: selector, within: 0)"],
+      [0],
+      "a selector_receive at 0",
+    ),
+    bound_row(["  subject |> process.receive(0)"], [0], "a piped receive at 0"),
+    bound_row(
+      ["  list.map(subjects, process.receive(_, 0))"],
+      [0],
+      "a captured receive at 0",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import gleam/erlang/process.{receive}"],
+      body: ["  receive(subject, 0)"],
+      at: [0],
+      reason: "an unqualified import of receive, called at 0",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import gleam/erlang/process as p"],
+      body: ["  p.receive(subject, 0)"],
+      at: [0],
+      reason: "an aliased import of process, receive at 0",
+    ),
+    bound_in(
+      path: "test/support/planted_support.gleam",
+      imports: bound_imports,
+      body: ["  process.receive(subject, 0)"],
+      at: [0],
+      reason: "a zero bound in a support module",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import gleam/erlang/process", "import support/event_wait"],
+      body: [
+        "  event_wait.until(\"x\", fn() {",
+        "    process.receive(subject, 0) == Ok(1)",
+        "  })",
+      ],
+      at: [1],
+      reason: "a zero bound inside the closure of an event_wait.until",
+    ),
+    bound_in(
+      path: "test/platform/readiness_test.gleam",
+      imports: bound_imports,
+      body: ["  process.receive(subject, 0)"],
+      at: [0],
+      reason: "a zero bound in a file the real-clock row exempts: this row ignores that list",
+    ),
+    bound_in(
+      path: "test/support/already_there.gleam",
+      imports: bound_imports,
+      body: ["  process.receive(subject, 0)"],
+      at: [],
+      reason: "the one module that looks at a mailbox without waiting",
+    ),
+    bound_in(
+      path: "test/platform/readiness_test.gleam",
+      imports: bound_imports,
+      body: ["  process.receive(subject, within: wait_ms)"],
+      at: [0],
+      reason: "a variable bound, in a file the real-clock row exempts: it may be 0",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: bound_imports,
+      body: ["  process.receive(subject, within: other.wait_ms)"],
+      at: [0],
+      reason: "a constant of another module as the bound",
+    ),
+    bound_lines(
+      path: "test/planted_test.gleam",
+      lines: [
+        "import gleam/erlang/process",
+        "",
+        "const wait_ms = 100",
+        "",
+        "pub fn planted() {",
+        "  process.receive(subject, within: wait_ms)",
+        "}",
+      ],
+      expected: [],
+      reason: "a constant of the same module with a positive literal",
+    ),
+    bound_lines(
+      path: "test/planted_test.gleam",
+      lines: [
+        "import gleam/erlang/process",
+        "",
+        "const wait_ms = 0",
+        "",
+        "pub fn planted() {",
+        "  process.receive(subject, within: wait_ms)",
+        "}",
+      ],
+      expected: [6],
+      reason: "a constant of the same module whose value is 0",
+    ),
+    bound_row(
+      ["  let receive = process.receive", "  receive(subject, 0)"],
+      [0],
+      "the function as a value: its bound is not read",
+    ),
+    bound_row(
+      ["  list.map(subjects, process.receive)"],
+      [0],
+      "the function passed on: its bound is not read",
+    ),
+    bound_row(
+      [
+        "  process.receive(subject, 10)",
+        "  process.receive_forever(subject)",
+        "  other.receive(subject, 0)",
+      ],
+      [],
+      "a positive literal, a wait with no bound and another module's receive are no breach of this row",
+    ),
+    bound_lines(
+      path: "test/tools/owned_test.gleam",
+      lines: [
+        "import gleam/erlang/process",
+        "",
+        "fn wait(within) {",
+        "  process.selector_receive(selector, within:)",
+        "}",
+        "",
+        "fn other(within) {",
+        "  process.selector_receive(selector, within:)",
+        "}",
+      ],
+      expected: [8],
+      reason: "the runner's own wait takes the time left of the test's deadline; the same call in another function is refused",
+    ),
+    bound_lines(
+      path: "test/planted_test.gleam",
+      lines: [
+        "import gleam/erlang/process.{receive}",
+        "",
+        "pub fn planted(receive) {",
+        "  receive(subject, 0)",
+        "}",
+      ],
+      expected: [4],
+      reason: "a parameter named receive is read as the import: no scope is resolved, and a refusal is the safe side",
+    ),
+    helper_row(
+      ["  already_there.look(subject, because: \"the call returned\")"],
+      [],
+      "a look with a literal reason",
+    ),
+    helper_row(
+      ["  already_there.look(subject, \"the call returned\")"],
+      [],
+      "a look with the reason by position",
+    ),
+    helper_row(
+      [
+        "  list.map(subjects, already_there.look(_, because: \"the call returned\"))",
+      ],
+      [],
+      "a capture with the subject as the hole and a literal reason",
+    ),
+    helper_row(
+      ["  list.map(reasons, already_there.look(subject, _))"],
+      [0],
+      "a capture whose hole is the reason",
+    ),
+    helper_row(
+      ["  already_there.look(subject, because: reason)"],
+      [0],
+      "a reason held in a variable",
+    ),
+    helper_row(
+      ["  already_there.look(subject, because:)"],
+      [0],
+      "a punned label as the reason",
+    ),
+    helper_row(
+      [
+        "  already_there.look(subject, because: \"\")",
+        "  already_there.look(subject, because: \"  \")",
+      ],
+      [0, 1],
+      "a blank reason and a reason of spaces",
+    ),
+    helper_row(
+      [
+        "  let look = already_there.look",
+        "  list.map(subjects, already_there.look)",
+      ],
+      [0, 1],
+      "the helper as a value: its reason is not read",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import support/already_there as there"],
+      body: [
+        "  there.look(subject, reason)",
+        "  there.look(subject, \"the call returned\")",
+      ],
+      at: [0],
+      reason: "an aliased import of the helper: a variable reason is refused, a literal is not",
+    ),
+    bound_in(
+      path: "test/planted_test.gleam",
+      imports: ["import support/already_there.{look}"],
+      body: [
+        "  look(subject, reason)",
+        "  look(subject, \"the call returned\")",
+      ],
+      at: [0],
+      reason: "an unqualified import of the helper: a variable reason is refused, a literal is not",
+    ),
+    bound_lines(
+      path: "test/support/already_there.gleam",
+      lines: [
+        "import gleam/erlang/process",
+        "",
+        "pub fn look(from subject, because reason) {",
+        "  process.receive(subject, 0)",
+        "}",
+        "",
+        "pub fn message(from subject, because reason) {",
+        "  look(subject, reason)",
+        "}",
+      ],
+      expected: [],
+      reason: "the helper's own functions pass their reason on",
+    ),
+    erlang_bound(
+      ["f() ->", "    receive tick -> ok after 0 -> none end."],
+      [2],
+      "a receive that only looks",
+    ),
+    erlang_bound(
+      [
+        "f() ->",
+        "    receive tick -> ok after infinity -> none end,",
+        "    receive tick -> ok after 100 -> none end.",
+      ],
+      [],
+      "a receive that waits for ever or a time is another row's",
+    ),
+    erlang_bound(
+      [
+        "f() ->",
+        "    %% receive tick -> ok after 0 -> none end",
+        "    X = \"receive tick -> ok after 0 -> none end\",",
+        "    X.",
+      ],
+      [],
+      "an after 0 in a comment or a string is no receive",
+    ),
+    erlang_bound(
+      ["f() ->", "    try g()", "    after", "        0", "    end."],
+      [],
+      "the after of a try is no receive's",
+    ),
+    erlang_bound(
+      [
+        "f() ->",
+        "    receive",
+        "        a ->",
+        "            receive b -> ok after 0 -> none end",
+        "    after infinity -> ok",
+        "    end.",
+      ],
+      [4],
+      "a receive inside a receive's clause is found at its own line, the outer one is not",
+    ),
+    bound_lines(
+      path: "test/support/spawn_watch_ffi.erl",
+      lines: [
+        "drain(S) ->",
+        "    receive",
+        "        x -> drain(S)",
+        "    after 0 -> S",
+        "    end.",
+      ],
+      expected: [],
+      reason: "the tracer's drain runs after trace_delivered(all)",
+    ),
+    bound_lines(
+      path: "test/support/spawn_watch_ffi.erl",
+      lines: [
+        "drain(S) ->",
+        "    receive x -> ok after 0 -> S end.",
+        "",
+        "other() ->",
+        "    receive x -> ok after 0 -> none end.",
+      ],
+      expected: [5],
+      reason: "another function of that file is refused",
+    ),
+    bound_lines(
+      path: "test/support/spawn_watch_ffi.erl",
+      lines: [
+        "drain(S) ->",
+        "    receive x -> ok after 0 -> S end,",
+        "    receive y -> ok after 0 -> S end.",
+      ],
+      expected: [3],
+      reason: "a second look in the drain itself is refused: the exception is one look",
+    ),
+  ]
+}
+
 /// Every case of the table: the real-clock scan's, then the other rows'.
 fn time_cases() -> List(Case) {
   list.flatten([
@@ -932,6 +1327,7 @@ fn time_cases() -> List(Case) {
     a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_cases(),
     a_listed_file_cases(),
     a_probe_breach_cases(),
+    receive_bound_cases(),
     row_cases(),
   ])
 }
