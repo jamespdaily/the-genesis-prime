@@ -7,17 +7,19 @@
 //// file's order and it is the file's one owner.
 ////
 //// ```
-//// the link's shell, at its start, when GENESIS_RECORD_DIR is set:
-////   recorder.open_if (file and header) ─▶ writer.start(wire) ─▶ Writer
-//// a shell of the player:  taken(at, input) | sent(bytes) | closed(by)  ─ call ─▶ writer ─▶ appended, its sequence
-//// the unit's shell finds the writer by its connection's accept ordinal: `Recorders`
+//// a shell that holds a Writer:  taken(at, input) | sent(bytes) | closed(by)  ─ call ─▶ writer ─▶ appended, its sequence
 //// ```
 ////
-//// - **Started only when recording is on**: a connection with no recorder has no writer and
+//// Gap: no shell starts a writer. Only the writer supervisor of the server's tree uses this
+//// module, so a connection's shell records its own lines through `recorder`, and the unit's
+//// inputs are not recorded. `Recorders`, which would give a unit's shell its connection's writer,
+//// has no caller either.
+////
+//// - **For a recorded connection only**: a connection with no recorder has no writer and
 ////   no shell pays for one.
 //// - **A temporary child of the writer supervisor** (a factory supervisor under the server's
-////   tree, `service.temporary_factory`), started by the link's shell with its own pid as the
-////   owner. The writer monitors the owner: when the owning connection ends, with or without
+////   tree, `service.temporary_factory`), started by the shell that owns it, with its own pid as
+////   the owner. The writer monitors the owner: when the owning connection ends, with or without
 ////   calling `closed`, the writer ends after the commands already in its mailbox, so a crashed
 ////   connection leaves no writer behind. A file whose connection crashed has no closing line
 ////   (`wire_recording.read` calls it `Cut`; the live view reads it as far as it goes).
@@ -26,7 +28,7 @@
 ////   and the shell treats it as a failed recorder: one error line, no more lines, and the unit
 ////   goes on (it ends by its own watch on the connection).
 //// - **Each call returns the line's sequence**, allocated in the writer's handler, so a shell
-////   takes the sequence before it gives the bytes to its socket, as the link's shell does now.
+////   takes the sequence before it gives the bytes to its socket.
 //// - **A writer that fails ends the recording and no shell**: the first line it cannot write
 ////   is logged once, and every later call answers `Error(WriteError)` and writes nothing; no
 ////   shell is linked to the writer, so its end never ends one.
@@ -176,7 +178,7 @@ fn appended(
 }
 
 /// Starts the writer of the recording `recorder.open_if` made under the supervisor, owned by the
-/// calling process, which is the link's shell: a writer that dies ends the recording and no
+/// calling process, which is the shell that records: a writer that dies ends the recording and no
 /// shell, and the owner's end ends the writer. A call to it waits `answer_ms` for the answer.
 pub fn start(
   supervisor supervisor: Name(WriterSupervisor),
@@ -232,6 +234,9 @@ pub fn process(writer writer: Writer) -> Result(Pid, Nil) {
 /// a writer that has ended (its owner ended before this call reached it) answers `Error`, and so
 /// does one that is alive and gives no answer in time (stuck on a disk write), so a shell that
 /// calls it is never taken down with it and never waits on it for ever.
+///
+/// Gap: an answer that comes after `answer_ms` stays in the caller's mailbox, which nothing
+/// selects, while the writer still writes that line.
 fn asked(
   writer writer: Writer,
   command command: fn(Subject(Result(Int, WriteError))) -> Command,
