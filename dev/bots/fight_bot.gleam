@@ -4,6 +4,7 @@
 //// so a fight waits on the server's frames and never on a fixed time.
 
 import bots/game_client
+import bots/quest_bot
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/int
@@ -51,9 +52,15 @@ fn between_presses_ms(
 
 /// A press the server refused (0x7fc), with the result of each refusal: a caster that
 /// is dead or stunned, a target out of range or a cooldown still running gets no go, so
-/// no frame the fight waits for would ever come.
+/// no frame the fight waits for would ever come. It holds every frame the fight read,
+/// the refusal's among them, and the bytes read beyond them.
 pub type Refused {
-  Refused(client_cast_id: Int, results: List(Int))
+  Refused(
+    client_cast_id: Int,
+    results: List(Int),
+    frames: List(Frame),
+    have: BitArray,
+  )
 }
 
 /// The results of the refusals (0x7fc) of the press with this client cast id among the
@@ -82,6 +89,8 @@ pub fn refusals_in(
 /// connection's own random seed.
 pub fn presses_until_the_target_dies(
   ability ability: Ability,
+  aim aim: fn(List(Frame)) -> Nil,
+  reading reading: quest_bot.Reading,
   advance advance: fn(Int) -> Nil,
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
@@ -92,6 +101,8 @@ pub fn presses_until_the_target_dies(
 ) -> Result(#(List(Frame), BitArray), Refused) {
   presses_at_most(
     ability:,
+    aim:,
+    reading:,
     advance:,
     recharge_ms:,
     game:,
@@ -155,10 +166,19 @@ fn unstruck_message(
   <> health
 }
 
+/// Whether the press opened a RapidTap threshold (0x816): the ability's first tap casts the
+/// ability itself and strikes nothing, and each tap inside the threshold that follows casts
+/// the next stage (`opcode.0x816`, `press`).
+fn opened_a_threshold(pressed pressed: List(Frame)) -> Bool {
+  game_client.thresholds_opened_in(frames: pressed) != []
+}
+
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
 pub fn presses_at_most(
   ability ability: Ability,
+  aim aim: fn(List(Frame)) -> Nil,
+  reading reading: quest_bot.Reading,
   advance advance: fn(Int) -> Nil,
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
@@ -168,6 +188,7 @@ pub fn presses_at_most(
   seen seen: List(Frame),
   presses presses: Int,
 ) -> Result(#(List(Frame), BitArray), Refused) {
+  aim(seen)
   game_client.press_ability(
     game:,
     client_cast_id: cast_id,
@@ -176,29 +197,20 @@ pub fn presses_at_most(
   )
   let #(taken, have) = game_client.read_until_pong(game:, have:, number: 1)
   advance(ability.cast_ms)
-  let #(went, have) =
-    game_client.read_until(game:, have:, found: fn(went) {
-      let heard = list.append(seen, list.append(taken, went))
-      refusals_in(frames: list.append(taken, went), cast_id:) != []
-      || list.any(game_client.health_in(frames: heard), fn(health) {
-        health.0 == target
-      })
-      || list.any(game_client.missed_in(frames: heard), fn(missed) {
-        list.contains(missed.1, target)
-      })
-      || list.any(
-        game_client.go_targets_in(frames: list.append(taken, went)),
-        fn(go) { go.1 == [] },
-      )
-    })
-  let #(settled, have) = game_client.read_until_pong(game:, have:, number: 2)
-  let refused =
-    refusals_in(frames: list.flatten([taken, went, settled]), cast_id:)
+  // Every strike of the press has landed once the clock has run its time, and the settled
+  // read gives every frame the server wrote for it, however its processes order them.
+  let #(went, have) = reading(game, have)
+  let pressed = list.append(taken, went)
+  let refused = refusals_in(frames: pressed, cast_id:)
   use <- bool.guard(
     when: refused != [],
-    return: Error(Refused(client_cast_id: cast_id, results: refused)),
+    return: Error(Refused(
+      client_cast_id: cast_id,
+      results: refused,
+      frames: list.append(seen, pressed),
+      have:,
+    )),
   )
-  let pressed = list.flatten([taken, went, settled])
   let seen = list.append(seen, pressed)
   assert list.any(game_client.go_targets_in(frames: seen), fn(go) {
       list.contains(go.1, target)
@@ -206,6 +218,7 @@ pub fn presses_at_most(
     || list.any(game_client.missed_in(frames: seen), fn(missed) {
       list.contains(missed.1, target)
     })
+    || opened_a_threshold(pressed:)
     as unstruck_message(target:, cast_id:, pressed:, seen:)
   let dead = list.contains(game_client.deaths_in(frames: seen), #(target, True))
   let at_zero =
@@ -227,6 +240,8 @@ pub fn presses_at_most(
       let #(later, have) = game_client.read_until_pong(game:, have:, number: 3)
       presses_at_most(
         ability:,
+        aim:,
+        reading:,
         advance:,
         recharge_ms:,
         game:,

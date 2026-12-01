@@ -509,6 +509,23 @@ pub type CastEvent {
   ThresholdEnded(spell4_id: Int)
 }
 
+/// The spell of each 0x816 among the frames, in order: each threshold a press opened.
+pub fn thresholds_opened_in(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(casts_in(frames:), fn(event) {
+    case event {
+      ThresholdOpened(spell4_id:, ..) -> Ok(spell4_id)
+      CastConfirmed(..)
+      | CastRefused(..)
+      | CastStarted(..)
+      | CastWent(..)
+      | CastFinished(..)
+      | ThresholdIndex(..)
+      | ThresholdClosed(..)
+      | ThresholdEnded(..) -> Error(Nil)
+    }
+  })
+}
+
 /// The cast id and caster of each 0x7ff among the events that starts `spell4_id`.
 pub fn starts_of(
   events events: List(CastEvent),

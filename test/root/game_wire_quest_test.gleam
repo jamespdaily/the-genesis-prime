@@ -171,7 +171,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
-        recharge_ms: 0,
+        rows: game_wire_support.fight_rows(tables:, settings: started.settings),
         settled: fn(unit_id) {
           character_support.marker_creature_settled(
             settings: started.settings,
@@ -182,8 +182,15 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         spawns: Some(loaded),
       ),
     )
-  let assert Ok(played) = played
-    as { row.key <> ": the bot ran into a step that is no stop" }
+  let played = case played {
+    Ok(played) -> played
+    Error(stuck) ->
+      panic as {
+        row.key
+        <> ": the bot ran into a step that is no stop: "
+        <> tutorial_bot.describe_stuck(stuck:)
+      }
+  }
   let reached = bot_measure.reached(played.frames)
   let assert Ok(ended) =
     bot_measure.ended(

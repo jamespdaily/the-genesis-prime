@@ -2,8 +2,9 @@
 //// the order the client's tables give them, takes the Departures Terminal's yes and
 //// ends at the landing in the Northern Wilds. Each step is a named stretch of the path.
 //// The path ends early only at a `Stop`, a limit of the script that the server's own
-//// frames or the loaded spawns name: the quest the entry granted, the ability a bag slot
-//// holds, the result of a refused press, a creature with no spawn row. A step that cannot
+//// frames or the loaded spawns name: the quest the entry granted, a loadout with no ability to
+//// kill or none to interrupt with, the result of a refused press, a stun that did not break a
+//// turret's charge, a creature with no spawn row. A step that cannot
 //// go on for any other reason gives the `Stuck` that names it, and a step that waits on a
 //// frame that never comes is named to the test that owns the process (`open_wait`); neither
 //// is a stop.
@@ -23,11 +24,10 @@
 
 import bots/bot_frames
 import bots/fight_bot
+import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
-import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -54,10 +54,9 @@ pub type Env {
   Env(
     /// Moves the clock the server's timers run on by that many milliseconds.
     advance: fn(Int) -> Nil,
-    /// How long Paralytic Surge recharges after a press: the `spellCoolDown` of Spell4
-    /// 42352 on the rows the server holds (25 000 ms on the client's own), or 0 where a
-    /// test plants it away. The bot lets the clock run that long between presses.
-    recharge_ms: Int,
+    /// The rows the bot chooses its fighting abilities by: the plans and areas the server
+    /// holds, and its aggro ring.
+    rows: fight_plan.Rows,
     /// Returns when the creature of that unit has taken all it was sent, so a timer its
     /// last step started is on the clock.
     settled: fn(Int) -> Nil,
@@ -85,13 +84,15 @@ pub type Stuck {
 pub type Stop {
   /// The entry granted this quest, the first of the other faction's chain.
   QuestGranted(quest_id: Int)
-  /// The loadout's bag slot holds this Spell4Base (None: nothing) and not the script's
-  /// ability.
-  AbilityInSlot(bag_index: Int, spell4_base_id: Option(Int))
+  /// The loadout holds no ability to kill with, or none to interrupt with, by the rows.
+  NoFightingAbility(error: fight_plan.PlanError)
   /// The server answered the press with this client cast id with a 0x7fc of these results.
   PressRefused(client_cast_id: Int, results: List(Int))
   /// The creature has no row among the loaded spawns.
   MissingSpawn(creature_id: Int)
+  /// The press of the interrupter was answered and went, its cast ran its whole life, and the
+  /// turret's charge was not broken: the units its gos named are all the stun reached.
+  ChargeNotBroken(client_cast_id: Int, struck: List(Int))
 }
 
 /// The words a stop is recorded and printed in.
@@ -99,13 +100,7 @@ pub fn describe(stop stop: Stop) -> String {
   case stop {
     QuestGranted(quest_id:) ->
       "the entry granted quest " <> int.to_string(quest_id)
-    AbilityInSlot(bag_index:, spell4_base_id: Some(held)) ->
-      "slot "
-      <> int.to_string(bag_index)
-      <> " holds Spell4Base "
-      <> int.to_string(held)
-    AbilityInSlot(bag_index:, spell4_base_id: None) ->
-      "slot " <> int.to_string(bag_index) <> " holds nothing"
+    NoFightingAbility(error:) -> fight_plan.describe(error:)
     PressRefused(client_cast_id:, results:) ->
       "press "
       <> int.to_string(client_cast_id)
@@ -113,33 +108,18 @@ pub fn describe(stop stop: Stop) -> String {
       <> string.join(list.map(results, int.to_string), " ")
     MissingSpawn(creature_id:) ->
       "no spawn row of Creature2 " <> int.to_string(creature_id)
+    ChargeNotBroken(client_cast_id:, struck:) ->
+      "press "
+      <> int.to_string(client_cast_id)
+      <> " went on units ["
+      <> string.join(list.map(struck, int.to_string), " ")
+      <> "] and the turret's charge was not broken"
   }
 }
 
 /// The quest the entry grants a new Exile: the first of the chain the script plays
 /// (Quest2 10513, `tutorial_quest`; the Dominion's chain starts at 10521).
 const first_quest = 10_513
-
-/// The stop the frames of an entry give: the quest the entry granted when it is not the
-/// script's, else the ability the loadout holds in the script's slot when it is not the
-/// script's.
-pub fn entry_stop(entry entry: List(Frame)) -> Option(Stop) {
-  let granted =
-    bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
-  let slot = fight_bot.paralytic_surge.bag_index
-  let held =
-    list.find(game_client.loadout_in(frames: entry).abilities, fn(ability) {
-      ability.0 == slot
-    })
-    |> result.map(fn(ability) { ability.1 })
-    |> option.from_result
-  case granted, held {
-    [told, ..], _ if told.quest_id != first_quest ->
-      Some(QuestGranted(quest_id: told.quest_id))
-    _, Some(base) if base == fight_bot.paralytic_surge_spell4_base_id -> None
-    _, _ -> Some(AbilityInSlot(bag_index: slot, spell4_base_id: held))
-  }
-}
 
 /// How the server answered one press: its confirmation (0x7fd), the results of its refusal
 /// (0x7fc) matched by the client cast id, or neither.
@@ -241,17 +221,12 @@ const use_distance = 1.0
 
 /// The global cooldown a press waits out before the next press: the cooldownTime of
 /// SpellCoolDown 100, the `spellCoolDownIdGlobal` of every activate spell it presses
-/// (Spell4 85452, 86744, 87061), which is longer than Paralytic Surge's 500 (SpellCoolDown
-/// 154).
+/// (Spell4 85452, 86744, 87061), which is longer than the global cooldown of any ability of
+/// the Exile classes' bags (SpellCoolDown 82, 115, 121, 125, 154, 159 and 213, at most 1250).
 const global_cooldown_ms = 1500
 
-/// How far beyond a creature the bot stands to fight it: inside the 11 m reach of
-/// Paralytic Surge's cone (TelegraphDamage 2889, outer radius 11) and outside the
-/// creatures' aggro range of 10.
-const fight_distance = 10.5
-
-/// How far beyond a Sim-Turret the bot stands: inside its aggro range of 10, so it
-/// charges.
+/// How far beyond a Sim-Turret the bot prefers to stand: inside its aggro range of 10, so it
+/// charges. A press that does not reach so far is made from the nearest distance it reaches.
 const turret_distance = 8.0
 
 /// The projector of the hoverboard run (Creature2 73735), whose landing is WorldLocation2
@@ -321,6 +296,8 @@ pub opaque type Bot {
     clock: Int,
     cast_id: Int,
     own: Int,
+    /// What the fights press, chosen from the entry's loadout by `preflight`.
+    plan: Option(fight_plan.Plan),
   )
 }
 
@@ -403,12 +380,15 @@ pub type RunStopped {
 /// The run as a result for the caller that must not go on from a stop: the played run when
 /// it reached its landing, else the stop it ended at.
 pub fn require_no_stop(played played: Played) -> Result(Played, RunStopped) {
-  Ok(played)
+  case played.stopped {
+    None -> Ok(played)
+    Some(stop) -> Error(RunStopped(stop:))
+  }
 }
 
 /// A stuck run in a line: its step and its reason, never the frames it holds.
 pub fn describe_stuck(stuck stuck: Stuck) -> String {
-  string.drop_start(stuck.step, string.length(stuck.step))
+  stuck.step <> ": " <> stuck.reason
 }
 
 /// What the bot has heard of the units around it.
@@ -497,6 +477,7 @@ fn at_the_entry(
       clock: 100,
       cast_id: 1,
       own: own.unit_id,
+      plan: None,
     ),
     frames: entry,
     have:,
@@ -519,20 +500,46 @@ fn step(
   }
 }
 
-/// Stops the path when the entry gave what the script cannot play.
+/// Stops the path when the entry gave what the script cannot play: another faction's quest,
+/// or a loadout with no ability to kill or none to interrupt with. A base the rows do not
+/// hold is no stop but a failure of the run's rows. The bot keeps the plan the loadout gives.
 fn preflight(bot: Bot) -> Result(Bot, Halt) {
   let entry = frames_of(bot)
-  case game_client.loadout_in(frames: entry).abilities {
-    [] ->
-      Error(Blocked(
-        "the entry held no 0x111 of a bag item to read the slot from",
-      ))
-    [_, ..] ->
-      case entry_stop(entry) {
-        Some(stop) -> Error(Stopped(bot:, stop:))
-        None -> Ok(bot)
+  let abilities = game_client.loadout_in(frames: entry).abilities
+  use <- bool.guard(
+    when: abilities == [],
+    return: Error(Blocked(
+      "the entry held no 0x111 of a bag item to read the slot from",
+    )),
+  )
+  case bot_frames.decoded(entry, quest_state.message_id, quest_state.decode) {
+    [told, ..] if told.quest_id != first_quest ->
+      Error(Stopped(bot:, stop: QuestGranted(quest_id: told.quest_id)))
+    _ ->
+      case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
+        Ok(plan) -> Ok(Bot(..bot, plan: Some(plan)))
+        Error(fight_plan.UnknownBase(..) as error) ->
+          Error(Blocked(fight_plan.describe(error:)))
+        Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
       }
   }
+}
+
+/// What the fights press: the plan `preflight` made.
+fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
+  option.to_result(
+    bot.plan,
+    Blocked("a fight began before the preflight step planned the fights"),
+  )
+}
+
+/// The ability of the fight bot that a press of the plan is.
+fn ability_of(press press: fight_plan.Press) -> fight_bot.Ability {
+  fight_bot.Ability(
+    bag_index: press.bag_index,
+    cast_ms: press.lands_ms,
+    lingers_ms: press.wait_ms - press.lands_ms,
+  )
 }
 
 /// The client's answer to the entry: 0x635 for the 0x636 it holds, and the first 0xF2
@@ -1225,7 +1232,8 @@ fn depart(bot: Bot) -> Result(Bot, Halt) {
 // Fights
 
 /// Kills at least `kills` units of the creatures: for the nearest unit the bot has not
-/// killed it stands beyond it, faces it and presses Paralytic Surge until it dies. The
+/// killed it stands at the killer's distance from it, faces it and presses the killer until
+/// it dies. The
 /// press strikes every unit inside its cone and its box, so each unit of the creatures
 /// marked dead since the slay began is a kill, as the quest counts it, whichever read
 /// brought the news.
@@ -1249,16 +1257,25 @@ fn slay_since(
     return: Ok(bot),
   )
   use #(bot, unit_id, at) <- result.try(find(bot, creatures, PlacedByObjective))
-  let stands = #(at.0 +. fight_distance, at.1, at.2)
+  use plan <- result.try(plan_of(bot))
+  let killer = plan.killer
+  let stands = #(at.0 +. killer.stand_metres, at.1, at.2)
   let bot = move(bot, to: stands)
   face(bot:, from: stands, target: at)
   let bot = Bot(..bot, clock: bot.clock + 100)
+  // A press within the last press's global cooldown is held, and answers nothing until it ends.
+  bot.env.advance(global_cooldown_ms)
+  let bot = settle(bot)
+  let aim = facing_the_unit(bot:, unit_id:, from: stands)
+  aim([])
   use #(seen, have) <- result.try(
     result.map_error(
       fight_bot.presses_until_the_target_dies(
-        ability: fight_bot.paralytic_surge,
+        ability: ability_of(press: killer),
+        aim:,
+        reading: bot.env.reading,
         advance: bot.env.advance,
-        recharge_ms: bot.env.recharge_ms,
+        recharge_ms: 0,
         game: bot.game,
         have: bot.have,
         target: unit_id,
@@ -1276,10 +1293,31 @@ fn slay_since(
   }
 }
 
-/// A press the server refused (0x7fc) ends the path with the refusal's results.
+/// Turns the bot toward where the unit stands after the frames read so far: a creature that
+/// has seen the player comes to it, so a press that strikes in front of the caster must face
+/// the creature's place at that press.
+fn facing_the_unit(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  from from: Point,
+) -> fn(List(Frame)) -> Nil {
+  fn(seen) {
+    let others =
+      list.fold(seen, bot.units.others, fn(others, frame) {
+        game_client.observe(others:, frame:)
+      })
+    case dict.get(others, unit_id) {
+      Ok(at) -> face(bot:, from:, target: at)
+      Error(Nil) -> Nil
+    }
+  }
+}
+
+/// A press the server refused (0x7fc) ends the path with the refusal's results, holding the
+/// frames the fight read.
 fn refused(bot: Bot, refused: fight_bot.Refused) -> Halt {
   Stopped(
-    bot:,
+    bot: took(bot:, frames: refused.frames, have: refused.have),
     stop: PressRefused(
       client_cast_id: refused.client_cast_id,
       results: refused.results,
@@ -1302,16 +1340,11 @@ fn face(bot bot: Bot, from from: Point, target target: Point) -> Nil {
 /// opening lasts 15 s (Spell4Effects 224715).
 const opening_ms = 15_000
 
-/// The Paralytic Surge presses that fit in a Sim-Turret's opening, each 2700 ms after the
-/// last (Spell4Effects 96126): the presses at 2700 to 13500 ms after the interrupt.
-const presses_in_the_opening = 5
-
-/// The openings a bot of level 1 may take to destroy a turret: the turret's 0x937 health
-/// falls 14 a press from 150, so eleven presses destroy it, which takes three openings of
-/// five. The fourth is a spare for a deflected press: a turret deflects a strike with
-/// chance 0.016 (CreatureLevel 101's 0.05 times Creature2Difficulty 1's multiplier 0.32),
-/// and each deflect costs one of the fifteen presses of the three openings.
-const openings_to_destroy_a_turret = 4
+/// The most openings a bot may take to destroy a turret: a bound, not a count, since the
+/// loop ends at the turret's death. A turret deflects a strike with chance 0.016
+/// (CreatureLevel 101's 0.05 times Creature2Difficulty 1's multiplier 0.32), and a class whose
+/// killer takes little health a press needs several openings.
+const openings_to_destroy_a_turret = 12
 
 /// Walks in range of the nearest Sim-Turret and destroys it: one press interrupts each of
 /// its charges, and the presses within the opening that follows are all the damage it takes
@@ -1328,7 +1361,14 @@ fn destroy_a_turret(bot: Bot) -> Result(Bot, Halt) {
     False ->
       read_until(bot, what: "the turret's guard cast (0x7ff)", found: guarded)
   }
-  let stands = #(place.0 +. turret_distance, place.1, place.2)
+  use plan <- result.try(plan_of(bot))
+  let interrupter = plan.interrupter
+  let stands = #(
+    place.0
+      +. fight_plan.nearest_reach(press: interrupter, metres: turret_distance),
+    place.1,
+    place.2,
+  )
   game_client.move_to(
     game: bot.game,
     clock: bot.clock,
@@ -1351,6 +1391,7 @@ fn destroy_a_turret(bot: Bot) -> Result(Bot, Halt) {
     open_and_press(
       bot:,
       turret:,
+      place:,
       openings: openings_to_destroy_a_turret,
       broken: [],
     ),
@@ -1397,6 +1438,7 @@ fn charges_of(
 fn open_and_press(
   bot bot: Bot,
   turret turret: Int,
+  place place: Point,
   openings openings: Int,
   broken broken: List(Int),
 ) -> Result(Bot, Halt) {
@@ -1431,16 +1473,20 @@ fn open_and_press(
         <> " opened no charge, 0x7ff of Spell4 85469, in 3000 ms after its aggro or its guard's return",
       ))
   })
-  // The press interrupts the charge: Paralytic Surge's stun (Spell4Effects 96126) breaks
-  // it, and the turret's guard comes off. The read waits for each message of the
+  // The press interrupts the charge: the interrupter's stun breaks it, and the turret's guard
+  // comes off. The read waits for each message of the
   // interrupt, which the turret and the connection write in no fixed order.
+  use plan <- result.try(plan_of(bot))
+  let interrupter = plan.interrupter
+  let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
   game_client.press_ability(
     game: bot.game,
     client_cast_id: bot.cast_id,
-    bag_index: fight_bot.paralytic_surge.bag_index,
+    bag_index: interrupter.bag_index,
     target: 0,
   )
+  bot.env.advance(interrupter.lands_ms)
   let interrupt_cast = bot.cast_id
   let interrupted = fn(frames) {
     fight_bot.refusals_in(frames:, cast_id: interrupt_cast) != []
@@ -1460,14 +1506,50 @@ fn open_and_press(
       ]),
     )
     && list.any(frames, fn(frame) { frame.message_id == 0x087F })
-    && immunity_shown(frames:, turret:)
   }
-  let bot =
-    read_until(
-      bot,
-      what: "the interrupt of the turret's charge",
-      found: interrupted,
-    )
+  // The press's own frames are all the server wrote after it: the stun lands at the cast's
+  // delays, which the clock has run, and a connection's pong follows every frame the turret
+  // and the connection wrote for it (`settle`). A charge still unbroken then gets the cast's
+  // whole life, and one still unbroken after that is a stun that did not land.
+  let before = list.length(bot.chunks)
+  let since = fn(bot: Bot) {
+    list.take(bot.chunks, list.length(bot.chunks) - before)
+    |> list.reverse
+    |> list.flatten
+  }
+  turret_settled(bot:, turret:, when: "before the read of the interrupt")
+  let bot = settle(bot)
+  let #(bot, lingered) = case interrupted(since(bot)) {
+    True -> #(bot, False)
+    False -> {
+      bot.env.advance(interrupter.linger_ms)
+      turret_settled(bot:, turret:, when: "after the interrupter's cast ended")
+      #(settle(bot), True)
+    }
+  }
+  use <- bool.guard(
+    when: !interrupted(since(bot))
+      && press_answer(frames: since(bot), client_cast_id: interrupt_cast)
+      == PressUnanswered,
+    return: Error(Blocked(
+      "the interrupting press "
+      <> int.to_string(interrupt_cast)
+      <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
+    )),
+  )
+  use <- bool.guard(
+    when: !interrupted(since(bot)),
+    return: Error(Stopped(
+      bot:,
+      stop: ChargeNotBroken(
+        client_cast_id: interrupt_cast,
+        struck: list.flat_map(
+          game_client.go_targets_in(frames: since(bot)),
+          fn(go) { go.1 },
+        ),
+      ),
+    )),
+  )
   let refusals =
     fight_bot.refusals_in(
       frames: list.flatten(bot.chunks),
@@ -1477,18 +1559,57 @@ fn open_and_press(
     when: refusals != [],
     return: Error(refused(
       bot,
-      fight_bot.Refused(client_cast_id: interrupt_cast, results: refusals),
+      fight_bot.Refused(
+        client_cast_id: interrupt_cast,
+        results: refusals,
+        frames: [],
+        have: bot.have,
+      ),
     )),
   )
   turret_settled(bot:, turret:, when: "before the first press of the opening")
-  bot.env.advance(fight_bot.paralytic_surge_lingers_ms)
-  let bot = settle(bot)
+  let bot = case lingered {
+    True -> bot
+    False -> {
+      bot.env.advance(interrupter.linger_ms)
+      settle(bot)
+    }
+  }
+  let killer_at = #(
+    place.0 +. fight_plan.nearest_reach(press: killer, metres: turret_distance),
+    place.1,
+    place.2,
+  )
+  let bot = case killer_at == bot.at {
+    True -> bot
+    False -> {
+      let bot = move(bot, to: killer_at)
+      face(bot:, from: killer_at, target: place)
+      Bot(..bot, clock: bot.clock + 100)
+    }
+  }
+  // The presses that fit in the opening: the first goes at the interrupter's linger, each
+  // next one a wait later, the last one's go within the opening.
+  let presses_in_the_opening =
+    int.max(
+      1,
+      { opening_ms - interrupter.linger_ms - killer.lands_ms }
+        / killer.wait_ms
+        + 1,
+    )
+  let opening_used_ms =
+    interrupter.linger_ms
+    + { presses_in_the_opening - 1 }
+    * killer.wait_ms
+    + killer.lands_ms
   use #(killed, have) <- result.try(
     result.map_error(
       fight_bot.presses_at_most(
-        ability: fight_bot.paralytic_surge,
+        ability: ability_of(press: killer),
+        aim: fn(_) { Nil },
+        reading: bot.env.reading,
         advance: bot.env.advance,
-        recharge_ms: bot.env.recharge_ms,
+        recharge_ms: 0,
         game: bot.game,
         have: bot.have,
         target: turret,
@@ -1513,11 +1634,7 @@ fn open_and_press(
     False -> {
       // The opening ends 15000 ms after the interrupt, and the guard is cast anew.
       turret_settled(bot:, turret:, when: "before the opening ends")
-      bot.env.advance(
-        opening_ms
-        - presses_in_the_opening
-        * fight_bot.paralytic_surge_lingers_ms,
-      )
+      bot.env.advance(int.max(0, opening_ms - opening_used_ms))
       // The advance has written the guard's return, which the connection's pong follows.
       let bot = settle(bot)
       let returned = case
@@ -1537,7 +1654,7 @@ fn open_and_press(
           <> " cast no guard anew when its opening ended",
         )),
       )
-      open_and_press(bot:, turret:, openings: openings - 1, broken: [
+      open_and_press(bot:, turret:, place:, openings: openings - 1, broken: [
         charge_cast,
         ..broken
       ])
@@ -1554,21 +1671,6 @@ fn turret_settled(bot bot: Bot, turret turret: Int, when when: String) -> Nil {
       <> when,
     fn() { bot.env.settled(turret) },
   )
-}
-
-/// Whether a 0x247 shows the turret immune to a hit (combat log entry type 18).
-fn immunity_shown(frames frames: List(Frame), turret turret: Int) -> Bool {
-  list.any(frames, fn(frame) {
-    frame.message_id == 0x0247
-    && result.map(
-      combat_log_immunity.read(bit_stream.new_reader(frame.body)),
-      fn(read) {
-        let #(immunity, _) = read
-        immunity.target_unit_id == turret
-      },
-    )
-    |> result.unwrap(or: False)
-  })
 }
 
 // Geometry

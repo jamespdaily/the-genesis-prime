@@ -57,7 +57,13 @@ pub fn the_first_damaging_ability_with_no_cost_and_no_recharge_is_the_killer_tes
     #("ESPer", 0, 19_102, 1250, "Telekinetic Strike: castTime 1250"),
     #("Medic", 0, 38_201, 410, "Discharge: a channel, channelInitialDelay 410"),
     #("Stalker", 0, 23_148, 0, "Shred: castTime 0"),
-    #("Spellslinger", 0, 27_638, 366, "Quick Draw: channelInitialDelay 366"),
+    #(
+      "Spellslinger",
+      0,
+      27_638,
+      1000,
+      "Quick Draw: castTime 1000, over its channelInitialDelay 366",
+    ),
   ]
   list.each(cases, fn(row) {
     let #(class, bag_index, base, cast_ms, why) = row
@@ -137,17 +143,24 @@ pub fn the_stand_distance_is_inside_the_shape_and_outside_the_aggro_ring_when_th
 pub fn a_shape_with_an_inner_radius_is_never_stood_inside_test() -> Nil {
   use <- owned_test.run(5000)
   // With no ring to stay outside (aggro range 0), the bot would stand as near as it can: never
-  // nearer than the shape's inner radius. Each row: the class and the smallest inner radius
-  // of the cones of its killer's shape (Pulse Blast's third cone, Quick Draw's cone).
+  // nearer than the shape's inner radius, measured from where the shape is placed: the hit rows
+  // place each cone `ahead` of the caster (TelegraphDamage z), Pulse Blast's three cones 4, 3 and
+  // 2 behind it and Quick Draw's 2 behind it, so a cone of inner radius 5 less 4 starts 1 metre
+  // ahead of the caster. Each row: the class, the nearest a cone's inner radius reaches ahead of
+  // the caster.
   let cases = [
-    #("Engineer", 3.0, "Pulse Blast's cones begin at 5, 4 and 3"),
-    #("Spellslinger", 3.0, "Quick Draw's cone begins at 3"),
+    #(
+      "Engineer",
+      1.0,
+      "Pulse Blast's cones begin at 5 less 4, 4 less 3, 3 less 2",
+    ),
+    #("Spellslinger", 1.0, "Quick Draw's cone begins at 3 less 2"),
   ]
   list.each(cases, fn(row) {
-    let #(class, inner, why) = row
+    let #(class, nearest, why) = row
     let Plan(killer: Press(..) as killer, ..) = planned(class:, aggro: 0.0)
-    assert killer.stand_metres >=. inner as { class <> ": " <> why }
-    assert killer.reach_metres.0 >=. inner as { class <> ": " <> why }
+    assert killer.stand_metres >=. nearest as { class <> ": " <> why }
+    assert killer.reach_metres.0 >=. nearest as { class <> ": " <> why }
   })
 }
 
