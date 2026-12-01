@@ -12,7 +12,7 @@ import attacker_support
 import class_resource_support
 import client_tables
 import fixture_tables
-import game_client
+import bots/game_client
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/cost as cast_cost

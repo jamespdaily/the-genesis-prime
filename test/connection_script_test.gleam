@@ -46,12 +46,12 @@ import gleam/result
 import mailbox_support
 import map_support
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import script_rule
 import signalling_rule
-import socket_read
+import bots/socket_read
 
 // ---- the server's own script ----
 

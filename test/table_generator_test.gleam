@@ -9,7 +9,7 @@
 //// - names: a table's module is its client name in snake case and its type the
 ////   client name; a column's field is its snake-case name, with a trailing
 ////   underscore for a Gleam keyword (the generator's own naming rule, in
-////   `genesis_prime/table_generator/naming`; the names are real client names:
+////   `tools/table_generator/naming`; the names are real client names:
 ////   Creature2, Spell4Effects, MTXCategory (the table in Redacted.tbl),
 ////   donutDrawDistance, XSIName, BoneID, reward_xpOverride, preq_quest01,
 ////   item2CategoryId, and the column `type` of 8 tables).
@@ -33,14 +33,14 @@
 
 import client_tables
 import genesis_prime/table/loader/tbl_file.{type Schema, Column, Schema}
-import genesis_prime/table_generator
-import genesis_prime/table_generator/column_sign
-import genesis_prime/table_generator/difference.{
+import tools/table_generator
+import tools/table_generator/column_sign
+import tools/table_generator/difference.{
   type Difference, Changed, Extra, Missing,
 }
-import genesis_prime/table_generator/module_text
-import genesis_prime/table_generator/naming
-import genesis_prime/table_generator/reference.{type Table, Table}
+import tools/table_generator/module_text
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table, Table}
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}

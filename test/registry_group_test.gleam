@@ -12,7 +12,7 @@ import genesis_prime/step
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import open_wait
+import tools/open_wait
 import owned_test
 import registry_support
 

@@ -7,7 +7,7 @@
 ////   pays per pulse is a Spell4 row of such a base with a cost type and an amount in either
 ////   column.
 //// - The counts are those of the issue's Design, read with
-////   `gleam run -m genesis_prime/table_rows -- Spell4Base | Spell4` and counted on the
+////   `gleam run -m tools/table_rows -- Spell4Base | Spell4` and counted on the
 ////   rows: 139 rows of 70 bases, 146 costs among them (7 rows hold two).
 //// - `0x1403b3320`: a cost type of 3, 15 and 16 is a vital the server does not hold, 5 to 8
 ////   and 10 are the class resource's slots 0 to 3 and 5, 4 a class vital.

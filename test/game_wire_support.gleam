@@ -10,9 +10,9 @@ import character_tables
 import connection_rule_support as support
 import content_support
 import driven_time
-import fight_bot
+import bots/fight_bot
 import fixture_tables
-import game_client
+import bots/game_client
 import genesis_prime
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/content
@@ -24,7 +24,7 @@ import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
 import genesis_prime/hand_off.{Holder, Put, SessionKey}
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/login/guid
 import genesis_prime/map/message as map_message
 import genesis_prime/message/character_list
@@ -60,16 +60,16 @@ import gleam/otp/system
 import gleam/result
 import gleam/set
 import gleam_community/maths
-import item_bot
+import bots/item_bot
 import late_sends_support
 import login_support
-import open_wait
+import tools/open_wait
 import owned_key
 import place_support
 import planted_table
 import pog
 import rating_support
-import socket_read
+import bots/socket_read
 import spawn_support
 import terrain_support
 

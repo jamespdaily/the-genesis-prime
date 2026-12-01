@@ -27,7 +27,7 @@ import gleam/otp/actor
 import gleam/result
 import gleam/string
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// The participants of the barrier tests.

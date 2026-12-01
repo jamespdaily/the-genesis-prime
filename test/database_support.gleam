@@ -16,7 +16,7 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/string
-import open_wait
+import tools/open_wait
 import pog
 
 /// Where the Postgres server is. Read from PGHOST, PGPORT, PGUSER and

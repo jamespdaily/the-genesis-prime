@@ -19,7 +19,7 @@ import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import open_wait
+import tools/open_wait
 
 /// The reach of a world's maps with every send carried out by one forwarder process
 /// (`server.World.maps_reach`): a send to the viewer, the unit of the larger number

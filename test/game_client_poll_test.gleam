@@ -6,15 +6,15 @@
 //// (`game_client.read_kept`), which a later read must use.
 
 import driven_time
-import game_client
+import bots/game_client
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/message/unit_destroyed
 import gleam/bit_array
-import login_client
+import bots/login_client
 import login_support
 import owned_test
-import socket_read
+import bots/socket_read
 
 pub fn a_poll_gives_the_whole_messages_it_already_holds_without_waiting_for_the_server_test() -> Nil {
   use <- owned_test.run(60_000)

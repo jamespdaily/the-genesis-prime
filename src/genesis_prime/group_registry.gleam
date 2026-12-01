@@ -95,7 +95,7 @@ pub fn leave(
 }
 
 /// Every process that is a member of any group of the scope on this node, each once: what a
-/// load run's sampler reads the queues of (genesis_prime/load_queue).
+/// load run's sampler reads the queues of (load/load_queue).
 pub fn all_members(scope scope: Scope(message)) -> List(Pid) {
   pg_all_members(scope.name)
 }

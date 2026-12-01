@@ -3,7 +3,7 @@
 //// nothing else. The login card's rules replace it in the server.
 
 import connection_rule_support
-import frame_reader
+import bots/frame_reader
 import genesis_prime/connection/frame
 import genesis_prime/connection/network_message.{
   Accepted, Answer, Malformed, NotNetwork,

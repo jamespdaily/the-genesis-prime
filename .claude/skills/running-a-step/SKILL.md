@@ -76,7 +76,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 ## Tracking
 
 - A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`).
-- Next step: biggest impact first, by `gleam run -m genesis_prime/coverage` and `genesis_prime/unhandled_ranking`; a step handles a type for every row that uses it. The tutorial goal is last.
+- Next step: biggest impact first, by `gleam run -m tools/coverage` and `tools/unhandled_ranking`; a step handles a type for every row that uses it. The tutorial goal is last.
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
 - At a milestone's close, post the coverage measure and the cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.

@@ -6,7 +6,7 @@
 ////   comparisons 1 equal, 2 not equal, 3 greater, 4 at least, 5 less, 6 at most;
 ////   any other fails. A slot the class does not use stays 0 (`class_resource`,
 ////   `0x140454380`).
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite
 ////   36425 29484`): 36425 is (64, 4, objectId 4, value 25), the Spell Surge buff's
 ////   persistence; Spellslinger slot 4 is Spell Power (`Class 7`, vitalEnumResource04
 ////   19).

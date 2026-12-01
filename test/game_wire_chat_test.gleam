@@ -7,7 +7,7 @@
 import ask_support
 import driven_time
 import event_wait
-import game_client
+import bots/game_client
 import game_wire_support.{type Seat, Seat, new_player, send_play, wait_for_frame}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/registry

@@ -1,5 +1,5 @@
 //// The coverage measure's starting set holds the class innates
-//// (`genesis_prime/coverage/starting_ability`). Expected values come from these
+//// (`tools/coverage/starting_ability`). Expected values come from these
 //// places.
 //// - `Class.spell4IdInnateAbilityActive00`, `.trees` and `Passive00`: the nine slot-0
 ////   roots and the spells each reaches, Proxy children gated or not: Warrior 46867
@@ -19,8 +19,8 @@
 
 import client_tables
 import coverage_support
-import genesis_prime/coverage/level_one_gate
-import genesis_prime/coverage/starting_ability.{InnateSlotClosed}
+import tools/coverage/level_one_gate
+import tools/coverage/starting_ability.{InnateSlotClosed}
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/class
 import genesis_prime/table/id

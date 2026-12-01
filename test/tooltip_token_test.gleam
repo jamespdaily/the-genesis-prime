@@ -16,7 +16,7 @@
 
 import coverage_support
 import genesis_prime/table/spell4
-import genesis_prime/tooltip_token.{Found, Token}
+import tools/tooltip_token.{Found, Token}
 import gleam/list
 import gleam/string
 import owned_test

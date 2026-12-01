@@ -9,7 +9,7 @@
 ////   rounds each result to 32 bits. The constants are read from the client's bytes: pi
 ////   0x40490fdb at 0x140b79fac and 0x140c3b438, 2 pi 0x40c90fdb at 0x140b7a018, 1/180
 ////   0x3bb60b61 at 0x140b79d28, 0.5 at 0x140b79e48, the sign flip 0x80000000 at 0x140b7b530.
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- PositionalRequirement 18 53`):
+//// - The client's rows (`gleam run -m tools/table_rows -- PositionalRequirement 18 53`):
 ////   row 53 is angleCenter 180, angleRange 140, flags 0, the 140 degrees behind the first unit;
 ////   row 18 is 180, 90, flags 1. `-- Prerequisite 5734 5735`: 5734 is (108, comparison 1,
 ////   objectId 53) and 5735 the same with comparison 2.

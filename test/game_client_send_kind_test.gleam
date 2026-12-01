@@ -5,7 +5,7 @@
 //// 0x1403f4740, 0x140016010 and 0x1400161d0): the ids each lists and the
 //// count of ids at 11 and at 19.
 
-import game_client
+import bots/game_client
 import genesis_prime/connection/frame
 import genesis_prime/message/send_chat_line
 import genesis_prime/message/send_whisper

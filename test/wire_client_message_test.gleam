@@ -35,7 +35,7 @@ import genesis_prime/message/movement_command
 import genesis_prime/message/movement_mode
 import genesis_prime/message/movement_state_flags
 import genesis_prime/message/ping.{Ping}
-import genesis_prime/recorded_message.{
+import tools/recorded_message.{
   type Received, Bare, CutShort, Decoded, FramesRead, Inside, NoDecoder,
   NotDecoded, NotRead, PlatformLogin, RuleNotKnown, StsMessageRefused, Unread,
   Wrapped,

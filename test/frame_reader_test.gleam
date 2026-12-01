@@ -6,7 +6,7 @@
 //// two frames in two writes is read in two reads on a machine that is slower
 //// than the one that wrote the test, which is how login_tcp_test failed on CI.
 
-import frame_reader
+import bots/frame_reader
 import genesis_prime/connection/frame.{type Frame, Frame}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}

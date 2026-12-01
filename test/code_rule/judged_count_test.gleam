@@ -7,7 +7,7 @@
 //// and buys held, with its conditions that the delay and the mailbox age are within their guards,
 //// that the age was read in every sample, and that the store was slow in every hold (locked) or never
 //// (nowait).
-//// Each must be judged through `genesis_prime/load_judged` (a `Judged(event: ...)` naming
+//// Each must be judged through `load/load_judged` (a `Judged(event: ...)` naming
 //// it, inside the `judged:` of a `load_judged.judge` whose verdict is given to
 //// `load_judged.require`), a condition inside its `conditions:`, and no string of the tools
 //// may print a verdict: a word `pass`, `fail` or `gate` in any form, or an event's name and
@@ -19,17 +19,17 @@ import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
-import genesis_prime/load_judged
+import load/load_judged
 import gleam/list
 import gleam/string
 import owned_test
 import unitest
 
-const fight_path = "dev/genesis_prime/load_fight.gleam"
+const fight_path = "dev/load/load_fight.gleam"
 
-const moves_path = "dev/genesis_prime/load_moves.gleam"
+const moves_path = "dev/load/load_moves.gleam"
 
-const wait_path = "dev/genesis_prime/load_wait.gleam"
+const wait_path = "dev/load/load_wait.gleam"
 
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
 /// conditions the file passes to the judge: the fight run's events and its conditions that no
@@ -218,7 +218,7 @@ pub fn every_gate_line_of_the_load_runs_calls_the_judged_count_test() -> Nil {
     syntax.variants_of(
       file: source.SourceFile(
         path: "src/load_judged.gleam",
-        text: source.read("dev/genesis_prime/load_judged.gleam"),
+        text: source.read("dev/load/load_judged.gleam"),
       ),
       type_names: ["Event"],
     )

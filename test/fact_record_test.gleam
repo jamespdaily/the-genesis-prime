@@ -1,10 +1,10 @@
-//// The fact file read as records (`genesis_prime/coverage/fact_record`): the statement, grade
+//// The fact file read as records (`tools/coverage/fact_record`): the statement, grade
 //// and gap of each record, and the tests' reader of them (`fact_file`).
 //// - `0x140566ad0` is graded sure and states no gap: the fact file's record of the flat part
 ////   of the client's value formula.
 
 import fact_file.{NoRecord}
-import genesis_prime/coverage/fact_record.{
+import tools/coverage/fact_record.{
   BadRecord, FairlySure, Guess, Record, Sure,
 }
 import gleam/dict

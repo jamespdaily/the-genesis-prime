@@ -42,7 +42,7 @@ import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_effects.{type Spell4Effects}
-import genesis_prime/tooltip_token.{type Token}
+import tools/tooltip_token.{type Token}
 import gleam/bool
 import gleam/dict
 import gleam/int

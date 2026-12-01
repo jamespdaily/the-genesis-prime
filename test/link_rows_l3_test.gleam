@@ -26,8 +26,8 @@ import character_support
 import character_tables
 import client_connection_test
 import connection_rule_support as support
-import frame_reader
-import game_client
+import bots/frame_reader
+import bots/game_client
 import game_connection_support as connection_support
 import genesis_prime/client_connection.{type Opened, Broken, Inside, Settled}
 import genesis_prime/connection/cipher.{type Cipher}

@@ -20,7 +20,7 @@ import character_tables
 import content_support
 import database_support
 import driven_time
-import game_client
+import bots/game_client
 import genesis_prime
 import genesis_prime/game/connection as game_connection
 import genesis_prime/login/auth_connection
@@ -36,7 +36,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
-import login_client
+import bots/login_client
 import login_support
 import login_vectors as vector
 import mug
@@ -44,7 +44,7 @@ import owned_test
 import pog
 import recording_support
 import simplifile
-import socket_read
+import bots/socket_read
 import unitest
 
 pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {

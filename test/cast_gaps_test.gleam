@@ -1,9 +1,9 @@
 //// The gaps the cast modules state reach the coverage measure: every limit a comment of
 //// the casting modules states is one entry of its module's `gaps()`, in the registry the
-//// section prints (`genesis_prime/coverage/gaps`). The registry's own layout is
+//// section prints (`tools/coverage/gaps`). The registry's own layout is
 //// `coverage_gaps_test`.
 
-import genesis_prime/coverage/gaps
+import tools/coverage/gaps
 import genesis_prime/game/cast
 import genesis_prime/game/cast/control as cast_control
 import genesis_prime/game/cast/cost as cast_cost

@@ -44,7 +44,7 @@ while True:
     folders = sorted(p for p in sittings.iterdir() if p.is_dir())
     if folders:
         out = subprocess.run(
-            ["gleam", "run", "-m", "genesis_prime/recording_dump", "--", str(folders[-1])],
+            ["gleam", "run", "-m", "tools/recording_dump", "--", str(folders[-1])],
             cwd=repo, capture_output=True, text=True, timeout=120,
         ).stdout
         casts: dict[str, dict] = {}

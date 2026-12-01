@@ -611,11 +611,11 @@ pub const character_id_makers = [
     "the client's play request names the character by its number on the wire",
   ),
   #(
-    "dev/genesis_prime/load_walk.gleam",
+    "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),
   #(
-    "dev/genesis_prime/load_fight.gleam",
+    "dev/load/load_fight.gleam",
     "a load run's character has a number it picked itself",
   ),
 ]

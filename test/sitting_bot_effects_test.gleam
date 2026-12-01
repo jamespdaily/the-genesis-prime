@@ -26,7 +26,7 @@ import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import genesis_prime/sitting_bot/effects
+import bots/sitting_bot/effects
 import gleam/list
 import owned_test
 

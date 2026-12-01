@@ -11,7 +11,7 @@ import genesis_prime/content/terrain as content_terrain
 import genesis_prime/game/click_objective
 import genesis_prime/game/kill_objective
 import genesis_prime/game/start_place
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/id

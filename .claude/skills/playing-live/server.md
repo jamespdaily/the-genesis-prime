@@ -10,7 +10,7 @@ The play server runs as a Podman container on Jim's Mac, rebuilt from main by a 
 
 ## The play database
 
-`genesis_play`, in the `genesis-play-postgres` container, is published at `127.0.0.1` port 5434 (`GENESIS_PLAY_PGPORT` overrides it for this skill's scripts). Its password is `GENESIS_PLAY_PGPASSWORD` in `~/.genesis-prime/env.sh`, made by `scripts/workflow/play_service/install.sh`. Every tool that reads or writes it (`gleam run -m genesis_prime/add_account`, `add_character`, `mark_rename`, `import_world_data`, `sitting_bot`) reads the usual variables:
+`genesis_play`, in the `genesis-play-postgres` container, is published at `127.0.0.1` port 5434 (`GENESIS_PLAY_PGPORT` overrides it for this skill's scripts). Its password is `GENESIS_PLAY_PGPASSWORD` in `~/.genesis-prime/env.sh`, made by `scripts/workflow/play_service/install.sh`. Every tool that reads or writes it (`gleam run -m tools/add_account`, `add_character`, `mark_rename`, `import_world_data`, `sitting_bot`) reads the usual variables:
 
 ```
 export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=genesis_play
@@ -26,7 +26,7 @@ For a run that is not the play server (a step's own checks): `scripts/workflow/p
 . scripts/setup/environment.sh
 export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=genesis_play
 export GENESIS_GAME_ADDRESS=$GENESIS_PLAY_ADDRESS GENESIS_REALM_NAME=Genesis GENESIS_PLAY_ACCOUNT
-gleam run -m genesis_prime/dev_start -- ~/.genesis-prime/sittings/<date>-<topic>
+gleam run -m tools/dev_start -- ~/.genesis-prime/sittings/<date>-<topic>
 ```
 
 and `scripts/workflow/play_service/start.sh` after. `scripts/setup/environment.sh` sets `GENESIS_TABLE_DIR` and reads `GENESIS_PLAY_ACCOUNT` (the client's login name) from env.sh; `dev_start` refuses to start without it exported.
@@ -35,8 +35,8 @@ and `scripts/workflow/play_service/start.sh` after. `scripts/setup/environment.s
 
 With `GENESIS_RECORD_DIR` set, the server records each connection under `~/.genesis-prime/sittings` (`src/genesis_prime/sitting.gleam`): the container into `<date>-play-<commit>`, `dev_start` into the folder it is given. A sitting is never committed unless a step adopts it as a committed session. A sitting still being recorded is read up to its last whole line. Read one with:
 
-- `gleam run -m genesis_prime/recording_dump -- <folder or .jsonl> [--from <ms>] [--to <ms>] [--unit <id>]`: one line per message.
-- `gleam run -m genesis_prime/unhandled_ranking -- <folder>...`: the client's messages the server does not handle, most frequent first.
+- `gleam run -m tools/recording_dump -- <folder or .jsonl> [--from <ms>] [--to <ms>] [--unit <id>]`: one line per message.
+- `gleam run -m tools/unhandled_ranking -- <folder>...`: the client's messages the server does not handle, most frequent first.
 - `python3 -I scripts/workflow/live_watch.py .`: while Jim plays, every 30 s prints each refused press, cast that struck nobody, and player death in the newest sitting.
 
 ## In herdr

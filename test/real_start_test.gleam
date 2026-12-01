@@ -27,8 +27,8 @@ import content_support
 import database_support
 import envoy
 import fixed_seed
-import genesis_prime/import_world_data
-import genesis_prime/load_player.{Account}
+import tools/import_world_data
+import load/load_player.{Account}
 import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/loader/server_table
 import gleam/bool

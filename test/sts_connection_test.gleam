@@ -53,11 +53,11 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import login_client
+import bots/login_client
 import login_settings_support
 import login_vectors as vector
 import owned_test
-import scripted_client.{type Exchange, type Reply}
+import bots/scripted_client.{type Exchange, type Reply}
 
 /// The client's side of one connection beside the rule's state: its RC4
 /// streams once the proof has passed, and the next sequence number.

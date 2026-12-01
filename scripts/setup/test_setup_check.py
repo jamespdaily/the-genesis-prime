@@ -100,7 +100,7 @@ TARGET_BUILD = 16042  # client_archive.target_build: GetVersionInfo 0x1406f8360 
 POSTGRES_MAJOR = "18"  # Jim's choice
 SPAWN_TSV = b"id\tentity_type\n1\t0\n"
 PATH_TSV = b"id\tspawn_id\n1\t1\n"
-IMPORT_COMMAND = "gleam run -m genesis_prime/import_world_data"
+IMPORT_COMMAND = "gleam run -m tools/import_world_data"
 
 PLANTED_CLIENT = b"planted WildStar64.exe"
 OTHER_CLIENT = b"another WildStar64.exe"

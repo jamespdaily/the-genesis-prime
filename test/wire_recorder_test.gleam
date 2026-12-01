@@ -34,12 +34,12 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import script_rule
 import simplifile
-import socket_read
+import bots/socket_read
 
 fn seed_value() -> seed.Seed {
   let assert Ok(value) =

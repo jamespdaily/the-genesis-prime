@@ -12,7 +12,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import simplifile

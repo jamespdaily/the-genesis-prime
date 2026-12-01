@@ -4,8 +4,8 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import driven_time
-import fight_bot
-import game_client
+import bots/fight_bot
+import bots/game_client
 import game_wire_support.{
   beast_place, entry_stat, new_player_at_level,
   on_rows_without_paralytic_surges_recharge, press_until_dead_reading, send_play,
@@ -22,7 +22,7 @@ import genesis_prime/table/id.{XpPerLevelId}
 import genesis_prime/table/xp_per_level
 import gleam/int
 import gleam/list
-import item_bot
+import bots/item_bot
 import login_support
 import owned_test
 import pog

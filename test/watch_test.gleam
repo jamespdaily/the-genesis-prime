@@ -14,9 +14,9 @@ import genesis_prime/world_map/map_id.{MapId}
 import gleam/erlang/process.{type Monitor}
 import gleam/list
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// Waits for the next DOWN in the mailbox and gives its monitor.

@@ -22,7 +22,7 @@
 ////   timer is the operating system's (`process.send_after`).
 ////   Its ordinal is a number that grows with each call, so the order of
 ////   accepts is recorded and never inferred from times.
-//// - **A replay's script** (genesis_prime/wire_replay): the seed is the
+//// - **A replay's script** (tools/wire_replay): the seed is the
 ////   recording's, the clock gives the recording's `Now`s as it is told the input
 ////   each call serves (the shell's `wire_recording.Input`), and a timer fires
 ////   when the replay client reaches its line. The shell takes each recorded read as one input: the script

@@ -37,7 +37,7 @@ import character_support
 import connection_rule_support as support
 import driven_time
 import event_wait
-import game_client
+import bots/game_client
 import game_wire_support.{
   account_number, bot_countdown_ms, burst_length, create_request, created_result,
   health_in, hold_session_key, in_select, listed_entries, send_move, send_play,
@@ -67,13 +67,13 @@ import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
-import login_client
+import bots/login_client
 import login_support
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import pog
-import socket_read
+import bots/socket_read
 
 /// Puts the session key in the tree's hand-off, held for the account.
 fn put_session_key(started: login_support.Started, account: AccountId) -> Nil {

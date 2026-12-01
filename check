@@ -90,7 +90,7 @@
 #   gleam-build    gleam build --warnings-as-errors
 #   glinter        glinter, started on the built code    (after gleam-build); a finding of
 #                  its style group (glinter_style_rules) only warns, any other fails
-#   generated-tables  genesis_prime/table_generator check, started on the built code
+#   generated-tables  tools/table_generator check, started on the built code
 #                  regenerates src/genesis_prime/table* from the client's
 #                  game tables in $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py
 #                  fills it) and compares; skipped where GENESIS_NO_CLIENT=1
@@ -231,7 +231,7 @@
 # The committed message codec equals what the schema generates: the test
 # the_committed_codec_is_what_the_schema_generates_test (test/message_codec_test.gleam)
 # makes that comparison in gleam-test, the same one as
-# `gleam run -m genesis_prime/generate_messages -- check`.
+# `gleam run -m tools/generate_messages -- check`.
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
@@ -1266,7 +1266,7 @@ start_built_part() {
         skip generated-tables "the tables are compared with the client's tables (GENESIS_NO_CLIENT=1 here)"
         return
       fi
-      ( step generated-tables run_built genesis_prime/table_generator check ) &
+      ( step generated-tables run_built tools/table_generator check ) &
       ;;
     squirrel) ( squirrel_after_migrations ) & ;;
     real-start | real-tables | world-data)

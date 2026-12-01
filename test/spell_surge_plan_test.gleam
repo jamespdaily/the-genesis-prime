@@ -1,7 +1,7 @@
 //// What Spell Surge changes in the plans and the table load
 //// (`genesis_prime/shared/spell_plan`, `genesis_prime/game/spell_surge`). Expected values
 //// come from the client's code and rows, each named at its assertion:
-//// - `Spell4.spell4IdMechanicAlternateSpell` (`gleam run -m genesis_prime/table_rows --
+//// - `Spell4.spell4IdMechanicAlternateSpell` (`gleam run -m tools/table_rows --
 ////   Spell4 43468 34718 34355 76002 34719`): Quick Draw 43468 names 76002 and Charged Shot
 ////   34718 names 34719; Gate 34355, 76002 and 34719 name none.
 //// - Spell4Thresholds 129, 192 and 190 (`table_rows -- Spell4Thresholds spell4IdParent=34719`):

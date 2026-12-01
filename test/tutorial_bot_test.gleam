@@ -16,7 +16,7 @@ import gleam/dict
 import gleam/set
 import message_support
 import owned_test
-import tutorial_bot.{Units}
+import bots/tutorial_bot.{Units}
 
 const battle_beast = 73_464
 

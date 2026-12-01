@@ -10,7 +10,7 @@ import genesis_prime/content
 import genesis_prime/content/objective_set
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/content/terrain as content_terrain
-import genesis_prime/dev_database
+import tools/dev_database
 import genesis_prime/readiness
 import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/loader/store as table_store

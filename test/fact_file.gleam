@@ -1,7 +1,7 @@
 //// The client's fact file read by the tests, so a test that states a client
 //// value takes it from the record that holds it and cannot differ from it.
 
-import genesis_prime/coverage/fact_record
+import tools/coverage/fact_record
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -24,7 +24,7 @@ pub type FactError {
 fn once(key: String, create: fn() -> a) -> a
 
 /// The records of the fact file, read once for the run
-/// (genesis_prime/coverage/fact_record).
+/// (tools/coverage/fact_record).
 pub fn records() -> fact_record.Facts {
   once("fact_records", fn() {
     let assert Ok(facts) = fact_record.read()

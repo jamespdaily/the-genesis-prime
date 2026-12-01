@@ -15,7 +15,7 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/coverage/effect_row
+import tools/coverage/effect_row
 import genesis_prime/shared/spell_plan.{
   Applied, Held, LeftOut, ProcOfAnotherKind, ProxyNamesNoSpell, ReadByActivation,
   ReadByArea, ReadProc, ReadProxy,

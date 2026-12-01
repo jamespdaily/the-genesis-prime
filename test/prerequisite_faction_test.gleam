@@ -10,7 +10,7 @@
 ////   as 0; the objectId is not read.
 //// - `Prerequisite.prerequisiteTypeId.4`: the same on the unit's current faction (the
 ////   first faction field).
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite 30100
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite 30100
 ////   30101`): 30100 is an OR of (243, comparison 1, value 167) and (250, comparison 1,
 ////   value 167), and 30101 of (243, 1, 166) and (250, 1, 166, objectId 6548); the
 ////   Faction2 rows 166 and 167 are the Dominion and the Exiles.

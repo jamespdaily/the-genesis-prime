@@ -12,7 +12,7 @@
 
 import cast_support
 import connection_rule_support as support
-import game_client
+import bots/game_client
 import game_connection_support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection

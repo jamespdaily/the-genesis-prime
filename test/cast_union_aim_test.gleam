@@ -25,7 +25,7 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/coverage/gaps
+import tools/coverage/gaps
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/message/spell_started
 import genesis_prime/shared/class_resource

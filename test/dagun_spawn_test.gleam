@@ -13,7 +13,7 @@
 import character_tables
 import content_support
 import database_support
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/table/id.{WorldLocation2Id}
 import genesis_prime/table/world_location2
 import gleam/float

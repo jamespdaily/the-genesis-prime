@@ -41,7 +41,7 @@ import genesis_prime/wire_recording.{
   type Line, Answered, Header, Read, Recording, Took, Wrote,
 }
 import genesis_prime/wire_recording/recorder
-import genesis_prime/wire_replay.{Differs}
+import tools/wire_replay.{Differs}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

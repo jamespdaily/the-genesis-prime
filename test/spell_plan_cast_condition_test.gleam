@@ -5,7 +5,7 @@
 //// puts 4 MiB of terms into the run. Expected values come from these places:
 //// - `Class.spell4IdInnateAbilityActive00.cast_prerequisites`: the cast prerequisite
 ////   of each reached spell and the rows they name (`gleam run -m
-////   genesis_prime/table_rows -- Prerequisite 29568 903 39321 12939 29484 20117
+////   tools/table_rows -- Prerequisite 29568 903 39321 12939 29484 20117
 ////   36425 19750`): Warrior 46867 has 29568, Esper 58586 has 903, Stalker 46073 has
 ////   39321 (type 11 of 12939), Spellslinger 47273 has 29484 (type 11 of 20117), and
 ////   the buff 47439 has CasterPersistence 36425; Engineer 47866 and Medic 69450 have

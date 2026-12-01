@@ -80,7 +80,7 @@ PYTHON = shutil.which("python3.13")
 RUNNABLE = PYTHON is not None and shutil.which("bash") is not None and CHECK.is_file()
 
 # The commands `gleam run -m MODULE` the check makes that are not a run of tests.
-NOT_TEST_RUNS = ("glinter", "squirrel", "genesis_prime/table_generator")
+NOT_TEST_RUNS = ("glinter", "squirrel", "tools/table_generator")
 
 GLEAM_STUB = """#!/bin/sh
 as=${PLANT_AS:-gleam}
@@ -106,7 +106,7 @@ if [ -n "$PLANT_RENDEZVOUS" ]; then
   }
   case "$*" in
     "run -m glinter") touch "$rendezvous/glinter" ;;
-    "run -m genesis_prime/table_generator check") touch "$rendezvous/table_generator" ;;
+    "run -m tools/table_generator check") touch "$rendezvous/table_generator" ;;
     "run -m squirrel check") touch "$rendezvous/squirrel" ;;
     "test -- --tag world_data") touch "$rendezvous/world_data" ;;
     "test -- --tag real_start") touch "$rendezvous/real_start" ;;
@@ -1487,7 +1487,7 @@ class LightScopeTest(unittest.TestCase):
         self.assert_every_part(run, ".github/workflows/check.yml")
 
     def test_the_check_script_and_its_tests_and_the_compiled_tools_under_dev_are_not_light(self):
-        for path in ("check", "scripts/setup/test_check_script.py", "dev/planted.gleam", "dev/genesis_prime/planted.sh"):
+        for path in ("check", "scripts/setup/test_check_script.py", "dev/planted.gleam", "dev/tools/planted.sh"):
             with self.subTest(path=path):
                 run = scoped_run("not-light " + path, lambda case, path=path: plant_light_changes(case, ["CLAUDE.md", path]))
                 self.assert_every_part(run, path)
@@ -1967,7 +1967,7 @@ class BuiltCodeTest(unittest.TestCase):
             sorted(c for c in run.commands if c.startswith("built ")),
             sorted([
                 "built run -m glinter",
-                "built run -m genesis_prime/table_generator check",
+                "built run -m tools/table_generator check",
                 "built run -m squirrel check",
                 FIRST_RUN,
                 SERIAL_RUN,
@@ -2039,9 +2039,9 @@ class RunBuiltOnRealErlangTest(unittest.TestCase):
             )
 
     def test_the_module_path_and_the_arguments_reach_the_program(self):
-        done = self.run_built("genesis_prime/table_generator", "check", "--tag", "serial")
+        done = self.run_built("tools/table_generator", "check", "--tag", "serial")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout, 'genesis_prime@table_generator ["check","--tag","serial"]\n')
+        self.assertEqual(done.stdout, 'tools@table_generator ["check","--tag","serial"]\n')
 
     def test_a_module_without_a_folder_and_no_arguments_reach_the_program_as_they_are(self):
         done = self.run_built("glinter")
@@ -2327,7 +2327,7 @@ PART_RUNS = [
     (("glinter",), False, ["gleam-build", "glinter"], [BUILD, "built run -m glinter"], [], False),
     (
         ("generated-tables",), True, ["gleam-build", "generated-tables"],
-        [BUILD, "built run -m genesis_prime/table_generator check"], [], False,
+        [BUILD, "built run -m tools/table_generator check"], [], False,
     ),
     (("gleam-test", "1/3"), False, ["gleam-build", "gleam-test"], [BUILD, FIRST_RUN, SERIAL_RUN], [], False),
     (("real-start",), True, ["gleam-build", "real-start"], [BUILD, "built test -- --tag real_start"], [], False),

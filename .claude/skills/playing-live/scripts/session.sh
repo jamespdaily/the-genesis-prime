@@ -515,7 +515,7 @@ step "starting the server in record mode into $folder"
     kill -0 "$$" 2> /dev/null || exit 1
     sleep 0.1
   done
-  exec gleam run -m genesis_prime/dev_start -- "$folder"
+  exec gleam run -m tools/dev_start -- "$folder"
 } > "$server_log" 2>&1 &
 mark launcher_pid "$!" launcher_started "$(started_at "$!")"
 touch "$work/go"

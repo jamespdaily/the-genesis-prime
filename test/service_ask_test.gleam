@@ -32,7 +32,7 @@ import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import service_ask_support.{type Observed}
 import service_shell_creature_test

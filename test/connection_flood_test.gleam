@@ -22,20 +22,20 @@ import driven_time
 import genesis_prime/client_connection
 import genesis_prime/connection/frame
 import genesis_prime/login/auth_connection
-import genesis_prime/wire_replay.{type Failure, type Logged}
+import tools/wire_replay.{type Failure, type Logged}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import log_capture
-import login_client
+import tools/log_capture
+import bots/login_client
 import login_settings_support
 import login_support
 import mailbox_support
 import owned_test
 import recording_support
-import socket_read
+import bots/socket_read
 import wire_replay_support
 
 /// What a flooded connection left behind: the bytes it wrote to the client

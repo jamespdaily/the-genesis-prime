@@ -25,7 +25,7 @@
 
 import cast_support
 import client_tables
-import genesis_prime/coverage/effect_row
+import tools/coverage/effect_row
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/lasting.{LastingRow}
 import genesis_prime/shared/lasts

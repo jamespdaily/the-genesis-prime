@@ -17,9 +17,9 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
-import log_capture
+import tools/log_capture
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import simplifile

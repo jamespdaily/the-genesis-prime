@@ -2,10 +2,10 @@
 //// merge must fail a run that saw none of the events it judges (one run passed with no
 //// strike round measured, another with no respawn seen), one that judged nothing, and one
 //// whose other condition (the map keeping up, the step's verdict) did not hold. The wording
-//// is the shared function's (`genesis_prime/load_judged`): the event's name, its count, its
+//// is the shared function's (`load/load_judged`): the event's name, its count, its
 //// minimum.
 
-import genesis_prime/load_judged.{
+import load/load_judged.{
   type Verdict, BuysAnswered, BuysHeld, CastEndsRead, CastStartsRead, CastsHeld,
   Condition, Fails, Judged, MovesRead, Passes, PlayersShown, RemovalsRead,
   Respawns, StrikeAnswers, StrikeRounds,

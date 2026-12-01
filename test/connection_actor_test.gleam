@@ -39,10 +39,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import simplifile

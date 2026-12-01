@@ -1,10 +1,10 @@
-//// The gaps section of the coverage measure (`genesis_prime/coverage/gaps`). Expected values
+//// The gaps section of the coverage measure (`tools/coverage/gaps`). Expected values
 //// are the section's own layout: a first line with the counts, then each area in the order
 //// it is first met with a bullet for each of its entries in the order they were given; an
 //// empty list says "no gaps". The registry's entries are checked by what they must be (plain,
 //// not repeated, free of change-log words) and for one fixed entry of the quest module.
 
-import genesis_prime/coverage/gaps
+import tools/coverage/gaps
 import genesis_prime/gap.{Entry}
 import gleam/list
 import gleam/string

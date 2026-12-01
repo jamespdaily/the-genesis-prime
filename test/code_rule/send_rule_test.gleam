@@ -268,7 +268,7 @@ fn cases() -> List(Case) {
     ),
     Case(
       RegistryTold,
-      planted.file(path: "dev/genesis_prime/load_tool.gleam", lines: [
+      planted.file(path: "dev/load/load_tool.gleam", lines: [
         "import genesis_prime/world_map/creature_registry",
         "",
         "fn walks() {",

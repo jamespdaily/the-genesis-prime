@@ -1,4 +1,4 @@
-//// The lock the wait load run holds on its buyers' characters (`genesis_prime/load_wait_lock`),
+//// The lock the wait load run holds on its buyers' characters (`load/load_wait_lock`),
 //// against the real store on a database of the test's own. Expected values come from these
 //// places.
 //// - Every item statement of the store runs after the character's row lock in one transaction
@@ -15,7 +15,7 @@ import content_support
 import database_support
 import event_wait
 import exception
-import genesis_prime/load_wait_lock
+import load/load_wait_lock
 import genesis_prime/store.{
   type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
 }
@@ -26,7 +26,7 @@ import gleam/erlang/process
 import gleam/option.{None}
 import gleam/result
 import gleam/string
-import open_wait
+import tools/open_wait
 import owned_test
 import pog
 

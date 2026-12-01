@@ -38,7 +38,7 @@ import gleam/list
 import gleam/set
 import join_support
 import map_support
-import open_wait
+import tools/open_wait
 import place_support
 import spawn_support
 import world_support.{type Message, type World, ForUnit, Marker}

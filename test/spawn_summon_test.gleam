@@ -6,7 +6,7 @@
 ////   the base faction (`opcode.0x262.creature`), display 26565, outfit 0,
 ////   Base Health 52, all read from the client's committed rows.
 //// - Commander Durek (Creature2 75048), read from the client's table with
-////   `gleam run -m genesis_prime/table_rows -- Creature2 75048`: factionId 171,
+////   `gleam run -m tools/table_rows -- Creature2 75048`: factionId 171,
 ////   minLevel 50, display group 25412 whose one entry (22838) is display 22825,
 ////   outfit group 9757 whose one entry (9774) is outfit 9065.
 //// - A summon takes the display and the outfit from the first entry of the

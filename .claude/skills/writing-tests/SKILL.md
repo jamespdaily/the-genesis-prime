@@ -17,7 +17,7 @@ A test proves the game, not the code. Four layers, most tests at the bottom:
 - An expected value names its source (a client address, a table row, a recording, a retail record, the world database) or states the game rule it checks. Never compute it with the code under test or take it from the support that builds the input.
 - An expected value that seems wrong is checked against its source: correct it with the source named if the source settles it, else report it.
 - An inventory (tables, message modules, opcodes, world ids) is checked against a second source (the table files present, the schema, the rule's doc comment), never a literal list.
-- A count of what the server handles lives in the coverage run posted on the issue (`gleam run -m genesis_prime/coverage`), never in a literal: test the property (every row is planned or names its reason), and counts that come from the client alone.
+- A count of what the server handles lives in the coverage run posted on the issue (`gleam run -m tools/coverage`), never in a literal: test the property (every row is planned or names its reason), and counts that come from the client alone.
 
 ## Shape
 

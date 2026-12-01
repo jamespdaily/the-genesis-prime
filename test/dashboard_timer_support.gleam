@@ -7,7 +7,7 @@
 //// returns, and its sends to the test are ordered with its reply, so after such
 //// a call the timers it armed or cancelled are already in the test's mailbox.
 
-import genesis_prime/dashboard/subscribers
+import tools/dashboard/subscribers
 import gleam/erlang/process.{type Subject}
 
 /// What the process did to its timers.

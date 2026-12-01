@@ -1,6 +1,6 @@
 //// The dash's rows and rule (`genesis_prime/game/dash`): the Spell4 each direction of 0x015C
 //// and of 0x00DE names, what each costs, and that both messages are paid by one rule. Expected values come from the client's rows
-//// (`gleam run -m genesis_prime/table_rows -- GameFormula 477 478 479 480` and
+//// (`gleam run -m tools/table_rows -- GameFormula 477 478 479 480` and
 //// `-- Spell4 28770 28771 28772 28773`) and from the client's own code, which maps the
 //// direction to the GameFormula row (`0x14039f590`: 1 Forward, 2 Backward, 3 Left, 4 Right).
 

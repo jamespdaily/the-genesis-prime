@@ -8,12 +8,12 @@
 //// in each row.
 
 import dashboard_reading_support as support
-import genesis_prime/dashboard/host_reading.{
+import tools/dashboard/host_reading.{
   type Reading, Database, Fresh, LiveLockClient, LiveLockGone, LiveLockOwnerless,
   LiveLockRun, MachineDown, Reading, Server, UpdateLockFree, UpdateLockGone,
   UpdateLockOwnerless, UpdateLockRun, Updater,
 }
-import genesis_prime/dashboard/overview.{Model}
+import tools/dashboard/overview.{Model}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string

@@ -9,15 +9,15 @@
 
 import dashboard_support
 import dashboard_timer_support as timers
-import genesis_prime/dashboard/follow.{type Followed, NotThere, Unreadable}
-import genesis_prime/dashboard/log_lines.{
+import tools/dashboard/follow.{type Followed, NotThere, Unreadable}
+import tools/dashboard/log_lines.{
   Line, LogCutShorter, LogReplaced, Marker, UpdaterLog,
 }
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import open_wait
+import tools/open_wait
 import owned_test
 import simplifile
 

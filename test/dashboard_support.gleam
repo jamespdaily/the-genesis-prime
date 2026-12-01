@@ -7,11 +7,11 @@
 
 import envoy
 import event_wait
-import genesis_prime/dashboard
-import genesis_prime/dashboard/access.{type Gate, Gate}
-import genesis_prime/dashboard/page.{type Page}
-import genesis_prime/dashboard/socket.{type Runtimes}
-import genesis_prime/dashboard/web
+import tools/dashboard
+import tools/dashboard/access.{type Gate, Gate}
+import tools/dashboard/page.{type Page}
+import tools/dashboard/socket.{type Runtimes}
+import tools/dashboard/web
 import gleam/bit_array
 import gleam/erlang/process.{type Pid}
 import gleam/http.{type Method}
@@ -23,7 +23,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import gleam/uri
-import open_wait
+import tools/open_wait
 import planted_table
 import simplifile
 
@@ -313,7 +313,7 @@ pub fn settings(home home: String) -> dashboard.Settings {
     port: free_port(),
     genesis_home: home,
     client_fonts_folder: home <> "/client-files/UI/Fonts",
-    stylesheet_folder: "dev/dashboard",
+    stylesheet_folder: "dev/tools/dashboard",
     state_script: "test/support/dashboard_state_report.sh",
     poll_interval_ms: 86_400_000,
     read_deadline_ms: 86_400_000,

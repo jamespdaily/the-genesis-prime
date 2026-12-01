@@ -72,7 +72,7 @@ import genesis_prime/table/spell4_aoe_target_constraints
 import genesis_prime/table/spell4_base
 import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/table/spell4_stack_group
-import genesis_prime/tooltip_token
+import tools/tooltip_token
 import genesis_prime/world_map/creature_control
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/bool

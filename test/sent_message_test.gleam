@@ -3,7 +3,7 @@
 //// ids as hex numbers after "ids in all (hex): ".
 
 import fact_file
-import genesis_prime/coverage/sent_message
+import tools/coverage/sent_message
 import gleam/int
 import gleam/list
 import gleam/result

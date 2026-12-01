@@ -1,7 +1,7 @@
 //// The generated codec matches the schema. CLAUDE.md: the codec is generated,
 //// states the size and byte order of every field, and is never edited by hand.
 //// The full check runs this module with the other tests; `gleam run -m
-//// genesis_prime/generate_messages -- check` makes the same comparison by
+//// tools/generate_messages -- check` makes the same comparison by
 //// hand. These tests prove it sees a hand edit, a missing file and a stale one,
 //// and that the committed files are the generated ones. Every case is planted from the generated files, so
 //// no expected text is written here.
@@ -35,10 +35,10 @@ import genesis_prime/message/unit_create_cast.{
 }
 import genesis_prime/message/unit_create_tail
 import genesis_prime/message/vendor_items
-import genesis_prime/message_generator.{
+import tools/message_generator.{
   type GeneratedFile, Edited, GeneratedFile, Missing, Stale,
 }
-import genesis_prime/message_schema
+import tools/message_schema
 import gleam/int
 import gleam/list
 import gleam/result
@@ -379,7 +379,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
 pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {
   use <- owned_test.run(10_000)
   assert message_generator.mismatches(generated(), committed()) == []
-    as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m genesis_prime/generate_messages`"
+    as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
 }
 
 pub fn a_planted_hand_edit_to_a_generated_file_is_a_mismatch_test() -> Nil {

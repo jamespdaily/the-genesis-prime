@@ -14,7 +14,7 @@ import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/erlang/process.{type Subject}
 import gleam/otp/supervision.{type ChildSpecification}
 import map_support
-import open_wait
+import tools/open_wait
 import owned_test
 
 fn a_unit() -> UnitAddress {

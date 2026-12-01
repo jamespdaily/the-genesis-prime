@@ -1,6 +1,6 @@
 //// How the fight load run's recorder tells how a strike deadline ended
-//// (`genesis_prime/load_deadline`), through the scheduler the service shell calls, and
-//// what the rounds count from it (`genesis_prime/load_round`).
+//// (`load/load_deadline`), through the scheduler the service shell calls, and
+//// what the rounds count from it (`load/load_round`).
 //// - The recorder stamps a deadline's firing when its timer reaches the recorder, which is
 ////   before the creature's shell takes the `Elapsed`. A creature busy at the due time can
 ////   hold an answer ahead of that `Elapsed`; it takes the answer and cancels the deadline.
@@ -8,15 +8,15 @@
 ////   that reaches the recorder after the firing is one the shell made before it took the
 ////   firing: the answer closed the round, and the deadline did not.
 
-import genesis_prime/load_deadline.{type Closure, Cancelled, Fired, Open}
-import genesis_prime/load_round.{type Rounds, Answer, Closed, Rounds}
+import load/load_deadline.{type Closure, Cancelled, Fired, Open}
+import load/load_round.{type Rounds, Answer, Closed, Rounds}
 import genesis_prime/step.{TimerId}
 import genesis_prime/world_map/creature
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// The timer a creature's shell arms for its strike deadline of generation 1.

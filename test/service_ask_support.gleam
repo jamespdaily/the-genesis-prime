@@ -18,7 +18,7 @@ import genesis_prime/step.{
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/option.{type Option, None}
 import gleam/otp/supervision.{type ChildSpecification}
-import open_wait
+import tools/open_wait
 
 /// One input the service's rule took and the step it returned.
 pub type Observed =

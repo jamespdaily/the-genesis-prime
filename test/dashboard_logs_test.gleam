@@ -4,13 +4,13 @@
 //// reason, and each entry is one keyed element so a new line is one change and
 //// not a rewrite of the ring.
 
-import genesis_prime/dashboard/follow.{
+import tools/dashboard/follow.{
   type Followed, Followed, NotThere, Unreadable,
 }
-import genesis_prime/dashboard/log_lines.{
+import tools/dashboard/log_lines.{
   type Entry, LaunchdLog, Line, LogCutShorter, LogReplaced, Marker, UpdaterLog,
 }
-import genesis_prime/dashboard/logs.{Model}
+import tools/dashboard/logs.{Model}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

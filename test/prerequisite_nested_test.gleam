@@ -12,13 +12,13 @@
 //// - `Prerequisite.prerequisiteTypeId.50`: a type 50 condition reads the check's
 ////   second unit.
 //// - `Prerequisite.prerequisiteTypeId.60` and the artifact "Facts 82838": the values of
-////   rows 38758 and 37378 (`gleam run -m genesis_prime/table_rows -- Prerequisite
+////   rows 38758 and 37378 (`gleam run -m tools/table_rows -- Prerequisite
 ////   38758 37378`), which end Augmented Blade's stack removal 82838 (tooltip 679906:
 ////   "Removes a stack every ... when 46935 is off").
 //// - The server's choice (the design of the step): the load follows the nested ids
 ////   and a cycle fails it, naming the ids on the way; the client has no guard and
 ////   the whole table has no cycle.
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite
 ////   39321 12939 29484 20117`): 39321 nests 12939, 29484 nests 20117.
 
 import client_tables

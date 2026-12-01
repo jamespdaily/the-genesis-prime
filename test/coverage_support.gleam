@@ -4,14 +4,14 @@
 import client_tables
 import database_support
 import fact_file
-import genesis_prime/coverage/engine.{type EngineDeclaration, type Missing}
-import genesis_prime/coverage/fact_record
-import genesis_prime/coverage/measurement.{
+import tools/coverage/engine.{type EngineDeclaration, type Missing}
+import tools/coverage/fact_record
+import tools/coverage/measurement.{
   type Measurement, type TypeLine, HandledWithGap, Measured,
 }
-import genesis_prime/coverage/starting_ability.{type LeftOut}
+import tools/coverage/starting_ability.{type LeftOut}
 import genesis_prime/shared/column_reading
-import genesis_prime/tooltip_token
+import tools/tooltip_token
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

@@ -7,7 +7,7 @@ import cast_support
 import character_tables
 import connection_rule_support as support
 import fixture_tables
-import game_client
+import bots/game_client
 import game_connection_support.{Appears}
 import genesis_prime/connection/exchange.{AskGame, AskStore, FromGame} as connection_exchange
 import genesis_prime/connection/frame.{Frame}

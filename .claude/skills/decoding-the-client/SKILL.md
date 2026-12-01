@@ -29,4 +29,4 @@ Run these with `~/.genesis-prime/env.sh` read.
 
 ## Game tables
 
-`gleam run -m genesis_prime/table_rows -- <Table> [<id>... | <column>=<value> | --columns]` reads rows as the server's own reader does (contract: `dev/genesis_prime/table_rows.gleam`); never write a parser of your own. Name all ids in one run. A proof that rests on rows names the command with its arguments. A type-3 column prints a value with the top bit set in both readings; the proof names the client's reader of that column, which decides the reading.
+`gleam run -m tools/table_rows -- <Table> [<id>... | <column>=<value> | --columns]` reads rows as the server's own reader does (contract: `dev/tools/table_rows.gleam`); never write a parser of your own. Name all ids in one run. A proof that rests on rows names the command with its arguments. A type-3 column prints a value with the top bit set in both readings; the proof names the client's reader of that column, which decides the reading.

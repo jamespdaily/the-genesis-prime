@@ -7,7 +7,7 @@
 
 import gleam/bool
 import gleam/erlang/process
-import open_wait
+import tools/open_wait
 
 /// Waits until `condition` holds. A state that never comes keeps the test waiting
 /// past its deadline, which warns with `what` named as the wait still open.

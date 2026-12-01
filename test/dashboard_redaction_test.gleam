@@ -7,7 +7,7 @@
 //// shown whole.
 
 import dashboard_otp_log_support as support
-import genesis_prime/dashboard/redaction
+import tools/dashboard/redaction
 import gleam/list
 import gleam/string
 import owned_test

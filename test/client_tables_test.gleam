@@ -10,7 +10,7 @@ import genesis_prime/table/loader/store
 import gleam/erlang/process
 import gleam/list
 import literal_area
-import open_wait
+import tools/open_wait
 import owned_test
 import unitest
 

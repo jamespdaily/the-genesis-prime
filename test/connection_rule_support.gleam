@@ -5,7 +5,7 @@
 //// (block n = HMAC-SHA256(key: seed, data: n as 64 bits big-endian)) and not
 //// by `genesis_prime/random`.
 
-import frame_reader
+import bots/frame_reader
 import genesis_prime/client_connection.{type Bucket}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/login/guid.{type Guid}

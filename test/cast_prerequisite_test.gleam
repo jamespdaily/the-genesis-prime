@@ -12,7 +12,7 @@
 //// - `0x1403afb10.order`: the order of the caster checks (the dead caster, the
 ////   cooldowns, the requirements, the costs, the weapon).
 //// - `Spell4.prerequisiteIdCasterCast` and the client's rows (`gleam run -m
-////   genesis_prime/table_rows -- Prerequisite 903 12939 39321 29484 20117 29568 19750`):
+////   tools/table_rows -- Prerequisite 903 12939 39321 29484 20117 29568 19750`):
 ////   the Esper's Spectral Form 58586 needs the caster in combat (903: type 28
 ////   comparison 1), the Stalker's Stealth 46073 needs it under none of the 11 spells of
 ////   spell group 313 (39321, nesting 12939), the Spellslinger's Spell Surge 47273 needs

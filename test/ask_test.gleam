@@ -22,14 +22,14 @@ import content_support
 import driven_time
 import event_wait
 import fixture_tables
-import game_client
+import bots/game_client
 import game_wire_support
 import gate_rule
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/script.{type Scripts, Issued, Script}
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game_settings.{GameSettings}
-import genesis_prime/load_wait_lock
+import load/load_wait_lock
 import genesis_prime/map/message as map_message
 import genesis_prime/message/experience_gained
 import genesis_prime/message/interaction_request.{InteractionRequest}
@@ -51,17 +51,17 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
-import item_bot
-import log_capture
+import bots/item_bot
+import tools/log_capture
 import login_support
 import mailbox_support
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import planted_table
 import pog
 import recording_support
-import socket_read
+import bots/socket_read
 import spawn_support
 import vendor_support
 import wire_replay_support

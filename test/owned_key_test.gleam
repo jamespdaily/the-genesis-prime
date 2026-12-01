@@ -5,7 +5,7 @@
 import ask_support
 import genesis_prime/table/loader/store
 import gleam/erlang/process.{type Pid}
-import open_wait
+import tools/open_wait
 import owned_key
 import owned_test
 

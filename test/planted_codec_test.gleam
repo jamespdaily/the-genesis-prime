@@ -5,7 +5,7 @@
 //// and run by `gleam` with a driver (`test/planted_codec/driver.gleam.txt`)
 //// that encodes planted messages, reads them back and checks every refusal.
 //// Expected values come from these places.
-//// - The schema's kinds (dev/genesis_prime/message_schema.gleam, `Kind`): the
+//// - The schema's kinds (dev/tools/message_schema.gleam, `Kind`): the
 ////   planted message has one field of each.
 //// - The bit stream's rules (WriteBits 0x140336380, ReadBits32 0x14006c090): a
 ////   message reads back as it was written, a body cut inside a field ends in
@@ -14,8 +14,8 @@
 ////   library (`build/packages/gleam_stdlib`) by path, so no package is
 ////   fetched.
 
-import genesis_prime/message_generator.{type GeneratedFile, GeneratedFile}
-import genesis_prime/message_schema
+import tools/message_generator.{type GeneratedFile, GeneratedFile}
+import tools/message_schema
 import gleam/list
 import gleam/result
 import gleam/string

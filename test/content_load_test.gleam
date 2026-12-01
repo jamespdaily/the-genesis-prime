@@ -61,7 +61,7 @@ import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
-import log_capture
+import tools/log_capture
 import login_support
 import mailbox_support
 import owned_test
