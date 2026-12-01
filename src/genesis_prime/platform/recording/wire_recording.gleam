@@ -177,7 +177,8 @@ pub type Line {
   /// the name of the shell that took it (its rule's name), which tells the replay which shell the
   /// line belongs to.
   TookBy(sequence: Int, at: Now, input: Input, shell: String)
-  /// Bytes the shell wrote to the socket, which the socket took.
+  /// Bytes the shell gave the socket, with the sequence number taken before the send. A send the
+  /// socket refused is followed by a `WriteFailed` input line.
   Wrote(sequence: Int, bytes: BitArray)
 }
 

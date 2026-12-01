@@ -132,9 +132,9 @@ pub fn taken(
   })
 }
 
-/// Appends the line of bytes the socket took from the shell, with the sequence
-/// number taken before they were given to it. With no recording open it writes
-/// nothing.
+/// Appends the line of bytes the shell gave the socket, with the sequence number taken before
+/// they were given to it; a send the socket refused is told by a later `WriteFailed` input
+/// line. With no recording open it writes nothing.
 pub fn sent(
   writer writer: Option(WireWriter),
   sequence sequence: Int,

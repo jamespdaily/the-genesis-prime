@@ -89,7 +89,9 @@ pub type Settings(settings, state, message, answer, request) {
     /// How long a connection has to stop once the server stops.
     shutdown_ms: Int,
     /// Where the bytes of each connection's socket reads and writes are
-    /// recorded, a line after each (genesis_prime/platform/recording/wire_recording), with the
+    /// recorded, a line for each input taken and each write given to the socket, which a
+    /// failed send follows with a `write_failed` input line
+    /// (genesis_prime/platform/recording/wire_recording), with the
     /// writer supervisor that starts the connection's writer; `None` unless GENESIS_RECORD_DIR
     /// turns recording on (genesis_prime/root/sitting).
     wire_recorder: Option(Records),
@@ -981,6 +983,7 @@ fn carry_effect(
         Ok(Nil), _ ->
           carry(connection:, running:, effects: later, then:, closing:)
         Error(failure), EndProcess(..) -> {
+          mark_failed_write(running:, failure:)
           runtime.log(
             LogWarning,
             "a write after the rule's Stop failed ("
@@ -1429,6 +1432,31 @@ fn finish_recording(wire wire: Option(Writer), by by: Side) -> Nil {
             step.no_one,
           )
       }
+  }
+}
+
+/// Records the failed send of a write after the rule's `Stop` as the input `WriteFailed`, the
+/// recording's mark for bytes the socket refused (the rule takes no input after its `Stop`, so
+/// the line is the only trace).
+fn mark_failed_write(
+  running running: Running(state, request),
+  failure failure: SocketFailure,
+) -> Nil {
+  case running.wire {
+    None -> Nil
+    Some(wire) -> {
+      let event = OwnEvent(WriteFailed(failure:))
+      case
+        writer.taken(
+          wire,
+          at: running.script.clock(wire_input(event)),
+          input: wire_input(event),
+        )
+      {
+        Ok(_sequence) -> Nil
+        Error(unwritten) -> unwritten_ends(running.socket, unwritten)
+      }
+    }
   }
 }
 
