@@ -2466,7 +2466,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_test() -> 
       [[], [written(burst)], [written(after_burst)]],
     ),
     #(
-      "End writes the held frames first",
+      "End drops the frames held for a unit that never entered",
       [
         named(a_unit()),
         character_frames([after_burst]),
@@ -2475,11 +2475,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_test() -> 
       [
         [],
         [],
-        [
-          written(after_burst),
-          notice(LostUserServer, cipher_of(Playing(holder()))),
-          stop,
-        ],
+        [notice(LostUserServer, cipher_of(Playing(holder()))), stop],
       ],
     ),
   ]

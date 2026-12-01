@@ -944,8 +944,9 @@ fn ending(
 /// What the character sent. `ToSelect`: the play is over and the client is in character
 /// select again, after the frames. `Refused`: world entry refused the play: a warning,
 /// 0x0162 and the list asked for again. `Ended`: the character is done, so the notice is
-/// written and the connection stops, at whatever stage: a character that holds no player
-/// ends the connection too, when it takes a stray timer for a bug. While a claim is out or
+/// written and the connection stops, at whatever stage; the frames held for a unit that has not
+/// entered are written first, except before reason 8 (a lost unit), where none is written. A character that holds no
+/// player ends the connection too, when it takes a stray timer for a bug. While a claim is out or
 /// waited on with the player in the world, a `ToSelect` or `Refused` is kept for the claim's
 /// answer (`Resume`); at `Ending` it is dropped, since the connection is ending and `Ended`
 /// follows. At any other stage the link holds no player, so a `ToSelect` or `Refused` is a
@@ -955,6 +956,14 @@ fn character_sent(
   message message: link_message.Message,
 ) -> #(State, List(Out)) {
   case message {
+    link_message.Ended(notice: Some(disconnect_reason.LostUserServer) as notice) -> {
+      let state = case state.unit {
+        Unattached(named:, ..) ->
+          State(..state, unit: Unattached(named:, held: []))
+        Attached(..) -> state
+      }
+      character_ended(state:, notice:)
+    }
     link_message.Ended(notice:) -> {
       let #(state, held) = flushed(state:)
       let #(state, ended) = character_ended(state:, notice:)
