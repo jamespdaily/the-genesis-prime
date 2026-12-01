@@ -69,7 +69,10 @@ fn an_owner(
   let end = process.new_subject()
   let owner =
     process.spawn_unlinked(fn() {
-      process.send(started, writer.start(supervisor:, wire:))
+      process.send(
+        started,
+        writer.start(supervisor:, wire:, answer_ms: 600_000),
+      )
       process.receive_forever(end)
     })
   let assert Ok(writer) =
@@ -79,8 +82,7 @@ fn an_owner(
 }
 
 fn writer_pid(writer writer: Writer) -> Pid {
-  let assert Ok(pid) = process.subject_owner(writer.commands)
-    as "the writer is a process"
+  let assert Ok(pid) = writer.process(writer:) as "the writer is a process"
   pid
 }
 
@@ -277,4 +279,60 @@ fn read_back_so_far(path path: String) -> wire_recording.Recording {
   let assert Ok(recording) = wire_recording.read_so_far(text)
     as "the file reads as far as it goes"
   recording
+}
+
+pub fn a_recorder_that_dies_ends_the_recording_and_no_shell_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Row 14 of the failure table: the writer's own process ends (killed, not by its owner). Its
+  // owner, the link's shell, is not linked to it and goes on; every later call of a shell of the
+  // player fails with the writer's end and writes nothing; the supervisor, which starts the
+  // writer as a temporary child, starts no other.
+  use folder <- recording_support.in_folder
+  let supervisor = started_supervisor()
+  let #(wire, path) = opened(folder:)
+  let #(owner, link, _end) = an_owner(supervisor:, wire:)
+  let assert Ok(first) =
+    writer.taken(link, at: at(1), input: wire_recording.Woken)
+    as "a line is written while the writer lives"
+  let pid = writer_pid(writer: link)
+  let monitor = process.monitor(pid)
+  process.kill(pid)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  let assert Error(error) =
+    writer.taken(link, at: at(2), input: wire_recording.Woken)
+    as "a call to the writer that died fails"
+  assert error.path == path
+  let assert Ok(supervisor_pid) = process.named(supervisor)
+    as "the writer supervisor runs"
+  event_wait.until("the supervisor holds no writer", fn() {
+    supervisor_children.in_start_order(supervisor_pid) == []
+  })
+  assert process.is_alive(owner) as "no shell ended with the recording"
+  assert list.map(read_back_so_far(path:).lines, sequence_of) == [first]
+    as "the file holds the line written before the end and none after"
+}
+
+pub fn a_call_to_a_writer_that_is_alive_and_answers_nothing_fails_when_its_wait_ends_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The writer is held (stuck, as on a disk write): a call waits for its answer only as long as
+  // the writer's `answer_ms` and then fails, so a shell is never blocked on it for ever. A wait
+  // of 0 ms is over when no answer is in the mailbox, which the held writer guarantees.
+  use folder <- recording_support.in_folder
+  let supervisor = started_supervisor()
+  let #(wire, path) = opened(folder:)
+  let started = process.new_subject()
+  let assert Ok(impatient) = writer.start(supervisor:, wire:, answer_ms: 0)
+    as "the writer starts"
+  process.send(started, impatient)
+  let pid = writer_pid(writer: impatient)
+  system.suspend(pid)
+  let assert Error(error) = writer.sent(impatient, bytes: <<1>>)
+    as "a call to a writer that gives no answer fails"
+  assert error.path == path
+  assert error.reason == "the writer gave no answer in time"
+  system.resume(pid)
+  assert process.is_alive(pid) as "the writer itself goes on"
 }

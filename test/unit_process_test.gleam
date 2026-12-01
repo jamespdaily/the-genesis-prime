@@ -2,22 +2,35 @@
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
 //// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
 
+import cast_support
+import character_rule_driver_support as driver
 import connection_rule_support as support
 import driven_time
 import event_wait
+import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/script.{type Players, Script}
+import genesis_prime/game/barrier
+import genesis_prime/game/character.{State}
+import genesis_prime/game/character_ask
+import genesis_prime/game/character_rule.{Rules, ToLink, ToUnit}
 import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/message/chat_line
+import genesis_prime/message/chat_line_accepted
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/seed
 import genesis_prime/service
 import genesis_prime/shared/character_address
+import genesis_prime/shared/chat_channel
 import genesis_prime/shared/copy
+import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
@@ -25,7 +38,7 @@ import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
-  WatchEnded,
+  WatchEnded, Woken,
 }
 import genesis_prime/unit/exchange
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
@@ -46,8 +59,10 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import gleam/result
 import gleam/set
+import mailbox_support
 import open_wait
 import owned_test
+import player_life_support
 import recording_support
 import unit_take_support
 import world_entry_support
@@ -284,18 +299,43 @@ pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_
 
 pub fn a_unit_ends_when_the_connection_it_watches_ends_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(_, effects) =
+  let #(after, effects) =
     taken_plain(state: begun(), event: WatchEnded(unit_process.character_watch))
   let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
   assert list.last(effects) == Ok(Stop)
+  assert nothing_is_sent_by_a_second_end(after:)
+    as "every end that comes after it is dropped"
 }
 
 pub fn a_unit_stopped_by_its_supervisor_gives_a_last_report_and_stops_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(_, effects) =
+  let #(after, effects) =
     taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
   let assert [character_message.MapEnded(..)] = the_last_message(effects:)
   assert list.last(effects) == Ok(Stop)
+  assert nothing_is_sent_by_a_second_end(after:)
+    as "every end that comes after it is dropped"
+}
+
+/// Whether a unit that has ended sends nothing, and stops again, at each input that ends one: the
+/// end of its map, of its character's connection, a `Left` and its supervisor's stop. Each of the
+/// ends of a unit is run twice, as a message of the ending is delivered twice or two ends meet.
+fn nothing_is_sent_by_a_second_end(after after: unit_process.State) -> Bool {
+  list.all(
+    [
+      WatchEnded(unit_process.map_watch),
+      WatchEnded(unit_process.character_watch),
+      Stopping(deadline_ms: 1000),
+    ],
+    fn(event) {
+      let #(_, effects) = taken_plain(state: after, event:)
+      the_last_message(effects:) == []
+    },
+  )
+  && {
+    let #(_, effects) = taken(state: after, event: Told(mail.TakenOut))
+    the_last_message(effects:) == []
+  }
 }
 
 pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
@@ -376,6 +416,16 @@ fn started_world_on(
   players players: Players,
   entry_deadline_ms entry_deadline_ms: Int,
 ) -> World {
+  started_world_for(players:, entry_deadline_ms:, host: fn() { process.self() })
+}
+
+/// A unit tree as `started_world_on` makes it, whose units' host (the process at their link's
+/// address) is the one `host` gives when a unit looks for it.
+fn started_world_for(
+  players players: Players,
+  entry_deadline_ms entry_deadline_ms: Int,
+  host host: fn() -> process.Pid,
+) -> World {
   let registry = unit_registry.new()
   let name = process.new_name("unit_supervisor")
   let sink = process.new_subject()
@@ -392,7 +442,7 @@ fn started_world_on(
           entry_deadline_ms:,
           shutdown_ms: 1000,
           players:,
-          reach: stand_in_reach(sink:, start:),
+          reach: stand_in_reach(sink:, start:, host:),
         )
       }),
     )
@@ -405,8 +455,9 @@ fn started_world_on(
 fn stand_in_reach(
   sink sink: Subject(#(Address, Outgoing)),
   start start: unit_supervisor.UnitProcessStart,
+  host host: fn() -> process.Pid,
 ) -> service.Reach(Outgoing) {
-  let host = process.self()
+  let host = host()
   service.Reach(
     ..service.watch_only(locate: fn(address) {
       case address {
@@ -420,6 +471,19 @@ fn stand_in_reach(
       Ok(Nil)
     },
   )
+}
+
+pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 13 (R11): the unit watches its map and its connection and nothing else, so the end of
+  // Sessions' process reaches the host's rule alone. The unit goes on with its timers (the
+  // regeneration row above) and its address; the departure the paused character bounces is the
+  // departure row below.
+  let #(_, effects) = taken(state: state(), event: Started)
+  let targets =
+    list.map(support.watches(step.Effects(effects)), fn(watch) { watch.1 })
+  assert !list.contains(targets, step.Sessions)
+    as "Sessions is not among the unit's watches"
 }
 
 pub fn a_unit_whose_start_fails_is_not_started_and_its_starter_is_told_test() -> Nil {
@@ -465,11 +529,20 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
     |> process.selector_receive_forever
-  // The scope drops a member that ended by its own monitor, so the group empties once it has
-  // seen the end; a unit its supervisor restarted would be a member again.
+  // The supervisor has taken the child's exit once it answers a system message sent after it
+  // (`mailbox_support.settled`), and a restart it made joined its address in the child's start,
+  // so a unit restarted would be a member by now; the scope drops a member that ended by its own
+  // monitor, so the group empties once it has seen the end.
+  let assert Ok(supervisor_pid) = process.named(world.supervisor)
+    as "the unit supervisor is registered"
+  let _settled = mailbox_support.settled(supervisor_pid)
   event_wait.until("the registry holds no unit at the address", fn() {
     unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
   })
+  let _settled = mailbox_support.settled(supervisor_pid)
+  assert unit_registry.find(world.registry, launch.placement.address)
+    == Error(Nil)
+    as "no unit took the address again: a unit is a temporary child"
 }
 
 pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
@@ -492,6 +565,38 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
     |> process.selector_receive_forever
   assert process.receive(world.sink, within: 0) == Error(Nil)
     as "a unit that was never begun sends its host nothing as it stops on its deadline"
+}
+
+pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
+  // (`connection/shell`); here the host is this process, which takes none of what the unit sends.
+  // The unit is hurt, alive and out of combat, so its regeneration tick falls due on its own
+  // timer, and its frames reach the host's address with no answer from the host.
+  let time = driven_time.new()
+  let world =
+    started_world_on(
+      players: driven_time.players(time),
+      entry_deadline_ms: 60_000,
+    )
+  let launch = launch()
+  let launch =
+    UnitLaunch(
+      ..launch,
+      start: start.UnitStart(..launch.start, saved_health: Some(10)),
+    )
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
+    as "the burst reaches the host first"
+  driven_time.advance(time:, ms: 10_000)
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Wrote(frames:, ..), ..) = sent
+    as "the unit's regeneration tick is written to the host with no answer from it"
+  assert frames != []
 }
 
 pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_and_stops_test() -> Nil {
@@ -769,4 +874,369 @@ pub fn a_units_start_takes_the_time_the_host_stamped_on_the_join_and_no_clock_re
   assert [first, second, third]
     == [Dispatched, Caused(stamp:), Clocked(input: wire_recording.Woken)]
     as "the start is dispatched and takes the stamp, and the first clock reading is for the Begin that follows"
+}
+
+/// The map change the unit's departure timer sends, as the unit's step on its timer makes it.
+fn the_departure_of(
+  effects effects: List(Effect(step.ServiceEffect(Outgoing))),
+) -> Result(character_message.Move, Nil) {
+  list.find_map(the_last_message(effects:), fn(message) {
+    case message {
+      character_message.MapChange(move:, ..) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_departure_that_fires_before_the_pause_is_taken_does_not_change_maps_until_the_resume_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // D3: the unit has no pause. The character, which knows it, bounces a departure it takes while
+  // paused back to the unit whole (`DepartureHeld`), and the unit sends it again after 100 ms
+  // (`connection_departures.retry_ms`), as long as the pause lasts: no map change until the
+  // `Resume`. Whichever of the pause and the departure the character takes first, it changes
+  // maps once the pause is over (`character_rule` `MapChange`, `unit/take` `DepartureHeld`).
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let move =
+    character_message.Move(
+      place: player_life_support.place(),
+      health: Some(736),
+      told: None,
+      kind: character_message.Landing,
+    )
+  let from_unit = entered.unit.address
+  let host = fn(character, messages) {
+    driver.steps(state: character, rules:, messages:)
+  }
+  let departure = fn(move) {
+    character_message.MapChange(from: from_unit, move:)
+  }
+  // What the unit does with a bounced departure: it holds it and starts its timer again, and the
+  // timer's firing sends the departure it held, whole.
+  let unit_resends = fn(unit, bounced) {
+    let #(unit, started) =
+      taken(
+        state: unit,
+        event: Told(
+          mail.FromHost(
+            unit_message.FromCharacterTold(unit_message.DepartureHeld(
+              from: unit_take_support.the_character(),
+              move: bounced,
+            )),
+          ),
+        ),
+      )
+    assert list.any(started, fn(effect) {
+      effect
+      == OwnEffect(step.StartServiceTimer(
+        timer: departures.timer,
+        after_ms: 100,
+      ))
+    })
+      as "the unit starts its departure timer again after 100 ms"
+    let #(unit, fired) =
+      taken(state: unit, event: ServiceTimerFired(departures.timer))
+    let assert Ok(resent) = the_departure_of(effects: fired)
+      as "the timer's firing sends the departure again"
+    #(unit, resent)
+  }
+  // The pause first: the departure is bounced, resent, bounced again while paused.
+  let #(paused, bounced) =
+    host(entered.character, [character_message.Pause, departure(move)])
+  let assert [ToUnit(unit_message.DepartureHeld(move: bounced_move, ..))] =
+    bounced
+    as "a departure taken while paused is bounced and nothing else is done"
+  assert bounced_move == move && paused.leaving == None
+    as "it is bounced whole and starts no leave"
+  let #(unit, resent) = unit_resends(begun(), bounced_move)
+  assert resent == move as "the unit sends the departure it held, unchanged"
+  let #(paused, bounced_again) = host(paused, [departure(resent)])
+  assert bounced_again
+    == [
+      ToUnit(unit_message.DepartureHeld(from: entered.character.address, move:)),
+    ]
+    as "a second firing during the pause is bounced again"
+  let #(_, resent) = unit_resends(unit, move)
+  let #(_, carried) =
+    host(paused, [character_message.Resume, departure(resent)])
+  let #(expected, expected_outs) = host(entered.character, [departure(move)])
+  assert carried == expected_outs && expected_outs != []
+    as "after the resume the departure is carried out as it is with no pause ever taken"
+  assert expected.leaving != None as "and a leave begins"
+  // The departure first, the pause after: the leave began and the pause changes nothing of it.
+  let #(leaving, outs) =
+    host(entered.character, [departure(move), character_message.Pause])
+  assert outs == [] as "a pause after the departure sends nothing"
+  assert leaving.leaving == expected.leaving
+    as "the leave the departure began stands"
+}
+
+/// What a unit of a real process sends its host from its `Begin` to its last message when the
+/// map's `Left` and the host's `Leave` (with the pull of its report that follows it) reach it in
+/// the order given: the messages in the order they were sent, ending with the `UnitEnded`.
+fn sent_until_ended(order order: List(Mail)) -> List(#(Address, Outgoing)) {
+  let world = started_world()
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  list.each(order, fn(sent) {
+    // A message to a unit that has already ended finds no process: the order's second message.
+    let _sent =
+      unit_registry.tell(world.registry, launch.placement.address, sent)
+    Nil
+  })
+  collected_until_ended(sink: world.sink, collected: [])
+}
+
+fn collected_until_ended(
+  sink sink: Subject(#(Address, Outgoing)),
+  collected collected: List(#(Address, Outgoing)),
+) -> List(#(Address, Outgoing)) {
+  let sent = process.receive_forever(sink)
+  let collected = list.append(collected, [sent])
+  case sent.1 {
+    mail.ToCharacter(message: character_message.UnitEnded(..), ..) -> collected
+    _ -> collected_until_ended(sink:, collected:)
+  }
+}
+
+pub fn a_left_that_reaches_the_unit_before_the_hosts_leave_still_ends_the_camp_with_the_same_frames_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // D10: the map's `Left` and the host's `Leave` go to the unit from two processes, so either may
+  // come first. The unit's end performs the cleanup once, whichever it is, so the frames it
+  // writes and the last message it sends are the same, and the queued `Leave` and the pull after
+  // it find the unit ended. The camp's order the client reads (0xC0, then 0x594) is the host's.
+  let leave =
+    mail.FromHost(
+      unit_message.FromCharacterTold(
+        unit_message.Leave(from: unit_take_support.the_character()),
+      ),
+    )
+  let pull =
+    mail.FromHost(
+      unit_message.FromCharacterTold(unit_message.ReportNow(
+        from: unit_take_support.the_character(),
+        request: 1,
+      )),
+    )
+  let leave_first = sent_until_ended(order: [leave, pull, mail.TakenOut])
+  let left_first = sent_until_ended(order: [mail.TakenOut, leave, pull])
+  let ended = fn(sent: List(#(Address, Outgoing))) {
+    let assert Ok(#(_, mail.ToCharacter(message: last, ..))) = list.last(sent)
+      as "the unit's last message goes to the character"
+    last
+  }
+  let assert character_message.UnitEnded(..) = ended(left_first)
+    as "a unit that was taken out first ends with its last message"
+  let frames = fn(sent: List(#(Address, Outgoing))) {
+    list.flat_map(sent, fn(one) {
+      case one.1 {
+        mail.ToLink(mail: exchange.Wrote(frames:, ..), ..) -> frames
+        _ -> []
+      }
+    })
+  }
+  assert frames(left_first) == frames(leave_first)
+    as "the frames the unit writes at its end are the same whichever of the two came first"
+  // The pull a `Leave` is followed by is answered while the unit lives, so a unit that got its
+  // `Leave` first has counted one more report; the place, the health and what it carried are the
+  // same.
+  let assert character_message.UnitEnded(
+    carried: carried_left_first,
+    report: Some(report_left_first),
+    ..,
+  ) = ended(left_first)
+  let assert character_message.UnitEnded(
+    carried: carried_leave_first,
+    report: Some(report_leave_first),
+    ..,
+  ) = ended(leave_first)
+  assert report_left_first.place == report_leave_first.place
+    && report_left_first.health == report_leave_first.health
+    as "the last report holds the same place and health"
+  assert carried_left_first.move_seq == carried_leave_first.move_seq
+    && carried_left_first.moving == carried_leave_first.moving
+    as "and the unit carried the same movement to the host"
+}
+
+pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_the_0x1c2_in_two_processes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The character holds a level it sent the unit (`barrier.sent`) and the map refuses its
+  // `!summon`: the 0x1c2 that answers the line and the refusal line wait for the unit's
+  // `Applied`. The `Applied` is what the unit (its own process, as its rule takes the copy
+  // there) answers to the copy: the character writes the 0x1c2 and then the line when it takes
+  // it, whichever came first. The pair of rules is the only place the real server meets this
+  // order: the character holds its next client line only while an intent is unsettled, and the
+  // map's answer is taken only between two inputs.
+  let #(state, rules, _) = driver.a_chatter()
+  let rules = Rules(..rules, dev_commands: True)
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let #(asked, _) =
+    step_on(
+      State(..state, barrier: waiting),
+      driver.said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
+    )
+  let #(answered, outs) =
+    step_on(
+      asked,
+      character_message.Answered(
+        outcome: character_ask.Mapped(answer: map_message.NotSummoned(
+          reason: map_message.NoPlayerHere,
+        )),
+      ),
+    )
+  assert driver.seen(outs) == driver.nothing_seen()
+    as "nothing is written while the level is unapplied"
+  // The unit takes the level the character sent, as its process does, and answers it.
+  let unit = unit_process.unit_of(begun())
+  assert revision == unit.copies.revisions.level + 1
+    as "the copy the character sent is the next one the unit takes"
+  let #(_, unit_effects) =
+    taken(
+      state: begun(),
+      event: Told(
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Copy(
+              from: unit_take_support.the_character(),
+              revision:,
+              change: copy.LevelChanged(
+                level: 2,
+                gear: unit.copies.gear,
+                gear_revision: unit.copies.revisions.gear + 1,
+                after_stat: [],
+              ),
+              before: [],
+            ),
+          ),
+        ),
+      ),
+    )
+  let assert [character_message.Applied(kind:, revision: applied, ..)] =
+    list.filter(the_last_message(effects: unit_effects), fn(message) {
+      case message {
+        character_message.Applied(..) -> True
+        _ -> False
+      }
+    })
+    as "the unit answers the copy with one Applied"
+  assert kind == copy.LevelKind && applied == revision
+  let #(_, released) =
+    step_on(
+      answered,
+      character_message.Applied(from: answered.unit, kind:, revision: applied),
+    )
+  assert list.flat_map(released, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+        _ -> []
+      }
+    })
+    == [chat_line_accepted.message_id, chat_line.message_id]
+    as "the 0x1c2 first, then the refusal line"
+}
+
+pub fn a_unit_ended_by_the_map_run_ending_gives_its_last_report_and_the_host_saves_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 10: the map's run ends and the unit's watch on it ends the unit, which gives its final
+  // report in its last message (the rule of the unit); the host (the rule of the connection) takes
+  // that message, saves the place it carries and tells the client reason 8, and the watch end
+  // that follows the unit's stop is dropped.
+  let #(_, effects) =
+    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
+  let assert [character_message.MapEnded(report:, ..)] =
+    the_last_message(effects:)
+    as "the unit's last message is its map's end with the final report"
+  let address = game_connection_support.own_address()
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      OwnEvent(
+        Woken(message: exchange.SentToCharacter(
+          stamp: world_entry_support.now(),
+          from: address,
+          message: character_message.MapEnded(from: address, report:),
+        )),
+      ),
+    )
+  let assert Some(save) = support.asked(taken)
+    as "the host saves the report the unit gave"
+  assert save.request
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: report.place,
+      health: report.health,
+    )
+    as "the save carries the place and health of the unit's final report"
+  let #(state, ended) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert game_connection_support.disconnect(
+      ended,
+      game_connection_support.keyed(),
+    )
+    == LostUserServer
+    as "the client is told reason 8"
+  let #(_, dropped) =
+    game_connection_support.feed(
+      state,
+      step.WatchEnded(connection_state.unit_watch),
+    )
+  assert support.asked(dropped) == None
+    as "the watch end that follows the unit's last message is dropped"
+}
+
+pub fn the_host_ending_ends_its_unit_and_frees_the_maps_slot_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Row 11: the host (the connection) ends, by a client that closed, a takeover or a crash. The
+  // unit's watch on its connection ends the unit, which runs its cleanup, sends its last message
+  // (to a host that is gone: the message is dropped) and stops; the group of its address empties,
+  // so the map's watch on it, which frees the player's slot (`map` header), ends too.
+  let ended = process.new_subject()
+  let host = process.spawn_unlinked(fn() { process.receive_forever(ended) })
+  let world =
+    started_world_for(
+      players: driven_time.players(driven_time.new()),
+      entry_deadline_ms: 60_000,
+      host: fn() { host },
+    )
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  let assert Ok(unit) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let gone = process.monitor(unit)
+  process.kill(host)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(gone, fn(down) { down })
+    |> process.selector_receive_forever
+  let #(_, last) = process.receive_forever(world.sink)
+  let assert mail.ToCharacter(message: character_message.UnitEnded(..), ..) =
+    last
+    as "the unit's last message is its end, given to a host that is gone"
+  event_wait.until("the registry holds no unit at the address", fn() {
+    unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
+  })
 }

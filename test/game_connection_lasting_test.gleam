@@ -33,6 +33,7 @@ import gleam/list
 import gleam/option.{Some}
 import map_support
 import owned_test
+import unit_driver
 
 pub fn a_viewer_writes_0x811_and_0x813_only_for_a_cast_whose_start_it_wrote_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -598,6 +599,19 @@ pub fn the_creature_is_told_after_each_input_that_changes_its_node_test() -> Nil
 /// creature was told).
 pub fn a_change_told_by_the_step_before_a_step_that_asks_is_told_once_test() -> Nil {
   use <- owned_test.run(60_000)
+  the_change_told_once()
+}
+
+/// The same, with the unit as a process of its own: its messages are taken after the step that
+/// told it (`unit_driver.replying_after_the_tells`), so the news that ended the node, the save
+/// timer's step that asks and the save's answer meet the unit's own record of what the Beast was
+/// told. The told ledger is the unit's and the host's ask touches none of it.
+pub fn a_change_told_by_the_step_before_a_step_that_asks_is_told_once_in_two_processes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  unit_driver.replying_after_the_tells(the_change_told_once)
+}
+
+fn the_change_told_once() -> Nil {
   let fissure = fissure_pressed()
   let ends =
     creature.CastViewEnds(
