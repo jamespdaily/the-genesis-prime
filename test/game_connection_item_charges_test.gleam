@@ -17,9 +17,9 @@
 ////   client sent meanwhile is held and taken after the answer (the host's rule until the
 ////   processes split; the rows that need a second press or a crossing copy before the answer
 ////   are `item_spend_rule_test`'s).
-//// - Failure table, `item_charge`'s rows: a store that is unavailable, past its deadline or
-////   gone, or a connection that ends while the ask is out, leaves the outcome unknown: the
-////   connection ends with 0x036A reason 8 and the cast, already shown, stands.
+//// - The store's ask for each item, the failure rows of a spend and the expiry timer's moves
+////   are the rows of `character_rows_c3_test`; the tests here that stay are the press and the
+////   cast it starts, which the unit decides, and a mailbox order the host keeps.
 //// - The items the store holds are the ones a use spends: the real store
 ////   (`account_store_support`) saves each request under the epoch of a login and a load gives
 ////   the rows back.
