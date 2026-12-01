@@ -10,18 +10,27 @@
 //// - The client's frame size limit, 131,070 bytes (MessageSizeLimit
 ////   0x140335ec0), and its length field: four bytes, little-endian, counting
 ////   the whole frame (0x140331620).
+//// - The client's own reader refuses a body of another size than the layout
+////   of each message it sends (the layouts in `opcode.0x23c.body`,
+////   `opcode.0x240.body`, `opcode.0x23f.body`, `opcode.0x23d`, `opcode.0x12b`,
+////   `opcode.0x180`, `opcode.0x570` and the empty ones), tried on each body
+////   of the thirteen dropped messages the client was seen to send
+////   (`dropped_support`).
 //// - The most bytes held, 131,070 and one read of 16,384: a server choice
 ////   (`client_connection.hold`).
 
+import dropped_support.{type Recorded, Recorded}
 import genesis_prime/client_connection.{type Link, Flow}
 import genesis_prime/connection/exchange.{Continue, Done}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
+import genesis_prime/game/intent
 import genesis_prime/step.{
   Effects, EffectsThenAsk, Log, LogError, LogLine, LogWarning, Stop,
 }
 import gleam/bit_array
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import intent_support
 import owned_test
 
 type Effects =
@@ -327,5 +336,34 @@ pub fn a_frame_length_is_refused_as_the_client_reader_would_test() -> Nil {
     assert ended == expected_end as name
     assert list.length(session.taken) == 2
       as { name <> ": the frames before are taken first" }
+  })
+}
+
+/// Every recorded body one byte longer and, where it has bytes, one byte shorter.
+fn wrong_sizes(recorded: Recorded) -> List(#(BitArray, String)) {
+  let Recorded(body:, what:, ..) = recorded
+  let longer = #(<<body:bits, 0>>, what <> ", one byte longer")
+  case body {
+    <<>> -> [longer]
+    _ -> [
+      longer,
+      #(intent_support.cut_short(body), what <> ", one byte shorter"),
+    ]
+  }
+}
+
+pub fn a_body_of_a_dropped_message_of_another_size_is_refused_by_its_own_id_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(dropped_support.recorded(), fn(recorded) {
+    list.each(wrong_sizes(recorded), fn(wrong) {
+      let #(body, what) = wrong
+      let named =
+        dropped_support.named(message_id: recorded.message_id) <> ", " <> what
+      assert intent_support.refused_as_undecoded(
+        outcome: intent.for_link(message_id: recorded.message_id, body:),
+        message_id: recorded.message_id,
+      )
+        as { named <> ": the client's reader refuses it" }
+    })
   })
 }
