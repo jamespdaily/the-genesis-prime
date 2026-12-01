@@ -2,6 +2,7 @@
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
 //// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
 
+import cast_support
 import character_rule_driver_support as driver
 import connection_rule_support as support
 import driven_time
@@ -9,16 +10,23 @@ import event_wait
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/script.{type Players, Script}
-import genesis_prime/game/character_rule.{ToUnit}
+import genesis_prime/game/barrier
+import genesis_prime/game/character.{State}
+import genesis_prime/game/character_ask
+import genesis_prime/game/character_rule.{Rules, ToLink, ToUnit}
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/message/chat_line
+import genesis_prime/message/chat_line_accepted
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/seed
 import genesis_prime/service
 import genesis_prime/shared/character_address
+import genesis_prime/shared/chat_channel
 import genesis_prime/shared/copy
 import genesis_prime/shared/departures
 import genesis_prime/shared/gear
@@ -959,4 +967,90 @@ pub fn a_left_that_reaches_the_unit_before_the_hosts_leave_still_ends_the_camp_w
   assert carried_left_first.move_seq == carried_leave_first.move_seq
     && carried_left_first.moving == carried_leave_first.moving
     as "and the unit carried the same movement to the host"
+}
+
+pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_the_0x1c2_in_two_processes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The character holds a level it sent the unit (`barrier.sent`) and the map refuses its
+  // `!summon`: the 0x1c2 that answers the line and the refusal line wait for the unit's
+  // `Applied`. The `Applied` is what the unit (its own process, as its rule takes the copy
+  // there) answers to the copy: the character writes the 0x1c2 and then the line when it takes
+  // it, whichever came first. The pair of rules is the only place the real server meets this
+  // order: the character holds its next client line only while an intent is unsettled, and the
+  // map's answer is taken only between two inputs.
+  let #(state, rules, _) = driver.a_chatter()
+  let rules = Rules(..rules, dev_commands: True)
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let #(asked, _) =
+    step_on(
+      State(..state, barrier: waiting),
+      driver.said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
+    )
+  let #(answered, outs) =
+    step_on(
+      asked,
+      character_message.Answered(
+        outcome: character_ask.Mapped(answer: map_message.NotSummoned(
+          reason: map_message.NoPlayerHere,
+        )),
+      ),
+    )
+  assert driver.seen(outs) == driver.nothing_seen()
+    as "nothing is written while the level is unapplied"
+  // The unit takes the level the character sent, as its process does, and answers it.
+  let unit = unit_process.unit_of(begun())
+  assert revision == unit.copies.revisions.level + 1
+    as "the copy the character sent is the next one the unit takes"
+  let #(_, unit_effects) =
+    taken(
+      state: begun(),
+      event: Told(
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Copy(
+              from: unit_take_support.the_character(),
+              revision:,
+              change: copy.LevelChanged(
+                level: 2,
+                gear: unit.copies.gear,
+                gear_revision: unit.copies.revisions.gear + 1,
+                after_stat: [],
+              ),
+              before: [],
+            ),
+          ),
+        ),
+      ),
+    )
+  let assert [character_message.Applied(kind:, revision: applied, ..)] =
+    list.filter(the_last_message(effects: unit_effects), fn(message) {
+      case message {
+        character_message.Applied(..) -> True
+        _ -> False
+      }
+    })
+    as "the unit answers the copy with one Applied"
+  assert kind == copy.LevelKind && applied == revision
+  let #(_, released) =
+    step_on(
+      answered,
+      character_message.Applied(from: answered.unit, kind:, revision: applied),
+    )
+  assert list.flat_map(released, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+        _ -> []
+      }
+    })
+    == [chat_line_accepted.message_id, chat_line.message_id]
+    as "the 0x1c2 first, then the refusal line"
 }

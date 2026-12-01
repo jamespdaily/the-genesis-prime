@@ -13,6 +13,7 @@ import driven_time
 import event_wait
 import game_client
 import game_wire_support.{TwoEntered}
+import genesis_prime/connection/frame
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/process
@@ -177,6 +178,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
     unit_failure_support.playing(
       time: driven_time.new(),
       level: 9,
+      dev_commands: False,
       maps_reach: unit_failure_support.starting_the_unit_with(
         after: unit_failure_support.kill_at_once,
       ),
@@ -222,6 +224,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_a_whole
     unit_failure_support.playing(
       time: driven_time.new(),
       level: 1,
+      dev_commands: False,
       maps_reach: unit_failure_support.starting_the_unit_with(
         after: unit_failure_support.suspend,
       ),
@@ -235,5 +238,37 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_a_whole
   assert cast_support.ids(frames: burst) == game_client.world_entry_ids
     as "the unit's burst, then the character's 0x1DA and 0x1BC, as when the unit is quick"
   game_client.close(game:)
+  login_support.stop(started)
+}
+
+pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_the_entry_report_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // The unit has ended when the host takes the map's answer: the host's watch on it finds no
+  // process and is taken as ended before anything in its mailbox (`step/watch`), and the unit,
+  // which had not begun, sent no last message. The connection ends with reason 8 after saving
+  // the report the entry made.
+  let #(started, game, character) =
+    unit_failure_support.playing(
+      time: driven_time.new(),
+      level: 9,
+      dev_commands: False,
+      maps_reach: unit_failure_support.starting_the_unit_with(
+        after: unit_failure_support.kill_at_once,
+      ),
+    )
+  let early =
+    Entered(started:, game:, have: <<>>, character:, unit: process.self())
+  let before = unit_failure_support.saved(entered: early)
+  let ended = unit_failure_support.ended(game:, have: <<>>)
+  assert ended.reason == LostUserServer
+    && unit_failure_support.notices_in(frames: ended.frames) == 1
+    as "the client is told reason 8 once"
+  let saved =
+    unit_failure_support.saved_after(
+      entered: early,
+      before: before.save_sequence,
+    )
+  assert saved.position == before.position && saved.world_id == before.world_id
+    as "the place saved is the entry's"
   login_support.stop(started)
 }

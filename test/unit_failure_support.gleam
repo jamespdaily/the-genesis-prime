@@ -9,6 +9,8 @@ import event_wait
 import game_client
 import game_wire_support
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game_settings
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_notice.{DisconnectNotice}
@@ -36,11 +38,13 @@ pub type Entered {
 }
 
 /// A server on the driven clock `time` whose maps' reach is the one `maps_reach` makes from the
-/// unit registry (the identity for the server's own), with the player's play sent and nothing
-/// read: the tree, the client's connection and the character.
+/// unit registry (the identity for the server's own) and whose development chat commands are on
+/// when `dev_commands` is, with a character of `level` played into the world and nothing read:
+/// the tree, the client's connection and the character.
 pub fn playing(
   time time: driven_time.Time,
   level level: Int,
+  dev_commands dev_commands: Bool,
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
 ) -> #(login_support.Started, game_client.Game, Int) {
@@ -51,6 +55,16 @@ pub fn playing(
         world: server.World(
           ..settings.world,
           maps_reach: maps_reach(settings.world.units),
+        ),
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            game: game_settings.GameSettings(
+              ..settings.game.settings.game,
+              dev_commands:,
+            ),
+          ),
         ),
       )
     })
@@ -72,7 +86,8 @@ pub fn entered_on(
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
 ) -> Entered {
-  let #(started, game, character) = playing(time:, level: 9, maps_reach:)
+  let #(started, game, character) =
+    playing(time:, level: 9, dev_commands: False, maps_reach:)
   let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
   Entered(started:, game:, have:, character:, unit: the_unit(started:))
 }
@@ -80,6 +95,17 @@ pub fn entered_on(
 /// `entered_on` with the server's own reach.
 pub fn entered(time time: driven_time.Time) -> Entered {
   entered_on(time:, maps_reach: fn(_) { fn(reach) { reach } })
+}
+
+/// A player in the world of a server whose development chat commands are on, with the server's
+/// own reach.
+pub fn entered_with_dev_commands(time time: driven_time.Time) -> Entered {
+  let #(started, game, character) =
+    playing(time:, level: 9, dev_commands: True, maps_reach: fn(_) {
+      fn(reach) { reach }
+    })
+  let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
+  Entered(started:, game:, have:, character:, unit: the_unit(started:))
 }
 
 /// Every unit of the server: the members of the unit registry.
