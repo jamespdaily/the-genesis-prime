@@ -19,7 +19,9 @@
 ////   points the held tiers cost.
 
 import ability_points_support
+import cast_support
 import character_rule_driver_support as driver
+import character_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character.{type State}
@@ -35,8 +37,11 @@ import genesis_prime/shared/copy.{LevelChanged, LevelKind}
 import genesis_prime/step.{Now}
 import genesis_prime/unit/message as unit_message
 import gleam/list
+import gleam/option.{None, Some}
 import limited_action_set_support as limited
+import message_support
 import owned_test
+import quest_support
 import world_entry_support
 
 /// The frames a step's outs write to the client: those for the link, and those a copy for the
@@ -48,7 +53,7 @@ fn written(outs: List(Out)) -> List(Frame) {
       ToUnit(unit_message.Copy(
         before:,
         change: LevelChanged(after_stat:, ..),
-        ..
+        ..,
       )) -> list.append(before, after_stat)
       ToUnit(unit_message.Copy(before:, ..)) -> before
       _ -> []
@@ -195,17 +200,16 @@ pub fn quest_log_rows_1_test() -> Nil {
 // ---- the ability points a level rise sends ----
 
 /// A kill's gain of 5 that takes the player to `level`, with the rise when `rose`.
-fn credited_to(
-  level level: Int,
-  rose rose: Bool,
-) -> character_message.Message {
-  character_message.Credited(credited: Credited(
-    progress: Progress(experience: 3000, level:),
-    effects: case rose {
-      True -> [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level:)]
-      False -> [GainSent(gain: 5, kind: 2, unit_id: 7)]
-    },
-  ))
+fn credited_to(level level: Int, rose rose: Bool) -> character_message.Message {
+  character_message.Credited(
+    credited: Credited(
+      progress: Progress(experience: 3000, level:),
+      effects: case rose {
+        True -> [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level:)]
+        False -> [GainSent(gain: 5, kind: 2, unit_id: 7)]
+      },
+    ),
+  )
 }
 
 pub fn experience_points_rows_1_test() -> Nil {
@@ -267,9 +271,9 @@ pub fn experience_points_rows_1_test() -> Nil {
       stepped(state:, rules:, messages: [
         #(0, credited_to(level: to, rose: True)),
       ])
-    let assert [
-      ToUnit(unit_message.Copy(change: LevelChanged(level:, ..), ..)),
-    ] = outs as why
+    let assert [ToUnit(unit_message.Copy(change: LevelChanged(level:, ..), ..))] =
+      outs
+      as why
     assert level == to as why
     assert ability_points_support.points_in(frames: written(outs)) == points
       as why
@@ -301,4 +305,60 @@ pub fn experience_points_rows_1_test() -> Nil {
     ])
   assert ability_points_support.points_in(frames: written(outs)) == [#(2, 2)]
     as "the rise from 10 to 11 sends its points after the level, though the first rise already did: it compares with the level the last gain left"
+}
+
+// ---- the quest log the Holocrypt's join does not send again ----
+
+/// 0x176 {Spell4 40471, kind 2, objective 13884, add 1}: the button of quest 7618's open cast
+/// objective.
+fn button_body() -> BitArray {
+  message_support.packed([#(18, 40_471), #(3, 2), #(32, 13_884), #(1, 1)])
+}
+
+pub fn world_entry_quest_log_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 2, faction: 166, level: 1)
+  // The quests the player holds, and what the join sends of them.
+  let rows = [
+    #(
+      [quest_support.accepted(quest_id: quest_support.daily, progress: [1])],
+      None,
+      "a log with an accepted quest",
+    ),
+    #(
+      [quest_support.accepted(quest_id: 7618, progress: [0])],
+      Some(button_body()),
+      "quest 7618's objective 13884 is a type 11 cast of Spell4 40471, open: the join gives its button again, because the 0xAD of the join empties the client's shortcuts (0x1403ba4a0)",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(quests, button, why) = row
+    let #(_, played, entered) =
+      world_entry_support.entry_at_played(
+        tables:,
+        character:,
+        items: [],
+        quests:,
+        now: world_entry_support.now(),
+      )
+    let frames = world_entry_support.rejoining_from(character: played, entered:)
+    let ids = cast_support.ids(frames:)
+    assert !list.contains(ids, 0x035F)
+      as {
+        why
+        <> ": quest_log.process_wide, the client keeps its quest log across the join, so a second 0x35F would add to it again"
+      }
+    case button {
+      Some(body) -> {
+        assert world_entry_support.only_frame(frames:, message_id: 0x0176).body
+          == body
+          as why
+      }
+      None -> {
+        assert !list.contains(ids, 0x0176) as why
+      }
+    }
+  })
 }
