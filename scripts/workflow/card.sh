@@ -2,6 +2,7 @@
 # Files and moves issues on the project board, so no one looks up the board's ids.
 #
 #   scripts/workflow/card.sh file --title T --body-file F --milestone M --parent N [--after S] --status STATUS
+#     (--parent none: a milestone's own parent issue, which sits under no issue)
 #   scripts/workflow/card.sh status N STATUS
 #   scripts/workflow/card.sh get N
 #   scripts/workflow/card.sh move N --parent P [--after S]
@@ -90,6 +91,7 @@ case "$command" in
     : "${title:?--title}" "${body:?--body-file}" "${milestone:?--milestone}" "${parent:?--parent}" "${status:?--status}"
     [ -f "$body" ] || fail "no body file $body"
     option_of "$status" >/dev/null
+    [ "$parent" != none ] || [ -z "$after" ] || fail "--after needs a parent"
     [ -z "$after" ] || require_sibling "$parent" "$after"
     existing=$(gh issue list -R "$owner/$repo" --state open --search "in:title $title" --json number,title |
       jq -r --arg title "$title" '.[] | select(.title == $title) | .number')
@@ -98,7 +100,12 @@ case "$command" in
     number=${url##*/}
     step=add-to-parent
     trap 'echo "card: #$number was created; not done from: $step" >&2' ERR
-    add_under "$number" "$parent"
+    # A sub-issue reaches the board through its parent; an issue with no parent is added here.
+    if [ "$parent" = none ]; then
+      gh project item-add "$project_number" --owner "$owner" --url "$url" >/dev/null
+    else
+      add_under "$number" "$parent"
+    fi
     step=order; [ -z "$after" ] || place_after "$number" "$parent" "$after"
     step=status; set_status "$number" "$status"
     trap - ERR
