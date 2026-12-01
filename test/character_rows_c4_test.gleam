@@ -50,22 +50,31 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
+import genesis_prime/game/objective
+import genesis_prime/game/quest_log
+import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/message/player_character_state
+import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
 }
+import genesis_prime/message/quest_state
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/copy.{LevelChanged, LevelKind}
+import genesis_prime/shared/faction_level
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
 import genesis_prime/step.{Now}
 import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, Spell4BaseId}
+import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
@@ -73,11 +82,17 @@ import genesis_prime/unit/rules as unit_rules
 import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import limited_action_set_support as limited
 import map_support
 import message_support
 import owned_test
+import place_support
 import quest_support
+import quest_turn_in_support
+import spawn_support
+import tutorial_support
+import unit_support
 import unitest
 import world_entry_support
 
@@ -851,4 +866,227 @@ pub fn experience_book_rows_1_test() -> Nil {
     pressed_at_entry(class_id: 7, level: 4, bag_index: 4)
   assert refused == [] && list.contains(started, 0x07FD)
     as "opcode.0x7fd: after the rise the press at slot 4 starts the plan-built cast"
+}
+
+// ---- the tutorial chain ----
+
+/// The player the map's answer puts in the world when the character stands at `place` and the
+/// store holds these quests, with the tutorial chain of the client's tables.
+fn entering_with_the_chain(
+  tables tables: table_store.Tables,
+  place place: start_place.Place,
+  quests quests: List(store.QuestRow),
+) -> world_entry_support.Played {
+  let character =
+    store.Character(
+      ..world_entry_support.character(
+        class: 2,
+        faction: faction_level.exile_faction,
+        level: 1,
+      ),
+      place: Some(place),
+    )
+  let assert #(_, world_entry.Join(state:, ..)) =
+    world_entry_support.loaded_holding(
+      tables:,
+      character:,
+      items: [],
+      saved_experience: None,
+      quests:,
+    )
+    as "the store's answer leads to the join"
+  let unit =
+    unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
+  let assert Ok(joined) =
+    world_entry.joined(
+      state:,
+      answer: map_message.Joined(
+        unit: player_unit.create(unit:, realm_id: 1),
+        loadout: player_unit.loadout(unit:),
+        address: map_support.address(number: 1),
+        incarnation: 1,
+        clock_origin_ms: 0,
+      ),
+      realm_id: 1,
+      next_whisper: 1,
+      numbers: spawn_support.numbers,
+      chain: tutorial_support.chain(),
+      arrival_objectives: set.new(),
+      scripts: objective.no_rows(),
+      held_objectives: set.new(),
+      tables:,
+      origin: world_entry_support.origin(),
+      now: world_entry_support.now(),
+    )
+    as "the map's answer to the join is the one world entry asked for"
+  world_entry_support.played_in(joined:)
+}
+
+/// Every 0x35C among the frames, in order, as (quest, state).
+fn states_written(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  game_connection_support.decoded(
+    frames,
+    quest_state.message_id,
+    quest_state.decode,
+  )
+  |> list.map(fn(state) { #(state.quest_id, state.state) })
+}
+
+/// The quest ids the 0x35F among the frames holds as active.
+fn active_in_log(frames frames: List(Frame)) -> List(Int) {
+  let assert [log] =
+    game_connection_support.decoded(
+      frames,
+      quest_log_message.message_id,
+      quest_log_message.decode,
+    )
+    as "one 0x35F"
+  list.map(log.active, fn(quest) { quest.quest_id })
+}
+
+/// The quest rows the character's next save keeps, as (quest, state).
+fn saved_states(played played: character.State) -> List(#(Int, Int)) {
+  list.map(quest_log.rows(log: played.quests, now_ms: 0), fn(row) {
+    #(row.quest_id, quest_support.state_of(row))
+  })
+}
+
+/// The frames the server's completion of the quests a character owes writes: the rule asks
+/// the store, which saves it, and the answer is written.
+fn completed_by_the_server(
+  played played: world_entry_support.Played,
+  tables tables: table_store.Tables,
+) -> #(character.State, List(Frame)) {
+  let rules =
+    character_rule.Rules(
+      ..world_entry_support.character_rules(
+        character: played.character,
+        tables:,
+      ),
+      quests: character_rule.QuestRules(
+        ..world_entry_support.quest_rules(),
+        tutorial_chain: tutorial_support.chain(),
+      ),
+    )
+  let facts = facts_support.none()
+  let #(asking, outs) =
+    stepped(state: played.character, rules:, messages: [
+      #(0, character_message.Completing(facts:)),
+    ])
+  let #(asking, outs) = case outs {
+    [character_rule.Draw(count:)] -> {
+      let bits = count * 8
+      stepped(state: asking, rules:, messages: [
+        #(0, character_message.Drawn(entropy: <<0:size(bits)>>)),
+      ])
+    }
+    _ -> #(asking, outs)
+  }
+  let assert [
+    character_rule.Ask(request: store.Items(store.TurnInQuest(..)), ..),
+  ] = outs
+    as "the server's completion asks the store like a turn-in"
+  let #(done, outs) =
+    stepped(state: asking, rules:, messages: [
+      #(
+        0,
+        character_message.Answered(
+          outcome: character_ask.Answered(
+            answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
+          ),
+        ),
+      ),
+    ])
+  #(done, written(outs))
+}
+
+pub fn tutorial_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let training = world_entry_support.join_place()
+  // WorldLocation2 8223 (the Crimson Isle terminal's landing of the departures): World 870, a
+  // world that is not World 3460.
+  let elsewhere =
+    place_support.at(world_id: 870, world_zone_id: 1236, x: 1.0, y: 2.0, z: 3.0)
+  // opcode.0x35c.add_unaccepted: the server adds a quest no giver starts with 0x35c {quest,
+  // 1, 0}, which the client takes with no dialog. 0x35f replaces the whole log, so the grant
+  // follows it (opcode.0x35f.entry_order). Quest2 10513 and 10527 are giver-less quests of
+  // the Exile (questPlayerFactionEnum 0), 10513 first and 10527 once 10513 is completed.
+  let played = entering_with_the_chain(tables:, place: training, quests: [])
+  let frames = world_entry_support.frames_of(effects: played.effects)
+  assert list.filter(cast_support.ids(frames:), fn(id) {
+      id == 0x035F || id == 0x035C
+    })
+    == [0x035F, 0x035C]
+    as "opcode.0x35f.entry_order: the log, then the one grant after it"
+  assert active_in_log(frames:) == []
+    as "the log the client is told holds no quest: 10513 follows it"
+  assert states_written(frames:) == [#(10_513, 1)]
+    as "opcode.0x35c.add_unaccepted: 10513, the Exile's first tutorial quest, in state 1"
+  assert saved_states(played: played.character) == [#(10_513, 1)]
+    as "the grant is on the log the next save keeps: the quest Accepted"
+  let relog =
+    entering_with_the_chain(
+      tables:,
+      place: training,
+      quests: quest_log.rows(log: played.character.quests, now_ms: 0),
+    )
+  let frames = world_entry_support.frames_of(effects: relog.effects)
+  assert active_in_log(frames:) == [10_513] as "a relog's 0x35F holds 10513"
+  assert states_written(frames:) == [] as "a relog gives no second copy"
+  // Only an entry into World 3460 gives the first tutorial quest.
+  let away = entering_with_the_chain(tables:, place: elsewhere, quests: [])
+  let frames = world_entry_support.frames_of(effects: away.effects)
+  assert list.contains(cast_support.ids(frames:), 0x035F)
+    as "the entry tells the client its log"
+  assert states_written(frames:) == []
+    as "only an entry into World 3460 gives the first tutorial quest"
+  // 10513 is Completed and 10527 is held by no row: it is given at the entry.
+  let next =
+    entering_with_the_chain(tables:, place: training, quests: [
+      quest_support.completed(quest_id: 10_513, at: 1_700_000_000),
+    ])
+  assert states_written(frames: world_entry_support.frames_of(
+      effects: next.effects,
+    ))
+    == [#(10_527, 1)]
+    as "a relog after a completion with no grant gives the next"
+  // 10513 is saved Achieved, as a player leaves it whose last objective is done and whose
+  // connection ended before the server completed it; no creature receives it. The entry gives
+  // nothing and the server completes it: 10513 Completed, then 10527 given at once.
+  let owed =
+    entering_with_the_chain(tables:, place: training, quests: [
+      quest_turn_in_support.achieved(quest_id: 10_513),
+    ])
+  assert states_written(frames: world_entry_support.frames_of(
+      effects: owed.effects,
+    ))
+    == []
+    as "10513 is held: the entry gives nothing and owes the server's completion"
+  assert owed.character.completing == [10_513]
+    as "the character owes the server's completion of 10513"
+  let #(completed, frames) = completed_by_the_server(played: owed, tables:)
+  assert states_written(frames:) == [#(10_513, 3), #(10_527, 1)]
+    as "10513 Completed, then 10527 given at once"
+  assert saved_states(played: completed) == [#(10_513, 3), #(10_527, 1)]
+    as "the next save holds 10513 Completed and 10527 Accepted"
+  // Quest 5859 is Achieved in the saved log and no creature receives it (the edit below), so
+  // the server completes it. The Exile is outside World 3460, so the entry gave no tutorial
+  // quest: the one thing that stops the first from being due after the completion is that
+  // 5859 is not a quest of the chain.
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.unreceived_5859(),
+  ])
+  let outside =
+    entering_with_the_chain(tables:, place: elsewhere, quests: [
+      quest_turn_in_support.achieved(quest_id: 5859),
+    ])
+  assert states_written(frames: world_entry_support.frames_of(
+      effects: outside.effects,
+    ))
+    == []
+    as "the entry gives no tutorial quest outside World 3460 and owes the server's completion"
+  let #(_, frames) = completed_by_the_server(played: outside, tables:)
+  assert states_written(frames:) == [#(5859, 3)]
+    as "opcode.0x35c: 5859 Completed, and no state 1 after it"
 }
