@@ -2041,7 +2041,7 @@ class RunBuiltOnRealErlangTest(unittest.TestCase):
     def test_the_module_path_and_the_arguments_reach_the_program(self):
         done = self.run_built("tools/table_generator", "check", "--tag", "serial")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout, 'genesis_prime@table_generator ["check","--tag","serial"]\n')
+        self.assertEqual(done.stdout, 'tools@table_generator ["check","--tag","serial"]\n')
 
     def test_a_module_without_a_folder_and_no_arguments_reach_the_program_as_they_are(self):
         done = self.run_built("glinter")
