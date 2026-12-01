@@ -8,7 +8,9 @@
 //// - The design: the host takes the unit's loss as its end, saves the last report it holds and
 ////   writes nothing after the notice; the map frees a unit's slot when the unit ends.
 
+import ask_support
 import cast_support
+import character_support
 import driven_time
 import event_wait
 import game_client
@@ -168,12 +170,14 @@ pub fn a_unit_supervisor_or_maps_or_unit_registry_restart_gives_each_host_reason
   })
 }
 
-pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_final_one_test() -> Nil {
-  use <- owned_test.run(120_000)
-  // Row 3 (D11): the unit ends after it starts and before the host has watched it, so no last
-  // message is sent and the host's loss of the unit saves the report the entry made. It is equal
-  // to the final report of a unit that was begun and whose map then ended, since nothing
-  // happened between.
+/// A player whose unit is killed as the map starts it, before the map has answered the join and
+/// the host has watched it: what the client was told, the character's row before the play, and
+/// the row once the connection saved. The server is stopped.
+fn the_unit_dead_at_its_start() -> #(
+  unit_failure_support.Ended,
+  character_support.PlaceRow,
+  character_support.PlaceRow,
+) {
   let #(started, game, character) =
     unit_failure_support.playing(
       time: driven_time.new(),
@@ -187,13 +191,23 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
     Entered(started:, game:, have: <<>>, character:, unit: process.self())
   let before = unit_failure_support.saved(entered: early)
   let ended = unit_failure_support.ended(game:, have: <<>>)
-  assert ended.reason == LostUserServer as "the client is told reason 8"
-  let entry_report =
+  let saved =
     unit_failure_support.saved_after(
       entered: early,
       before: before.save_sequence,
     )
   login_support.stop(started)
+  #(ended, before, saved)
+}
+
+pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_final_one_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Row 3 (D11): the unit ends after it starts and before the host has watched it, so no last
+  // message is sent and the host's loss of the unit saves the report the entry made. It is equal
+  // to the final report of a unit that was begun and whose map then ended, since nothing
+  // happened between.
+  let #(ended, before, entry_report) = the_unit_dead_at_its_start()
+  assert ended.reason == LostUserServer as "the client is told reason 8"
   // The same entry, begun, and its map ended.
   let entered = unit_failure_support.entered(time: driven_time.new())
   let settings = entered.started.settings
@@ -245,32 +259,14 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
   use <- owned_test.run(120_000)
   // The unit has ended when the host takes the map's answer: the host's watch on it finds no
   // process and is taken as ended before anything in its mailbox (`step/watch`), and the unit,
-  // which had not begun, sent no last message. The connection ends with reason 8 after saving
-  // the report the entry made.
-  let #(started, game, character) =
-    unit_failure_support.playing(
-      time: driven_time.new(),
-      level: 9,
-      dev_commands: False,
-      maps_reach: unit_failure_support.starting_the_unit_with(
-        after: unit_failure_support.kill_at_once,
-      ),
-    )
-  let early =
-    Entered(started:, game:, have: <<>>, character:, unit: process.self())
-  let before = unit_failure_support.saved(entered: early)
-  let ended = unit_failure_support.ended(game:, have: <<>>)
+  // which had not begun, sent no last message. The connection ends with reason 8, written once,
+  // after saving the report the entry made.
+  let #(ended, before, saved) = the_unit_dead_at_its_start()
   assert ended.reason == LostUserServer
     && unit_failure_support.notices_in(frames: ended.frames) == 1
     as "the client is told reason 8 once"
-  let saved =
-    unit_failure_support.saved_after(
-      entered: early,
-      before: before.save_sequence,
-    )
   assert saved.position == before.position && saved.world_id == before.world_id
     as "the place saved is the entry's"
-  login_support.stop(started)
 }
 
 pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_test() -> Nil {
@@ -286,7 +282,20 @@ pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_
   let Entered(started:, game:, have:, unit:, ..) = entered
   let sessions = unit_failure_support.named(name: started.settings.sessions)
   unit_failure_support.kill(pid: sessions)
-  driven_time.advance(time:, ms: game_link.claim_wait_ms)
+  // The host takes the end of its watch on Sessions as its own input, so its claim timer is
+  // started when it has taken it; the clock moves on only then.
+  let assert [connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "one connection is open"
+  event_wait.until("the host to start its claim timer", fn() {
+    list.contains(
+      driven_time.pending_of(time:, owner: connection),
+      game_link.claim_timer,
+    )
+  })
+  // A claim that finds the restarted Sessions not yet running starts its timer again, so the clock
+  // moves through ten waits.
+  driven_time.advance(time:, ms: 10 * game_link.claim_wait_ms)
   game_client.send_ping(game:, number: 1)
   let #(frames, _) = game_client.read_until_pong(game:, have:, number: 1)
   assert unit_failure_support.notices_in(frames:) == 0
