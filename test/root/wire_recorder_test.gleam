@@ -32,7 +32,7 @@ import genesis_prime/platform/step/step.{type Now, Effects, Now}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import mug
@@ -531,6 +531,67 @@ pub fn only_a_sitting_makes_a_wire_recorder_and_only_the_servers_start_asks_for_
     as "only the server's start turns a sitting on, for the folder GENESIS_RECORD_DIR names"
 }
 
+/// The settings of a connection that asks the asking rule's directory, which answers nothing, with a
+/// hook that sends each writer the shell puts in a request to `held`.
+fn handing_settings(
+  time time: driven_time.Time,
+  held held: Subject(writer.Writer),
+  recorded wire_recorder: Option(writer.Records),
+) -> shell.Settings(
+  Nil,
+  asking_rule.State,
+  Nil,
+  asking_rule.Answer,
+  asking_rule.Request,
+) {
+  shell.Settings(
+    ..ask_support.driven_settings(
+      rule: asking_rule.rule(),
+      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      wire_recorder:,
+      scripts: ask_support.driven_scripts(time:),
+      send_deadline_ms: ask_support.beyond_the_test_ms,
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      deliver: fn(_address, _request) { Error(Nil) },
+    ),
+    recorded: fn(request, writer) {
+      process.send(held, writer)
+      request
+    },
+  )
+}
+
+pub fn the_writer_a_shell_gives_its_ask_is_held_before_the_ask_is_answered_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let time = driven_time.new()
+  let held = process.new_subject()
+  let records = recording_support.records(folder)
+  let server =
+    ask_support.start_with(
+      connection: handing_settings(time:, held:, recorded: Some(records)),
+      with: fn(builder) { builder },
+    )
+  let client = ask_support.connect(server)
+  ask_support.command(
+    client,
+    asking_rule.echo_command,
+    1,
+    wait_ms: ask_support.patient,
+  )
+  // The rule writes `asked` before it asks and the outcome once the ask is answered, so the
+  // outcome record read is the event after which the hook has run.
+  let asked = ask_support.read_record(client)
+  assert asked.letter == asking_rule.asked
+    as "the first record is the ask's own"
+  let outcome = ask_support.read_record(client)
+  assert outcome.letter == asking_rule.outcome
+    as "the second record is the answered ask's outcome"
+  assert process.receive(held, 0) |> result.is_ok
+    as "the shell had given its writer to the request before the answer was written"
+}
+
 pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_reports_ends_the_connection_test() -> Nil {
   use <- owned_test.run(30_000)
   // The shell puts its writer in the request it asks (`Settings.recorded`), as the root does
@@ -544,25 +605,10 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
     let held = process.new_subject()
     let records = recording_support.records(folder)
     let settings =
-      shell.Settings(
-        ..ask_support.driven_settings(
-          rule: asking_rule.rule(),
-          directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-          wire_recorder: case recorded {
-            True -> Some(records)
-            False -> None
-          },
-          scripts: ask_support.driven_scripts(time:),
-          send_deadline_ms: ask_support.beyond_the_test_ms,
-          registry: None,
-          locate: fn(_address) { Error(Nil) },
-          deliver: fn(_address, _request) { Error(Nil) },
-        ),
-        recorded: fn(request, writer) {
-          process.send(held, writer)
-          request
-        },
-      )
+      handing_settings(time:, held:, recorded: case recorded {
+        True -> Some(records)
+        False -> None
+      })
     let server =
       ask_support.start_with(connection: settings, with: fn(builder) { builder })
     let client = ask_support.connect(server)
@@ -573,7 +619,11 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
         number,
         wait_ms: ask_support.patient,
       )
+      // The rule writes two records for an ask: `asked` before the ask is made and `outcome`
+      // after it is answered. The writer is handed over in between, so the outcome record is
+      // the event that proves the hand-over of this ask.
       let _asked = ask_support.read_record(client)
+      let _outcome = ask_support.read_record(client)
     })
     let assert [connection] = ask_support.connections(server)
       as "one connection process"
@@ -608,8 +658,8 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
         Nil
       }
       False -> {
-        // Absence check: the connection has taken both asks and settled, so a call to the hook
-        // would be in the mailbox now.
+        // Absence check: both outcomes are read, so both asks were made and the hook, had it
+        // been called, has sent.
         assert process.receive(held, 0) == Error(Nil)
           as "a connection with no recorder gives its asks no writer"
       }
