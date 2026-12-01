@@ -69,6 +69,7 @@ import genesis_prime/store.{
   TurnedIn,
 }
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/table/item2
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/unit_address
@@ -2317,4 +2318,87 @@ pub fn interaction_rows_4_test() -> Nil {
     as "the first timed item starts the timer for its lifetime"
   assert times_left(outs:) == [#(900, 60_000)]
     as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
+}
+
+/// Whatever the held item that ran out is, the whole stack is asked of the store as a delete and
+/// its 0x148 carries the reason 26, Expired: a stack of 5 in a bag, an item in the bank, and an
+/// item the player cannot delete (the row's own flag `Item2.flags` 0x10000 refuses the player's
+/// action, not an item that ran out).
+pub fn an_item_that_runs_out_is_deleted_whole_wherever_it_is_held_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(row) =
+    item2.get(
+      tables: fixture_tables.shared(),
+      id: id.Item2Id(item_expiry_support.single),
+    )
+    as "the fixture holds the single item's row"
+  use tables <- fixture_tables.changed(
+    table: "Item2",
+    id: item_expiry_support.single,
+    with: [#("flags", Integer(int.bitwise_or(row.flags, 0x10000)))],
+  )
+  let due = Some(unix_at(after_ms: 30_000))
+  let cases = [
+    #(
+      "a stack of 5 in a bag",
+      item_expiry_support.held(
+        guid: 301,
+        item2: item_expiry_support.stackable,
+        location: 1,
+        bag_index: 10,
+        count: 5,
+        expires_at_unix_ms: due,
+      ),
+    ),
+    #(
+      "an item in the bank",
+      item_expiry_support.held(
+        guid: 302,
+        item2: item_expiry_support.single,
+        location: 2,
+        bag_index: 0,
+        count: 1,
+        expires_at_unix_ms: due,
+      ),
+    ),
+    #(
+      "an item the player cannot delete",
+      item_expiry_support.single_in_slot(
+        guid: 303,
+        bag_index: 10,
+        expires_at_unix_ms: unix_at(after_ms: 30_000),
+      ),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(name, item) = row
+    let #(state, rules, unit) =
+      a_player_holding(tables:, quests: [], items: [item])
+    let #(asking, outs) =
+      at(
+        state:,
+        rules:,
+        after_ms: 30_000,
+        message: character_message.Expiring(facts: facts_support.none()),
+      )
+    let assert [
+      Ask(request: store.Items(store.DeleteItem(item: asked, ..)), ..),
+    ] = outs
+      as { name <> ": the item is asked of the store as a delete" }
+    assert asked == item as { name <> ": the whole stack is asked" }
+    let #(_, outs) =
+      settling(
+        state: asking,
+        rules:,
+        unit:,
+        after_ms: 30_000,
+        message: character_message.Answered(
+          outcome: character_ask.Answered(answer: ForItems(
+            answer: store.ItemsSaved,
+          )),
+        ),
+      )
+    assert removed_in(outs:) == [#(item.item_guid, 26)]
+      as { name <> ": the 0x148 carries the reason 26, Expired" }
+  })
 }
