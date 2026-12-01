@@ -12,7 +12,7 @@ The coordinator (the main session) owns a step from design to merge; investigato
 Test list (with a Design and its review when needed), shape (when processes change), one builder, hand-back check, one result review, fix round if needed, green, merge, closing summary.
 - No builder starts until the approved list is posted as one issue comment headed "Test list"; `scripts/workflow/test_list_check.py --existing BASE N` exits 2 when none is.
 - Ask Jim every decision the step needs in one batch while the list is drafted, never after the build.
-- Merge with `scripts/workflow/merge_when_green.sh P`, one at a time; move the card with `scripts/workflow/card.sh`; the merge line carries `scripts/workflow/step_measure.py N`.
+- Merge with `scripts/workflow/merge_when_green.sh P`, one at a time (it sets the card of each issue the pull request closes to Done); the merge line carries `scripts/workflow/step_measure.py N`.
 
 ## Design and test list
 
@@ -75,7 +75,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 
 ## Tracking
 
-- A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`).
+- A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`). File every issue with `scripts/workflow/card.sh file`; a hook refuses a bare `gh issue create` here.
 - Next step: biggest impact first, by `gleam run -m tools/coverage` and `tools/unhandled_ranking`; a step handles a type for every row that uses it. The tutorial goal is last.
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.

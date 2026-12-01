@@ -35,6 +35,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3.13 -I \"$CLAUDE_PROJECT_DIR\"/scripts/workflow/hooks/refuse_bare_issue_create.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "SubagentHandback",
         "hooks": [
           {

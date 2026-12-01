@@ -12,8 +12,9 @@ worktree (MERGE_WHEN_GREEN_WORKTREE) is a folder of the test's own.
   last again when they run out), so a test states how main moves as a list; `merge --no-edit
   origin/main` conflicts in PLANT_CONFLICT_FILES when that is set, else makes the next head;
   `diff --name-only --diff-filter=U` prints the conflicted files.
-- gh: `pr view` answers with the pull request (OPEN, main, the branch, the head); `pr merge` is
-  only kept.
+- gh: `pr view` answers with the pull request (OPEN, main, the branch, the head); `pr view --json closingIssuesReferences` prints the issue numbers
+  in PLANT_CLOSES; `pr merge` is only kept.
+- card.sh: only kept (`card status N Done`); it fails with PLANT_CARD_FAILS, printing its error.
 - pr_wait.sh: ends with PLANT_WAIT_STATUS (default 0), after printing PLANT_WAIT_STDERR.
 - check (in the worktree): ends with PLANT_CHECK_STATUS (default 0).
 
@@ -552,6 +553,7 @@ head=$(git --git-dir="$PLANT_ORIGIN" rev-parse "refs/heads/$PLANT_BRANCH")
 case "$1 $2" in
   "pr view")
     case "$*" in
+      *closingIssuesReferences*) ;;
       *baseRefName*) echo "OPEN main $PLANT_BRANCH $head" ;;
       *) echo "$head" ;;
     esac ;;

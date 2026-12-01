@@ -38,6 +38,10 @@
 #      --match-head-commit <head>` merges the pull request; if main moved while CI ran,
 #      back to 1, at most 3 merges of main in one run.
 #
+#   4. Each issue the pull request closes (`gh pr view P --json closingIssuesReferences`) gets
+#      `scripts/workflow/card.sh status N Done`. A card that cannot be moved stops the run with
+#      the issue and card.sh's error; the merge stays, nothing is undone or retried.
+#
 # It stops at the first pull request that fails, with a line on stderr that names the pull
 # request and the failing job or cause, and the pull requests after it are left unmerged (the
 # line lists them), and exit 1, in one of two states.
@@ -212,7 +216,19 @@ prepare_worktree() {
   git -C "$work" clean -fdq || die "clean of $work failed"
 }
 
-# merge_one: the steps 0 to 3 for the pull request in $number.
+# close_cards: sets the card of each issue the merged pull request closes to Done; the merge
+# stands when a card cannot be moved.
+close_cards() {
+  local closed issue error
+  closed=$(gh pr view "$number" --json closingIssuesReferences --jq '.closingIssuesReferences[].number') \
+    || die "merged, but gh pr view failed reading the issues it closes; set their cards with scripts/workflow/card.sh"
+  for issue in $closed; do
+    error=$("$here/card.sh" status "$issue" Done 2>&1) \
+      || die "merged, but the card of #$issue was not moved to Done: $error"
+  done
+}
+
+# merge_one: the steps 0 to 4 for the pull request in $number.
 merge_one() {
   local up_to_date merges=0
   errors=
@@ -242,6 +258,7 @@ merge_one() {
   head=$(git -C "$work" rev-parse HEAD)
   gh pr merge "$number" --merge --match-head-commit "$head" || die "gh pr merge failed"
   echo "merge_when_green: pull request $number merged at head ${head:0:9}"
+  close_cards
 }
 
 [[ -n ${MERGE_WHEN_GREEN_LOCKED:-} ]] || take_lock "$@"
