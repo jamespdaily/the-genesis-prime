@@ -21,14 +21,23 @@ import bots/game_client.{type Game}
 import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
+import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -372,4 +381,166 @@ pub fn a_stuck_run_is_described_by_its_step_and_reason_and_never_its_frames_test
   assert tutorial_bot.describe_stuck(stuck:)
     == "10518: beasts, mines, turrets, ring: the unit 4097 did not die"
     as "the line is the step and the reason, with none of the frames' bytes"
+}
+
+const turret = 0x3001
+
+const player = 0x1
+
+/// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
+const interrupter_spell4 = 58_591
+
+fn started(
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+  root root: Int,
+  caster caster: Int,
+) -> SpellStarted {
+  SpellStarted(
+    cast_id:,
+    spell4_id:,
+    root_spell4_id: root,
+    parent_spell4_id: 0,
+    caster_unit_id: caster,
+    caster_item_level: 0,
+    primary_target_unit_id: 0,
+    position: SpellPosition(x: 0, y: 0, z: 0),
+    yaw: 0,
+    initial_positions: [],
+    telegraph_positions: [],
+    own_cast: 1,
+    creature_activate: 0,
+  )
+}
+
+fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
+  cast_frame.went_frame(go: SpellGo(
+    cast_id:,
+    ignore_cooldown: 0,
+    destination: SpellPosition(x: 0, y: 0, z: 0),
+    targets: list.index_map(units, fn(unit_id, index) {
+      SpellTargetInfo(
+        unit_id:,
+        index:,
+        flags: 0,
+        instance_count: 1,
+        combat_result: combat_result.Hit,
+        effects: [],
+      )
+    }),
+    initial_positions: [],
+    telegraph_positions: [],
+    missiles: [],
+    phase: 0,
+  ))
+}
+
+/// The press with client cast id 9 confirmed as the server's cast 70 and started, with a
+/// Proxy child 71 that names its spell as the root.
+fn the_press() -> List(Frame) {
+  let own =
+    started(
+      cast_id: 70,
+      spell4_id: interrupter_spell4,
+      root: interrupter_spell4,
+      caster: player,
+    )
+  [
+    cast_frame.confirmed_frame(client_cast_id: 9, start: own),
+    cast_frame.started_frame(start: own),
+    cast_frame.started_frame(start: started(
+      cast_id: 71,
+      spell4_id: 140_382,
+      root: interrupter_spell4,
+      caster: player,
+    )),
+  ]
+}
+
+/// The four frames of a broken charge (charge 50, guard 60): the charge's 0x7fe, the 0x7ff of
+/// 85472, the guard's target removal and 0x87F.
+fn the_break() -> List(Frame) {
+  [
+    cast_frame.finished_frame(cast_id: 50),
+    cast_frame.started_frame(start: started(
+      cast_id: 80,
+      spell4_id: 85_472,
+      root: 85_472,
+      caster: turret,
+    )),
+    cast_frame.targets_removed_frame(
+      removed: SpellTargetsRemoved(cast_id: 60, unit_ids: [turret]),
+    ),
+    cast_frame.control_applied_frame(
+      unit_id: turret,
+      state: crowd_control_state.Stun,
+      instance_id: 1,
+    ),
+  ]
+}
+
+fn verdict_of(
+  frames frames: List(Frame),
+  strikes_damage strikes_damage: Bool,
+) -> tutorial_bot.ChargeVerdict {
+  tutorial_bot.charge_verdict(
+    frames:,
+    client_cast_id: 9,
+    charge_cast: 50,
+    guard_cast: 60,
+    turret:,
+    strikes_damage:,
+  )
+}
+
+pub fn a_stun_that_lands_on_the_turret_and_leaves_its_charge_is_a_stop_and_one_that_lands_nowhere_is_not_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the frames after the press, and the verdict. The turret's own go (cast 50)
+  // names the turret too; only the gos of the press's cast 70 and its child 71 count.
+  let cases = [
+    #(
+      list.append(the_press(), [go_of(cast_id: 71, units: [turret])]),
+      tutorial_bot.StunnedUnbroken(struck: [turret]),
+      "the child's go names the turret and the charge stands: the stun did not break it",
+    ),
+    #(
+      list.append(the_press(), [go_of(cast_id: 70, units: [])]),
+      tutorial_bot.NotStunned(struck: []),
+      "a go that names no unit stunned nothing: a bot's failure, no stop",
+    ),
+    #(
+      list.append(the_press(), [
+        go_of(cast_id: 50, units: [turret]),
+        go_of(cast_id: 70, units: [0x4004]),
+      ]),
+      tutorial_bot.NotStunned(struck: [0x4004]),
+      "the turret's own go and a go on another unit leave the turret unstunned",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(frames, verdict, why) = row
+    assert verdict_of(frames:, strikes_damage: False) == verdict as why
+  })
+}
+
+pub fn a_press_that_strikes_damage_with_its_stun_needs_the_turrets_immunity_log_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x247 of type 18 (`opcode.0x247.immunity`) is what the turret writes for a damage effect
+  // that strikes it while it is guarded.
+  let immune =
+    cast_frame.immunity_logged_frame(
+      caster_unit_id: player,
+      unit_id: turret,
+      spell4_id: Spell4Id(interrupter_spell4),
+    )
+  let broken = list.append(the_press(), the_break())
+  assert verdict_of(frames: broken, strikes_damage: True)
+    == tutorial_bot.ImmunityMissing
+    as "a damaging stun that broke the charge with no immunity log shows nothing of the guard"
+  assert verdict_of(frames: [immune, ..broken], strikes_damage: True)
+    == tutorial_bot.Broken
+    as "the immunity log completes the break"
+  assert verdict_of(frames: broken, strikes_damage: False)
+    == tutorial_bot.Broken
+    as "a stun with no damage in its tree writes no immunity log"
 }

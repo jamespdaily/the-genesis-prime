@@ -76,6 +76,9 @@ pub type Press {
     stand_metres: Float,
     /// The nearest and the farthest distance at which the press strikes a creature.
     reach_metres: #(Float, Float),
+    /// Whether a damage effect sits in the press's tree: a creature that is immune answers
+    /// it with the 'Immune' log (0x247 type 18).
+    strikes_damage: Bool,
   )
 }
 
@@ -303,6 +306,7 @@ fn press_of(
     wait_ms:,
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
+    strikes_damage: False,
   )
 }
 

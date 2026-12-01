@@ -223,3 +223,24 @@ pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failur
     == Error(fight_plan.UnknownBase(bag_index: 1, spell4_base_id: 12_345))
     as "a base with no plan is no ability of the script's limit: a stop would rest on no row"
 }
+
+pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_stun_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the class and whether its interrupter's tree holds a damage effect.
+  // Kick 58591 holds Spell4Effects 140383 (type 8) beside its stun 140382, Paralytic Surge
+  // 42352 holds 96125 (type 8) beside its stun 96126; Gate's child 30436 holds only the stun
+  // 100836 and Stagger's child 38780 only its stun.
+  let cases = [
+    #("Warrior", True, "Kick: damage 140383 at the stun's delay"),
+    #("Medic", True, "Paralytic Surge: damage 96125 beside the stun"),
+    #("Spellslinger", False, "Gate: its child holds only the stun 100836"),
+    #("Stalker", False, "Stagger: its child holds only the stun"),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, strikes_damage, why) = row
+    let Plan(interrupter: Press(..) as interrupter, ..) =
+      planned(class:, aggro: 10.0)
+    assert interrupter.strikes_damage == strikes_damage
+      as { class <> ": " <> why }
+  })
+}

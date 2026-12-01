@@ -117,6 +117,41 @@ pub fn describe(stop stop: Stop) -> String {
   }
 }
 
+/// What the frames since an interrupting press show of the turret's charge.
+pub type ChargeVerdict {
+  /// The server refused the press.
+  InterruptRefused
+  /// The charge finished, the next phase started, the guard came off and the state landed.
+  Broken
+  /// The charge broke, and the press strikes damage, but the turret wrote no 'Immune' log.
+  ImmunityMissing
+  /// The charge stands and a go of the press named the turret: the stun landed and did not
+  /// break it. `struck` is every unit those gos named.
+  StunnedUnbroken(struck: List(Int))
+  /// The charge stands and no go of the press named the turret.
+  NotStunned(struck: List(Int))
+}
+
+/// The verdict on the frames the server wrote after the press with this client cast id.
+pub fn charge_verdict(
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
+  charge_cast charge_cast: Int,
+  guard_cast guard_cast: Int,
+  turret turret: Int,
+  strikes_damage strikes_damage: Bool,
+) -> ChargeVerdict {
+  let _ = #(
+    frames,
+    client_cast_id,
+    charge_cast,
+    guard_cast,
+    turret,
+    strikes_damage,
+  )
+  Broken
+}
+
 /// The quest the entry grants a new Exile: the first of the chain the script plays
 /// (Quest2 10513, `tutorial_quest`; the Dominion's chain starts at 10521).
 const first_quest = 10_513

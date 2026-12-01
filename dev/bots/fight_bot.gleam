@@ -173,6 +173,22 @@ fn opened_a_threshold(pressed pressed: List(Frame)) -> Bool {
   game_client.thresholds_opened_in(frames: pressed) != []
 }
 
+/// Whether the fight's frames show the target struck or missed by a go, or the press opened
+/// a threshold.
+pub fn struck_or_missed(
+  seen seen: List(Frame),
+  pressed pressed: List(Frame),
+  target target: Int,
+) -> Bool {
+  list.any(game_client.go_targets_in(frames: seen), fn(go) {
+    list.contains(go.1, target)
+  })
+  || list.any(game_client.missed_in(frames: seen), fn(missed) {
+    list.contains(missed.1, target)
+  })
+  || opened_a_threshold(pressed:)
+}
+
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
 pub fn presses_at_most(
@@ -212,13 +228,7 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert list.any(game_client.go_targets_in(frames: seen), fn(go) {
-      list.contains(go.1, target)
-    })
-    || list.any(game_client.missed_in(frames: seen), fn(missed) {
-      list.contains(missed.1, target)
-    })
-    || opened_a_threshold(pressed:)
+  assert struck_or_missed(seen:, pressed:, target:)
     as unstruck_message(target:, cast_id:, pressed:, seen:)
   let dead = list.contains(game_client.deaths_in(frames: seen), #(target, True))
   let at_zero =
