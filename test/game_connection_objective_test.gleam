@@ -534,36 +534,6 @@ pub fn using_a_moving_quest_creature_counts_its_objective_test() -> Nil {
     as "opcode.0x361: objective 0 of quest 3480 (QuestObjective 4470, type 12, Creature2 11070, count 3) is at 1 of 3"
 }
 
-pub fn a_creature_that_dies_before_the_go_counts_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, started) =
-    connection_support.at(
-      state: seeing_the_walking_survivor(),
-      ms: 0,
-      event: OwnEvent(step.Read(right_click())),
-    )
-  let #(state, _) =
-    connection_support.at(
-      state:,
-      ms: 1000,
-      event: connection_support.news_sent_by_a_peer(
-        unit_id: unit,
-        news: unit_news.Died,
-      ),
-    )
-  let #(_, go) =
-    connection_support.casts_run(
-      state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 2000,
-      steps: [],
-    )
-  assert list.contains(ids_of(steps: go), 0x07F4)
-    as "the cast still reaches its go at 2000 ms (the client's 0x801 result 6 has not arrived), so the 0x361 is absent because the use did not count, not because the timer was lost"
-  assert progress_frames(steps: go) == []
-    as "SetUnitDeathState 0x14045e740 cancels a cast whose target dies, so a use of a creature the picture shows dead counts nothing"
-}
-
 pub fn a_creature_dead_at_the_press_counts_at_the_go_when_its_spell_allows_the_dead_test() -> Nil {
   use <- owned_test.run(10_000)
   // 560 creatures have an activate spell that allows the dead (the table count of
@@ -629,36 +599,6 @@ pub fn a_creature_dead_at_the_press_counts_at_the_go_when_its_spell_allows_the_d
   assert progress_frames(steps: [go])
     == [progress_frame(quest: 3480, index: 0, progress: 1)]
     as "opcode.0x361: SetUnitDeathState 0x14045e740 cancels a cast only when its target dies during the cast, so a target dead at the press gets no 0x801 and the use counts at the go"
-}
-
-pub fn a_creature_that_leaves_the_picture_before_the_go_counts_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, started) =
-    connection_support.at(
-      state: seeing_the_walking_survivor(),
-      ms: 0,
-      event: OwnEvent(step.Read(right_click())),
-    )
-  let #(state, _) =
-    connection_support.at(
-      state:,
-      ms: 1000,
-      event: connection_support.news_sent_by_a_peer(
-        unit_id: unit,
-        news: unit_news.Removed,
-      ),
-    )
-  let #(_, go) =
-    connection_support.casts_run(
-      state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 2000,
-      steps: [],
-    )
-  assert list.contains(ids_of(steps: go), 0x07F4)
-    as "the cast still reaches its go at 2000 ms, so the 0x361 is absent because the unit is gone from the picture, not because the timer was lost"
-  assert progress_frames(steps: go) == []
-    as "a use counts only on a unit the player still sees"
 }
 
 pub fn using_the_same_survivor_again_counts_nothing_test() -> Nil {
@@ -2063,6 +2003,8 @@ pub fn moving_into_the_marker_of_a_place_script_sends_its_progress_and_achieved_
 
 pub fn accepting_a_quest_at_its_place_script_marker_completes_it_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Kept: no rule test pins the accept that settles at the player's place; the character's rule has no
+  // row of a quest accept (a gap, no covering row).
   // The player enters at WorldLocation2 51596's place; the marker is centred there. The
   // quest comes by the communicator (flags 4) as the other accepts here do, with its
   // prerequisite quests (3479 or 3480, Prerequisite 3560) taken out and its faction
