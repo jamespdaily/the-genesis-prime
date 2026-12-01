@@ -470,12 +470,19 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
   recorded_realm.from_header(realm)
 }
 
-/// The character slots the session's game connection recorded in its header: the
+/// The game settings a replay of the session runs with: `servers`, with the
+/// character slots the session's game connection recorded in its header. The
 /// server settings that show in the bytes the game server wrote are the
 /// recording's, so a replay of a session recorded with 14 slots writes the
 /// entitlement count the live server did.
-fn recorded_character_slots(session: Session) -> Int {
-  recorded_header(session, game_connection.rule_name).character_slots
+pub fn recorded_game_settings(
+  session session: Session,
+  servers servers: game_settings.GameSettings,
+) -> game_settings.GameSettings {
+  game_settings.GameSettings(
+    ..servers,
+    character_slots: recorded_header(session, game_connection.rule_name).character_slots,
+  )
 }
 
 /// What the committed session was recorded under, which the replay's tree is
@@ -489,7 +496,7 @@ fn session_settings(
   servers servers: server.Settings,
   replay replay: wire_replay.Replay,
   realm realm: auth_connection.Realm,
-  character_slots character_slots: Int,
+  game game: game_settings.GameSettings,
 ) -> server.Settings {
   server.Settings(
     ..settings,
@@ -517,10 +524,7 @@ fn session_settings(
         ..settings.game,
         settings: connection_state.Settings(
           ..on_the_clients_tables(servers.game.settings),
-          game: game_settings.GameSettings(
-            ..servers.game.settings.game,
-            character_slots:,
-          ),
+          game:,
         ),
       ),
       replay,
@@ -554,7 +558,7 @@ pub fn replay_tree(
           servers,
           replay,
           recorded_auth_realm(session),
-          recorded_character_slots(session),
+          recorded_game_settings(session:, servers: servers.game.settings.game),
         ))
       let ports = login_support.ports(started)
       let result = case

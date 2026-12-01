@@ -424,10 +424,7 @@ fn header_decoder() -> decode.Decoder(Header) {
 /// (genesis_prime/platform/game_settings).
 fn character_slots_decoder() -> decode.Decoder(Int) {
   decode.then(decode.int, fn(slots) {
-    case
-      slots >= game_settings.client_base_character_slots
-      && slots <= game_settings.client_most_character_slots
-    {
+    case game_settings.allowed_character_slots(slots) {
       True -> decode.success(slots)
       False ->
         decode.failure(
@@ -441,7 +438,7 @@ fn character_slots_decoder() -> decode.Decoder(Int) {
   })
 }
 
-fn realm_decoder()-> decode.Decoder(Realm) {
+fn realm_decoder() -> decode.Decoder(Realm) {
   use id <- decode.field("id", decode.int)
   use name <- decode.field("name", decode.string)
   use address <- decode.field("address", decode.int)

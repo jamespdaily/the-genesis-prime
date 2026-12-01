@@ -153,6 +153,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
@@ -921,7 +922,8 @@ fn map_reach(
         locate: reach.locate,
         send: fn(to, outgoing) {
           case to {
-            step.Unit(address:) -> unit_told_by_map(world:, address:, outgoing:)
+            step.Unit(address:) ->
+              unit_told_by_map(units: world.units, address:, outgoing:)
             step.Creature(..)
             | step.Sessions
             | step.HandOff
@@ -1017,16 +1019,15 @@ pub fn unit_launch(
 /// What the map sends the unit at `address`, as the unit's mail: its notices and relays as the
 /// `StaySent` they are, and `Left` as the notice that the unit was taken out (`TakenOut`). Any
 /// other outgoing is no send to a unit, and a unit that is not running drops the message.
-fn unit_told_by_map(
-  world world: World,
+pub fn unit_told_by_map(
+  units units: UnitRegistry,
   address address: UnitAddress,
   outgoing outgoing: map_message.Outgoing,
 ) -> Result(Nil, Nil) {
   case outgoing, stay_sent(outgoing:) {
     map_message.Left, _ ->
-      unit_registry.tell(world.units, address, unit_mail.TakenOut)
-    _, Ok(sent) ->
-      unit_registry.tell(world.units, address, unit_mail.StaySent(sent:))
+      unit_registry.tell(units, address, unit_mail.TakenOut)
+    _, Ok(sent) -> unit_registry.tell(units, address, unit_mail.StaySent(sent:))
     _, Error(Nil) -> Error(Nil)
   }
 }
@@ -1068,6 +1069,20 @@ fn start_unit_process(
   )
 }
 
+/// What a viewer's move is to the unit at `address`: its mail as the `StaySent(SentByMove)` it
+/// is, unstamped, so the unit's shell writes a line for it. A unit that is not running drops it.
+pub fn unit_told_by_move(
+  units units: UnitRegistry,
+  address address: UnitAddress,
+  move move: move_stamp.Move,
+) -> Result(Nil, Nil) {
+  unit_registry.tell(
+    units,
+    address,
+    unit_mail.StaySent(exchange.SentByMove(move:)),
+  )
+}
+
 /// A unit's reach: the base reach's send to the host's connection (`Connection(link)`: its
 /// tells for the link and the character), the run of the unit's map by the pid the unit was
 /// started with, a send to it by the way a creature's tells go (`ToMap`, as the map's scope
@@ -1090,11 +1105,7 @@ fn unit_reach(
     send: fn(to, outgoing) {
       case outgoing, to {
         unit_mail.ToUnit(move:), step.Unit(address:) ->
-          unit_registry.tell(
-            world.units,
-            address,
-            unit_mail.StaySent(exchange.SentByMove(move:)),
-          )
+          unit_told_by_move(units: world.units, address:, move:)
         unit_mail.ToMap(message:), step.Map(..) -> {
           group_registry.deliver_to(start.run, TellCall(message:))
           Ok(Nil)

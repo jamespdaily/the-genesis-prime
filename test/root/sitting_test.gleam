@@ -21,7 +21,9 @@ import bots/login_client
 import bots/socket_read
 import genesis_prime
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/game_server_handoff
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/login/sts_xml
@@ -54,7 +56,19 @@ pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {
   let started =
     login_support.start_with(time:, change: fn(settings) {
       sitting.recorded(
-        settings:,
+        settings: server.Settings(
+          ..settings,
+          game: server.Served(
+            ..settings.game,
+            settings: connection_state.Settings(
+              ..settings.game.settings,
+              game: game_settings.GameSettings(
+                ..settings.game.settings.game,
+                character_slots: 14,
+              ),
+            ),
+          ),
+        ),
         folder:,
         client_build: 16_042,
         tables_digest: "C3D4",
@@ -127,6 +141,9 @@ pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {
   assert list.map(headers, fn(header) { header.tables_digest })
     == [Some("C3D4"), None, None]
     as "the game rule reads the tables and its header holds their digest; the auth and the STS rules read none"
+  assert list.map(headers, fn(header) { header.character_slots })
+    == [14, 14, 14]
+    as "each header holds the character slots the server ran with, 14 here, not the client's base 2"
   let realm = started.settings.login.auth.settings.realm
   assert list.map(headers, fn(header) { header.realm })
     == [
