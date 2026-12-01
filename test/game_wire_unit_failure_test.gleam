@@ -13,7 +13,7 @@ import driven_time
 import event_wait
 import game_client
 import game_wire_support.{TwoEntered}
-import genesis_prime/connection/frame
+import genesis_prime/game/link as game_link
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/process
@@ -270,5 +270,30 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
     )
   assert saved.position == before.position && saved.world_id == before.world_id
     as "the place saved is the entry's"
+  login_support.stop(started)
+}
+
+pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Row 13 (R11): Sessions restarts while the player is in the world. The host pauses its
+  // character and claims the account again; the unit, a process of its own that watches only its
+  // map and the host, goes on with its timers and is not ended. The unit's departure that the
+  // paused character bounces and the unit sends again until the resume is
+  // `unit_process_test`'s departure row; here the connection, which asks again as it did,
+  // answers the client's next ping after the claim, with the same unit.
+  let time = driven_time.new()
+  let entered = unit_failure_support.entered(time:)
+  let Entered(started:, game:, have:, unit:, ..) = entered
+  let sessions = unit_failure_support.named(name: started.settings.sessions)
+  unit_failure_support.kill(pid: sessions)
+  driven_time.advance(time:, ms: game_link.claim_wait_ms)
+  game_client.send_ping(game:, number: 1)
+  let #(frames, _) = game_client.read_until_pong(game:, have:, number: 1)
+  assert unit_failure_support.notices_in(frames:) == 0
+    as "the client is told nothing of the restart"
+  assert process.is_alive(unit)
+    && unit_failure_support.the_unit(started:) == unit
+    as "the unit is the same process and runs on"
+  game_client.close(game:)
   login_support.stop(started)
 }

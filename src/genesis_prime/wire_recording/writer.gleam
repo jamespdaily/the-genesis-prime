@@ -44,15 +44,16 @@ import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 
-/// The open recording of one connection: the address of the actor that owns its file, and the
-/// file's path for the errors it answers.
-pub type Writer {
-  Writer(commands: Subject(Command), path: String)
+/// The open recording of one connection: the address of the actor that owns its file, the
+/// file's path for the errors it answers, and how long a call waits for the actor's answer. Only
+/// this module makes one, so a shell reaches the file through `taken`, `sent` and `closed`.
+pub opaque type Writer {
+  Writer(commands: Subject(Command), path: String, answer_ms: Int)
 }
 
 /// What a shell asks the writer, each answered with the line's sequence: the writer's own
 /// protocol, which only this module sends.
-pub type Command {
+pub opaque type Command {
   Take(at: Now, input: Input, reply: Subject(Result(Int, WriteError)))
   Send(bytes: BitArray, reply: Subject(Result(Int, WriteError)))
   Close(by: Side, reply: Subject(Result(Int, WriteError)))
@@ -176,10 +177,11 @@ fn appended(
 
 /// Starts the writer of the recording `recorder.open_if` made under the supervisor, owned by the
 /// calling process, which is the link's shell: a writer that dies ends the recording and no
-/// shell, and the owner's end ends the writer.
+/// shell, and the owner's end ends the writer. A call to it waits `answer_ms` for the answer.
 pub fn start(
   supervisor supervisor: Name(WriterSupervisor),
   wire wire: WireWriter,
+  answer_ms answer_ms: Int,
 ) -> Result(Writer, WriteError) {
   case
     service.start_child(
@@ -188,7 +190,7 @@ pub fn start(
     )
   {
     Ok(started) ->
-      Ok(Writer(commands: started.data, path: recorder.path(wire:)))
+      Ok(Writer(commands: started.data, path: recorder.path(wire:), answer_ms:))
     Error(error) ->
       Error(WriteError(
         path: recorder.path(wire:),
@@ -221,15 +223,26 @@ pub fn closed(writer writer: Writer, by by: Side) -> Result(Int, WriteError) {
   asked(writer:, command: fn(reply) { Close(by:, reply:) })
 }
 
-/// Sends the writer the command and waits for its answer, or for the writer's end: a writer
-/// that has ended (its owner ended before this call reached it) answers `Error`, so a shell
-/// that calls it is never taken down with it.
+/// The writer's process, for a test that ends or holds it; `Error(Nil)` when it has ended.
+pub fn process(writer writer: Writer) -> Result(Pid, Nil) {
+  process.subject_owner(writer.commands)
+}
+
+/// Sends the writer the command and waits `answer_ms` for its answer, or for the writer's end:
+/// a writer that has ended (its owner ended before this call reached it) answers `Error`, and so
+/// does one that is alive and gives no answer in time (stuck on a disk write), so a shell that
+/// calls it is never taken down with it and never waits on it for ever.
 fn asked(
   writer writer: Writer,
   command command: fn(Subject(Result(Int, WriteError))) -> Command,
 ) -> Result(Int, WriteError) {
   let ended =
     Error(WriteError(path: writer.path, reason: "the writer has ended"))
+  let unanswered =
+    Error(WriteError(
+      path: writer.path,
+      reason: "the writer gave no answer in time",
+    ))
   case process.subject_owner(writer.commands) {
     Error(Nil) -> ended
     Ok(pid) -> {
@@ -238,11 +251,15 @@ fn asked(
       process.send(writer.commands, command(reply))
       let answer =
         process.new_selector()
-        |> process.select(reply)
-        |> process.select_specific_monitor(monitor, fn(_down) { ended })
-        |> process.selector_receive_forever
+        |> process.select_map(reply, Ok)
+        |> process.select_specific_monitor(monitor, fn(_down) { Error(ended) })
+        |> process.selector_receive(within: writer.answer_ms)
       process.demonitor_process(monitor)
-      answer
+      case answer {
+        Ok(Ok(answered)) -> answered
+        Ok(Error(ended)) -> ended
+        Error(Nil) -> unanswered
+      }
     }
   }
 }
