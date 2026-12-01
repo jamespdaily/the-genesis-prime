@@ -33,6 +33,7 @@ import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import mug
 import root/ask_support
@@ -660,13 +661,12 @@ pub fn a_write_that_fails_after_the_rules_stop_is_marked_failed_in_the_recording
   // Whichever of the two writes the socket refuses, the connection ends with the failed send
   // and closes its recording.
   event_wait.until("the connection to end and close its recording", fn() {
-    case simplifile.read_directory(folder) {
-      Ok([_file]) ->
-        case wire_recording.read(recording_support.wire_text_in(folder)) {
-          Ok(Recording(closing: Some(_), ..)) -> True
-          Ok(Recording(closing: None, ..)) | Error(_) -> False
-        }
-      Ok(_) | Error(_) -> False
+    case result.unwrap(simplifile.read_directory(folder), []) {
+      [_file] ->
+        wire_recording.read(recording_support.wire_text_in(folder))
+        |> result.map(fn(recording) { recording.closing != None })
+        |> result.unwrap(False)
+      [] | [_, _, ..] -> False
     }
   })
   let _still_open = client
