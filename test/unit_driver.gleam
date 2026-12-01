@@ -752,11 +752,10 @@ pub fn unharmed(make make: fn() -> a) -> a {
 /// was before: a scene of a test whose state equals one of another scene's, with a different
 /// unit, is made and read inside this, so it does not depend on the other scenes' order.
 pub fn alone(make make: fn() -> a) -> a {
-  let before = kept_dynamic()
-  clear_units_dynamic()
-  let made = make()
-  put_back_dynamic(before)
-  made
+  unharmed(fn() {
+    clear_units_dynamic()
+    make()
+  })
 }
 
 // ---- the process dictionary ----
