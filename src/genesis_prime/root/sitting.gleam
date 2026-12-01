@@ -9,8 +9,8 @@
 //// ```
 ////
 //// - The folder is made when it is missing, and holds the fixture of the
-////   accounts of `GENESIS_RECORD_ACCOUNTS` (login names separated by commas;
-////   the account `GENESIS_PLAY_ACCOUNT` names when it is not set) and their
+////   account `GENESIS_PLAY_ACCOUNT` names and the extra accounts of
+////   `GENESIS_RECORD_ACCOUNTS` (login names separated by commas) and their
 ////   characters as the database holds them when the sitting starts
 ////   (genesis_prime/platform/recording/fixture), which a replay starts from
 ////   once and carries through every connection's lines in order. A second
@@ -38,8 +38,8 @@ import simplifile
 pub type Failure {
   /// The recording folder could not be made.
   FolderNotMade(path: String, reason: String)
-  /// Neither `GENESIS_RECORD_ACCOUNTS` nor `GENESIS_PLAY_ACCOUNT` is set, so
-  /// the fixture would keep no account.
+  /// Neither `GENESIS_PLAY_ACCOUNT` nor `GENESIS_RECORD_ACCOUNTS` names an
+  /// account, so the fixture would keep none.
   NoPlayAccount
   /// A name in `GENESIS_RECORD_ACCOUNTS` is empty.
   EmptyAccountName
@@ -62,9 +62,9 @@ pub fn record_folder(
 }
 
 /// Makes the recording folder and saves the fixture into it, before the server
-/// accepts a connection: the rows of the accounts `GENESIS_RECORD_ACCOUNTS`
-/// lists, else of the one `GENESIS_PLAY_ACCOUNT` names (each lower case, as the
-/// STS login names it, once however often listed, read through `read`) and of
+/// accepts a connection: the rows of the account `GENESIS_PLAY_ACCOUNT` names
+/// and of the extra accounts `GENESIS_RECORD_ACCOUNTS` lists (each lower case,
+/// as the STS login names it, once however often named, read through `read`) and of
 /// their characters, from a pool of its own on `database`.
 pub fn begin(
   folder folder: String,
@@ -86,27 +86,33 @@ pub fn begin(
   |> result.map_error(fn(error) { FixtureNotSaved(error:) })
 }
 
-/// The login names the fixture keeps: the list `GENESIS_RECORD_ACCOUNTS` holds,
-/// each trimmed and in lower case, repeats dropped; the play account alone when
-/// the list is not set.
+/// The login names the fixture keeps: the play account `GENESIS_PLAY_ACCOUNT`
+/// names (when it is set), then the extra accounts of the list
+/// `GENESIS_RECORD_ACCOUNTS` (each trimmed), all in lower case, repeats dropped.
+/// An account of neither kind is `NoPlayAccount`; an empty entry of the list is
+/// refused.
 fn accounts_to_keep(
   read read: fn(String) -> Result(String, Nil),
 ) -> Result(List(String), Failure) {
-  case read("GENESIS_RECORD_ACCOUNTS") {
+  let play = case read("GENESIS_PLAY_ACCOUNT") {
+    Ok(name) if name != "" -> [string.lowercase(name)]
+    Ok(_) | Error(Nil) -> []
+  }
+  use extra <- result.try(case read("GENESIS_RECORD_ACCOUNTS") {
     Ok(listed) -> {
       let names =
         string.split(listed, ",")
         |> list.map(fn(name) { string.lowercase(string.trim(name)) })
       case list.contains(names, "") {
         True -> Error(EmptyAccountName)
-        False -> Ok(list.unique(names))
+        False -> Ok(names)
       }
     }
-    Error(Nil) ->
-      case read("GENESIS_PLAY_ACCOUNT") {
-        Ok(name) if name != "" -> Ok([string.lowercase(name)])
-        Ok(_) | Error(Nil) -> Error(NoPlayAccount)
-      }
+    Error(Nil) -> Ok([])
+  })
+  case list.unique(list.append(play, extra)) {
+    [] -> Error(NoPlayAccount)
+    accounts -> Ok(accounts)
   }
 }
 

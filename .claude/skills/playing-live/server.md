@@ -35,10 +35,10 @@ and `scripts/workflow/play_service/start.sh` after. `scripts/setup/environment.s
 
 With `GENESIS_RECORD_DIR` set, the server records each connection under `~/.genesis-prime/sittings` (`src/genesis_prime/root/sitting.gleam`): the container into `<date>-play-<commit>`, `dev_start` into the folder it is given. A sitting is never committed unless a step adopts it as a committed session. A sitting still being recorded is read up to its last whole line. Read one with:
 
-The sitting's fixture holds the accounts of `GENESIS_RECORD_ACCOUNTS` (login names separated by commas; the play account alone when it is not set), saved once when the server starts. A sitting in which the sitting bot plays too is recorded in this order, or the bot's login replays with no account to find:
+The sitting's fixture holds the play account and the extra accounts of `GENESIS_RECORD_ACCOUNTS` (login names separated by commas), saved once when the server starts. A sitting in which the sitting bot plays too is recorded in this order, or the bot's login replays with no account to find:
 
 1. Prepare the bot: `gleam run -m bots/sitting_bot -- --near "<character>" --prepare [--as ...] [--press ... --at ...]` (creates, seats and equips its character, connects nothing).
-2. Set `GENESIS_RECORD_ACCOUNTS` to the play account and the bot's (`sitting-bot`, or the name `--as` gives), and start the sitting.
+2. Set `GENESIS_RECORD_ACCOUNTS` to the bot's account (`sitting-bot`, or the name `--as` gives), and start the sitting.
 3. Run the bot with `--prepared` and the same `--near`, `--as` and `--press` arguments: it changes no row before it logs in.
 
 - `gleam run -m tools/recording_dump -- <folder or .jsonl> [--from <ms>] [--to <ms>] [--unit <id>]`: one line per message.
