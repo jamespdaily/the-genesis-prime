@@ -22,6 +22,9 @@
 ////   28097 of Creature2 74812.
 //// - Creature2 74812 (Dorian Walker) gives quest 10528 and receives quest 10520;
 ////   Creature2 73464, the Virtual Battle Beast, gives and receives none.
+//// - Moved: the talk, the vendor window, the sale and the buy back are the rows of
+////   `character_rows_c3_test`; the tests here are the vendor window's rule, the buyback list and
+////   what the host keeps (the world entry, the random stream) or the unit writes.
 
 import character_intent_support
 import character_tables
