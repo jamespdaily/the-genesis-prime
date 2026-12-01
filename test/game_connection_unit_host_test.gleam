@@ -851,6 +851,10 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
         )),
       ),
     )
+  assert game_connection_support.written_ids(taken) == []
+    as "the loss writes nothing until the report is saved"
+  assert game_connection_support.written_ids(ended) == [0x036A]
+    as "nothing of the character's held entry frames is written before reason 8 (failure table row 4)"
   assert support.stops(ended) as "the connection ends"
   let assert Ok(notice) =
     list.last(game_connection_support.heard(
