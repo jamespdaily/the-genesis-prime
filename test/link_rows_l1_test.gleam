@@ -71,6 +71,9 @@ import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/message/impact_severity.{ImpactSeverity}
 import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
+import genesis_prime/message/movement_command
+import genesis_prime/message/movement_mode.{MovementMode}
+import genesis_prime/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/shared/after_save
@@ -1006,5 +1009,63 @@ pub fn the_old_worlds_0x7ea_0x549_0xbf_and_0xc0_are_taken_at_no_stage_before_the
     assert routing.route(stage: AtWorld, arrival:, message_id: 0x0549)
       == Error(Nil)
       as "0x549 has no row in the world either"
+  })
+}
+
+// ---- a movement message the client's code never sends ----
+
+pub fn a_movement_message_the_clients_code_never_sends_ends_the_connection_and_keeps_nothing_of_itself_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let before = entered()
+  let moves = fn(commands) {
+    game_client.moves_body(client_clock: 1, commands:)
+  }
+  let assert Ok(speed) =
+    move_speed_setting.encode(MoveSpeedSetting(move_speed: 3))
+  // #(message, body, the refusal the client's own code would never send, reason)
+  let rows = [
+    #(
+      0x0637,
+      moves([game_client.position_command(x: 0.0, y: -2048.5, z: 0.0)]),
+      movement.BelowTheWorld(y: -2048.5),
+      "movement_command.position_bound: a height below -2048",
+    ),
+    #(
+      0x0637,
+      moves([movement_command.StateFlags(MovementStateFlags(flags: 0x40000))]),
+      movement.UnknownStateFlags(flags: 0x40000),
+      "movement_command.kind_24: state flags above 0x3ffff",
+    ),
+    #(
+      0x0637,
+      moves([movement_command.Mode(MovementMode(mode: 2))]),
+      movement.UnknownMode(mode: 2),
+      "movement_command.kind_27: a mode other than 0, 1 and 3",
+    ),
+    #(
+      0x0637,
+      moves([
+        game_client.position_command(x: 99.0, y: 99.0, z: 99.0),
+        movement_command.Mode(MovementMode(mode: 2)),
+      ]),
+      movement.UnknownMode(mode: 2),
+      "a refused command after a good one: nothing of the message is kept",
+    ),
+    #(
+      0x063B,
+      speed,
+      movement.UnknownSpeedSetting(setting: 3),
+      "0x140c45dd0: a move speed setting above 2",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(message_id, body, refusal, reason) = row
+    let #(after, outs) = taken(entered: before, message_id:, body:)
+    assert outs == [out.End(text: movement.describe(refusal:), notice: None)]
+      as { reason <> ": the connection ends with the line and no notice" }
+    assert after == before
+      as {
+        reason <> ": the unit is as it was, so the last good place is saved"
+      }
   })
 }
