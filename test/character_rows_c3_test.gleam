@@ -1019,18 +1019,21 @@ fn expiry_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
 fn removed_in(outs outs: List(Out)) -> List(#(Int, Int)) {
   list.flat_map(outs, fn(out) {
     case out {
-      ToUnit(unit_message.Copy(before:, ..)) ->
-        list.filter_map(before, fn(frame) {
-          case frame.message_id == item_removed.message_id {
-            True -> {
-              let assert Ok(removed) = item_removed.decode(frame.body)
-                as "the 0x148 decodes"
-              Ok(#(removed.item_guid, removed.reason))
-            }
-            False -> Error(Nil)
-          }
-        })
+      ToUnit(unit_message.Copy(before:, ..)) -> removals(frames: before)
       _ -> []
+    }
+  })
+}
+
+fn removals(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == item_removed.message_id {
+      True -> {
+        let assert Ok(removed) = item_removed.decode(frame.body)
+          as "the 0x148 decodes"
+        Ok(#(removed.item_guid, removed.reason))
+      }
+      False -> Error(Nil)
     }
   })
 }
