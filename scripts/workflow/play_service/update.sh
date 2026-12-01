@@ -17,9 +17,7 @@
 #   main's commit new, its check run passed, and its image   records it as deployed ($state/recorded) and
 #     inputs (what release/Containerfile copies, and           logs one line; no build, no migration, no
 #     priv/migrations, compared by git blob hashes) those      restart, so a merge of tools, tests or
-#     of the commit the server runs                            guidance never touches the running server;
-#                                                            its scripts/workflow/play_service scripts are installed
-#                                                            (the launcher takes effect at the next start)
+#     of the commit the server runs                            guidance never touches the running server
 #   main's commit new and its check run passed, the server   waits (one log line): no migration, no restart,
 #     runs and a game connection is open (the newest           asked again at the next run; the wait is
 #     sitting folder of the running commit holds a game        at most 3 hours from the first run that
@@ -58,9 +56,13 @@
 # server runs and the epoch second of the first run that waited for a connection of it, kept
 # while newer commits arrive and removed by any run that finds no connection open);
 # $state/good names the last commit that came up and
-# $state/skipped the commits not to try again. Before a deploy, and when a commit is
-# recorded, the installed copies of these scripts (in $state/bin) are replaced with the
-# commit's and read again, so the new commit's launcher starts the next container.
+# $state/skipped the commits not to try again. Once a commit's check run passed, the
+# installed copies of these scripts (in $state/bin) are replaced with the commit's, and
+# when one differs the run starts again as the commit's own update.sh (once; the process and
+# its lock stay), so the commit's paths, its launcher and its migration entrypoint are the
+# ones that act. The commit's scripts are the folder of its tree that holds update.sh and
+# lib.sh side by side, wherever it is; a commit with none or several such folders, or with a
+# script that fails `bash -n`, installs nothing and is not deployed (logged once, asked again).
 #
 # Only one run goes at a time: the lock is the folder $state/update.lock, whose
 # owner file (the process id) is written whole by a move. A lock whose owner is
@@ -90,6 +92,15 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 
+# lock_kept: whether this process is the first run, which started it again as the
+# commit's update.sh and kept its lock (exec keeps the process id).
+lock_kept() {
+  [ -n "${GENESIS_PLAY_REEXEC:-}" ] && [ "$(update_lock_owner)" = "$$" ]
+}
+
+if lock_kept; then
+  trap 'rm -rf "$update_lock"' EXIT
+fi
 forget_closed_wait
 alert_stale_stands
 if live_lock_held; then
@@ -112,6 +123,9 @@ write_owner() {
 # take_lock: makes the lock or, when it is stale, takes it over under a second
 # folder only one run can make, so two runs never both remove a lock and make one.
 take_lock() {
+  if lock_kept; then
+    return 0
+  fi
   if mkdir "$update_lock" 2>/dev/null; then
     write_owner
     return 0
@@ -205,25 +219,53 @@ migrate() {
     --entrypoint /migrate/scripts/data/apply_migrations.sh "$1" "$play_database"
 }
 
-# install_scripts COMMIT: replaces the installed copies of the scripts with the ones of
-# the commit, so the next run is the new commit's updater. They are taken from the
-# commit itself, not from the build's archive: a retry finds the image already built
-# and extracts nothing. Fails, installing nothing, when the commit holds no script.
-install_scripts() {
-  local commit=$1 script found=0
-  [ "$here" = "$state/bin" ] || return 0
-  if ! git -C "$state/repository.git" cat-file -e "$commit^{commit}" 2>/dev/null; then
-    fetch_repository || return 1
+# scripts_folder_of COMMIT: sets commit_scripts to the folder of the commit's tree that holds
+# update.sh and lib.sh side by side (a pair at the top of the tree is not taken). Fails with
+# scripts_problem set when there is none or more than one.
+scripts_folder_of() {
+  local folders
+  folders=$(git -C "$state/repository.git" ls-tree -r --name-only "$1" | awk '
+    { count = split($0, part, "/"); if (count < 2) next
+      directory = substr($0, 1, length($0) - length(part[count]) - 1)
+      if (part[count] == "update.sh") updater[directory] = 1
+      if (part[count] == "lib.sh") library[directory] = 1 }
+    END { for (directory in updater) if (directory in library) print directory }') || folders=
+  if [ -z "$folders" ]; then
+    scripts_problem="no folder holds update.sh and lib.sh side by side"
+    return 1
   fi
-  scripts_folder=$(mktemp -d "$state/scripts.XXXXXX") || return 1
-  git -C "$state/repository.git" archive "$commit" scripts/workflow/play_service | tar -x -C "$scripts_folder" || return 1
-  for script in "$scripts_folder"/scripts/workflow/play_service/*.sh; do
-    [ -e "$script" ] && found=1
+  if [ "$(printf '%s\n' "$folders" | wc -l)" -ne 1 ]; then
+    scripts_problem="more than one folder holds update.sh and lib.sh side by side"
+    return 1
+  fi
+  commit_scripts=$folders
+}
+
+# install_scripts COMMIT: replaces the installed copies of the scripts with the ones of the
+# commit's scripts folder (scripts_folder_of), and sets scripts_changed to 1 when a file
+# differed. Every script must pass `bash -n` first; one that does not, or a commit with no
+# one folder of scripts, installs nothing, sets scripts_problem and fails. A copy that is not
+# in $state/bin (a run from the repository) installs nothing.
+install_scripts() {
+  local commit=$1 folder script name
+  scripts_changed=0
+  scripts_problem=
+  [ "$here" = "$state/bin" ] || return 0
+  scripts_folder_of "$commit" || return 1
+  folder=$commit_scripts
+  scripts_folder=$(mktemp -d "$state/scripts.XXXXXX") || { scripts_problem="no staging folder could be made"; return 1; }
+  git -C "$state/repository.git" archive "$commit" "$folder" | tar -x -C "$scripts_folder" || { scripts_problem="$folder could not be extracted"; return 1; }
+  for script in "$scripts_folder/$folder"/*.sh; do
+    [ -e "$script" ] || continue
+    "$BASH" -n "$script" 2>/dev/null || { scripts_problem="$(basename "$script") in $folder fails bash -n"; return 1; }
   done
-  [ "$found" = 1 ] || return 1
-  for script in "$scripts_folder"/scripts/workflow/play_service/*.sh; do
-    cp "$script" "$here/$(basename "$script").next"
-    mv -f "$here/$(basename "$script").next" "$here/$(basename "$script")"
+  for script in "$scripts_folder/$folder"/*.sh; do
+    name=$(basename "$script")
+    if ! cmp -s "$script" "$here/$name"; then
+      cp "$script" "$here/$name.next"
+      mv -f "$here/$name.next" "$here/$name"
+      scripts_changed=1
+    fi
   done
 }
 
@@ -332,17 +374,21 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
   case $status in
     0)
       fetch_repository || { log "could not fetch $branch to compare $main_commit with $deployed_commit; nothing done for it"; exit 1; }
+      install_scripts "$main_commit" || { log_once "the scripts of $main_commit are not installed ($scripts_problem); nothing done for it, it is asked again at the next run"; exit 1; }
+      if [ "$scripts_changed" = 1 ] && [ -z "${GENESIS_PLAY_REEXEC:-}" ]; then
+        log "installed the scripts of $main_commit; running its update.sh"
+        rm -rf "$scripts_folder"
+        scripts_folder=
+        GENESIS_PLAY_REEXEC=$main_commit
+        export GENESIS_PLAY_REEXEC
+        exec "$BASH" "$here/update.sh"
+      fi
       if [ -n "$deployed_commit" ] &&
         wanted=$(image_inputs "$main_commit") && held=$(image_inputs "$deployed_commit") &&
         [ "$wanted" = "$held" ]; then
-        # The scripts are installed first: a commit that changed only them is recorded too.
-        install_scripts "$main_commit" || { log "the scripts of $main_commit could not be installed; it is not recorded"; exit 1; }
         echo "$main_commit $deployed_commit" >"$state/recorded"
         rm -f "$state/waiting_since"
-        log "$main_commit has the image inputs of $deployed_commit; recorded as deployed, scripts installed, no rebuild and no restart"
-        # shellcheck source=lib.sh
-        . "$here/lib.sh"
-        load_environment
+        log "$main_commit has the image inputs of $deployed_commit; recorded as deployed, no rebuild and no restart"
         restart_when_needed
         exit 0
       fi
@@ -368,12 +414,6 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
         log_once "a live session took the lock during the migration; the server is not replaced"
         exit 0
       fi
-      # The new commit's launcher (its mounts and variables) starts the new container, so the
-      # installed scripts are replaced and read again before the deploy, not after it.
-      install_scripts "$main_commit" || { log "the scripts of $main_commit could not be installed; the running server is left as it was"; exit 1; }
-      # shellcheck source=lib.sh
-      . "$here/lib.sh"
-      load_environment
       deploy "$main_commit" || exit 1
       exit 0
       ;;
