@@ -85,6 +85,7 @@ pub type Level {
   Unit
   Map
   Host
+  Connection
   Root
 }
 
@@ -131,6 +132,7 @@ pub fn name(level: Level) -> String {
     Unit -> "unit"
     Map -> "map"
     Host -> "host"
+    Connection -> "connection"
     Root -> "root"
   }
 }
@@ -146,6 +148,7 @@ fn imports(level: Level) -> Imports {
     Unit -> Imports(list.append(above, [Unit]), [Character, Map, Link])
     Map -> Imports(list.append(above, [Map]), [Unit])
     Host -> Imports(list.filter(all_levels(), fn(each) { each != Root }), [])
+    Connection -> Imports([Data], [])
     Root -> Imports(all_levels(), [])
   }
 }
@@ -174,7 +177,7 @@ pub fn contract(level: Level) -> List(String) {
       "genesis_prime/unit/start",
     ]
     Map -> ["genesis_prime/map/message"]
-    Data | Platform | Shared | Host | Root -> []
+    Data | Platform | Shared | Host | Connection | Root -> []
   }
 }
 

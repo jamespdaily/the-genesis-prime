@@ -5,8 +5,8 @@
 //// real `src/`, the real table and the real list.
 
 import code_rule/import_rule.{
-  type Level, Allowed, Character, Data, Host, Link, Map, Platform, Root, Row,
-  Shared, Unit,
+  type Level, Allowed, Character, Connection, Data, Host, Link, Map, Platform,
+  Root, Row, Shared, Unit,
 }
 import code_rule/planted
 import code_rule/repository
@@ -232,6 +232,101 @@ pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
     import_rule.level_of(rows: table, module: each.imported) == Ok(Host)
   })
     as "the list of allowed imports holds only imports of a host module"
+}
+
+pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  // The real table: the host level and its exemption are gone, and the connection's
+  // modules (the process of one player's link and character) hold the connection level.
+  assert list.contains(import_rule.all_levels(), Connection)
+    as "the matrix has a row for the connection level"
+  assert list.contains(import_rule.enforced, Connection)
+    as "the connection level is enforced"
+  let text = source.read(import_rule.list_path)
+  assert !list.any(string.split(text, "\n"), string.ends_with(_, " host"))
+    as "no module of the levels table is at a host level"
+  let table = import_rule.parse_rows(text)
+  let in_folder =
+    list.filter(table, fn(row) {
+      row.module == "genesis_prime/game/connection"
+      || string.starts_with(row.module, "genesis_prime/game/connection/")
+    })
+  assert in_folder != [] as "the connection's modules have rows"
+  assert list.all(in_folder, fn(row) {
+    list.contains([Connection, Unit], row.level)
+  })
+    as "a module of the connection's folder is at the connection level or a unit's"
+  assert list.any(in_folder, fn(row) { row.level == Connection })
+    as "the connection's folder holds connection modules"
+  assert import_rule.level_of(
+      rows: table,
+      module: "genesis_prime/game/connection",
+    )
+    == Ok(Connection)
+  // The matrix: what the connection imports, and that no level imports it.
+  assert list.sort(
+      list.map(import_rule.imported_levels(Connection), import_rule.name),
+      string.compare,
+    )
+    == ["character", "connection", "data", "link", "platform", "shared"]
+    as "the connection imports its own, link, character, shared, platform and data modules"
+  assert list.sort(
+      list.map(import_rule.message_levels(Connection), import_rule.name),
+      string.compare,
+    )
+    == ["map", "unit"]
+    as "and the message modules of the unit and the map"
+  list.each(import_rule.all_levels(), fn(each) {
+    assert each == Connection
+      || each == Root
+      || !list.contains(import_rule.imported_levels(each), Connection)
+      && !list.contains(import_rule.message_levels(each), Connection)
+      as { import_rule.name(each) <> " does not import the connection level" }
+  })
+  // Planted.
+  let planted_table =
+    rows([
+      #("genesis_prime/connection_rule", Connection),
+      #("genesis_prime/unit/message", Unit),
+      #("genesis_prime/unit/rule", Unit),
+      #("genesis_prime/link/rule", Link),
+      #("genesis_prime/character/rule", Character),
+      #("genesis_prime/map/rule", Map),
+    ])
+  let check = fn(importer, imported) {
+    planted.lines(
+      import_rule.breaches(
+        rule: import_rule.LevelImports(
+          rows: planted_table,
+          enforced: import_rule.enforced,
+          allowed: [],
+        ),
+        files: [module_file(importer, [imported])],
+      ),
+    )
+  }
+  assert check("genesis_prime/connection_rule", "genesis_prime/unit/rule")
+    == [1]
+    as "a connection module importing a unit module that is not a message module breaks"
+  assert check("genesis_prime/connection_rule", "genesis_prime/map/rule") == [1]
+    as "so does one importing a map module that is not a message module"
+  assert check("genesis_prime/connection_rule", "genesis_prime/unit/message")
+    == []
+    as "a unit's message module is allowed"
+  assert check("genesis_prime/connection_rule", "genesis_prime/link/rule") == []
+    as "a link module is allowed"
+  assert check("genesis_prime/connection_rule", "genesis_prime/character/rule")
+    == []
+    as "a character module is allowed"
+  assert check("genesis_prime/unit/rule", "genesis_prime/connection_rule")
+    == [1]
+    as "a unit module importing a connection module breaks"
+  assert check("genesis_prime/link/rule", "genesis_prime/connection_rule")
+    == [1]
+    as "a link module importing a connection module breaks"
+  assert check("genesis_prime/map/rule", "genesis_prime/connection_rule") == [1]
+    as "a map module importing a connection module breaks"
 }
 
 pub fn the_three_levels_are_enforced_test() -> Nil {
