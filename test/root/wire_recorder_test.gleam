@@ -657,15 +657,18 @@ pub fn a_write_that_fails_after_the_rules_stop_is_marked_failed_in_the_recording
   let server =
     ask_support.start_with(connection: settings, with: fn(builder) { builder })
   let client = ask_support.connect(server)
-  let _first_byte = ask_support.read_bytes(client, 1)
-  let assert [connection] = ask_support.connections(server)
-    as "one connection process"
-  let watched = process.monitor(connection)
-  let _reason =
-    ask_support.ended(
-      watched: watched,
-      what: "the connection to end after its write failed",
-    )
+  // Whichever of the two writes the socket refuses, the connection ends with the failed send
+  // and closes its recording.
+  event_wait.until("the connection to end and close its recording", fn() {
+    case simplifile.read_directory(folder) {
+      Ok([_file]) ->
+        case wire_recording.read(recording_support.wire_text_in(folder)) {
+          Ok(Recording(closing: Some(_), ..)) -> True
+          Ok(Recording(closing: None, ..)) | Error(_) -> False
+        }
+      Ok(_) | Error(_) -> False
+    }
+  })
   let _still_open = client
   let assert Ok(Recording(lines:, closing: Some(_closing), ..)) =
     wire_recording.read(recording_support.wire_text_in(folder))
