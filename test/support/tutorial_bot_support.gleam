@@ -32,6 +32,7 @@ import mug
 import support/fixture_tables
 import support/frame_peer
 import support/loadout_support
+import support/mailbox_support
 import support/message_support
 import support/quest_plan_support
 import support/spell_tables
@@ -262,18 +263,32 @@ pub fn scripted_peer(limit limit: socket_read.Limit) -> Peer {
   )
 }
 
-/// Writes the frames to the client in one send, each in the 0x3DC wrapper under the
-/// session cipher.
-pub fn write_frames(peer peer: Peer, frames frames: List(Frame)) -> Nil {
-  let cipher = game_client.session_cipher(session_key: peer.session_key)
+/// The bytes of the frames as a server writes them under the session cipher of `scripted_peer`
+/// and `peer_game`: each frame in the 0x3DC wrapper, each pong (0x1) as the connection's own
+/// frame.
+pub fn wrapped(frames frames: List(Frame)) -> BitArray {
+  let cipher = game_client.session_cipher(session_key: <<1:128>>)
   list.map(frames, fn(frame) {
-    let assert Ok(bytes) =
-      encrypted_frame.wrap(encrypted_frame.GameWrapper, frame, cipher)
-      as "a game message wraps"
-    bytes
+    case frame.message_id {
+      0x0001 -> {
+        let assert Ok(bytes) = frame.encode(frame.message_id, frame.body)
+          as "a pong encodes"
+        bytes
+      }
+      _ -> {
+        let assert Ok(bytes) =
+          encrypted_frame.wrap(encrypted_frame.GameWrapper, frame, cipher)
+          as "a game message wraps"
+        bytes
+      }
+    }
   })
   |> list.fold(<<>>, fn(held, next) { <<held:bits, next:bits>> })
-  |> frame_peer.write(peer.connection, _)
+}
+
+/// Writes the frames to the client in one send, as `wrapped` makes them.
+pub fn write_frames(peer peer: Peer, frames frames: List(Frame)) -> Nil {
+  frame_peer.write(peer.connection, wrapped(frames:))
 }
 
 /// The messages the client sent since the last take, each world message as the frame it
@@ -286,7 +301,7 @@ pub fn take_sent(peer peer: Peer) -> List(Frame) {
 
 /// Every message the client sent, in order.
 pub fn all_sent(peer peer: Peer) -> List(Frame) {
-  list.append(drained(peer.sent, []), unseen(peer:))
+  list.append(mailbox_support.drain(peer.sent), unseen(peer:))
 }
 
 fn unseen(peer peer: Peer) -> List(Frame) {
@@ -294,13 +309,6 @@ fn unseen(peer peer: Peer) -> List(Frame) {
     frame_peer.received(peer.connection, peer.socket),
     game_client.session_cipher(session_key: peer.session_key),
   )
-}
-
-fn drained(sent: Subject(Frame), kept: List(Frame)) -> List(Frame) {
-  case process.receive(sent, 0) {
-    Ok(frame) -> drained(sent, [frame, ..kept])
-    Error(Nil) -> list.reverse(kept)
-  }
 }
 
 /// The frames the bytes hold, each world message (0x38C) opened to the message it carries.

@@ -44,7 +44,6 @@ import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
@@ -55,6 +54,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/fixture_tables
+import support/mailbox_support
 import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -267,26 +267,9 @@ pub fn an_entry_with_no_bag_is_an_execution_failure_and_never_an_empty_slot_stop
 /// each frame in the 0x3DC wrapper under the session cipher, each pong as the connection's own
 /// frame. The peer writes nothing more.
 fn game_that_wrote(frames frames: List(Frame)) -> #(Game, BitArray) {
-  let cipher = game_client.session_cipher(session_key: <<1:128>>)
-  let bytes =
-    list.map(frames, fn(frame) {
-      case frame.message_id {
-        0x0001 -> {
-          let assert Ok(bytes) = frame.encode(frame.message_id, frame.body)
-            as "a pong encodes"
-          bytes
-        }
-        _ -> {
-          let assert Ok(bytes) =
-            encrypted_frame.wrap(GameWrapper, frame, cipher)
-            as "a game message wraps"
-          bytes
-        }
-      }
-    })
   #(
     tutorial_bot_support.peer_game(limit: socket_read.Open),
-    list.fold(bytes, <<>>, fn(held, next) { <<held:bits, next:bits>> }),
+    tutorial_bot_support.wrapped(frames:),
   )
 }
 
@@ -358,7 +341,7 @@ pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test
       rows: tutorial_bot_support.fight_rows(),
     )
     as "the Medic's bag plans"
-  assert drained_values(advances, []) |> list.first == Ok(plan.killer.wait_ms)
+  assert list.first(mailbox_support.drain(advances)) == Ok(plan.killer.wait_ms)
     as "the fight's first wait is the killer's wait in the plan"
 }
 
@@ -605,23 +588,9 @@ fn run_over_peer(
   PeerRun(
     ended:,
     sent: tutorial_bot_support.all_sent(peer),
-    reads: drained_count(reads, 0),
-    advances: drained_values(advances, []),
+    reads: list.length(mailbox_support.drain(reads)),
+    advances: mailbox_support.drain(advances),
   )
-}
-
-fn drained_count(subject: process.Subject(Nil), count: Int) -> Int {
-  case process.receive(subject, 0) {
-    Ok(Nil) -> drained_count(subject, count + 1)
-    Error(Nil) -> count
-  }
-}
-
-fn drained_values(subject: process.Subject(Int), kept: List(Int)) -> List(Int) {
-  case process.receive(subject, 0) {
-    Ok(value) -> drained_values(subject, [value, ..kept])
-    Error(Nil) -> list.reverse(kept)
-  }
 }
 
 /// The first action of 10513 over a peer that answers the move with a 0x361 that repeats
