@@ -190,9 +190,9 @@ pub fn a_planted_table_gets_a_module_with_its_row_type_and_the_registry_names_it
     as "a well-formed planted table is generated"
   assert dict.keys(files) |> list.sort(string.compare)
     == [
-      "genesis_prime/data/table.gleam",
       "genesis_prime/data/table/id.gleam",
       "genesis_prime/data/table/planted_thing.gleam",
+      "genesis_prime/root/table_loader/table.gleam",
     ]
     as "one module for the table, in the table folder, the module of the typed ids, and the registry"
   let assert Ok(module) =
@@ -217,7 +217,8 @@ pub fn a_planted_table_gets_a_module_with_its_row_type_and_the_registry_names_it
         }
     },
   )
-  let assert Ok(registry) = dict.get(files, "genesis_prime/data/table.gleam")
+  let assert Ok(registry) =
+    dict.get(files, "genesis_prime/root/table_loader/table.gleam")
     as "the registry is among the files"
   assert string.starts_with(registry, difference.generated_marker)
     as "the registry starts with the marker"
@@ -346,7 +347,7 @@ pub fn a_generated_module_of_a_table_the_client_lacks_is_a_difference_test() -> 
     as "the planted table can be removed from the client's folder"
   assert differences(folder, source)
     == Ok([
-      Changed("genesis_prime/data/table.gleam"),
+      Changed("genesis_prime/root/table_loader/table.gleam"),
       Changed("genesis_prime/data/table/id.gleam"),
       Extra("genesis_prime/data/table/planted_other.gleam"),
     ])
@@ -412,7 +413,7 @@ pub fn the_id_module_holds_one_typed_id_for_each_table_and_nothing_else_test() -
 pub fn the_committed_id_module_holds_one_typed_id_for_each_table_of_the_registry_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Ok(registry) =
-    simplifile.read("src/genesis_prime/data/table.gleam")
+    simplifile.read("src/genesis_prime/root/table_loader/table.gleam")
     as "the committed registry reads"
   let assert Ok(id_module) =
     simplifile.read("src/genesis_prime/data/table/id.gleam")

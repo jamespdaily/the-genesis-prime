@@ -24,10 +24,11 @@ const read_line = "{\"sequence\":2,\"in\":\"read\"}"
 
 const closed_line = "{\"sequence\":3,\"closed\":\"client\"}"
 
+/// The name a server made before the modules moved gave the game connection's recording.
 fn recording_name() -> String {
   "sittings/2026-11-28-100000-play-"
   <> deployed
-  <> "/genesis_prime.connection.connection-1.jsonl"
+  <> "/genesis_prime.game.connection-1.jsonl"
 }
 
 /// A recording of the deployed commit's server: `last` is its last line.
