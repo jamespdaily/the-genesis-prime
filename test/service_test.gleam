@@ -10,7 +10,7 @@
 
 import genesis_prime/service
 import gleam/erlang/process
-import open_wait
+import tools/open_wait
 import owned_test
 
 pub fn a_message_sent_by_name_is_received_through_the_named_subject_test() -> Nil {

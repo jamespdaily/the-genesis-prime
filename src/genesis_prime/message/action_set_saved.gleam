@@ -1,4 +1,4 @@
-//// Generated from `schema.toml` by `genesis_prime/generate_messages`;
+//// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
 //// Message 0x00B2 (action_set_saved), server to client: the answer to the

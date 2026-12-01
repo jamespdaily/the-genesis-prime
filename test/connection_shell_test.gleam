@@ -32,7 +32,7 @@ import gleam/string
 import hello_rule
 import mailbox_support
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import replay_rule
 

@@ -13,7 +13,7 @@
 
 import client_tables
 import driven_time
-import game_client
+import bots/game_client
 import game_wire_support.{
   TwoEntered, started_with_the_maps_sends_delayed, two_players_enter, unit_of,
   walk_to,

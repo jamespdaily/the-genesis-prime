@@ -14,7 +14,7 @@ import event_wait
 import fixed_seed
 import game_connection_support
 import genesis_prime
-import genesis_prime/add_account/sql
+import tools/add_account/sql
 import genesis_prime/client_connection.{type Bucket}
 import genesis_prime/connection/listener
 import genesis_prime/connection/registry
@@ -36,7 +36,7 @@ import genesis_prime/world_map/creature_registry
 import gleam/erlang/process.{type Pid}
 import gleam/function
 import gleam/option.{None, Some}
-import login_client.{type Ports, Ports}
+import bots/login_client.{type Ports, Ports}
 import login_settings_support
 import login_vectors as vector
 import pog

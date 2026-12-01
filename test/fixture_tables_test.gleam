@@ -3,7 +3,7 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/fixture_rows
+import tools/fixture_rows
 import genesis_prime/table/creature2
 import genesis_prime/table/creature2_outfit_info
 import genesis_prime/table/faction2
@@ -13,7 +13,7 @@ import genesis_prime/table/loader/tbl_file
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_effects
 import genesis_prime/table/world
-import genesis_prime/table_rows
+import tools/table_rows
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -371,7 +371,7 @@ pub fn a_row_that_is_not_a_root_fails_with_the_fix_test() -> Nil {
     fixture_tables.describe(fixture_tables.NotARoot(table: "Spell4", id: 1))
   assert string.contains(text, "roots.tsv")
     as "the text says which file to add the root to"
-  assert string.contains(text, "genesis_prime/fixture_rows")
+  assert string.contains(text, "tools/fixture_rows")
     as "the text says which command makes the rows"
   assert fixture_tables.check_root(roots:, table: "Spell4", id: 41_276)
     == Ok(41_276)
@@ -382,7 +382,7 @@ pub fn a_float_cells_bits_are_written_back_unchanged_test() -> Nil {
   use <- owned_test.run(20_000)
   // Spectral Form's effect 178144 (Spell4Effects, spell 58586) holds the Assault
   // Power coefficient 2.531 in parameterValue00: f32 0x4021fbe7 in the client's
-  // table (`gleam run -m genesis_prime/table_rows -- Spell4Effects 178144`).
+  // table (`gleam run -m tools/table_rows -- Spell4Effects 178144`).
   let expected = <<0x4021fbe7:size(32)>>
   let id = Spell4EffectsId(178_144)
   let spell = fixture_tables.root("Spell4", 58_586)

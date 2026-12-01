@@ -8,7 +8,7 @@
 import ask_support
 import character_tables
 import driven_time
-import game_client
+import bots/game_client
 import game_wire_support.{
   TwoEntered, await_settled, read_settled, started_with_a_slow_map,
   started_with_late_maps, two_players_enter, walk_to, world_with_a_dagun_on,

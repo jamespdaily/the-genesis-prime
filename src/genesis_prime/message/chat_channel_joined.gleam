@@ -1,4 +1,4 @@
-//// Generated from `schema.toml` by `genesis_prime/generate_messages`;
+//// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
 //// Message 0x01BC (chat_channel_joined), server to client: joins a chat

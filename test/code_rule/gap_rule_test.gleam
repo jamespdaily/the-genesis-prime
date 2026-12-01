@@ -11,7 +11,7 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
-import genesis_prime/message_generator
+import tools/message_generator
 import gleam/list
 import gleam/string
 import owned_test
@@ -19,7 +19,7 @@ import unitest
 
 const module_path = "src/genesis_prime/game/planted_module.gleam"
 
-const registry_path = "dev/genesis_prime/coverage/gaps.gleam"
+const registry_path = "dev/tools/coverage/gaps.gleam"
 
 const test_path = "test/planted_test.gleam"
 
@@ -159,7 +159,7 @@ const generated_path = "src/genesis_prime/message/planted_message.gleam"
 fn generated_module() -> SourceFile {
   planted.file(generated_path, [
     message_generator.generated_marker
-      <> " by `genesis_prime/generate_messages`;",
+      <> " by `tools/generate_messages`;",
     "//// never edited by hand.",
     "",
     "import genesis_prime/gap",

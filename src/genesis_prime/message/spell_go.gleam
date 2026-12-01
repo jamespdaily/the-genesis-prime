@@ -1,4 +1,4 @@
-//// Generated from `schema.toml` by `genesis_prime/generate_messages`;
+//// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
 //// Message 0x07F4 (spell_go), server to client: a cast goes off: the cast id,

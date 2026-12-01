@@ -1,4 +1,4 @@
-//// Generated from `schema.toml` by `genesis_prime/generate_messages`;
+//// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
 //// Message 0x0092 (camp_countdown), server to client: starts the client's camp

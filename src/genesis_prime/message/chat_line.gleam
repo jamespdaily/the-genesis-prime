@@ -1,4 +1,4 @@
-//// Generated from `schema.toml` by `genesis_prime/generate_messages`;
+//// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
 //// Message 0x01C8 (chat_line), server to client: a chat line to show, which

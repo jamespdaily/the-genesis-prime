@@ -4,7 +4,7 @@
 ////   unit's stealth state; comparison 1 passes when it is above 1 (stealthed), 2 when it
 ////   is 1 or below, and any other comparison fails; the objectId and the value are not
 ////   read (every row's value is 28455 and plays no part).
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite 6527 7050
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite 6527 7050
 ////   8127 13653 24381 38585 38587`): 6527, 7050 and 8127 hold one condition of type 116
 ////   (comparisons 1, 2 and 1, value 28455); 13653 and 38585 hold (116, 1) and (15, 1) under
 ////   OR (flags 1); 24381 holds (116, 1) and (15, 1) under AND; 38587 holds (116, 2) and (50, 2)

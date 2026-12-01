@@ -6,7 +6,7 @@
 //// ```
 ////
 //// - `Registry`: a module in `src` that declares `pub fn gaps() -> List(gap.Entry)` is
-////   listed in the registry (`dev/genesis_prime/coverage/gaps.gleam`): the registry imports
+////   listed in the registry (`dev/tools/coverage/gaps.gleam`): the registry imports
 ////   it and calls `<alias>.gaps()`. An import alone is a breach, since the entries would
 ////   never be printed.
 //// - `TestTag`: `./check fast` runs the tests tagged `gaps`, so a test that reads a gap

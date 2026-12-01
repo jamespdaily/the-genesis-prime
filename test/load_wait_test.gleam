@@ -1,5 +1,5 @@
-//// The store-wait load run's rules (`genesis_prime/load_wait`, `genesis_prime/load_queue`,
-//// `genesis_prime/load_move_delay`), from planted data: when the buyers' rows are held, which
+//// The store-wait load run's rules (`load/load_wait`, `load/load_queue`,
+//// `load/load_move_delay`), from planted data: when the buyers' rows are held, which
 //// buys the store held, which window item a buyer buys, whose moves count as a delay at a buyer,
 //// how old the message at the head of a mailbox is, and what the run's arguments ask for.
 //// Expected values come from these places.
@@ -17,11 +17,11 @@ import ask_support
 import exception
 import fixture_tables
 import genesis_prime/group_registry
-import genesis_prime/load_move_delay.{type Probed, Buy, Probed}
-import genesis_prime/load_queue.{
+import load/load_move_delay.{type Probed, Buy, Probed}
+import load/load_queue.{
   Finder, Hashes, Mailbox, MailboxSample, Mailboxes, Unread,
 }
-import genesis_prime/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
+import load/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
 import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/step

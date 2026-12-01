@@ -3,7 +3,7 @@
 //// server's own image, or by this repository's own `pgo`), and the helpers
 //// that feed lines to a log and cut bytes into reads.
 
-import genesis_prime/dashboard/log_lines.{
+import tools/dashboard/log_lines.{
   type Entry, type Level, type Lines, type Source, Line, Marker,
 }
 import gleam/bit_array

@@ -25,7 +25,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
-import open_wait
+import tools/open_wait
 import send_gate.{type Gate}
 import spawn_support
 import supervisor_children

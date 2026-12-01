@@ -26,7 +26,7 @@
 ////   (`named_by`, or `open`), a never tag or an open tag.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
-import genesis_prime/message_schema.{
+import tools/message_schema.{
   type Direction, type Field, type Record, type Schema, type Union,
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned,
   ArrayOfWideText, ClientToServer, Constant, CountedWideText, Endpoint, Float32,

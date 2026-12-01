@@ -17,7 +17,7 @@ import genesis_prime/login/auth_connection
 import genesis_prime/login/recorded_realm
 import genesis_prime/login/sts_connection
 import genesis_prime/message/world_message.{WorldMessage}
-import genesis_prime/recorded_message.{type Received, type Unread, FramesRead}
+import tools/recorded_message.{type Received, type Unread, FramesRead}
 import genesis_prime/seed.{type Seed}
 import genesis_prime/server
 import genesis_prime/service
@@ -29,7 +29,7 @@ import genesis_prime/wire_recording.{
 }
 import genesis_prime/wire_recording/fixture
 import genesis_prime/wire_recording/recorder
-import genesis_prime/wire_replay.{type Action, type Failure, type Session}
+import tools/wire_replay.{type Action, type Failure, type Session}
 import gleam/bit_array
 import gleam/dict
 import gleam/erlang/process

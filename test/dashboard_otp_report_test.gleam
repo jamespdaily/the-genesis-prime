@@ -9,7 +9,7 @@
 //// `LevelInfo`.
 
 import dashboard_otp_log_support as support
-import genesis_prime/dashboard/log_lines.{
+import tools/dashboard/log_lines.{
   type Level, LevelBad, LevelInfo, LevelWarn, Line, ServerLog,
 }
 

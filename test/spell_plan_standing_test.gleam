@@ -17,7 +17,7 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/coverage/standing_root
+import tools/coverage/standing_root
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/equip_spell
 import genesis_prime/shared/item_property

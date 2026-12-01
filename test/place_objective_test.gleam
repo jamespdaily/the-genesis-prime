@@ -28,7 +28,7 @@ import content_support
 import database_support
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/place_objective
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/shared/creature_faction
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/rating

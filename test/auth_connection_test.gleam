@@ -20,12 +20,12 @@
 //// - The rule's doc comment, as approved on the login card.
 
 import connection_rule_support as support
-import frame_reader
-import game_client
+import bots/frame_reader
+import bots/game_client
 import genesis_prime/connection/cipher
 import genesis_prime/connection/exchange.{AskHandOff, FromHandOff} as _
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/coverage/sent_message
+import tools/coverage/sent_message
 import genesis_prime/hand_off.{
   AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
 }
@@ -47,10 +47,10 @@ import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import login_client
+import bots/login_client
 import login_settings_support
 import owned_test
-import scripted_client.{StsLogin}
+import bots/scripted_client.{StsLogin}
 import unitest
 
 fn settings(planted planted: Option(Frame)) -> auth_connection.Settings {

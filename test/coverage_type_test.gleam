@@ -22,17 +22,17 @@
 import client_tables
 import coverage_support
 import fixture_tables
-import genesis_prime/coverage
-import genesis_prime/coverage/checklist
-import genesis_prime/coverage/effect_row
-import genesis_prime/coverage/engine.{
+import tools/coverage
+import tools/coverage/checklist
+import tools/coverage/effect_row
+import tools/coverage/engine.{
   type EngineDeclaration, EngineDeclaration, Listed, Missing,
 }
-import genesis_prime/coverage/level_one_gate
-import genesis_prime/coverage/measurement.{
+import tools/coverage/level_one_gate
+import tools/coverage/measurement.{
   type Measurement, HandledWithGap, Measured,
 }
-import genesis_prime/coverage/starting_ability.{MissingRow}
+import tools/coverage/starting_ability.{MissingRow}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan.{Spell}

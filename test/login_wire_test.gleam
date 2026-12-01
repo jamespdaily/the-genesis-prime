@@ -30,13 +30,13 @@ import genesis_prime/store.{AccountId}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
-import login_client
+import bots/login_client
 import login_settings_support
 import login_support
 import login_vectors as vector
-import open_wait
+import tools/open_wait
 import owned_test
-import socket_read
+import bots/socket_read
 
 pub fn the_sts_login_runs_plain_to_m2_and_then_both_ways_on_rc4_under_k_one_state_per_direction_test() -> Nil {
   use <- owned_test.run(60_000)

@@ -21,15 +21,39 @@ MOVED_FROM_DEV = (
     "step_measure", "terrain_extract", "test_list_check", "where_it_stands", "with_env",
 )
 
+# The Gleam modules that moved out of dev/ and dev/genesis_prime/ into dev/{tools,bots,load}/.
+MOVED_MODULES = (
+    "add_account", "add_character", "coverage", "dashboard", "dev_database", "dev_exit",
+    "dev_start", "fixture_rows", "generate_messages", "import_retail_record",
+    "import_world_data", "jabbithole_page", "language_file", "load_deadline", "load_fight",
+    "load_join", "load_judged", "load_move_delay", "load_moves", "load_player",
+    "load_queue", "load_respawn", "load_round", "load_run", "load_sample", "load_sight",
+    "load_step", "load_wait", "load_wait_lock", "load_walk", "mark_rename",
+    "message_generator", "message_schema", "named_fields", "recorded_message",
+    "recording_dump", "retail_creature_spell", "sitting_bot", "table_folder",
+    "table_generator", "table_rows", "terrain_walk", "tooltip_token", "unhandled_ranking",
+    "wire_replay",
+)
+
+MOVED_ROOT_MODULES = (
+    "bot_frames", "fight_bot", "frame_reader", "game_client", "item_bot", "log_capture",
+    "login_client", "open_wait", "quest_bot", "scripted_client", "socket_read",
+    "tutorial_bot",
+)
+
 OLD_PATH = re.compile(
     r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w))"
+    r"|(?<![\w@])(genesis_prime/(?:" + "|".join(MOVED_MODULES) + r")(?!\w))"
+    r"|(?<![\w@])(dev/genesis_prime(?!\w))"
+    r"|(?<![\w@/])((?:import|-m) (?:" + "|".join(MOVED_ROOT_MODULES) + r")(?!\w))"
+    r"|(?<![\w./-])(dev/(?:" + "|".join(MOVED_ROOT_MODULES) + r")(?=\.gleam|\.erl|_ffi))"
 )
 
 
 def old_paths(name: str, text: str) -> list[str]:
     """Each place in `text` that names an old script path, as `name:line: path`."""
     return [
-        f"{name}:{number}: {match.group(1)}"
+        f"{name}:{number}: {match.group(0)}"
         for number, line in enumerate(text.splitlines(), 1)
         for match in OLD_PATH.finditer(line)
     ]
@@ -64,6 +88,15 @@ class NoOldScriptPathRemains(unittest.TestCase):
         planted = "run dev/" + "with_env gleam test\n. setup_check" + "/environment.sh\n"
         self.assertEqual(2, len(old_paths("planted", planted)))
         self.assertEqual([], old_paths("kept", "scripts/workflow/with_env\nbuild/dev/erlang\n"))
+
+    def test_the_search_finds_a_planted_old_module_name(self):
+        planted = (
+            "gleam run -m genesis_prime/" + "coverage\nimport genesis_prime/" + "load_run\n"
+            "dev/genesis_" + "prime/dashboard.gleam\nimport game_" + "client\ndev/open_" + "wait.gleam\n"
+        )
+        self.assertEqual(5, len(old_paths("planted", planted)))
+        kept = "gleam run -m tools/coverage\nimport genesis_prime/connection/frame\nimport bots/game_client\n"
+        self.assertEqual([], old_paths("kept", kept))
 
 
 if __name__ == "__main__":

@@ -21,12 +21,12 @@
 
 import client_tables
 import coverage_support
-import genesis_prime/coverage
-import genesis_prime/coverage/checklist
-import genesis_prime/coverage/engine.{
+import tools/coverage
+import tools/coverage/checklist
+import tools/coverage/engine.{
   type EngineDeclaration, EngineDeclaration, Listed, Missing,
 }
-import genesis_prime/coverage/measurement.{
+import tools/coverage/measurement.{
   type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
   NotDecoded, TypeLine, Unmeasured,
 }

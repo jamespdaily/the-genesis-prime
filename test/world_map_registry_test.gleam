@@ -55,7 +55,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import join_support
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import place_support
 import spawn_support

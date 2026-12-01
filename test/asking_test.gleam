@@ -18,7 +18,7 @@ import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// A process that sends `target` 500 messages that no wait takes, as fast as it can.

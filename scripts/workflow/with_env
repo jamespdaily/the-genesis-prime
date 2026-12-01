@@ -2,7 +2,7 @@
 # Runs one command with the project's environment loaded, for a shell that cannot source it:
 #
 #   scripts/workflow/with_env gleam test -- --module NAME
-#   scripts/workflow/with_env gleam run -m genesis_prime/table_rows -- UnitProperty2 38
+#   scripts/workflow/with_env gleam run -m tools/table_rows -- UnitProperty2 38
 #
 # It loads scripts/setup/environment.sh from the repository's folder, then replaces itself with the
 # command. A builder's worktree refuses `source` (its guard cannot tell where a sourced string

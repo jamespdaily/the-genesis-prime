@@ -1,4 +1,4 @@
-//// The retail-record import's change detection and writes (`genesis_prime/import_retail_record`:
+//// The retail-record import's change detection and writes (`tools/import_retail_record`:
 //// the queries `count_*`, `retire_stale_*` and `insert_new_*` of both creature-spell tables),
 //// on the retail rows migrations 0035 and 0036 hold. Expected values come from these places.
 //// - A creature spell is keyed by its creature and its spell: the unique indexes
@@ -18,8 +18,8 @@ import ask_support
 import content_support
 import database_support
 import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/dev_database
-import genesis_prime/import_retail_record/sql
+import tools/dev_database
+import tools/import_retail_record/sql
 import genesis_prime/shared/creature_kind
 import genesis_prime/table/id.{Spell4Id}
 import gleam/dynamic/decode

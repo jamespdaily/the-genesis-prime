@@ -19,7 +19,7 @@ import genesis_prime/message/client_message
 import genesis_prime/message/game_hello_reply.{
   type GameHelloReply, GameHelloReply,
 }
-import genesis_prime/recorded_message.{Received}
+import tools/recorded_message.{Received}
 import genesis_prime/store.{AccountId}
 import gleam/list
 import owned_test

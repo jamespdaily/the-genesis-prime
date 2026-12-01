@@ -4,7 +4,7 @@
 //// not mounted into it).
 
 import dashboard_support
-import genesis_prime/dashboard/secret
+import tools/dashboard/secret
 import gleam/string
 import owned_test
 import simplifile

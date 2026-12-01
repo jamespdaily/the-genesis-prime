@@ -8,7 +8,7 @@ import cast_support
 import character_tables
 import connection_rule_support as support
 import fixture_tables
-import game_client
+import bots/game_client
 import game_connection_support.{
   type Step, Appears, AppearsLater, MapSaysGone, Moves, MovesLater, Removes,
 }

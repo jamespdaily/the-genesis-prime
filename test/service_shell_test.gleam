@@ -48,9 +48,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import service_shell_creature_test
 import supervisor_children

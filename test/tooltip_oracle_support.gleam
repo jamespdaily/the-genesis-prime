@@ -21,7 +21,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/step
 import genesis_prime/table/id.{Spell4BaseId}
 import genesis_prime/table/loader/store
-import genesis_prime/tooltip_token.{type Token}
+import tools/tooltip_token.{type Token}
 import genesis_prime/world_map/creature_control
 import gleam/dict
 import gleam/int

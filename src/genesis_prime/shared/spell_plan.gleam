@@ -19,7 +19,7 @@
 ////   `amp_plans` (genesis_prime/shared/equip_spell `roots`, genesis_prime/shared/amp_spec
 ////   `roots`); `standing_unplanned` and `unplanned_amps` list the left-out ones.
 //// - **One decision per effect row** by `read_row` (`RowPlace`), ranked into `Spell.effects`;
-////   the coverage measure counts a row read as `Applied` (genesis_prime/coverage/effect_row).
+////   the coverage measure counts a row read as `Applied` (tools/coverage/effect_row).
 //// - **The tree.** A `Spell` holds its Proxy children (`Spell4Effects.effectType.26`), its
 ////   stages and phases; `tree` walks the spell with its stages, Proxies and procs.
 //// - **The stages** of a RapidTap or ChargeRelease ability are its Spell4Thresholds rows by

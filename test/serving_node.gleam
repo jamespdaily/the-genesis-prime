@@ -45,7 +45,7 @@ import gleam/io
 import gleam/option.{None, Some}
 import login_settings_support
 import login_support
-import open_wait
+import tools/open_wait
 import pog
 import recording_support
 import simplifile

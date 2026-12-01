@@ -4,8 +4,8 @@
 //// schema; the real schema's own check is `message_codec_test` and the full
 //// check's generator comparison.
 
-import genesis_prime/message_generator
-import genesis_prime/message_schema.{
+import tools/message_generator
+import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned, Both,
   ConflictingValues, Constant, DuplicateTag, DuplicateValue, DuplicateValueName,
   DuplicateVariantName, HalfFloatAtLeast, MissingKey, NamedValues, NeverTag,

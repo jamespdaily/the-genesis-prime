@@ -15,7 +15,7 @@
 ////   place of WorldLocation2 row 51596), so 20 m ahead is 20 less in z.
 
 import cast_support
-import game_client
+import bots/game_client
 import game_connection_support as support
 import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/game/connection as game_connection

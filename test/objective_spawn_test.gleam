@@ -2,7 +2,7 @@
 //// has no stored spawn (`genesis_prime/world_map/objective_spawn`). Expected
 //// values come from these places.
 //// - `WorldLocation2.npe_battle_markers`: the training simulation's markers, read
-////   with `gleam run -m genesis_prime/table_rows -- WorldLocation2 51744 51740
+////   with `gleam run -m tools/table_rows -- WorldLocation2 51744 51740
 ////   52902 52903`. 51744 is at (429.29544, -388.88251, 253.77565), radius 27,
 ////   facing (0, -0.743145, 0, 0.669131), zone 5968; 51740 at (-142.06599,
 ////   -860.46375, 556.80902), radius 38; 52902 at (80.833504, -864.21387,
@@ -48,7 +48,7 @@ import genesis_prime/game/click_objective
 import genesis_prime/game/kill_objective
 import genesis_prime/game/place_objective
 import genesis_prime/game/target_group
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/shared/activate
 import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_unit_type

@@ -5,12 +5,12 @@
 //// 0x140331990). The frame the live login recorded is the
 //// client's own first ping, 07 00 00 00 00 00 00.
 
-import frame_reader
+import bots/frame_reader
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/connection/network_message.{
   Accepted, Answer, Malformed, NotNetwork,
 }
-import genesis_prime/coverage/sent_message
+import tools/coverage/sent_message
 import genesis_prime/message/bit_stream
 import gleam/int
 import gleam/list

@@ -16,8 +16,8 @@
 //// hand-off holds the session key, the game hello, 0x058F and the cipher.
 
 import envoy
-import frame_reader
-import game_client
+import bots/frame_reader
+import bots/game_client
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/character_list
@@ -29,9 +29,9 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/string
-import login_client.{Ports}
+import bots/login_client.{Ports}
 import mug
-import socket_read
+import bots/socket_read
 
 /// How long to wait for the game server's next bytes, in milliseconds.
 const wait_ms = 5000

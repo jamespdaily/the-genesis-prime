@@ -6,7 +6,7 @@
 import cast_support
 import client_tables
 import fixture_tables
-import genesis_prime/coverage/effect_row
+import tools/coverage/effect_row
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/message/cast_activate.{CastActivate}

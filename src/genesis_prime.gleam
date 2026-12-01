@@ -501,7 +501,7 @@ const realm_id = 1
 const ask_deadline_ms = 5000
 
 /// How many connections each listener holds at once is the server's choice: half
-/// of 4,800, the most players a step of the load run (`genesis_prime/load_run`)
+/// of 4,800, the most players a step of the load run (`load/load_run`)
 /// kept up with, in two runs on 2026-11-02 on an Apple M2 Max (12 cores, 32 GB,
 /// macOS 26.7.1) that also ran the clients on four of its schedulers, with
 /// Postgres 18.6 and the pool below. Each player held one connection on each
@@ -588,7 +588,7 @@ fn realm_name() -> String {
 /// address the client reaches the game server at, and GENESIS_REALM_NAME; the
 /// ports are the client's defaults (6600, 23115), each key good for 60 s and
 /// each ask given 5 s. Recording is off and nothing is planted; `run` turns
-/// recording on, and the dev start (dev/genesis_prime/dev_start) plants.
+/// recording on, and the dev start (dev/tools/dev_start) plants.
 fn login() -> server.Login {
   let address = case envoy.get("GENESIS_GAME_ADDRESS") {
     Ok(text) ->

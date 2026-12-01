@@ -6,7 +6,7 @@
 
 import character_support
 import driven_time
-import game_client
+import bots/game_client
 import game_wire_support.{
   a_medic_of_a_level_at_the_marker_ring, destroyed_units,
   kills_the_target_at_slot_0, location_4_items, new_player_at_level,

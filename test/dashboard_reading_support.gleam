@@ -3,7 +3,7 @@
 //// `key=value` line for each fact), changes to it, and the reading that text
 //// gives, written out value by value.
 
-import genesis_prime/dashboard/host_reading.{
+import tools/dashboard/host_reading.{
   type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
   Reading, Server, Stale, UpdateLockFree, Updater,
 }

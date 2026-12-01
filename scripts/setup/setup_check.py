@@ -167,7 +167,7 @@ def check_postgres(machine: Machine) -> list[Missing]:
     return missing
 
 
-IMPORT_COMMAND = "gleam run -m genesis_prime/import_world_data"
+IMPORT_COMMAND = "gleam run -m tools/import_world_data"
 
 
 def check_world_data(machine: Machine) -> list[Missing]:

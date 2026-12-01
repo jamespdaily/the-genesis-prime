@@ -52,7 +52,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import place_support
 import planted_table.{Integer}
@@ -214,7 +214,7 @@ pub fn a_map_run_that_ends_ends_its_creatures_test() -> Nil {
 
 /// How many spawns stand in sight of the joining player: the densest point of the
 /// world database holds 2,386 within sight (design 375, section 3). How long a Join
-/// with this many takes is measured in the load run (`genesis_prime/load_walk`),
+/// with this many takes is measured in the load run (`load/load_walk`),
 /// not asserted here, where the suite's parallel tests share the machine.
 const spawns_in_sight = 2400
 

@@ -35,13 +35,13 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
 import signalling_rule
-import socket_read
+import bots/socket_read
 import unitest
 
 /// The time the tests give a timer they advance the clock past.

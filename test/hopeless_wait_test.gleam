@@ -17,11 +17,11 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/string
-import login_client
+import bots/login_client
 import mug
-import open_wait
+import tools/open_wait
 import owned_test
-import socket_read
+import bots/socket_read
 
 /// A server process of the driven clock: each message makes it read the clock,
 /// as a connection does for an input, and answer on the subject it came with.

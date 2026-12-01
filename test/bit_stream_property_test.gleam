@@ -1,6 +1,6 @@
 //// Every kind of field a message body holds, written and read back by the bit
 //// stream, for values drawn at random: the kinds are the ones the schema
-//// lists (dev/genesis_prime/message_schema.gleam, `Kind`), each written after
+//// lists (dev/tools/message_schema.gleam, `Kind`), each written after
 //// 0 to 7 other bits so it starts at every offset in a byte. Expected values
 //// are the properties of the client's bit stream.
 //// - A value reads back as written, and the body ends where the last field

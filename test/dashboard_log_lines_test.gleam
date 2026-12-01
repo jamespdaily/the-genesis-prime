@@ -6,7 +6,7 @@
 //// chunks never changes the lines.
 
 import dashboard_otp_log_support as support
-import genesis_prime/dashboard/log_lines.{LaunchdLog, UpdaterLog}
+import tools/dashboard/log_lines.{LaunchdLog, UpdaterLog}
 import gleam/bit_array
 import gleam/list
 import gleam/string

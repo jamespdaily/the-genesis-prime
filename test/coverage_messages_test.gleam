@@ -19,13 +19,13 @@
 
 import coverage_support
 import dropped_support.{type Recorded, Recorded}
-import genesis_prime/coverage/engine
-import genesis_prime/coverage/measurement.{
+import tools/coverage/engine
+import tools/coverage/measurement.{
   Handled, HandledWithGap, Measured, TypeLine,
 }
-import genesis_prime/coverage/sent_message
+import tools/coverage/sent_message
 import genesis_prime/game/connection as game_connection
-import genesis_prime/unhandled_ranking
+import tools/unhandled_ranking
 import genesis_prime/wire_recording.{Accepted, Client, Read}
 import gleam/list
 import gleam/string

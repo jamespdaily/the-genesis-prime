@@ -15,7 +15,7 @@ import genesis_prime/message/cast_result
 import genesis_prime/message/client_message
 import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_use
-import genesis_prime/message_schema.{type Field}
+import tools/message_schema.{type Field}
 import gleam/list
 import gleam/option.{Some}
 import gleam/string

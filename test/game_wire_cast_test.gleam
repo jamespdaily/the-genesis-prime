@@ -7,7 +7,7 @@
 import cast_support
 import character_tables
 import driven_time
-import game_client
+import bots/game_client
 import game_wire_support.{
   type TwoEntered, TwoEntered, read_settled, started_on, two_players_enter,
   two_players_enter_after, two_players_enter_one_map,

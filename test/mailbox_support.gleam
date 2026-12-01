@@ -5,7 +5,7 @@
 
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Pid, type Subject}
-import open_wait
+import tools/open_wait
 
 /// The process, once it has taken every message that was in its mailbox when
 /// this was called, or has ended. A read of its monitors or its mailbox after

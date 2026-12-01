@@ -15,7 +15,7 @@
 
 import character_support
 import connection_rule_support as support
-import game_client
+import bots/game_client
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
 import genesis_prime/connection/exchange.{

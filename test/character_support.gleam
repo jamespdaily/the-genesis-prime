@@ -11,7 +11,7 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{Novice, Veteran}
-import genesis_prime/mark_rename/sql as mark_rename_sql
+import tools/mark_rename/sql as mark_rename_sql
 import genesis_prime/message/create_character.{
   type CreateCharacter, CreateCharacter,
 }
@@ -39,7 +39,7 @@ import gleam/option.{type Option, Some}
 import gleam/result
 import novice_tables
 import number_support
-import open_wait
+import tools/open_wait
 import place_support
 import pog
 

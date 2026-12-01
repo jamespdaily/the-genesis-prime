@@ -1,5 +1,5 @@
 //// The transaction the developer tools run with a deadline of their own
-//// (`genesis_prime/dev_database.transaction`). Expected values come from these
+//// (`tools/dev_database.transaction`). Expected values come from these
 //// places.
 //// - The pool drops the connection of a checkout held past its deadline, and a
 ////   query on it then gives pog's `QueryTimeout` (pgo's `pgo_pool.erl`, the
@@ -14,7 +14,7 @@
 
 import content_support
 import database_support
-import genesis_prime/dev_database.{Failed, NotAPool}
+import tools/dev_database.{Failed, NotAPool}
 import gleam/result
 import owned_test
 import pog

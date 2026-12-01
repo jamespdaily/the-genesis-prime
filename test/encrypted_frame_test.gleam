@@ -9,7 +9,7 @@
 import ask_support
 import body_generator
 import connection_vectors as vectors
-import frame_reader
+import bots/frame_reader
 import genesis_prime/connection/cipher
 import genesis_prime/connection/encrypted_frame.{
   AuthWrapper, BadFrame, ClientWrapper, GameWrapper, NotAWrapper,

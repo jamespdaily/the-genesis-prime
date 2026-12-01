@@ -5,7 +5,7 @@
 //// channel, strSender and text a 0x1c8 carries) and `chat.name_lookup` (no chat
 //// line makes the client ask for a name the line already carries).
 
-import game_client.{HeardLine}
+import bots/game_client.{HeardLine}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/chat_line

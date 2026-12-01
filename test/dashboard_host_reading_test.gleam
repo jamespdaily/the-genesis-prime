@@ -6,7 +6,7 @@
 //// last value, marked stale with the reason and the age since it was read.
 
 import dashboard_reading_support as support
-import genesis_prime/dashboard/host_reading.{
+import tools/dashboard/host_reading.{
   type Report, Database, LiveLockClient, LiveLockFree, LiveLockGone,
   LiveLockOwnerless, LiveLockRun, MachineDown, MachineUp, Report, Server,
   UpdateLockFree, UpdateLockGone, UpdateLockOwnerless, UpdateLockRun, Updater,

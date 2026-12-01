@@ -10,7 +10,7 @@ import code_rule/repository
 import code_rule/rule_report
 import code_rule/schema_evidence
 import code_rule/source.{SourceFile}
-import genesis_prime/message_schema
+import tools/message_schema
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

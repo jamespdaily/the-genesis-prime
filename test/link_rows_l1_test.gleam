@@ -38,7 +38,7 @@ import character_rule_driver_support as driver
 import character_tables
 import connection_rule_support as support
 import dropped_support.{type Recorded, Recorded}
-import game_client
+import bots/game_client
 import game_connection_support as connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Link, Flow}

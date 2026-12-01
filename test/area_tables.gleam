@@ -228,7 +228,7 @@ pub fn built(kick kick: Kick) -> Result(Areas, AreaError) {
 
 /// Whether the coverage measure counts Kick's damage effect as read: the plan's
 /// decision about the row in a spell nothing starts on each struck unit
-/// (`genesis_prime/coverage/effect_row`).
+/// (`tools/coverage/effect_row`).
 pub fn read_by_the_measure(kick kick: Kick) -> Bool {
   spell_tables.with_loaded(
     reaching: [#("SpellLevel", 925)],

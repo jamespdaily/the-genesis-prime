@@ -13,8 +13,8 @@ import genesis_prime/step
 import genesis_prime/step/runtime
 import gleam/erlang/atom
 import gleam/erlang/process
-import log_capture
-import open_wait
+import tools/log_capture
+import tools/open_wait
 import owned_test
 import unitest
 

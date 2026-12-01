@@ -32,8 +32,8 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import mug
-import open_wait
-import socket_read
+import tools/open_wait
+import bots/socket_read
 
 /// The wait, in milliseconds, of an ask whose answer is expected: the most a
 /// command's 16-bit wait field holds, past the 60 seconds of the longest test

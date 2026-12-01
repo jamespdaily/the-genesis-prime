@@ -37,7 +37,7 @@
 
 import cast_support as support
 import fixture_tables
-import game_client
+import bots/game_client
 import genesis_prime/game/cast
 import genesis_prime/game/cast/gate as cast_gate
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state

@@ -1,4 +1,4 @@
-//// The item-use line of the coverage measure (`genesis_prime/coverage/item_use`), on the
+//// The item-use line of the coverage measure (`tools/coverage/item_use`), on the
 //// client's real tables. Skipped where `GENESIS_NO_CLIENT=1`. Expected values come from
 //// these places.
 //// - Item2 rows with an ItemSpecial whose spell4IdOnActivate is not 0: 4,725 of the client's
@@ -9,7 +9,7 @@
 ////   each item.
 
 import client_tables
-import genesis_prime/coverage/item_use
+import tools/coverage/item_use
 import genesis_prime/table/id
 import genesis_prime/table/item2
 import genesis_prime/table/item_special

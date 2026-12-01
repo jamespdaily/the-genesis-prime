@@ -14,8 +14,8 @@
 
 import genesis_prime/connection/frame
 import genesis_prime/game/connection as game_connection
-import genesis_prime/recording_dump
-import genesis_prime/unhandled_ranking
+import tools/recording_dump
+import tools/unhandled_ranking
 import genesis_prime/wire_recording.{Accepted, Client, Read}
 import gleam/bit_array
 import gleam/list

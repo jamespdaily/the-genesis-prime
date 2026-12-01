@@ -6,12 +6,12 @@
 
 import dashboard_support
 import event_wait
-import genesis_prime/dashboard
+import tools/dashboard
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import open_wait
+import tools/open_wait
 import owned_test
 import simplifile
 

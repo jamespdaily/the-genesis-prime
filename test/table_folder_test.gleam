@@ -2,7 +2,7 @@
 //// states: `GENESIS_HOME` when it is set, else `.genesis-prime` under the
 //// user's home, else `.genesis-prime` in the working folder.
 
-import genesis_prime/table_folder
+import tools/table_folder
 import gleam/list
 import owned_test
 

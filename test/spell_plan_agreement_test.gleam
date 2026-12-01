@@ -14,7 +14,7 @@
 ////   `read_row`; with none it is a refusal of a spell column, unless only effect rows read
 ////   the table (a display), which is a disagreement;
 //// - the place of a row is the one the measure computes for its spell
-////   (`genesis_prime/coverage/effect_row` `places`), except that the spell planned alone is
+////   (`tools/coverage/effect_row` `places`), except that the spell planned alone is
 ////   no Proxy's child: its own rows are read where nothing starts it on each struck unit;
 //// - a spell refused for a column of its own (a cost, a requirement, a cycle of Proxies, a
 ////   stealth condition, a phase, a threshold or the gos a Proxy at the allies fires at) is listed by its error and not compared:

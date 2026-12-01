@@ -15,7 +15,7 @@
 ////
 //// - The list (`list_path`) holds one `module ceiling` line per module that
 ////   holds a `let assert` (the module as `syntax.module_name` writes it, so a
-////   `dev/` module reads `dev/game_client`), sorted. A module with no row has
+////   `dev/` module reads `dev/bots/game_client`), sorted. A module with no row has
 ////   a ceiling of 0.
 //// - A row equals its module's count, so a ceiling never stays above the count
 ////   as slack for a new assert: cutting an assert lowers its row.

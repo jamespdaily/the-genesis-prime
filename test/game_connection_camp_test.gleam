@@ -5,7 +5,7 @@
 import cast_support
 import character_support
 import connection_rule_support as support
-import game_client
+import bots/game_client
 import game_connection_support
 import genesis_prime/connection/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/connection/frame.{Frame}

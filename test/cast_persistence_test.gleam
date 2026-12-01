@@ -8,7 +8,7 @@
 ////   cast with a result, destroys every node it holds (so its buff ends) and leaves it
 ////   filed, and `opcode.0x7fe` takes it out of the cast table
 ////   (`cast.target_node_end`).
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite 36425
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite 36425
 ////   29484 903`): the Spell Surge buff 47439 holds CasterPersistence 36425, slot 4 at least
 ////   25 (Spell Power), and Spell Surge 47273 holds CastGate 29484.
 //// - A periodic Proxy's own persistence (`Spell4Effects.prerequisiteIdCasterApply`: the

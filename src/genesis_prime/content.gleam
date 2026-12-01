@@ -19,7 +19,7 @@
 ////   `game_master`, `client`) and `source_row` (the row's id in its source file),
 ////   and the check that a world-database row names its source row (migration 0008).
 //// - **How rows get in.** A world-database row comes through the import tool
-////   (`genesis_prime/import_world_data`), which has one importer for each file
+////   (`tools/import_world_data`), which has one importer for each file
 ////   and records each import in `content_import`; a server choice is seeded by a
 ////   migration. CI seeds planted rows the same ways.
 //// - **One load at start, before the tree.** `load` runs in `main`, once the

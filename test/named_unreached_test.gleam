@@ -1,4 +1,4 @@
-//// The spells a tooltip names that no row reaches (`genesis_prime/coverage/named_unreached`).
+//// The spells a tooltip names that no row reaches (`tools/coverage/named_unreached`).
 //// Expected values come from these places.
 //// - A value token's spell: `eff=E.field` and `cc=E.field` read Spell4Effects row E, and
 ////   `spell=N.field` reads Spell4 N (`FormatSpellTooltipToken` `0x1404df2c0`; the
@@ -28,15 +28,15 @@
 
 import client_tables
 import coverage_support
-import genesis_prime/coverage/named_unreached.{Entry, Naming, NoRow}
-import genesis_prime/coverage/starting_ability.{ProcKindNotRead}
+import tools/coverage/named_unreached.{Entry, Naming, NoRow}
+import tools/coverage/starting_ability.{ProcKindNotRead}
 import genesis_prime/shared/server_proxy
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/table/loader/store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_effects
-import genesis_prime/tooltip_token.{type Token, Found, Token}
+import tools/tooltip_token.{type Token, Found, Token}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

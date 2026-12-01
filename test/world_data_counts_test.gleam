@@ -88,7 +88,7 @@ import genesis_prime/game/place_objective
 import genesis_prime/game/quest as quest_rules
 import genesis_prime/game/quest_log
 import genesis_prime/game/target_group
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/readiness
 import genesis_prime/shared/activate
 import genesis_prime/shared/creature_faction

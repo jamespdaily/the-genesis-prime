@@ -89,7 +89,7 @@ import genesis_prime/message/watchdog_report.{WatchdogReport}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_message.{WorldMessage}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/message_schema
+import tools/message_schema
 import gleam/int
 import gleam/list
 import owned_test

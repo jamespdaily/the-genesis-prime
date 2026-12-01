@@ -7,7 +7,7 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/frame
-import genesis_prime/coverage/sent_message
+import tools/coverage/sent_message
 import genesis_prime/game/connection as game_connection
 import gleam/int
 import gleam/list

@@ -9,7 +9,7 @@ import connection_rule_support as support
 import creature_news_support
 import creature_path_support as path_support
 import fixture_tables
-import game_client
+import bots/game_client
 import game_connection_support
 import genesis_prime/connection/exchange.{FromGame} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}

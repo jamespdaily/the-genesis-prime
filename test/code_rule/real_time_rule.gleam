@@ -139,8 +139,8 @@ const sources_of_real_time = [
   #("genesis_prime/connection/script", "operating_system_timer"),
   #("gleam/erlang/process", "send_after"),
   #("gleam/erlang/process", "sleep"),
-  #("genesis_prime/dashboard/subscribers", "send_after"),
-  #("socket_read", "Within"),
+  #("tools/dashboard/subscribers", "send_after"),
+  #("bots/socket_read", "Within"),
 ]
 
 /// The functions that wait for a message a bounded time, whose last argument,
@@ -717,7 +717,7 @@ const probes = [
   #("mailbox_support", [
     "monitored", "queued", "tagged", "tagged_by_reference", "call_waiting_from",
   ]),
-  #("login_client", ["refused"]),
+  #("bots/login_client", ["refused"]),
 ]
 
 /// Each call of a probe in the file that is outside every closure given to
@@ -975,7 +975,11 @@ fn reads_of(file: SourceFile) -> List(Read) {
       let module = syntax.parse(file)
       let functions = syntax.function_starts(module)
       let starts =
-        syntax.references_to(module:, from: ["game_client"], named: pong_reads)
+        syntax.references_to(
+          module:,
+          from: ["bots/game_client"],
+          named: pong_reads,
+        )
         |> list.map(fn(reference) { syntax.location_of(reference).start })
       list.map2(
         starts,

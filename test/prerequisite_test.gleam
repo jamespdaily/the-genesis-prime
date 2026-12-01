@@ -2,7 +2,7 @@
 //// row read as the client reads it, and checked against a subject: the live casts
 //// it is a target of, whether it is in combat, its vitals and its rolls. Expected
 //// values come from these places:
-//// - The client's rows (`gleam run -m genesis_prime/table_rows -- Prerequisite 24581
+//// - The client's rows (`gleam run -m tools/table_rows -- Prerequisite 24581
 ////   24582 43811 43812`), copied into `row_24581` and the others below.
 //// - The client's evaluator: `Prerequisite.flags` and `0x1404a5190` (conditions cut
 ////   at the first type 0; flags bit 0 makes OR; an empty row passes under AND and

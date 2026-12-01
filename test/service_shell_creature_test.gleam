@@ -23,7 +23,7 @@ import genesis_prime/world_map/spawn_source
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/otp/supervision.{type ChildSpecification}
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// The creature the gate is asked to start: unit 7 of the first run of World

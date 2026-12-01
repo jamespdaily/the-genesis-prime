@@ -17,7 +17,7 @@ touch(Path) ->
     nil.
 
 %% SHA-256, as upper-case hex, over the name and MD5 of every compiled module in
-%% Folder named genesis_prime or genesis_prime@..., and of the modules Extra names.
+%% Folder named genesis_prime, genesis_prime@..., tools@..., bots@... or load@..., and of the modules Extra names.
 code_digest(Folder, Extra) ->
     Wanted = [binary_to_list(E) || E <- Extra],
     Files = filelib:wildcard("*.beam", binary_to_list(Folder)),
@@ -31,6 +31,9 @@ code_digest(Folder, Extra) ->
 
 is_project("genesis_prime") -> true;
 is_project("genesis_prime@" ++ _) -> true;
+is_project("tools@" ++ _) -> true;
+is_project("bots@" ++ _) -> true;
+is_project("load@" ++ _) -> true;
 is_project(_) -> false.
 
 %% Compiles Source (the text of one module) into Folder/Name.beam, for a test of

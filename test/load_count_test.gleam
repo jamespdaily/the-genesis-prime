@@ -1,7 +1,7 @@
-//// What the load runs count (`genesis_prime/load_round` for the fight run's strike
-//// rounds, `genesis_prime/load_move_delay` for the movement run's delay,
-//// `genesis_prime/load_sight` for the players and casts a client read,
-//// `genesis_prime/load_queue` for the map's queue), from planted
+//// What the load runs count (`load/load_round` for the fight run's strike
+//// rounds, `load/load_move_delay` for the movement run's delay,
+//// `load/load_sight` for the players and casts a client read,
+//// `load/load_queue` for the map's queue), from planted
 //// stamps: these counts decide whether the creature's deadline change and the map's
 //// relay change merge, so each is checked here and not by reading a run.
 //// - A strike's deadline is `strike_tell.deadline_ms` = 1,000 ms after its round is
@@ -34,18 +34,18 @@ import game_connection_support as connection_support
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/start_place
-import genesis_prime/load_deadline.{type Closure, type Deadline, Deadline}
-import genesis_prime/load_judged.{type Judged, Judged, Respawns}
-import genesis_prime/load_move_delay.{Probed}
-import genesis_prime/load_player
-import genesis_prime/load_queue.{Probe, Second}
-import genesis_prime/load_respawn.{type Gaps, Gaps}
-import genesis_prime/load_round.{
+import load/load_deadline.{type Closure, type Deadline, Deadline}
+import load/load_judged.{type Judged, Judged, Respawns}
+import load/load_move_delay.{Probed}
+import load/load_player
+import load/load_queue.{Probe, Second}
+import load/load_respawn.{type Gaps, Gaps}
+import load/load_round.{
   type Answer, type Closed, type Mark, type Rounds, Answer, Closed, Controlled,
   Died, Interrupted, Mark, Released, Rounds,
 }
-import genesis_prime/load_sample
-import genesis_prime/load_sight
+import load/load_sample
+import load/load_sight
 import genesis_prime/map/message.{Gone, ObjectsSeen, ObjectsUnseen, UnitUnseen}
 import genesis_prime/message/float32
 import genesis_prime/message/relayed_movement

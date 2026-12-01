@@ -10,7 +10,7 @@ import class_resource_support
 import client_tables
 import connection_rule_support as support
 import fixture_tables
-import game_client
+import bots/game_client
 import genesis_prime/account_session.{Claim, Claimed, TakenOver}
 import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}

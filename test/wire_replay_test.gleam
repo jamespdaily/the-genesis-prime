@@ -1,10 +1,10 @@
-//// The wire replay (dev/genesis_prime/wire_replay): a recorded session replayed
+//// The wire replay (dev/tools/wire_replay): a recorded session replayed
 //// against a listener, with the recorded seed and times, comparing the bytes
 //// the server writes with the bytes recorded. The sessions here are written by
 //// hand and run against test rules, so each byte is known; the committed
 //// session runs against the real tree in `wire_session_test`. Expected values
 //// come from these places.
-//// - The replay's contract in the doc comments of `genesis_prime/wire_replay`
+//// - The replay's contract in the doc comments of `tools/wire_replay`
 ////   and `genesis_prime/connection/script`: each connection is given its
 ////   recording's script in the order of the accept ordinals, the replay client
 ////   waits for the shell to have taken each input before the next it causes,
@@ -34,13 +34,13 @@ import genesis_prime/wire_recording.{
   Accepted, Answered, Client, NoAnswerInTime, PeerClosed, Read, Server,
   TimerFired, WatchEnded, Woken,
 }
-import genesis_prime/wire_replay.{
+import tools/wire_replay.{
   AwaitEnd, AwaitTaken, CloseClientSocket, Connect, Difference, Differs,
   EndedEarly, Expect, Fire, FixtureFailed, Message, NeverTaken, NotConnected,
   Refused, Send, Silent, StillOpen, TableLost, TimerNeverStarted, TookOutOfOrder,
   TookUnrecordedInput, Undecoded, Unexpected,
 }
-import genesis_prime/wire_replay/table as replay_table
+import tools/wire_replay/table as replay_table
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -52,7 +52,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
 import lingering_rule
-import open_wait
+import tools/open_wait
 import owned_test
 import planted_table.{Integer}
 import recording_support

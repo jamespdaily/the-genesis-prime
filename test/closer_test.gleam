@@ -17,7 +17,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
 import owned_test
 import supervisor_children

@@ -24,7 +24,7 @@ import character_tables
 import connection_rule_support as rule_support
 import departures_support
 import experience_support
-import game_client
+import bots/game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
 import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange

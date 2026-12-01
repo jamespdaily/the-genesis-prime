@@ -69,7 +69,7 @@ import gleam/otp/actor
 import gleam/result
 import gleam/string
 import mailbox_support
-import open_wait
+import tools/open_wait
 
 /// How far ahead of the node's own time the clock starts.
 const ahead_ms = 3_600_000

@@ -15,8 +15,8 @@ import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/link as game_link
 import genesis_prime/message/game_hello_reply
-import genesis_prime/named_fields
-import genesis_prime/recording_dump
+import tools/named_fields
+import tools/recording_dump
 import genesis_prime/wire_recording.{Accepted, Client, Read}
 import gleam/int
 import gleam/list

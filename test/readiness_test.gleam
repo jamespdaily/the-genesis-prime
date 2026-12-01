@@ -29,10 +29,10 @@ import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option
 import gleam/string
-import log_capture
+import tools/log_capture
 import login_support
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import pog
 import readiness_support

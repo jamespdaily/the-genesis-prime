@@ -10,7 +10,7 @@
 import character_intent_support
 import connection_rule_support as support
 import dropped_support
-import game_client
+import bots/game_client
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed, TakenOver}
 import genesis_prime/character/message as character_message

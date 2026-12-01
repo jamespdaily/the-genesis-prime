@@ -11,7 +11,7 @@ import gleam/erlang/process.{type Pid}
 import gleam/int
 import gleam/list
 import gleam/string
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// Eight waiters that arrive while the first caller loads wait on the key's

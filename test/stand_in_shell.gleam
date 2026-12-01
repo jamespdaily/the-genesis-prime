@@ -21,7 +21,7 @@ import genesis_prime/step.{type Now}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import open_wait
+import tools/open_wait
 
 /// One piece of work the link's ask handed the stand-in: which it is (counting
 /// from 0), the time of the link's input that caused it, the stand-in's script

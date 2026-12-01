@@ -4,8 +4,8 @@
 //// cached, leaves a referrer or can be framed.
 
 import dashboard_support
-import genesis_prime/dashboard/access
-import genesis_prime/dashboard/web
+import tools/dashboard/access
+import tools/dashboard/web
 import gleam/bit_array
 import gleam/http
 import gleam/http/request.{type Request}

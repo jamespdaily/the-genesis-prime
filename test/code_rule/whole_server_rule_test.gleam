@@ -154,7 +154,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
       "}",
     ])
   let dev_client =
-    planted.file("dev/genesis_prime/dev_client.gleam", [
+    planted.file("dev/tools/dev_client.gleam", [
       "import genesis_prime/runner",
       "",
       "pub fn play() {",
@@ -163,7 +163,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
     ])
   let through =
     module("through_test", [
-      "import genesis_prime/dev_client",
+      "import tools/dev_client",
       "import genesis_prime/runner",
       "",
       "pub fn through_src_test() {",

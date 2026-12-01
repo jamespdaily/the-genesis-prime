@@ -12,14 +12,14 @@
 //// - **`root(table, id)`** names a row the rows are guaranteed to hold.
 
 import database_support
-import genesis_prime/fixture_rows
+import tools/fixture_rows
 import genesis_prime/message/float32
 import genesis_prime/table/loader/derivation
 import genesis_prime/table/loader/requirement
 import genesis_prime/table/loader/server_table
 import genesis_prime/table/loader/store
 import genesis_prime/table/loader/tbl_file
-import genesis_prime/table_rows
+import tools/table_rows
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -82,7 +82,7 @@ pub fn describe(refusal: Refusal) -> String {
       <> int.to_string(id)
       <> " is not a root of the fixture: add a line for it to "
       <> folder
-      <> "/roots.tsv and run `gleam run -m genesis_prime/fixture_rows`"
+      <> "/roots.tsv and run `gleam run -m tools/fixture_rows`"
     ContentTable(table:) ->
       "the table "
       <> table

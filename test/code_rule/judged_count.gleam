@@ -1,5 +1,5 @@
 //// The judged-count rule: a gate of a load run is judged through
-//// `genesis_prime/load_judged`, so a gate cannot pass a run that measured nothing, and the
+//// `load/load_judged`, so a gate cannot pass a run that measured nothing, and the
 //// run's verdict is that module's alone.
 ////
 //// ```

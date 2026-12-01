@@ -20,7 +20,7 @@
 
 import connection_rule_support as support
 import departures_support
-import game_client
+import bots/game_client
 import game_connection_support as connection_support
 import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}

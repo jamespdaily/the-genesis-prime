@@ -1,4 +1,4 @@
-//// The import of the world database's spawn file (`genesis_prime/import_world_data`)
+//// The import of the world database's spawn file (`tools/import_world_data`)
 //// into the spawn table. Expected values come from these places.
 //// - The planted file (`test/fixture/world_data/spawn.tsv`): the header and rows
 ////   29113 to 29139 of the world database, 27 Virtual Battle Beasts of World
@@ -16,7 +16,7 @@
 import content_support
 import database_support
 import genesis_prime/digest
-import genesis_prime/import_world_data.{
+import tools/import_world_data.{
   type Counts, BadField, Counts, FileRefused, RepeatedId, RowRefused,
   UnequalStats, WrongFieldCount, WrongHeader,
 }

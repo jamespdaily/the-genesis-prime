@@ -6,7 +6,7 @@
 
 import client_tables
 import driven_time
-import game_client
+import bots/game_client
 import game_connection_support as connection_support
 import game_wire_support.{
   TwoEntered, dagun_attack_interval_ms, dagun_z, health_in,

@@ -29,11 +29,11 @@ import character_support
 import database_support
 import driven_time
 import event_wait
-import genesis_prime/add_character/sql as add_character_sql
+import tools/add_character/sql as add_character_sql
 import genesis_prime/game/character_name
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/start_place.{Facing}
-import genesis_prime/load_wait_lock
+import load/load_wait_lock
 import genesis_prime/login/guid
 import genesis_prime/migration
 import genesis_prime/service.{ToWorker}
@@ -70,7 +70,7 @@ import gleam/string
 import limited_action_set_support
 import login_support
 import number_support
-import open_wait
+import tools/open_wait
 import owned_test
 import place_support
 import pog

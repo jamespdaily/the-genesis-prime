@@ -60,7 +60,7 @@ import gleam/otp/system
 import gleam/result
 import gleam/set
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 import player_life_support
 import recording_support

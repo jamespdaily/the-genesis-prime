@@ -33,10 +33,10 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor
 import gleam/otp/supervision.{Permanent}
-import log_capture
+import tools/log_capture
 import login_support
 import map_support
-import open_wait
+import tools/open_wait
 import owned_test
 import place_support
 import supervisor_children.{ChildSettings}

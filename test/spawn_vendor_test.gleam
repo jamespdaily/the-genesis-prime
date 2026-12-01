@@ -11,7 +11,7 @@ import database_support
 import envoy
 import genesis_prime/content/creature_faction as content_creature_faction
 import genesis_prime/game/vendor.{ItemRow, VendorRow}
-import genesis_prime/import_world_data
+import tools/import_world_data
 import genesis_prime/shared/creature_faction
 import genesis_prime/shared/spawn
 import gleam/dict

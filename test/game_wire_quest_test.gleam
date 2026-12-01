@@ -4,11 +4,11 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
-import bot_frames
+import bots/bot_frames
 import character_support
 import driven_time
 import event_wait
-import game_client
+import bots/game_client
 import game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
   read_settled, send_play, world_on,
@@ -27,7 +27,7 @@ import gleam/list
 import login_support
 import owned_test
 import pog
-import tutorial_bot
+import bots/tutorial_bot
 
 // ---- an objective's progress is saved ----
 

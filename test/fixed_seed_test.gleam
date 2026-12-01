@@ -22,7 +22,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import login_support
-import open_wait
+import tools/open_wait
 import owned_test
 import pog
 import qcheck

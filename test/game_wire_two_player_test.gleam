@@ -5,7 +5,7 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import driven_time
-import game_client
+import bots/game_client
 import game_wire_support.{
   TwoEntered, send_play, two_players_enter_one_map, unit_of,
 }

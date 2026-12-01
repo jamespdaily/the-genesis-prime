@@ -11,7 +11,7 @@
 ////   2.0, 3.0 at the start, 4.0, 5.0, 6.0 then 7.0, 8.0, 9.0 in one 0x638.
 
 import character_support
-import game_client
+import bots/game_client
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/float32
 import genesis_prime/message/movement_mode.{MovementMode}

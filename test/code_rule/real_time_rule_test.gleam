@@ -27,7 +27,7 @@ fn planted_lines(body: List(String)) -> List(String) {
   list.flatten([
     [
       "import genesis_prime/connection/script",
-      "import genesis_prime/dashboard/subscribers",
+      "import tools/dashboard/subscribers",
       "import genesis_prime/game/connection/state as connection_state",
       "import genesis_prime/login/auth_connection",
       "import genesis_prime/login/sts_connection",
@@ -37,7 +37,7 @@ fn planted_lines(body: List(String)) -> List(String) {
       "import genesis_prime/world_map/registry as world_map_registry",
       "import gleam/erlang/process",
       "import other",
-      "import socket_read",
+      "import bots/socket_read",
       "",
       "pub fn planted() {",
     ],
@@ -832,7 +832,7 @@ fn probe_lines(body: List(String)) -> List(String) {
   list.flatten([
     [
       "import event_wait",
-      "import login_client",
+      "import bots/login_client",
       "import mailbox_support",
       "import other",
       "",
@@ -937,15 +937,15 @@ fn time_cases() -> List(Case) {
 }
 
 fn row_cases() -> List(Case) {
-  let whole_server = ["import game_client", "import login_support"]
+  let whole_server = ["import bots/game_client", "import login_support"]
   let reading =
     module_reading(
-      imports: ["import game_client", "import login_support"],
+      imports: ["import bots/game_client", "import login_support"],
       body: [read],
     )
   let both =
     planted.file("test/planted_test.gleam", [
-      "import game_client",
+      "import bots/game_client",
       "import login_support",
       "",
       "pub fn a_test() {",
@@ -958,7 +958,7 @@ fn row_cases() -> List(Case) {
     ])
   let silent =
     module_reading(
-      imports: ["import game_client", "import login_support"],
+      imports: ["import bots/game_client", "import login_support"],
       body: ["  Nil"],
     )
   let row = fn(function, line) {
@@ -1121,7 +1121,7 @@ fn row_cases() -> List(Case) {
     ),
     probe_case(
       [
-        "import login_client",
+        "import bots/login_client",
         "",
         "fn gone(port) {",
         "  login_client.refused(port)",
@@ -1195,7 +1195,7 @@ fn row_cases() -> List(Case) {
     pong_case(
       module_reading(
         imports: [
-          "import game_client.{read_until_pong}",
+          "import bots/game_client.{read_until_pong}",
           "import login_support",
         ],
         body: ["  read_until_pong(game:, have:, number: 1)"],
@@ -1207,7 +1207,7 @@ fn row_cases() -> List(Case) {
     ),
     pong_case(
       module_reading(
-        imports: ["import game_client", "import game_wire_support"],
+        imports: ["import bots/game_client", "import game_wire_support"],
         body: [read],
       ),
       [],
@@ -1216,7 +1216,7 @@ fn row_cases() -> List(Case) {
       "a module that imports `game_wire_support` is a whole-server module too",
     ),
     pong_case(
-      module_reading(imports: ["import game_client"], body: [read]),
+      module_reading(imports: ["import bots/game_client"], body: [read]),
       [],
       1,
       [4],
@@ -1224,7 +1224,7 @@ fn row_cases() -> List(Case) {
     ),
     pong_case(
       planted.file("test/x_support.gleam", [
-        "import game_client",
+        "import bots/game_client",
         "",
         "pub fn read_after(game game, have have) {",
         read,
@@ -1237,7 +1237,7 @@ fn row_cases() -> List(Case) {
     ),
     pong_case(
       planted.file("test/game_wire_support.gleam", [
-        "import game_client",
+        "import bots/game_client",
         "",
         "pub fn read_settled() {",
         read,
@@ -1254,7 +1254,7 @@ fn row_cases() -> List(Case) {
     ),
     pong_case(
       planted.file("test/game_wire_settled_test.gleam", [
-        "import game_client",
+        "import bots/game_client",
         "import login_support",
         "",
         "pub fn a_test() {",

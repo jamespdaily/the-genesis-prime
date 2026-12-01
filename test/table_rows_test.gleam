@@ -1,4 +1,4 @@
-//// The command that prints a game table's rows (`genesis_prime/table_rows`):
+//// The command that prints a game table's rows (`tools/table_rows`):
 //// every row, the row of an id, the rows whose column holds a value, the
 //// columns and sizes the header gives, and the refusals of an unknown table,
 //// column or id. The tables are planted, so the tests run where there is no
@@ -33,7 +33,7 @@ import genesis_prime/table/loader/tbl_file.{
   type Column, type Schema, Column, Schema,
 }
 import genesis_prime/table/path_level
-import genesis_prime/table_rows
+import tools/table_rows
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/int

@@ -24,7 +24,7 @@ import character_rule_driver_support as driver
 import character_tables
 import facts_support
 import fixture_tables
-import game_client
+import bots/game_client
 import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}

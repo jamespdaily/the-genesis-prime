@@ -21,9 +21,9 @@ import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import gleam/string
-import log_capture
+import tools/log_capture
 import mailbox_support
-import open_wait
+import tools/open_wait
 import owned_test
 
 /// What the held child sends when its supervisor has asked it to stop: the

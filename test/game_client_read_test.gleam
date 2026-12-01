@@ -8,16 +8,16 @@
 import ask_support
 import event_wait
 import frame_peer
-import game_client.{type Game}
+import bots/game_client.{type Game}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/unit_destroyed
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
-import login_client
+import bots/login_client
 import owned_test
-import socket_read
+import bots/socket_read
 
 fn destroyed(unit_id unit_id: Int) -> Frame {
   let assert Ok(body) =

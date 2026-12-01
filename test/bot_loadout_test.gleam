@@ -19,7 +19,7 @@
 import character_support
 import character_tables
 import fixture_tables
-import game_client.{Loadout, Sheet}
+import bots/game_client.{Loadout, Sheet}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers.{AbilityTiers}

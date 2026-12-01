@@ -36,8 +36,8 @@ pub fn directory() -> String {
   genesis_home.folder("table_cache")
 }
 
-/// The digest of the compiled code of every module of the project (`genesis_prime`
-/// and `genesis_prime@...`) and of the test modules `extra_modules` name: it
+/// The digest of the compiled code of every module of the project (`genesis_prime`,
+/// `genesis_prime@...` and the dev modules `tools@...`, `bots@...`, `load@...`) and of the test modules `extra_modules` name: it
 /// changes when any of that code does. Every module counts, not only those a load
 /// calls, because a function passed as a value (`list.map(rows, row.parse)`) calls
 /// into a module without naming it where a reader of the code can follow.

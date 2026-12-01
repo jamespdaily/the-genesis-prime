@@ -539,7 +539,7 @@ pub fn the_database_refuses_each_bad_row_under_its_own_constraint_test() -> Nil 
 /// `Spell4Effects` 224652, 224713, 224705, 224716, 224715 and 225189, which the creature applies
 /// in the order of their orderIndex (0, 2, 3, 3, 4, 5, ties by id): the states 9 and 12 and the
 /// Fluff are listed in the go, each for 15000 ms, and the Proxy 224716 puts 85474 back after
-/// 15000 ms (`gleam run -m genesis_prime/table_rows -- Spell4Effects 224666 224705 225189 224713
+/// 15000 ms (`gleam run -m tools/table_rows -- Spell4Effects 224666 224705 225189 224713
 /// 224715 224716 224652`).
 fn the_turrets_guard() -> guard_spells.Guard {
   guard_spells.Guard(

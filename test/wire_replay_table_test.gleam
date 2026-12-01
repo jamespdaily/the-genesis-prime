@@ -1,8 +1,8 @@
-//// The replay's table (dev/genesis_prime/wire_replay/table): what the shells and
+//// The replay's table (dev/tools/wire_replay/table): what the shells and
 //// the client share, answered one command at a time. Expected values come from
 //// these places.
 //// - The table's contract in the doc comments of
-////   `genesis_prime/wire_replay/table` and `genesis_prime/wire_replay`: a timer
+////   `tools/wire_replay/table` and `tools/wire_replay`: a timer
 ////   start is delivered once, to the client wait that asks for it, whichever
 ////   of the two reaches the table first; a replay whose table ends fails as a
 ////   replay failure and never as the crash of a call.
@@ -17,8 +17,8 @@ import genesis_prime/step/runtime
 import genesis_prime/wire_recording.{
   Accepted, Client, PeerClosed, Read, TimerFired, WatchEnded, Woken,
 }
-import genesis_prime/wire_replay
-import genesis_prime/wire_replay/table as replay_table
+import tools/wire_replay
+import tools/wire_replay/table as replay_table
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process.{type Subject}
@@ -26,7 +26,7 @@ import gleam/erlang/reference
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import open_wait
+import tools/open_wait
 import owned_test
 import recording_support
 import replay_rule

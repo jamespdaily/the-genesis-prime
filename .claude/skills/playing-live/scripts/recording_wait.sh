@@ -24,7 +24,7 @@
 # The recording is the newest `genesis_prime.game.connection-*.jsonl` under ~/.genesis-prime/sittings
 # (GENESIS_SITTINGS_DIR), the folder the play server's container writes; a sitting being written is
 # read up to its last whole line (src/genesis_prime/sitting.gleam). It is read through
-# `gleam run -m genesis_prime/recording_dump`, whose start costs a few seconds, so the dump is read
+# `gleam run -m tools/recording_dump`, whose start costs a few seconds, so the dump is read
 # again only when the file has grown; the poll sleeps 1 s between looks. The mark is the file and
 # the sequence number of its last line, in $home/recording.mark (GENESIS_HOME beside env.sh).
 set -euo pipefail
@@ -97,7 +97,7 @@ case "$command" in
         if [ "$size" != "$seen_size" ] || [ "$file" != "$seen_file" ]; then
           seen_size=$size
           seen_file=$file
-          if ! dump=$(cd "$root" && scripts/workflow/with_env gleam run -m genesis_prime/recording_dump -- "$file" 2> "$dump_errors"); then
+          if ! dump=$(cd "$root" && scripts/workflow/with_env gleam run -m tools/recording_dump -- "$file" 2> "$dump_errors"); then
             echo "recording_wait: the recording dump of $file failed:" >&2
             cat "$dump_errors" >&2
             exit 1
