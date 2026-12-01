@@ -23,6 +23,7 @@ import character_intent_support
 import character_rule_driver_support as driver
 import character_tables
 import facts_support
+import fixture_tables
 import game_client
 import game_connection_support
 import genesis_prime/character/message as character_message
@@ -34,6 +35,7 @@ import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Ends, ToLink, ToUnit,
 }
 import genesis_prime/game/connection/casting
+import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/copies
@@ -49,18 +51,29 @@ import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
+import genesis_prime/message/item_delete
 import genesis_prime/message/item_move
 import genesis_prime/message/item_place
+import genesis_prime/message/item_split.{ItemSplit}
+import genesis_prime/message/player_health
 import genesis_prime/message/player_movement.{PlayerMovement}
+import genesis_prime/message/unit_item_visuals_changed
+import genesis_prime/message/unit_properties_changed
+import genesis_prime/message/unit_stat_change
+import genesis_prime/message/unit_stat_changed
+import genesis_prime/message/unit_stat_shield
 import genesis_prime/shared/copy.{GearKind, ItemsKind, Quests}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/objective_event
-import genesis_prime/step.{ConnectionId, LogError}
-import genesis_prime/store.{AccountId, ForItems, ItemMove, ItemWords, MoveItems}
-import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/shared/unit_news
+import genesis_prime/step.{ConnectionId, LogError, TimerId}
+import genesis_prime/store.{
+  AccountId, ForItems, HeldItem, ItemMove, ItemWords, MoveItems,
+}
+import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
@@ -68,11 +81,13 @@ import genesis_prime/unit/readiness.{
   ClientLoading, ClientReady, InWorldLoading, Placed,
 }
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import item_flags_support
 import owned_test
@@ -91,6 +106,14 @@ const engineer = 2
 fn an_engineer_on(
   tables tables: table_store.Tables,
 ) -> #(State, Rules, unit_address.UnitAddress) {
+  let #(played, rules, unit) = an_engineer_with_unit_on(tables:)
+  #(played, rules, unit.address)
+}
+
+/// `an_engineer_on` with the unit the entry made.
+fn an_engineer_with_unit_on(
+  tables tables: table_store.Tables,
+) -> #(State, Rules, unit_state.State) {
   let character =
     world_entry_support.character(class: engineer, faction: 166, level: 1)
   let #(_, played, unit) =
@@ -104,7 +127,7 @@ fn an_engineer_on(
   #(
     played,
     world_entry_support.character_rules(character: played, tables:),
-    unit.address,
+    unit,
   )
 }
 
@@ -453,6 +476,552 @@ pub fn departures_rows_1_test() -> Nil {
   assert character_id == 42
   assert warning
     == "the map refused the join of character 42: no Novice set holds class 1 and faction 166"
+}
+
+// ---- inventory_rows_3: what the unit writes of a gear copy ----
+
+/// The copies in the outs applied to the unit in order, as the unit takes them once its
+/// standing spells stand: what the unit writes and tells for them, and the standing spells it
+/// starts and ends after them.
+fn unit_takes(
+  unit unit: unit_state.State,
+  outs outs: List(Out),
+) -> List(unit_out.Out) {
+  // The unit's standing spells (the innate's passive) were started when it began.
+  let #(standing, _) =
+    casting.standing_changed(
+      entered: unit,
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+    )
+  let #(_, made) =
+    list.fold(outs, #(standing, []), fn(taken, out) {
+      let #(unit, made) = taken
+      case out {
+        ToUnit(unit_message.Copy(revision:, change:, before:, ..)) -> {
+          let assert Ok(connection_copy.Copied(state:, outs:, standing:)) =
+            connection_copy.applied(
+              entered: unit,
+              rules: world_entry_support.unit_rules(),
+              now: world_entry_support.now(),
+              revision:,
+              change:,
+              before:,
+            )
+            as "the unit takes the copy"
+          let #(state, followed) = case standing {
+            True ->
+              casting.standing_changed(
+                entered: state,
+                rules: world_entry_support.unit_rules(),
+                now: world_entry_support.now(),
+              )
+            False -> #(state, [])
+          }
+          #(state, list.flatten([made, outs, followed]))
+        }
+        _ -> taken
+      }
+    })
+  made
+}
+
+fn written(outs outs: List(unit_out.Out)) -> List(Frame) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      unit_out.Write(frame:) -> Ok(frame)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn decoded(
+  frames frames: List(Frame),
+  message_id message_id: Int,
+  decode decode: fn(BitArray) -> Result(a, b),
+) -> List(a) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == message_id {
+      True -> result.replace_error(decode(frame.body), Nil)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// A worn item of the Engineer's Novice set moved to the bag or deleted, taken by the
+/// character and then its copies by the unit: the ids the unit writes for the gear (the
+/// character's 0x569 and 0x148 go before them), the look, the properties, the health and the
+/// shield it writes, and the news it tells the viewers.
+pub fn inventory_rows_3_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let #(entry, rules, unit) = an_engineer_with_unit_on(tables:)
+  let shield_slot = item_place.ItemPlace(location: 0, bag_index: 15)
+  let boots_slot = item_place.ItemPlace(location: 0, bag_index: 4)
+  let deleted = fn(place) {
+    let assert Ok(body) = item_delete.encode(item_delete.ItemDelete(place:))
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Inventory(
+        asked: character_intent_support.inventory(
+          message_id: item_delete.message_id,
+          body:,
+        ),
+      ),
+      facts: facts_support.none(),
+    )
+  }
+  let after = fn(message) {
+    let #(_, outs) =
+      driver.steps(state: entry, rules:, messages: [message, saved()])
+    unit_takes(unit:, outs:)
+  }
+  let ids = fn(frames: List(Frame)) {
+    list.map(frames, fn(frame) { frame.message_id })
+  }
+  let looks = fn(frames) {
+    list.map(
+      decoded(
+        frames:,
+        message_id: 0x0933,
+        decode: unit_item_visuals_changed.decode,
+      ),
+      fn(message) { message.item_visuals },
+    )
+  }
+  let properties = fn(frames) {
+    list.map(
+      decoded(
+        frames:,
+        message_id: 0x093A,
+        decode: unit_properties_changed.decode,
+      ),
+      fn(message) { message.properties },
+    )
+  }
+  // The chest (worn slot 0) goes to the bag: the gear without it, the health cut to its maximum.
+  let chest_told = after(moving(seq: 1, from: chest_slot, to: bag_slot))
+  let chest_frames = written(outs: chest_told)
+  assert ids(chest_frames) == [0x0569, 0x0933, 0x093A, 0x092F]
+    as "record D: the move's own frame, then the look, the properties and the health the new maximum cuts"
+  assert looks(chest_frames)
+    == [[game_connection_support.look(slot: 1, display: 0)]]
+    as "opcode.0x933.empty_display: the chest's slot 1 is emptied"
+  assert properties(chest_frames)
+    == [game_connection_support.without_the_chest()]
+    as "opcode.0x93a: the three properties the chest gave, as worked out"
+  assert list.map(
+      decoded(
+        frames: chest_frames,
+        message_id: 0x092F,
+        decode: player_health.decode,
+      ),
+      fn(message) { message.health },
+    )
+    == [586]
+    as "a player at full health, 736, is cut to the new maximum 586"
+  assert list.contains(
+    chest_told,
+    unit_out.TellMap(unit_tell.broadcast(
+      entered: unit,
+      news: unit_news.Health(health: 586, dead: False),
+    )),
+  )
+    as "each viewer is told the capped health"
+  assert list.contains(
+    chest_told,
+    unit_out.TellMap(unit_tell.broadcast(
+      entered: unit,
+      news: unit_news.LookChanged(item_visuals: [
+        game_connection_support.look(slot: 1, display: 0),
+      ]),
+    )),
+  )
+    as "and the look"
+  // The boots (worn slot 4) are deleted: the same gear frames, the boots' slot emptied.
+  let boots_frames = written(outs: after(deleted(boots_slot)))
+  assert ids(boots_frames) == [0x0148, 0x0933, 0x093A, 0x092F]
+    as "record B: the delete's 0x148, then the look, the properties and the health, as a move of a worn item gives"
+  assert looks(boots_frames)
+    == [[game_connection_support.look(slot: 5, display: 0)]]
+    as "opcode.0x933.empty_display: the boots' slot 5 is emptied"
+  let assert [entries] = properties(boots_frames)
+  assert list.filter(entries, fn(entry) { entry.property_id != 35 })
+    == [
+      game_connection_support.property(id: 7, number: 646.0),
+      game_connection_support.property(id: 42, number: 212.5),
+    ]
+    as "the boots hold 0.75 of the five slot modifiers' 5.0: 90 of the 600 and 37.5 of the 250"
+  // The shield (worn slot 15) goes to the bag: the shield's properties are the defaults.
+  let shield_frames =
+    written(outs: after(moving(seq: 1, from: shield_slot, to: bag_slot)))
+  assert properties(shield_frames)
+    == [
+      [
+        game_connection_support.property(id: 41, number: 0.0),
+        game_connection_support.property(id: 175, number: 0.0),
+        game_connection_support.property(id: 176, number: 0.25),
+        game_connection_support.property(id: 178, number: 2500.0),
+      ],
+    ]
+    as "UnitProperty2's defaultValue of ShieldCapacityMax 0, ShieldMitigationMax 0, ShieldRegenPct 0.25 and ShieldRebootTime 2500, where the shield's own 450, 0.625, 0.15 and 5125 were"
+  assert list.map(
+      decoded(
+        frames: shield_frames,
+        message_id: 0x0938,
+        decode: unit_stat_changed.decode,
+      ),
+      fn(message) { message.change },
+    )
+    == [unit_stat_change.Shield(unit_stat_shield.UnitStatShield(value: 0))]
+    as "opcode.0x938: the full shield of 450 is cut to the maximum 0, stat 20"
+  // The shield put back is at 0 of its 450: the shield item's reboot time starts the clock.
+  let #(unequipped, taken_off) =
+    driver.steps(state: entry, rules:, messages: [
+      moving(seq: 1, from: shield_slot, to: bag_slot),
+      saved(),
+    ])
+  let #(settled, _) =
+    driver.steps(state: unequipped, rules:, messages: [
+      applied(unit: unit.address, kind: ItemsKind),
+      applied(unit: unit.address, kind: GearKind),
+    ])
+  let #(_, put_back) =
+    driver.steps(state: settled, rules:, messages: [
+      moving(seq: 2, from: bag_slot, to: shield_slot),
+      saved(),
+    ])
+  assert list.filter_map(
+      unit_takes(unit:, outs: list.append(taken_off, put_back)),
+      fn(out) {
+        case out {
+          unit_out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
+          _ -> Error(Nil)
+        }
+      },
+    )
+    == [#(TimerId(9), 5125)]
+    as "player_life's rule for a shield below its maximum (shield_rebooted): the shield worn again is at 0 of 450, so ShieldRebootTime 5125 of the shield item starts its clock"
+}
+
+// ---- inventory_rows_4: an equip at the character's level ----
+
+/// An Engineer of `level` wearing the Novice set but its item of `worn_slot`, holding
+/// `item2_id` in bag slot 0 (guid 9), and the rules for it.
+fn an_engineer_holding(
+  tables tables: table_store.Tables,
+  level level: Int,
+  item2_id item2_id: Int,
+  worn_slot worn_slot: Int,
+) -> #(State, Rules, unit_state.State) {
+  let character =
+    world_entry_support.character(class: engineer, faction: 166, level:)
+  let worn =
+    list.filter(world_entry_support.novice_items(character:), fn(item) {
+      item.bag_index != worn_slot
+    })
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items: list.append(worn, [
+        worn_item_support.held(
+          item2_id:,
+          item_guid: 9,
+          location: 1,
+          bag_index: 0,
+        ),
+      ]),
+      quests: [],
+      now: world_entry_support.now(),
+    )
+  #(
+    played,
+    world_entry_support.character_rules(character: played, tables:),
+    unit,
+  )
+}
+
+/// An equip is checked against the character's own level, and the gear it builds is at that
+/// level, not at the item's power level. Item2 50770 (required level 3) is refused with the
+/// client's code 42 (Item_LevelToLow) at level 2 and asked of the store at level 3. Item2
+/// 27106, a level-scaled chest (flags bit 3, power level 1), worn by a level 5 player gives
+/// its properties at 5: Base Health CreatureLevel row 5's 735.861 with the set's 450 and the
+/// armor's 375, 1561; property 34 is 115.625; the Assault Rating 22.5 over the set's 194.0625
+/// and the Armor 156.25 over its 187.5 (`scaled_fill.py 27106 5 5 0 0 0 0 0 0`: FillItemInfo
+/// 0x1404445d0, then BuildItemProperties 0x14040c310 with the scaling words set to 5).
+pub fn inventory_rows_4_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let to_the_chest = moving(seq: 1, from: bag_slot, to: chest_slot)
+  let refused =
+    list.map([2, 3], fn(level) {
+      let #(entry, rules, _) =
+        an_engineer_holding(tables:, level:, item2_id: 50_770, worn_slot: 0)
+      let #(_, outs) =
+        driver.steps(state: entry, rules:, messages: [to_the_chest])
+      #(
+        list.any(outs, fn(out) {
+          case out {
+            Ask(..) -> True
+            _ -> False
+          }
+        }),
+        list.filter_map(link_frames(outs), fn(frame) {
+          item_action_failed.decode(frame.body)
+          |> result.map(fn(failure) { failure.code })
+          |> result.replace_error(Nil)
+        }),
+      )
+    })
+  assert refused == [#(False, [42]), #(True, [])]
+    as "a level 3 chest at level 2 is refused with code 42 and asks nothing; at level 3 it asks the store"
+  let #(entry, rules, unit) =
+    an_engineer_holding(tables:, level: 5, item2_id: 27_106, worn_slot: 0)
+  let #(_, outs) =
+    driver.steps(state: entry, rules:, messages: [to_the_chest, saved()])
+  let frames = written(outs: unit_takes(unit:, outs:))
+  assert list.map(frames, fn(frame) { frame.message_id })
+    == [0x0569, 0x0567, 0x0933, 0x093A]
+    as "the move's frame, the binding (Item2 27106 binds on equip, bindFlags 16), the look with the chest shown, and the properties the chest gives"
+  assert list.map(
+      decoded(
+        frames:,
+        message_id: 0x093A,
+        decode: unit_properties_changed.decode,
+      ),
+      fn(message) { message.properties },
+    )
+    == [
+      [
+        game_connection_support.property(id: 7, number: 1561.0),
+        game_connection_support.property(id: 34, number: 115.625),
+        game_connection_support.property(id: 35, number: 216.5625),
+        game_connection_support.property(id: 42, number: 343.75),
+      ],
+    ]
+    as "the chest's properties at level 5, over the worn Novice set without a chest"
+}
+
+// ---- inventory_rows_5: moves one after another, and a split's answer ----
+
+/// Two worn items moved one after the other, the second asked once the first's copies are
+/// settled: each save builds the gear from the items as they are then, so the first gear
+/// lacks the chest only and the second lacks the boots too (the Base Health 736 less the
+/// chest's 150 and the boots' 90, and the Armor 250 less their 62.5 and 37.5). A split's
+/// answer sends the source's count and the new stack, and the next move names the new stack by
+/// the guid the store made (`opcode.0x17d`, `opcode.0x111.guid`).
+pub fn inventory_rows_5_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let #(entry, rules, unit) = an_engineer_with_unit_on(tables:)
+  let boots_slot = item_place.ItemPlace(location: 0, bag_index: 4)
+  let #(unequipped, first) =
+    driver.steps(state: entry, rules:, messages: [
+      moving(seq: 1, from: chest_slot, to: bag_slot),
+      saved(),
+    ])
+  let #(settled, _) =
+    driver.steps(state: unequipped, rules:, messages: [
+      applied(unit: unit.address, kind: ItemsKind),
+      applied(unit: unit.address, kind: GearKind),
+    ])
+  let #(_, second) =
+    driver.steps(state: settled, rules:, messages: [
+      moving(
+        seq: 2,
+        from: boots_slot,
+        to: item_place.ItemPlace(location: 1, bag_index: 1),
+      ),
+      saved(),
+    ])
+  let properties = fn(outs) {
+    list.map(
+      decoded(
+        frames: written(outs: unit_takes(unit:, outs:)),
+        message_id: 0x093A,
+        decode: unit_properties_changed.decode,
+      ),
+      fn(message) { message.properties },
+    )
+  }
+  assert properties(first) == [game_connection_support.without_the_chest()]
+    as "the chest's three entries: the boots are still worn when the first is saved"
+  let assert [_, second_gear] = properties(list.append(first, second))
+  assert list.filter(second_gear, fn(entry) { entry.property_id != 35 })
+    == [
+      game_connection_support.property(id: 7, number: 496.0),
+      game_connection_support.property(id: 42, number: 150.0),
+    ]
+    as "the gear after both moves: the chest's 150 and the boots' 90 off the 600, and their 62.5 and 37.5 off the armor 250"
+  // A split of a stack of 10 of Item2 1039 in bag slot 1, 3 of it to slot 2.
+  let stack =
+    HeldItem(
+      item_guid: 20,
+      item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 1039)),
+      location: 1,
+      bag_index: 1,
+      stack_count: 10,
+      words: ItemWords(
+        random_stats: 0,
+        charges: 0,
+        item_flags: 0,
+        expires_at_unix_ms: None,
+      ),
+    )
+  let #(held, _, _) = an_engineer_with_unit_on(tables:)
+  let held = State(..held, items: list.append(held.items, [stack]))
+  let split_to_2 = {
+    let assert Ok(body) =
+      item_split.encode(ItemSplit(
+        item_guid: 20,
+        to: item_place.ItemPlace(location: 1, bag_index: 2),
+        count: 3,
+      ))
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Inventory(
+        asked: character_intent_support.inventory(
+          message_id: item_split.message_id,
+          body:,
+        ),
+      ),
+      facts: facts_support.none(),
+    )
+  }
+  let #(splitting, asked) =
+    driver.steps(state: held, rules:, messages: [split_to_2])
+  let assert [
+    Ask(request: store.Items(store.SplitItem(source:, count: 3, ..)), ..),
+  ] = asked
+    as "the accepted split is the store's ask"
+  assert source == stack as "the stack as held"
+  let #(split, answered) =
+    driver.steps(state: splitting, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(answer: store.ItemMade(item_guid: 77)),
+        ),
+      ),
+    ])
+  assert list.map(
+      list.flat_map(answered, fn(out) {
+        case out {
+          ToUnit(unit_message.Copy(before:, ..)) -> before
+          _ -> []
+        }
+      }),
+      fn(frame) { frame.message_id },
+    )
+    == [0x017F, 0x0111]
+    as "opcode.0x17f then opcode.0x111: the source's count and the new stack, with the store's guid, ahead of the unit's copy"
+  let #(_, next) =
+    driver.steps(state: split, rules:, messages: [
+      moving(
+        seq: 2,
+        from: item_place.ItemPlace(location: 1, bag_index: 2),
+        to: item_place.ItemPlace(location: 1, bag_index: 3),
+      ),
+    ])
+  let assert [Ask(request: store.Items(MoveItems(moves: [move], ..)), ..)] =
+    next
+    as "the move of the new stack asks the store"
+  assert move.item_guid == 77
+    as "opcode.0x111.guid: the move finds the new stack at its slot, and names it by the guid the store made"
+}
+
+// ---- inventory_rows_6: the equip spell of a worn item ----
+
+/// A worn item with an equip spell: an equip writes the move's frame and the gear's frames,
+/// then starts the spell (0x7ff and its go 0x7f4, carrying the item's level, Item2.powerLevel),
+/// then the modifiers' 0x93a frames when the spell holds any; an unequip ends the cast with
+/// its 0x7fe after the gear's frames; an equip again starts a new cast.
+pub fn inventory_rows_6_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let rows = [
+    // #(reason, Item2, worn slot, equip spell, item level, the spell holds modifiers)
+    #(
+      "a spell with a Proc row only (the deflector's 82325)",
+      worn_item_support.deflector,
+      15,
+      worn_item_support.deflector_spell,
+      5,
+      False,
+    ),
+    #(
+      "a spell whose root holds UnitPropertyModifier rows (Item2 38020's 62538, a weapon with a look)",
+      38_020,
+      16,
+      62_538,
+      50,
+      True,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, item2_id, worn_slot, spell4_id, item_level, holds_modifiers) =
+      row
+    let slot = item_place.ItemPlace(location: 0, bag_index: worn_slot)
+    let #(entry, rules, unit) =
+      an_engineer_holding(tables:, level: 1, item2_id:, worn_slot:)
+    let #(equipped, on) =
+      driver.steps(state: entry, rules:, messages: [
+        moving(seq: 1, from: bag_slot, to: slot),
+        saved(),
+      ])
+    let on_frames = written(outs: unit_takes(unit:, outs: on))
+    let on_ids = list.map(on_frames, fn(frame) { frame.message_id })
+    let started = list.take_while(on_ids, fn(id) { id != 0x07FF })
+    assert list.take(started, 2) == [0x0569, 0x093A]
+      || list.take(started, 3) == [0x0569, 0x0933, 0x093A]
+      as {
+        name
+        <> ": the move's frame and the gear's frames come before the equip spell"
+      }
+    assert list.drop_while(on_ids, fn(id) { id != 0x07FF })
+      |> list.drop(2)
+      |> list.all(fn(id) { id == 0x093A })
+      as { name <> ": after the 0x7ff and its go only the modifiers' 0x93a" }
+    assert list.take(list.drop_while(on_ids, fn(id) { id != 0x07FF }), 2)
+      == [0x07FF, 0x07F4]
+      as { name <> ": the equip spell's 0x7ff, then its go" }
+    assert game_connection_support.started_spells(frames: on_frames)
+      == [spell4_id]
+      as { name <> ": the equip spell is the one cast the equip starts" }
+    assert game_connection_support.started_item_levels(frames: on_frames)
+      == [#(spell4_id, item_level)]
+      as {
+        name
+        <> ": opcode.0x7ff.caster_item_level: its 0x7ff tells the worn item's level, Item2.powerLevel"
+      }
+    let modifier_frames =
+      list.drop(list.drop_while(on_ids, fn(id) { id != 0x07FF }), 2)
+    assert { modifier_frames != [] } == holds_modifiers
+      as {
+        name <> ": a spell that holds modifiers writes 0x93a frames of its own"
+      }
+    // Unequipped: the copies settle first, then the item goes back to the bag.
+    let #(settled, _) =
+      driver.steps(state: equipped, rules:, messages: [
+        applied(unit: unit.address, kind: ItemsKind),
+        applied(unit: unit.address, kind: GearKind),
+      ])
+    let #(_, off) =
+      driver.steps(state: settled, rules:, messages: [
+        moving(seq: 2, from: slot, to: bag_slot),
+        saved(),
+      ])
+    let off_ids =
+      list.map(
+        written(outs: unit_takes(unit:, outs: list.append(on, off))),
+        fn(frame) { frame.message_id },
+      )
+    assert list.last(off_ids) == Ok(0x07FE)
+      as {
+        name
+        <> ": an unequip ends the equip spell's cast with its 0x7fe, after the gear's frames"
+      }
+  })
 }
 
 // ---- departures_rows_3: the use that starts a terminal's move ----
