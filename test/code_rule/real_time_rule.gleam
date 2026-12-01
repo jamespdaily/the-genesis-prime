@@ -657,6 +657,31 @@ pub type Rule {
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
   /// `most_rows` long, in order, once each.
   PongBarrier(listed: List(Listed), most_rows: Int)
+  /// A look at a mailbox with no wait, outside `support/already_there`, in a Gleam or an
+  /// Erlang test file, and a call of that helper whose reason is not a plain string; the
+  /// functions in `exceptions` may make one look each.
+  ReceiveBound(exceptions: List(BoundException))
+}
+
+/// A function that may make one look at a mailbox with no wait, and why.
+pub type BoundException {
+  BoundException(path: String, function: String, reason: String)
+}
+
+/// The functions that may look at a mailbox without the helper, each once.
+pub fn receive_exceptions() -> List(BoundException) {
+  [
+    BoundException(
+      "test/tools/owned_test.gleam",
+      "wait",
+      "the runner's own wait, bounded by the time left of the test's deadline",
+    ),
+    BoundException(
+      "test/support/spawn_watch_ffi.erl",
+      "drain",
+      "runs after `erlang:trace_delivered(all)` and its `{trace_delivered, all, Ref}` reply, which guarantee that every trace message sent before it is delivered, for each process `set_on_spawn` traces",
+    ),
+  ]
 }
 
 /// The rows the real tests are checked against: the pong list read from its file.
@@ -666,6 +691,7 @@ pub fn rules() -> List(Rule) {
     EventualProbe,
     TestBody,
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
+    ReceiveBound(exceptions: receive_exceptions()),
   ]
 }
 
@@ -676,6 +702,7 @@ pub fn name(rule rule: Rule) -> String {
     EventualProbe -> "eventual probe"
     TestBody -> "test body"
     PongBarrier(..) -> "pong barrier"
+    ReceiveBound(..) -> "receive bound"
   }
 }
 
@@ -695,13 +722,14 @@ pub fn breaches(
     TestBody -> list.flat_map(files, test_body_breaches)
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
+    ReceiveBound(..) -> []
   }
 }
 
 /// The files of the test directory a row reads.
 pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
-    RealClock(..) ->
+    RealClock(..) | ReceiveBound(..) ->
       list.append(
         repository.sources(["test"]),
         repository.erlang_sources(["test"]),
