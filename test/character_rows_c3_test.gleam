@@ -78,6 +78,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import item_charge_support
 import item_expiry_support
 import message_support
 import owned_test
@@ -2401,4 +2402,275 @@ pub fn an_item_that_runs_out_is_deleted_whole_wherever_it_is_held_test() -> Nil 
     assert removed_in(outs:) == [#(item.item_guid, 26)]
       as { name <> ": the 0x148 carries the reason 26, Expired" }
   })
+}
+
+// ---- item_charges_rows: the character's rule on a spend the unit tells it of ----
+
+/// The unit's spend numbered `ref` of the item `item_guid`, as it tells the character at the press.
+fn spending(
+  unit unit: unit_address.UnitAddress,
+  ref ref: Int,
+  item_guid item_guid: Int,
+) -> character_message.Message {
+  character_message.Spend(
+    from: unit,
+    ref:,
+    item_guid:,
+    facts: facts_support.none(),
+  )
+}
+
+/// The held item running out `due_in_ms` after the entry.
+fn timed(item item: HeldItem, due_in_ms due_in_ms: Int) -> HeldItem {
+  store.HeldItem(
+    ..item,
+    words: store.ItemWords(
+      ..item.words,
+      expires_at_unix_ms: Some(unix_at(after_ms: due_in_ms)),
+    ),
+  )
+}
+
+/// The store is asked to save what a use spends, with the item as the character holds it: a
+/// stack of 5 lowered to 4, an item of 3 charges to 2, and the last charge as a delete. A saved
+/// answer moves the item expiry timer only when it removes the only timed item. A store that did
+/// not save it (a warning) or refused it (an error) leaves the item as the store holds it: one
+/// line, the unit given the true items, nothing written, and the next spend asks the same. A store
+/// that cannot say what it did ends the connection. The cast already shown at the press stands.
+pub fn the_spend_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- item_charge_support.with_charged_rows
+  let account_id = store.AccountId(7)
+  let character_id = store.character_id(42)
+  let asked_for = fn(item) {
+    let #(state, rules, unit) =
+      a_player_holding(tables:, quests: [], items: [item])
+    let #(waiting, outs) =
+      at(
+        state:,
+        rules:,
+        after_ms: 0,
+        message: spending(unit:, ref: 1, item_guid: item.item_guid),
+      )
+    let assert [
+      Ask(request: store.Items(request), kind: character_ask.Spending(..)),
+    ] = outs
+      as "the spend asks the store"
+    #(waiting, rules, unit, request, state.saves.session_epoch)
+  }
+  // the ask for each item, and what the store holds after a saved spend
+  list.each(
+    [
+      #(
+        "a stack of 5 is lowered to 4",
+        item_charge_support.stack(count: 5),
+        fn(epoch) {
+          store.SpendItem(
+            account_id:,
+            character_id:,
+            session_epoch: epoch,
+            item: item_charge_support.stack(count: 5),
+            stack_count: 4,
+            charges: 1,
+          )
+        },
+      ),
+      #(
+        "an item of 3 charges holds 2",
+        item_charge_support.single(charges: 3),
+        fn(epoch) {
+          store.SpendItem(
+            account_id:,
+            character_id:,
+            session_epoch: epoch,
+            item: item_charge_support.single(charges: 3),
+            stack_count: 1,
+            charges: 2,
+          )
+        },
+      ),
+      #(
+        "the last charge removes the item",
+        item_charge_support.single(charges: 1),
+        fn(epoch) {
+          store.DeleteItem(
+            account_id:,
+            character_id:,
+            session_epoch: epoch,
+            item: item_charge_support.single(charges: 1),
+          )
+        },
+      ),
+    ],
+    fn(row) {
+      let #(why, item, expected) = row
+      let #(_, _, _, request, epoch) = asked_for(item)
+      assert request == expected(epoch)
+        as {
+          why <> ": the character asks the store with the item as it holds it"
+        }
+    },
+  )
+  // the timer: the last charge removes the only timed item and cancels it; a charge or a count
+  // lowered leaves the item and its moment
+  list.each(
+    [
+      #(
+        timed(item: item_charge_support.single(charges: 1), due_in_ms: 30_000),
+        [deadline_timer.CancelDeadlineTimer],
+        "the last charge removes the only timed item, so no moment is left and the timer is cancelled",
+      ),
+      #(
+        timed(item: item_charge_support.single(charges: 3), due_in_ms: 30_000),
+        [],
+        "a charge lowered leaves the item and its moment: the timer stays",
+      ),
+      #(
+        timed(item: item_charge_support.stack(count: 5), due_in_ms: 30_000),
+        [],
+        "a stack lowered by one leaves the item and its moment: the timer stays",
+      ),
+    ],
+    fn(row) {
+      let #(item, moves, why) = row
+      let #(waiting, rules, unit, _, _) = asked_for(item)
+      let #(_, outs) =
+        settling(
+          state: waiting,
+          rules:,
+          unit:,
+          after_ms: 0,
+          message: character_message.Answered(
+            outcome: character_ask.Answered(answer: ForItems(
+              answer: store.ItemsSaved,
+            )),
+          ),
+        )
+      assert expiry_moves(outs) == moves as why
+    },
+  )
+  // a store that did not save it: the item stays as the store holds it
+  list.each(
+    [
+      #(store.ItemsNotSaved, LogWarning),
+      #(store.SaveRefused(constraint: "a_check"), LogError),
+    ],
+    fn(answer) {
+      let #(answer, level) = answer
+      let item = item_charge_support.single(charges: 3)
+      let #(waiting, rules, unit, request, _) = asked_for(item)
+      let #(refused, outs) =
+        at(
+          state: waiting,
+          rules:,
+          after_ms: 0,
+          message: character_message.Answered(
+            outcome: character_ask.Answered(answer: ForItems(answer:)),
+          ),
+        )
+      assert list.filter_map(outs, fn(out) {
+          case out {
+            character_rule.Log(level: logged, ..) -> Ok(logged)
+            _ -> Error(Nil)
+          }
+        })
+        == [level]
+        as "the refusal is logged once, as an error when the store refused by a constraint"
+      assert written(outs:) == []
+        as "nothing is written by the character: the cast stands (one use may go uncharged)"
+      assert list.any(outs, fn(out) {
+        case out {
+          ToUnit(unit_message.Copy(change: copy.ItemsChanged(items:, ..), ..)) ->
+            list.contains(items, item)
+          _ -> False
+        }
+      })
+        as "the unit is given the items as the store holds them, so it writes the item's true frame"
+      let #(settled, _) =
+        driver.steps(state: refused, rules:, messages: [
+          character_message.Applied(
+            from: unit,
+            kind: copy.ItemsKind,
+            revision: 1,
+          ),
+        ])
+      let #(_, again) =
+        at(
+          state: settled,
+          rules:,
+          after_ms: 5000,
+          message: spending(unit:, ref: 2, item_guid: item.item_guid),
+        )
+      let assert [Ask(request: next, ..)] = again as "the next spend asks"
+      assert next == store.Items(request)
+        as "the item is as the store holds it: the next press asks the same"
+    },
+  )
+  // a store that cannot say what it did ends the connection, the cast and the frame shown at the
+  // press standing
+  list.each(
+    [
+      #(
+        character_ask.Answered(answer: store.Unavailable),
+        "the store is unavailable",
+      ),
+      #(character_ask.NotRunning, "the store was not running"),
+      #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
+      #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
+    ],
+    fn(row) {
+      let #(outcome, why) = row
+      let #(waiting, rules, _, _, _) =
+        asked_for(item_charge_support.single(charges: 3))
+      let #(_, outs) =
+        at(
+          state: waiting,
+          rules:,
+          after_ms: 0,
+          message: character_message.Answered(outcome:),
+        )
+      assert outs
+        == [
+          character_rule.Ends(
+            level: LogError,
+            text: "the spend of a charge of the item 4000001: " <> why,
+          ),
+        ]
+        as "an error line and the end, nothing written: nothing says whether the charge was spent"
+    },
+  )
+  // An expiry firing that arrived while the spend was out is taken after its answer and asks for
+  // the delete of the stack that ran out.
+  let single = item_charge_support.single(charges: 3)
+  let due = timed(item: item_charge_support.stack(count: 5), due_in_ms: 0)
+  let #(state, rules, unit) =
+    a_player_holding(tables:, quests: [], items: [single, due])
+  let #(waiting, _) =
+    at(
+      state:,
+      rules:,
+      after_ms: 29_000,
+      message: spending(unit:, ref: 1, item_guid: single.item_guid),
+    )
+  let #(answered, _) =
+    at(
+      state: waiting,
+      rules:,
+      after_ms: 30_500,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(answer: ForItems(
+          answer: store.ItemsSaved,
+        )),
+      ),
+    )
+  let #(_, outs) =
+    at(
+      state: answered,
+      rules:,
+      after_ms: 30_500,
+      message: character_message.Expiring(facts: facts_support.none()),
+    )
+  let assert [Ask(request: store.Items(store.DeleteItem(item:, ..)), ..)] = outs
+    as "the firing taken after the spend's answer asks for the delete"
+  assert item.item_guid == 4_000_002
 }
