@@ -45,7 +45,7 @@ A step that changes processes, supervision or what one process asks another gets
 - Run `scripts/workflow/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
 - Builders and reviewers run only the test files they touch and `./check fast`; CI runs the rest.
 - A hand-back without each listed test's first failure lines, each touched file's last pass line, or a cause for a test fix goes back to the builder.
-- One result review per build, by a `reviewer`, on the pushed commit, started once CI is green on it; a CI failure goes to the builder with the review's findings. Codex runs design and shape reviews with the list and design text in its prompt; the coordinator posts its output.
+- One result review per build, on the pushed commit, started once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines, since Codex is not billed to Claude (Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; a CI failure goes to the builder with the review's findings. Codex runs design and shape reviews with the list and design text in its prompt; the coordinator posts its output.
 - The coordinator reads every diff against the skills the step used.
 
 ## The fix round
