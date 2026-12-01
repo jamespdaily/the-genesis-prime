@@ -22,27 +22,27 @@
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
-import genesis_prime/game/character_ask.{type Outcome}
-import genesis_prime/game/chat
-import genesis_prime/game/dev_command
-import genesis_prime/game/experience.{type Credited}
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/hand_off.{type Holder}
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
-import genesis_prime/message/play_character.{type PlayCharacter}
-import genesis_prime/shared/after_save.{type AfterSave}
-import genesis_prime/shared/chat_tell.{type Tell}
-import genesis_prime/shared/copy
-import genesis_prime/shared/kill_credit.{type Credit}
-import genesis_prime/shared/objective_advance.{type Advance}
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/unit_carried.{type Carried}
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_report.{type Report}
-import genesis_prime/step.{type LogLevel}
-import genesis_prime/table/id.{type Item2Id}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/character/character_ask.{type Outcome}
+import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience.{type Credited}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/hand_off.{type Holder}
+import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/quest/objective_advance.{type Advance}
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_carried.{type Carried}
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_report.{type Report}
 import gleam/option.{type Option}
 
 /// A message the link sends the character.
@@ -84,7 +84,7 @@ pub type Message {
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
-  /// new count (the prediction `ref` numbered, genesis_prime/game/copies), against the unit's
+  /// new count (the prediction `ref` numbered, genesis_prime/unit/player/copies), against the unit's
   /// `facts`. The character spends the charge of the item it holds under that guid with the same rule
   /// (`item_charge.spend`) and asks the store; whatever the answer, it gives the unit an items
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
@@ -115,7 +115,7 @@ pub type Message {
   Completing(facts: unit_facts.Facts)
   /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
   Drawn(entropy: BitArray)
-  /// The ask the character made ended with `outcome` (genesis_prime/game/character_ask).
+  /// The ask the character made ended with `outcome` (genesis_prime/character/character_ask).
   Answered(outcome: Outcome)
   /// The unit `from` answers `ReportNow(request)` with its place and health.
   Reported(from: UnitAddress, request: Int, report: Report)
@@ -165,7 +165,7 @@ pub type Message {
   /// tells it and joins no other process's work to it.
   Chatted(asked: chat.Asked)
   /// What another connection told this one: a zone line to the zone channel the player is in,
-  /// or a whisper and its replies to the name group (genesis_prime/shared/chat_tell). Both
+  /// or a whisper and its replies to the name group (genesis_prime/shared/chat/chat_tell). Both
   /// arrive as one mailbox message, so the character tells them apart by the tell.
   Told(tell: Tell)
 }
@@ -237,7 +237,7 @@ pub type Trigger {
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
   /// A development command's `!go` to `destination`: the character gives the host the facts the
-  /// unit read (`Goes`), which the command's checks read (genesis_prime/game/dev_command).
+  /// unit read (`Goes`), which the command's checks read (genesis_prime/character/chat/dev_command).
   Went(destination: dev_command.Destination)
   /// A development command's `!go` placed the player in its world: after the unit's placement
   /// frames the character writes the one system line `text`, then counts what the new place

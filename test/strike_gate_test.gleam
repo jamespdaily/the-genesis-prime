@@ -1,5 +1,5 @@
 //// A go's strike checks the apply prerequisite of each damage, periodic damage and
-//// crowd-control row for each unit it would reach (`genesis_prime/game/strike` `begin`),
+//// crowd-control row for each unit it would reach (`genesis_prime/unit/spell/strike` `begin`),
 //// with the gate the cast rule builds in the caster's picture (`cast_tick.strike_gate`), run as
 //// the pure rule it is: the effect lists are the whole observation. Expected values come
 //// from these places.
@@ -33,35 +33,37 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast/state.{type Caster, GoAsked} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/player_state
-import genesis_prime/game/start_place
-import genesis_prime/game/strike.{
-  type Effect, type Selection, type State, Aimed, Selection,
-}
-import genesis_prime/shared/area.{type Pose}
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/hit.{Rolls}
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite.{NonPlayer}
-import genesis_prime/shared/spell_area.{
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/step/step.{LogDebug, Now}
+import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/hit.{Rolls}
+import genesis_prime/shared/combat/strike_tell.{Answered, Landed, Refused}
+import genesis_prime/shared/quest/prerequisite.{NonPlayer}
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area.{
   type DamageEffect, type TickingDamage, Once, TickingDamage,
 }
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/shared/spell/spell_plan.{
   type Condition, type CrowdControl, AimsAtArea, AimsAtPrimaryTarget,
   GatedOnTarget,
 }
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell.{Answered, Landed, Refused}
-import genesis_prime/shared/ticking
-import genesis_prime/step.{LogDebug, Now}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4_effects
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking
+import genesis_prime/unit/cast/state.{type Caster, GoAsked} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/sight/player_state
+import genesis_prime/unit/spell/strike.{
+  type Effect, type Selection, type State, Aimed, Selection,
+}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

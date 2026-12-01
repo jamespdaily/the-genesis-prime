@@ -3,13 +3,13 @@
 //// - CLAUDE.md and the designing-processes skill: shutdown is ordered, so a
 ////   stopping server gives every process its `Stopping`, and a recorded
 ////   connection closes its recording with its closing line, naming the server
-////   as the side that closed it (`genesis_prime/step/runtime`).
+////   as the side that closed it (`genesis_prime/platform/step/runtime`).
 //// - OTP: SIGTERM makes the VM run `init:stop`, which stops the applications
 ////   in order, so the server, started as the application and its tree under
 ////   the application's root, stops through OTP, and the VM halts with status
 ////   0. A node whose program crashes while it runs ends with status 1
 ////   (`genesis_prime@@main`, which `gleam run` starts the server with).
-//// - The tree's restart limit (`genesis_prime/server`, the settings'
+//// - The tree's restart limit (`genesis_prime/root/server`, the settings'
 ////   `tree_restarts`; the server's is 3 restarts in 10 seconds, the test's
 ////   node has an hour as its period): a fourth restart in the period ends the
 ////   tree with the reason `shutdown`, the reason of a stop too, so only the
@@ -28,7 +28,7 @@
 //// ended.
 
 import database_support
-import genesis_prime/wire_recording.{Recording, Server}
+import genesis_prime/platform/recording/wire_recording.{Recording, Server}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

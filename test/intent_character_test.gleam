@@ -1,4 +1,4 @@
-//// The character's intents (`genesis_prime/game/intent/character`): the body of
+//// The character's intents (`genesis_prime/character/intent/character`): the body of
 //// each message the character takes decodes to its intent, and the same body cut
 //// one byte short is refused under that message's own id. Expected values come
 //// from these places.
@@ -9,39 +9,39 @@
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
-//// - The routing table (`genesis_prime/game/routing`) is the second source of
+//// - The routing table (`genesis_prime/link/routing`) is the second source of
 ////   the rows: the character's ids in it are exactly the rows here.
 
-import genesis_prime/game/chat
-import genesis_prime/game/intent
-import genesis_prime/game/intent/character
-import genesis_prime/game/interaction
-import genesis_prime/game/inventory
-import genesis_prime/game/quest
-import genesis_prime/game/routing.{InsideWorldMessage}
-import genesis_prime/game/vendor_sale
-import genesis_prime/message/action_set_save.{ActionSetSave}
-import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
-import genesis_prime/message/bit_stream
-import genesis_prime/message/dialog_responses_shown.{DialogResponsesShown}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_delete.{ItemDelete}
-import genesis_prime/message/item_move.{ItemMove}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_split.{ItemSplit}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_ignore.{QuestIgnore}
-import genesis_prime/message/quest_mention.{QuestMention}
-import genesis_prime/message/quest_retry.{QuestRetry}
-import genesis_prime/message/quest_track.{QuestTrack}
-import genesis_prime/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/message/vendor_buyback.{VendorBuyback}
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/message/vendor_sale.{VendorSale} as vendor_sale_message
-import genesis_prime/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/character/chat/chat
+import genesis_prime/character/intent/character
+import genesis_prime/character/interaction
+import genesis_prime/character/item/inventory
+import genesis_prime/character/quest/quest
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/connection/intent
+import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_delete.{ItemDelete}
+import genesis_prime/data/message/item_move.{ItemMove}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_ignore.{QuestIgnore}
+import genesis_prime/data/message/quest_mention.{QuestMention}
+import genesis_prime/data/message/quest_retry.{QuestRetry}
+import genesis_prime/data/message/quest_track.{QuestTrack}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
+import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/link/routing.{InsideWorldMessage}
 import gleam/int
 import gleam/list
 import gleam/result

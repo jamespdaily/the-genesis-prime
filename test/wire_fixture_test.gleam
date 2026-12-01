@@ -1,4 +1,4 @@
-//// The fixture beside a wire recording (genesis_prime/wire_recording/fixture):
+//// The fixture beside a wire recording (genesis_prime/platform/recording/fixture):
 //// the rows of the session's account, its characters and their held items,
 //// currencies, quests and saved action bars, and where the id sequences stood, as
 //// data-only SQL a replay applies after the migrations.
@@ -20,7 +20,7 @@
 ////   row.
 
 import database_support
-import genesis_prime/wire_recording/fixture.{
+import genesis_prime/platform/recording/fixture.{
   FileFailed, NoSuchAccount, StatementFailed,
 }
 import gleam/dynamic/decode

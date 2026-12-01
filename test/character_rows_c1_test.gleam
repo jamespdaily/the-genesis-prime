@@ -20,51 +20,51 @@ import character_tables
 import facts_support
 import fixture_tables
 import game_connection_support
+import genesis_prime/character/character.{State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Out, Ask, AskMap, Log, Rules}
+import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character.{State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{type Out, Ask, AskMap, Log, Rules}
-import genesis_prime/game/chat
-import genesis_prime/game/connection/unit_sent
-import genesis_prime/game/connection/viewers
-import genesis_prime/game/currency
-import genesis_prime/game/dev_command
-import genesis_prime/game/quest_log
-import genesis_prime/game/routing.{
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/send_chat_line
+import genesis_prime/data/message/send_whisper
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/whisper_failed
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/link/message as link_message
+import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
 }
-import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/bit_stream
-import genesis_prime/message/chat_line
-import genesis_prime/message/item_added
-import genesis_prime/message/quest_state
-import genesis_prime/message/send_chat_line
-import genesis_prime/message/send_whisper
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/whisper_failed
-import genesis_prime/server
-import genesis_prime/shared/after_save
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/spawn.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
+import genesis_prime/platform/store/store
+import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/creature/spawn.{
   FailsTheChecks, NoCreatureLevelRow, NoCreatureRow, ServiceLink, WouldNotStart,
 }
-import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews, Removed}
-import genesis_prime/step.{LogError, LogInfo, LogWarning}
-import genesis_prime/store
-import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews, Removed}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/unit_address
+import genesis_prime/unit/sight/unit_sent
+import genesis_prime/unit/sight/viewers
 import gleam/dict
 import gleam/int
 import gleam/list

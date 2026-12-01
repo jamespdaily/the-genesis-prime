@@ -5,14 +5,14 @@
 //// `the_committed_codec_is_what_the_schema_generates_test`, which the full check runs.
 
 import argv
-import tools/dev_exit
-import tools/message_generator.{
-  type GeneratedFile, type Mismatch, Edited, Missing, Stale,
-}
 import gleam/int
 import gleam/io
 import gleam/list
 import simplifile
+import tools/dev_exit
+import tools/message_generator.{
+  type GeneratedFile, type Mismatch, Edited, Missing, Stale,
+}
 
 /// Generates the codec, or checks the committed one.
 pub fn main() -> Nil {
@@ -20,9 +20,7 @@ pub fn main() -> Nil {
     [] -> generate()
     ["check"] -> check()
     _ -> {
-      io.println_error(
-        "usage: gleam run -m tools/generate_messages [-- check]",
-      )
+      io.println_error("usage: gleam run -m tools/generate_messages [-- check]")
       dev_exit.halt(2)
     }
   }

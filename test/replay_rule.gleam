@@ -11,7 +11,7 @@
 //// 'A' n ms  ask the directory (the request holds nothing, the answer holds
 ////           nothing), which has ms milliseconds; the commands after it wait for
 ////           the answer
-//// 'F' n id  write one frame (genesis_prime/connection/frame) of message id
+//// 'F' n id  write one frame (genesis_prime/platform/socket/frame) of message id
 ////           `id` whose body is n as 64 bits
 //// ```
 ////
@@ -26,8 +26,8 @@
 //// takes an input it has no use for (a delivered message).
 
 import connection_rule_support
-import genesis_prime/connection/frame
-import genesis_prime/step.{
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/step/step.{
   type ConnectionEffect, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Effect, Accepted, Answered, Ask, AskId, CancelTimer,
   Effects, EffectsThenAsk, Input, OwnEffect, OwnEvent, PeerClosed, Read,

@@ -6,12 +6,12 @@
 //// A float is kept as its bits in the codec: 1.0 is 0x3F800000, 2.0 is
 //// 0x40000000, -3.0 is 0xC0400000 and 1.5 is 0x3FC00000 (IEEE 754 binary32).
 
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_timed_path.{MovementTimedPath}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_timed_path.{MovementTimedPath}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import message_support
 import owned_test
 import qcheck

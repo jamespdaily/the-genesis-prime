@@ -1,5 +1,5 @@
 //// The creature_auto_attack table's rows and their checks
-//// (`genesis_prime/shared/creature_auto_attack`, `creature_kind` `select` and `taken`), on
+//// (`genesis_prime/shared/creature/creature_auto_attack`, `creature_kind` `select` and `taken`), on
 //// the client's committed rows. Expected values come from these places.
 //// - The retail record: the Jabbithole pages of the creatures, Abilities tab, list Maul (33251)
 ////   and Slam (33252) for Yeti Snowstalker (Creature2 51126 and 11945, page `yeti-snowstalker-1`),
@@ -25,12 +25,12 @@
 import content_support
 import database_support
 import fixture_tables
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/refusal.{Refusal, RowId}
-import genesis_prime/shared/creature_auto_attack.{type Row, Row}
-import genesis_prime/shared/creature_kind
-import genesis_prime/shared/creature_special
-import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/shared/creature/creature_auto_attack.{type Row, Row}
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_special
 import gleam/list
 import gleam/option
 import gleam/string

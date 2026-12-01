@@ -1,7 +1,7 @@
-//// A creature's rule (`genesis_prime/world_map/creature`), run as the pure rule it
+//// A creature's rule (`genesis_prime/unit/creature/creature`), run as the pure rule it
 //// is: inputs in, new state and effects out. Expected values come from these
 //// places.
-//// - The doc comment of `genesis_prime/world_map/creature` (its sequence and its
+//// - The doc comment of `genesis_prime/unit/creature/creature` (its sequence and its
 ////   failure table): told `Watched(by)` it sends that connection its 0x262; told
 ////   `Unwatched(by)` its 0x355, if that connection was a viewer; it watches its
 ////   map run and stops with it.
@@ -18,7 +18,7 @@
 ////   `creature.Despawn`.
 //// - A UnitStateSet effect (Spell4Effects type 15) holds a unit state on the creature from the
 ////   go for its delay plus duration. The client reads no such row, so what a state does is the
-////   server's reading (`genesis_prime/shared/unit_state`); the rest of the rule is the doc
+////   server's reading (`genesis_prime/shared/spell/unit_state`); the rest of the rule is the doc
 ////   comment of `creature.UnitStates`.
 
 import ask_support
@@ -27,49 +27,53 @@ import connection_rule_support as support
 import creature_fight_test
 import creature_news_support
 import crowd_control_support
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/start_place
-import genesis_prime/map/message as map_message
-import genesis_prime/message/float32
-import genesis_prime/message/unit_create_cast.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/creature_kind.{Kind}
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/strike_tell.{Answered, Key, Landed, Refused, Strike}
-import genesis_prime/shared/unit_casts.{
-  type CastView, CastView, EndsAt, HeldEffect, ViewTarget,
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{
-  type PeerNews, CreatureAppeared, CreatureMoved, PeerNews, PropertiesChanged,
-  Removed,
-}
-import genesis_prime/shared/unit_properties.{type Modifier, type Source, Change}
-import genesis_prime/shared/unit_state
-import genesis_prime/step.{
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/map/map
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type ConnectionId, type Event, type QuietServiceStep, type ServiceEvent,
   Connection, ConnectionId, CreatureStart, OwnEffect, OwnEvent, Reply, Send,
   StartCreature, StartServiceTimer, Started, Stop, TimerId, Told, WatchEnded,
   WatchId,
 }
-import genesis_prime/table/id.{
-  Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/strike_tell.{
+  Answered, Key, Landed, Refused, Strike,
 }
-import genesis_prime/world_map/creature.{type State, Retire, Settings}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_kind.{Kind}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/spell/unit_state
+import genesis_prime/shared/unit/unit_casts.{
+  type CastView, CastView, EndsAt, HeldEffect, ViewTarget,
+}
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{
+  type PeerNews, CreatureAppeared, CreatureMoved, PeerNews, PropertiesChanged,
+  Removed,
+}
+import genesis_prime/shared/unit/unit_properties.{
+  type Modifier, type Source, Change,
+}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature.{type State, Retire, Settings}
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -564,7 +568,7 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
       "death to 2",
       "death to 5",
     ]
-    as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/game/strike); the killer's credit follows its answer"
+    as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the killer's credit follows its answer"
   assert creature_news_support.said_to_the_map(raw)
     == ["answer to 2", "credit to 2", "0x937(0) to all", "0x88c to all"]
     as "to the map, in one step so in one stream: the answer and the credit to the caster, then the health and the death once for every viewer"
@@ -950,7 +954,7 @@ pub fn a_recorded_creature_that_starts_is_shown_at_its_recorded_health_with_its_
 // Armor Threshold 44 are 0.0, property 127 is 1.2750000953674316, property 150 is
 // 0.0); a row's change x * multiplier + flat (`Spell4Effects.effectType.11.change`,
 // `UnitProperty2.damage_heal_multipliers`); the module doc of
-// `genesis_prime/world_map/creature` for who is told what and when; the Armor 150
+// `genesis_prime/unit/creature/creature` for who is told what and when; the Armor 150
 // mitigation 0.5996959 at level 1 that `player_life_test` pins from GameFormula
 // 1234 (`0x140464240`).
 

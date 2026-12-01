@@ -1,9 +1,9 @@
 //// The service shell, proven on the hand-off rule and on the gate. Expected
 //// values come from these places.
-//// - The shell's contract in the doc comment of `genesis_prime/service/shell`,
+//// - The shell's contract in the doc comment of `genesis_prime/platform/service/shell`,
 ////   as approved on the login processes card: its first input, how callers are
 ////   numbered and what a stop gives.
-//// - The hand-off's answers in the doc comment of `genesis_prime/hand_off`.
+//// - The hand-off's answers in the doc comment of `genesis_prime/platform/hand_off`.
 //// - Send and Watch in the same doc comment: the address is looked up with the
 ////   settings' `reach`, and a watch's end comes back once as `WatchEnded` with
 ////   the watch's id (the watches themselves are tested in `watch_test`); a
@@ -25,22 +25,24 @@ import connection_rule_support
 import driven_time
 import event_wait
 import gate_rule
-import genesis_prime/group_registry
-import genesis_prime/hand_off.{Holder, Kept, Put, SessionKey, Take, Taken}
-import genesis_prime/login/guid
-import genesis_prime/service
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step.{
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/hand_off.{
+  Holder, Kept, Put, SessionKey, Take, Taken,
+}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{
   type Address, type Event, type NoAsk, type Now, type QuietServiceInput,
   type ServiceEffect, type ServiceEvent, type Step, Asked, CallerId, Connection,
   ConnectionId, Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect,
   OwnEvent, Reply, Rule, Send, ServiceTimerFired, Sessions, Started, Stop,
   Stopping, TimerId, Told, WatchEnded, WatchId,
 }
-import genesis_prime/step/runtime
-import genesis_prime/store.{AccountId}
-import genesis_prime/wire_recording
-import genesis_prime/world_map/map_id.{MapId}
+import genesis_prime/platform/store/store.{AccountId}
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
@@ -48,12 +50,12 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/string
-import tools/log_capture
 import mailbox_support
-import tools/open_wait
 import owned_test
 import service_shell_creature_test
 import supervisor_children
+import tools/log_capture
+import tools/open_wait
 
 pub fn a_service_starts_under_its_supervisor_by_its_name_and_its_first_input_is_started_test() -> Nil {
   use <- owned_test.run(30_000)

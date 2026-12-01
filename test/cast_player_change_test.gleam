@@ -1,5 +1,5 @@
 //// The cast rule's absorb and property modifier on another player the press named
-//// (`genesis_prime/game/cast` `OtherPlayerChangeStarts`, `OtherPlayerChangeEnds`): the go
+//// (`genesis_prime/unit/cast/cast` `OtherPlayerChangeStarts`, `OtherPlayerChangeEnds`): the go
 //// tells the player's connection each change and lists the row on the player, and every
 //// path that ends the cast's node on the player tells the end once. Expected values come
 //// from these places.
@@ -24,35 +24,39 @@
 import attacker_support
 import cast_support as support
 import client_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/gate
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/held_changes
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/player_state.{PlayerState}
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_started
-import genesis_prime/shared/activate
-import genesis_prime/shared/area
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_plan.{type Plans, type Spell, Always, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_properties.{type Source}
-import genesis_prime/step.{type TimerId}
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level
+import genesis_prime/platform/step/step.{type TimerId}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
+  type Plans, type Spell, Always, Spell,
+}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_properties.{type Source}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/gate
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/sight/held_changes
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/sight/player_state.{PlayerState}
 import gleam/bool
 import gleam/dict
 import gleam/int

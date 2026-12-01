@@ -1,4 +1,4 @@
-//// Prerequisite type 116, the unit's stealth (`genesis_prime/shared/prerequisite`).
+//// Prerequisite type 116, the unit's stealth (`genesis_prime/shared/quest/prerequisite`).
 //// Expected values come from these places:
 //// - `Prerequisite.prerequisiteTypeId.116` (`0x1404a2609`): the check reads the first
 ////   unit's stealth state; comparison 1 passes when it is above 1 (stealthed), 2 when it
@@ -13,11 +13,11 @@
 ////   a creature's side, gives `NotRead(116)`.
 
 import client_tables
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/shared/quest/prerequisite.{
   type Verdict, Fails, NotRead, Passes, Subject,
 }
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

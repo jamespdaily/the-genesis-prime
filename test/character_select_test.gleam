@@ -1,4 +1,4 @@
-//// Character select (`genesis_prime/game/character_select`), the feature the
+//// Character select (`genesis_prime/link/character_select`), the feature the
 //// game connection's rule holds one field of. Expected values are its doc
 //// comment, as approved on the card, and these places.
 //// - The create path: a request is checked, then the store is asked to make
@@ -22,27 +22,31 @@
 import character_support
 import character_tables
 import fixture_tables
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character_select.{Ask, Send, Warn}
-import genesis_prime/message/account_entitlements
-import genesis_prime/message/character_list
-import genesis_prime/message/character_list_entry.{type CharacterListEntry}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_result.{CreateCharacterResult}
-import genesis_prime/message/create_result
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/delete_character_result.{DeleteCharacterResult}
-import genesis_prime/message/delete_result
-import genesis_prime/message/held_entitlement.{type HeldEntitlement}
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/max_character_level.{MaxCharacterLevel}
-import genesis_prime/message/play_character_refused.{PlayCharacterRefused}
-import genesis_prime/message/play_refusal
-import genesis_prime/message/premium_tier.{PremiumTier}
-import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/message/rename_character_result.{RenameCharacterResult}
-import genesis_prime/message/rename_result
-import genesis_prime/store.{
+import genesis_prime/data/message/account_entitlements
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/character_list_entry.{type CharacterListEntry}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_result.{CreateCharacterResult}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
+import genesis_prime/data/message/delete_result
+import genesis_prime/data/message/held_entitlement.{type HeldEntitlement}
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/max_character_level.{MaxCharacterLevel}
+import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
+import genesis_prime/data/message/play_refusal
+import genesis_prime/data/message/premium_tier.{PremiumTier}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
+import genesis_prime/data/message/rename_character_result.{RenameCharacterResult}
+import genesis_prime/data/message/rename_result
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/character_select.{Ask, Send, Warn}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store.{
   type Character, AccountId, Character, CharacterCreated, CharacterDeleted,
   CharacterRenamed, CreateCharacter as StoreCreate, CreateForNoSuchAccount,
   DeleteCharacter as StoreDelete, ListCharacters, LookEntry, NameBreaksRule,
@@ -50,10 +54,6 @@ import genesis_prime/store.{
   NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
   RenameCharacter as StoreRename,
 }
-import genesis_prime/table/id.{
-  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
-}
-import genesis_prime/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import gleam/option.{None}

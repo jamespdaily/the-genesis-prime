@@ -28,26 +28,26 @@
 ////   whatever entries the load reads: the folder holds exactly the client's
 ////   index files (`scripts/setup/extract_tables.py` `verify_staged`), so the
 ////   digest changes only when a client table file does
-////   (genesis_prime/table/loader/store).
+////   (genesis_prime/data/table/loader/store).
 //// - a derived value is built once when the tables load, after the
 ////   requirements hold, and kept with the tables, so a reader takes it
-////   without building it (genesis_prime/table/loader/store).
+////   without building it (genesis_prime/data/table/loader/store).
 //// - the server's tables are stored under one fixed key and held for the life
 ////   of the VM, so the tables a rule's settings hold are the same value in
-////   every run (genesis_prime/table/loader/store).
+////   every run (genesis_prime/data/table/loader/store).
 
 import ask_support
 import client_tables
 import fixture_tables
 import fresh_node
-import genesis_prime/table
-import genesis_prime/table/class
-import genesis_prime/table/creature2
-import genesis_prime/table/id
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
-import genesis_prime/table/localized_text
-import genesis_prime/table/spell4
+import genesis_prime/data/table/class
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/data/table/localized_text
+import genesis_prime/data/table/spell4
+import genesis_prime/root/table_loader/table
 import gleam/bit_array
 import gleam/crypto
 import gleam/dynamic

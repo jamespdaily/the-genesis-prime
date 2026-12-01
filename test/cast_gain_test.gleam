@@ -1,4 +1,4 @@
-//// A go's resource gains (`genesis_prime/game/cast` `Gain`). Expected values come
+//// A go's resource gains (`genesis_prime/unit/cast/cast` `Gain`). Expected values come
 //// from these places, each named at its assertion:
 //// - The client's rows the planted tables hold (`spell_tables`):
 ////   `Spell4Effects.effectType.1` (127603: +180 of slot 1 behind 24581; 147972:
@@ -14,14 +14,14 @@
 import cast_support as support
 import channel_support
 import class_resource_support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/shared/class_resource.{Gain, Payment}
-import genesis_prime/shared/spell_plan.{Spell}
-import genesis_prime/step.{LogDebug}
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/spell/class_resource.{Gain, Payment}
+import genesis_prime/shared/spell/spell_plan.{Spell}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
 import gleam/float
 import gleam/list
 import gleam/string

@@ -63,11 +63,11 @@ pub type Starter {
 
 /// The starters: each is a public function of its module.
 pub const starters = [
-  Starter("genesis_prime/server", "start"),
-  Starter("genesis_prime/application", "start"),
-  Starter("genesis_prime/application", "start_server"),
-  Starter("genesis_prime/application", "start_server_unless_stopping"),
-  Starter("genesis_prime/connection/listener", "supervised"),
+  Starter("genesis_prime/root/server", "start"),
+  Starter("genesis_prime/root/application", "start"),
+  Starter("genesis_prime/root/application", "start_server"),
+  Starter("genesis_prime/root/application", "start_server_unless_stopping"),
+  Starter("genesis_prime/platform/socket/listener", "supervised"),
   Starter("serving_node", "start"),
   Starter("serving_node", "start_node"),
 ]

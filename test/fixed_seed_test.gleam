@@ -11,10 +11,10 @@ import ask_support
 import envoy
 import fixed_seed
 import fresh_node
-import genesis_prime/connection/script.{type Scripts, Issued, Script}
-import genesis_prime/seed
-import genesis_prime/server.{type Settings}
-import genesis_prime/step.{Now}
+import genesis_prime/platform/seed
+import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/root/server.{type Settings}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/int
@@ -22,11 +22,11 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import login_support
-import tools/open_wait
 import owned_test
 import pog
 import qcheck
 import serving_node
+import tools/open_wait
 
 /// The scripts a listener wraps in these tests: its own clock and timers (planted),
 /// the seed 9 repeated, and the ordinal it was given.

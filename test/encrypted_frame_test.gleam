@@ -8,13 +8,13 @@
 
 import ask_support
 import body_generator
-import connection_vectors as vectors
 import bots/frame_reader
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame.{
+import connection_vectors as vectors
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame.{
   AuthWrapper, BadFrame, ClientWrapper, GameWrapper, NotAWrapper,
 }
-import genesis_prime/connection/frame.{Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/bit_array
 import gleam/int
 import gleam/string

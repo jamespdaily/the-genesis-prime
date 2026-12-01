@@ -1,4 +1,4 @@
-//// What the player's movement keeps and refuses (genesis_prime/game/movement),
+//// What the player's movement keeps and refuses (genesis_prime/unit/movement/movement),
 //// as pure rules: a state and the commands of a 0x637 in, the new state or a
 //// refusal out. Expected values come from these places.
 //// - The fact `opcode.0x637`: the position kept is the last kind 2 sent while
@@ -26,54 +26,54 @@
 ////   2.0 is 0x40000000 and -3.0 is 0xC0400000.
 
 import character_support
-import genesis_prime/connection/client_refusal.{Unwritten}
-import genesis_prime/game/character
-import genesis_prime/game/character_ask.{Fault, Note}
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
+import genesis_prime/character/character_ask.{Fault, Note}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
+import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_half_vector.{MovementHalfVector}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_kind_12.{MovementKind12}
+import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_15.{MovementKind15}
+import genesis_prime/data/message/movement_kind_16.{MovementKind16}
+import genesis_prime/data/message/movement_kind_17.{MovementKind17}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
+import genesis_prime/data/message/movement_kind_21.{MovementKind21}
+import genesis_prime/data/message/movement_kind_22.{MovementKind22}
+import genesis_prime/data/message/movement_kind_23.{MovementKind23}
+import genesis_prime/data/message/movement_kind_25.{MovementKind25}
+import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_kind_28.{MovementKind28}
+import genesis_prime/data/message/movement_kind_29.{MovementKind29}
+import genesis_prime/data/message/movement_kind_3.{MovementKind3}
+import genesis_prime/data/message/movement_kind_4.{MovementKind4}
+import genesis_prime/data/message/movement_kind_5.{MovementKind5}
+import genesis_prime/data/message/movement_kind_6.{MovementKind6}
+import genesis_prime/data/message/movement_kind_7.{MovementKind7}
+import genesis_prime/data/message/movement_kind_9.{MovementKind9}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_velocity.{MovementVelocity}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/world/start_place.{type Facing, Facing}
+import genesis_prime/platform/socket/client_refusal.{Unwritten}
+import genesis_prime/platform/store/store.{
+  AccountId, ActionSetRefused, ExperienceRefused, HealthRefused, NothingSaved,
+  PlaceRefused, PlaceSaved, SavePlace,
+}
+import genesis_prime/unit/movement/movement.{
   type Command, type Refusal, type State, BelowTheWorld, Mode, Moves, NotFinite,
   NotWritten, Other, Position, Rotation, Standing, StateFlags, UnknownMode,
   UnknownSpeedSetting, UnknownStateFlags, Unsent, UnsentKind,
-}
-import genesis_prime/game/start_place.{type Facing, Facing}
-import genesis_prime/message/float32
-import genesis_prime/message/movement_command.{type MovementCommand}
-import genesis_prime/message/movement_face_point.{MovementFacePoint}
-import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_half_vector.{MovementHalfVector}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_kind_12.{MovementKind12}
-import genesis_prime/message/movement_kind_13.{MovementKind13}
-import genesis_prime/message/movement_kind_15.{MovementKind15}
-import genesis_prime/message/movement_kind_16.{MovementKind16}
-import genesis_prime/message/movement_kind_17.{MovementKind17}
-import genesis_prime/message/movement_kind_20.{MovementKind20}
-import genesis_prime/message/movement_kind_21.{MovementKind21}
-import genesis_prime/message/movement_kind_22.{MovementKind22}
-import genesis_prime/message/movement_kind_23.{MovementKind23}
-import genesis_prime/message/movement_kind_25.{MovementKind25}
-import genesis_prime/message/movement_kind_26.{MovementKind26}
-import genesis_prime/message/movement_kind_28.{MovementKind28}
-import genesis_prime/message/movement_kind_29.{MovementKind29}
-import genesis_prime/message/movement_kind_3.{MovementKind3}
-import genesis_prime/message/movement_kind_4.{MovementKind4}
-import genesis_prime/message/movement_kind_5.{MovementKind5}
-import genesis_prime/message/movement_kind_6.{MovementKind6}
-import genesis_prime/message/movement_kind_7.{MovementKind7}
-import genesis_prime/message/movement_kind_9.{MovementKind9}
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
-import genesis_prime/message/movement_platform.{MovementPlatform}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_velocity.{MovementVelocity}
-import genesis_prime/message/player_movement.{PlayerMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/store.{
-  AccountId, ActionSetRefused, ExperienceRefused, HealthRefused, NothingSaved,
-  PlaceRefused, PlaceSaved, SavePlace,
 }
 import gleam/int
 import gleam/list

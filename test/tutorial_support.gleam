@@ -3,8 +3,8 @@
 //// which a connection made for another test is given.
 
 import character_tables
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/tutorial.{type Chain, Row}
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/tutorial.{type Chain, Row}
 import gleam/list
 import gleam/option.{None, Some}
 import quest_support

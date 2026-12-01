@@ -7,7 +7,7 @@
 //// ```
 ////
 //// - Every item statement of the store runs after the character's row lock in one
-////   transaction (`store/worker.gleam` `locked`, `lock_character_for_save.sql`), so a buy of a
+////   transaction (`platform/store/worker.gleam` `locked`, `lock_character_for_save.sql`), so a buy of a
 ////   character whose row is held here waits until the release. It needs no hook in the server.
 //// - The lock is taken on a pool of the caller's own, never the server's: a statement that waits
 ////   is a connection of the server's pool held, and the holder must not be one of them.

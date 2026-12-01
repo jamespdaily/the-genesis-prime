@@ -1,4 +1,4 @@
-//// The roll of an item with random stats (`genesis_prime/game/random_stat`). Expected
+//// The roll of an item with random stats (`genesis_prime/character/item/random_stat`). Expected
 //// values come from these places.
 //// - The client's rows, which the fixture holds as roots: Item2 48169's ItemStat 432 has
 ////   three kind-2 entries, all on ItemRandomStatGroup 11, whose rows in table order are
@@ -15,11 +15,11 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/random_stat
-import genesis_prime/shared/item_property
-import genesis_prime/shared/item_stat_kind
-import genesis_prime/shared/random_stat_word
-import genesis_prime/table/item2
+import genesis_prime/character/item/random_stat
+import genesis_prime/data/table/item2
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_stat_kind
+import genesis_prime/shared/item/random_stat_word
 import gleam/int
 import gleam/list
 import gleam/result

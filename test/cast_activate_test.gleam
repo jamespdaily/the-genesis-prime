@@ -1,4 +1,4 @@
-//// The cast rule's activate cast (`genesis_prime/game/cast.activate`): the player's right-click
+//// The cast rule's activate cast (`genesis_prime/unit/cast/cast.activate`): the player's right-click
 //// of a collectible, the Seaspine Mollusk (Creature2 26462) on the client's own rows, on a
 //// clock the test drives. Expected values come from these places:
 //// - `opcode.0x97`: the message carries the client's cast id and the unit; the client has set the
@@ -22,33 +22,33 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_result
-import genesis_prime/shared/activate.{
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_result
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate.{
   type Target, Activations, Body, CannotBePlanned, Column, Creature,
   HostileToPlayer, InCombat, NoSpell4Row, Planned, Usable,
 }
-import genesis_prime/shared/objective_link
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/unit_news.{CastStarted}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_news.{CastStarted}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/interaction_result.{type InteractionResult}
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_failed
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_cc_state_applied.{UnitCcStateApplied}
-import genesis_prime/step.{LogDebug, LogWarning}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -1182,7 +1182,7 @@ const the_collectible = 12_919
 const a_chef_with_both_links = 53_445
 
 /// The right-click of the collectible by a caster with this quest log, its link read by
-/// the rule that reads it (genesis_prime/shared/objective_link `of`).
+/// the rule that reads it (genesis_prime/shared/quest/objective_link `of`).
 fn collectible_clicked(quests quests: QuestView) -> List(Effect) {
   clicked(creature_id: the_collectible, quests:)
 }

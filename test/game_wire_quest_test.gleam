@@ -5,29 +5,31 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/bot_frames
+import bots/game_client
+import bots/tutorial_bot
 import character_support
 import driven_time
 import event_wait
-import bots/game_client
 import game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
   read_settled, send_play, world_on,
 }
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/create_character_result
-import genesis_prime/message/create_result
-import genesis_prime/message/enter_world
-import genesis_prime/message/float32
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/shared/place_save
-import genesis_prime/store.{AccountId}
+import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/player/place_save
 import gleam/dynamic/decode
 import gleam/list
 import login_support
 import owned_test
 import pog
-import bots/tutorial_bot
 
 // ---- an objective's progress is saved ----
 

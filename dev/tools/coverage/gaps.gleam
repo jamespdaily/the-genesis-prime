@@ -13,71 +13,71 @@
 //// - The render groups the entries by area in the order each area is first met, and keeps
 ////   the entries' order within an area.
 
-import genesis_prime/game/cast
-import genesis_prime/game/cast/control as cast_control
-import genesis_prime/game/cast/cost as cast_cost
-import genesis_prime/game/cast/heal as cast_heal
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/character_select
-import genesis_prime/game/click_objective
-import genesis_prime/game/communicator
-import genesis_prime/game/connection/landing as connection_landing
-import genesis_prime/game/dash
-import genesis_prime/game/dev_command
-import genesis_prime/game/dropped
-import genesis_prime/game/heal_split
-import genesis_prime/game/held_objective
-import genesis_prime/game/hello_reply
-import genesis_prime/game/interaction
-import genesis_prime/game/item_price
-import genesis_prime/game/item_use
-import genesis_prime/game/kill_objective
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement
-import genesis_prime/game/objective
-import genesis_prime/game/quest
-import genesis_prime/game/quest_turn_in
-import genesis_prime/game/random_stat
-import genesis_prime/game/routing
-import genesis_prime/game/strike
-import genesis_prime/game/target_group
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
-import genesis_prime/game/world_entry
-import genesis_prime/gap.{type Entry}
-import genesis_prime/message/movement_kind_4
-import genesis_prime/message/movement_path
-import genesis_prime/message/movement_timed_path
-import genesis_prime/message/quest_log
-import genesis_prime/message/reward_property_integer
-import genesis_prime/message/shared_item
-import genesis_prime/message/spell_damage_description
-import genesis_prime/message/spell_missed
-import genesis_prime/message/spell_started
-import genesis_prime/message/vendor_items
-import genesis_prime/shared/activate
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/cooldown
-import genesis_prime/shared/creature_special
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/gear
-import genesis_prime/shared/hit
-import genesis_prime/shared/item_property
-import genesis_prime/shared/look
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/server_proxy
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/ticking
-import genesis_prime/shared/unit_properties
-import genesis_prime/wire_recording/fixture as wire_recording_fixture
-import genesis_prime/world_map/combatant
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_control
-import genesis_prime/world_map/creature_fight
-import genesis_prime/world_map/objective_spawn
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/interaction
+import genesis_prime/character/item/random_stat
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/vendor/item_price
+import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/character/world_entry
+import genesis_prime/data/gap.{type Entry}
+import genesis_prime/data/message/movement_kind_4
+import genesis_prime/data/message/movement_path
+import genesis_prime/data/message/movement_timed_path
+import genesis_prime/data/message/quest_log
+import genesis_prime/data/message/reward_property_integer
+import genesis_prime/data/message/shared_item
+import genesis_prime/data/message/spell_damage_description
+import genesis_prime/data/message/spell_missed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/vendor_items
+import genesis_prime/data/world/combatant
+import genesis_prime/data/world/target_group
+import genesis_prime/link/character_select
+import genesis_prime/link/dropped
+import genesis_prime/link/hello_reply
+import genesis_prime/link/routing
+import genesis_prime/map/objective_spawn
+import genesis_prime/platform/recording/fixture as wire_recording_fixture
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/look
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/ticking
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/heal as cast_heal
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_control
+import genesis_prime/unit/creature/creature_fight
+import genesis_prime/unit/life/heal_split
+import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/movement/dash
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/spell/item_use
+import genesis_prime/unit/spell/strike
 import gleam/int
 import gleam/list
 import gleam/string

@@ -1,31 +1,31 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover the camp.
 
+import bots/game_client
 import cast_support
 import character_support
 import connection_rule_support as support
-import bots/game_client
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore, FromGame, FromStore} as _
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/state.{Settings} as connection_state
-import genesis_prime/game/limited_action_set
-import genesis_prime/game_settings.{GameSettings}
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/connection/state.{Settings} as connection_state
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message.{Left} as map_message
-import genesis_prime/shared/lasting
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{
+import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{
   CancelTimer, EndedBeforeAnswer, LogError, NotRunning, OwnEffect, StartTimer,
   TimerId, Unwatch, WatchId,
 }
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   AccountId, CharacterLoaded, ForSelect, ForWorld, ListCharacters, Listed,
   Select,
 }
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/unit/state as unit_state
 import gleam/dict

@@ -11,20 +11,20 @@ import character_intent_support
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/currency.{type Currencies}
-import genesis_prime/game/experience.{Progress}
-import genesis_prime/game/player_life.{type Life}
-import genesis_prime/game/quest.{type Asker, Asker}
-import genesis_prime/game/quest_turn_in.{type Taken}
-import genesis_prime/game/shown
-import genesis_prime/game/vendor_trade.{type Effect}
-import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
-import genesis_prime/shared/interaction_player
-import genesis_prime/shared/player_faction
-import genesis_prime/shared/prerequisite.{type Factions, Factions}
-import genesis_prime/store.{type HeldItem, type QuestRow}
-import genesis_prime/table/id.{RaceId}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/character/experience.{Progress}
+import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/quest/quest.{type Asker, Asker}
+import genesis_prime/character/quest/quest_turn_in.{type Taken}
+import genesis_prime/character/vendor/vendor_trade.{type Effect}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/data/table/id.{RaceId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type HeldItem, type QuestRow}
+import genesis_prime/shared/quest/prerequisite.{type Factions, Factions}
+import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/player_faction
+import genesis_prime/unit/life/player_life.{type Life}
+import genesis_prime/unit/sight/shown
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}

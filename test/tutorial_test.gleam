@@ -1,4 +1,4 @@
-//// The tutorial chain (genesis_prime/game/tutorial): which giver-less tutorial quest a
+//// The tutorial chain (genesis_prime/character/quest/tutorial): which giver-less tutorial quest a
 //// character is due next, and the rows the load refuses. The expected quests come from
 //// the client's tables and text (the Client trace of the step).
 //// - `Quest2.questPlayerFactionEnum`: 10513, 10527, 10518 and 10529 are 0 (Exile only),
@@ -10,8 +10,8 @@
 //// - Creature2 73491 gives quest 10525 (`questIdGiven02`), so a row naming it has a giver.
 
 import character_tables
-import genesis_prime/content/refusal.{type Refusal, RowId}
-import genesis_prime/game/tutorial.{Row}
+import genesis_prime/character/quest/tutorial.{Row}
+import genesis_prime/data/content/refusal.{type Refusal, RowId}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string

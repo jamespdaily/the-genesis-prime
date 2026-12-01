@@ -4,18 +4,18 @@
 import client_tables
 import database_support
 import fact_file
+import genesis_prime/shared/column_reading
+import gleam/int
+import gleam/list
+import gleam/option.{Some}
+import gleam/string
 import tools/coverage/engine.{type EngineDeclaration, type Missing}
 import tools/coverage/fact_record
 import tools/coverage/measurement.{
   type Measurement, type TypeLine, HandledWithGap, Measured,
 }
 import tools/coverage/starting_ability.{type LeftOut}
-import genesis_prime/shared/column_reading
 import tools/tooltip_token
-import gleam/int
-import gleam/list
-import gleam/option.{Some}
-import gleam/string
 
 /// Whether the fact file holds a record under `key`.
 pub fn has_record(facts facts: fact_record.Facts, key key: String) -> Bool {

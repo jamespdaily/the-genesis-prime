@@ -6,7 +6,7 @@
 
 import body_generator
 import connection_vectors as vectors
-import genesis_prime/connection/cipher
+import genesis_prime/platform/socket/cipher
 import gleam/bit_array
 import gleam/crypto
 import gleam/int

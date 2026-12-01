@@ -6,101 +6,104 @@
 //// - An empty body ends inside the login request's first field, a build of 32
 ////   bits (opcode.0x592).
 
-import genesis_prime/message/ability_hold.{AbilityHold}
-import genesis_prime/message/action_set_save.{ActionSetSave}
-import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
-import genesis_prime/message/bit_stream
-import genesis_prime/message/camp_finished.{CampFinished}
-import genesis_prime/message/camp_request.{CampRequest}
-import genesis_prime/message/cancel_cast.{CancelCast}
-import genesis_prime/message/cast_ability.{CastAbility}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
-import genesis_prime/message/cast_result
-import genesis_prime/message/character_select_start.{CharacterSelectStart}
-import genesis_prime/message/choose_realm.{ChooseRealm}
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
-import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
-import genesis_prime/message/client_message
-import genesis_prime/message/client_option.{ClientOption}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/ability_hold.{AbilityHold}
+import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/cancel_cast.{CancelCast}
+import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
+import genesis_prime/data/message/choose_realm.{ChooseRealm}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/client_option.{ClientOption}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/client_wrapper.{ClientWrapper}
-import genesis_prime/message/close_notice.{CloseNotice}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_carrier.{CreateCharacterCarrier}
-import genesis_prime/message/credd_exchange_request.{CreddExchangeRequest}
-import genesis_prime/message/dash.{Dash}
-import genesis_prime/message/dash_press.{DashPress}
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/dialog_responses_shown.{DialogResponsesShown}
-import genesis_prime/message/fell_below_floor.{FellBelowFloor}
-import genesis_prime/message/frame_time_report.{FrameTimeReport}
-import genesis_prime/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/message/graphics_report.{GraphicsReport}
-import genesis_prime/message/impact_severity.{ImpactSeverity}
-import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
-import genesis_prime/message/input_key_set_request.{InputKeySetRequest}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/interaction_result
-import genesis_prime/message/item_delete.{ItemDelete}
-import genesis_prime/message/item_move.{ItemMove}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_split.{ItemSplit}
-import genesis_prime/message/item_use.{ItemUse}
-import genesis_prime/message/login_request.{LoginRequest}
-import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/network_report.{NetworkReport}
-import genesis_prime/message/own_auctions_request.{OwnAuctionsRequest}
-import genesis_prime/message/own_commodity_orders_request.{
+import genesis_prime/data/message/client_wrapper.{ClientWrapper}
+import genesis_prime/data/message/close_notice.{CloseNotice}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_carrier.{
+  CreateCharacterCarrier,
+}
+import genesis_prime/data/message/credd_exchange_request.{CreddExchangeRequest}
+import genesis_prime/data/message/dash.{Dash}
+import genesis_prime/data/message/dash_press.{DashPress}
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
+import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
+import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/graphics_report.{GraphicsReport}
+import genesis_prime/data/message/impact_severity.{ImpactSeverity}
+import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/item_delete.{ItemDelete}
+import genesis_prime/data/message/item_move.{ItemMove}
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/login_request.{LoginRequest}
+import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/network_report.{NetworkReport}
+import genesis_prime/data/message/own_auctions_request.{OwnAuctionsRequest}
+import genesis_prime/data/message/own_commodity_orders_request.{
   OwnCommodityOrdersRequest,
 }
-import genesis_prime/message/ping.{Ping}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/player_movement.{PlayerMovement}
-import genesis_prime/message/pong.{Pong}
-import genesis_prime/message/pre_game_activity.{PreGameActivity}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_ignore.{QuestIgnore}
-import genesis_prime/message/quest_mention.{QuestMention}
-import genesis_prime/message/quest_retry.{QuestRetry}
-import genesis_prime/message/quest_track.{QuestTrack}
-import genesis_prime/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/message/realm_select_start.{RealmSelectStart}
-import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/message/replay_level_up.{ReplayLevelUp}
-import genesis_prime/message/scanbot_request.{ScanbotRequest}
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/message/statistic_event.{StatisticEvent}
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/trade_cancel.{TradeCancel}
-import genesis_prime/message/vendor_buyback.{VendorBuyback}
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/message/vendor_sale.{VendorSale}
-import genesis_prime/message/vendor_sell_junk.{VendorSellJunk}
-import genesis_prime/message/watchdog_report.{WatchdogReport}
-import genesis_prime/message/world_entry_options.{WorldEntryOptions}
-import genesis_prime/message/world_message.{WorldMessage}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import tools/message_schema
+import genesis_prime/data/message/ping.{Ping}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/pong.{Pong}
+import genesis_prime/data/message/pre_game_activity.{PreGameActivity}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_ignore.{QuestIgnore}
+import genesis_prime/data/message/quest_mention.{QuestMention}
+import genesis_prime/data/message/quest_retry.{QuestRetry}
+import genesis_prime/data/message/quest_track.{QuestTrack}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
+import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/statistic_event.{StatisticEvent}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{VendorSale}
+import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/data/message/watchdog_report.{WatchdogReport}
+import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
+import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
 import owned_test
 import simplifile
+import tools/message_schema
 import unitest
 
 pub fn every_message_the_client_sends_reaches_its_own_decoder_test() -> Nil {
   use <- owned_test.run(30_000)
   use <- unitest.tag("registry")
   let samples = client_samples()
-  let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is a schema"

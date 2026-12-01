@@ -1,4 +1,4 @@
-//// The cast rule's Interrupt Armor rows (`genesis_prime/game/cast` `CasterChangeStarts`,
+//// The cast rule's Interrupt Armor rows (`genesis_prime/unit/cast/cast` `CasterChangeStarts`,
 //// `CasterChangeEnds`): a row is a change of property 44, whose armor the player's armor
 //// follows (`player_life_interrupt_armor_test`). Expected values come from these places:
 //// - `Spell4Effects.effectType.52`: a type 52 row adds dataBits00 points of Interrupt
@@ -18,16 +18,16 @@
 ////   its timers; a later go of the cast arms it again from that go.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan.{AimsAtCaster, Always}
-import genesis_prime/shared/spend
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{AimsAtCaster, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
 import gleam/list
 import gleam/option.{Some}
 import owned_test

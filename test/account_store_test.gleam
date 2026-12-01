@@ -13,11 +13,11 @@
 ////   Postgres, so a create that is refused stores nothing.
 //// - The client's character list: class icons for the classes 1 to 20 and path
 ////   icons for the paths 0 to 3 (lua.CharacterSelection.OnLoadFromCharacter.list).
-//// - The GUID's wire bytes: `genesis_prime/login/guid` (the first three groups
+//// - The GUID's wire bytes: `genesis_prime/platform/login/guid` (the first three groups
 ////   of the text are little-endian integers, the last two groups raw bytes;
 ////   opcode.0x592).
-//// - The store's contract in the doc comments of `genesis_prime/store` and
-////   `genesis_prime/store/worker`, and the shell's in `genesis_prime/connection/
+//// - The store's contract in the doc comments of `genesis_prime/platform/store/store` and
+////   `genesis_prime/platform/store/worker`, and the shell's in `genesis_prime/connection/
 ////   shell`, as approved on the login processes card.
 //// Every wait is for an event, with a deadline a passing test never reaches,
 //// except the asks that are about a deadline passing.
@@ -29,15 +29,16 @@ import character_support
 import database_support
 import driven_time
 import event_wait
-import tools/add_character/sql as add_character_sql
-import genesis_prime/game/character_name
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/start_place.{Facing}
-import load/load_wait_lock
-import genesis_prime/login/guid
-import genesis_prime/migration
-import genesis_prime/service.{ToWorker}
-import genesis_prime/store.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character_name
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
+}
+import genesis_prime/data/world/start_place.{Facing}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/migration
+import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
   Accepted, Account, AccountFound, AccountId, ActionSetRefused, ActionSlotRow,
   ActiveQuest, ActiveRow, Botched, Character, CharacterCreated, CharacterDeleted,
@@ -53,10 +54,7 @@ import genesis_prime/store.{
   Renamed, SavePlace, SaveRefused, Select, SpendItem, SplitItem, Unavailable,
   UsedSpawn, World,
 }
-import genesis_prime/store/worker
-import genesis_prime/table/id.{
-  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
-}
+import genesis_prime/platform/store/worker
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -68,13 +66,15 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
 import limited_action_set_support
+import load/load_wait_lock
 import login_support
 import number_support
-import tools/open_wait
 import owned_test
 import place_support
 import pog
 import relay
+import tools/add_character/sql as add_character_sql
+import tools/open_wait
 import unitest
 
 pub fn a_stored_login_name_gives_its_account_id_salt_verifier_and_game_account_id_test() -> Nil {
@@ -1202,7 +1202,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       request: World(LoadCharacter(account, store.character_id(theirs), 0)),
     )
     == ForWorld(NotTheAccounts)
-    as "a modified client could name any id: the read is scoped by the account's id (genesis_prime/store)"
+    as "a modified client could name any id: the read is scoped by the account's id (genesis_prime/platform/store/store)"
   assert account_store_support.ask(
       store:,
       request: World(LoadCharacter(

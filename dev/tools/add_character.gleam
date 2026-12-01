@@ -3,7 +3,7 @@
 //// class and faction of one row of the client's CharacterCreation table
 //// (raceId, sex, classId, factionId). The character starts at level 1, path 0,
 //// with no saved place: world 0, zone 0 and position 0, which the store reads
-//// as no place (genesis_prime/store), so the character is listed and a play of
+//// as no place (genesis_prime/platform/store/store), so the character is listed and a play of
 //// it is refused.
 ////
 //// `gleam run -m tools/add_character -- <login name> <character name> <race id> <sex> <class id> <faction id>`
@@ -14,11 +14,11 @@
 //// that refused it.
 
 import argv
-import tools/add_character/sql
-import tools/dev_database
 import gleam/int
 import gleam/result
 import gleam/string
+import tools/add_character/sql
+import tools/dev_database
 
 /// Why the character was not added.
 type Failure {

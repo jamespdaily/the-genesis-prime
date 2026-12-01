@@ -1,4 +1,4 @@
-//// The time left of the items a character holds at world entry (`genesis_prime/game/world_entry`).
+//// The time left of the items a character holds at world entry (`genesis_prime/character/world_entry`).
 //// Expected values come from these places.
 //// - `opcode.0x111.time_left`: the client counts a timed item down from the 0x111 that adds it,
 ////   and nothing else sends the time left, so the entry carries, for each item that runs out,
@@ -11,7 +11,7 @@
 
 import connection_rule_support as support
 import fixture_tables
-import genesis_prime/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

@@ -1,8 +1,8 @@
-//// The address a map issues each unit of a player (`genesis_prime/world_map/map`,
-//// `genesis_prime/world_map/unit_address`), run as the pure rule it is. Expected values come
+//// The address a map issues each unit of a player (`genesis_prime/map/map`,
+//// `genesis_prime/platform/address/unit_address`), run as the pure rule it is. Expected values come
 //// from these places.
 //// - Design 6.4 of issue 1483: an address names one join of one run of a map, so it is never
-////   issued twice on a node: the run's incarnation is unique (`world_map/registry`) and the
+////   issued twice on a node: the run's incarnation is unique (`map/registry`) and the
 ////   map's number only grows.
 //// - The review of part 3 (M3): the connection counts its stays and fences by that count, so
 ////   the map keeps the stay the Join named beside the address and sends every player-bound
@@ -12,11 +12,11 @@
 ////   its Leave, so the map's old second-join path is gone.
 
 import connection_rule_support as support
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{OwnEvent, Started, Told, WatchEnded}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{OwnEvent, Started, Told, WatchEnded}
+import genesis_prime/shared/combat/strike_tell
 import gleam/dict
 import gleam/list
 import gleam/set

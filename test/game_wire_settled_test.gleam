@@ -6,14 +6,14 @@
 //// `opcode.0x355`) and the second player's connection is read.
 
 import ask_support
+import bots/game_client
 import character_tables
 import driven_time
-import bots/game_client
 import game_wire_support.{
   TwoEntered, await_settled, read_settled, started_with_a_slow_map,
   started_with_late_maps, two_players_enter, walk_to, world_with_a_dagun_on,
 }
-import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None}

@@ -1,4 +1,4 @@
-//// The server's game tables as one plain value (`genesis_prime/table/loader/store`).
+//// The server's game tables as one plain value (`genesis_prime/data/table/loader/store`).
 //// Expected values come from these places.
 //// - A table the loader reads holds the rows of its file, each at the slot of its
 ////   id, and a slot with no row reads as no row (GameTableRecordById 0x1407c10d0:
@@ -22,22 +22,22 @@ import ask_support
 import character_tables
 import fixture_tables
 import fresh_node
-import genesis_prime/game/character_state
-import genesis_prime/shared/appearance
-import genesis_prime/shared/rating
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/top_zone
-import genesis_prime/table/class
-import genesis_prime/table/creature2
-import genesis_prime/table/creature2_outfit_info
-import genesis_prime/table/id
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/localized_text
-import genesis_prime/table/spell4
-import genesis_prime/table/tutorial
-import genesis_prime/table/world
+import genesis_prime/character/character_state
+import genesis_prime/data/table/class
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_outfit_info
+import genesis_prime/data/table/id
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/localized_text
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/tutorial
+import genesis_prime/data/table/world
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/item/appearance
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
 import gleam/list
 import gleam/result
 import literal_area

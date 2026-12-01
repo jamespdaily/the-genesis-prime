@@ -1,4 +1,4 @@
-//// What the client's tables say a spell strikes (`genesis_prime/shared/spell_area`),
+//// What the client's tables say a spell strikes (`genesis_prime/shared/spell/spell_area`),
 //// on the client's own rows (`spell_tables.fixture_areas`). Expected values come from
 //// these places.
 //// - Kick's rows: `Spell4.58591.area` (area row 640: 5 units, 0 to 8 m, 180 degrees;
@@ -19,36 +19,36 @@ import area_tables
 import client_shape_rows
 import client_tables
 import fixture_tables
-import genesis_prime/message/crowd_control_state
-import genesis_prime/shared/area.{
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{
+  Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4EffectsId, Spell4Id,
+  TelegraphDamageId,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_aoe_target_constraints
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/telegraph_damage
+import genesis_prime/shared/combat/area.{
   type Inside, type Placement, type Row, Box, Circle, Cone, InsideRow,
   InsideShapes, Placement, Rectangle, Row,
 }
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/damage
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_area.{
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area.{
   AimNotRead, FormulaNotRead, MultiplierNotFinite, Once, Periodic, PlacedApart,
   SelectionNeedsHealth, SelectionNotBuilt, ShapeNotBuilt, TargetingNotBuilt,
   TelegraphNotOnCaster, TelegraphOnStruckUnits, TickingNoTick,
   TickingUntilRemoved, ValidTargetsNotBuilt,
 }
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spend.{EqualTo}
-import genesis_prime/shared/target_mechanic
-import genesis_prime/shared/telegraph_window
-import genesis_prime/shared/ticking
-import genesis_prime/table/id.{
-  Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4EffectsId, Spell4Id,
-  TelegraphDamageId,
-}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_aoe_target_constraints
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/telegraph_damage
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spend.{EqualTo}
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/spell/telegraph_window
+import genesis_prime/shared/spell/ticking
 import gleam/dict
 import gleam/int
 import gleam/list

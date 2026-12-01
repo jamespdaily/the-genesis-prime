@@ -7,13 +7,13 @@
 //// (a play's number, or what the earlier stay left: `Joining.previous`).
 
 import character_tables
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/world_entry
-import genesis_prime/shared/character_address.{CharacterAddress}
-import genesis_prime/shared/copy
-import genesis_prime/shared/gear
-import genesis_prime/step.{ConnectionId}
-import genesis_prime/store
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/world_entry
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/player/character_address.{CharacterAddress}
+import genesis_prime/shared/unit/copy
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, Identity}
 import gleam/dict
 import gleam/option.{None, Some}

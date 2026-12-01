@@ -4,18 +4,18 @@
 //// for, with a deadline a passing test never reaches. The tree, the logins and the players
 //// come from `game_wire_support`.
 
+import bots/game_client
 import client_tables
 import driven_time
-import bots/game_client
 import game_connection_support as connection_support
 import game_wire_support.{
   TwoEntered, dagun_attack_interval_ms, dagun_z, health_in,
   read_after_the_map_and_the_creature_took_it, read_settled, refusals,
   two_players_enter_after, unit_of, walk_to, world_with_a_dagun_on,
 }
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/spell_started
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

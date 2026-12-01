@@ -4,12 +4,10 @@
 ////   of the client's value formula.
 
 import fact_file.{NoRecord}
-import tools/coverage/fact_record.{
-  BadRecord, FairlySure, Guess, Record, Sure,
-}
 import gleam/dict
 import gleam/option.{None, Some}
 import owned_test
+import tools/coverage/fact_record.{BadRecord, FairlySure, Guess, Record, Sure}
 
 const planted =
   "

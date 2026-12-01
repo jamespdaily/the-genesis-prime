@@ -1,5 +1,5 @@
 //// What the tests share that start the server's tree under the application's
-//// root (`genesis_prime/application`), as the server does.
+//// root (`genesis_prime/root/application`), as the server does.
 
 import ask_support
 import gleam/erlang/process.{type Pid}

@@ -2,7 +2,7 @@
 //// them all, from the headers of the client's extracted `.tbl` files.
 ////
 //// `gleam run -m tools/table_generator write` regenerates
-//// `src/genesis_prime/table/` and `src/genesis_prime/table.gleam` from the
+//// `src/genesis_prime/data/table/` and `src/genesis_prime/root/table_loader/table.gleam` from the
 //// folder named by `GENESIS_TABLE_DIR`. `gleam run -m tools/table_generator check`
 //// generates into a scratch folder and fails when the committed code differs;
 //// `./check` does not start it where `GENESIS_NO_CLIENT=1`, because there is no
@@ -16,18 +16,9 @@
 import argv
 import envoy
 import filepath
-import tools/dev_exit
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
-import tools/table_folder
-import tools/table_generator/column_sign.{type ColumnSign}
-import tools/table_generator/difference.{type Difference}
-import tools/table_generator/id_text
-import tools/table_generator/module_text
-import tools/table_generator/naming
-import tools/table_generator/reference.{type Table, Table}
-import tools/table_generator/registry_text
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/root/table_loader/server_table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -37,6 +28,15 @@ import gleam/result
 import gleam/string
 import shellout
 import simplifile
+import tools/dev_exit
+import tools/table_folder
+import tools/table_generator/column_sign.{type ColumnSign}
+import tools/table_generator/difference.{type Difference}
+import tools/table_generator/id_text
+import tools/table_generator/module_text
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table, Table}
+import tools/table_generator/registry_text
 
 /// Why the code could not be generated.
 pub type GenerateError {
@@ -61,9 +61,9 @@ pub type GenerateError {
   UnlistedColumns(columns: List(column_sign.Unlisted))
 }
 
-const table_folder = "genesis_prime/table"
+const table_folder = "genesis_prime/data/table"
 
-const registry_path = "genesis_prime/table.gleam"
+const registry_path = "genesis_prime/root/table_loader/table.gleam"
 
 /// A table file read: its file name, its header and its names.
 type Named {
@@ -88,10 +88,10 @@ pub type Generated {
 }
 
 /// The generated code as path to text, one entry per `.tbl` file given as file
-/// name without extension and bytes, plus the `genesis_prime/table` module and
-/// the typed ids of `genesis_prime/table/id`, and the columns that name an id
+/// name without extension and bytes, plus the `genesis_prime/root/table_loader/table` module and
+/// the typed ids of `genesis_prime/data/table/id`, and the columns that name an id
 /// of no loaded table. A path is relative to the source folder:
-/// `genesis_prime/table/creature2.gleam`. The text is unformatted. A 32-bit
+/// `genesis_prime/data/table/creature2.gleam`. The text is unformatted. A 32-bit
 /// column is read as unsigned when `signs` lists it so.
 pub fn generate(
   tables tables: List(#(String, BitArray)),
@@ -381,9 +381,7 @@ pub fn main() -> Nil {
         report_write,
       )
     _ -> {
-      io.println(
-        "usage: gleam run -m tools/table_generator write | check",
-      )
+      io.println("usage: gleam run -m tools/table_generator write | check")
       dev_exit.halt(2)
     }
   }
@@ -430,9 +428,7 @@ fn report_check(checked: Checked) -> Nil {
     [] -> io.println("generated tables match the client's headers")
     differences -> {
       io.println(report(differences))
-      io.println(
-        "regenerate with: gleam run -m tools/table_generator write",
-      )
+      io.println("regenerate with: gleam run -m tools/table_generator write")
       dev_exit.halt(1)
     }
   }

@@ -1,7 +1,7 @@
 //// What the scripted bots (`item_bot`, `quest_bot`) share: reading the frames one
 //// message kind came in.
 
-import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 
 /// Every frame of the message id, decoded as the client's reader reads it, in the

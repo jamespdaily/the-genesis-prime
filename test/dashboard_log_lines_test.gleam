@@ -6,13 +6,13 @@
 //// chunks never changes the lines.
 
 import dashboard_otp_log_support as support
-import tools/dashboard/log_lines.{LaunchdLog, UpdaterLog}
 import gleam/bit_array
 import gleam/list
 import gleam/string
 import owned_test
 import qcheck
 import simplifile
+import tools/dashboard/log_lines.{LaunchdLog, UpdaterLog}
 
 const cap = 4096
 

@@ -1,4 +1,4 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover chat: the
 //// speaker, the zone and the whisper.
@@ -6,27 +6,29 @@
 import character_support
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{FromGame, FromStore} as connection_exchange
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/limited_action_set
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/send_chat_line
+import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/map/message.{Left, SeenBy, Summoned} as _
-import genesis_prime/message/bit_stream
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/send_chat_line
-import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId, LogError,
   OwnEffect, OwnEvent, StoppedWaiting, Unwatch, Watch, WatchEnded, WatchId,
   Woken,
 }
-import genesis_prime/store.{CharacterLoaded, ForSelect, ForWorld, Listed}
+import genesis_prime/platform/store/store.{
+  CharacterLoaded, ForSelect, ForWorld, Listed,
+}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string

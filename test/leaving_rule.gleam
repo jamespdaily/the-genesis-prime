@@ -6,7 +6,7 @@
 //// shell has taken the connection. Every other input is taken and nothing is
 //// done.
 
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionRule, type ConnectionStep, Accepted,
   Answered, Ask, AskId, Effects, EffectsThenAsk, OwnEffect, OwnEvent, PeerClosed,
   Rule, Stop, Stopping, Write,

@@ -22,16 +22,16 @@
 import ask_support
 import driven_time
 import event_wait
-import genesis_prime/connection/frame
-import genesis_prime/connection/shell
-import genesis_prime/step.{
+import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/wire_recording.{Cut, Recording, Took}
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/socket/shell
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionRule, type ConnectionStep, Accepted,
   Effects, Log, LogLine, LogWarning, OwnEffect, OwnEvent, PeerClosed, Read,
   ReadFailed, Rule, Stop, Stopping, TimerFired, Woken, Write, WriteFailed,
 }
-import genesis_prime/step/runtime
-import genesis_prime/wire_recording.{Cut, Recording, Took}
-import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import gleam/bit_array
 import gleam/erlang/atom
 import gleam/erlang/process.{type Name, type Pid, type Subject}
@@ -39,13 +39,13 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import tools/log_capture
 import mailbox_support
 import mug
-import tools/open_wait
 import owned_test
 import recording_support
 import simplifile
+import tools/log_capture
+import tools/open_wait
 import unitest
 
 /// What a close can look like to the server.

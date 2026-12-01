@@ -47,34 +47,33 @@
 import attacker_support
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/shown
-import genesis_prime/game/strike
-import genesis_prime/message/float32
-import genesis_prime/message/spell_go
-import genesis_prime/shared/area
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/cooldown
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/lasting
-import genesis_prime/shared/player_faction
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan.{type Spell}
-import genesis_prime/shared/unit_properties
-import genesis_prime/table/class
-import genesis_prime/table/id.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/class
+import genesis_prime/data/table/id.{
   ClassId, Creature2Id, Spell4AoeTargetConstraintsId, Spell4BaseId,
   Spell4EffectsId, Spell4Id, Spell4StackGroupId,
 }
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_aoe_target_constraints
-import genesis_prime/table/spell4_base
-import genesis_prime/table/spell4_effects.{type Spell4Effects}
-import genesis_prime/table/spell4_stack_group
-import tools/tooltip_token
-import genesis_prime/world_map/creature_control
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_aoe_target_constraints
+import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/spell4_stack_group
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature_control
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/strike
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -91,6 +90,7 @@ import planted_table
 import properties_support
 import spell_tables
 import strike_support
+import tools/tooltip_token
 import tooltip_oracle_support.{
   type Asked, type Difference, type Drive, type Outcome, type Rows, type Unread,
   Asked, ClassMechanicSlot, Compared, Differs, Gap, HeldAs, HeldControl,

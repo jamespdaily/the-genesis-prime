@@ -1,4 +1,4 @@
-//// The client's 0x07A5 on the game connection (`genesis_prime/game/connection`): the cast of
+//// The client's 0x07A5 on the game connection (`genesis_prime/connection/connection`): the cast of
 //// the Level Up spell that answers it, and what ends the connection. The rule is
 //// `level_up_test`'s and the cast's is `cast_level_up_test`'s; this tests the connection's
 //// own job, one case per path. Expected values come from these places:
@@ -12,10 +12,10 @@
 import cast_support
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskStore}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/step
-import genesis_prime/store.{Move, SavePlace}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/socket/exchange.{AskStore}
+import genesis_prime/platform/step/step
+import genesis_prime/platform/store/store.{Move, SavePlace}
 import gleam/int
 import gleam/list
 import level_up_support

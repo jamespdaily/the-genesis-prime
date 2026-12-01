@@ -5,7 +5,7 @@
 //// group and the session-key derivation from the records
 //// `StsConnLib64.MT.dll!0x18002d0f0` and `StsConnLib64.MT.dll!0x18002ce20`.
 
-import genesis_prime/login/srp
+import genesis_prime/platform/login/srp
 import gleam/bit_array
 import gleam/crypto
 import gleam/int

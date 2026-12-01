@@ -1,4 +1,4 @@
-//// The content load at start (`genesis_prime/content`), run on databases of the
+//// The content load at start (`genesis_prime/root/content/content`), run on databases of the
 //// test's own. Expected values come from these places.
 //// - The design of the world spawns (the Design artifact of issue 375, sections 1
 ////   and 6): the load waits for the database as readiness does and the tree
@@ -6,7 +6,7 @@
 ////   difference; a refused row stops the start with the reason, and every refusal
 ////   of every table is logged first, so two bad rows are both named by table, id
 ////   and rule; a failed query stops the start with the database's reason.
-//// - The migrations' own refusals are those of `genesis_prime/migration` (the
+//// - The migrations' own refusals are those of `genesis_prime/platform/migration` (the
 ////   sentences `migration_start_test` pins).
 //// - The 27 Virtual Defense Daguns are server-choice rows of migration 0008, so a
 ////   migrated database holds them and the load puts them in World 3460's term.
@@ -19,41 +19,41 @@ import character_tables
 import content_support
 import database_support
 import fixture_tables
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/content
-import genesis_prime/content/class_resource as content_class_resource
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/game_number as content_game_number
-import genesis_prime/content/objective_set
-import genesis_prime/content/projector_landing as content_projector_landing
-import genesis_prime/content/refusal.{Refusal}
-import genesis_prime/content/server_proxy as content_server_proxy
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/content/tutorial_quest as content_tutorial_quest
-import genesis_prime/content/vendor as content_vendor
-import genesis_prime/content/zone_welcome as content_zone_welcome
-import genesis_prime/game/arrival_objective
-import genesis_prime/game/click_objective
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/held_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/projector
-import genesis_prime/game/start_place
-import genesis_prime/migration
-import genesis_prime/readiness
-import genesis_prime/shared/activate
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/creature_kind
-import genesis_prime/shared/creature_spawn
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/server_proxy
-import genesis_prime/shared/spawn
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/zone_welcome
-import genesis_prime/table/id.{ClassId, Creature2Id, Spell4Id}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source.{Summoned}
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/platform/migration
+import genesis_prime/platform/readiness
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/root/content/class_resource as content_class_resource
+import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/player/zone_welcome
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/process
 import gleam/int
@@ -61,7 +61,6 @@ import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
-import tools/log_capture
 import login_support
 import mailbox_support
 import owned_test
@@ -70,6 +69,7 @@ import planted_table
 import server_proxy_support
 import spawn_support
 import spell_tables
+import tools/log_capture
 import tutorial_support
 import unitest
 
@@ -442,7 +442,7 @@ pub fn the_helpers_content_terms_equal_the_loads_test() -> Nil {
     as "a content term the test helper puts and the load does not"
 }
 
-/// A content term as `table/id`, for a failure that names it.
+/// A content term as `data/table/id`, for a failure that names it.
 fn term_name(term: #(String, Int)) -> String {
   term.0 <> "/" <> int.to_string(term.1)
 }

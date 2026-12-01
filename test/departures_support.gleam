@@ -1,5 +1,5 @@
 //// What the departures tests of a running game connection share
-//// (`genesis_prime/game/connection`): a player holding "Bon Voyage" after its talk, in
+//// (`genesis_prime/connection/connection`): a player holding "Bon Voyage" after its talk, in
 //// front of a terminal, and the client's 0x97 and 0x805 that press it and answer its
 //// window.
 
@@ -7,32 +7,32 @@ import cast_support
 import character_tables
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskGame, FromGame} as _
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/map/message.{Join, ObjectsSeen}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/interaction_result.{type InteractionResult}
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/shared/activate.{type Link}
-import genesis_prime/shared/departures
-import genesis_prime/shared/objective_link
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/shared/static_object.{type Created, StaticObject}
-import genesis_prime/step.{
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message.{Join, ObjectsSeen}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
+import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, OwnEffect, OwnEvent, StartTimer, TimerFired,
 }
-import genesis_prime/store.{type QuestRow}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate.{type Link}
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
-import genesis_prime/world_map/map_id.{type MapId, MapId}
-import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/list
 import quest_support
 import spawn_support

@@ -1,10 +1,10 @@
 //// Waits for a database to answer, the way the server does (the readiness ask
-//// of `genesis_prime/readiness`), so a test that stops its tree stops a pool
+//// of `genesis_prime/platform/readiness`), so a test that stops its tree stops a pool
 //// that has opened its connections and not one still opening them.
 
 import genesis_prime
-import genesis_prime/readiness
-import genesis_prime/store/worker.{type Job}
+import genesis_prime/platform/readiness
+import genesis_prime/platform/store/worker.{type Job}
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/option
 import gleam/otp/factory_supervisor

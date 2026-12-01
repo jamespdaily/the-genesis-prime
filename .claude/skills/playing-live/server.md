@@ -33,7 +33,7 @@ and `scripts/workflow/play_service/start.sh` after. `scripts/setup/environment.s
 
 ## Every sitting is recorded
 
-With `GENESIS_RECORD_DIR` set, the server records each connection under `~/.genesis-prime/sittings` (`src/genesis_prime/sitting.gleam`): the container into `<date>-play-<commit>`, `dev_start` into the folder it is given. A sitting is never committed unless a step adopts it as a committed session. A sitting still being recorded is read up to its last whole line. Read one with:
+With `GENESIS_RECORD_DIR` set, the server records each connection under `~/.genesis-prime/sittings` (`src/genesis_prime/root/sitting.gleam`): the container into `<date>-play-<commit>`, `dev_start` into the folder it is given. A sitting is never committed unless a step adopts it as a committed session. A sitting still being recorded is read up to its last whole line. Read one with:
 
 - `gleam run -m tools/recording_dump -- <folder or .jsonl> [--from <ms>] [--to <ms>] [--unit <id>]`: one line per message.
 - `gleam run -m tools/unhandled_ranking -- <folder>...`: the client's messages the server does not handle, most frequent first.

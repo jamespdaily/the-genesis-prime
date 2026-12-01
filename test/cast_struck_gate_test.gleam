@@ -1,17 +1,17 @@
 //// A go row aimed past the caster behind a target apply prerequisite that reads the struck
 //// creature's own state (`spell_plan.StruckGate`) is applied on a unit only when that unit's
-//// answer says it passed the gate: the strike round (`genesis_prime/game/strike`) tells each
-//// unit its aim names the gate, closes on the answers, and the go (`genesis_prime/game/cast`
+//// answer says it passed the gate: the strike round (`genesis_prime/unit/spell/strike`) tells each
+//// unit its aim names the gate, closes on the answers, and the go (`genesis_prime/unit/cast/cast`
 //// `went`) lists and starts the row on the units that passed it. Each test runs the two rules
 //// back to back with hand-written answers, as the connection does; the creature's own check
-//// is the creature side's (`genesis_prime/world_map/creature`). Expected values come from
+//// is the creature side's (`genesis_prime/unit/creature/creature`). Expected values come from
 //// these places.
 //// - `Spell4Effects.prerequisiteIdTargetApply`: a row lands only on the units that pass its
 ////   target apply prerequisite, so a unit that did not pass it has no effect of the row in
 ////   its entry of the go, and a row with no such prerequisite lands on every unit its aim names.
 //// - `Spell4Effects.targetFlags`: bit 2 names the primary target, bit 4 the units the round
 ////   hit, bit 1 the caster; the go's entry for a unit is built from the rows whose flags name it.
-//// - The strike round's rule (`genesis_prime/game/strike` module docs): a go's round is told to
+//// - The strike round's rule (`genesis_prime/unit/spell/strike` module docs): a go's round is told to
 ////   every unit a row of the phase names, waits for their answers up to the deadline of 1,000
 ////   ms after the go, and leaves out a unit that refused or never answered. A gate takes no
 ////   random bytes: the creature's subject holds none, so a round of gates alone takes the 12
@@ -20,20 +20,20 @@
 import cast_struck_support
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/strike
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/shared/combat/strike_tell.{Answered, Landed, Refused}
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   type Spell, AimsAtArea, AimsAtPrimaryTarget,
 }
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell.{Answered, Landed, Refused}
-import genesis_prime/shared/unit_properties
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/spell/strike
 
-import genesis_prime/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

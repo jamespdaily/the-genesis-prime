@@ -12,8 +12,8 @@
 
 import ask_support
 import event_wait
-import genesis_prime/service
-import genesis_prime/step/runtime.{Shutdown}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/step/runtime.{Shutdown}
 import gleam/dynamic
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
@@ -21,10 +21,10 @@ import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision
 import gleam/string
-import tools/log_capture
 import mailbox_support
-import tools/open_wait
 import owned_test
+import tools/log_capture
+import tools/open_wait
 
 /// What the held child sends when its supervisor has asked it to stop: the
 /// subject that lets it end.

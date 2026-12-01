@@ -1,4 +1,4 @@
-//// What a character holds of a currency and the 0x919 that sets it (`genesis_prime/game/currency`).
+//// What a character holds of a currency and the 0x919 that sets it (`genesis_prime/character/item/currency`).
 //// Expected values come from these places.
 //// - `0x1403b59f0`, `GetCurrencyCap.entitlement_14`: the cap of credits is GameFormula 1115's
 ////   dataint0 (500,000), of Renown (type 2) GameFormula 1116's (5,000), of any other type its
@@ -12,10 +12,10 @@
 ////   nothing twice.
 
 import character_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/currency
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
+import genesis_prime/character/item/currency
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

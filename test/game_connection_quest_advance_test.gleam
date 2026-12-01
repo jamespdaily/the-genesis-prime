@@ -16,17 +16,17 @@
 
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{FromStore} as _
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/map/message.{ObjectsSeen}
-import genesis_prime/message/cast_result
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use.{ItemUse}
-import genesis_prime/shared/static_object.{StaticObject}
-import genesis_prime/step.{OwnEvent}
-import genesis_prime/store.{ForItems, HeldItem, TurnedIn}
-import genesis_prime/table/id.{Creature2Id, Item2Id}
+import genesis_prime/platform/socket/exchange.{FromStore} as _
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{OwnEvent}
+import genesis_prime/platform/store/store.{ForItems, HeldItem, TurnedIn}
+import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

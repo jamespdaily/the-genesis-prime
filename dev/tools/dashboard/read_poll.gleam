@@ -23,11 +23,11 @@
 ////   page is subscribed by then, the next read starts at once; two reads never
 ////   run at once.
 
-import tools/dashboard/subscribers.{type Subscribers}
 import gleam/erlang/process.{type Name, type Subject}
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision
+import tools/dashboard/subscribers.{type Subscribers}
 
 /// How long a start waits for the process's initialiser.
 const initialiser_ms = 1000

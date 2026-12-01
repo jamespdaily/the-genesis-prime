@@ -1,17 +1,17 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover the player
 //// moving and the saves of its place.
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange as _
-import genesis_prime/connection/frame
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
-import genesis_prime/step.{
+import genesis_prime/platform/socket/exchange as _
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, CancelTimer, LogError, LogInfo, LogWarning,
   NoAnswerInTime, OtherSocketFailure, OwnEffect, OwnEvent, StartTimer,
   TimerFired, TimerId, WatchEnded, WatchId,

@@ -7,22 +7,21 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/shared/area
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/hit
-import genesis_prime/shared/spell_plan.{type Plans, type Spell}
-import genesis_prime/shared/strike_tell
-import genesis_prime/step
-import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/table/loader/store
-import tools/tooltip_token.{type Token}
-import genesis_prime/world_map/creature_control
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature_control
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -31,6 +30,7 @@ import gleam/result
 import gleam/string
 import spawn_support
 import spell_tables
+import tools/tooltip_token.{type Token}
 
 // ---------------------------------------------------------------- what is asked
 

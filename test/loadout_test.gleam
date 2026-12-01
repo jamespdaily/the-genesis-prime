@@ -1,5 +1,5 @@
 //// What a character of each class holds on entering the world, from the client's
-//// rows (`genesis_prime/shared/loadout`, `genesis_prime/shared/item_property`),
+//// rows (`genesis_prime/shared/item/loadout`, `genesis_prime/shared/item/item_property`),
 //// read as the shared tables (`fixture_tables`). A test that needs another row
 //// edits the client's row (`changed`, `added`, `without` below) and loads the
 //// rows. Expected values come from these places.
@@ -45,15 +45,15 @@
 ////   and the id in the reason.
 
 import fixture_tables
-import genesis_prime/shared/gear
-import genesis_prime/shared/item_property.{Shield}
-import genesis_prime/shared/loadout.{type Loadout, Equipped}
-import genesis_prime/shared/worn_visual
-import genesis_prime/store.{HeldItem}
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   ClassId, Item2Id, ItemDisplayId, ItemSlotId, Spell4BaseId,
 }
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_property.{Shield}
+import genesis_prime/shared/item/loadout.{type Loadout, Equipped}
+import genesis_prime/shared/item/worn_visual
 import gleam/float
 import gleam/int
 import gleam/list

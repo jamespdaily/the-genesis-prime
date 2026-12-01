@@ -1,4 +1,4 @@
-//// The cast rule's forced moves aimed at the caster (`genesis_prime/game/cast`).
+//// The cast rule's forced moves aimed at the caster (`genesis_prime/unit/cast/cast`).
 //// Expected values come from these places:
 //// - `Spell4Effects.effectType.3.player`: for a forced move on the player's own unit
 ////   the server sends only the go listing the effect on that unit; the client works out
@@ -24,16 +24,16 @@
 ////   cast's node on the creature, so the node's end cancels one still waiting.
 
 import cast_support as support
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/state.{type State} as cast_state
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_properties.{Change}
-import genesis_prime/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_properties.{Change}
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state.{type State} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

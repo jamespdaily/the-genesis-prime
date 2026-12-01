@@ -1,5 +1,5 @@
-//// Which side a connection's closing line names (genesis_prime/connection/shell,
-//// genesis_prime/wire_recording): the side that began the end, not the input
+//// Which side a connection's closing line names (genesis_prime/platform/socket/shell,
+//// genesis_prime/platform/recording/wire_recording): the side that began the end, not the input
 //// the step that stops takes. Expected values come from these places.
 //// - The shell's contract in its doc comment: the closing line names the client
 ////   when the step that stopped took the socket's close, the server otherwise;
@@ -12,7 +12,9 @@
 
 import ask_support
 import driven_time
-import genesis_prime/wire_recording.{Client, Recording, Server}
+import genesis_prime/platform/recording/wire_recording.{
+  Client, Recording, Server,
+}
 import gleam/erlang/process
 import gleam/option.{None, Some}
 import leaving_rule

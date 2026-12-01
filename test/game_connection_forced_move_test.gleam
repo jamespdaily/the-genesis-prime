@@ -14,22 +14,22 @@
 //// - The tests' character stands at `game_connection_support.entry_place` facing -z (the
 ////   place of WorldLocation2 row 51596), so 20 m ahead is 20 less in z.
 
-import cast_support
 import bots/game_client
+import cast_support
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskGame} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/float32
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
-import genesis_prime/message/movement_platform.{MovementPlatform}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_velocity.{MovementVelocity}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/step.{type ConnectionStep, Map, OwnEffect}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_velocity.{MovementVelocity}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/platform/step/step.{type ConnectionStep, Map, OwnEffect}
 import genesis_prime/unit/exchange.{type Request, TellMoved}
 import gleam/int
 import gleam/list

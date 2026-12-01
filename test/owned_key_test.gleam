@@ -3,11 +3,11 @@
 //// rest of the run.
 
 import ask_support
-import genesis_prime/table/loader/store
+import genesis_prime/data/table/loader/store
 import gleam/erlang/process.{type Pid}
-import tools/open_wait
 import owned_key
 import owned_test
+import tools/open_wait
 
 /// Starts a process that makes a key, writes one content term under it and
 /// stays alive; gives the process and the key.

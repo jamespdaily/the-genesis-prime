@@ -1,4 +1,4 @@
-//// The ground's height at a place (`genesis_prime/terrain.height_at`), read from the
+//// The ground's height at a place (`genesis_prime/data/world/terrain.height_at`), read from the
 //// ground files' raw vertices as the client reads them. The expected values are the
 //// client's formula worked by hand, never a call of the code under test:
 //// - a vertex's height is its low 15 bits times 4096 / 32767, less 2048; bit 15 of
@@ -14,7 +14,7 @@
 //// - a chunk the area file skips has no ground (0x1402df8a0), and a chunk with no
 ////   layer 0 reads the client's shared default of 361 values 0x1fff (0x1402e5c40).
 
-import genesis_prime/terrain.{type NoGround}
+import genesis_prime/data/world/terrain.{type NoGround}
 import gleam/dict
 import gleam/float
 import gleam/int

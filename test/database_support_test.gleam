@@ -6,13 +6,13 @@
 
 import database_support
 import event_wait
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Pid}
 import gleam/int
 import gleam/list
 import gleam/string
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 /// Eight waiters that arrive while the first caller loads wait on the key's
 /// lock, which wakes each when the load ends, and every caller returns the

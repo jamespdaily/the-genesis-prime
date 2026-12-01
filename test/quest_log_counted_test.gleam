@@ -17,8 +17,8 @@
 //// - 3297: objective 0 is 7943 (flags 0x28, count 4), objective 1 is 4299 (flags
 ////   18, count 1).
 
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/shared/quest_view
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/shared/quest/quest_view
 import gleam/option.{Some}
 import owned_test
 import quest_support

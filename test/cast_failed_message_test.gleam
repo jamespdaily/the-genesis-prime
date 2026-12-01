@@ -9,11 +9,11 @@
 ////   Prereq_CasterPersistence and 283 Prereq_TargetPersistence (`Spell4CastResult` rows
 ////   151, 281, 282 and 283).
 
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   PrereqCasterCast, PrereqCasterPersistence, PrereqTargetCast,
   PrereqTargetPersistence,
 }
-import genesis_prime/message/spell_failed.{SpellFailed}
+import genesis_prime/data/message/spell_failed.{SpellFailed}
 import message_support
 import owned_test
 

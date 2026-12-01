@@ -1,4 +1,4 @@
-//// The quest log's rules (`genesis_prime/game/quest_log`): which saved quest the
+//// The quest log's rules (`genesis_prime/character/quest/quest_log`): which saved quest the
 //// client would refuse at a load, and what the log sent at a play entry (0x35F)
 //// carries for a periodic quest. Expected values come from these places.
 //// - `opcode.0x35f.unknown_quest`: the client answers a quest id it has no Quest2
@@ -22,15 +22,15 @@
 import character_tables
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/game/quest_log
-import genesis_prime/game/world_entry
-import genesis_prime/message/quest_completed.{type QuestCompleted}
-import genesis_prime/message/quest_log as quest_message
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
-import genesis_prime/step.{LogError, Now}
-import genesis_prime/store.{type QuestRow}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/quest_completed.{type QuestCompleted}
+import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{LogError, Now}
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
 import gleam/option.{None}

@@ -7,27 +7,27 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/experience_gained.{type ExperienceGained}
-import genesis_prime/message/held_item.{type HeldItem}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/interaction_result.{type InteractionResult}
-import genesis_prime/message/item_added
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_mention.{QuestMention}
-import genesis_prime/message/quest_objective_progress.{
+import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/held_item.{type HeldItem}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_mention.{QuestMention}
+import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
-import genesis_prime/message/quest_state.{type QuestState}
-import genesis_prime/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/message/spell_cast_confirmed.{type SpellCastConfirmed}
-import genesis_prime/message/unit_dialog_open.{type UnitDialogOpen}
+import genesis_prime/data/message/quest_state.{type QuestState}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
+import genesis_prime/data/message/unit_dialog_open.{type UnitDialogOpen}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/result
 

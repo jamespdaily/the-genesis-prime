@@ -20,50 +20,50 @@
 ////   reset of Monday 2025-04-28 10:00 UTC is 0x362 with time 1,745,834,400 and the daily
 ////   bit (`game_connection_quest_log_test`).
 
+import bots/game_client
 import client_tables
 import connection_rule_support as support
 import departures_support
 import experience_support
 import fixture_tables
-import bots/game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{FromGame, FromSessions, FromStore} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/map/message.{Left}
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/enter_world
-import genesis_prime/message/experience_gained.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/experience_gained.{
   type ExperienceGained, ExperienceGained,
 }
-import genesis_prime/message/float32
-import genesis_prime/message/item_place
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/shared/departures
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
+}
+import genesis_prime/map/message.{Left}
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange.{FromGame, FromSessions, FromStore} as _
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEvent, TimerFired, TimerId, WatchEnded,
   WatchId,
 }
-import genesis_prime/store.{HeldItem}
-import genesis_prime/table/id.{
-  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
-}
+import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap, SentByKill,
 }
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string

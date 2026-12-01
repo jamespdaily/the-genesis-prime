@@ -1,4 +1,4 @@
-//// The cast rule (`genesis_prime/game/cast`) for the crowd-control states a go landed:
+//// The cast rule (`genesis_prime/unit/cast/cast`) for the crowd-control states a go landed:
 //// what the go lists, the node the caster's cast keeps for the state's life, and the
 //// caster's combat log. The creature's answer is given as it comes back
 //// (`cast.Hit`'s `controls`), the spell is planted and the clock is driven. Expected
@@ -25,46 +25,46 @@
 
 import cast_support as support
 import crowd_control_support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/control as cast_control
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_log_cc_state.{CombatLogCcState}
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_immunity.{CombatLogImmunity}
-import genesis_prime/message/combat_log_interrupted.{CombatLogInterrupted}
-import genesis_prime/message/combat_log_modify_interrupt_armor.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_immunity.{CombatLogImmunity}
+import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
+import genesis_prime/data/message/combat_log_modify_interrupt_armor.{
   CombatLogModifyInterruptArmor,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_result
-import genesis_prime/message/crowd_control_state.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_result
+import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, AbilityRestriction, Knockdown, Root, Silence, Stun,
   Tether,
 }
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_failed
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/unit_cc_state_applied
-import genesis_prime/message/unit_cc_state_ended.{
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/unit_cc_state_applied
+import genesis_prime/data/message/unit_cc_state_ended.{
   type UnitCcStateEnded, UnitCcStateEnded,
 }
-import genesis_prime/message/unit_tether_anchor
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan.{type Spell, GlobalCooldown, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/message/unit_tether_anchor
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, GlobalCooldown, Spell}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

@@ -1,5 +1,5 @@
-//// The held_objective content table (migrations 0034, 0039 and 0041, read by `genesis_prime/content/objective_set`)
-//// and the load's check of its rows (`genesis_prime/game/held_objective`): the visible
+//// The held_objective content table (migrations 0034, 0039 and 0041, read by `genesis_prime/root/content/objective_set`)
+//// and the load's check of its rows (`genesis_prime/character/quest/held_objective`): the visible
 //// scripted objectives the server leaves open because only an instance run or a PvP match
 //// completes them. Expected values come from these places.
 //// - A held row must be an objective the server would otherwise complete, so the load
@@ -23,9 +23,9 @@ import character_tables
 import content_support
 import database_support
 import fixture_tables
-import genesis_prime/content/objective_set
-import genesis_prime/content/refusal.{type Refusal, RowId}
-import genesis_prime/game/held_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/data/content/refusal.{type Refusal, RowId}
+import genesis_prime/root/content/objective_set
 import gleam/list
 import gleam/set
 import gleam/string

@@ -32,9 +32,9 @@
 ////   client clock is not read), so the bot's clock only has to be its own.
 //// - A unit that stands still sends no 0x0638, so the bot stands still.
 
-import genesis_prime/message/movement_command.{type MovementCommand}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}

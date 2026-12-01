@@ -1,23 +1,25 @@
-//// The unit's intents (`genesis_prime/game/intent/unit`) made from the body of the
+//// The unit's intents (`genesis_prime/unit/intent/unit`) made from the body of the
 //// message they come from, for the tests that give a rule of the unit the
 //// message the client sent. The body is built as the connection's tests build
 //// it, and the link-level reader reads it as the connection does, so a test of a
 //// rule starts from the value the rule takes. A body the reader refuses is a
 //// fault of the test.
 
-import genesis_prime/game/intent
-import genesis_prime/game/intent/reader
-import genesis_prime/game/intent/unit.{type Cast, type Kind, type Movement}
-import genesis_prime/message/ability_hold
-import genesis_prime/message/cancel_cast
-import genesis_prime/message/cast_ability
-import genesis_prime/message/cast_activate.{type CastActivate}
-import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
-import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/message/client_side_interaction_result
-import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
-import genesis_prime/message/item_use.{type ItemUse}
+import genesis_prime/connection/intent
+import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/cancel_cast
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_side_interaction_result
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/link/intent/reader
+import genesis_prime/unit/intent/unit.{type Cast, type Kind, type Movement}
 import gleam/bit_array
 
 /// The body with its last byte cut off: the client's reader refuses it when the

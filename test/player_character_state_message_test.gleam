@@ -18,14 +18,14 @@
 //// 1473, supply satchel 1479, gear score 9671, is a PvP server 9703, the
 //// matching word 9704, entitlements' count 9736, the end 9768.
 
-import genesis_prime/message/bit_stream
-import genesis_prime/message/character_entitlement.{CharacterEntitlement}
-import genesis_prime/message/held_item.{HeldItem}
-import genesis_prime/message/player_character_state.{PlayerCharacterState}
-import genesis_prime/message/player_pet.{PlayerPet}
-import genesis_prime/message/reputation.{Reputation}
-import genesis_prime/message/reputation_list.{ReputationList}
-import genesis_prime/message/shared_item.{type SharedItem, SharedItem}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/character_entitlement.{CharacterEntitlement}
+import genesis_prime/data/message/held_item.{HeldItem}
+import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
+import genesis_prime/data/message/player_pet.{PlayerPet}
+import genesis_prime/data/message/reputation.{Reputation}
+import genesis_prime/data/message/reputation_list.{ReputationList}
+import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
 import gleam/bit_array
 import gleam/int
 import gleam/list

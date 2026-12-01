@@ -1,23 +1,23 @@
 //// The requests the unit tells the run of its map, each built from the unit's own state
 //// (genesis_prime/unit/out `TellMap`): the news of its own unit for the map to relay, what its
 //// cast lands on another player, and what it tells a creature. The map admits each by its own
-//// checks, and relays it in the order this unit told it (genesis_prime/world_map/map).
+//// checks, and relays it in the order this unit told it (genesis_prime/map/map).
 
-import genesis_prime/connection/exchange.{
+import genesis_prime/map/message.{type Inbound, type Landing} as map_message
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as connection_exchange
-import genesis_prime/map/message.{type Inbound, type Landing} as map_message
-import genesis_prime/shared/unit_news
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
   type Request, AskMap, AskMapRun, TellBroadcast, TellChat, TellCreature,
   TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased,
   TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// The tell of `news` about the unit's own unit, which the map relays to each player whose
-/// relation with this one relays, in the map's order (genesis_prime/world_map/map
+/// relation with this one relays, in the map's order (genesis_prime/map/map
 /// `PlayerBroadcast`): the owner tells no viewer itself.
 pub fn broadcast(
   entered entered: unit_state.State,
@@ -31,7 +31,7 @@ pub fn broadcast(
 
 /// The tell of `landing` for the unit `to`: what the player's cast lands on that player, or its
 /// answer to one. The map admits it by the kind's checks and relays it to `to`
-/// (genesis_prime/world_map/map `TellLanding`).
+/// (genesis_prime/map/map `TellLanding`).
 pub fn landing(
   entered entered: unit_state.State,
   to to: UnitAddress,
@@ -46,7 +46,7 @@ pub fn landing(
 
 /// The tell of `payload` to the creature `unit_id` of life `life`, sent to the run of the
 /// player's map with the unit address the player entered as, for the map to admit and pass on
-/// to the creature (genesis_prime/world_map/map `TellCreature`): a creature hears about a
+/// to the creature (genesis_prime/map/map `TellCreature`): a creature hears about a
 /// player from one sender in one order.
 pub fn creature(
   entered entered: unit_state.State,

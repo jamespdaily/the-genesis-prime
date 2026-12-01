@@ -3,12 +3,12 @@
 //// ids as hex numbers after "ids in all (hex): ".
 
 import fact_file
-import tools/coverage/sent_message
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
 import owned_test
+import tools/coverage/sent_message
 
 /// The ids a record's statement lists in hex after "ids in all (hex): ", up to
 /// the full stop that ends the list.

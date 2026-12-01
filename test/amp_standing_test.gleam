@@ -1,5 +1,5 @@
 //// The spells the AMPs of a playable class put on a player who holds them, as roots of the plans
-//// (`genesis_prime/shared/amp_spec` `roots`, `genesis_prime/shared/spell_plan` `amp_plans`).
+//// (`genesis_prime/shared/spell/amp_spec` `roots`, `genesis_prime/shared/spell/spell_plan` `amp_plans`).
 //// Expected values come from these places.
 //// - `EldanAugmentation.spell4IdAugment`: AMP 863 (class 5) names 59436, 770 names 56845, 220
 ////   (class 7) names 57379; the class 0 AMP 20 names 59052; the class 16 AMPs 1 to 12 name
@@ -16,17 +16,17 @@
 import cast_support as support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/effect_row_read
-import genesis_prime/shared/amp_spec
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan
-import genesis_prime/table/id.{EldanAugmentationId, Spell4Id}
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/id.{EldanAugmentationId, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
 import gleam/io

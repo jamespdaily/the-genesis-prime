@@ -1,14 +1,14 @@
 //// The coverage measure as Markdown: one checklist per engine.
 
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/string
 import tools/coverage/engine.{type EngineDeclaration}
 import tools/coverage/measurement.{
   type Measurement, type TypeLine, DecodedMissing, Handled, HandledWithGap,
   HandledWithUnstatedGap, Measured, NotDecoded, Unmeasured,
 }
-import gleam/float
-import gleam/int
-import gleam/list
-import gleam/string
 
 /// What the marks of a type line say.
 pub const legend =

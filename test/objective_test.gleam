@@ -1,4 +1,4 @@
-//// The objective rule (`genesis_prime/game/objective`): what a talk to a creature or
+//// The objective rule (`genesis_prime/character/quest/objective`): what a talk to a creature or
 //// a use of one does to the log's open objectives, and what the client is told.
 //// Expected values come from these places.
 //// - `QuestObjective.type.3` and `0x1404dd4c0.objective_creature`: a type 3 objective
@@ -99,26 +99,26 @@
 ////   a group of both terminals, so the choice of each terminal is the server's.
 
 import fixture_tables
-import genesis_prime/game/communicator
-import genesis_prime/game/objective.{
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/objective.{
   Add, Advanced, Button, CompleteByServer, ReleaseUnit, Remove, SendProgress,
   SendState,
 }
-import genesis_prime/game/quest_log
-import genesis_prime/game/start_place
-import genesis_prime/game/target_group
-import genesis_prime/shared/objective_event.{
-  Cast, CastTarget, Killed, SpawnedUnit, TalkedTo, Used,
-}
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
-import genesis_prime/store.{ActiveQuest, ActiveRow, HeldItem}
-import genesis_prime/table/id.{
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, Item2Id, Spell4Id, UnitRaceId,
 }
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/quest2
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
+import genesis_prime/platform/store/store.{ActiveQuest, ActiveRow, HeldItem}
+import genesis_prime/shared/quest/objective_event.{
+  Cast, CastTarget, Killed, SpawnedUnit, TalkedTo, Used,
+}
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -2489,7 +2489,7 @@ pub fn a_spawn_counts_once_for_an_objective_and_each_use_counts_where_the_object
 pub fn a_summoned_spawn_counts_each_use_and_is_never_remembered_test() -> Nil {
   use <- owned_test.run(10_000)
   // A summoned spawn has a negative id that restarts at -1 in each map run
-  // (`world_map/spawn_source`), so it names no object of a later run: each use counts and
+  // (`platform/address/spawn_source`), so it names no object of a later run: each use counts and
   // none is remembered. A server guess, marked in `quest_log`.
   use tables <- quest_support.with_objectives(edits: [])
   let quest = quest_of(id: 6723, tables:)

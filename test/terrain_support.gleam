@@ -6,11 +6,11 @@
 import client_tables
 import envoy
 import genesis_home
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/shared/spawn
-import genesis_prime/table/loader/store
-import genesis_prime/table/world
-import genesis_prime/terrain.{type Ground}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/world
+import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/spawn
 import gleam/bit_array
 import gleam/dict
 import gleam/float

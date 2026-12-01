@@ -14,19 +14,19 @@
 import code_rule/source
 import crowd_control_support
 import driven_time
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/shared/strike_tell.{Answered, Landed}
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews}
-import genesis_prime/shared/unit_state
-import genesis_prime/step.{RingMember}
-import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/registry.{type MapProcess}
+import genesis_prime/platform/step/step.{RingMember}
+import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
+import genesis_prime/shared/spell/unit_state
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews}
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{
   SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/registry.{type MapProcess}
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
@@ -623,7 +623,7 @@ fn connection_of(scene scene: Scene, id id: Int) -> Subject(Message) {
 fn message_variants() -> List(String) {
   let assert [_, declaration, ..] =
     string.split(
-      source.read("src/genesis_prime/world_map/creature.gleam"),
+      source.read("src/genesis_prime/unit/creature/creature.gleam"),
       "pub type Message {\n",
     )
     as "the creature's module declares its Message"

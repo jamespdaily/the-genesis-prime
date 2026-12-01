@@ -9,11 +9,11 @@
 # DATABASE is on the Postgres PGHOST, PGPORT and PGUSER name (psql's own
 # environment). The first form applies each file, in name order, that the
 # database has not recorded: the file and the insert of its name and the
-# SHA-256 of its bytes (lower-case hex, the form genesis_prime/migration reads)
+# SHA-256 of its bytes (lower-case hex, the form genesis_prime/platform/migration reads)
 # run in one transaction, so a file is applied and recorded, or neither. It
 # stops at the first file that fails. A recorded file is skipped by name, even
 # when its bytes have changed since: the server at start catches that
-# (genesis_prime/readiness). It refuses a database that has tables and no
+# (genesis_prime/platform/readiness). It refuses a database that has tables and no
 # schema_migration table, and says to adopt it.
 #
 # The files are the *.sql files directly in priv/migrations, the set the server

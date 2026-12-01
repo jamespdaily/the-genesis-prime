@@ -1,5 +1,5 @@
 //// The Scale (18) and UnitPropertyConversion (145) rows on the game connection
-//// (`genesis_prime/game/connection`), on the client's tables. Expected values come from
+//// (`genesis_prime/connection/connection`), on the client's tables. Expected values come from
 //// these places:
 //// - `Spell4Effects` rows of 42908 (`table_rows -- Spell4Effects spellId=42908`): 109482 is
 ////   a Scale row aimed at the caster (targetFlags 1) for 8000 ms, which Onslaught's Proxy
@@ -7,7 +7,7 @@
 ////   index 3) writes 42908's 0x7f4 with it in the caster's target info
 ////   (`Spell4Effects.effectType.18`: the client grows the unit when the go names the
 ////   effect on it).
-//// - The viewers' rule (`genesis_prime/game/connection/viewers`): a viewer writes the go
+//// - The viewers' rule (`genesis_prime/unit/sight/viewers`): a viewer writes the go
 ////   of a cast whose start it wrote, the same SpellGo the caster's client got.
 //// - `Spell4Effects` rows of 45000: 229304 converts property 47 into property 60 at 0.25
 ////   until removed (`table_rows -- Spell4Effects spellId=45000`), `UnitProperty2` 47's
@@ -20,13 +20,15 @@ import cast_support
 import client_tables
 import connection_rule_support
 import game_connection_support as support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/shared/unit_news.{CastStarted, CastWent}
-import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired,
+}
+import genesis_prime/shared/unit/unit_news.{CastStarted, CastWent}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

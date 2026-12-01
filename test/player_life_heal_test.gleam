@@ -1,4 +1,4 @@
-//// A heal of a player's shield or health (`genesis_prime/game/player_life` `healed`, `healed_by`
+//// A heal of a player's shield or health (`genesis_prime/unit/life/player_life` `healed`, `healed_by`
 //// and `heals_taken`), as the pure rule it is. Expected values come from these places.
 //// - `table_rows -- UnitProperty2 162 163`: "Healing Multiplier: Outgoing" and "Healing
 ////   Multiplier: Incoming". The client reads neither (`UnitProperty2.damage_heal_multipliers`:
@@ -26,15 +26,15 @@
 ////   is 0.25 of 450 each 500 ms after 2500 ms (`UnitProperty2.176`): a tick adds 112.
 
 import cast_support
-import genesis_prime/game/player_life.{
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/shared/combat/heal_parts.{Split}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties.{type Properties}
+import genesis_prime/unit/life/player_life.{
   type Effect, type Life, OwnHealth, OwnShield, ToClient, ToViewers,
 }
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts.{Split}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties.{type Properties}
-import genesis_prime/table/id.{Spell4EffectsId, UnitProperty2Id}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

@@ -1,7 +1,7 @@
 //// The tutorial's projectors on a running game connection: a player presses a projector
 //// it holds the quest for, and at the cast's go is moved inside its world to the projector's
 //// landing by the client's own placement, 0x83c, 0x639, 0x638 and 0x636
-//// (genesis_prime/game/in_world_move). Expected values come from these places:
+//// (genesis_prime/unit/movement/in_world_move). Expected values come from these places:
 //// - Creature2 73735, 73741, 73743 and 73745 (the Combat, Housing, Mission and Cryo
 ////   projectors): the cast time 1000 ms (2000 ms for the Cryo projector) and the link to the
 ////   objective each projector's Prerequisite gives.
@@ -18,31 +18,33 @@
 ////   after it holds the new place; an earlier one comes from the old place.
 //// - `opcode.0x63a`: the client reports the zone it stands in.
 
+import bots/game_client
 import connection_rule_support as support
 import departures_support
-import bots/game_client
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/map/message.{ObjectsUnseen} as map_message
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
-import genesis_prime/message/float32
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_state
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_position_command.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message.{ObjectsUnseen} as map_message
+import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, OwnEvent, TimerFired,
 }
-import genesis_prime/store
+import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Request, TellMoved}
 import gleam/list
 import gleam/option.{Some}

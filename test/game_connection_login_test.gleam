@@ -1,4 +1,4 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover the hello and
 //// what only the host decides at the login; every other decision of the login
@@ -13,9 +13,9 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/message/server_hello.{ServerHello}
-import genesis_prime/step.{LogWarning, OtherSocketFailure}
+import genesis_prime/data/message/server_hello.{ServerHello}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{LogWarning, OtherSocketFailure}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
@@ -48,7 +48,7 @@ pub fn on_connect_the_hello_is_the_first_thing_written_in_0x3dc_under_the_base_k
 }
 
 // Kept: the host maps a closed socket to the end that needs no notice and
-// any other failure to a warning (`connected` in genesis_prime/game/connection); the shared
+// any other failure to a warning (`connected` in genesis_prime/connection/connection); the shared
 // inputs are `login_rows_4_test`'s.
 pub fn the_client_closing_a_socket_failure_and_a_late_answer_are_handled_as_in_the_login_test() -> Nil {
   use <- owned_test.run(10_000)

@@ -6,14 +6,14 @@
 //// last value, marked stale with the reason and the age since it was read.
 
 import dashboard_reading_support as support
+import gleam/list
+import gleam/option.{None, Some}
+import owned_test
 import tools/dashboard/host_reading.{
   type Report, Database, LiveLockClient, LiveLockFree, LiveLockGone,
   LiveLockOwnerless, LiveLockRun, MachineDown, MachineUp, Report, Server,
   UpdateLockFree, UpdateLockGone, UpdateLockOwnerless, UpdateLockRun, Updater,
 }
-import gleam/list
-import gleam/option.{None, Some}
-import owned_test
 
 /// What `healthy_lines` read must give, written out.
 fn healthy_report() -> Report {

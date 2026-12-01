@@ -1,10 +1,10 @@
-//// A connection's seed (genesis_prime/seed): exactly 32 bytes, made only by a
+//// A connection's seed (genesis_prime/platform/seed): exactly 32 bytes, made only by a
 //// function that checks. Expected values come from these places.
 //// - The seed's size: the 32 bytes the server draws from the operating system's
 ////   strong random source for each connection (`step.Accepted`, and the blocks
-////   of 32 bytes `genesis_prime/random` draws from it).
+////   of 32 bytes `genesis_prime/platform/random` draws from it).
 
-import genesis_prime/seed
+import genesis_prime/platform/seed
 import gleam/bit_array
 import gleam/list
 import owned_test

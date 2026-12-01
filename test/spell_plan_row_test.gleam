@@ -1,9 +1,9 @@
-//// What the plan makes of one effect row (`genesis_prime/shared/spell_plan` `read_row`), the
+//// What the plan makes of one effect row (`genesis_prime/shared/spell/spell_plan` `read_row`), the
 //// decision its lists and the coverage measure are both made from. Expected values come
 //// from these places.
-//// - `cast.condition_gate` (`genesis_prime/game/cast`): a row behind a target apply
+//// - `cast.condition_gate` (`genesis_prime/unit/cast/cast`): a row behind a target apply
 ////   prerequisite is applied by no go.
-//// - `genesis_prime/shared/ticking`: a `TickingHeal` with a tickTime and a life of at least
+//// - `genesis_prime/shared/spell/ticking`: a `TickingHeal` with a tickTime and a life of at least
 ////   one tick is applied, each tick its own 0x7f8 (`Spell4Effects.effectType.118`).
 //// - `proc_read`: a Proc of a kind other than 217, 218, 44 and 0 is in no list and the load
 ////   goes on (`Spell4Effects.effectType.14`).
@@ -15,14 +15,15 @@
 
 import client_tables
 import fixture_tables
-import tools/coverage/effect_row
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
+import genesis_prime/shared/spell/spell_plan.{
   Applied, Held, LeftOut, ProcOfAnotherKind, ProxyNamesNoSpell, ReadByActivation,
   ReadByArea, ReadProc, ReadProxy,
 }
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -31,6 +32,7 @@ import gleam/result
 import owned_test
 import planted_table.{type Cell, Integer}
 import spell_tables
+import tools/coverage/effect_row
 import unitest
 
 /// A planted row of Telekinetic Strike's spell.

@@ -9,7 +9,7 @@
 ////   fraction x 2^-24, an exponent of 31 is infinity with a fraction of 0 and
 ////   not a number otherwise.
 
-import genesis_prime/message/half_float.{Finite, Infinite, NotANumber}
+import genesis_prime/data/message/half_float.{Finite, Infinite, NotANumber}
 import gleam/float
 import gleam/int
 import owned_test

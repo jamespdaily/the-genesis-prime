@@ -4,16 +4,18 @@
 
 import ask_support
 import database_support
-import genesis_prime/login/guid
-import genesis_prime/service.{ToWorker}
-import genesis_prime/store.{
+import genesis_prime/data/table/id.{
+  CharacterCustomizationLabelId, ClassId, RaceId,
+}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, CharacterCreated, CharacterLoaded,
   CreateCharacter, Created, DeleteItem, ForSelect, ForWorld, LoadCharacter,
   LookEntry, MergeItems, MoveItems, NewCharacter, Select, SellToVendor,
   SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
 }
-import genesis_prime/store/worker
-import genesis_prime/table/id.{CharacterCustomizationLabelId, ClassId, RaceId}
+import genesis_prime/platform/store/worker
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor

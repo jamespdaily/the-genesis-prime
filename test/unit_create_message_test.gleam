@@ -9,8 +9,8 @@
 ////   creature, the static objects of types 10, 11 and 32, and the ghost), each
 ////   checked there against its schema layout.
 
-import genesis_prime/message/server_message
-import genesis_prime/message/static_unit_type
+import genesis_prime/data/message/server_message
+import genesis_prime/data/message/static_unit_type
 import gleam/list
 import message_support
 import owned_test

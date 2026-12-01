@@ -1,4 +1,4 @@
-//// The player's standing spells (`genesis_prime/game/cast` `standing_changed`): a spell
+//// The player's standing spells (`genesis_prime/unit/cast/cast` `standing_changed`): a spell
 //// the player holds while its source lasts starts as the innate passive does and
 //// ends with its 0x7fe when it is no longer wanted. Every spell here is planted, so the
 //// tests run without the client's tables. Expected values come from these places.
@@ -9,12 +9,12 @@
 ////   and starts another writes the 0x7fe first.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/shared/spell_plan.{type Spell, LandsHit}
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{LogWarning}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/spell/spell_plan.{type Spell, LandsHit}
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list

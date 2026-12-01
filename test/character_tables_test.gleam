@@ -6,20 +6,20 @@
 
 import character_tables
 import client_tables
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/spawn
-import genesis_prime/table/character_customization
-import genesis_prime/table/character_customization_label
-import genesis_prime/table/creature2
-import genesis_prime/table/creature2_outfit_info
-import genesis_prime/table/faction2
-import genesis_prime/table/faction2_relationship
-import genesis_prime/table/id.{
+import genesis_prime/data/table/character_customization
+import genesis_prime/data/table/character_customization_label
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_outfit_info
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/faction2_relationship
+import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, Creature2Id, Spell4Id,
 }
-import genesis_prime/table/spell4
-import genesis_prime/table/world
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/world
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/list
 import gleam/set

@@ -3,7 +3,7 @@
 //// 100.25, 0.0 and 3.5 are the floats of vector.opcode.0xad.body, whose bits
 //// the vector gives as 0x3F800000, 0xC0200000, 0x42C88000, 0 and 0x40600000.
 
-import genesis_prime/message/float32
+import genesis_prime/data/message/float32
 import gleam/int
 import gleam/list
 import gleam/result

@@ -5,7 +5,7 @@
 //// own table gives the Northern Wilds welcome: 332 (Tutorial.tbl row 332).
 //// 332 is 0x14C, which a 32-bit value writes least significant byte first.
 
-import genesis_prime/message/server_tutorial.{ServerTutorial}
+import genesis_prime/data/message/server_tutorial.{ServerTutorial}
 import message_support
 import owned_test
 

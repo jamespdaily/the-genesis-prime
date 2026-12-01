@@ -11,11 +11,13 @@
 import ask_support
 import driven_time
 import event_wait
-import genesis_prime/connection/script.{type Elapsed, Elapsed, Issued, Script}
-import genesis_prime/seed
-import genesis_prime/service/shell.{type ServiceTime}
-import genesis_prime/step.{Now, TimerId}
-import genesis_prime/wire_recording.{Accepted, Woken}
+import genesis_prime/platform/recording/wire_recording.{Accepted, Woken}
+import genesis_prime/platform/seed
+import genesis_prime/platform/service/shell.{type ServiceTime}
+import genesis_prime/platform/socket/script.{
+  type Elapsed, Elapsed, Issued, Script,
+}
+import genesis_prime/platform/step/step.{Now, TimerId}
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom
@@ -27,8 +29,8 @@ import gleam/otp/actor
 import gleam/result
 import gleam/string
 import mailbox_support
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 /// The participants of the barrier tests.
 type Who {

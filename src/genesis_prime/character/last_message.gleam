@@ -4,8 +4,8 @@
 //// none.
 
 import genesis_prime/character/message.{type Message}
-import genesis_prime/shared/unit_carried.{type Carried}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/unit/unit_carried.{type Carried}
 
 /// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
 pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {

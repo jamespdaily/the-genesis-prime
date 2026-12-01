@@ -12,44 +12,44 @@
 //// - The final report is the unit's next report (`unit_state.reported`: the counter above the
 ////   unit's own, the place it stands at, the health a save keeps).
 //// - The stream of a unit is the sub-seed of the base seed for the label `<<incarnation:64,
-////   address number:64>>` (Design 6.5; genesis_prime/random `sub_seed`).
+////   address number:64>>` (Design 6.5; genesis_prime/platform/random `sub_seed`).
 
 import character_tables
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
-import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/connection/leave as connection_leave
-import genesis_prime/game/connection/projector as connection_projector
-import genesis_prime/game/copies
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
-import genesis_prime/game/shown
-import genesis_prime/game/world_entry
-import genesis_prime/message/camp_finished.{CampFinished}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/random
-import genesis_prime/shared/after_save
-import genesis_prime/shared/character_address.{CharacterAddress}
-import genesis_prime/shared/copy
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/departures
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/quest_view
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_report.{Report}
-import genesis_prime/step.{LogDebug}
-import genesis_prime/store
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/random
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/character_address.{CharacterAddress}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/quest_view
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_report.{Report}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/player/leave as connection_leave
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{Placement, UnitStart}
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/bit_array
 import gleam/dict
 import gleam/list
@@ -823,7 +823,7 @@ pub fn a_placement_the_character_asks_stops_the_cast_and_places_the_unit_test() 
   let #(stopped, stop_outs) =
     connection_casting.stopped_by_placement(entered: unit, rules:, now:)
   let #(placed, place_outs) =
-    connection_projector.placed_at(entered: stopped, rules:, now:, place:)
+    projector_step.placed_at(entered: stopped, rules:, now:, place:)
   assert place_outs != [] as "a placement writes its frames"
   let #(after, outs) =
     unit_take_support.take(

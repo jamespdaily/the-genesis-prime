@@ -49,22 +49,22 @@ import account_store_support.{type Stored}
 import experience_support
 import game_connection_dev_command_store_support as store_support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskStore} as _
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message.{ObjectsSeen}
-import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/quest_log as quest_message
-import genesis_prime/shared/static_object.{StaticObject}
-import genesis_prime/step.{OwnEvent}
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange.{AskStore} as _
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{OwnEvent}
+import genesis_prime/platform/store/store.{
   type QuestRow, CharacterLoaded, ForMove, ForWorld, LoadCharacter, Move,
   PlaceSaved, SavePlace, World,
 }
-import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
 import gleam/set
 import message_support

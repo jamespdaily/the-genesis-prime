@@ -1,4 +1,4 @@
-//// The ability points a level has (`genesis_prime/game/ability_points`), on the client's
+//// The ability points a level has (`genesis_prime/character/ability/ability_points`), on the client's
 //// committed rows. Expected values come from these places.
 //// - `XpPerLevel.abilityPointsPerLevel`: 0 for IDs 1 to 9 and 1 for IDs 10 to 50, 41 in
 ////   all up to level 50 (`table_rows -- XpPerLevel`). The client never adds the column up;
@@ -10,7 +10,7 @@
 import ability_points_support as support
 import client_tables
 import fixture_tables
-import genesis_prime/game/ability_points
+import genesis_prime/character/ability/ability_points
 import gleam/list
 import owned_test
 import planted_table.{Integer}

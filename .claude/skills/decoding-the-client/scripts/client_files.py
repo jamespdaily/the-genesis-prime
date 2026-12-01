@@ -406,7 +406,7 @@ def spell4_text_ids(data: bytes) -> list[int]:
     """The ids the seven tooltip text columns of Spell4.tbl name, each once, ascending, without the 0 that means
     no text. The layout is the fact file's game_table.file and game_table.schema; raises Refused for a file that
     is not a game table, has a column or type this reader does not know, or lacks one of the seven columns.
-    It mirrors src/genesis_prime/table/loader/tbl_file.gleam (layout) and the generated spell4.gleam (these seven
+    It mirrors src/genesis_prime/data/table/loader/tbl_file.gleam (layout) and the generated spell4.gleam (these seven
     columns are read signed, as every type 3 column not listed Unsigned in column_sign is); Python cannot call
     them, because `gleam run` recompiles, and the check lets only its gleam-build part compile (check, line 105)."""
     if len(data) < HEADER_END or data[:4] != TABLE_MAGIC:

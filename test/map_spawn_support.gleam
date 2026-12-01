@@ -4,23 +4,23 @@
 //// inputs' times, so no test waits.
 
 import connection_rule_support as support
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{Join, Leave, Moved} as map_message
-import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
-import genesis_prime/shared/creature_spawn.{type Spawn}
-import genesis_prime/shared/static_object
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
   CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
   Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
   Told,
 }
-import genesis_prime/table/id.{type PrerequisiteId, Spell4Id}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature/static_object
 import gleam/dict
 import gleam/int
 import gleam/list

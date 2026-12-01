@@ -1,4 +1,4 @@
-//// The spells an item casts on its user (`genesis_prime/game/shortcut_spell`): which an item's
+//// The spells an item casts on its user (`genesis_prime/unit/spell/shortcut_spell`): which an item's
 //// use plays, which it refuses and why, and which stay with the creature's activate cast.
 //// Expected values come from these places.
 //// - A spell is cast on its user when its Spell4TargetMechanics row is a Caster kind
@@ -16,17 +16,17 @@
 import cast_support as support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/shortcut_spell.{Aimed, CannotBePlanned, Planned}
-import genesis_prime/shared/activate
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/item_property
-import genesis_prime/shared/player_change
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/target_mechanic
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/item_special
-import genesis_prime/table/spell4
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/spell4
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/spell/shortcut_spell.{Aimed, CannotBePlanned, Planned}
 import gleam/dict
 import gleam/int
 import gleam/list

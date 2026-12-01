@@ -3,26 +3,26 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
-import driven_time
 import bots/fight_bot
 import bots/game_client
+import bots/item_bot
+import driven_time
 import game_wire_support.{
   beast_place, entry_stat, new_player_at_level,
   on_rows_without_paralytic_surges_recharge, press_until_dead_reading, send_play,
   supplier_ingavak,
 }
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/message/experience_gained
-import genesis_prime/message/float32
-import genesis_prime/message/item_place
-import genesis_prime/message/player_character_state
-import genesis_prime/server
-import genesis_prime/table/id.{XpPerLevelId}
-import genesis_prime/table/xp_per_level
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/experience_gained
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/table/id.{XpPerLevelId}
+import genesis_prime/data/table/xp_per_level
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/root/server
 import gleam/int
 import gleam/list
-import bots/item_bot
 import login_support
 import owned_test
 import pog

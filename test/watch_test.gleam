@@ -1,4 +1,4 @@
-//// The watches a shell keeps for its rule (`genesis_prime/step/watch`).
+//// The watches a shell keeps for its rule (`genesis_prime/platform/step/watch`).
 //// Expected values come from the module's doc comment, as approved on the one
 //// login per account card and on the watch order card: a watched process's end
 //// gives the id of its watch once, an address no process holds is held to end
@@ -8,16 +8,16 @@
 //// DOWNs arrive in its mailbox.
 
 import ask_support
-import genesis_prime/step.{Map, Sessions, WatchId}
-import genesis_prime/step/watch
-import genesis_prime/world_map/map_id.{MapId}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/step/step.{Map, Sessions, WatchId}
+import genesis_prime/platform/step/watch
 import gleam/erlang/process.{type Monitor}
 import gleam/list
 import gleam/string
-import tools/log_capture
 import mailbox_support
-import tools/open_wait
 import owned_test
+import tools/log_capture
+import tools/open_wait
 
 /// Waits for the next DOWN in the mailbox and gives its monitor.
 fn next_down() -> Monitor {

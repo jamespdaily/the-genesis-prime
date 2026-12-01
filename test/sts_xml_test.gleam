@@ -4,7 +4,7 @@
 //// feed), and the messages of
 //// `vector.StsConnLib64.MT.dll!0x180022cb0.messages`.
 
-import genesis_prime/login/sts_xml.{Element, Empty, Parent, Text}
+import genesis_prime/platform/login/sts_xml.{Element, Empty, Parent, Text}
 import owned_test
 
 pub fn text_is_written_with_ampersand_and_less_than_escaped_test() -> Nil {

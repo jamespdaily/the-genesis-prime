@@ -14,8 +14,6 @@
 ////   library (`build/packages/gleam_stdlib`) by path, so no package is
 ////   fetched.
 
-import tools/message_generator.{type GeneratedFile, GeneratedFile}
-import tools/message_schema
 import gleam/list
 import gleam/result
 import gleam/string
@@ -23,10 +21,12 @@ import owned_test
 import recording_support
 import scratch_project
 import simplifile
+import tools/message_generator.{type GeneratedFile, GeneratedFile}
+import tools/message_schema
 
-const bit_stream_path = "src/genesis_prime/message/bit_stream.gleam"
+const bit_stream_path = "src/genesis_prime/data/message/bit_stream.gleam"
 
-const half_float_path = "src/genesis_prime/message/half_float.gleam"
+const half_float_path = "src/genesis_prime/data/message/half_float.gleam"
 
 pub fn the_codec_generated_for_a_schema_with_a_field_of_every_kind_round_trips_test() -> Nil {
   use <- owned_test.run(180_000)

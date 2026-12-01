@@ -1,18 +1,18 @@
-//// The import and build rule: every hand-written module of `src` has one row in the
-//// levels table, and a module of an enforced level imports no level its row
+//// The import and build rule: every hand-written module of `src` takes its level from its
+//// first folder, and a module of an enforced level imports no level its row
 //// of the matrix forbids, except the imports the list allows, which can only
 //// shrink. The cases are planted; the real-tree tests run the rule over the
-//// real `src/`, the real table and the real list.
+//// real `src/` and the real list.
 
 import code_rule/import_rule.{
   type Level, Allowed, Character, Connection, Data, Link, Map, Platform, Root,
-  Row, Shared, Unit,
+  Shared, Unit,
 }
 import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
-import genesis_prime/game/routing
+import genesis_prime/link/routing
 import gleam/int
 import gleam/list
 import gleam/result
@@ -30,64 +30,114 @@ fn module_file(name: String, imports: List(String)) -> SourceFile {
   )
 }
 
-/// The planted rows of the modules, in order, one to a line from line 1.
-fn rows(modules: List(#(String, Level))) -> List(import_rule.Row) {
-  list.index_map(modules, fn(module, index) {
-    Row(module: module.0, level: module.1, line: index + 1)
-  })
-}
-
-/// Whether the text's first line starts with one of the markers the
-/// levels rule names, read here without the rule's own function.
-fn marked_generated(text: String) -> Bool {
-  let assert [first, ..] = string.split(text, "\n")
-  list.any(import_rule.generated_markers, string.starts_with(first, _))
-}
-
-pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
-  use <- owned_test.run(10_000)
+pub fn a_module_takes_the_level_of_its_first_folder_test() -> Nil {
+  use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
-  let files = repository.sources(under: ["src"])
-  let table = import_rule.parse_rows(source.read(import_rule.list_path))
-  let tree_modules =
-    files
-    |> list.filter(fn(file) { !marked_generated(file.text) })
-    |> list.map(fn(file) {
-      file.path
-      |> string.remove_prefix("src/")
-      |> string.remove_suffix(".gleam")
-    })
-    |> list.sort(string.compare)
-  assert list.map(table, fn(row) { row.module }) == tree_modules
-    as "the table's modules differ from the files of src"
-  // The modules the map level reads from the unit and character levels are shared
-  // vocabulary, and the map's message module is map.
   list.each(
     [
-      #(Shared, shared_by_the_map_split),
-      #(Map, ["genesis_prime/map/message"]),
+      #("genesis_prime/data/world/terrain", Data),
+      #("genesis_prime/platform/store/store", Platform),
+      #("genesis_prime/shared/spell/activate", Shared),
+      #("genesis_prime/link/link", Link),
+      #("genesis_prime/character/quest/quest", Character),
+      #("genesis_prime/unit/cast/cast", Unit),
+      #("genesis_prime/map/registry", Map),
+      #("genesis_prime/connection/state", Connection),
+      #("genesis_prime/root/server", Root),
+      #("genesis_prime", Root),
     ],
-    fn(expected) {
-      list.each(expected.1, fn(module) {
-        assert import_rule.level_of(rows: table, module:) == Ok(expected.0)
-          as { module <> " has the level " <> import_rule.name(expected.0) }
+    fn(row) {
+      assert import_rule.folder_level(module: row.0) == Ok(row.1)
+        as { row.0 <> " has the level of its first folder" }
+    },
+  )
+}
+
+pub fn a_hand_written_module_outside_every_level_folder_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  list.each(
+    [
+      "genesis_prime/loose",
+      "genesis_prime/notes/rule",
+      "genesis_prime/level/rule",
+      "genesis_prime/unit",
+      "helpers",
+    ],
+    fn(module) {
+      let file = module_file(module, ["gleam/list", "genesis_prime/data/gap"])
+      assert planted.lines(
+          import_rule.breaches(rule: import_rule.LevelFolder, files: [file]),
+        )
+        == [1]
+        as { module <> " is in no level folder, one breach at its first line" }
+    },
+  )
+  assert import_rule.breaches(rule: import_rule.LevelFolder, files: [
+      module_file("genesis_prime/unit/rule", []),
+      module_file("genesis_prime", []),
+    ])
+    == []
+    as "a module in a level folder and the entry are placed"
+}
+
+pub fn a_generated_module_is_read_by_its_folder_like_any_module_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // A level folder's module that imports what the matrix forbids and a root module, and one
+  // in no level folder; each is a breach written by hand, and a first-line marker of a
+  // generated module changes nothing: the same breaches are found.
+  let forbidden = ["genesis_prime/unit/state", "genesis_prime/root/server"]
+  let rules = [
+    import_rule.LevelFolder,
+    import_rule.LevelImports(enforced: import_rule.enforced, allowed: []),
+    import_rule.RootImports,
+  ]
+  let markers = [
+    "//// Generated by the table generator",
+    "//// This module contains the code to run the sql queries",
+  ]
+  list.each(
+    [
+      "genesis_prime/loose",
+      "genesis_prime/notes/queries",
+      "genesis_prime/data/queries",
+      "helpers",
+    ],
+    fn(module) {
+      let lines = list.map(forbidden, fn(imported) { "import " <> imported })
+      let found = fn(first) {
+        let file = planted.file("src/" <> module <> ".gleam", [first, ..lines])
+        list.flat_map(rules, fn(rule) {
+          import_rule.breaches(rule:, files: [file])
+        })
+        |> list.map(fn(breach) { #(breach.line, breach.rule) })
+      }
+      let hand_written = found("//// A module.")
+      assert hand_written != [] as { module <> " written by hand is a breach" }
+      list.each(markers, fn(marker) {
+        assert found(marker) == hand_written
+          as {
+            module
+            <> " with the marker "
+            <> marker
+            <> " is read like any module"
+          }
       })
     },
   )
 }
 
-pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
+pub fn no_unit_module_imports_the_server_or_starts_the_unit_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let table = import_rule.parse_rows(source.read(import_rule.list_path))
-  // The levels come from a second source than the table: the imports of the sources. The unit's
-  // registry and supervisor are what the server and the map's start reach the unit by; no other
-  // module of the unit imports them or the server, since the unit is started and found by them
-  // and never the other way (`unit/registry` header).
+  // The unit's registry and supervisor are what the server and the map's start reach the unit by;
+  // no other module of the unit imports them or the server, since the unit is started and found
+  // by them and never the other way (`unit/registry` header).
   let reached_by_the_server = [
     "genesis_prime/unit/registry", "genesis_prime/unit/supervisor",
   ]
-  let forbidden = ["genesis_prime/server", ..reached_by_the_server]
+  let forbidden = ["genesis_prime/root/server", ..reached_by_the_server]
   let unit_files = repository.sources(under: ["src/genesis_prime/unit"])
   assert unit_files != [] as "the unit's modules are read"
   list.each(unit_files, fn(file) {
@@ -95,8 +145,6 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
       file.path
       |> string.remove_prefix("src/")
       |> string.remove_suffix(".gleam")
-    assert import_rule.level_of(rows: table, module:) == Ok(Unit)
-      as { module <> " has the level unit" }
     case list.contains(reached_by_the_server, module) {
       True -> Nil
       False ->
@@ -106,27 +154,7 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
         })
     }
   })
-  assert import_rule.level_of(
-      rows: table,
-      module: "genesis_prime/wire_recording/writer",
-    )
-    == Ok(Platform)
-    as "the writer of a recording is a platform module, which both shells of a player share"
 }
-
-/// The 16 modules the map level's types come from, now under `shared/`.
-const shared_by_the_map_split = [
-  "genesis_prime/shared/activate", "genesis_prime/shared/chat_channel",
-  "genesis_prime/shared/chat_tell", "genesis_prime/shared/creature_attack",
-  "genesis_prime/shared/creature_auto_attack",
-  "genesis_prime/shared/creature_guard_spells",
-  "genesis_prime/shared/creature_kind", "genesis_prime/shared/creature_special",
-  "genesis_prime/shared/creature_turn",
-  "genesis_prime/shared/creature_unit_type",
-  "genesis_prime/shared/objective_link", "genesis_prime/shared/player_unit",
-  "genesis_prime/shared/strike_tell", "genesis_prime/shared/target_info",
-  "genesis_prime/shared/unit_casts", "genesis_prime/shared/unit_news",
-]
 
 pub fn an_import_is_read_from_a_planted_module_with_aliases_and_a_type_list_test() -> Nil {
   use <- owned_test.run(5000)
@@ -203,13 +231,12 @@ pub fn the_levels_diagram_and_the_matrix_agree_test() -> Nil {
       == names(import_rule.message_levels(each))
       as { import_rule.name(each) <> " messages" }
   })
-  // A message module a level's contract names, when the tree has it, has that level's row.
-  let table = import_rule.parse_rows(source.read(import_rule.list_path))
+  // A message module a level's contract names, when the tree has it, sits in that level's folder.
   list.each(import_rule.all_levels(), fn(each) {
     list.each(import_rule.contract(each), fn(module) {
       case simplifile.is_file("src/" <> module <> ".gleam") {
         Ok(True) -> {
-          assert import_rule.level_of(rows: table, module:) == Ok(each)
+          assert import_rule.folder_level(module:) == Ok(each)
             as {
               module <> " is a message module of " <> import_rule.name(each)
             }
@@ -227,43 +254,26 @@ pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
   assert import_rule.enforced
     == [Data, Platform, Shared, Link, Character, Unit, Map, Connection]
     as "every level but the root is enforced"
-  let table = import_rule.parse_rows(source.read(import_rule.list_path))
   let allowed = import_rule.parse_allowed(source.read(import_rule.allowed_path))
   assert list.all(allowed, fn(each) {
-    result.is_ok(import_rule.level_of(rows: table, module: each.importer))
-    && result.is_ok(import_rule.level_of(rows: table, module: each.imported))
+    result.is_ok(import_rule.folder_level(module: each.importer))
+    && result.is_ok(import_rule.folder_level(module: each.imported))
   })
-    as "the list of allowed imports names modules that have a row"
+    as "the list of allowed imports names modules in level folders"
 }
 
 pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  // The real table: the connection's modules (the process of one player's link and
-  // character) hold the connection level, and no row names the level that was before it.
+  // The connection's modules (the process of one player's link and character) hold the
+  // connection level.
   assert list.contains(import_rule.all_levels(), Connection)
     as "the matrix has a row for the connection level"
   assert list.contains(import_rule.enforced, Connection)
     as "the connection level is enforced"
-  let text = source.read(import_rule.list_path)
-  let table = import_rule.parse_rows(text)
-  let in_folder =
-    list.filter(table, fn(row) {
-      row.module == "genesis_prime/game/connection"
-      || string.starts_with(row.module, "genesis_prime/game/connection/")
-    })
-  assert in_folder != [] as "the connection's modules have rows"
-  assert list.all(in_folder, fn(row) {
-    list.contains([Connection, Unit], row.level)
-  })
-    as "a module of the connection's folder is at the connection level or a unit's"
-  assert list.any(in_folder, fn(row) { row.level == Connection })
-    as "the connection's folder holds connection modules"
-  assert import_rule.level_of(
-      rows: table,
-      module: "genesis_prime/game/connection",
-    )
+  assert import_rule.folder_level(module: "genesis_prime/connection/connection")
     == Ok(Connection)
+    as "a module of the connection's folder is at the connection level"
   // The matrix: what the connection imports, and that no level imports it.
   assert list.sort(
       list.map(import_rule.imported_levels(Connection), import_rule.name),
@@ -285,20 +295,10 @@ pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
       as { import_rule.name(each) <> " does not import the connection level" }
   })
   // Planted.
-  let planted_table =
-    rows([
-      #("genesis_prime/connection_rule", Connection),
-      #("genesis_prime/unit/message", Unit),
-      #("genesis_prime/unit/rule", Unit),
-      #("genesis_prime/link/rule", Link),
-      #("genesis_prime/character/rule", Character),
-      #("genesis_prime/map/rule", Map),
-    ])
   let check = fn(importer, imported) {
     planted.lines(
       import_rule.breaches(
         rule: import_rule.LevelImports(
-          rows: planted_table,
           enforced: import_rule.enforced,
           allowed: [],
         ),
@@ -306,39 +306,32 @@ pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
       ),
     )
   }
-  assert check("genesis_prime/connection_rule", "genesis_prime/unit/rule")
+  assert check("genesis_prime/connection/rule", "genesis_prime/unit/rule")
     == [1]
     as "a connection module importing a unit module that is not a message module breaks"
-  assert check("genesis_prime/connection_rule", "genesis_prime/map/rule") == [1]
+  assert check("genesis_prime/connection/rule", "genesis_prime/map/rule") == [1]
     as "so does one importing a map module that is not a message module"
-  assert check("genesis_prime/connection_rule", "genesis_prime/unit/message")
+  assert check("genesis_prime/connection/rule", "genesis_prime/unit/message")
     == []
     as "a unit's message module is allowed"
-  assert check("genesis_prime/connection_rule", "genesis_prime/link/rule") == []
+  assert check("genesis_prime/connection/rule", "genesis_prime/link/rule") == []
     as "a link module is allowed"
-  assert check("genesis_prime/connection_rule", "genesis_prime/character/rule")
+  assert check("genesis_prime/connection/rule", "genesis_prime/character/rule")
     == []
     as "a character module is allowed"
-  assert check("genesis_prime/unit/rule", "genesis_prime/connection_rule")
+  assert check("genesis_prime/unit/rule", "genesis_prime/connection/rule")
     == [1]
     as "a unit module importing a connection module breaks"
-  assert check("genesis_prime/link/rule", "genesis_prime/connection_rule")
+  assert check("genesis_prime/link/rule", "genesis_prime/connection/rule")
     == [1]
     as "a link module importing a connection module breaks"
-  assert check("genesis_prime/map/rule", "genesis_prime/connection_rule") == [1]
+  assert check("genesis_prime/map/rule", "genesis_prime/connection/rule") == [1]
     as "a map module importing a connection module breaks"
 }
 
 pub fn the_three_levels_are_enforced_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let table =
-    rows([
-      #("genesis_prime/character/rule", Character),
-      #("genesis_prime/link/rule", Link),
-      #("genesis_prime/map/rule", Map),
-      #("genesis_prime/unit/rule", Unit),
-    ])
   list.each(
     [
       #("genesis_prime/link/rule", "genesis_prime/unit/rule", "link"),
@@ -350,7 +343,6 @@ pub fn the_three_levels_are_enforced_test() -> Nil {
       let found =
         import_rule.breaches(
           rule: import_rule.LevelImports(
-            rows: table,
             enforced: import_rule.enforced,
             allowed: [],
           ),
@@ -419,23 +411,13 @@ fn file_case(
 }
 
 fn game_file(lines: List(String)) -> SourceFile {
-  planted.file("src/genesis_prime/game/planted.gleam", lines)
+  planted.file("src/genesis_prime/unit/planted.gleam", lines)
 }
 
 fn importing_the_log(module: String) -> SourceFile {
   planted.file("src/" <> module <> ".gleam", [
-    "//// A planted module.", "import genesis_prime/game/quest_log",
+    "//// A planted module.", "import genesis_prime/character/quest/quest_log",
     "import gleam/list",
-  ])
-}
-
-fn quest_log_rows() -> List(import_rule.Row) {
-  rows([
-    #("planted/character", Character),
-    #("planted/link", Link),
-    #("planted/map", Map),
-    #("planted/shared", Shared),
-    #("planted/unit", Unit),
   ])
 }
 
@@ -513,94 +495,47 @@ fn sender_case(
   )
 }
 
-/// The levels rows' cases: the files with their rows of the levels table.
+/// The levels rows' cases: planted files in level folders.
 fn level_cases() -> List(Case) {
-  let first = module_file("genesis_prime/a", [])
-  let second = module_file("genesis_prime/b", [])
-  let present = module_file("genesis_prime/present", [])
-  let import_table =
-    rows([
-      #("genesis_prime/reader", Data),
-      #("genesis_prime/runner", Platform),
-      #("genesis_prime/rules", Shared),
-      #("genesis_prime/server", Platform),
-      #("genesis_prime/tracker", Character),
-    ])
   let imports_case = fn(file, expected_line, reason) {
     Case(
-      import_rule.LevelImports(
-        rows: import_table,
-        enforced: import_rule.enforced,
-        allowed: [],
-      ),
+      import_rule.LevelImports(enforced: import_rule.enforced, allowed: []),
       [file],
       Placed(list.map(expected_line, fn(line) { #(file.path, line) })),
       reason,
     )
   }
-  let unenforced_table =
-    rows([
-      #("genesis_prime/body", Unit),
-      #("genesis_prime/ground", Map),
-      #("genesis_prime/reader", Data),
-      #("genesis_prime/server", Platform),
-    ])
   let unenforced_case = fn(file, enforced, expected, reason) {
     Case(
-      import_rule.LevelImports(rows: unenforced_table, enforced:, allowed: []),
+      import_rule.LevelImports(enforced:, allowed: []),
       [file],
       Lines(expected),
       reason,
     )
   }
-  let contract_table =
-    rows([
-      #("genesis_prime/link/rule", Link),
-      #("genesis_prime/character/rule", Character),
-      #("genesis_prime/character/message", Character),
-      #("genesis_prime/character/state", Character),
-      #("genesis_prime/unit/message", Unit),
-      #("genesis_prime/map/rule", Map),
-    ])
   let contract_case = fn(from, to, expected, reason) {
     Case(
-      import_rule.LevelImports(
-        rows: contract_table,
-        enforced: import_rule.all_levels(),
-        allowed: [],
-      ),
+      import_rule.LevelImports(enforced: import_rule.all_levels(), allowed: []),
       [module_file(from, [to])],
       Lines(expected),
       reason,
     )
   }
-  let listed_table =
-    rows([
-      #("genesis_prime/reader", Data),
-      #("genesis_prime/rules", Shared),
-      #("genesis_prime/vocabulary", Shared),
-    ])
   let reader =
-    module_file("genesis_prime/reader", [
-      "genesis_prime/rules", "genesis_prime/vocabulary",
+    module_file("genesis_prime/data/reader", [
+      "genesis_prime/shared/rules", "genesis_prime/shared/vocabulary",
     ])
   let listed_case = fn(allowed, expected, reason) {
     Case(
-      import_rule.LevelImports(rows: listed_table, enforced: [Data], allowed:),
+      import_rule.LevelImports(enforced: [Data], allowed:),
       [reader],
       Lines(expected),
       reason,
     )
   }
-  let gone_table =
-    rows([
-      #("genesis_prime/reader", Data),
-      #("genesis_prime/rules", Shared),
-      #("genesis_prime/tables", Data),
-    ])
   let gone_case = fn(file, allowed, reason) {
     Case(
-      import_rule.LevelImports(rows: gone_table, enforced: [Data], allowed: [
+      import_rule.LevelImports(enforced: [Data], allowed: [
         allowed,
       ]),
       [file],
@@ -608,123 +543,50 @@ fn level_cases() -> List(Case) {
       reason,
     )
   }
-  let root_table =
-    rows([
-      #("genesis_prime/body", Unit),
-      #("genesis_prime/composer", Root),
-      #("genesis_prime/loader", Root),
-    ])
-  let table_case = fn(files, table, expected, reason) {
-    Case(import_rule.LevelTable(rows: rows(table)), files, expected, reason)
-  }
-  let unrowed = fn(file, expected, reason) {
-    Case(import_rule.LevelTable(rows: []), [file], Lines(expected), reason)
-  }
-  let shared_case = fn(module, module_level, expected, reason) {
-    Case(
-      import_rule.SharedFolder(rows: rows([#(module, module_level)])),
-      [module_file(module, [])],
-      Placed(expected),
-      reason,
-    )
-  }
-  let hand_written =
-    planted.file("src/genesis_prime/message/bit_stream.gleam", [
-      "//// How a message body is written.",
-    ])
-  let generated =
-    planted.file("src/genesis_prime/message/ping.gleam", [
-      "//// Generated by gleam run -m tools/message_generator.",
-    ])
-  let queries =
-    planted.file("src/genesis_prime/content/sql.gleam", [
-      "//// This module contains the code to run the sql queries defined in",
-    ])
-  let loader =
-    planted.file("src/genesis_prime/table/loader/store.gleam", [
-      "//// A loader.",
-    ])
-  let ordered_table =
-    rows([
-      #("genesis_prime/a", Data),
-      #("genesis_prime/b", Shared),
-      #("genesis_prime/c", Shared),
-    ])
   [
-    table_case(
-      [present],
-      [#("genesis_prime/gone", Data), #("genesis_prime/present", Data)],
-      Placed([#(import_rule.list_path, 1)]),
-      "a levels table row for a deleted module fails at the table",
-    ),
-    table_case(
-      [first, second],
-      [#("genesis_prime/a", Data)],
-      Lines([1]),
-      "a module with no row",
-    ),
-    table_case(
-      [first],
-      [#("genesis_prime/a", Data), #("genesis_prime/a", Data)],
-      Lines([2]),
-      "a repeated row",
-    ),
-    table_case(
-      [first, second],
-      [#("genesis_prime/b", Data), #("genesis_prime/a", Data)],
-      Lines([2]),
-      "a row out of order",
-    ),
-    table_case(
-      [first, second],
-      [#("genesis_prime/a", Data), #("genesis_prime/b", Data)],
-      Lines([]),
-      "in order, one row each",
-    ),
-    unrowed(hand_written, [1], "a hand-written module under message"),
-    unrowed(loader, [1], "a hand-written module under table"),
-    unrowed(generated, [], "a generated message module"),
-    unrowed(queries, [], "a squirrel query module"),
     imports_case(
-      module_file("genesis_prime/reader", ["gleam/list", "genesis_prime/server"]),
+      module_file("genesis_prime/data/reader", [
+        "gleam/list",
+        "genesis_prime/platform/server",
+      ]),
       [2],
       "a data module imports a platform module",
     ),
     imports_case(
-      module_file("genesis_prime/runner", [
-        "genesis_prime/server", "genesis_prime/rules",
+      module_file("genesis_prime/platform/runner", [
+        "genesis_prime/platform/server", "genesis_prime/shared/rules",
       ]),
       [2],
       "a platform module imports a shared module",
     ),
     imports_case(
-      module_file("genesis_prime/runner", [
-        "genesis_prime/reader", "genesis_prime/server",
+      module_file("genesis_prime/platform/runner", [
+        "genesis_prime/data/reader", "genesis_prime/platform/server",
       ]),
       [],
       "a platform module imports data and platform",
     ),
     imports_case(
-      module_file("genesis_prime/rules", [
-        "genesis_prime/reader", "genesis_prime/tracker",
+      module_file("genesis_prime/shared/rules", [
+        "genesis_prime/data/reader", "genesis_prime/character/tracker",
       ]),
       [2],
       "a shared module imports a character module",
     ),
     unenforced_case(
-      module_file("genesis_prime/reader", ["genesis_prime/server"]),
+      module_file("genesis_prime/data/reader", ["genesis_prime/platform/server"]),
       [Platform],
       [],
       "data is not enforced",
     ),
     unenforced_case(
-      module_file("genesis_prime/body", ["genesis_prime/ground"]),
+      module_file("genesis_prime/unit/body", ["genesis_prime/map/ground"]),
       [Data, Platform],
       [],
       "unit is not enforced, and a unit module may not import a map module",
     ),
     unenforced_case(
-      module_file("genesis_prime/body", ["genesis_prime/ground"]),
+      module_file("genesis_prime/unit/body", ["genesis_prime/map/ground"]),
       [Unit],
       [1],
       "the same import breaks once unit is enforced",
@@ -761,16 +623,28 @@ fn level_cases() -> List(Case) {
     ),
     listed_case([], [1, 2], "nothing is listed, so both imports fail"),
     listed_case(
-      [Allowed("genesis_prime/reader", "genesis_prime/rules", 1, "its reason")],
+      [
+        Allowed(
+          "genesis_prime/data/reader",
+          "genesis_prime/shared/rules",
+          1,
+          "its reason",
+        ),
+      ],
       [2],
       "the listed import passes and the other fails",
     ),
     listed_case(
       [
-        Allowed("genesis_prime/reader", "genesis_prime/rules", 1, "its reason"),
         Allowed(
-          "genesis_prime/reader",
-          "genesis_prime/vocabulary",
+          "genesis_prime/data/reader",
+          "genesis_prime/shared/rules",
+          1,
+          "its reason",
+        ),
+        Allowed(
+          "genesis_prime/data/reader",
+          "genesis_prime/shared/vocabulary",
           2,
           "its reason",
         ),
@@ -779,66 +653,153 @@ fn level_cases() -> List(Case) {
       "both imports are listed",
     ),
     gone_case(
-      module_file("genesis_prime/reader", []),
-      Allowed("genesis_prime/reader", "genesis_prime/rules", 7, "its reason"),
+      module_file("genesis_prime/data/reader", []),
+      Allowed(
+        "genesis_prime/data/reader",
+        "genesis_prime/shared/rules",
+        7,
+        "its reason",
+      ),
       "a listed import that is gone fails at its row",
     ),
     gone_case(
-      module_file("genesis_prime/reader", ["genesis_prime/tables"]),
-      Allowed("genesis_prime/reader", "genesis_prime/tables", 7, "its reason"),
+      module_file("genesis_prime/data/reader", ["genesis_prime/data/tables"]),
+      Allowed(
+        "genesis_prime/data/reader",
+        "genesis_prime/data/tables",
+        7,
+        "its reason",
+      ),
       "a listed import the matrix allows fails at its row",
     ),
     Case(
-      import_rule.LevelImports(rows: ordered_table, enforced: [Data], allowed: [
-        Allowed("genesis_prime/a", "genesis_prime/c", 1, "its reason"),
-        Allowed("genesis_prime/a", "genesis_prime/b", 2, "its reason"),
+      import_rule.LevelImports(enforced: [Data], allowed: [
+        Allowed(
+          "genesis_prime/data/a",
+          "genesis_prime/shared/c",
+          1,
+          "its reason",
+        ),
+        Allowed(
+          "genesis_prime/data/a",
+          "genesis_prime/shared/b",
+          2,
+          "its reason",
+        ),
       ]),
-      [module_file("genesis_prime/a", ["genesis_prime/b", "genesis_prime/c"])],
+      [
+        module_file("genesis_prime/data/a", [
+          "genesis_prime/shared/b",
+          "genesis_prime/shared/c",
+        ]),
+      ],
       Lines([2]),
       "a list row out of order",
     ),
     Case(
-      import_rule.RootImports(rows: root_table),
+      import_rule.RootImports,
       [
-        module_file("genesis_prime/body", [
+        module_file("genesis_prime/unit/body", [
           "gleam/list",
-          "genesis_prime/composer",
+          "genesis_prime/root/composer",
         ]),
       ],
-      Placed([#("src/genesis_prime/body.gleam", 2)]),
+      Placed([#("src/genesis_prime/unit/body.gleam", 2)]),
       "a unit module, a level that is not enforced, imports a root module",
     ),
     Case(
-      import_rule.RootImports(rows: root_table),
-      [module_file("genesis_prime/composer", ["genesis_prime/loader"])],
+      import_rule.RootImports,
+      [
+        module_file("genesis_prime/root/composer", ["genesis_prime/root/loader"]),
+      ],
       Placed([]),
       "a root module imports a root module",
     ),
-    shared_case(
-      "genesis_prime/game/misplaced",
-      Shared,
-      [#(import_rule.list_path, 1)],
-      "a shared row for a module outside shared/ fails at the row",
-    ),
-    shared_case(
-      "genesis_prime/game/unit_rule",
-      Unit,
-      [],
-      "a unit module outside shared/ passes",
-    ),
-    shared_case(
-      "genesis_prime/shared/other_level",
-      Unit,
-      [#("src/genesis_prime/shared/other_level.gleam", 1)],
-      "a module under shared/ with another level's row fails at its file",
-    ),
-    shared_case(
-      "genesis_prime/shared/vocabulary",
-      Shared,
-      [],
-      "a module under shared/ with a shared row passes",
+  ]
+}
+
+/// The words after `imports` on a level's line of the matrix diagram in the rule's doc comment:
+/// the levels whose modules the level may import.
+fn diagram_imports(level: Level) -> List(String) {
+  let assert Ok(line) =
+    list.find(doc_lines("level "), fn(line) {
+      string.starts_with(line, import_rule.name(level) <> " ")
+    })
+    as { "the diagram has a line for " <> import_rule.name(level) }
+  let assert [imports, ..] = string.split(line, " messages of")
+    as "the diagram line says messages of"
+  let assert ["imports", ..imported] =
+    words(string.remove_prefix(imports, import_rule.name(level)))
+    as "the diagram line says imports"
+  imported
+}
+
+/// One case for each pair of an enforced importer's level and an imported level: a module of
+/// the first imports a module of the second, a breach exactly when the diagram's line of the
+/// importer does not list the second. A root module imported by another level is also a breach
+/// of the root rule, naming both levels.
+fn pair_cases() -> List(Case) {
+  let at = fn(level: Level, leaf: String) {
+    "genesis_prime/" <> import_rule.name(level) <> "/" <> leaf
+  }
+  let imports = fn(from, to) {
+    module_file(at(from, "importer"), [at(to, "imported")])
+  }
+  let imported_pairs =
+    list.flat_map(import_rule.enforced, fn(from) {
+      list.map(import_rule.all_levels(), fn(to) {
+        let allowed = list.contains(diagram_imports(from), import_rule.name(to))
+        Case(
+          import_rule.LevelImports(enforced: import_rule.enforced, allowed: []),
+          [imports(from, to)],
+          Lines(case allowed {
+            True -> []
+            False -> [1]
+          }),
+          "a "
+            <> import_rule.name(from)
+            <> " module imports a "
+            <> import_rule.name(to)
+            <> " module",
+        )
+      })
+    })
+  let root_pairs =
+    list.map(import_rule.all_levels(), fn(from) {
+      Case(
+        import_rule.RootImports,
+        [imports(from, Root)],
+        Texts(case from {
+          Root -> []
+          _ -> [
+            #(
+              1,
+              import_rule.name(from)
+                <> " module "
+                <> at(from, "importer")
+                <> " imports the root module "
+                <> at(Root, "imported")
+                <> ", which only root modules may import",
+            ),
+          ]
+        }),
+        "a " <> import_rule.name(from) <> " module imports a root module",
+      )
+    })
+  let named = [
+    Case(
+      import_rule.LevelImports(enforced: import_rule.enforced, allowed: []),
+      [imports(Unit, Character)],
+      Texts([
+        #(
+          1,
+          "unit module genesis_prime/unit/importer imports the character module genesis_prime/character/imported, and a unit module may import data, platform, shared, unit modules and the message modules of character, map, link (listed in contract)",
+        ),
+      ]),
+      "a refusal names the importer's level and the imported one",
     ),
   ]
+  list.flatten([imported_pairs, root_pairs, named])
 }
 
 fn build_cases() -> List(Case) {
@@ -921,32 +882,32 @@ fn build_cases() -> List(Case) {
       "a file that names UnitRef is found at its line",
     ),
     file_case(
-      import_rule.QuestLogImport(rows: quest_log_rows()),
-      importing_the_log("planted/unit"),
+      import_rule.QuestLogImport,
+      importing_the_log("genesis_prime/unit/planted"),
       Lines([2]),
       "a unit module imports the quest log",
     ),
     file_case(
-      import_rule.QuestLogImport(rows: quest_log_rows()),
-      importing_the_log("planted/map"),
+      import_rule.QuestLogImport,
+      importing_the_log("genesis_prime/map/planted"),
       Lines([2]),
       "a map module imports the quest log",
     ),
     file_case(
-      import_rule.QuestLogImport(rows: quest_log_rows()),
-      importing_the_log("planted/shared"),
+      import_rule.QuestLogImport,
+      importing_the_log("genesis_prime/shared/planted"),
       Lines([2]),
       "a shared module imports the quest log",
     ),
     file_case(
-      import_rule.QuestLogImport(rows: quest_log_rows()),
-      importing_the_log("planted/character"),
+      import_rule.QuestLogImport,
+      importing_the_log("genesis_prime/character/planted"),
       Lines([]),
       "a character module may import it",
     ),
     file_case(
-      import_rule.QuestLogImport(rows: quest_log_rows()),
-      importing_the_log("planted/link"),
+      import_rule.QuestLogImport,
+      importing_the_log("genesis_prime/link/planted"),
       Lines([]),
       "a link module, which holds the log, may import it",
     ),
@@ -954,7 +915,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/character",
-        "import genesis_prime/shared/quest_view",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.of(entries: dict.new())",
       ),
       Lines([4]),
@@ -964,7 +925,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/aliased",
-        "import genesis_prime/shared/quest_view as snapshot",
+        "import genesis_prime/shared/quest/quest_view as snapshot",
         "snapshot.of(entries: dict.new())",
       ),
       Lines([4]),
@@ -974,7 +935,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/unqualified",
-        "import genesis_prime/shared/quest_view.{of}",
+        "import genesis_prime/shared/quest/quest_view.{of}",
         "of(entries: dict.new())",
       ),
       Lines([4]),
@@ -983,8 +944,8 @@ fn build_cases() -> List(Case) {
     file_case(
       import_rule.QuestViewBuilder,
       calling_the_view(
-        "genesis_prime/game/quest_log",
-        "import genesis_prime/shared/quest_view",
+        "genesis_prime/character/quest/quest_log",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.of(entries: dict.new())",
       ),
       Lines([]),
@@ -994,7 +955,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/reader",
-        "import genesis_prime/shared/quest_view",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.state(view:, quest:)",
       ),
       Lines([]),
@@ -1082,7 +1043,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/play_character",
+        "import genesis_prime/data/message/play_character",
         "  play_character.decode(body)",
       ),
       [routing.Link],
@@ -1092,7 +1053,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/play_character as play",
+        "import genesis_prime/data/message/play_character as play",
         "  list.map([body], play.decode)",
       ),
       [routing.Link],
@@ -1102,7 +1063,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream", "", "pub type Refusal {",
+        "import genesis_prime/data/message/bit_stream", "", "pub type Refusal {",
         "  NotRead(error: bit_stream.DecodeError)", "}",
       ],
       [routing.Link],
@@ -1112,7 +1073,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream.{type DecodeError}", "",
+        "import genesis_prime/data/message/bit_stream.{type DecodeError}", "",
         "pub type Refusal {", "  NotRead(error: DecodeError)", "}",
       ],
       [routing.Link],
@@ -1122,7 +1083,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream", "",
+        "import genesis_prime/data/message/bit_stream", "",
         "pub fn describe(error: Error) {",
         "  bit_stream.describe_decode(error:)", "}",
       ],
@@ -1133,9 +1094,9 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/game/intent/link",
-        "import genesis_prime/message/bit_stream",
-        "import genesis_prime/message/play_character", "",
+        "import genesis_prime/link/intent/link",
+        "import genesis_prime/data/message/bit_stream",
+        "import genesis_prime/data/message/play_character", "",
         "// play_character.decode(body) and bit_stream.DecodeError are read in the link.",
         "pub fn frame(request: PlayCharacter) {",
         "  link.decode(message_id: 1, body: <<>>)",
@@ -1148,7 +1109,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/quest_accept",
+        "import genesis_prime/data/message/quest_accept",
         "  quest_accept.decode(body)",
       ),
       [routing.Character, routing.CharacterAfterUnit],
@@ -1158,7 +1119,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/vendor_sale as sale",
+        "import genesis_prime/data/message/vendor_sale as sale",
         "  sale.decode(body)",
       ),
       [routing.Character, routing.CharacterAfterUnit],
@@ -1168,7 +1129,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/camp_request",
+        "import genesis_prime/data/message/camp_request",
         "  camp_request.decode(body)",
       ),
       [routing.Link, routing.Unit],
@@ -1178,7 +1139,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/play_character",
+        "import genesis_prime/data/message/play_character",
         "  play_character.decode(body)",
       ),
       [routing.Link],
@@ -1188,7 +1149,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       decoding(
-        "import genesis_prime/message/play_character",
+        "import genesis_prime/data/message/play_character",
         "  play_character.decode(body)",
       ),
       [],
@@ -1212,13 +1173,13 @@ fn build_cases() -> List(Case) {
     ),
     file_case(
       import_rule.CharacterIdMakers,
-      planted.file("src/genesis_prime/game/movement.gleam", [
-        "import genesis_prime/store",
-        "import genesis_prime/store as account_store",
-        "import genesis_prime/store.{character_id as make_id}", "",
-        "fn qualified() {", "  store.character_id(1)", "}", "", "fn aliased() {",
-        "  account_store.character_id(2)", "}", "", "fn unqualified() {",
-        "  make_id(3)", "}", "", "fn reading(id) {",
+      planted.file("src/genesis_prime/unit/movement/movement.gleam", [
+        "import genesis_prime/platform/store/store",
+        "import genesis_prime/platform/store/store as account_store",
+        "import genesis_prime/platform/store/store.{character_id as make_id}",
+        "", "fn qualified() {", "  store.character_id(1)", "}", "",
+        "fn aliased() {", "  account_store.character_id(2)", "}", "",
+        "fn unqualified() {", "  make_id(3)", "}", "", "fn reading(id) {",
         "  store.character_id_number(id)", "}",
       ]),
       Lines([6, 10, 14]),
@@ -1230,15 +1191,14 @@ fn build_cases() -> List(Case) {
 pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  list.each(list.append(level_cases(), build_cases()), fn(row) {
+  list.each(list.flatten([level_cases(), pair_cases(), build_cases()]), fn(row) {
     let found = import_rule.breaches(rule: row.rule, files: row.files)
     let paths = list.map(row.files, fn(file) { file.path })
     assert list.all(found, fn(breach) {
       list.contains(paths, breach.path)
-      || breach.path == import_rule.list_path
       || breach.path == import_rule.allowed_path
     })
-      as { row.reason <> ": the breach is at a file read or at a list" }
+      as { row.reason <> ": the breach is at a file read or at the list" }
     case row.expected {
       Placed(places) -> {
         assert list.map(found, fn(breach) { #(breach.path, breach.line) })
@@ -1377,28 +1337,6 @@ pub fn a_contract_module_is_named_in_full_test() -> Nil {
   assert list.all(import_rule.all_levels(), fn(each) {
     list.all(import_rule.contract(each), string.starts_with(_, "genesis_prime/"))
   })
-}
-
-pub fn the_shared_folder_and_the_tables_shared_rows_agree_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  let files = repository.sources(under: ["src"])
-  let real = import_rule.parse_rows(source.read(import_rule.list_path))
-  let under_folder =
-    files
-    |> list.map(fn(file) {
-      string.remove_prefix(file.path, "src/")
-      |> string.remove_suffix(".gleam")
-    })
-    |> list.filter(string.starts_with(_, "genesis_prime/shared/"))
-    |> list.sort(string.compare)
-  let shared_rows =
-    real
-    |> list.filter(fn(row) { row.level == Shared })
-    |> list.map(fn(row) { row.module })
-    |> list.sort(string.compare)
-  assert shared_rows == under_folder
-    as "the tree's shared/ folder and the table's shared rows differ"
 }
 
 pub fn every_message_to_the_unit_names_the_character_that_sent_it_test() -> Nil {

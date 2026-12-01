@@ -15,12 +15,12 @@
 
 import ask_support
 import driven_time
-import genesis_prime/game/start_place
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/service
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/strike_tell.{Threatened}
+import genesis_prime/platform/service/service
+import genesis_prime/shared/combat/strike_tell.{Threatened}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_unit
 import genesis_prime/unit/exchange.{SentByFoe}
 import gleam/erlang/process
 import gleam/int

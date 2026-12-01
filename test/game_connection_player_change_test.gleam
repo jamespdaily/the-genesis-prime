@@ -1,40 +1,42 @@
 //// What the caster's game connection does with the changes its cast rule tells another
-//// player (`genesis_prime/game/connection/casting` `cast_effects`): it tells the connection
+//// player (`genesis_prime/unit/spell/casting` `cast_effects`): it tells the connection
 //// of that player, for the stay the cast's address names, `TellLanding` to the map of a
 //// `Change` with its own connection and stay as the caster, and writes nothing to its own client. The
 //// shell decides nothing: the rule chose the change, the source and whether it outlives
 //// sight. Expected values come from these places.
-//// - `genesis_prime/game/held_changes`: a start names the caster's connection and stay
+//// - `genesis_prime/unit/sight/held_changes`: a start names the caster's connection and stay
 ////   (`from`, `from_stay`), which the player holds the change against; an end names the
 ////   caster's connection and the source.
-//// - `genesis_prime/client_connection` `TellLanding(.., to_stay, ChangeStart | ChangeEnd |
+//// - `genesis_prime/platform/client_connection` `TellLanding(.., to_stay, ChangeStart | ChangeEnd |
 ////   CastWent)`: the stay is the player's, from the address the go used (the map's `SeenBy`).
 //// - The caster is the tests' connection 1 in the stay `world_entry_support` gives its
 ////   `Entered`; the ally is connection 2 in the stay `map_support.stay(count: 2)`.
 
 import game_connection_support as support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/casting
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
+import genesis_prime/data/table/id.{
+  type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/map/message as map_message
-import genesis_prime/server
-import genesis_prime/shared/lasting
-import genesis_prime/shared/player_change.{
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type Effect, Now, OwnEffect}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/player_change.{
   Absorb, KeptWhenUnseen, PlayerCastWent, PlayerChangeEnds, PlayerChangeStarts,
   Property,
 }
-import genesis_prime/shared/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
-import genesis_prime/shared/unit_properties.{type Source, Change, Source}
-import genesis_prime/step.{type Effect, Now, OwnEffect}
-import genesis_prime/table/id.{
-  type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/unit/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
+import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules as unit_rules
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import gleam/dict

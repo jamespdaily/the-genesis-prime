@@ -1,5 +1,5 @@
 //// What the rule does with a kill script, a visible, required, marked type 5 objective of the
-//// kill table (`genesis_prime/game/objective`, `script_of`, `counts` and `settle`): the
+//// kill table (`genesis_prime/character/quest/objective`, `script_of`, `counts` and `settle`): the
 //// kill of a creature of its reward pane counts, and nothing completes it when the quest is
 //// accepted. Expected values come from these places.
 //// - `QuestObjective.type.5`, `opcode.0x361`: nothing the client sends completes a type 5
@@ -24,13 +24,15 @@
 ////   groups 2452 and 9152; group 9152 lists Creature2 61532) and 8586 (flags 33, optional).
 
 import character_tables
-import genesis_prime/game/objective.{Advanced, SendProgress, SendState}
-import genesis_prime/game/quest_log
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/target_group
-import genesis_prime/shared/objective_event.{Killed}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/character/quest/objective.{
+  Advanced, SendProgress, SendState,
+}
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/quest/objective_event.{Killed}
 import gleam/list
 import gleam/set
 import owned_test

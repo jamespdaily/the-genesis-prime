@@ -1,4 +1,4 @@
-//// A Medic's heals on the game connection (`genesis_prime/game/connection`), on the
+//// A Medic's heals on the game connection (`genesis_prime/connection/connection`), on the
 //// client's tables: Energize's shield heal and a health heal, each with the go's heal
 //// description, the vital that rises when the heal lands and what its viewers are told.
 //// Expected values come from these places.
@@ -21,40 +21,42 @@ import client_tables
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/start_place
-import genesis_prime/game/strike
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_float_stat_changed
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/loader/store as store_tables
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/message/cast_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/float32
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_float_stat_changed
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
-import genesis_prime/table/id.{Spell4EffectsId}
-import genesis_prime/table/loader/store as store_tables
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired,
+}
+import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/world_map/generation
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/spell/strike
 import gleam/list
 import gleam/option.{None, Some}
 import map_support

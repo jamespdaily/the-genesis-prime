@@ -1,4 +1,4 @@
-//// The server's Proxies (`genesis_prime/shared/server_proxy`): the row of the server_proxy
+//// The server's Proxies (`genesis_prime/shared/spell/server_proxy`): the row of the server_proxy
 //// table turned into a Proxy of the ability's tree, and every way a row is refused.
 //// Expected values come from these places, each named at its assertion:
 //// - The client's rows: `Spell4.42148` (95337: +15 of vital 6 behind prerequisite 903),
@@ -7,14 +7,14 @@
 ////   SpellPhase 2820 to 2823) and Telekinetic Strike 32893 (one go, a Proxy to 30900 aimed
 ////   at the area).
 //// - Migration 0018's seed row (26468, go 1, 42148), a server choice.
-//// - The content refusal pattern (`genesis_prime/content/refusal`): a table, a key and a rule.
+//// - The content refusal pattern (`genesis_prime/data/content/refusal`): a table, a key and a rule.
 
 import fixture_tables
-import genesis_prime/content/refusal.{type Refusal, Refusal, RowName}
-import genesis_prime/shared/server_proxy.{Row}
-import genesis_prime/shared/spell_plan.{type Plans, type Spell}
-import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/table/loader/store
+import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
+import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/spell/server_proxy.{Row}
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

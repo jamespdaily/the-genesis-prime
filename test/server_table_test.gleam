@@ -1,10 +1,10 @@
-//// The tables the server loads at its start (`genesis_prime/table/loader/
+//// The tables the server loads at its start (`genesis_prime/data/table/loader/
 //// server_table`). Expected values are these.
 //// - The list: the tables the server's rules read, each with a committed fixture file. Of the client's 384,
 ////   the Creature2 table with its ArcheType, Difficulty, DisplayGroupEntry,
 ////   DisplayInfo, OutfitGroupEntry, OverrideProperties, Resist and Tier, with
 ////   InstancePortal and PathMission
-////   (`genesis_prime/shared/spawn`),
+////   (`genesis_prime/shared/creature/spawn`),
 ////   CharacterCreation (the create request's row, the Novice set), CharacterCustomization,
 ////   CharacterCustomizationLabel (the look's rows and labels),
 ////   CustomizationParameter and CustomizationParameterMap (the bone counts),
@@ -12,20 +12,20 @@
 ////   starting level and the item formulas), ChatChannel and WorldZone (chat),
 ////   and Item2, Item2Category, Item2Family, Item2Type, ItemSlot, Spell4,
 ////   SpellLevel and CreatureLevel (the Novice loadout,
-////   `genesis_prime/shared/loadout`), with ItemDisplay and ItemDisplaySourceEntry
-////   (what a worn item is drawn with, `genesis_prime/shared/worn_visual`), and
+////   `genesis_prime/shared/item/loadout`), with ItemDisplay and ItemDisplaySourceEntry
+////   (what a worn item is drawn with, `genesis_prime/shared/item/worn_visual`), and
 ////   Quest2 and QuestObjective (the quests a saved log names and their
-////   objective slots, `genesis_prime/game/quest_log`), and
+////   objective slots, `genesis_prime/character/quest/quest_log`), and
 ////   RewardPropertyPremiumModifier (the bag and bank slots of a signature
-////   tier, `genesis_prime/shared/reward_property`), CurrencyType (the cap of a
-////   currency, `genesis_prime/game/currency`), and TargetGroup (the groups of
-////   units a kill objective counts, `genesis_prime/game/target_group`), and
+////   tier, `genesis_prime/shared/item/reward_property`), CurrencyType (the cap of a
+////   currency, `genesis_prime/character/item/currency`), and TargetGroup (the groups of
+////   units a kill objective counts, `genesis_prime/data/world/target_group`), and
 ////   Quest2Reward (the rewards of a quest a turn-in gives,
-////   `genesis_prime/game/quest_turn_in`), and Quest2Difficulty and
+////   `genesis_prime/character/quest/quest_turn_in`), and Quest2Difficulty and
 ////   LevelDifferentialAttribute (the multipliers of a quest's experience and credits,
-////   `genesis_prime/game/quest_turn_in`), and CommunicatorMessages (the rows that deliver a
+////   `genesis_prime/character/quest/quest_turn_in`), and CommunicatorMessages (the rows that deliver a
 ////   quest over the communicator), Faction2 and Faction2Relationship (the levels of one faction
-////   toward another, `genesis_prime/shared/faction_level`) are the ones a rule reads today.
+////   toward another, `genesis_prime/shared/unit/faction_level`) are the ones a rule reads today.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. The
 ////   load runs in a fresh node, since it is under the server's own key, which
@@ -33,14 +33,14 @@
 
 import fixture_tables
 import fresh_node
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/shared/appearance
-import genesis_prime/store.{LookEntry}
-import genesis_prime/table/customization_parameter
-import genesis_prime/table/customization_parameter_map
-import genesis_prime/table/id.{CharacterCustomizationLabelId, RaceId}
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/table/customization_parameter
+import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/id.{CharacterCustomizationLabelId, RaceId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{LookEntry}
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/item/appearance
 import gleam/list
 import gleam/string
 import owned_test

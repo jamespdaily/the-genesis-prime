@@ -1,5 +1,5 @@
-//// A kill's credit on the game connection (`genesis_prime/game/experience`,
-//// `genesis_prime/game/character_rule`), on the client's tables. Expected
+//// A kill's credit on the game connection (`genesis_prime/character/experience`,
+//// `genesis_prime/character/character_rule`), on the client's tables. Expected
 //// values come from these places.
 //// - `opcode.0x1ac` and `opcode.0x1ac.fields`: the experience message is five 32-bit
 ////   values, the amount the client adds to its experience, the rest experience used, a
@@ -21,11 +21,11 @@
 
 import experience_support as experience
 import game_connection_support as support
-import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news
 import gleam/option.{Some}
 import owned_test
 

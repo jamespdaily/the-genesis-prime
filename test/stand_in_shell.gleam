@@ -15,9 +15,11 @@
 //// test (to hold work in flight at a chosen place) waits for `release` through
 //// `Work.wait`.
 
-import genesis_prime/connection/script.{type Elapsed, type Players, type Script}
-import genesis_prime/service
-import genesis_prime/step.{type Now}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/script.{
+  type Elapsed, type Players, type Script,
+}
+import genesis_prime/platform/step/step.{type Now}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}

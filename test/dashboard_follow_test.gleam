@@ -9,17 +9,17 @@
 
 import dashboard_support
 import dashboard_timer_support as timers
-import tools/dashboard/follow.{type Followed, NotThere, Unreadable}
-import tools/dashboard/log_lines.{
-  Line, LogCutShorter, LogReplaced, Marker, UpdaterLog,
-}
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import tools/open_wait
 import owned_test
 import simplifile
+import tools/dashboard/follow.{type Followed, NotThere, Unreadable}
+import tools/dashboard/log_lines.{
+  Line, LogCutShorter, LogReplaced, Marker, UpdaterLog,
+}
+import tools/open_wait
 
 // ---------------------------------------------------------------------------
 // The real reader, on planted files.

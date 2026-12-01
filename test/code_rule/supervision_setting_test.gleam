@@ -63,7 +63,7 @@ pub fn a_static_supervisor_with_no_restart_limit_is_a_breach_test() -> Nil {
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.add(supervision.worker(start))",
@@ -71,7 +71,7 @@ pub fn a_static_supervisor_with_no_restart_limit_is_a_breach_test() -> Nil {
     )
   let assert [breach] = supervision_setting.missing_restart_limit(file)
     as "expected exactly one breach"
-  assert breach.path == "src/genesis_prime/login.gleam"
+  assert breach.path == "src/genesis_prime/platform/login/planted.gleam"
   assert breach.line == 7
 }
 
@@ -80,7 +80,7 @@ pub fn a_static_supervisor_that_states_its_restart_limit_is_not_a_breach_test() 
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.restart_tolerance(intensity: 3, period: 5)",
@@ -95,7 +95,7 @@ pub fn a_restart_limit_stated_late_in_the_pipeline_is_not_a_breach_test() -> Nil
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.add(supervision.worker(start))",
@@ -158,7 +158,7 @@ pub fn the_restart_limit_of_another_pipeline_does_not_excuse_a_builder_test() ->
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.restart_tolerance(intensity: 3, period: 5)",
@@ -178,7 +178,7 @@ pub fn a_builder_whose_limit_is_set_outside_its_pipeline_is_a_breach_test() -> N
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  let builder = static_supervisor.new(static_supervisor.OneForOne)",
         "  static_supervisor.restart_tolerance(builder, intensity: 3, period: 5)",
@@ -191,7 +191,7 @@ pub fn a_supervisor_module_imported_under_another_name_is_still_read_test() -> N
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file("src/genesis_prime/login.gleam", [
+    planted.file("src/genesis_prime/platform/login/planted.gleam", [
       "//// A planted module.",
       "",
       "import gleam/otp/static_supervisor as tree",
@@ -213,10 +213,10 @@ pub fn a_file_that_builds_no_supervisor_has_no_restart_limit_breach_test() -> Ni
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file("src/genesis_prime/login.gleam", [
+    planted.file("src/genesis_prime/platform/login/planted.gleam", [
       "//// A planted module.",
       "",
-      "import genesis_prime/server",
+      "import genesis_prime/root/server",
       "",
       "pub fn tree() -> Int {",
       "  server.supervisor()",
@@ -250,11 +250,11 @@ pub fn the_unit_supervisor_states_its_restart_limit_and_shutdown_time_test() -> 
   )
     as "the unit supervisor is a temporary factory whose shutdown time is its caller's"
   assert calls(
-    "wire_recording/writer.gleam",
+    "platform/recording/writer.gleam",
     "service.temporary_factory(name:, shutdown_ms:, start: start_actor)",
   )
     as "the writer supervisor is a temporary factory whose shutdown time is its caller's"
-  let factory = source.read("src/genesis_prime/service.gleam")
+  let factory = source.read("src/genesis_prime/platform/service/service.gleam")
   let assert Ok(#(_, from)) =
     string.split_once(factory, "pub fn temporary_factory(")
   let assert Ok(#(body, _)) = string.split_once(from, "\n}\n")
@@ -286,7 +286,7 @@ pub fn a_worker_with_no_shutdown_time_is_a_breach_test() -> Nil {
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.restart_tolerance(intensity: 3, period: 5)",
@@ -295,7 +295,7 @@ pub fn a_worker_with_no_shutdown_time_is_a_breach_test() -> Nil {
     )
   let assert [breach] = supervision_setting.missing_shutdown_time(file)
     as "expected exactly one breach"
-  assert breach.path == "src/genesis_prime/login.gleam"
+  assert breach.path == "src/genesis_prime/platform/login/planted.gleam"
   assert breach.line == 9
 }
 
@@ -304,7 +304,7 @@ pub fn a_worker_that_states_its_shutdown_time_is_not_a_breach_test() -> Nil {
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  let listener =",
         "    supervision.worker(start)",
@@ -327,7 +327,7 @@ pub fn a_worker_written_as_an_argument_with_a_shutdown_time_is_not_a_breach_test
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.restart_tolerance(intensity: 3, period: 5)",
@@ -344,7 +344,7 @@ pub fn a_worker_whose_shutdown_time_is_in_another_pipeline_is_a_breach_test() ->
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  let first = supervision.worker(start)",
         "  let second =",
@@ -364,7 +364,7 @@ pub fn a_supervisor_child_has_no_shutdown_time_to_state_test() -> Nil {
   use <- unitest.tag("code_rule")
   let file =
     planted.file(
-      "src/genesis_prime/login.gleam",
+      "src/genesis_prime/platform/login/planted.gleam",
       static_module([
         "  static_supervisor.new(static_supervisor.OneForOne)",
         "  |> static_supervisor.restart_tolerance(intensity: 3, period: 5)",
@@ -408,7 +408,7 @@ pub fn a_supervision_module_imported_under_another_name_is_still_read_test() -> 
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file("src/genesis_prime/login.gleam", [
+    planted.file("src/genesis_prime/platform/login/planted.gleam", [
       "//// A planted module.",
       "",
       "import gleam/otp/supervision as child",

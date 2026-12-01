@@ -1,5 +1,5 @@
 //// A go's heal rows told to the player that is its primary target
-//// (`genesis_prime/game/strike`), run as the pure rule it is on a driven clock: which go
+//// (`genesis_prime/unit/spell/strike`), run as the pure rule it is on a driven clock: which go
 //// selects a player, the tell its connection is sent, and the answer that fills the
 //// player's place in the round. Expected values come from these places.
 //// - The client's rows, kept in the fixture (`table_rows -- Spell4Effects 62019`,
@@ -18,28 +18,30 @@ import attacker_support
 import cast_support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast/state.{GoAsked} as cast_state
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/player_state
-import genesis_prime/game/shown
-import genesis_prime/game/strike.{
-  type Attacker, type Effect, type Selection, Selection,
-}
-import genesis_prime/shared/area
-import genesis_prime/shared/creature_combat.{Attackable}
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts.{Split}
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell.{
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/heal_parts.{Split}
+import genesis_prime/shared/combat/strike_tell.{
   type PlayerAnswered, type PlayerOutcome, HealLanded, HealsLanded,
   PlayerAnswered, PlayerDead,
 }
-import genesis_prime/shared/target_mechanic
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{Now}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/shared/creature/creature_combat.{Attackable}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state.{GoAsked} as cast_state
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/sight/player_state
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/strike.{
+  type Attacker, type Effect, type Selection, Selection,
+}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}

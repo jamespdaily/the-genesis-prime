@@ -1,4 +1,4 @@
-//// The cast rule's property modifiers (`genesis_prime/game/cast` `CasterChangeStarts`,
+//// The cast rule's property modifiers (`genesis_prime/unit/cast/cast` `CasterChangeStarts`,
 //// `CasterChangeEnds`). Expected values come from these places:
 //// - `Spell4Effects.effectType.11.change`: a type 11 row applies at its go plus its
 ////   delayTime for its durationTime; the kit's two rows are 135954 (BaseCritChance,
@@ -14,22 +14,22 @@
 ////   again from that go.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Effect} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/player_address
-import genesis_prime/message/float32
-import genesis_prime/message/spell_go
-import genesis_prime/shared/activate
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/spell_plan.{type Plans, Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_properties.{type Modifier, Change}
-import genesis_prime/step.{type TimerId, TimerId}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/platform/step/step.{type TimerId, TimerId}
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Plans, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_properties.{type Modifier, Change}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/sight/player_address
 import gleam/dict
 import gleam/int
 import gleam/list

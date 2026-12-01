@@ -1,15 +1,15 @@
 //// What a service shell takes from the server's own time (`service_shell.real_time`): the
 //// receiver of a stamped message reads the node's clock, not the stamp the sender put on it,
 //// and the player's hooks, which a replay counts the work with, do nothing. Expected values:
-//// the contract of `genesis_prime/connection/script` (`Caused`, `Script`) and of
-//// `genesis_prime/service/shell`; the node's clock is read before and after the input, so the
+//// the contract of `genesis_prime/platform/socket/script` (`Caused`, `Script`) and of
+//// `genesis_prime/platform/service/shell`; the node's clock is read before and after the input, so the
 //// input's time lies between the two readings.
 
 import clock_rule
-import genesis_prime/service
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step.{Input, Now}
-import genesis_prime/step/runtime
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{Input, Now}
 import gleam/erlang/process
 import owned_test
 import service_shell_test

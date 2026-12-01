@@ -43,14 +43,14 @@
 //// for any failure but a closed socket, which the peer's close gives.
 
 import connection_rule_support
-import genesis_prime/step.{
+import genesis_prime/platform/address/map_id
+import genesis_prime/platform/step/step.{
   type ConnectionEffect, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Effect, Accepted, Ask, AskId, CancelTimer, Effects,
   EffectsThenAsk, Input, OwnEffect, OwnEvent, PeerClosed, Read, ReadFailed, Rule,
   Sessions, StartTimer, Stop, TimerFired, TimerId, Unwatch, Watch, WatchEnded,
   WatchId, Woken, WriteFailed,
 }
-import genesis_prime/world_map/map_id
 import gleam/bool
 import gleam/int
 import gleam/list

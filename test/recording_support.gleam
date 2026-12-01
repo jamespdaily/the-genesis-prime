@@ -1,8 +1,8 @@
 //// What the tests of a recorder share: a folder of its own under `build/`, the
 //// wire recording read back from it, and a recorder that writes into it.
 
-import genesis_prime/seed.{type Seed}
-import genesis_prime/wire_recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
 import gleam/erlang/process

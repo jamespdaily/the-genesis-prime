@@ -1,4 +1,4 @@
-//// A class's innate passive started at each join (`genesis_prime/game/cast`
+//// A class's innate passive started at each join (`genesis_prime/unit/cast/cast`
 //// `standing_changed`, with the plans of the client's tables). The client never
 //// casts a passive and shows no buff for it, so the server starts it as a cast
 //// of the player's own with no client press. Expected values come from these
@@ -33,15 +33,15 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, GlobalCooldown, ShowsCastBar, Spell,
 }
-import genesis_prime/step.{LogDebug}
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/int
 import gleam/list

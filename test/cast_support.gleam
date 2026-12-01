@@ -9,79 +9,81 @@
 //// `blocked_only` (kind 2), `exempt`, `slow` and `unbuilt` (PressHold).
 
 import attacker_support
+import bots/game_client
 import class_resource_support
 import client_tables
 import fixture_tables
-import bots/game_client
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast
-import genesis_prime/game/cast/cost as cast_cost
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/heal_split
-import genesis_prime/game/start_place
-import genesis_prime/message/cancel_cast.{CancelCast}
-import genesis_prime/message/cast_result.{type CastResult}
-import genesis_prime/message/client_side_interaction_result.{
+import genesis_prime/data/message/cancel_cast.{CancelCast}
+import genesis_prime/data/message/cast_result.{type CastResult}
+import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/float32
-import genesis_prime/message/interaction_result
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_damage
-import genesis_prime/message/spell_effect_info.{
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_damage
+import genesis_prime/data/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
 }
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_stack_removed
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_target_info.{
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_stack_removed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_target_info.{
   type SpellTargetInfo, SpellTargetInfo,
 }
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/shared/activate
-import genesis_prime/shared/area.{type Pose}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/hit
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/look.{type Disguise, Disguise}
-import genesis_prime/shared/objective_advance
-import genesis_prime/shared/player_change
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan.{
-  type Plans, type Spell, Always, AtFirstGo, GlobalCooldown, KeepsStealth,
-  NoWeaponNeeded, Normal, Spell, StealthRow,
-}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/target_mechanic
-import genesis_prime/shared/ticking
-import genesis_prime/shared/unit_news.{type News}
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/worn_visual.{WornVisual}
-import genesis_prime/step.{type LogLevel, type Now, type TimerId, Now, TimerId}
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
   ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type LogLevel, type Now, type TimerId, Now, TimerId,
+}
+import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/item/look.{type Disguise, Disguise}
+import genesis_prime/shared/item/worn_visual.{WornVisual}
+import genesis_prime/shared/quest/objective_advance
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan.{
+  type Plans, type Spell, Always, AtFirstGo, GlobalCooldown, KeepsStealth,
+  NoWeaponNeeded, Normal, Spell, StealthRow,
+}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/spell/ticking
+import genesis_prime/shared/unit/unit_news.{type News}
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/life/heal_split
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -602,7 +604,7 @@ pub fn nothing_shown(_unit_id: Int) -> activate.Target {
 }
 
 /// The same player dead, as the connection builds it when it tells the rule of its
-/// death (`genesis_prime/game/connection/casting.caster_of`).
+/// death (`genesis_prime/unit/spell/casting.caster_of`).
 pub fn dead_caster() -> Caster {
   cast_state.Caster(..caster(), dead: True)
 }
@@ -1895,7 +1897,7 @@ pub fn run_timers_posed(
 /// are the raw ones, with the `Strike`). Only the timers due at `until_ms` or before fire,
 /// when it is given. Each step's payments and gains are taken into the caster the next
 /// timer fires for, as the connection builds the caster again from the session after each
-/// `Pay` (`genesis_prime/game/connection/casting.caster_of`); the caster after the last
+/// `Pay` (`genesis_prime/unit/spell/casting.caster_of`); the caster after the last
 /// step is returned.
 pub fn run_timers_scripted(
   caster caster: Caster,

@@ -1,5 +1,5 @@
 //// Imports the retail record's creature spells into the content tables
-//// `creature_auto_attack` and `creature_special` (genesis_prime/content): for each
+//// `creature_auto_attack` and `creature_special` (genesis_prime/root/content/content): for each
 //// spawned creature the record's page matches, the auto-attacks and specials its
 //// Abilities tab lists that the server's own load accepts.
 ////
@@ -52,22 +52,14 @@
 
 import argv
 import envoy
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/refusal
-import tools/dev_database
-import genesis_prime/digest
-import tools/import_retail_record/sql
-import tools/jabbithole_page
-import tools/language_file
-import tools/retail_creature_spell.{
-  type Auto, type Outcome, type Special, Matched, Unmatched,
-}
-import genesis_prime/shared/creature_unit_type
-import genesis_prime/table
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/table/loader/store
-import tools/table_folder
+import genesis_prime/data/content/refusal
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/digest
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/table_loader/table
+import genesis_prime/shared/creature/creature_unit_type
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
@@ -80,6 +72,14 @@ import gleam/set
 import gleam/string
 import pog
 import simplifile
+import tools/dev_database
+import tools/import_retail_record/sql
+import tools/jabbithole_page
+import tools/language_file
+import tools/retail_creature_spell.{
+  type Auto, type Outcome, type Special, Matched, Unmatched,
+}
+import tools/table_folder
 
 /// How a table's retail-record rows stood against the import's rows.
 type Counts {

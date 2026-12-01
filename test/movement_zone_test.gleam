@@ -1,4 +1,4 @@
-//// The zone the player's movement keeps (`genesis_prime/game/movement`): the last
+//// The zone the player's movement keeps (`genesis_prime/unit/movement/movement`): the last
 //// WorldZone id the client reported, which the saved place holds. Expected
 //// values come from these places.
 //// - The facts `opcode.0xf2` and `opcode.0x63a`: 0xF2 carries the WorldZone id
@@ -12,13 +12,13 @@
 ////   reader would refuse is the refusal.
 
 import character_support
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/movement.{
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/world/start_place
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/movement/movement.{
   type State, Reported, ReportedByTerrainReady, ReportedByZoneChanged,
 }
-import genesis_prime/game/start_place
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
 import owned_test

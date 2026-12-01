@@ -28,17 +28,19 @@
 //// took the firing, as when an answer was already ahead of the `Elapsed` in its mailbox:
 //// that deadline is told cancelled, at the cancel's time. One never cancelled is told fired.
 
-import genesis_prime/connection/script.{type Elapsed, type Scheduler, Elapsed}
-import load/load_sample
-import genesis_prime/step.{type TimerId}
-import genesis_prime/step/timer
-import genesis_prime/world_map/creature
+import genesis_prime/platform/socket/script.{
+  type Elapsed, type Scheduler, Elapsed,
+}
+import genesis_prime/platform/step/step.{type TimerId}
+import genesis_prime/platform/step/timer
+import genesis_prime/unit/creature/creature
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/erlang/reference.{type Reference}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import load/load_sample
 
 /// How a deadline ended.
 pub type Closure {

@@ -1,5 +1,5 @@
-//// The ability points a level rise sends (`genesis_prime/game/character_rule`,
-//// `genesis_prime/game/ability_points`), on the game connection and the client's real rows:
+//// The ability points a level rise sends (`genesis_prime/character/character_rule`,
+//// `genesis_prime/character/ability/ability_points`), on the game connection and the client's real rows:
 //// the order of the frames of a rise of a Warrior to level 10. The rises' totals are rows of
 //// `character_rows_c4_test`. Expected values come from these places.
 //// - `XpPerLevel.abilityPointsPerLevel`: 1 for ID 10, so the Warrior's rise from 9 to 10 gives

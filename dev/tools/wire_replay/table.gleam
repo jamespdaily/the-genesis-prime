@@ -46,10 +46,10 @@
 ////   exiting. The shells' calls, `take`, `next_read` and `handout`, exit with
 ////   the table's end, which ends their connection.
 
-import genesis_prime/connection/script.{type Elapsed}
-import genesis_prime/seed.{type Seed}
-import genesis_prime/step.{type Now}
-import genesis_prime/wire_recording.{type Input}
+import genesis_prime/platform/recording/wire_recording.{type Input}
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/socket/script.{type Elapsed}
+import genesis_prime/platform/step/step.{type Now}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -837,9 +837,9 @@ fn entry_of(prepared: Prepared) -> Entry {
       ordinal: prepared.ordinal,
       seed: prepared.seed,
       closing_line: prepared.closing_line,
-      last_input_at: option.from_result(list.last(
-        list.map(prepared.inputs, fn(recorded) { recorded.at }),
-      )),
+      last_input_at: option.from_result(
+        list.last(list.map(prepared.inputs, fn(recorded) { recorded.at })),
+      ),
     ),
     progress: Progress(
       pending: Untouched(inputs: prepared.inputs),

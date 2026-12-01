@@ -2,7 +2,7 @@
 //// reads of any size, so a frame may span reads and one read may hold several
 //// (ReadConnectionMessages 0x1403321a0, ReadMessageFrame 0x140331990).
 
-import genesis_prime/connection/frame.{type Frame, type FrameError}
+import genesis_prime/platform/socket/frame.{type Frame, type FrameError}
 import gleam/list
 import gleam/option.{None, Some}
 

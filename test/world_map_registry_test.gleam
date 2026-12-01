@@ -1,7 +1,7 @@
-//// Maps and the maps it starts (`genesis_prime/world_map/registry`), started under
+//// Maps and the maps it starts (`genesis_prime/map/registry`), started under
 //// a world supervisor as the server's tree starts them. Expected values come
 //// from these places.
-//// - The doc comment of `genesis_prime/world_map/registry`: the first find for
+//// - The doc comment of `genesis_prime/map/registry`: the first find for
 ////   a map starts it, the next finds the same run; each start has an
 ////   incarnation, unique in the node's life; `find` answers only the run with
 ////   the incarnation it is given and never starts a map; a map that ended is
@@ -12,7 +12,7 @@
 ////   for a Maps that gives no answer by the deadline, and `ask_run` sends only
 ////   to the run `find` finds: a map not running is `Error(Nil)`, and a Maps
 ////   that gives no answer is `NoReplyInTime` and never `NotRunning`.
-//// - The map's doc comment (`genesis_prime/world_map/map`): a player's
+//// - The map's doc comment (`genesis_prime/map/map`): a player's
 ////   connection is watched, and its end removes the player.
 //// - OTP's supervisor: a child exits with `shutdown` when told to, and a
 ////   permanent child is restarted when it crashes.
@@ -25,28 +25,28 @@ import connection_rule_support as support
 import driven_time
 import event_wait
 import game_connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/registry.{type Registry}
-import genesis_prime/connection/script
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/group_registry
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/service/shell.{type ServiceTime} as service_shell
-import genesis_prime/step.{
+import genesis_prime/map/registry.{type MapProcess} as world_map_registry
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell.{type ServiceTime} as service_shell
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/registry.{type Registry}
+import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/step.{
   type Address, Connection, ConnectionId, Input, Now, OwnEvent,
 }
-import genesis_prime/store.{type Character}
+import genesis_prime/platform/store/store.{type Character}
+import genesis_prime/root/server
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/map_id.{type MapId, MapId}
-import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/function
 import gleam/list
@@ -55,10 +55,10 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import join_support
 import mailbox_support
-import tools/open_wait
 import owned_test
 import place_support
 import spawn_support
+import tools/open_wait
 import world_entry_support
 
 /// The world supervisor as the server builds it, with the names it was built

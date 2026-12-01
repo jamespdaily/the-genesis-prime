@@ -2,9 +2,9 @@
 //// states: `GENESIS_HOME` when it is set, else `.genesis-prime` under the
 //// user's home, else `.genesis-prime` in the working folder.
 
-import tools/table_folder
 import gleam/list
 import owned_test
+import tools/table_folder
 
 pub fn the_home_is_genesis_home_else_the_users_genesis_prime_folder_test() -> Nil {
   use <- owned_test.run(5000)

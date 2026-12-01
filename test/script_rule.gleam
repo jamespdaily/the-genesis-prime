@@ -12,7 +12,7 @@
 //// The rule stops when the client closes or its socket fails.
 
 import connection_rule_support
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionRule, type ConnectionStep, Accepted,
   Effects, Input, OwnEffect, OwnEvent, PeerClosed, Read, ReadFailed, Rule, Stop,
   Write, WriteFailed,

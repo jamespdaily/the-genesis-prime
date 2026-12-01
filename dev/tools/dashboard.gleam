@@ -44,24 +44,8 @@
 ////   socket closes.
 
 import envoy
-import tools/dashboard/access.{type Gate, Gate}
-import tools/dashboard/container_follow
-import tools/dashboard/container_log
-import tools/dashboard/follow
-import tools/dashboard/host
-import tools/dashboard/log_lines
-import tools/dashboard/logs
-import tools/dashboard/overview
-import tools/dashboard/page.{type Page}
-import tools/dashboard/script
-import tools/dashboard/secret
-import tools/dashboard/socket
-import tools/dashboard/subscribers
-import tools/dashboard/web
-import tools/dev_exit
-import genesis_prime/step
-import genesis_prime/step/runtime
-import tools/table_folder
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step
 import gleam/bytes_tree
 import gleam/crypto
 import gleam/erlang/process.{type Pid, type Subject}
@@ -78,6 +62,22 @@ import gleam/result
 import lustre
 import mist.{type Connection, type ResponseData}
 import simplifile
+import tools/dashboard/access.{type Gate, Gate}
+import tools/dashboard/container_follow
+import tools/dashboard/container_log
+import tools/dashboard/follow
+import tools/dashboard/host
+import tools/dashboard/log_lines
+import tools/dashboard/logs
+import tools/dashboard/overview
+import tools/dashboard/page.{type Page}
+import tools/dashboard/script
+import tools/dashboard/secret
+import tools/dashboard/socket
+import tools/dashboard/subscribers
+import tools/dashboard/web
+import tools/dev_exit
+import tools/table_folder
 
 /// Where the dashboard listens, keeps its entry file and reads what it serves,
 /// which script reports the play service, how often it is read and how long a

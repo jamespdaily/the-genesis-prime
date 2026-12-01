@@ -1,4 +1,4 @@
-//// The wire recording's file format (genesis_prime/wire_recording): one JSON
+//// The wire recording's file format (genesis_prime/platform/recording/wire_recording): one JSON
 //// line for the header, one for each input the shell took and each write, and
 //// a closing line saying which side closed. Expected values come from these
 //// places.
@@ -13,14 +13,18 @@
 //// - The seed's size: the 32 bytes the server draws for each connection
 ////   (`step.Accepted`).
 
-import genesis_prime/seed
-import genesis_prime/step.{Now}
-import genesis_prime/wire_recording.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{
   Accepted, Answer, Answered, Client, Closing, Cut, EndedBeforeAnswer, Header,
   NoAnswerInTime, NotALine, NotRunning, OtherFormat, PeerClosed, Read,
   ReadFailed, Recording, Server, StoppedWaiting, Stopping, TimerFired, Took,
   WatchEnded, Woken, WriteFailed, Wrote,
 }
+import genesis_prime/platform/seed
+import genesis_prime/platform/step/step.{Now}
 import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}
@@ -54,6 +58,37 @@ fn header() -> wire_recording.Header {
 /// monotonic reading and a FILETIME above 2^53.
 fn at() -> step.Now {
   Now(monotonic_ms: -576_460_743_128, filetime: 134_380_604_412_280_090)
+}
+
+/// The names the three listeners recorded under before their modules moved: the recordings in
+/// `~/.genesis-prime/sittings`, the play updater's open-connection check and the replay tool
+/// find a connection by them.
+pub fn a_recording_keeps_its_name_when_its_module_moves_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #(
+        game_connection.rule_name,
+        "genesis_prime/game/connection",
+        "genesis_prime.game.connection-7.jsonl",
+      ),
+      #(
+        auth_connection.rule_name,
+        "genesis_prime/login/auth_connection",
+        "genesis_prime.login.auth_connection-7.jsonl",
+      ),
+      #(
+        sts_connection.rule_name,
+        "genesis_prime/login/sts_connection",
+        "genesis_prime.login.sts_connection-7.jsonl",
+      ),
+    ],
+    fn(row) {
+      assert row.0 == row.1 as { row.1 <> " is the header's rule name" }
+      assert recorder.file_name(rule_name: row.0, connection: 7) == row.2
+        as { row.1 <> " is the file's name" }
+    },
+  )
 }
 
 pub fn the_header_is_one_json_line_with_its_keys_in_order_test() -> Nil {

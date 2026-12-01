@@ -1,5 +1,5 @@
 //// A player's request to talk to a unit on the game connection
-//// (`genesis_prime/game/interaction`): the client's 0x7EA, which it sends when the
+//// (`genesis_prime/character/interaction`): the client's 0x7EA, which it sends when the
 //// player right-clicks a quest giver, and the server's 0x357, which alone opens
 //// the unit's dialog. Expected values come from these places.
 //// - `opcode.0x7ea` and `opcode.0x357`: the request is a unit id and a kind, 37
@@ -32,33 +32,33 @@ import experience_support
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskStore, FromStore} as _
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/interaction
-import genesis_prime/game/start_place
-import genesis_prime/game/vendor
-import genesis_prime/message/buyback_list.{BuybackList}
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
-import genesis_prime/message/dialog_responses_shown.{DialogResponsesShown}
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_place
-import genesis_prime/message/item_removed.{ItemRemoved}
-import genesis_prime/message/unit_item_visuals_changed
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/interaction_player
-import genesis_prime/shared/player_faction
-import genesis_prime/shared/random_stat_word
-import genesis_prime/shared/unit_news.{
+import genesis_prime/character/interaction
+import genesis_prime/character/vendor/vendor
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_removed.{ItemRemoved}
+import genesis_prime/data/message/unit_item_visuals_changed
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/table/id
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{type ConnectionEvent, type Event}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_news.{
   CreatureAppeared, LookChanged, PropertiesChanged,
 }
-import genesis_prime/step.{type ConnectionEvent, type Event}
-import genesis_prime/store
-import genesis_prime/table/id
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{None}

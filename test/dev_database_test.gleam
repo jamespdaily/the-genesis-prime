@@ -14,10 +14,10 @@
 
 import content_support
 import database_support
-import tools/dev_database.{Failed, NotAPool}
 import gleam/result
 import owned_test
 import pog
+import tools/dev_database.{Failed, NotAPool}
 
 /// A database of the test's own and a pool on it.
 fn pool() -> #(String, pog.Connection) {

@@ -2,14 +2,14 @@
 //// a client with the server hello and answers each ping with its pong, and
 //// nothing else. The login card's rules replace it in the server.
 
-import connection_rule_support
 import bots/frame_reader
-import genesis_prime/connection/frame
-import genesis_prime/connection/network_message.{
+import connection_rule_support
+import genesis_prime/data/message/server_hello.{type ServerHello}
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/socket/network_message.{
   Accepted, Answer, Malformed, NotNetwork,
 }
-import genesis_prime/message/server_hello.{type ServerHello}
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionStep, Effects, Input, OwnEffect, OwnEvent,
   Stop, Write,
 }

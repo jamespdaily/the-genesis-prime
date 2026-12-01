@@ -1,4 +1,4 @@
-//// The ability builder's save (`genesis_prime/game/limited_action_set`): which slots open at
+//// The ability builder's save (`genesis_prime/character/ability/limited_action_set`): which slots open at
 //// which level, what a save is accepted or refused for, and the frames that answer it.
 //// Expected values come from these places.
 //// - `ActionSlotPrereq.prerequisiteIdUnlock`: slots 0, 1 and 2 open at level 1, slot 3 at 4,
@@ -24,34 +24,34 @@ import cast_support
 import character_intent_support
 import client_tables
 import fixture_tables
-import genesis_prime/game/ability_book_frame
-import genesis_prime/game/ability_points
-import genesis_prime/game/limited_action_set.{
+import genesis_prime/character/ability/ability_book_frame
+import genesis_prime/character/ability/ability_points
+import genesis_prime/character/ability/limited_action_set.{
   Player, RowOutsideTable, RowRepeated, StoredAmp, StoredSlot, StoredTier,
 }
-import genesis_prime/game/world_entry
-import genesis_prime/message/ability_tier
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/shared/ability_book
-import genesis_prime/shared/amp_spec
-import genesis_prime/shared/loadout
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_tier
-import genesis_prime/step.{LogWarning}
-import genesis_prime/store
-import genesis_prime/table/action_slot_prereq
-import genesis_prime/table/character_creation
-import genesis_prime/table/eldan_augmentation
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/ability_tier
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/table/action_slot_prereq
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/eldan_augmentation
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
   type ClassId, type Spell4BaseId, ClassId, EldanAugmentationId, GameFormulaId,
   PrerequisiteId, Spell4BaseId,
 }
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/prerequisite as prerequisite_table
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_base
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/spell_tier
 import gleam/float
 import gleam/int
 import gleam/list

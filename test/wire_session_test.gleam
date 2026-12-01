@@ -27,21 +27,20 @@
 ////   `GENESIS_NO_CLIENT=1`.
 
 import client_tables
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/login/auth_connection
-import genesis_prime/login/sts_connection
-import genesis_prime/seed.{type Seed}
-import genesis_prime/step.{Now}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/world
-import genesis_prime/wire_recording.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{
   type Line, Answered, Header, Read, Recording, Took, Wrote,
 }
-import genesis_prime/wire_recording/recorder
-import tools/wire_replay.{Differs}
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{Now}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -49,6 +48,7 @@ import gleam/string
 import owned_test
 import recording_support
 import simplifile
+import tools/wire_replay.{Differs}
 import unitest
 import wire_replay_support as support
 

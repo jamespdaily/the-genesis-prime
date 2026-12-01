@@ -1,5 +1,5 @@
 //// A Stalker's Impale on the game connection, over the client's own tables
-//// (`genesis_prime/game/connection/casting`): the round closes with the pose each struck
+//// (`genesis_prime/unit/spell/casting`): the round closes with the pose each struck
 //// creature has in the connection's picture, and the Proxy behind prerequisite 5734 or 5735
 //// starts 39427 or 39426 by where the Stalker stands against the creature's facing.
 //// Expected values come from these places:
@@ -16,10 +16,10 @@
 
 import client_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/spell_started
-import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/spell_started
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/bool
 import gleam/list

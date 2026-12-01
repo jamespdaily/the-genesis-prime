@@ -13,19 +13,19 @@
 //// - Spell4Effects 140382: one crowd-control state (effectType 4) aimed at the area (targetFlags 4).
 
 import fixture_tables
-import genesis_prime/game/effect_row_read
-import genesis_prime/shared/spell_area.{type AreaError, type Areas}
-import genesis_prime/shared/spell_plan
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   Spell4AoeTargetConstraintsId, Spell4EffectsId, Spell4TargetMechanicsId,
   Spell4ValidTargetsId, TelegraphDamageId,
 }
-import genesis_prime/table/loader/tbl_file
-import genesis_prime/table/spell4_aoe_target_constraints
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/spell4_target_mechanics
-import genesis_prime/table/spell4_valid_targets
-import genesis_prime/table/telegraph_damage
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/data/table/spell4_aoe_target_constraints
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell4_target_mechanics
+import genesis_prime/data/table/spell4_valid_targets
+import genesis_prime/data/table/telegraph_damage
+import genesis_prime/shared/spell/spell_area.{type AreaError, type Areas}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list
 import planted_table.{type Cell, Float, Integer}

@@ -1,5 +1,5 @@
 //// Writes the Gleam codec of every message, record and union in the schema:
-//// one module for each under `src/genesis_prime/message/`, with its type, and
+//// one module for each under `src/genesis_prime/data/message/`, with its type, and
 //// for a message `encode` and `decode`, for a record or a union `write` and
 //// `read`; and the `client_message` and `server_message` modules, which decode
 //// a message the client or the server sends by its number. A message or record
@@ -9,11 +9,6 @@
 //// committed one byte for byte, and `mismatches` names each file that does
 //// not.
 
-import tools/message_schema.{
-  type Field, type Gap, type Kind, type Message, type NamedValues, type Record,
-  type Schema, type Union, type Variant,
-}
-import tools/table_rows
 import gleam/float
 import gleam/int
 import gleam/list
@@ -21,6 +16,11 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import simplifile
+import tools/message_schema.{
+  type Field, type Gap, type Kind, type Message, type NamedValues, type Record,
+  type Schema, type Union, type Variant,
+}
+import tools/table_rows
 
 /// One generated file: its path from the repository root and its text.
 pub type GeneratedFile {
@@ -44,10 +44,10 @@ pub const generated_marker = "//// Generated from `schema.toml`"
 /// The longest line `gleam format` leaves whole.
 const width = 80
 
-const directory = "src/genesis_prime/message"
+const directory = "src/genesis_prime/data/message"
 
 /// The schema file the codec is generated from.
-pub const schema_path = "src/genesis_prime/message/schema.toml"
+pub const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 /// Why the schema or the committed files could not be read.
 pub type ReadFailure {
@@ -335,10 +335,10 @@ fn union_module(union: Union) -> String {
   lines_to_text(
     list.flatten([
       header(head),
-      sorted_message_imports([
-        #("bit_stream", bit_stream_import(["DecodeError", "Reader", "Writer"])),
-        ..module_imports
-      ]),
+      sorted_message_imports(
+        bit_stream: bit_stream_import(["DecodeError", "Reader", "Writer"]),
+        messages: module_imports,
+      ),
       ["import gleam/pair", "import gleam/result", ""],
       wrap(
         "///",
@@ -565,16 +565,13 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
     False -> []
   }
   let bit_stream_types = case side {
-    ClientSends -> "{type DecodeError, type EncodeError}"
-    ServerSends -> "{type DecodeError}"
+    ClientSends -> ["DecodeError", "EncodeError"]
+    ServerSends -> ["DecodeError"]
   }
-  // `gleam format` sorts imports by module, so bit_stream sits among the messages'.
   let module_imports =
-    [
-      #("bit_stream", [
-        "import genesis_prime/message/bit_stream." <> bit_stream_types,
-      ]),
-      ..list.map(sent, fn(message) {
+    sorted_message_imports(
+      bit_stream: bit_stream_import(bit_stream_types),
+      messages: list.map(sent, fn(message) {
         #(
           message.name,
           type_import(
@@ -582,10 +579,8 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
             type_name: message_schema.type_name(message.name),
           ),
         )
-      })
-    ]
-    |> list.sort(fn(left, right) { string.compare(left.0, right.0) })
-    |> list.flat_map(fn(import_) { import_.1 })
+      }),
+    )
   let error_type = text.type_name <> "Error"
   let writing = case side {
     ClientSends -> client_writing(sent, text.type_name)
@@ -912,14 +907,14 @@ fn imports(
     })
   let gap_import = case gaps {
     [] -> []
-    [_, ..] -> ["import genesis_prime/gap"]
+    [_, ..] -> ["import genesis_prime/data/gap"]
   }
   list.flatten([
     gap_import,
-    sorted_message_imports([
-      #("bit_stream", bit_stream_import(named)),
-      ..module_imports
-    ]),
+    sorted_message_imports(
+      bit_stream: bit_stream_import(named),
+      messages: module_imports,
+    ),
     ["import gleam/result", ""],
   ])
 }
@@ -962,12 +957,13 @@ fn string_literal(text: String) -> String {
   "\"" <> string.replace(table_rows.escaped(text), "\"", "\\\"") <> "\""
 }
 
-/// The imports of message modules in the order `gleam format` keeps them: by
-/// the module's name, the bit stream module among them.
+/// The imports of the bit stream module and the message modules in the order
+/// `gleam format` keeps them: by their modules' names.
 fn sorted_message_imports(
-  imports: List(#(String, List(String))),
+  bit_stream bit_stream: List(String),
+  messages messages: List(#(String, List(String))),
 ) -> List(String) {
-  imports
+  [#("bit_stream", bit_stream), ..messages]
   |> list.sort(fn(first, second) { string.compare(first.0, second.0) })
   |> list.flat_map(fn(entry) { entry.1 })
 }
@@ -977,10 +973,11 @@ fn sorted_message_imports(
 fn bit_stream_import(types: List(String)) -> List(String) {
   let sorted = list.sort(types, string.compare)
   let items = string.join(list.map(sorted, fn(name) { "type " <> name }), ", ")
-  let line = "import genesis_prime/message/bit_stream.{" <> items <> "}"
-  case string.length(line) > width {
+  let line = "import genesis_prime/data/message/bit_stream.{" <> items <> "}"
+  // `gleam format` keeps the import whole when it fits without its last brace.
+  case string.length(line) - 1 > width {
     True -> [
-      "import genesis_prime/message/bit_stream.{",
+      "import genesis_prime/data/message/bit_stream.{",
       "  " <> items <> ",",
       "}",
     ]
@@ -994,7 +991,7 @@ fn type_import(
   module module: String,
   type_name type_name: String,
 ) -> List(String) {
-  let path = "import genesis_prime/message/" <> module <> ".{"
+  let path = "import genesis_prime/data/message/" <> module <> ".{"
   let item = "type " <> type_name
   // `gleam format` keeps the import whole when it fits without its last brace.
   case string.length(path <> item) <= width {

@@ -1,4 +1,4 @@
-//// A player's turn-in of a quest, 0x035D (`genesis_prime/game/quest_turn_in`). Expected
+//// A player's turn-in of a quest, 0x035D (`genesis_prime/character/quest/quest_turn_in`). Expected
 //// values come from these places, and never from the helpers that build the input.
 //// - `0x140553030` (the turn-in's checks) needs the quest Achieved, or an auto-complete
 ////   quest (Quest2 flags bit 0) the player could accept, and a receiver; `0x140555350`
@@ -25,24 +25,26 @@
 ////   2471 and a fixed item), 9578 (level 12, difficulty 1; a currency 6 row and an item).
 
 import character_tables
-import genesis_prime/game/experience.{GainSent, LevelRose, Progress}
-import genesis_prime/game/quest
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/quest_turn_in
-import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
-import genesis_prime/message/item_added
-import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/shared/creature_combat.{Hostile}
-import genesis_prime/shared/prerequisite
-import genesis_prime/step.{LogDebug, LogWarning}
-import genesis_prime/store.{
+import genesis_prime/character/experience.{GainSent, LevelRose, Progress}
+import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/vendor/vendor_trade.{
+  type Effect, Log, Refuse, Send,
+}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/table/id.{Item2Id, Quest2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/platform/step/step.{LogDebug, LogWarning}
+import genesis_prime/platform/store/store.{
   type QuestRow, CompletedRow, HeldItem, NewStack, Placed, StackGrowth,
 }
-import genesis_prime/table/id.{Item2Id, Quest2Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/quest2
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/quest/prerequisite
 import gleam/dict
 import gleam/int
 import gleam/list

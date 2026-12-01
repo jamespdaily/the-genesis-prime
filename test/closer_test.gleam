@@ -1,5 +1,5 @@
 //// What the closer says when it cannot close a listener
-//// (`genesis_prime/connection/closer`). The expected sentence is the closer's
+//// (`genesis_prime/platform/socket/closer`). The expected sentence is the closer's
 //// own contract in its doc comment: a listener that cannot be closed is logged
 //// as a warning with the reason Ranch gave, and the "every listener" line is
 //// not logged; Ranch has no listener under a name no listener holds
@@ -12,15 +12,15 @@ import ask_support
 import asking_rule
 import driven_time
 import event_wait
-import genesis_prime/connection/closer
+import genesis_prime/platform/socket/closer
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
-import tools/log_capture
 import mailbox_support
 import owned_test
 import supervisor_children
+import tools/log_capture
 import unitest
 
 pub fn a_listener_the_closer_cannot_close_is_logged_as_a_warning_with_the_reason_test() -> Nil {

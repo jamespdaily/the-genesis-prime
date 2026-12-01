@@ -1,13 +1,13 @@
 //// Starts the server: it loads the client's game tables from the folder named
 //// by GENESIS_TABLE_DIR, stopping at once with the reason when one does not
-//// load, then loads the content tables (genesis_prime/content) from the database
+//// load, then loads the content tables (genesis_prime/root/content/content) from the database
 //// named by PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE into persistent
 //// terms, and only then starts the supervision tree under the application's root
-//// (genesis_prime/application), with the same database. The content load waits for
+//// (genesis_prime/root/application), with the same database. The content load waits for
 //// the database as the readiness ask does, so one that is down at start is logged
 //// as unreachable and asked again until it answers, and no listener is open
 //// meanwhile. Once one read of the database has returned, and the migrations the
-//// database recorded are the files in priv/migrations (genesis_prime/migration),
+//// database recorded are the files in priv/migrations (genesis_prime/platform/migration),
 //// it prints the ready line, and it keeps the node alive until SIGTERM, which OTP
 //// turns into the tree's ordered stop and then the node's. A database that lacks
 //// a migration, ran a migration this build has no file for, ran an edited one,
@@ -16,50 +16,50 @@
 //// status 1, with no ready line, however late the database answers.
 //// It serves the client's STS and auth logins (`login`) and the game server
 //// (`game`). When GENESIS_RECORD_DIR names a folder it records each connection
-//// into it (genesis_prime/sitting).
+//// into it (genesis_prime/root/sitting).
 
 import envoy
-import genesis_prime/application
-import genesis_prime/client_archive
-import genesis_prime/client_connection.{type Bucket}
-import genesis_prime/connection/registry
-import genesis_prime/connection/script
-import genesis_prime/content
-import genesis_prime/content/class_resource as content_class_resource
-import genesis_prime/content/game_number as content_game_number
-import genesis_prime/content/objective_set
-import genesis_prime/content/projector_landing as content_projector_landing
-import genesis_prime/content/server_proxy as content_server_proxy
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/content/tutorial_quest as content_tutorial_quest
-import genesis_prime/content/vendor as content_vendor
-import genesis_prime/content/zone_welcome as content_zone_welcome
-import genesis_prime/digest
-import genesis_prime/game/arrival_objective
-import genesis_prime/game/click_objective
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/held_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/objective
-import genesis_prime/game_settings
-import genesis_prime/group_registry
-import genesis_prime/login/auth_connection
-import genesis_prime/login/sts_connection
-import genesis_prime/message/bit_stream.{Endpoint}
-import genesis_prime/migration
-import genesis_prime/readiness
-import genesis_prime/server
-import genesis_prime/service/shell as service_shell
-import genesis_prime/sitting
-import genesis_prime/step
-import genesis_prime/step/runtime
-import genesis_prime/store/worker
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/bit_stream.{Endpoint}
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/client_archive
+import genesis_prime/platform/client_connection.{type Bucket}
+import genesis_prime/platform/digest
+import genesis_prime/platform/game_settings
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/migration
+import genesis_prime/platform/readiness
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step
+import genesis_prime/platform/store/worker
+import genesis_prime/root/application
+import genesis_prime/root/content/class_resource as content_class_resource
+import genesis_prime/root/content/content
+import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
+import genesis_prime/root/server
+import genesis_prime/root/sitting
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/registry as unit_registry
-import genesis_prime/world_map/creature_registry
 import gleam/erlang/application as erlang_application
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/charlist.{type Charlist}
@@ -81,7 +81,7 @@ pub fn main() -> Nil {
 /// Starts the server as `main` does, with `change` applied to its settings
 /// last (the dev start plants a frame this way). The settings record the
 /// connections on the wire when GENESIS_RECORD_DIR names a folder
-/// (genesis_prime/sitting), which stops the program with the reason when the
+/// (genesis_prime/root/sitting), which stops the program with the reason when the
 /// sitting cannot begin. The ready line is said through `say` (`main` prints
 /// it), so a caller that starts something once the server serves does it there.
 pub fn run(
@@ -102,7 +102,7 @@ pub fn run(
 }
 
 /// The settings, with each STS, auth and game connection recorded on the wire
-/// when `read` gives GENESIS_RECORD_DIR (genesis_prime/sitting), and as they are
+/// when `read` gives GENESIS_RECORD_DIR (genesis_prime/root/sitting), and as they are
 /// when it does not. The fixture is saved from a pool of its own on `database`,
 /// whose name is not the settings' pool's. A sitting that cannot begin stops the
 /// program with the reason.
@@ -129,7 +129,7 @@ pub fn with_sitting(
   }
 }
 
-/// Loads the content tables (genesis_prime/content) into the server's own
+/// Loads the content tables (genesis_prime/root/content/content) into the server's own
 /// persistent terms, after the client's tables and before the tree, so the
 /// listeners open once the world's spawns are in place: waits for the database
 /// as the readiness ask does, and stops the program with the reasons when the
@@ -162,9 +162,9 @@ pub fn load_content(tables tables: store.Tables) -> store.Key {
 }
 
 /// Loads the game tables the server's rules read
-/// (genesis_prime/table/loader/server_table) from the folder GENESIS_TABLE_DIR
+/// (genesis_prime/root/table_loader/server_table) from the folder GENESIS_TABLE_DIR
 /// names, once, into their named records under the server's own key, which is
-/// the same in every run (genesis_prime/table/loader/store); a missing
+/// the same in every run (genesis_prime/data/table/loader/store); a missing
 /// variable or a table that does not load stops the program with the reason.
 /// Gives the loaded tables, which the game connections read, and how many
 /// tables there are.
@@ -220,7 +220,7 @@ pub fn load_migrations() -> List(migration.Migration) {
 }
 
 /// Starts the supervision tree with these settings under the application's
-/// root (genesis_prime/application), says whether the server can serve, and
+/// root (genesis_prime/root/application), says whether the server can serve, and
 /// keeps the node alive until the tree ends, which the host's SIGTERM makes
 /// through OTP. It reads the migration files once, before the tree starts.
 fn start(
@@ -641,11 +641,11 @@ fn login() -> server.Login {
 /// server hands clients to, 12 characters in the list's field (a server
 /// choice: the client keeps it in a global no Lua reads, so any value is safe,
 /// opcode.0x117), the game settings from the environment
-/// (genesis_prime/game_settings, which stops the server at start with the
+/// (genesis_prime/platform/game_settings, which stops the server at start with the
 /// reason when a variable's value is refused), the game tables and each ask
 /// given 5 s, and each playable class's resource and the game numbers the content
-/// load put under `spawns`'s key (genesis_prime/content/class_resource,
-/// genesis_prime/content/game_number). Recording is off; `run` turns it on.
+/// load put under `spawns`'s key (genesis_prime/root/content/class_resource,
+/// genesis_prime/root/content/game_number). Recording is off; `run` turns it on.
 fn game(
   tables tables: store.Tables,
   spawns spawns: store.Key,

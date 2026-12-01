@@ -1,4 +1,4 @@
-//// How worn items are drawn (`genesis_prime/shared/worn_visual`): the visuals
+//// How worn items are drawn (`genesis_prime/shared/item/worn_visual`): the visuals
 //// of a list of items in slot order, and the slot mask the character list gives
 //// the client for them. Expected values come from these places.
 //// - The Novice sets and what they wear: `novice_tables` (`Item2.novice_set`,
@@ -9,11 +9,11 @@
 //// - The rows an edge case needs are changed rows of the committed Item2 rows.
 
 import fixture_tables
-import genesis_prime/shared/worn_visual.{
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/item/worn_visual.{
   type Worn, NoDisplaySource, SlotMask, Worn,
 }
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import gleam/result

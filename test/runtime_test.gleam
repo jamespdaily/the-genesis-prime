@@ -1,10 +1,10 @@
 //// The sentences the shells and the application log for a process that ended
-//// or did not start (`genesis_prime/step/runtime`). The expected texts are
+//// or did not start (`genesis_prime/platform/step/runtime`). The expected texts are
 //// Erlang's own writing of the reason (`io_lib:format("~0p")`: an atom bare, a
 //// tuple in braces, a map as `#{key => value}`), so the log line says what
 //// ended the process.
 
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import gleam/dynamic
 import gleam/erlang/atom
 import gleam/erlang/process

@@ -32,7 +32,7 @@
 ////   list, with no count of its own (0x140c1f070: kinds 3, 9, 12 and 15 hold
 ////   n vectors after n values).
 
-import genesis_prime/message/bit_stream.{type DecodeError, type Reader}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type Reader}
 import gleam/bit_array
 import gleam/bool
 import gleam/float

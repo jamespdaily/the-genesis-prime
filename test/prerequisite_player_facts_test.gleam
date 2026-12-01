@@ -1,5 +1,5 @@
 //// The player a prerequisite check reads, made from what the game connection keeps
-//// of the entered character (`genesis_prime/game/connection/prerequisite_player`).
+//// of the entered character (`genesis_prime/unit/player/prerequisite_player`).
 //// Expected values come from these places.
 //// - `0x1403b5030` (`GetUnitFormulaLevel`): the level the client's formulas read
 ////   is the unit's stat 11 when it is not 0, else its stat 10; a unit created
@@ -16,16 +16,16 @@
 ////   which has no row; no row for 99999.
 
 import character_tables
-import genesis_prime/game/connection/prerequisite_player
-import genesis_prime/game/copies
-import genesis_prime/game/movement
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/shared/loadout
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/unit_fields
-import genesis_prime/store.{HeldItem}
-import genesis_prime/table/id.{Item2Id, Spell4BaseId}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/table/id.{Item2Id, Spell4BaseId}
+import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None}

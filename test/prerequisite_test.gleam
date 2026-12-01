@@ -1,4 +1,4 @@
-//// The prerequisite evaluator (`genesis_prime/shared/prerequisite`): a Prerequisite
+//// The prerequisite evaluator (`genesis_prime/shared/quest/prerequisite`): a Prerequisite
 //// row read as the client reads it, and checked against a subject: the live casts
 //// it is a target of, whether it is in combat, its vitals and its rolls. Expected
 //// values come from these places:
@@ -20,13 +20,13 @@
 ////   (percentage of the maximum, in 32-bit floats; 0 of 0 is not a number, which
 ////   is equal and nothing else) and `.73` (the current value cut toward zero).
 
-import genesis_prime/shared/lasting
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/shared/quest/prerequisite.{
   type Subject, AtLeast, AtMost, Equal, Fails, Greater, Less, NeverRelation,
   NotEqual, NotRead, Passes, Subject, Vital,
 }
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/prerequisite as prerequisite_table
+import genesis_prime/shared/spell/lasting
 import gleam/dict
 import gleam/int
 import gleam/list

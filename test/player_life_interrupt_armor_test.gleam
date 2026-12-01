@@ -1,5 +1,5 @@
-//// A player's Interrupt Armor (`genesis_prime/game/player_life` `armor_followed`,
-//// `properties_changed`) beside its properties (`genesis_prime/shared/unit_properties`),
+//// A player's Interrupt Armor (`genesis_prime/unit/life/player_life` `armor_followed`,
+//// `properties_changed`) beside its properties (`genesis_prime/shared/unit/unit_properties`),
 //// as the pure rules they are. Expected values come from these places.
 //// - `UnitProperty2.InterruptArmor_Threshold` (44, default 0.0 for a player:
 ////   `table_rows -- UnitProperty2 44`) is the unit's Interrupt Armor maximum, and a raised
@@ -19,16 +19,16 @@
 ////   held once.
 
 import cast_support
-import genesis_prime/game/player_life.{
-  type Life, OwnInterruptArmor, Regeneration, ToClient, ToViewers,
-}
-import genesis_prime/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties.{
   type Changed, type Properties, type Source, Change, Changed,
 }
-import genesis_prime/table/id.{UnitProperty2Id}
+import genesis_prime/unit/life/player_life.{
+  type Life, OwnInterruptArmor, Regeneration, ToClient, ToViewers,
+}
 import gleam/list
 import gleam/option.{None}
 import owned_test

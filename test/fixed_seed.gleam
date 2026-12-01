@@ -10,7 +10,7 @@
 //// ```
 ////
 //// - A listener's scripts are the server's own with the seed replaced
-////   (`genesis_prime/connection/script`), so no rule or shell knows a test runs.
+////   (`genesis_prime/platform/socket/script`), so no rule or shell knows a test runs.
 //// - `seeded` puts this on the sts, auth and game listeners of a tree's settings;
 ////   `login_support` does it wherever it makes settings, so a whole-server test is
 ////   on fixed seeds without asking.
@@ -43,9 +43,11 @@
 ////   system's source.
 
 import envoy
-import genesis_prime/connection/script.{type Scripts, Issued, Script}
-import genesis_prime/seed.{type Seed}
-import genesis_prime/server.{type Served, type Settings, Login, Served, Settings}
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
+import genesis_prime/root/server.{
+  type Served, type Settings, Login, Served, Settings,
+}
 import gleam/bit_array
 import gleam/crypto
 import gleam/int

@@ -18,85 +18,87 @@
 //// - A join the map refuses is not entered (`map_message.NotJoined`), and the character
 ////   select refuses the play (`world_entry.NotInTheWorld`).
 
+import bots/game_client
 import cast_support
 import character_intent_support
 import character_rule_driver_support as driver
 import character_tables
 import facts_support
 import fixture_tables
-import bots/game_client
 import game_connection_support
-import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character.{type State, State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, ToLink, ToUnit,
 }
-import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/copy as connection_copy
-import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/objective as connection_objective
-import genesis_prime/game/copies
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/movement
-import genesis_prime/game/objective
-import genesis_prime/game/quest_log
-import genesis_prime/game/shown
-import genesis_prime/game/start_place
-import genesis_prime/game/target_group
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
-import genesis_prime/game/world_entry
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
+import genesis_prime/data/message/item_delete
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/message/unit_item_visuals_changed
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_shield
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/item_action_failed.{ItemActionFailed}
-import genesis_prime/message/item_delete
-import genesis_prime/message/item_move
-import genesis_prime/message/item_place
-import genesis_prime/message/item_split.{ItemSplit}
-import genesis_prime/message/player_health
-import genesis_prime/message/player_movement.{PlayerMovement}
-import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_log as quest_message
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
-import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/message/unit_item_visuals_changed
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_shield
-import genesis_prime/shared/copy.{GearKind, ItemsKind, Quests, QuestsKind}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/departures
-import genesis_prime/shared/gear
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{ConnectionId, LogError, TimerId}
-import genesis_prime/store.{
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{ConnectionId, LogError, TimerId}
+import genesis_prime/platform/store/store.{
   AccountId, ForItems, HeldItem, ItemMove, ItemWords, MoveItems,
 }
-import genesis_prime/table/id.{Creature2Id, Item2Id}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/unit/copy.{GearKind, ItemsKind, Quests, QuestsKind}
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/player/copy as connection_copy
+import genesis_prime/unit/player/objective as connection_objective
 import genesis_prime/unit/readiness.{
   ClientLoading, ClientReady, InWorldLoading, Placed,
 }
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/start.{UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/tell as unit_tell
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -2323,7 +2325,7 @@ pub fn departures_rows_4_test() -> Nil {
   let before = start_place.x(movement.place(entered.movement))
   let moved_x = fn(readiness) {
     let #(after, outs) =
-      connection_movement.take(
+      movement_step.take(
         entered: unit_state.State(..entered, readiness:),
         rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),

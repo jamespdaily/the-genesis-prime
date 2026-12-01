@@ -1,9 +1,9 @@
-//// The wire recorder (genesis_prime/wire_recording/recorder) and the shell's
+//// The wire recorder (genesis_prime/platform/recording/recorder) and the shell's
 //// use of it: a connection's file holds its header, a line for each input the
 //// shell took with the time its script's clock gave it, a line for each write
 //// the socket took and, when the connection ends, a closing line naming the
 //// side that closed. Expected values come from these places.
-//// - The layout in `genesis_prime/wire_recording`: a header (rule, client
+//// - The layout in `genesis_prime/platform/recording/wire_recording`: a header (rule, client
 ////   build, tables digest, seed, accept ordinal), `Took` and `Wrote` lines in
 ////   the order they happened, a closing line, and a sequence number growing
 ////   from line to line.
@@ -11,35 +11,35 @@
 ////   connection are the values the file must hold, and the rule
 ////   (`script_rule`) writes the seed and the time of each input it takes, so
 ////   the bytes the client reads are a second record of them.
-//// - The shell's own words (genesis_prime/connection/shell): a client's close
+//// - The shell's own words (genesis_prime/platform/socket/shell): a client's close
 ////   is the input `PeerClosed` and ends the connection from the client's side,
 ////   the server's stop is `Stopping` and ends it from the server's; a
 ////   connection that is killed leaves no closing line; a recording that cannot
 ////   be written ends the connection before the step's effects.
 
 import ask_support
+import bots/socket_read
 import driven_time
-import genesis_prime/connection/script.{Issued, Script}
-import genesis_prime/seed
-import genesis_prime/step.{type Now, Effects, Now}
-import genesis_prime/step/runtime
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/recording/recorder.{WriteError}
+import genesis_prime/platform/recording/wire_recording.{
   type Closing, Accepted, Client, Closing, Cut, Header, PeerClosed, Read,
   Recording, Server, Took, Wrote,
 }
-import genesis_prime/wire_recording/recorder.{WriteError}
+import genesis_prime/platform/seed
+import genesis_prime/platform/socket/script.{Issued, Script}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type Now, Effects, Now}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import mug
-import tools/open_wait
 import owned_test
 import recording_support
 import script_rule
 import simplifile
-import bots/socket_read
+import tools/open_wait
 
 fn seed_value() -> seed.Seed {
   let assert Ok(value) =
@@ -483,14 +483,14 @@ fn callers_of(needle: String) -> List(String) {
   list.filter(files, fn(path) {
     let assert Ok(text) = simplifile.read(path) as "a source file reads"
     string.ends_with(path, ".gleam")
-    && path != "src/genesis_prime/wire_recording/recorder.gleam"
+    && path != "src/genesis_prime/platform/recording/recorder.gleam"
     && string.contains(text, needle)
   })
 }
 
 pub fn only_a_sitting_makes_a_wire_recorder_and_only_the_servers_start_asks_for_one_test() -> Nil {
   use <- owned_test.run(30_000)
-  assert callers_of("recorder.new(") == ["src/genesis_prime/sitting.gleam"]
+  assert callers_of("recorder.new(") == ["src/genesis_prime/root/sitting.gleam"]
     as "only a sitting makes a wire recorder"
   assert callers_of("sitting.recorded(") == ["src/genesis_prime.gleam"]
     as "only the server's start turns a sitting on, for the folder GENESIS_RECORD_DIR names"

@@ -1,4 +1,4 @@
-//// The QuestAdvanceObjective rule (`genesis_prime/game/quest_advance`): what a spell's type 42
+//// The QuestAdvanceObjective rule (`genesis_prime/character/quest/quest_advance`): what a spell's type 42
 //// rows do to the player's quest log and what the client is told. Expected values come from
 //// these places.
 //// - `Spell4Effects.effectType.42`: the row's dataBits00 is a Quest2 id, dataBits01 the
@@ -20,19 +20,21 @@
 //// - A server choice, named in the module doc: a checklist takes no advance, and one count a
 ////   cast.
 
-import genesis_prime/game/communicator
-import genesis_prime/game/objective.{
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/objective.{
   type Advanced, type Effect, Advanced, CompleteByServer, SendProgress,
   SendState,
 }
-import genesis_prime/game/quest_advance
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/shared/objective_advance.{type Advance, Advance}
-import genesis_prime/shared/objective_event.{type Event, Cast, CastTarget, Used}
-import genesis_prime/store.{type QuestRow}
-import genesis_prime/table/id.{Quest2Id, Spell4Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/quest2
+import genesis_prime/character/quest/quest_advance
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/objective_advance.{type Advance, Advance}
+import genesis_prime/shared/quest/objective_event.{
+  type Event, Cast, CastTarget, Used,
+}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

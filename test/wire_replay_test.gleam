@@ -5,7 +5,7 @@
 //// session runs against the real tree in `wire_session_test`. Expected values
 //// come from these places.
 //// - The replay's contract in the doc comments of `tools/wire_replay`
-////   and `genesis_prime/connection/script`: each connection is given its
+////   and `genesis_prime/platform/socket/script`: each connection is given its
 ////   recording's script in the order of the accept ordinals, the replay client
 ////   waits for the shell to have taken each input before the next it causes,
 ////   compares the stream of bytes the server writes (never how the socket cut
@@ -23,24 +23,17 @@ import ask_support
 import asking_rule
 import driven_time
 import event_wait
-import genesis_prime/connection/frame
-import genesis_prime/connection/script
-import genesis_prime/seed.{type Seed}
-import genesis_prime/service
-import genesis_prime/step.{type Now}
-import genesis_prime/table/class
-import genesis_prime/table/localized_text
-import genesis_prime/wire_recording.{
+import genesis_prime/data/table/class
+import genesis_prime/data/table/localized_text
+import genesis_prime/platform/recording/wire_recording.{
   Accepted, Answered, Client, NoAnswerInTime, PeerClosed, Read, Server,
   TimerFired, WatchEnded, Woken,
 }
-import tools/wire_replay.{
-  AwaitEnd, AwaitTaken, CloseClientSocket, Connect, Difference, Differs,
-  EndedEarly, Expect, Fire, FixtureFailed, Message, NeverTaken, NotConnected,
-  Refused, Send, Silent, StillOpen, TableLost, TimerNeverStarted, TookOutOfOrder,
-  TookUnrecordedInput, Undecoded, Unexpected,
-}
-import tools/wire_replay/table as replay_table
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/step.{type Now}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -52,7 +45,6 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
 import lingering_rule
-import tools/open_wait
 import owned_test
 import planted_table.{Integer}
 import recording_support
@@ -62,6 +54,14 @@ import script_rule
 import simplifile
 import stand_in_shell
 import supervisor_children
+import tools/open_wait
+import tools/wire_replay.{
+  AwaitEnd, AwaitTaken, CloseClientSocket, Connect, Difference, Differs,
+  EndedEarly, Expect, Fire, FixtureFailed, Message, NeverTaken, NotConnected,
+  Refused, Send, Silent, StillOpen, TableLost, TimerNeverStarted, TookOutOfOrder,
+  TookUnrecordedInput, Undecoded, Unexpected,
+}
+import tools/wire_replay/table as replay_table
 import wire_replay_support as support
 
 fn command(

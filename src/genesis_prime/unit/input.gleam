@@ -4,11 +4,11 @@
 //// `MessageModule`). It sits beside `unit/message` so that the game's `Request` can name what the
 //// host tells its unit (`TellUnit`) without importing a module that imports the `Request`.
 
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/step.{type TimerId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/unit/exchange.{type StaySent}
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message.{type CharacterMessage, type LinkMessage}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// One input of the unit's rule, by what sent it: the unit's taker (genesis_prime/unit/take)
 /// takes every one. A `Sent` input names the address it was sent to, and the unit drops one

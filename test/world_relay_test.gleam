@@ -3,10 +3,10 @@
 //// driven clock, with the map's sends to connections held at a gate the test opens
 //// (`send_gate`), so the test, not a time, decides how late they are. Expected values come
 //// from these places.
-//// - The relation protocol of the map (the doc comment of `genesis_prime/world_map/map`):
+//// - The relation protocol of the map (the doc comment of `genesis_prime/map/map`):
 ////   a creature's news, answers, credits and fight tells reach a player only from the map,
 ////   in the order the creature told the map them.
-//// - The strike round (`genesis_prime/shared/strike_tell`, `genesis_prime/game/strike`): an
+//// - The strike round (`genesis_prime/shared/combat/strike_tell`, `genesis_prime/unit/spell/strike`): an
 ////   answer is waited for 1,000 ms; the caster's round, not the map, decides that a later
 ////   answer is late.
 //// - `creature.struck`'s order: the answer, the kill credit, then the health and the death.
@@ -14,14 +14,14 @@
 import cast_struck_support
 import driven_time
 import game_connection_support
-import genesis_prime/game/strike
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell.{type Answered, Landed, Refused}
-import genesis_prime/shared/unit_news.{PeerNews}
-import genesis_prime/step
+import genesis_prime/platform/step/step
+import genesis_prime/shared/combat/strike_tell.{type Answered, Landed, Refused}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_news.{PeerNews}
+import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{SentByKill, SentByPeer, SentByTarget}
-import genesis_prime/world_map/creature
+import genesis_prime/unit/spell/strike
 import gleam/list
 import gleam/result
 import legal_order_support

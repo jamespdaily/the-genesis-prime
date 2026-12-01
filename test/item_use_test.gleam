@@ -1,5 +1,5 @@
 //// What the client lets a player do with an item before it sends 0x943
-//// (`genesis_prime/game/item_use`). Expected values come from these places.
+//// (`genesis_prime/unit/spell/item_use`). Expected values come from these places.
 //// - UseItem `0x1403998e0` and StartItemUseCast `0x140398cc0`: the item's spell is
 ////   ItemSpecial.spell4IdOnActivate of Item2.itemSpecialId00; the checks run in the
 ////   order the prerequisite of Item2.prerequisiteId (17, UseItem), charges (25), level (26),
@@ -21,19 +21,19 @@
 
 import character_tables
 import fixture_tables
-import genesis_prime/game/item_use.{
-  Declined, NotSentByClient, UnreadPrerequisite,
-}
-import genesis_prime/message/cast_result.{
+import genesis_prime/data/message/cast_result.{
   ItemCharges, ItemObjectiveComplete, ItemQuestRequirementsNotMet,
   ItemTooHighLevel, SpellPreRequisites,
 }
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/table/id.{type Spell4Id, Item2Id, Spell4Id}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/table/id.{type Spell4Id, Item2Id, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/unit/spell/item_use.{
+  Declined, NotSentByClient, UnreadPrerequisite,
+}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import owned_test

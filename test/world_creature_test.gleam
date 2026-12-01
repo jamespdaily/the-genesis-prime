@@ -1,6 +1,6 @@
 //// Creatures running under the creature supervisor, started by their map when a
 //// player first sees their spawn and stopped when no player has for the idle stop
-//// (`genesis_prime/world_map/creature`, `creature_supervisor`,
+//// (`genesis_prime/unit/creature/creature`, `creature_supervisor`,
 //// `creature_registry`). Expected values come from these places.
 //// - The design of the world spawns (the Design artifact of issue 375, sections 3
 ////   and 6): a creature runs only while a player sees its spawn and up to the idle
@@ -10,7 +10,7 @@
 ////   `Gone` to the players and its spawn returns as a new unit after the respawn
 ////   time; a map run that ends ends its creatures.
 //// - A creature's life is the number of the watch its map opened on it, from 1 in
-////   a run; the first player's connection takes watch 1 (`genesis_prime/world_map/map`
+////   a run; the first player's connection takes watch 1 (`genesis_prime/map/map`
 ////   `joined_new`), so the first creature a player sees has life 2.
 //// - Message 0x262 of a creature (`opcode.0x262.creature`): Creature2 id, stats
 ////   0 and 10, both factions, the display; the values are the Virtual Battle
@@ -25,39 +25,39 @@ import cast_support
 import creature_news_support
 import driven_time
 import event_wait
-import genesis_prime/game/cast/state as cast_state
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_position_command
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_position_command
-import genesis_prime/service
-import genesis_prime/shared/creature_spawn
-import genesis_prime/shared/hit
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell.{Answered, Landed}
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{PeerNews}
-import genesis_prime/step
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/map/registry.{type MapProcess}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/step/step
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{PeerNews}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{SentByMap, SentByPeer}
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/registry.{type MapProcess}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
 import mailbox_support
-import tools/open_wait
 import owned_test
 import place_support
 import planted_table.{Integer}
 import spawn_support
 import spell_tables
+import tools/open_wait
 import world_support.{type Message, type World, ForUnit, Marker}
 import world_watch_support
 
@@ -490,7 +490,7 @@ type Done {
 }
 
 /// What the caster's connection does with the go's effects, in their order, as
-/// `genesis_prime/game/connection/casting` and the server carry them out: each frame
+/// `genesis_prime/unit/spell/casting` and the server carry them out: each frame
 /// is written, and each removal is told to the creature by its address as a
 /// `Despawn`, to the map. Returns what it did, in order.
 fn carried_out(
@@ -790,7 +790,7 @@ fn cast_news(message: Message) -> Result(String, Nil) {
 }
 
 /// The answer of a fighter the strike hit, as its connection's hit rule gives it
-/// (genesis_prime/game/player_life): one damage description for the special's damage effect
+/// (genesis_prime/unit/life/player_life): one damage description for the special's damage effect
 /// `spell4_effects_id`.
 fn hit_answer(
   key key: strike_tell.Key,

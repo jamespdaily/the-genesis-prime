@@ -23,9 +23,7 @@
 ////
 //// Bits that are infinity or not a number hold no float and print alone.
 
-import genesis_prime/message/float32
-import tools/message_generator.{type ReadFailure, NotASchema, NotRead}
-import tools/message_schema.{type Kind, type Schema}
+import genesis_prime/data/message/float32
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -33,6 +31,8 @@ import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
+import tools/message_generator.{type ReadFailure, NotASchema, NotRead}
+import tools/message_schema.{type Kind, type Schema}
 
 /// The fields of each generated message and record type, by its type name:
 /// each field's name and how its value is shown.

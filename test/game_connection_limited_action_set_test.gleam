@@ -1,4 +1,4 @@
-//// The builder's save, 0xB1, on the game connection (`genesis_prime/game/connection`): the rule
+//// The builder's save, 0xB1, on the game connection (`genesis_prime/connection/connection`): the rule
 //// is `limited_action_set_test`'s and the character's own rows are `character_rows_c4_test`'s;
 //// this keeps the connection's answer of a save that changes the tiers, in order, and the
 //// refusal of one the points cannot cover. Expected values come from these places.
@@ -12,11 +12,11 @@ import ability_book_support
 import ability_points_support
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/step
-import genesis_prime/store
-import genesis_prime/table/id.{ClassId}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
+import genesis_prime/platform/store/store
 import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option.{None}

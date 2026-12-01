@@ -1,29 +1,29 @@
 //// What the unit's rule reads of the game's content and settings: the tables and the content
-//// loads the unit's rules (genesis_prime/game/connection `resource`, `look`, `movement`,
+//// loads the unit's rules (genesis_prime/connection/connection `resource`, `look`, `movement`,
 //// `properties`, `life_effect`, `absorption`, `healing`, `landing`, `copy`, `projector`,
 //// `casting`, `item_spend`, `visibility_check`, `level_up`, `dash`) read beside the unit's own
 //// state. The ability trees, the activate spells, the cast-a-spell objectives' spells and the
 //// level-up fanfares are worked out from the tables where they are read (`plans`,
 //// `held_plans`, `activations`, `shortcut_spells`, `level_ups`). The host makes it from the connection's
-//// settings (genesis_prime/game/connection/state `unit_rules`); nothing here changes in a stay.
+//// settings (genesis_prime/connection/state `unit_rules`); nothing here changes in a stay.
 
-import genesis_prime/game/level_up
-import genesis_prime/game/projector
-import genesis_prime/game/shortcut_spell
-import genesis_prime/game/target_group
-import genesis_prime/shared/activate
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/held_tier
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/shared/server_proxy.{type ServerProxies}
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spell_tier
-import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spell_tier
+import genesis_prime/unit/movement/projector
+import genesis_prime/unit/spell/level_up
+import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/game_number.{type GameNumbers}
 import gleam/dict.{type Dict}
 
 /// The settings the unit reads.
@@ -32,33 +32,33 @@ pub type UnitRules {
     /// The client's game tables: a race's hit radius, the gear's bases, the level's properties.
     tables: table_store.Tables,
     /// The Tutorial row each WorldZone shows when the player lands in it or walks into it
-    /// (genesis_prime/shared/zone_welcome).
+    /// (genesis_prime/shared/player/zone_welcome).
     zone_welcomes: ZoneWelcomes,
     /// Where each of the training simulation's projectors puts a player
-    /// (genesis_prime/game/projector).
+    /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
     /// The Proxies the server plants into the client's ability trees
-    /// (genesis_prime/shared/server_proxy).
+    /// (genesis_prime/shared/spell/server_proxy).
     server_proxies: ServerProxies,
     /// The visibility prerequisites of each world, which the unit's end-of-step check reads
-    /// (genesis_prime/game/connection/visibility_check).
+    /// (genesis_prime/unit/sight/visibility_check).
     visibility: Dict(Int, List(Prerequisite)),
     /// How long the unit holds a cast its caster finished, as the longest an ask of the
-    /// connection is held (genesis_prime/game/client_casts).
+    /// connection is held (genesis_prime/unit/spell/client_casts).
     ask_deadline_ms: Int,
     /// The numbers the server chose, which the unit's life reads for its regeneration
     /// (`player_life.regeneration`) when it starts.
     numbers: GameNumbers,
     /// The resource each playable class has, which the unit's start reads
-    /// (genesis_prime/shared/class_resource).
+    /// (genesis_prime/shared/spell/class_resource).
     class_resources: class_resource.Classes,
     /// The countdown 0x92 answers a camp request with, in milliseconds
-    /// (genesis_prime/game_settings `camp_countdown_ms`).
+    /// (genesis_prime/platform/game_settings `camp_countdown_ms`).
     camp_countdown_ms: Int,
     /// What the objectives of the player's quest log offer a use of a unit for: given the view of
     /// the log, whether a use of the unit (its creature group, the checklist index, the spawn)
     /// counts for an open objective, which the client's use prompt reads
-    /// (genesis_prime/game/objective `use_targets`, built with the script tables).
+    /// (genesis_prime/character/quest/objective `use_targets`, built with the script tables).
     use_targets: fn(QuestView) ->
       fn(target_group.Unit, Int, objective_event.SpawnedUnit) -> Bool,
   )
@@ -75,7 +75,7 @@ pub fn plans(rules rules: UnitRules) -> spell_plan.Plans {
 
 /// The ability trees a press reads for the unit: `plans`' with the plan of the tier the player
 /// holds in the active set put under each ability they hold above tier 1
-/// (genesis_prime/shared/held_tier), then the server's Proxies planted into those plans.
+/// (genesis_prime/shared/spell/held_tier), then the server's Proxies planted into those plans.
 pub fn held_plans(
   rules rules: UnitRules,
   entered entered: unit_state.State,
@@ -93,18 +93,18 @@ pub fn held_plans(
 }
 
 /// The activate spells' plans and prerequisites the cast rule reads
-/// (genesis_prime/shared/activate).
+/// (genesis_prime/shared/spell/activate).
 pub fn activations(rules rules: UnitRules) -> activate.Activations {
   activate.activations(tables: rules.tables)
 }
 
 /// The plans of the spells the cast-a-spell objectives name
-/// (genesis_prime/game/shortcut_spell).
+/// (genesis_prime/unit/spell/shortcut_spell).
 pub fn shortcut_spells(rules rules: UnitRules) -> shortcut_spell.Shortcuts {
   shortcut_spell.shortcuts(tables: rules.tables)
 }
 
-/// The plans of the level-up fanfares (genesis_prime/game/level_up).
+/// The plans of the level-up fanfares (genesis_prime/unit/spell/level_up).
 pub fn level_ups(rules rules: UnitRules) -> level_up.Fanfares {
   level_up.fanfares(tables: rules.tables)
 }

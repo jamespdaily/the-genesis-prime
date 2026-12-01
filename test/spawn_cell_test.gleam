@@ -1,11 +1,11 @@
-//// The cell index of a world's spawns (`genesis_prime/shared/spawn_cell`).
+//// The cell index of a world's spawns (`genesis_prime/shared/creature/spawn_cell`).
 //// Expected values come from the rule the module states: a cell is a square of
 //// 256 units on x and z, a spawn is in the one cell its x and z fall in, and
 //// `near` lists the spawns of every cell whose nearest point to a place is within
 //// the range, so a spawn within the range of a place is always among them.
 
-import genesis_prime/shared/spawn_cell
-import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/shared/creature/spawn_cell
 import gleam/int
 import gleam/list
 import owned_test

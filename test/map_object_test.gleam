@@ -1,4 +1,4 @@
-//// The static objects a map tells its players of (`genesis_prime/world_map/map`,
+//// The static objects a map tells its players of (`genesis_prime/map/map`,
 //// `ObjectsSeen` and `ObjectsUnseen`), run as the pure rule it is: inputs in, new
 //// state and effects out. Expected values come from these places.
 //// - The design of the static objects (the issue's "Design" artifact, its shape):
@@ -12,19 +12,19 @@
 //// - Unit ids (check 10, `0x140561c30`, the map's unit id rule): one id space for
 ////   players, creatures and objects, never 0, never given to two units, below
 ////   2^20.
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive.
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 //// - Server time (the map's clock rule): milliseconds since the map started, so
 ////   a join at 6000 of a map started at 5000 stamps 1000.
 
 import connection_rule_support as support
+import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
-import genesis_prime/shared/static_object.{CreatedWithChecklist}
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, Reply, Send, Started,
 }
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/static_object.{CreatedWithChecklist}
 import gleam/list
 import map_spawn_support as spawns
 import map_support

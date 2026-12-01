@@ -8,7 +8,7 @@
 
 import ask_support
 import envoy
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import gleam/bool
 import gleam/erlang/process.{type Name}
 import gleam/int
@@ -16,8 +16,8 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/string
-import tools/open_wait
 import pog
+import tools/open_wait
 
 /// Where the Postgres server is. Read from PGHOST, PGPORT, PGUSER and
 /// PGPASSWORD with the defaults `./check` uses: the socket directory /tmp,

@@ -3,17 +3,15 @@
 
 import client_tables
 import fixture_tables
-import tools/fixture_rows
-import genesis_prime/table/creature2
-import genesis_prime/table/creature2_outfit_info
-import genesis_prime/table/faction2
-import genesis_prime/table/faction2_relationship
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/loader/tbl_file
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
-import genesis_prime/table/world
-import tools/table_rows
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_outfit_info
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/faction2_relationship
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/world
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -23,6 +21,8 @@ import literal_area
 import owned_test
 import planted_table
 import simplifile
+import tools/fixture_rows
+import tools/table_rows
 import unitest
 
 fn the_spell(id: Int) -> spell4.Spell4 {

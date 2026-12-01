@@ -8,17 +8,17 @@
 //// in each row.
 
 import dashboard_reading_support as support
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string
+import lustre/element
+import owned_test
 import tools/dashboard/host_reading.{
   type Reading, Database, Fresh, LiveLockClient, LiveLockGone, LiveLockOwnerless,
   LiveLockRun, MachineDown, Reading, Server, UpdateLockFree, UpdateLockGone,
   UpdateLockOwnerless, UpdateLockRun, Updater,
 }
 import tools/dashboard/overview.{Model}
-import gleam/list
-import gleam/option.{None, Some}
-import gleam/string
-import lustre/element
-import owned_test
 
 fn html_of(reading: Reading) -> String {
   element.to_string(overview.view(Model(reading: Some(reading))))

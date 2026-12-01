@@ -4,12 +4,12 @@
 //// empty list says "no gaps". The registry's entries are checked by what they must be (plain,
 //// not repeated, free of change-log words) and for one fixed entry of the quest module.
 
-import tools/coverage/gaps
-import genesis_prime/gap.{Entry}
+import genesis_prime/data/gap.{Entry}
 import gleam/list
 import gleam/string
 import owned_test
 import simplifile
+import tools/coverage/gaps
 import unitest
 
 pub fn the_gaps_section_groups_entries_by_area_in_declared_order_test() -> Nil {

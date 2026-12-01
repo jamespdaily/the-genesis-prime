@@ -1,31 +1,33 @@
 //// What a map tells the players about each other, run as the pure rule it is: inputs in,
 //// new state and effects out. Expected values come from these places.
-//// - The relation protocol of the map (the doc comment of `genesis_prime/world_map/map`),
+//// - The relation protocol of the map (the doc comment of `genesis_prime/map/map`),
 ////   which a player's sight with another player follows as a creature's does: a pair that
 ////   comes into sight is given a generation the map never gave before and its relation
 ////   awaits the owner's snapshot of it; the owner's news is relayed only to a pair whose
 ////   snapshot was relayed, in connection order; a pair that leaves sight ends under the
 ////   generation it began with, and the viewer is told so (`PlayerUnseen`) whether or not
 ////   it took the snapshot. The creature model is the same rules in `map_relay_test`.
-//// - The relay table (`genesis_prime/world_map/relay`): a landing is delivered to the
+//// - The relay table (`genesis_prime/map/relay`): a landing is delivered to the
 ////   player in the stay it names, whatever the players see, with the source check of its
 ////   kind.
 //// - A player's move is no news: the mover tells its viewers itself and the map only
-////   decides sight (`genesis_prime/shared/move_stamp`).
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive.
+////   decides sight (`genesis_prime/shared/unit/move_stamp`).
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 
 import connection_rule_support as support
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/player_change
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_casts.{EndsAt, HeldEffect}
-import genesis_prime/shared/unit_news.{Health, PeerNews}
-import genesis_prime/shared/unit_properties.{Source}
-import genesis_prime/step.{type QuietServiceStep, WatchEnded, WatchId}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map
-import genesis_prime/world_map/unit_address
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, WatchEnded, WatchId,
+}
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_casts.{EndsAt, HeldEffect}
+import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
+import genesis_prime/shared/unit/unit_properties.{Source}
 import gleam/bool
 import gleam/int
 import gleam/list

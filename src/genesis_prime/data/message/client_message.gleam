@@ -1,0 +1,569 @@
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// Every message the client sends, by its number: a variant for each message
+//// of the schema that travels client to server or either way, `decode` to read
+//// a body by its message's number, `encode` to write it back, `message_id` to
+//// give its number and `name` to give its name in the schema. A number no such
+//// message has is reported as unknown.
+
+import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/camp_finished.{type CampFinished}
+import genesis_prime/data/message/camp_request.{type CampRequest}
+import genesis_prime/data/message/cancel_cast.{type CancelCast}
+import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/character_select_start.{
+  type CharacterSelectStart,
+}
+import genesis_prime/data/message/choose_realm.{type ChooseRealm}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_control_echoed.{
+  type ClientControlEchoed,
+}
+import genesis_prime/data/message/client_option.{type ClientOption}
+import genesis_prime/data/message/client_side_interaction_result.{
+  type ClientSideInteractionResult,
+}
+import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
+import genesis_prime/data/message/close_notice.{type CloseNotice}
+import genesis_prime/data/message/create_character.{type CreateCharacter}
+import genesis_prime/data/message/create_character_carrier.{
+  type CreateCharacterCarrier,
+}
+import genesis_prime/data/message/credd_exchange_request.{
+  type CreddExchangeRequest,
+}
+import genesis_prime/data/message/dash.{type Dash}
+import genesis_prime/data/message/dash_press.{type DashPress}
+import genesis_prime/data/message/delete_character.{type DeleteCharacter}
+import genesis_prime/data/message/dialog_responses_shown.{
+  type DialogResponsesShown,
+}
+import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/graphics_report.{type GraphicsReport}
+import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
+import genesis_prime/data/message/interaction_request.{type InteractionRequest}
+import genesis_prime/data/message/item_delete.{type ItemDelete}
+import genesis_prime/data/message/item_move.{type ItemMove}
+import genesis_prime/data/message/item_split.{type ItemSplit}
+import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/login_request.{type LoginRequest}
+import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/network_report.{type NetworkReport}
+import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
+import genesis_prime/data/message/own_commodity_orders_request.{
+  type OwnCommodityOrdersRequest,
+}
+import genesis_prime/data/message/ping.{type Ping}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/pong.{type Pong}
+import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
+import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
+import genesis_prime/data/message/quest_accept.{type QuestAccept}
+import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
+import genesis_prime/data/message/quest_mention.{type QuestMention}
+import genesis_prime/data/message/quest_retry.{type QuestRetry}
+import genesis_prime/data/message/quest_track.{type QuestTrack}
+import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
+import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
+import genesis_prime/data/message/send_chat_line.{type SendChatLine}
+import genesis_prime/data/message/send_whisper.{type SendWhisper}
+import genesis_prime/data/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
+import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{type VendorSale}
+import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
+import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
+import genesis_prime/data/message/world_message.{type WorldMessage}
+import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
+
+/// A message the client sends, decoded: one variant for each message.
+pub type ClientMessage {
+  Ping(message: Ping)
+  Pong(message: Pong)
+  CloseNotice(message: CloseNotice)
+  LoginRequest(message: LoginRequest)
+  GameHelloReply(message: GameHelloReply)
+  CharacterSelectStart(message: CharacterSelectStart)
+  RealmSelectStart(message: RealmSelectStart)
+  ClientWrapper(message: ClientWrapper)
+  WorldMessage(message: WorldMessage)
+  CreateCharacter(message: CreateCharacter)
+  CreateCharacterCarrier(message: CreateCharacterCarrier)
+  PlayCharacter(message: PlayCharacter)
+  DeleteCharacter(message: DeleteCharacter)
+  RenameCharacter(message: RenameCharacter)
+  ChooseRealm(message: ChooseRealm)
+  QuestAccept(message: QuestAccept)
+  QuestTurnIn(message: QuestTurnIn)
+  QuestRetry(message: QuestRetry)
+  QuestAbandon(message: QuestAbandon)
+  QuestMention(message: QuestMention)
+  QuestIgnore(message: QuestIgnore)
+  QuestTrack(message: QuestTrack)
+  ClientControlEchoed(message: ClientControlEchoed)
+  TerrainLoaded(message: TerrainLoaded)
+  CampRequest(message: CampRequest)
+  CampFinished(message: CampFinished)
+  PlayerMovement(message: PlayerMovement)
+  WorldZoneChanged(message: WorldZoneChanged)
+  WorldEntryOptions(message: WorldEntryOptions)
+  MoveSpeedSetting(message: MoveSpeedSetting)
+  ImpactSeverity(message: ImpactSeverity)
+  FellBelowFloor(message: FellBelowFloor)
+  SendChatLine(message: SendChatLine)
+  SendWhisper(message: SendWhisper)
+  CastAbility(message: CastAbility)
+  CastActivate(message: CastActivate)
+  ItemUse(message: ItemUse)
+  CastObjectiveAbility(message: CastObjectiveAbility)
+  ClientActivateUnit(message: ClientActivateUnit)
+  AbilityHold(message: AbilityHold)
+  ItemMove(message: ItemMove)
+  ItemSplit(message: ItemSplit)
+  ItemDelete(message: ItemDelete)
+  ActionSetSave(message: ActionSetSave)
+  Dash(message: Dash)
+  DashPress(message: DashPress)
+  InnateIndexChosen(message: InnateIndexChosen)
+  ReplayLevelUp(message: ReplayLevelUp)
+  CancelCast(message: CancelCast)
+  ClientSideInteractionResult(message: ClientSideInteractionResult)
+  ChooseResurrection(message: ChooseResurrection)
+  WatchdogReport(message: WatchdogReport)
+  FrameTimeReport(message: FrameTimeReport)
+  NetworkReport(message: NetworkReport)
+  GraphicsReport(message: GraphicsReport)
+  StatisticEvent(message: StatisticEvent)
+  PreGameActivity(message: PreGameActivity)
+  ClientOption(message: ClientOption)
+  ScanbotRequest(message: ScanbotRequest)
+  OwnAuctionsRequest(message: OwnAuctionsRequest)
+  OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
+  CreddExchangeRequest(message: CreddExchangeRequest)
+  TradeCancel(message: TradeCancel)
+  InputKeySetRequest(message: InputKeySetRequest)
+  InteractionRequest(message: InteractionRequest)
+  DialogResponsesShown(message: DialogResponsesShown)
+  VendorPurchase(message: VendorPurchase)
+  VendorSale(message: VendorSale)
+  VendorBuyback(message: VendorBuyback)
+  VendorSellJunk(message: VendorSellJunk)
+}
+
+/// Why a body is not a message the client sends.
+pub type ClientMessageError {
+  /// No message the client sends has this number.
+  UnknownMessage(message_id: Int)
+  /// The body is not the message its number names.
+  Malformed(message_id: Int, error: DecodeError)
+}
+
+/// The message a body holds, read by the decoder of the message its number
+/// names.
+pub fn decode(
+  message_id message_id: Int,
+  body body: BitArray,
+) -> Result(ClientMessage, ClientMessageError) {
+  case message_id {
+    0x0000 -> decoded(body, message_id, ping.decode, Ping)
+    0x0001 -> decoded(body, message_id, pong.decode, Pong)
+    0x0002 -> decoded(body, message_id, close_notice.decode, CloseNotice)
+    0x0592 -> decoded(body, message_id, login_request.decode, LoginRequest)
+    0x058F -> decoded(body, message_id, game_hello_reply.decode, GameHelloReply)
+    0x07E0 ->
+      decoded(
+        body,
+        message_id,
+        character_select_start.decode,
+        CharacterSelectStart,
+      )
+    0x07A4 ->
+      decoded(body, message_id, realm_select_start.decode, RealmSelectStart)
+    0x0244 -> decoded(body, message_id, client_wrapper.decode, ClientWrapper)
+    0x038C -> decoded(body, message_id, world_message.decode, WorldMessage)
+    0x025B ->
+      decoded(body, message_id, create_character.decode, CreateCharacter)
+    0x025C ->
+      decoded(
+        body,
+        message_id,
+        create_character_carrier.decode,
+        CreateCharacterCarrier,
+      )
+    0x07DD -> decoded(body, message_id, play_character.decode, PlayCharacter)
+    0x0352 ->
+      decoded(body, message_id, delete_character.decode, DeleteCharacter)
+    0x0786 ->
+      decoded(body, message_id, rename_character.decode, RenameCharacter)
+    0x07DF -> decoded(body, message_id, choose_realm.decode, ChooseRealm)
+    0x035B -> decoded(body, message_id, quest_accept.decode, QuestAccept)
+    0x035D -> decoded(body, message_id, quest_turn_in.decode, QuestTurnIn)
+    0x0365 -> decoded(body, message_id, quest_retry.decode, QuestRetry)
+    0x035A -> decoded(body, message_id, quest_abandon.decode, QuestAbandon)
+    0x0360 -> decoded(body, message_id, quest_mention.decode, QuestMention)
+    0x035E -> decoded(body, message_id, quest_ignore.decode, QuestIgnore)
+    0x0364 -> decoded(body, message_id, quest_track.decode, QuestTrack)
+    0x0635 ->
+      decoded(
+        body,
+        message_id,
+        client_control_echoed.decode,
+        ClientControlEchoed,
+      )
+    0x00F2 -> decoded(body, message_id, terrain_loaded.decode, TerrainLoaded)
+    0x00BF -> decoded(body, message_id, camp_request.decode, CampRequest)
+    0x00C0 -> decoded(body, message_id, camp_finished.decode, CampFinished)
+    0x0637 -> decoded(body, message_id, player_movement.decode, PlayerMovement)
+    0x063A ->
+      decoded(body, message_id, world_zone_changed.decode, WorldZoneChanged)
+    0x00D5 ->
+      decoded(body, message_id, world_entry_options.decode, WorldEntryOptions)
+    0x063B ->
+      decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
+    0x00FB -> decoded(body, message_id, impact_severity.decode, ImpactSeverity)
+    0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
+    0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
+    0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
+    0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
+    0x0097 -> decoded(body, message_id, cast_activate.decode, CastActivate)
+    0x0943 -> decoded(body, message_id, item_use.decode, ItemUse)
+    0x009D ->
+      decoded(
+        body,
+        message_id,
+        cast_objective_ability.decode,
+        CastObjectiveAbility,
+      )
+    0x00B3 ->
+      decoded(body, message_id, client_activate_unit.decode, ClientActivateUnit)
+    0x04DB -> decoded(body, message_id, ability_hold.decode, AbilityHold)
+    0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
+    0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
+    0x0149 -> decoded(body, message_id, item_delete.decode, ItemDelete)
+    0x00B1 -> decoded(body, message_id, action_set_save.decode, ActionSetSave)
+    0x015C -> decoded(body, message_id, dash.decode, Dash)
+    0x00DE -> decoded(body, message_id, dash_press.decode, DashPress)
+    0x016F ->
+      decoded(body, message_id, innate_index_chosen.decode, InnateIndexChosen)
+    0x07A5 -> decoded(body, message_id, replay_level_up.decode, ReplayLevelUp)
+    0x0801 -> decoded(body, message_id, cancel_cast.decode, CancelCast)
+    0x0805 ->
+      decoded(
+        body,
+        message_id,
+        client_side_interaction_result.decode,
+        ClientSideInteractionResult,
+      )
+    0x015A ->
+      decoded(body, message_id, choose_resurrection.decode, ChooseResurrection)
+    0x023C -> decoded(body, message_id, watchdog_report.decode, WatchdogReport)
+    0x0240 ->
+      decoded(body, message_id, frame_time_report.decode, FrameTimeReport)
+    0x023F -> decoded(body, message_id, network_report.decode, NetworkReport)
+    0x023E -> decoded(body, message_id, graphics_report.decode, GraphicsReport)
+    0x023D -> decoded(body, message_id, statistic_event.decode, StatisticEvent)
+    0x0241 ->
+      decoded(body, message_id, pre_game_activity.decode, PreGameActivity)
+    0x012B -> decoded(body, message_id, client_option.decode, ClientOption)
+    0x0180 -> decoded(body, message_id, scanbot_request.decode, ScanbotRequest)
+    0x03ED ->
+      decoded(body, message_id, own_auctions_request.decode, OwnAuctionsRequest)
+    0x03EC ->
+      decoded(
+        body,
+        message_id,
+        own_commodity_orders_request.decode,
+        OwnCommodityOrdersRequest,
+      )
+    0x0269 ->
+      decoded(
+        body,
+        message_id,
+        credd_exchange_request.decode,
+        CreddExchangeRequest,
+      )
+    0x018F -> decoded(body, message_id, trade_cancel.decode, TradeCancel)
+    0x0570 ->
+      decoded(
+        body,
+        message_id,
+        input_key_set_request.decode,
+        InputKeySetRequest,
+      )
+    0x07EA ->
+      decoded(body, message_id, interaction_request.decode, InteractionRequest)
+    0x0356 ->
+      decoded(
+        body,
+        message_id,
+        dialog_responses_shown.decode,
+        DialogResponsesShown,
+      )
+    0x00BE -> decoded(body, message_id, vendor_purchase.decode, VendorPurchase)
+    0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
+    0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
+    0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    _ -> Error(UnknownMessage(message_id:))
+  }
+}
+
+/// The bytes of a message's body, or the first field that cannot be written.
+pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
+  case message {
+    Ping(message:) -> ping.encode(message)
+    Pong(message:) -> pong.encode(message)
+    CloseNotice(message:) -> close_notice.encode(message)
+    LoginRequest(message:) -> login_request.encode(message)
+    GameHelloReply(message:) -> game_hello_reply.encode(message)
+    CharacterSelectStart(message:) -> character_select_start.encode(message)
+    RealmSelectStart(message:) -> realm_select_start.encode(message)
+    ClientWrapper(message:) -> client_wrapper.encode(message)
+    WorldMessage(message:) -> world_message.encode(message)
+    CreateCharacter(message:) -> create_character.encode(message)
+    CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
+    PlayCharacter(message:) -> play_character.encode(message)
+    DeleteCharacter(message:) -> delete_character.encode(message)
+    RenameCharacter(message:) -> rename_character.encode(message)
+    ChooseRealm(message:) -> choose_realm.encode(message)
+    QuestAccept(message:) -> quest_accept.encode(message)
+    QuestTurnIn(message:) -> quest_turn_in.encode(message)
+    QuestRetry(message:) -> quest_retry.encode(message)
+    QuestAbandon(message:) -> quest_abandon.encode(message)
+    QuestMention(message:) -> quest_mention.encode(message)
+    QuestIgnore(message:) -> quest_ignore.encode(message)
+    QuestTrack(message:) -> quest_track.encode(message)
+    ClientControlEchoed(message:) -> client_control_echoed.encode(message)
+    TerrainLoaded(message:) -> terrain_loaded.encode(message)
+    CampRequest(message:) -> camp_request.encode(message)
+    CampFinished(message:) -> camp_finished.encode(message)
+    PlayerMovement(message:) -> player_movement.encode(message)
+    WorldZoneChanged(message:) -> world_zone_changed.encode(message)
+    WorldEntryOptions(message:) -> world_entry_options.encode(message)
+    MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
+    ImpactSeverity(message:) -> impact_severity.encode(message)
+    FellBelowFloor(message:) -> fell_below_floor.encode(message)
+    SendChatLine(message:) -> send_chat_line.encode(message)
+    SendWhisper(message:) -> send_whisper.encode(message)
+    CastAbility(message:) -> cast_ability.encode(message)
+    CastActivate(message:) -> cast_activate.encode(message)
+    ItemUse(message:) -> item_use.encode(message)
+    CastObjectiveAbility(message:) -> cast_objective_ability.encode(message)
+    ClientActivateUnit(message:) -> client_activate_unit.encode(message)
+    AbilityHold(message:) -> ability_hold.encode(message)
+    ItemMove(message:) -> item_move.encode(message)
+    ItemSplit(message:) -> item_split.encode(message)
+    ItemDelete(message:) -> item_delete.encode(message)
+    ActionSetSave(message:) -> action_set_save.encode(message)
+    Dash(message:) -> dash.encode(message)
+    DashPress(message:) -> dash_press.encode(message)
+    InnateIndexChosen(message:) -> innate_index_chosen.encode(message)
+    ReplayLevelUp(message:) -> replay_level_up.encode(message)
+    CancelCast(message:) -> cancel_cast.encode(message)
+    ClientSideInteractionResult(message:) ->
+      client_side_interaction_result.encode(message)
+    ChooseResurrection(message:) -> choose_resurrection.encode(message)
+    WatchdogReport(message:) -> watchdog_report.encode(message)
+    FrameTimeReport(message:) -> frame_time_report.encode(message)
+    NetworkReport(message:) -> network_report.encode(message)
+    GraphicsReport(message:) -> graphics_report.encode(message)
+    StatisticEvent(message:) -> statistic_event.encode(message)
+    PreGameActivity(message:) -> pre_game_activity.encode(message)
+    ClientOption(message:) -> client_option.encode(message)
+    ScanbotRequest(message:) -> scanbot_request.encode(message)
+    OwnAuctionsRequest(message:) -> own_auctions_request.encode(message)
+    OwnCommodityOrdersRequest(message:) ->
+      own_commodity_orders_request.encode(message)
+    CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    TradeCancel(message:) -> trade_cancel.encode(message)
+    InputKeySetRequest(message:) -> input_key_set_request.encode(message)
+    InteractionRequest(message:) -> interaction_request.encode(message)
+    DialogResponsesShown(message:) -> dialog_responses_shown.encode(message)
+    VendorPurchase(message:) -> vendor_purchase.encode(message)
+    VendorSale(message:) -> vendor_sale.encode(message)
+    VendorBuyback(message:) -> vendor_buyback.encode(message)
+    VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+  }
+}
+
+/// The number of a message.
+pub fn message_id(message: ClientMessage) -> Int {
+  case message {
+    Ping(..) -> ping.message_id
+    Pong(..) -> pong.message_id
+    CloseNotice(..) -> close_notice.message_id
+    LoginRequest(..) -> login_request.message_id
+    GameHelloReply(..) -> game_hello_reply.message_id
+    CharacterSelectStart(..) -> character_select_start.message_id
+    RealmSelectStart(..) -> realm_select_start.message_id
+    ClientWrapper(..) -> client_wrapper.message_id
+    WorldMessage(..) -> world_message.message_id
+    CreateCharacter(..) -> create_character.message_id
+    CreateCharacterCarrier(..) -> create_character_carrier.message_id
+    PlayCharacter(..) -> play_character.message_id
+    DeleteCharacter(..) -> delete_character.message_id
+    RenameCharacter(..) -> rename_character.message_id
+    ChooseRealm(..) -> choose_realm.message_id
+    QuestAccept(..) -> quest_accept.message_id
+    QuestTurnIn(..) -> quest_turn_in.message_id
+    QuestRetry(..) -> quest_retry.message_id
+    QuestAbandon(..) -> quest_abandon.message_id
+    QuestMention(..) -> quest_mention.message_id
+    QuestIgnore(..) -> quest_ignore.message_id
+    QuestTrack(..) -> quest_track.message_id
+    ClientControlEchoed(..) -> client_control_echoed.message_id
+    TerrainLoaded(..) -> terrain_loaded.message_id
+    CampRequest(..) -> camp_request.message_id
+    CampFinished(..) -> camp_finished.message_id
+    PlayerMovement(..) -> player_movement.message_id
+    WorldZoneChanged(..) -> world_zone_changed.message_id
+    WorldEntryOptions(..) -> world_entry_options.message_id
+    MoveSpeedSetting(..) -> move_speed_setting.message_id
+    ImpactSeverity(..) -> impact_severity.message_id
+    FellBelowFloor(..) -> fell_below_floor.message_id
+    SendChatLine(..) -> send_chat_line.message_id
+    SendWhisper(..) -> send_whisper.message_id
+    CastAbility(..) -> cast_ability.message_id
+    CastActivate(..) -> cast_activate.message_id
+    ItemUse(..) -> item_use.message_id
+    CastObjectiveAbility(..) -> cast_objective_ability.message_id
+    ClientActivateUnit(..) -> client_activate_unit.message_id
+    AbilityHold(..) -> ability_hold.message_id
+    ItemMove(..) -> item_move.message_id
+    ItemSplit(..) -> item_split.message_id
+    ItemDelete(..) -> item_delete.message_id
+    ActionSetSave(..) -> action_set_save.message_id
+    Dash(..) -> dash.message_id
+    DashPress(..) -> dash_press.message_id
+    InnateIndexChosen(..) -> innate_index_chosen.message_id
+    ReplayLevelUp(..) -> replay_level_up.message_id
+    CancelCast(..) -> cancel_cast.message_id
+    ClientSideInteractionResult(..) -> client_side_interaction_result.message_id
+    ChooseResurrection(..) -> choose_resurrection.message_id
+    WatchdogReport(..) -> watchdog_report.message_id
+    FrameTimeReport(..) -> frame_time_report.message_id
+    NetworkReport(..) -> network_report.message_id
+    GraphicsReport(..) -> graphics_report.message_id
+    StatisticEvent(..) -> statistic_event.message_id
+    PreGameActivity(..) -> pre_game_activity.message_id
+    ClientOption(..) -> client_option.message_id
+    ScanbotRequest(..) -> scanbot_request.message_id
+    OwnAuctionsRequest(..) -> own_auctions_request.message_id
+    OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
+    CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    TradeCancel(..) -> trade_cancel.message_id
+    InputKeySetRequest(..) -> input_key_set_request.message_id
+    InteractionRequest(..) -> interaction_request.message_id
+    DialogResponsesShown(..) -> dialog_responses_shown.message_id
+    VendorPurchase(..) -> vendor_purchase.message_id
+    VendorSale(..) -> vendor_sale.message_id
+    VendorBuyback(..) -> vendor_buyback.message_id
+    VendorSellJunk(..) -> vendor_sell_junk.message_id
+  }
+}
+
+/// The name of a message in the schema.
+pub fn name(message: ClientMessage) -> String {
+  case message {
+    Ping(..) -> "ping"
+    Pong(..) -> "pong"
+    CloseNotice(..) -> "close_notice"
+    LoginRequest(..) -> "login_request"
+    GameHelloReply(..) -> "game_hello_reply"
+    CharacterSelectStart(..) -> "character_select_start"
+    RealmSelectStart(..) -> "realm_select_start"
+    ClientWrapper(..) -> "client_wrapper"
+    WorldMessage(..) -> "world_message"
+    CreateCharacter(..) -> "create_character"
+    CreateCharacterCarrier(..) -> "create_character_carrier"
+    PlayCharacter(..) -> "play_character"
+    DeleteCharacter(..) -> "delete_character"
+    RenameCharacter(..) -> "rename_character"
+    ChooseRealm(..) -> "choose_realm"
+    QuestAccept(..) -> "quest_accept"
+    QuestTurnIn(..) -> "quest_turn_in"
+    QuestRetry(..) -> "quest_retry"
+    QuestAbandon(..) -> "quest_abandon"
+    QuestMention(..) -> "quest_mention"
+    QuestIgnore(..) -> "quest_ignore"
+    QuestTrack(..) -> "quest_track"
+    ClientControlEchoed(..) -> "client_control_echoed"
+    TerrainLoaded(..) -> "terrain_loaded"
+    CampRequest(..) -> "camp_request"
+    CampFinished(..) -> "camp_finished"
+    PlayerMovement(..) -> "player_movement"
+    WorldZoneChanged(..) -> "world_zone_changed"
+    WorldEntryOptions(..) -> "world_entry_options"
+    MoveSpeedSetting(..) -> "move_speed_setting"
+    ImpactSeverity(..) -> "impact_severity"
+    FellBelowFloor(..) -> "fell_below_floor"
+    SendChatLine(..) -> "send_chat_line"
+    SendWhisper(..) -> "send_whisper"
+    CastAbility(..) -> "cast_ability"
+    CastActivate(..) -> "cast_activate"
+    ItemUse(..) -> "item_use"
+    CastObjectiveAbility(..) -> "cast_objective_ability"
+    ClientActivateUnit(..) -> "client_activate_unit"
+    AbilityHold(..) -> "ability_hold"
+    ItemMove(..) -> "item_move"
+    ItemSplit(..) -> "item_split"
+    ItemDelete(..) -> "item_delete"
+    ActionSetSave(..) -> "action_set_save"
+    Dash(..) -> "dash"
+    DashPress(..) -> "dash_press"
+    InnateIndexChosen(..) -> "innate_index_chosen"
+    ReplayLevelUp(..) -> "replay_level_up"
+    CancelCast(..) -> "cancel_cast"
+    ClientSideInteractionResult(..) -> "client_side_interaction_result"
+    ChooseResurrection(..) -> "choose_resurrection"
+    WatchdogReport(..) -> "watchdog_report"
+    FrameTimeReport(..) -> "frame_time_report"
+    NetworkReport(..) -> "network_report"
+    GraphicsReport(..) -> "graphics_report"
+    StatisticEvent(..) -> "statistic_event"
+    PreGameActivity(..) -> "pre_game_activity"
+    ClientOption(..) -> "client_option"
+    ScanbotRequest(..) -> "scanbot_request"
+    OwnAuctionsRequest(..) -> "own_auctions_request"
+    OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
+    CreddExchangeRequest(..) -> "credd_exchange_request"
+    TradeCancel(..) -> "trade_cancel"
+    InputKeySetRequest(..) -> "input_key_set_request"
+    InteractionRequest(..) -> "interaction_request"
+    DialogResponsesShown(..) -> "dialog_responses_shown"
+    VendorPurchase(..) -> "vendor_purchase"
+    VendorSale(..) -> "vendor_sale"
+    VendorBuyback(..) -> "vendor_buyback"
+    VendorSellJunk(..) -> "vendor_sell_junk"
+  }
+}
+
+fn decoded(
+  body: BitArray,
+  message_id: Int,
+  decode: fn(BitArray) -> Result(message, DecodeError),
+  variant: fn(message) -> ClientMessage,
+) -> Result(ClientMessage, ClientMessageError) {
+  case decode(body) {
+    Ok(message) -> Ok(variant(message))
+    Error(error) -> Error(Malformed(message_id:, error:))
+  }
+}

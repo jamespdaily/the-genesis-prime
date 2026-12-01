@@ -28,14 +28,14 @@
 
 import connection_rule_support
 import gate_rule
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionEffect, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Effect, type Outcome, Accepted, Answered, Ask, AskId,
   Effects, EffectsThenAsk, EndedBeforeAnswer, Input, NoAnswerInTime, NotRunning,
   OwnEffect, OwnEvent, PeerClosed, Read, ReadFailed, Rule, Stop, StoppedWaiting,
   Stopping, Write, WriteFailed,
 }
-import genesis_prime/store
+import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 

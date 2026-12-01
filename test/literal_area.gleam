@@ -21,7 +21,7 @@
 ////   test's own tables are built on its heap, so no test leaves a term in the
 ////   area or waits for the collector to release one.
 
-import genesis_prime/table/loader/store.{type Tables}
+import genesis_prime/data/table/loader/store.{type Tables}
 
 /// Starts a process that keeps the file holding the literal allocator's highest
 /// carriers size so far, in bytes, as decimal digits and a line end. The file

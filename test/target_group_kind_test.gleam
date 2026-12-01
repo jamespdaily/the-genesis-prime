@@ -1,4 +1,4 @@
-//// The decode of a TargetGroup row's `type` into one kind (genesis_prime/game/target_group_kind).
+//// The decode of a TargetGroup row's `type` into one kind (genesis_prime/data/kind/target_group_kind).
 //// Expected values and their sources:
 //// - The client's tester `0x1403b4a20` switches on the type: 1 and 2 test the unit's
 ////   Creature2 id, 3 and 4 its current Faction2 id, 5 and 6 its race, 7 and 8 its class,
@@ -11,11 +11,11 @@
 ////   and 13 3).
 
 import client_tables
-import genesis_prime/game/target_group_kind.{
+import genesis_prime/data/kind/target_group_kind.{
   AllOf, AnyOf, ByClass, ByCreature, ByFaction, ByRace, BySet, ByUnitRace,
   NotClass, NotCreature, NotFaction, NotRace, NotUnitRace, Unread,
 }
-import genesis_prime/table/target_group
+import genesis_prime/data/table/target_group
 import gleam/list
 import owned_test
 import unitest

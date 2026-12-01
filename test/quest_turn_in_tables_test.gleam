@@ -6,14 +6,14 @@
 //// a plain number, so the tables load all the same.
 
 import client_tables
-import genesis_prime/game/communicator
-import genesis_prime/game/vendor_trade.{Log}
-import genesis_prime/step.{LogWarning}
-import genesis_prime/table/id.{Item2Id, Quest2RewardId}
-import genesis_prime/table/item2
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/quest2
-import genesis_prime/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/id.{Item2Id, Quest2RewardId}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/platform/step/step.{LogWarning}
 import gleam/int
 import gleam/list
 import gleam/set

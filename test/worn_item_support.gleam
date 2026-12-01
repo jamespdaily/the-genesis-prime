@@ -4,7 +4,7 @@
 //// root of the committed rows) and where it is held: location 0 is worn, 1 is a bag.
 
 import fixture_tables
-import genesis_prime/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import gleam/list
 import item_flags_support
 

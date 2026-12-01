@@ -13,20 +13,22 @@
 
 import client_tables
 import content_support
-import genesis_prime/game/click_objective
-import genesis_prime/game/objective.{type Advanced, ReleaseUnit, SendProgress}
-import genesis_prime/game/objective_kind
-import genesis_prime/game/objective_units
-import genesis_prime/game/quest_log
-import genesis_prime/game/target_group
-import genesis_prime/shared/creature_quest
-import genesis_prime/shared/objective_event.{Used}
-import genesis_prime/shared/quest_row
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest2
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/objective.{
+  type Advanced, ReleaseUnit, SendProgress,
+}
+import genesis_prime/character/quest/objective_units
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest2
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/quest/objective_event.{Used}
+import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/set

@@ -1,4 +1,4 @@
-//// The departures terminals (`genesis_prime/shared/departures`): which log opens each
+//// The departures terminals (`genesis_prime/shared/player/departures`): which log opens each
 //// terminal's link (read by `objective_link.of` from the creature's own columns), where
 //// each lands the player, and which choice objective is whose. Expected values come from
 //// these places.
@@ -19,12 +19,12 @@
 import character_tables
 import departures_support
 import fixture_tables
-import genesis_prime/game/start_place
-import genesis_prime/shared/activate.{type Link, ClosedLink, OpenLink}
-import genesis_prime/shared/departures.{NotATerminal, TravelClosed}
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place
+import genesis_prime/shared/player/departures.{NotATerminal, TravelClosed}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate.{type Link, ClosedLink, OpenLink}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

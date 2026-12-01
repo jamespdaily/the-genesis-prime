@@ -1,17 +1,17 @@
-//// The text of the generated `genesis_prime/table/id` module: one typed id for
+//// The text of the generated `genesis_prime/data/table/id` module: one typed id for
 //// each table, so one table's id cannot pass as another's. They are all in one
 //// module because tables name each other's ids, and Gleam refuses modules that
 //// import each other.
 
-import tools/table_generator/difference
-import tools/table_generator/reference.{type Table}
 import gleam/list
 import gleam/string
+import tools/table_generator/difference
+import tools/table_generator/reference.{type Table}
 
-/// The module name of the typed ids, under `genesis_prime/table/`.
+/// The module name of the typed ids, under `genesis_prime/data/table/`.
 pub const module_name = "id"
 
-/// The module `genesis_prime/table/id` for the tables given, in the order
+/// The module `genesis_prime/data/table/id` for the tables given, in the order
 /// given.
 pub fn render(tables tables: List(Table)) -> String {
   let ids =

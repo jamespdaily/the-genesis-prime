@@ -6,7 +6,7 @@
 //// `0x1800277f0` (how headers are read: duplicates refused, spaces around the
 //// colon allowed) and `0x180024dd0` (the status line).
 
-import genesis_prime/login/sts_wire.{Request}
+import genesis_prime/platform/login/sts_wire.{Request}
 import gleam/bit_array
 import gleam/int
 import gleam/list

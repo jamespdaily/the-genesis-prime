@@ -1,6 +1,6 @@
 //// The shared ask module on plain processes and its deadline as a table.
 //// Expected values come from these places.
-//// - The doc comments of `genesis_prime/step/asking`: the wait takes only the
+//// - The doc comments of `genesis_prime/platform/step/asking`: the wait takes only the
 ////   answers, the target's end and the exits, and ends at the node's deadline
 ////   whatever else arrives; the parent's exit ends it as `ParentStopping`, another
 ////   process's is skipped; the ask's deadline is the node's time for its input plus
@@ -12,14 +12,14 @@
 
 import ask_support
 import event_wait
-import genesis_prime/step.{type Now, Ask, AskId, Now}
-import genesis_prime/step/asking
+import genesis_prime/platform/step/asking
+import genesis_prime/platform/step/step.{type Now, Ask, AskId, Now}
 import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
 import mailbox_support
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 /// A process that sends `target` 500 messages that no wait takes, as fast as it can.
 fn flooding(target: process.Pid) -> process.Pid {

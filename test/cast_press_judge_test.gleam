@@ -1,5 +1,5 @@
 //// What the client refuses of a press at another player, in its order
-//// (`genesis_prime/game/cast/press_target`). Expected values come from these places.
+//// (`genesis_prime/unit/cast/press_target`). Expected values come from these places.
 //// - `0x1403ad540` (`CheckCastTargetFaction`, before the caster checks) and `0x1403b4560`
 ////   (`CheckCastPlayerTargetFaction`, in `CheckCastUnitTargetRange`), with the fact file's
 ////   `Spell4TargetMechanics.flags` and `Spell4ValidTargets.targetBitmask`: the mechanics flag
@@ -15,21 +15,21 @@
 ////   lags), the only value here the client does not give.
 
 import cast_support as support
-import genesis_prime/game/cast/press_target
-import genesis_prime/game/cast/state.{type Caster, type Verdict} as cast_state
-import genesis_prime/game/held_state.{type HeldState, HeldState}
-import genesis_prime/game/player_state.{type PlayerState, PlayerState}
-import genesis_prime/game/start_place
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/shared/faction_level.{
-  type Disposition, Friendly, Hostile, Neutral,
-}
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/world/start_place
+import genesis_prime/shared/spell/spell_plan.{
   type Spell, type TargetAim, FacesWithin, Limits, MustBeDead, MustBeInCombat,
   OutOfCombatOnly, PetBits, Spell, TargetAim,
 }
-import genesis_prime/shared/target_mechanic.{Targeted, Targeting}
+import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
+import genesis_prime/shared/unit/faction_level.{
+  type Disposition, Friendly, Hostile, Neutral,
+}
+import genesis_prime/unit/cast/press_target
+import genesis_prime/unit/cast/state.{type Caster, type Verdict} as cast_state
+import genesis_prime/unit/sight/held_state.{type HeldState, HeldState}
+import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string

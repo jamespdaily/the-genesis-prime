@@ -1,5 +1,5 @@
 //// The coverage measure of the client's messages after the reports and window
-//// requests are taken (`genesis_prime/game/dropped`). Expected values come from
+//// requests are taken (`genesis_prime/link/dropped`). Expected values come from
 //// these places.
 //// - The rule of the measure's `partial` list: a handled type whose client
 ////   behaviour needs a server reply or state the engine lacks states it, with
@@ -19,18 +19,16 @@
 
 import coverage_support
 import dropped_support.{type Recorded, Recorded}
-import tools/coverage/engine
-import tools/coverage/measurement.{
-  Handled, HandledWithGap, Measured, TypeLine,
-}
-import tools/coverage/sent_message
-import genesis_prime/game/connection as game_connection
-import tools/unhandled_ranking
-import genesis_prime/wire_recording.{Accepted, Client, Read}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
 import gleam/list
 import gleam/string
 import owned_test
 import recording_support
+import tools/coverage/engine
+import tools/coverage/measurement.{Handled, HandledWithGap, Measured, TypeLine}
+import tools/coverage/sent_message
+import tools/unhandled_ranking
 import unitest
 import wire_replay_support as wire
 

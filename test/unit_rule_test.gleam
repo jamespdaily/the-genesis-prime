@@ -4,62 +4,62 @@
 //// a movement message, the answer to a report. Layer: pure rule, no process.
 
 import character_tables
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/forward
-import genesis_prime/game/connection/frames
-import genesis_prime/game/connection/life as connection_life
-import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/objective as connection_objective
-import genesis_prime/game/connection/report
-import genesis_prime/game/connection/unit_sent
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
-import genesis_prime/game/quest
-import genesis_prime/game/shown
-import genesis_prime/game/start_place
-import genesis_prime/game/strike
-import genesis_prime/game/target_group
-import genesis_prime/map/message as map_message
-import genesis_prime/message/choose_resurrection.{ChooseResurrection}
-import genesis_prime/message/quest_abandon.{QuestAbandon}
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/random
-import genesis_prime/shared/character_address.{CharacterAddress}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/cooldown
-import genesis_prime/shared/copy.{type Revisions, Revisions}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/departures
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/objective_advance
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_report.{Report}
-import genesis_prime/step.{TimerId}
-import genesis_prime/table/id.{
+import genesis_prime/character/quest/quest
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/id.{
   ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
 }
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/random
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/player/character_address.{CharacterAddress}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_advance
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/copy.{type Revisions, Revisions}
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_report.{Report}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/life/life as connection_life
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out
+import genesis_prime/unit/player/forward
+import genesis_prime/unit/player/objective as connection_objective
+import genesis_prime/unit/player/report
 import genesis_prime/unit/readiness
+import genesis_prime/unit/sight/frames
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/sight/unit_sent
+import genesis_prime/unit/spell/strike
 import genesis_prime/unit/start.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
 }
 import genesis_prime/unit/state.{type Derived, Derived}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address
+import genesis_prime/unit/unit_timer
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -414,14 +414,14 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
 }
 
 /// The unit forwards what the character decides on as `ToCharacter(Event(..))`, with the facts it
-/// reads at that moment (genesis_prime/shared/unit_facts): the zone the client reports changes
+/// reads at that moment (genesis_prime/shared/unit/unit_facts): the zone the client reports changes
 /// the unit's place, and the event that follows it carries the place it now stands at and its
 /// life, and no units, since the character's quests count none.
 pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   use <- owned_test.run(20_000)
   let entered = entered()
   let taken =
-    connection_movement.take(
+    movement_step.take(
       entered:,
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
@@ -560,7 +560,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   // The terrain the client reports loaded is told to the map and then to the character as
   // `TerrainReady`, before the move's event.
   let #(_, loaded) =
-    connection_movement.take(
+    movement_step.take(
       entered:,
       rules: world_entry_support.unit_rules(),
       now:,
@@ -580,7 +580,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
 
 /// A client intent the character decides is forwarded by the unit with the facts it reads when it
 /// takes it: its place, and its life with whether it is dead and in a fight and the health a save
-/// keeps (genesis_prime/shared/unit_facts). The unit is not changed, and a later news does not
+/// keeps (genesis_prime/shared/unit/unit_facts). The unit is not changed, and a later news does not
 /// reach a forwarded intent (the Design of #1483, 4.5, X3). Health 736 is the class-4 level-1
 /// character's, as in the report rows below.
 pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_when_taken_test() -> Nil {
