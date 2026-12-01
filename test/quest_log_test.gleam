@@ -213,7 +213,14 @@ pub fn a_saved_entry_the_client_would_refuse_fails_the_load_test() -> Nil {
   ]
   let assert world_entry.Join(..) = loaded_holding(quests: placeholder_rows)
     as "a placeholder id the state setter does not refuse loads"
-  // And the connection ends for a refused log, writing no 0x35F and no entry.
+  Nil
+}
+
+/// Kept: the end of the connection for a refused log is the host's decision (host, until 11b);
+/// the rule's part is `a_saved_entry_the_client_would_refuse_fails_the_load_test`.
+pub fn a_refused_saved_log_ends_the_connection_with_one_error_line_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The connection ends for a refused log, writing no 0x35F and no entry.
   let #(_, taken) =
     game_connection_support.joining_holding(
       in_character_select: game_connection_support.in_select(),
