@@ -209,6 +209,20 @@ fn recorded_welcomes() -> zone_welcome.ZoneWelcomes {
   welcomes
 }
 
+/// The game connection's settings reading the client's whole tables and the
+/// zone welcomes a recording is made and replayed under: a session recorded on
+/// a live server and one replayed meet the same tables, so the bytes that read
+/// them agree.
+pub fn on_the_clients_tables(
+  settings settings: connection_state.Settings,
+) -> connection_state.Settings {
+  connection_state.Settings(
+    ..settings,
+    tables: client_tables.shared(),
+    zone_welcomes: recorded_welcomes(),
+  )
+}
+
 /// Replays the session in `folder` against a listener whose connections run
 /// `rule`, with no ask to answer.
 pub fn run(
@@ -483,11 +497,7 @@ fn session_settings(
     game: wire_replay.serve_from(
       server.Served(
         ..settings.game,
-        settings: connection_state.Settings(
-          ..servers.game.settings,
-          tables: client_tables.shared(),
-          zone_welcomes: recorded_welcomes(),
-        ),
+        settings: on_the_clients_tables(servers.game.settings),
       ),
       replay,
     ),

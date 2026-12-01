@@ -47,6 +47,7 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{Now}
+import genesis_prime/root/server
 import genesis_prime/root/sitting
 import gleam/erlang/process
 import gleam/int
@@ -399,11 +400,21 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
   let time = driven_time.new()
   let started =
     login_support.start_on(time:, shared:, database:, change: fn(settings) {
-      sitting.recorded(
-        settings:,
-        folder: sitting_folder,
-        client_build: client_archive.target_build,
-        tables_digest: table_store.digest(client_tables.shared()),
+      let recorded =
+        sitting.recorded(
+          settings:,
+          folder: sitting_folder,
+          client_build: client_archive.target_build,
+          tables_digest: table_store.digest(client_tables.shared()),
+        )
+      // The live server reads the tables the replay reads, so the character
+      // list carries the same visuals in both.
+      server.Settings(
+        ..recorded,
+        game: server.Served(
+          ..recorded.game,
+          settings: support.on_the_clients_tables(recorded.game.settings),
+        ),
       )
     })
   let ports = login_support.ports(started)

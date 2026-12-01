@@ -9,9 +9,14 @@
 //// ```
 ////
 //// - The folder is made when it is missing, and holds the fixture of the
-////   account `GENESIS_PLAY_ACCOUNT` names and its characters as the database
-////   holds them when the sitting starts (genesis_prime/platform/recording/fixture),
-////   which a replay starts from. A sitting with no account to keep is refused.
+////   accounts of `GENESIS_RECORD_ACCOUNTS` (login names separated by commas;
+////   the account `GENESIS_PLAY_ACCOUNT` names when it is not set) and their
+////   characters as the database holds them when the sitting starts
+////   (genesis_prime/platform/recording/fixture), which a replay starts from
+////   once and carries through every connection's lines in order. A second
+////   player of the sitting, such as the sitting bot, is in the list and is
+////   prepared before the sitting starts. A sitting with no account to keep, an
+////   empty name in the list, or an account the database lacks is refused.
 //// - A header holds only what its rule reads or writes: the game rule reads the
 ////   game tables, so its header holds the digest of the client's table files,
 ////   and the auth rule writes the realm it hands the client to, so its header
@@ -22,6 +27,7 @@ import genesis_prime/platform/recording/fixture
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/store/ready_pool
 import genesis_prime/root/server
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
@@ -32,7 +38,8 @@ import simplifile
 pub type Failure {
   /// The recording folder could not be made.
   FolderNotMade(path: String, reason: String)
-  /// `GENESIS_PLAY_ACCOUNT` is not set, so the fixture would keep no account.
+  /// Neither `GENESIS_RECORD_ACCOUNTS` nor `GENESIS_PLAY_ACCOUNT` is set, so
+  /// the fixture would keep no account.
   NoPlayAccount
   /// A name in `GENESIS_RECORD_ACCOUNTS` is empty.
   EmptyAccountName
@@ -55,9 +62,10 @@ pub fn record_folder(
 }
 
 /// Makes the recording folder and saves the fixture into it, before the server
-/// accepts a connection: the rows of the account `GENESIS_PLAY_ACCOUNT` names
-/// (lower case, as the STS login names it, read through `read`) and of its
-/// characters, from a pool of its own on `database`.
+/// accepts a connection: the rows of the accounts `GENESIS_RECORD_ACCOUNTS`
+/// lists, else of the one `GENESIS_PLAY_ACCOUNT` names (each lower case, as the
+/// STS login names it, once however often listed, read through `read`) and of
+/// their characters, from a pool of its own on `database`.
 pub fn begin(
   folder folder: String,
   database database: pog.Config,
@@ -69,16 +77,37 @@ pub fn begin(
       FolderNotMade(path: folder, reason: simplifile.describe_error(error))
     }),
   )
-  use account <- result.try(case read("GENESIS_PLAY_ACCOUNT") {
-    Ok(name) if name != "" -> Ok(string.lowercase(name))
-    Ok(_) | Error(Nil) -> Error(NoPlayAccount)
-  })
+  use accounts <- result.try(accounts_to_keep(read:))
   use pool <- result.try(
     ready_pool.connect(database)
     |> result.replace_error(DatabaseUnreachable),
   )
-  fixture.write(pool, folder <> "/" <> fixture.file_name, [account])
+  fixture.write(pool, folder <> "/" <> fixture.file_name, accounts)
   |> result.map_error(fn(error) { FixtureNotSaved(error:) })
+}
+
+/// The login names the fixture keeps: the list `GENESIS_RECORD_ACCOUNTS` holds,
+/// each trimmed and in lower case, repeats dropped; the play account alone when
+/// the list is not set.
+fn accounts_to_keep(
+  read read: fn(String) -> Result(String, Nil),
+) -> Result(List(String), Failure) {
+  case read("GENESIS_RECORD_ACCOUNTS") {
+    Ok(listed) -> {
+      let names =
+        string.split(listed, ",")
+        |> list.map(fn(name) { string.lowercase(string.trim(name)) })
+      case list.contains(names, "") {
+        True -> Error(EmptyAccountName)
+        False -> Ok(list.unique(names))
+      }
+    }
+    Error(Nil) ->
+      case read("GENESIS_PLAY_ACCOUNT") {
+        Ok(name) if name != "" -> Ok([string.lowercase(name)])
+        Ok(_) | Error(Nil) -> Error(NoPlayAccount)
+      }
+  }
 }
 
 /// The settings with a recorder on the STS, auth and game listeners: each

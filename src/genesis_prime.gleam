@@ -105,20 +105,32 @@ pub fn run(
 /// when `read` gives GENESIS_RECORD_DIR (genesis_prime/root/sitting), and as they are
 /// when it does not. The fixture is saved from a pool of its own on `database`,
 /// whose name is not the settings' pool's. A sitting that cannot begin stops the
-/// program with the reason.
+/// program with the reason, before any listener opens.
 pub fn with_sitting(
   settings settings: server.Settings,
   tables tables: store.Tables,
   database database: pog.Config,
   read read: fn(String) -> Result(String, Nil),
 ) -> server.Settings {
+  let assert Ok(recorded) =
+    try_sitting(settings:, tables:, database:, read:)
+    |> result.map_error(sitting.describe)
+    as "the sitting could not begin"
+  recorded
+}
+
+/// `with_sitting`, giving the reason in place of stopping when the sitting
+/// cannot begin.
+pub fn try_sitting(
+  settings settings: server.Settings,
+  tables tables: store.Tables,
+  database database: pog.Config,
+  read read: fn(String) -> Result(String, Nil),
+) -> Result(server.Settings, sitting.Failure) {
   case sitting.record_folder(read:) {
-    None -> settings
+    None -> Ok(settings)
     Some(folder) -> {
-      let assert Ok(Nil) =
-        sitting.begin(folder:, database:, read:)
-        |> result.map_error(sitting.describe)
-        as "the sitting could not begin"
+      use Nil <- result.map(sitting.begin(folder:, database:, read:))
       sitting.recorded(
         settings:,
         folder:,
@@ -127,17 +139,6 @@ pub fn with_sitting(
       )
     }
   }
-}
-
-/// `with_sitting`, giving the reason in place of stopping when the sitting
-/// cannot begin.
-pub fn try_sitting(
-  settings settings: server.Settings,
-  tables _tables: store.Tables,
-  database _database: pog.Config,
-  read _read: fn(String) -> Result(String, Nil),
-) -> Result(server.Settings, sitting.Failure) {
-  Ok(settings)
 }
 
 /// Loads the content tables (genesis_prime/root/content/content) into the server's own
