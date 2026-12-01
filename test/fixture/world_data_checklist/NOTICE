@@ -5,3 +5,7 @@ they are, under that repository's licence, the GNU Affero General Public License
 (the same as this project's). The tests import it as the world database's own rows: two of
 the Creature2 26016 objects that quest 5855's objective 8782 counts, both with the world
 data's checklist index 0.
+
+No test reads this fixture or the roots that name its rows (Quest2 5855, QuestObjective 8781
+and 8782, TargetGroup 2766, Creature2 26016): their used_by column in
+test/fixture/client_tables/roots.tsv is empty.

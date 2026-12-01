@@ -18,7 +18,6 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/client_casts
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/held_changes
 import genesis_prime/game/held_state
@@ -3681,9 +3680,7 @@ fn viewing_unit_removed(
   let #(unit, removal) =
     viewers.unit_removed(
       entered:,
-      rules: connection_state.unit_rules_of(
-        settings: game_connection_support.settings(),
-      ),
+      rules: server.unit_rules_of(settings: game_connection_support.settings()),
       now:,
       unit_id:,
       keeping:,

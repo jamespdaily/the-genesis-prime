@@ -40,7 +40,6 @@ import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict
@@ -128,34 +127,6 @@ pub type Settings {
     /// kill or an activation of a creature of the objective's reward pane counts for one
     /// (genesis_prime/game/objective `counts`).
     script_rows: objective.ScriptRows,
-  )
-}
-
-/// What the unit's rules read of the connection's settings.
-pub fn unit_rules(session session: Session) -> UnitRules {
-  unit_rules_of(settings: session.settings)
-}
-
-/// What the unit's rules read of the game's settings, which a unit that is a process of its own
-/// is started with.
-pub fn unit_rules_of(settings settings: Settings) -> UnitRules {
-  UnitRules(
-    tables: settings.tables,
-    zone_welcomes: settings.zone_welcomes,
-    projector_landings: settings.projector_landings,
-    server_proxies: settings.server_proxies,
-    visibility: settings.visibility,
-    ask_deadline_ms: settings.ask_deadline_ms,
-    numbers: settings.numbers,
-    class_resources: settings.class_resources,
-    camp_countdown_ms: settings.game.camp_countdown_ms,
-    use_targets: fn(view) {
-      objective.use_targets(
-        view:,
-        tables: settings.tables,
-        scripts: settings.script_rows,
-      )
-    },
   )
 }
 

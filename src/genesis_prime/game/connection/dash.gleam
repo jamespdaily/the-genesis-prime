@@ -8,6 +8,7 @@
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/dash
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/player_life
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{LogWarning}
@@ -20,7 +21,7 @@ import gleam/option.{None}
 pub fn take_message(
   entered entered: unit_state.State,
   rules rules: UnitRules,
-  kind kind: dash.Kind,
+  kind kind: intent_unit.Kind,
   direction direction: Int,
 ) -> #(unit_state.State, List(Out)) {
   case

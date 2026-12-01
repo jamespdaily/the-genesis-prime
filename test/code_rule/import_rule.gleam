@@ -173,9 +173,9 @@ pub fn contract(level: Level) -> List(String) {
       "genesis_prime/character/message", "genesis_prime/game/intent/character",
     ]
     Unit -> [
-      "genesis_prime/unit/exchange", "genesis_prime/unit/input",
-      "genesis_prime/unit/mail", "genesis_prime/unit/message",
-      "genesis_prime/unit/start",
+      "genesis_prime/game/intent/unit", "genesis_prime/unit/exchange",
+      "genesis_prime/unit/input", "genesis_prime/unit/mail",
+      "genesis_prime/unit/message", "genesis_prime/unit/start",
     ]
     Map -> ["genesis_prime/map/message"]
     Data | Platform | Shared | Connection | Root -> []

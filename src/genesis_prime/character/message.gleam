@@ -1,11 +1,11 @@
 //// What the character takes from the link: its inbox (the Design of #1483, 4.2).
 //// While the character is part of the connection's own process, the host
 //// delivers each message at once, in the order the link's step made it, with
-//// the link's effects before it. The constructors are those the host uses;
-//// `Client` follows with part 8.
+//// the link's effects before it. `Start` and `Stop` are taken by the connection
+//// (`link_host.to_character`), never by the character's rule.
 ////
 //// The unit's messages carry the unit's address, and the character takes one only from the
-//// unit it is attached to (4.2a). The character has no address of its own until part 8, so
+//// unit it is attached to (4.2a). The character has no address of its own while it runs in the connection's process, so
 //// no message to the unit names it.
 ////
 //// ```
@@ -51,8 +51,9 @@ pub type Message {
   /// entry for `holder`'s account, and the link is `Playing` from this message
   /// until the character sends `ToSelect` or `Refused`.
   Start(holder: Holder, request: PlayCharacter)
-  /// The connection ends: the character saves the player's place if it holds one,
-  /// within `within_ms`, and answers `Ended`. The link takes no frame meanwhile.
+  /// The connection ends: the connection's end (`state.end_with`) carries it out, asking the
+  /// character for the save of the player's place within `within_ms` and ending after the answer.
+  /// The link takes no frame meanwhile.
   Stop(ending: Ending, within_ms: Int)
   /// Sessions ended: the character holds what it does for the stay (its timers, its map
   /// messages) until `Resume`.
@@ -110,8 +111,7 @@ pub type Message {
   Timer(timer: Timer)
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
-  /// completed is taken and asked for. At part 8 the character's own loop makes it after each
-  /// message.
+  /// completed is taken and asked for.
   Completing(facts: unit_facts.Facts)
   /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
   Drawn(entropy: BitArray)

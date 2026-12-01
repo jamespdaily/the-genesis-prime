@@ -16,9 +16,9 @@ import game_connection_support as support
 import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/state
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/map/message as map_message
+import genesis_prime/server
 import genesis_prime/shared/lasting
 import genesis_prime/shared/player_change.{
   Absorb, KeptWhenUnseen, PlayerCastWent, PlayerChangeEnds, PlayerChangeStarts,
@@ -87,7 +87,7 @@ fn entered() -> unit_state.State {
 }
 
 fn rules() -> unit_rules.UnitRules {
-  state.unit_rules_of(settings: support.settings())
+  server.unit_rules_of(settings: support.settings())
 }
 
 /// What a tell to the ally's connection is, as the caster's connection sends it: to the

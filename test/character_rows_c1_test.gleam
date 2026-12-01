@@ -26,7 +26,6 @@ import genesis_prime/game/character.{State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{type Out, Ask, AskMap, Log, Rules}
 import genesis_prime/game/chat
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/currency
@@ -46,6 +45,7 @@ import genesis_prime/message/send_whisper
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/whisper_failed
+import genesis_prime/server
 import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell
@@ -348,8 +348,7 @@ pub fn chat_rows_3_test() -> Nil {
       ),
     )
   let player = world_entry_support.entered_after(clock_origin_ms: 600)
-  let rules =
-    connection_state.unit_rules_of(settings: game_connection_support.settings())
+  let rules = server.unit_rules_of(settings: game_connection_support.settings())
   let now = step.Now(monotonic_ms: 0, filetime: 0)
   let takes = fn(entered, news) {
     let #(entered, outs) = viewers.viewer_takes(entered:, rules:, now:, news:)

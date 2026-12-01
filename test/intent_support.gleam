@@ -5,10 +5,9 @@
 //// rule starts from the value the rule takes. A body the reader refuses is a
 //// fault of the test.
 
-import genesis_prime/game/dash.{type Kind}
 import genesis_prime/game/intent
 import genesis_prime/game/intent/reader
-import genesis_prime/game/intent/unit.{type Cast, type Movement}
+import genesis_prime/game/intent/unit.{type Cast, type Kind, type Movement}
 import genesis_prime/message/ability_hold
 import genesis_prime/message/cancel_cast
 import genesis_prime/message/cast_ability
