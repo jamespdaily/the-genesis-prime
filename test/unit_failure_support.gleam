@@ -9,19 +9,17 @@ import event_wait
 import game_client
 import game_wire_support
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game_settings
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/message/disconnect_reason
 import genesis_prime/server
 import genesis_prime/service.{type Reach}
-import genesis_prime/step
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/process.{type Pid}
 import gleam/list
 import gleam/otp/system
+import gleam/result
 import login_support
 import pog
 
@@ -38,13 +36,11 @@ pub type Entered {
 }
 
 /// A server on the driven clock `time` whose maps' reach is the one `maps_reach` makes from the
-/// unit registry (the identity for the server's own) and whose development chat commands are on
-/// when `dev_commands` is, with a character of `level` played into the world and nothing read:
-/// the tree, the client's connection and the character.
+/// unit registry (the identity for the server's own), with a character of `level` played into the
+/// world and nothing read: the tree, the client's connection and the character.
 pub fn playing(
   time time: driven_time.Time,
   level level: Int,
-  dev_commands dev_commands: Bool,
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
 ) -> #(login_support.Started, game_client.Game, Int) {
@@ -55,16 +51,6 @@ pub fn playing(
         world: server.World(
           ..settings.world,
           maps_reach: maps_reach(settings.world.units),
-        ),
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
-            game: game_settings.GameSettings(
-              ..settings.game.settings.game,
-              dev_commands:,
-            ),
-          ),
         ),
       )
     })
@@ -86,8 +72,7 @@ pub fn entered_on(
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
 ) -> Entered {
-  let #(started, game, character) =
-    playing(time:, level: 9, dev_commands: False, maps_reach:)
+  let #(started, game, character) = playing(time:, level: 9, maps_reach:)
   let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
   Entered(started:, game:, have:, character:, unit: the_unit(started:))
 }
@@ -95,17 +80,6 @@ pub fn entered_on(
 /// `entered_on` with the server's own reach.
 pub fn entered(time time: driven_time.Time) -> Entered {
   entered_on(time:, maps_reach: fn(_) { fn(reach) { reach } })
-}
-
-/// A player in the world of a server whose development chat commands are on, with the server's
-/// own reach.
-pub fn entered_with_dev_commands(time time: driven_time.Time) -> Entered {
-  let #(started, game, character) =
-    playing(time:, level: 9, dev_commands: True, maps_reach: fn(_) {
-      fn(reach) { reach }
-    })
-  let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
-  Entered(started:, game:, have:, character:, unit: the_unit(started:))
 }
 
 /// Every unit of the server: the members of the unit registry.
@@ -137,14 +111,6 @@ pub fn suspend(pid pid: Pid) -> Nil {
 /// Lets a held unit take its mailbox.
 pub fn resume(pid pid: Pid) -> Nil {
   system.resume(pid)
-}
-
-/// The unit registry's own process.
-pub fn the_unit_registry(started started: login_support.Started) -> Pid {
-  let assert Ok(pid) =
-    group_registry.process(unit_registry.scope(started.settings.world.units))
-    as "the unit registry is running"
-  pid
 }
 
 /// A process of the world's subtree by its name.
@@ -216,24 +182,6 @@ pub fn saved_after(
   saved(entered:)
 }
 
-/// The reach of the maps that holds each `Left` the map sends a unit until `release` returns, in
-/// the map's own process (the leave's answer follows it), and carries it out then.
-pub fn holding_the_left(
-  release release: fn() -> Nil,
-) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
-  fn(reach: Reach(map_message.Outgoing)) {
-    service.Reach(..reach, send: fn(to, outgoing) {
-      case to, outgoing {
-        step.Unit(..), map_message.Left -> {
-          release()
-          reach.send(to, outgoing)
-        }
-        _, _ -> reach.send(to, outgoing)
-      }
-    })
-  }
-}
-
 /// The maps' reach whose start of a unit runs `after` on the unit's process once it is running,
 /// before the map answers the join and the host has watched it.
 pub fn starting_the_unit_with(
@@ -243,18 +191,18 @@ pub fn starting_the_unit_with(
   fn(units) {
     fn(reach: Reach(map_message.Outgoing)) {
       service.Reach(..reach, start_unit: fn(outgoing) {
-        let started = reach.start_unit(outgoing)
-        case started {
-          Ok(Nil) -> {
-            let assert [unit] =
-              group_registry.all_members(unit_registry.scope(units))
-              as "the unit just started is the only one"
-            after(unit)
-          }
-          Error(_) -> Nil
-        }
-        started
+        reach.start_unit(outgoing)
+        |> result.map(fn(started) {
+          after(the_only_member(units:))
+          started
+        })
       })
     }
   }
+}
+
+fn the_only_member(units units: unit_registry.UnitRegistry) -> Pid {
+  let assert [unit] = group_registry.all_members(unit_registry.scope(units))
+    as "the unit just started is the only one"
+  unit
 }

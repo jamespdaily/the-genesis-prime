@@ -7,6 +7,7 @@ import character_rule_driver_support as driver
 import connection_rule_support as support
 import driven_time
 import event_wait
+import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/script.{type Players, Script}
@@ -15,6 +16,7 @@ import genesis_prime/game/character.{State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{Rules, ToLink, ToUnit}
 import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/link/message as link_message
@@ -36,7 +38,7 @@ import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
-  WatchEnded,
+  WatchEnded, Woken,
 }
 import genesis_prime/unit/exchange
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
@@ -414,6 +416,16 @@ fn started_world_on(
   players players: Players,
   entry_deadline_ms entry_deadline_ms: Int,
 ) -> World {
+  started_world_for(players:, entry_deadline_ms:, host: fn() { process.self() })
+}
+
+/// A unit tree as `started_world_on` makes it, whose units' host (the process at their link's
+/// address) is the one `host` gives when a unit looks for it.
+fn started_world_for(
+  players players: Players,
+  entry_deadline_ms entry_deadline_ms: Int,
+  host host: fn() -> process.Pid,
+) -> World {
   let registry = unit_registry.new()
   let name = process.new_name("unit_supervisor")
   let sink = process.new_subject()
@@ -430,7 +442,7 @@ fn started_world_on(
           entry_deadline_ms:,
           shutdown_ms: 1000,
           players:,
-          reach: stand_in_reach(sink:, start:),
+          reach: stand_in_reach(sink:, start:, host:),
         )
       }),
     )
@@ -443,8 +455,9 @@ fn started_world_on(
 fn stand_in_reach(
   sink sink: Subject(#(Address, Outgoing)),
   start start: unit_supervisor.UnitProcessStart,
+  host host: fn() -> process.Pid,
 ) -> service.Reach(Outgoing) {
-  let host = process.self()
+  let host = host()
   service.Reach(
     ..service.watch_only(locate: fn(address) {
       case address {
@@ -509,11 +522,11 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
   // monitor, so the group empties once it has seen the end.
   let assert Ok(supervisor_pid) = process.named(world.supervisor)
     as "the unit supervisor is registered"
-  let _ = mailbox_support.settled(supervisor_pid)
+  let _settled = mailbox_support.settled(supervisor_pid)
   event_wait.until("the registry holds no unit at the address", fn() {
     unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
   })
-  let _ = mailbox_support.settled(supervisor_pid)
+  let _settled = mailbox_support.settled(supervisor_pid)
   assert unit_registry.find(world.registry, launch.placement.address)
     == Error(Nil)
     as "no unit took the address again: a unit is a temporary child"
@@ -927,7 +940,8 @@ fn sent_until_ended(order order: List(Mail)) -> List(#(Address, Outgoing)) {
     as "the burst reaches the host first"
   list.each(order, fn(sent) {
     // A message to a unit that has already ended finds no process: the order's second message.
-    let _ = unit_registry.tell(world.registry, launch.placement.address, sent)
+    let _sent =
+      unit_registry.tell(world.registry, launch.placement.address, sent)
     Nil
   })
   collected_until_ended(sink: world.sink, collected: [])
@@ -1088,4 +1102,96 @@ pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_
     })
     == [chat_line_accepted.message_id, chat_line.message_id]
     as "the 0x1c2 first, then the refusal line"
+}
+
+pub fn a_unit_ended_by_the_map_run_ending_gives_its_last_report_and_the_host_saves_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 10: the map's run ends and the unit's watch on it ends the unit, which gives its final
+  // report in its last message (the rule of the unit); the host (the rule of the connection) takes
+  // that message, saves the place it carries and tells the client reason 8, and the watch end
+  // that follows the unit's stop is dropped.
+  let #(_, effects) =
+    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
+  let assert [character_message.MapEnded(report:, ..)] =
+    the_last_message(effects:)
+    as "the unit's last message is its map's end with the final report"
+  let address = game_connection_support.own_address()
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      OwnEvent(
+        Woken(message: exchange.SentToCharacter(
+          stamp: world_entry_support.now(),
+          from: address,
+          message: character_message.MapEnded(from: address, report:),
+        )),
+      ),
+    )
+  let assert Some(save) = support.asked(taken)
+    as "the host saves the report the unit gave"
+  assert save.request
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: report.place,
+      health: report.health,
+    )
+    as "the save carries the place and health of the unit's final report"
+  let #(state, ended) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert game_connection_support.disconnect(
+      ended,
+      game_connection_support.keyed(),
+    )
+    == LostUserServer
+    as "the client is told reason 8"
+  let #(_, dropped) =
+    game_connection_support.feed(
+      state,
+      step.WatchEnded(connection_state.unit_watch),
+    )
+  assert support.asked(dropped) == None
+    as "the watch end that follows the unit's last message is dropped"
+}
+
+pub fn the_host_ending_ends_its_unit_and_frees_the_maps_slot_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Row 11: the host (the connection) ends, by a client that closed, a takeover or a crash. The
+  // unit's watch on its connection ends the unit, which runs its cleanup, sends its last message
+  // (to a host that is gone: the message is dropped) and stops; the group of its address empties,
+  // so the map's watch on it, which frees the player's slot (`map` header), ends too.
+  let ended = process.new_subject()
+  let host = process.spawn_unlinked(fn() { process.receive_forever(ended) })
+  let world =
+    started_world_for(
+      players: driven_time.players(driven_time.new()),
+      entry_deadline_ms: 60_000,
+      host: fn() { host },
+    )
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  let assert Ok(unit) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let gone = process.monitor(unit)
+  process.kill(host)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(gone, fn(down) { down })
+    |> process.selector_receive_forever
+  let #(_, last) = process.receive_forever(world.sink)
+  let assert mail.ToCharacter(message: character_message.UnitEnded(..), ..) =
+    last
+    as "the unit's last message is its end, given to a host that is gone"
+  event_wait.until("the registry holds no unit at the address", fn() {
+    unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
+  })
 }

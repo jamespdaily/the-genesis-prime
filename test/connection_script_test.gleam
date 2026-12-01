@@ -832,7 +832,7 @@ fn watching_two_units() -> #(ask_support.Server, mug.Socket, Subject(Hook)) {
   #(server, client, hooks)
 }
 
-pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_unit_test() -> Nil {
+pub fn the_connection_shell_balances_a_dispatch_to_its_own_unit_when_the_delivery_finds_no_process_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(server, client, hooks) = watching_two_units()
   ask_support.command(
@@ -879,12 +879,6 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
     ]
     == [Delivered(to: step.Connection(connection: ConnectionId(4))), Finished]
     as "a message to another connection is not counted as work between a player's shells"
-  ask_support.stop(server)
-}
-
-pub fn the_connection_shell_balances_a_dispatch_to_its_own_unit_when_the_delivery_finds_no_process_test() -> Nil {
-  use <- owned_test.run(30_000)
-  let #(server, client, hooks) = watching_two_units()
   // The unit of number 5 died right after it started and no process takes a tell to it: the
   // dispatch is balanced by the shell, so the replay's count returns to zero.
   ask_support.command(

@@ -21,12 +21,16 @@
 import ask_support
 import character_support
 import character_tables
+import connection_rule_support as support
 import driven_time
 import event_wait
+import game_connection_support
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/connection/script
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
+import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/server
 import genesis_prime/service
 import genesis_prime/service/shell.{type ServiceTime} as service_shell
@@ -41,6 +45,7 @@ import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/function
 import gleam/list
+import gleam/option.{Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import join_support
@@ -475,23 +480,7 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   use <- owned_test.run(30_000)
   let time = driven_time.new()
   let world = start_driven_world(time:)
-  let first = started(world, ship)
-  let #(start, placement) =
-    world_entry_support.start_inputs(class_id: 4, level: 1)
-  let launch =
-    UnitLaunch(
-      start:,
-      placement:,
-      link: ConnectionId(7),
-      ordinal: 1,
-      stamp: step.Now(monotonic_ms: 0, filetime: 0),
-    )
-  // The unit watches its player's connection, so one is there.
-  let _host = connection(world, 7)
-  let assert Ok(Nil) =
-    unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
-  let assert Ok(unit) = unit_registry.find(world.units, placement.address)
-    as "the unit joined its address"
+  let #(first, placement, unit) = a_unit_in_a_run(world:)
   let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
   let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
     as "the unit supervisor is registered"
@@ -521,6 +510,85 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
     as "the restarted registry holds no unit: rest_for_one ended the unit and the map that held its stay"
   let again = started(world, ship)
   assert again.pid != first.pid as "the world serves a new run of the map"
+}
+
+/// A run of the map `ship` in `world` with the unit of a player started in it, and the unit's
+/// placement and process. The unit watches its player's connection, so one is there.
+fn a_unit_in_a_run(world world: World) -> #(MapProcess, start.Placement, Pid) {
+  let first = started(world, ship)
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let launch =
+    UnitLaunch(
+      start:,
+      placement:,
+      link: ConnectionId(7),
+      ordinal: 1,
+      stamp: step.Now(monotonic_ms: 0, filetime: 0),
+    )
+  let _host = connection(world, 7)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
+  let assert Ok(unit) = unit_registry.find(world.units, placement.address)
+    as "the unit joined its address"
+  #(first, placement, unit)
+}
+
+pub fn a_unit_supervisor_or_maps_or_unit_registry_restart_gives_each_host_reason_8_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Row 12: the world subtree restarts after the process that ended (the unit registry, Maps or
+  // the unit supervisor): the units and the maps end with it, the connections outlive it, and
+  // each host takes the end of its watch on its unit as the unit's loss: it saves the last report
+  // it holds and the client is told reason 8.
+  let rows = [
+    #("the unit registry", fn(world: World) {
+      let assert Ok(pid) =
+        group_registry.process(unit_registry.scope(world.units))
+        as "the unit registry's scope is running"
+      pid
+    }),
+    #("Maps", fn(world: World) {
+      let assert Ok(pid) = process.named(world.maps) as "Maps is registered"
+      pid
+    }),
+    #("the unit supervisor", fn(world: World) {
+      let assert Ok(pid) = process.named(world.unit_supervisor)
+        as "the unit supervisor is registered"
+      pid
+    }),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, process_of) = row
+    let world = start_driven_world(time: driven_time.new())
+    let #(_, _, unit) = a_unit_in_a_run(world:)
+    let unit_ended = process.monitor(unit)
+    process.kill(process_of(world))
+    let _reason =
+      ask_support.ended(
+        watched: unit_ended,
+        what: "the unit to end with " <> name,
+      )
+    // The host's watch on the unit ends: the connection saves what it holds and tells reason 8.
+    let #(state, taken) =
+      game_connection_support.feed(
+        game_connection_support.in_world(),
+        step.WatchEnded(connection_state.unit_watch),
+      )
+    let assert Some(_) = support.asked(taken)
+      as { name <> ": the host saves the last report it holds" }
+    let #(_, ended) =
+      game_connection_support.answer(
+        state:,
+        taken:,
+        outcome: game_connection_support.place_saved(),
+      )
+    assert game_connection_support.disconnect(
+        ended,
+        game_connection_support.keyed(),
+      )
+      == LostUserServer
+      as { name <> ": the client is told reason 8" }
+  })
 }
 
 // ---- the typed find and the ask of a run ----

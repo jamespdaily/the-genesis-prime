@@ -16,6 +16,7 @@ import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/map/message as map_message
+import genesis_prime/message/disconnect_notice
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_report
@@ -807,4 +808,114 @@ pub fn a_pull_with_no_answer_fires_its_deadline_as_report_late_and_not_as_a_cast
   let assert [line] = support.logs_of(step: late, level: step.LogWarning)
     as "one warning says the report was late"
   assert support.says(line, "the unit's report was late")
+}
+
+pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_the_entry_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit has ended when the host takes the map's answer: the host's watch finds no process and
+  // the shell gives the end of the watch before anything in the mailbox (`step/watch`), so the
+  // first thing the host takes after the answer is `WatchEnded` for the unit, with no `Entered` and
+  // no last message (an entering unit sends none). The place it saves is the entry's, the report
+  // the character's join made, and the client is told reason 8.
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let #(waiting, _) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  let #(lost, taken) =
+    game_connection.step(
+      waiting,
+      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+    )
+  let assert Some(save) = support.asked(taken)
+    as "the connection saves the report it holds"
+  let assert connection_exchange.AskStore(_) = save.request
+    as "the save is a store ask"
+  let #(_, ended) =
+    game_connection.step(
+      lost,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: save.ask,
+          outcome: game_connection_support.place_saved(),
+        )),
+      ),
+    )
+  assert support.stops(ended) as "the connection ends"
+  let assert Ok(notice) =
+    list.last(game_connection_support.heard(
+      taken: ended,
+      cipher: game_connection_support.keyed(),
+    ))
+    as "the connection writes frames"
+  let assert Ok(disconnect_notice.DisconnectNotice(reason:)) =
+    disconnect_notice.decode(notice.body)
+    as "the last frame is a 0x036A"
+  assert notice.message_id == 0x036A && reason == LostUserServer
+    as "the last thing the client is told is reason 8, once the entry's place is saved"
+}
+
+pub fn a_unit_killed_before_its_left_leaves_the_leave_answered_and_the_camp_finished_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 8: the camp's leave is out with the map and the unit ends before the map's `Left` reaches
+  // it. The map answers the leave and the host, which has no last message of the unit, takes the
+  // end of its watch as the unit's loss: it saves the last report it holds and the client is told
+  // reason 8 and not the camp's 0x594. The steps are taken with no unit beside the host.
+  let #(leaving, asked) = game_connection_support.leaving_the_map()
+  let assert Some(ask) = support.asked(asked) as "the leave is asked of the map"
+  assert ask.request == game_connection_support.leave_asked()
+    as "the ask is the leave of the player's unit"
+  let #(answered, left) =
+    game_connection.step(
+      leaving,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(
+            connection_exchange.FromGame(FromMap(map_message.Left)),
+          ),
+        )),
+      ),
+    )
+  let #(lost, taken) =
+    game_connection.step(
+      answered,
+      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+    )
+  assert game_connection_support.written_ids(left) == []
+    && support.asked(left) == None
+    as "the map's answer alone ends nothing: the camp waits for the unit's end"
+  assert game_connection_support.written_ids(taken) == []
+    && !support.stops(taken)
+    as "the loss writes nothing until the report is saved"
+  let assert Some(save) = support.asked(taken)
+    as "the connection saves the last report it holds"
+  let #(_, ended) =
+    game_connection.step(
+      lost,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: save.ask,
+          outcome: game_connection_support.place_saved(),
+        )),
+      ),
+    )
+  assert game_connection_support.disconnect(
+      ended,
+      game_connection_support.keyed(),
+    )
+    == LostUserServer
+    as "the client is told reason 8"
 }
