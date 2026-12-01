@@ -12,8 +12,10 @@
 # The machine's values come from $home/env.sh (default ~/.genesis-prime), never
 # from this repository: GENESIS_PLAY_ADDRESS (this Mac's address on the PC's
 # network, worked out at each read), GENESIS_PLAY_ACCOUNT and
-# GENESIS_PLAY_PGPASSWORD (the play Postgres's password, which install.sh makes). Two more
-# are optional: GENESIS_PLAY_ALERT_CHANNEL (the Discord channel a failed deploy is posted
+# GENESIS_PLAY_PGPASSWORD (the play Postgres's password, which install.sh makes). Three more
+# are optional: GENESIS_RECORD_ACCOUNTS (the extra accounts a sitting saves besides the play
+# account, passed to the server container only when env.sh sets it),
+# GENESIS_PLAY_ALERT_CHANNEL (the Discord channel a failed deploy is posted
 # to) and GENESIS_PLAY_ALERT_TOKEN_FILE (the file holding the bot's DISCORD_BOT_TOKEN=
 # line, the Discord plugin's; the token itself is never in env.sh).
 # provides:
@@ -145,7 +147,7 @@ load_environment() {
   terrain=${GENESIS_TERRAIN_DIR:-$home/terrain}
   PGPASSWORD=$GENESIS_PLAY_PGPASSWORD
   POSTGRES_PASSWORD=$GENESIS_PLAY_PGPASSWORD
-  export PGPASSWORD POSTGRES_PASSWORD GENESIS_PLAY_ACCOUNT
+  export PGPASSWORD POSTGRES_PASSWORD GENESIS_PLAY_ACCOUNT GENESIS_RECORD_ACCOUNTS
 }
 
 # read_config: reads config.sh, which install.sh wrote: the remote, the repository and,
@@ -507,7 +509,7 @@ run_server() {
     -e PGHOST="$postgres_container" -e PGPORT=5432 -e PGUSER=postgres \
     -e PGDATABASE="$play_database" -e PGPASSWORD \
     -e GENESIS_GAME_ADDRESS="$address" -e GENESIS_REALM_NAME=Genesis \
-    -e GENESIS_PLAY_ACCOUNT -e GENESIS_SITTINGS_DIR=/sittings \
+    -e GENESIS_PLAY_ACCOUNT -e GENESIS_RECORD_ACCOUNTS -e GENESIS_SITTINGS_DIR=/sittings \
     "$image" >/dev/null
 }
 

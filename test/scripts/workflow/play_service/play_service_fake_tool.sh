@@ -17,6 +17,7 @@
 # build, images, rmi, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
 # (run --rm --entrypoint /bin/sh), connections (lsof) and checks (every gh call).
+# A `server` call also writes its environment to $FAKE_DIR/server.env.
 # A call that no key names answers 99 without a file, so a call a test did not
 # plan fails closed.
 
@@ -64,6 +65,10 @@ else
       ;;
   esac
 fi
+
+# What the server container's start would find in its environment: the exported GENESIS_
+# variables of the call, one per line, in $fakes/server.env.
+if [ "$key" = server ]; then env | grep '^GENESIS_' >"$fakes/server.env" || true; fi
 
 if [ ! -e "$answers/$key.exit" ] && [ ! -e "$answers/$key.out" ] && [ ! -e "$answers/$key.err" ] && [ ! -e "$answers/$key.block" ]; then
   echo "fake $tool: no answer planted for $key" >&2
