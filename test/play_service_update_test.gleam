@@ -7,7 +7,7 @@
 //// it then runs the commit's `update.sh` once, which holds the lock the first
 //// run took. Expected values are the updater's header: a commit that moves the
 //// scripts or the migration entrypoint still deploys (the run of 00d0f2d8
-//// stopped on the folder `dev/play_service` that no longer existed), and the
+//// stopped on the scripts folder it had learned, which the commit had moved), and the
 //// last good revision is put back when a new container does not come up.
 
 import gleam/list
