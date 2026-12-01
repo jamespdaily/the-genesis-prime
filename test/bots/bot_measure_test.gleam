@@ -14,7 +14,9 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import simplifile
 import support/fixture_tables
+import support/game_wire_support
 import tools/owned_test
 
 fn medic(reached reached: Int) -> bot_measure.Measured {
@@ -238,5 +240,23 @@ pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint
   list.each(cases, fn(row) {
     let #(reached, stopped, expected, why) = row
     assert bot_measure.ended(reached:, stopped:) == expected as why
+  })
+}
+
+pub fn the_measures_conditions_line_names_every_planted_recharge_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The first doc lines of the measure's test file state its conditions; each Spell4 whose
+  // recharge the whole-server runs plant to 0 is named there, so the table is not read as
+  // the client's recharge of the stuns.
+  let assert Ok(text) = simplifile.read("test/root/game_wire_quest_test.gleam")
+    as "the measure's test file reads"
+  let conditions =
+    string.split(text, "\n")
+    |> list.take_while(fn(line) { string.starts_with(line, "////") })
+    |> string.join("\n")
+  list.each(game_wire_support.without_the_interrupters_recharge, fn(planted) {
+    let #(_, spell4_id, _) = planted
+    assert string.contains(conditions, int.to_string(spell4_id))
+      as { "the conditions name Spell4 " <> int.to_string(spell4_id) }
   })
 }

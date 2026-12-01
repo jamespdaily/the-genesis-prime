@@ -5,6 +5,7 @@
 //// in that file.
 
 import bots/fight_bot
+import bots/fight_plan
 import bots/game_client
 import bots/item_bot
 import bots/socket_read
@@ -33,6 +34,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
+import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -41,6 +43,8 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
 import gleam/dict
@@ -887,6 +891,8 @@ pub fn kills_the_target_at_slot_0(
   let assert Ok(killed) =
     fight_bot.presses_until_the_target_dies(
       ability: fight_bot.paralytic_surge,
+      aim: fn(_) { Nil },
+      reading: fn(game, have) { read_settled(time:, game:, have:) },
       advance: driven_time.advance(time:, ms: _),
       recharge_ms: 0,
       game:,
@@ -1243,6 +1249,21 @@ pub const without_paralytic_surges_recharge = #("Spell4", 42_352, [
   #("spellCoolDown", planted_table.Integer(0)),
 ])
 
+/// The edits that take the recharge off the other five Exile classes' stuns, the interrupters
+/// the measure's bots press at a Sim-Turret's charge: Kick (Spell4 58591, 20 000 ms), Zap
+/// (41438, 30 000), Crush (32812, 35 000), Stagger (38791, 25 000) and Gate (34355, 30 000).
+/// Each would refuse the second opening's interrupt (result 15) unless the clock moved on by
+/// that much, which would move every timer the turret holds with it, as Paralytic Surge's
+/// 25 000 ms would (`without_paralytic_surges_recharge`). A fixture condition of the measure,
+/// not of the client's rows.
+pub const without_the_interrupters_recharge = [
+  #("Spell4", 58_591, [#("spellCoolDown", planted_table.Integer(0))]),
+  #("Spell4", 41_438, [#("spellCoolDown", planted_table.Integer(0))]),
+  #("Spell4", 32_812, [#("spellCoolDown", planted_table.Integer(0))]),
+  #("Spell4", 38_791, [#("spellCoolDown", planted_table.Integer(0))]),
+  #("Spell4", 34_355, [#("spellCoolDown", planted_table.Integer(0))]),
+]
+
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off
 /// (`without_paralytic_surges_recharge`): the fight presses it four times in a row.
 pub fn on_rows_without_paralytic_surges_recharge(
@@ -1447,7 +1468,8 @@ pub fn entry_stat(entry entry: List(Frame), stat_id stat_id: Int) -> Int {
 }
 
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off (as
-/// `on_rows_without_paralytic_surges_recharge`) and the Sim-Turrets' deflect taken off: their
+/// `on_rows_without_paralytic_surges_recharge`), the other classes' stuns' recharge taken off
+/// (`without_the_interrupters_recharge`) and the Sim-Turrets' deflect taken off: their
 /// base deflect chance is 0.016 (CreatureLevel row 101 0.05 times Creature2Difficulty 1's
 /// multiplier 101 of 0.32, as `Creature2.73464.crit_deflect_glance` has it), and the
 /// presses the opening holds are only enough to destroy a turret when none of them deflects.
@@ -1455,12 +1477,29 @@ pub fn on_rows_with_turrets_that_never_deflect(
   body body: fn(table_store.Tables) -> a,
 ) -> a {
   let assert Ok(rows) =
-    fixture_tables.change_all(rows: fixture_tables.rows(), edits: [
-      without_paralytic_surges_recharge,
-      #("Creature2Difficulty", 1, [
-        #("unitPropertyMultiplier101", planted_table.Float(0.0)),
+    fixture_tables.change_all(
+      rows: fixture_tables.rows(),
+      edits: list.append(without_the_interrupters_recharge, [
+        without_paralytic_surges_recharge,
+        #("Creature2Difficulty", 1, [
+          #("unitPropertyMultiplier101", planted_table.Float(0.0)),
+        ]),
       ]),
-    ])
+    )
     as "Spell4 42352 holds the column spellCoolDown, and Creature2Difficulty 1, the Sim-Turret's difficulty, unitPropertyMultiplier101"
   fixture_tables.on_rows(rows:, reaching: [], body:)
+}
+
+/// The rows a bot chooses its fighting abilities by: the plans and areas of the tables the
+/// server runs on, and the ring of its creatures' aggro (`GameNumbers.aggro_range` of the
+/// world's content).
+pub fn fight_rows(
+  tables tables: table_store.Tables,
+  settings settings: server.Settings,
+) -> fight_plan.Rows {
+  fight_plan.Rows(
+    plans: spell_plan.plans(tables:),
+    areas: spell_area.areas(tables:),
+    aggro_range_metres: content_game_number.numbers(settings.world.spawns).aggro_range,
+  )
 }

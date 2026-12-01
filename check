@@ -159,7 +159,8 @@
 #                  each got is held to test/fixture/bot_measure/baseline.tsv. It runs the files
 #                  that name the tag, as the fast tag parts do, and fails when no file names it
 #                  or no test ran; it needs the committed fixtures only, so no client.
-#                  The summary prints the table the test printed, on every run#                                                       (after gleam-build)
+#                  The summary prints the table the test printed, on every run
+#                                                       (after gleam-build)
 #   real-tables    the tests tagged real_tables, the tests that read the client's whole
 #                  tables (several minutes of test time), in a VM of its own beside
 #                  gleam-test, which records its literal area peak as the world-data

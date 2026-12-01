@@ -35,6 +35,7 @@ import gleam/list
 import gleam/option.{None}
 import load/load_player.{Account}
 import support/character_support
+import support/client_tables
 import support/driven_time
 import support/fixed_seed
 import support/game_wire_support
@@ -53,10 +54,6 @@ pub const account_seed = 1
 
 /// The Medic's name.
 pub const character_name = "Zed Qu"
-
-/// The recharge of Paralytic Surge on the client's own row: Spell4 42352's
-/// `spellCoolDown`, 25 000 ms.
-const paralytic_surge_recharge_ms = 25_000
 
 /// What the node runs.
 pub fn main() -> Nil {
@@ -139,7 +136,10 @@ fn play(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
-        recharge_ms: paralytic_surge_recharge_ms,
+        rows: game_wire_support.fight_rows(
+          tables: client_tables.shared(),
+          settings:,
+        ),
         settled: fn(unit_id) {
           character_support.marker_creature_settled(settings:, unit_id:)
         },
@@ -150,13 +150,18 @@ fn play(
       ),
     )
   case played {
-    Ok(played) -> {
-      print_what_the_server_told(played.frames)
-      io.println("scenario passed")
-      process.sleep_forever()
-    }
-    Error(tutorial_bot.Stuck(step:, reason:, ..)) ->
-      panic as { "the bot stopped in " <> step <> ": " <> reason }
+    Ok(played) ->
+      case tutorial_bot.require_no_stop(played:) {
+        Ok(played) -> {
+          print_what_the_server_told(played.frames)
+          io.println("scenario passed")
+          process.sleep_forever()
+        }
+        Error(tutorial_bot.RunStopped(stop:)) ->
+          panic as { "the bot stopped: " <> tutorial_bot.describe(stop:) }
+      }
+    Error(stuck) ->
+      panic as { "the bot is stuck in " <> tutorial_bot.describe_stuck(stuck:) }
   }
 }
 

@@ -2813,5 +2813,18 @@ class FactFileMergeTest(unittest.TestCase):
         self.assertEqual(set(tomllib.loads(union.stdout)), {"a", "b", "c"})
 
 
+class HeaderTest(unittest.TestCase):
+    """The comment block that opens ./check lists its parts."""
+
+    def test_the_checks_header_puts_each_part_on_its_own_line(self):
+        header = []
+        for line in CHECK.read_text().splitlines():
+            if not line.startswith("#"):
+                break
+            header.append(line)
+        joined = [line for line in header if "#" in line[1:]]
+        self.assertEqual(joined, [], "a header line holds two comment lines run together")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -129,6 +129,7 @@ pure_erlang = [
   "genesis_prime_login_ffi:mod_pow",
   "genesis_prime_sts_wire_ffi:find",
   "erlang:term_to_binary",
+  "binary:encode_hex",
   "math:fmod",
   "genesis_prime_step_runtime_ffi:unix_milliseconds",
 ]
