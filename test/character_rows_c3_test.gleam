@@ -411,30 +411,17 @@ fn answered_turn_in_state(
         words:,
       )
     })
-  let #(answered, outs) =
-    driver.steps(state:, rules:, messages: [
-      character_message.Answered(
-        outcome: character_ask.Answered(
-          answer: ForItems(answer: TurnedIn(credits: credits_after, made:)),
-        ),
+  settling(
+    state:,
+    rules:,
+    unit:,
+    after_ms: 0,
+    message: character_message.Answered(
+      outcome: character_ask.Answered(
+        answer: ForItems(answer: TurnedIn(credits: credits_after, made:)),
       ),
-    ])
-  // The unit applies each copy the answer sent, which releases the frames the intent waits for.
-  let applied =
-    list.filter_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
-          Ok(character_message.Applied(
-            from: unit,
-            kind: copy.kind_of(change:),
-            revision:,
-          ))
-        _ -> Error(Nil)
-      }
-    })
-  let #(applied_state, released) =
-    driver.steps(state: answered, rules:, messages: applied)
-  #(applied_state, list.append(outs, released))
+    ),
+  )
 }
 
 pub fn quest_turn_in_rows_1_test() -> Nil {
