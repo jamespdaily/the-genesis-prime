@@ -16,16 +16,47 @@
 //// - XpPerLevel.minXpForLevel: level 2 from 655 experience, level 50 from 26,360,090; GameFormula
 ////   145 makes 50 the highest level, and a gain stops at its minimum.
 
+import cast_support
+import character_rule_driver_support as driver
 import character_tables
+import facts_support
+import genesis_prime/character/message as character_message
+import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character.{type State}
+import genesis_prime/game/character_ask
+import genesis_prime/game/character_rule.{
+  type Out, type Rules, Ask, Draw, ToLink, ToUnit,
+}
 import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/game/intent
+import genesis_prime/link/message as link_message
+import genesis_prime/message/item_added
+import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/shared/copy
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/unit_facts
+import genesis_prime/store.{
+  type QuestRow, ForItems, HeldItem, NewStack, TurnInQuest, TurnedIn,
+}
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/unit_address
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
+import item_expiry_support
+import message_support
 import owned_test
+import planted_table.{Integer}
+import quest_support
+import quest_turn_in_support
+import quest_walker_support
 import spawn_support
+import world_entry_support
 
 /// The credit of a kill of this Creature2 row and level, told to a player at `level` holding
 /// `experience`.
@@ -196,4 +227,370 @@ pub fn the_highest_level_gains_nothing_and_a_gain_into_it_stops_at_its_minimum_t
       creature_level: 60,
     )
   assert again.effects == [] as "at level 50 the next credit gains nothing"
+}
+
+// ---- quest_turn_in_rows_1: the character's rule on a turn-in at Dorian Walker or the communicator ----
+
+/// A player of this faction at level 4 holding these quest rows, with Dorian Walker (Creature2
+/// 74812, unit 40) in reach: its character, the rules and the facts of the walker's picture.
+fn a_player_at_dorian(
+  tables tables: table_store.Tables,
+  class class: Int,
+  race race: Int,
+  faction faction: Int,
+  quests quests: List(QuestRow),
+) -> #(State, Rules, unit_facts.Facts, unit_address.UnitAddress) {
+  let character =
+    store.Character(
+      ..world_entry_support.character(class:, faction:, level: 4),
+      race_id: id.RaceId(race),
+    )
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items: world_entry_support.novice_items(character:),
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(
+    played,
+    world_entry_support.character_rules(character: played, tables:),
+    facts_support.at(
+      picture: quest_walker_support.walker(
+        gap: 1.0,
+        alive: True,
+        hostile: False,
+      ),
+      now_ms: 0,
+    ),
+    unit.address,
+  )
+}
+
+/// The client's 0x035D of this quest and reward choice, as the unit forwards it.
+fn turn_in_message(
+  quest_id quest_id: Int,
+  reward_id reward_id: Int,
+  by_communicator by_communicator: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  let assert Ok(body) =
+    quest_turn_in_message.encode(QuestTurnIn(
+      quest_id:,
+      reward_id:,
+      by_communicator:,
+    ))
+    as "a quest and a reward fit the message"
+  let assert Ok(asked) = intent.for_character(message_id: 0x035D, body:)
+    as "the body is one the client's reader accepts"
+  character_message.Forwarded(seq: 1, intent: asked, facts:)
+}
+
+/// The store's ask for the turn-in the message makes, with the entropy the rule drew answered
+/// with zeros.
+fn the_turn_in_ask(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, store.ItemsRequest) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [message])
+  let #(state, outs) = case outs {
+    [Draw(count:)] ->
+      driver.steps(state:, rules:, messages: [
+        character_message.Drawn(
+          entropy: list.fold(list.repeat(0, count), <<>>, fn(bytes, byte) {
+            <<bytes:bits, byte>>
+          }),
+        ),
+      ])
+    _ -> #(state, outs)
+  }
+  let assert [
+    Ask(request: store.Items(request), kind: character_ask.TurningIn(..)),
+  ] = outs
+    as "an accepted turn-in asks the store"
+  #(state, request)
+}
+
+/// The frames the link is given in the outs, the settled intent's included.
+fn written(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      _ -> []
+    }
+  })
+}
+
+/// The outs of the store's answer to a turn-in: the credits held after it and one held stack
+/// for each stack the turn-in placed.
+fn answered_turn_in(
+  state state: State,
+  rules rules: Rules,
+  unit unit: unit_address.UnitAddress,
+  asked asked: store.ItemsRequest,
+) -> List(Out) {
+  let assert TurnInQuest(credits_after:, placed:, ..) = asked
+    as "the ask is a turn-in"
+  let made =
+    list.index_map(placed, fn(one, index) {
+      let assert [NewStack(location:, bag_index:, stack_count:, words:)] =
+        one.make
+        as "one stack of each, the Item2s' counts being 1"
+      HeldItem(
+        item_guid: 900 + index,
+        item2_id: one.item2_id,
+        location:,
+        bag_index:,
+        stack_count:,
+        words:,
+      )
+    })
+  let #(answered, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(answer: TurnedIn(credits: credits_after, made:)),
+        ),
+      ),
+    ])
+  // The unit applies each copy the answer sent, which releases the frames the intent waits for.
+  let applied =
+    list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
+          Ok(character_message.Applied(
+            from: unit,
+            kind: copy.kind_of(change:),
+            revision:,
+          ))
+        _ -> Error(Nil)
+      }
+    })
+  let #(_, released) = driver.steps(state: answered, rules:, messages: applied)
+  list.append(outs, released)
+}
+
+pub fn quest_turn_in_rows_1_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5859 gives Item2 81917 and 29661 (one of each), 152 experience and 145 credits. Quest
+  // 1854's type 4 objective 1959 (count 3) is changed to name 81917, the way 16 Item2s are both
+  // an item reward and the data of a type 4 objective in the client's tables. Quest 7540's
+  // objective 13654 (type 24, data 6305, count 1) waits for quest 6305 to be completed
+  // (`QuestObjective.type.24`); Dorian Walker is made to receive 6305, whose rewards are three
+  // choices, so the player picks 3276.
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(5859),
+    quest_turn_in_support.receiving_in(quest_id: 6305, slot: 2),
+    #("QuestObjective", 1959, [#("data", Integer(81_917))]),
+  ])
+  // name, class race and faction, quests held, quest turned in, reward choice, the ids written, the progress frame last
+  let rows = [
+    #(
+      "the rewards, then the experience, the credits and the quest's state",
+      #(5, 3, 167),
+      [quest_turn_in_support.achieved(quest_id: 5859)],
+      5859,
+      0,
+      [0x0111, 0x0111, 0x01AC, 0x0919, 0x00DD, 0x035C],
+      [],
+    ),
+    #(
+      "then the progress of the other quest the reward item counts: 81917 made, 1 of 3",
+      #(5, 3, 167),
+      [
+        quest_turn_in_support.achieved(quest_id: 5859),
+        quest_support.accepted(quest_id: 1854, progress: [0]),
+      ],
+      5859,
+      0,
+      [0x0111, 0x0111, 0x01AC, 0x0919, 0x00DD, 0x035C, 0x0361],
+      [#(15, 1854), #(32, 0), #(32, 1)],
+    ),
+    #(
+      "then the progress of the quest whose objective names the completed one: 1 of 1",
+      #(2, 1, 166),
+      [
+        quest_turn_in_support.achieved(quest_id: 6305),
+        quest_support.accepted(quest_id: 7540, progress: [0, 0]),
+      ],
+      6305,
+      3276,
+      [],
+      [#(15, 7540), #(32, 0), #(32, 1)],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, who, quests, quest_id, reward_id, ids, progress) = row
+    let #(class, race, faction) = who
+    let #(player, rules, facts, unit) =
+      a_player_at_dorian(tables:, class:, race:, faction:, quests:)
+    let #(waiting, asked) =
+      the_turn_in_ask(
+        state: player,
+        rules:,
+        message: turn_in_message(
+          quest_id:,
+          reward_id:,
+          by_communicator: 0,
+          facts:,
+        ),
+      )
+    let frames =
+      written(outs: answered_turn_in(state: waiting, rules:, unit:, asked:))
+    let sent = cast_support.ids(frames:)
+    let assert Ok(state_frame) =
+      list.find(frames, fn(frame) { frame.message_id == 0x035C })
+      as "the turn-in's answer writes the quest's state"
+    assert state_frame.body
+      == message_support.packed([#(15, quest_id), #(32, 3), #(32, 0)])
+      as {
+        name <> ": opcode.0x35c, the quest completed (state 3, objective 0)"
+      }
+    case ids {
+      [] -> {
+        assert list.drop(sent, list.length(sent) - 2) == [0x035C, 0x0361]
+          as { name <> ": the quest's state is followed by the progress" }
+      }
+      _ -> {
+        assert sent == ids as name
+      }
+    }
+    case progress {
+      [] -> Nil
+      _ -> {
+        let assert Ok(last) = list.last(frames)
+        assert last.body == message_support.packed(progress) as name
+      }
+    }
+  })
+}
+
+pub fn a_communicator_turn_in_asks_what_the_same_turn_in_at_the_giver_asks_and_answers_the_same_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 10519 (flags 0x4008) is turned in over the communicator with no creature shown to the
+  // player: the store is asked for what it is asked when the same player turns it in at a
+  // receiver (Dorian Walker, given the quest), and the answer is written in the same order.
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(10_519),
+  ])
+  let held = [quest_turn_in_support.achieved(quest_id: 10_519)]
+  let #(alone, rules, _, alone_unit) =
+    a_player_at_dorian(
+      tables: character_tables.shared(),
+      class: 5,
+      race: 3,
+      faction: 167,
+      quests: held,
+    )
+  let #(alone_waiting, by_communicator) =
+    the_turn_in_ask(
+      state: alone,
+      rules:,
+      message: turn_in_message(
+        quest_id: 10_519,
+        reward_id: 0,
+        by_communicator: 1,
+        facts: facts_support.none(),
+      ),
+    )
+  let #(at_the_unit, unit_rules, facts, the_unit) =
+    a_player_at_dorian(tables:, class: 5, race: 3, faction: 167, quests: held)
+  let #(unit_waiting, by_unit) =
+    the_turn_in_ask(
+      state: at_the_unit,
+      rules: unit_rules,
+      message: turn_in_message(
+        quest_id: 10_519,
+        reward_id: 0,
+        by_communicator: 0,
+        facts:,
+      ),
+    )
+  assert by_communicator == by_unit
+    as "the store is asked the same: the save, the rewards and the log"
+  let frames =
+    written(outs: answered_turn_in(
+      state: alone_waiting,
+      rules:,
+      unit: alone_unit,
+      asked: by_communicator,
+    ))
+  assert frames
+    == written(outs: answered_turn_in(
+      state: unit_waiting,
+      rules: unit_rules,
+      unit: the_unit,
+      asked: by_unit,
+    ))
+    as "the same frames in the same order"
+  assert list.map(frames, fn(frame) { frame.message_id })
+    |> list.reverse
+    |> list.first
+    == Ok(0x035C)
+    as "opcode.0x35c, the quest's state, last"
+}
+
+pub fn a_timed_reward_is_made_with_its_lifetime_and_starts_the_expiry_timer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5859 gives Item2 81917 and 29661; 81917 is given a lifetime of 1 minute
+  // (`Item2.expirationTimeMinutes`), which no row of the client's rewards holds.
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(5859),
+    #("Item2", 81_917, [#("expirationTimeMinutes", Integer(1))]),
+  ])
+  let #(player, rules, facts, unit) =
+    a_player_at_dorian(tables:, class: 5, race: 3, faction: 167, quests: [
+      quest_turn_in_support.achieved(quest_id: 5859),
+    ])
+  let #(waiting, asked) =
+    the_turn_in_ask(
+      state: player,
+      rules:,
+      message: turn_in_message(
+        quest_id: 5859,
+        reward_id: 0,
+        by_communicator: 0,
+        facts:,
+      ),
+    )
+  let assert TurnInQuest(placed:, ..) = asked as "the ask is a turn-in"
+  let moments =
+    list.map(placed, fn(one) {
+      list.map(one.make, fn(stack) { stack.words.expires_at_unix_ms })
+    })
+  assert moments
+    == [[Some(item_expiry_support.unix_at(after_ms: 60_000))], [None]]
+    as "the timed reward runs out one lifetime, 60,000 ms, after the turn-in; the other has no moment"
+  let outs = answered_turn_in(state: waiting, rules:, unit:, asked:)
+  assert list.filter(outs, fn(out) {
+      case out {
+        character_rule.MovesItemExpiry(..) -> True
+        _ -> False
+      }
+    })
+    == [
+      character_rule.MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
+        after_ms: 60_000,
+      )),
+    ]
+    as "the first timed item the reward made starts the timer for its lifetime"
+  let times_left =
+    list.filter_map(written(outs:), fn(frame) {
+      case frame.message_id == item_added.message_id {
+        True -> {
+          let assert Ok(added) = item_added.decode(frame.body)
+            as "the 0x111 decodes"
+          Ok(#(
+            added.held_item.item.item_guid,
+            added.held_item.item.time_left_ms,
+          ))
+        }
+        False -> Error(Nil)
+      }
+    })
+  assert times_left == [#(900, 60_000), #(901, 0)]
+    as "opcode.0x111.time_left: the timed reward is sent with its whole lifetime, the other with 0"
 }

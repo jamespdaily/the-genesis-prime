@@ -26,7 +26,7 @@ import genesis_prime/message/float32
 import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import owned_test
 
 /// The 0x1ac of a kill's gain as the client reads it: kind 2 and the creature's unit.
