@@ -22,6 +22,7 @@ import character_rule_driver_support as driver
 import character_support
 import character_tables
 import facts_support
+import fixture_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character.{type State}
@@ -35,14 +36,17 @@ import genesis_prime/game/experience.{
 import genesis_prime/game/intent
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/quest_log
+import genesis_prime/game/shown
 import genesis_prime/link/message as link_message
 import genesis_prime/message/generic_error.{GenericError}
+import genesis_prime/message/interaction_request.{InteractionRequest} as interaction_request_message
 import genesis_prime/message/item_added
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_place
 import genesis_prime/message/item_removed
 import genesis_prime/message/item_split
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/message/unit_dialog_open.{UnitDialogOpen}
 import genesis_prime/shared/copy
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/kill_credit.{Credit}
@@ -57,6 +61,7 @@ import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/unit_address
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -65,6 +70,7 @@ import item_expiry_support
 import message_support
 import owned_test
 import planted_table.{Integer}
+import player_state_support
 import quest_support
 import quest_turn_in_support
 import quest_walker_support
@@ -1390,4 +1396,211 @@ pub fn the_expiry_timer_follows_the_items_a_delete_leaves_test() -> Nil {
     )
   assert expiry_moves(outs) == [deadline_timer.CancelDeadlineTimer]
     as "no timed item is left, so the timer is cancelled and not started"
+}
+
+// ---- interaction_rows_1: the character's rule on a request to talk to a unit ----
+
+/// The client's 0x07EA of this kind for this unit, as the unit forwards it.
+fn interaction_request(
+  unit_id unit_id: Int,
+  kind kind: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  let assert Ok(body) =
+    interaction_request_message.encode(InteractionRequest(unit_id:, kind:))
+    as "a unit id and a 7-bit kind fit the message"
+  let assert Ok(asked) = intent.for_character(message_id: 0x07EA, body:)
+    as "the body is one the client's reader accepts"
+  character_message.Forwarded(seq: 1, intent: asked, facts:)
+}
+
+/// The facts of a picture, the units as they stand beside the player.
+fn facts_of(picture picture: shown.Picture) -> unit_facts.Facts {
+  facts_support.at(picture:, now_ms: 0)
+}
+
+/// Dorian Walker as unit 40 `gap` away, alive or dead, Hostile to the player or not.
+fn walker_picture(
+  gap gap: Float,
+  alive alive: Bool,
+  hostile hostile: Bool,
+) -> shown.Picture {
+  quest_walker_support.walker(gap:, alive:, hostile:)
+}
+
+/// The Virtual Battle Beast (Creature2 73464, which gives and receives no quest) as unit 41.
+fn with_a_beast(picture picture: shown.Picture) -> shown.Picture {
+  let assert Ok(shown.ShownCreature(..) as walker) = dict.get(picture, 40)
+    as "the picture holds the walker"
+  dict.insert(
+    picture,
+    41,
+    shown.ShownCreature(..walker, creature_id: Creature2Id(73_464)),
+  )
+}
+
+/// The ids of the frames the outs write.
+fn written_ids(outs outs: List(Out)) -> List(Int) {
+  cast_support.ids(frames: written(outs:))
+}
+
+/// The warnings among the outs.
+fn warnings(outs outs: List(Out)) -> List(String) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Log(level: LogWarning, text:) -> Ok(text)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// A request to talk to a quest giver (kind 37, `opcode.0x7ea`) is answered with 0x357 alone when
+/// the unit is a shown, alive creature or object whose row gives or receives a quest the player's
+/// log shows, not Hostile to the player and within 6.0 + 3.0 of the player's edge (`0x14039d5d0`,
+/// `0x1403ad690`); any other is one warning naming why and nothing written, the second time a
+/// debug line. The client's own end of an interaction (unit 0, kind 0x65) and its 0x356 are
+/// answered with nothing and no warning. Creature2 74812 (Dorian Walker) gives quest 10528 and
+/// receives quest 10520; Creature2 73464 gives and receives none.
+pub fn interaction_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let reach = 9.0
+  let holding = fn(tables, quest_id) {
+    let #(state, rules, _) =
+      a_player_holding(
+        tables:,
+        quests: [quest_support.accepted(quest_id, progress: [0, 0, 0, 0, 0])],
+        items: [],
+      )
+    #(state, rules)
+  }
+  // answered with the dialog
+  let answered = fn(name, state, rules, picture) {
+    let message =
+      interaction_request(unit_id: 40, kind: 37, facts: facts_of(picture:))
+    let #(state, outs) = driver.steps(state:, rules:, messages: [message])
+    assert written_ids(outs:) == [0x0357]
+      as { name <> ": opcode.0x357, the answer alone" }
+    let assert [frame] = written(outs:)
+    assert unit_dialog_open.decode(frame.body)
+      == Ok(UnitDialogOpen(unit_id: 40, unread_2: 0))
+      as { name <> ": opcode.0x357: the answer names the unit" }
+    assert warnings(outs:) == [] as name
+    let #(_, again) = driver.steps(state:, rules:, messages: [message])
+    assert written_ids(outs: again) == [0x0357]
+      as {
+        name <> ": a repeated request is answered again, no interaction is kept"
+      }
+  }
+  let #(state, rules) = holding(character_tables.shared(), 10_520)
+  answered(
+    "a giver within 6.0 + 3.0 whose quest the player holds",
+    state,
+    rules,
+    walker_picture(gap: reach -. 0.1, alive: True, hostile: False),
+  )
+  // A row that gives or receives is a giver as well, for either list.
+  use only_gives <- fixture_tables.changed(
+    table: "Creature2",
+    id: 74_812,
+    with: [
+      #("questIdReceive00", Integer(0)),
+    ],
+  )
+  let #(state, rules) = holding(only_gives, 10_528)
+  answered(
+    "a creature that only gives a quest",
+    state,
+    rules,
+    walker_picture(gap: 1.0, alive: True, hostile: False),
+  )
+  use only_receives <- fixture_tables.changed(
+    table: "Creature2",
+    id: 74_812,
+    with: [#("questIdGiven00", Integer(0))],
+  )
+  let #(state, rules) = holding(only_receives, 10_520)
+  answered(
+    "a creature that only receives a quest",
+    state,
+    rules,
+    walker_picture(gap: 1.0, alive: True, hostile: False),
+  )
+  // each refusal: what it is, the picture, the request's unit, and the words of its one warning
+  let #(state, rules) = holding(character_tables.shared(), 10_520)
+  let refusals = [
+    #("an unseen unit", dict.new(), 99, "not shown"),
+    #(
+      "a dead creature",
+      walker_picture(gap: 1.0, alive: False, hostile: False),
+      40,
+      "dead",
+    ),
+    #(
+      "a creature whose row has no quest",
+      with_a_beast(picture: walker_picture(
+        gap: 1.0,
+        alive: True,
+        hostile: False,
+      )),
+      41,
+      "no quest",
+    ),
+    #(
+      "a creature that is Hostile to the player",
+      walker_picture(gap: 1.0, alive: True, hostile: True),
+      40,
+      "Hostile",
+    ),
+    #(
+      "a giver beyond the reach",
+      walker_picture(gap: reach +. 0.1, alive: True, hostile: False),
+      40,
+      "too far",
+    ),
+    #(
+      "another player's unit",
+      dict.from_list([
+        #(9, shown.ShownPlayer(state: player_state_support.a_player())),
+      ]),
+      9,
+      "not a creature",
+    ),
+  ]
+  list.each(refusals, fn(row) {
+    let #(what, picture, unit_id, words) = row
+    let message =
+      interaction_request(unit_id:, kind: 37, facts: facts_of(picture:))
+    let #(next, first) = driver.steps(state:, rules:, messages: [message])
+    assert written_ids(outs: first) == []
+      as { what <> " is answered with nothing" }
+    let assert [line] = warnings(outs: first)
+      as { what <> " is logged once as a warning" }
+    assert string.contains(line, words) as { what <> " says why: " <> words }
+    assert !list.any(first, fn(out) {
+      case out {
+        character_rule.Ends(..) -> True
+        _ -> False
+      }
+    })
+      as { what <> " leaves the connection up" }
+    let #(_, second) = driver.steps(state: next, rules:, messages: [message])
+    assert written_ids(outs: second) == [] && warnings(outs: second) == []
+      as { what <> " is a debug line the second time" }
+  })
+  // The client's own end of an interaction (opcode.0x7ea), and its 0x356 (opcode.0x356).
+  let picture = walker_picture(gap: 1.0, alive: True, hostile: False)
+  let assert Ok(responses) =
+    intent.for_character(message_id: 0x0356, body: <<>>)
+    as "0x356 is accepted"
+  let #(_, ended) =
+    driver.steps(state:, rules:, messages: [
+      interaction_request(unit_id: 0, kind: 0x65, facts: facts_of(picture:)),
+      character_message.Forwarded(
+        seq: 2,
+        intent: responses,
+        facts: facts_of(picture:),
+      ),
+    ])
+  assert written_ids(outs: ended) == [] && warnings(outs: ended) == []
+    as "an end and a dialog reply are accepted with nothing written and no warning"
 }
