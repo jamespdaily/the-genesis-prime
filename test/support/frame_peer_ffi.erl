@@ -1,5 +1,5 @@
 -module(frame_peer_ffi).
--export([listen/0, write_once_accepted/2, accept/1, write/2, bytes_received/1, received/1]).
+-export([listen/0, write_once_accepted/2, accept/1, write/2, bytes_received/1, received/2]).
 
 %% A listening socket on the loopback, on a port the system chooses, and that
 %% port. The socket is owned by the process that calls this and closes with it.
@@ -46,15 +46,23 @@ bytes_received(Socket) ->
     {ok, [{recv_oct, Received}]} = inet:getstat(Socket, [recv_oct]),
     Received.
 
-%% Every byte the client has sent on an accepted connection that the system
-%% holds, taken now: the client's sends return once their bytes are handed to the
-%% system, so a caller that reads after the sender has returned sees them all.
--spec received(port()) -> binary().
-received(Connection) ->
-    received(Connection, <<>>).
-
-received(Connection, Taken) ->
-    case gen_tcp:recv(Connection, 0, 0) of
-        {ok, Bytes} -> received(Connection, <<Taken/binary, Bytes/binary>>);
-        {error, timeout} -> Taken
+%% The bytes the client has sent on the accepted connection since this was last called:
+%% the client's socket counts the bytes it has handed to the system, and this waits for
+%% exactly that many to arrive, so a caller that reads after the sender's calls returned
+%% sees every byte they sent.
+-spec received(port(), port()) -> binary().
+received(Connection, Client) ->
+    {ok, [{send_oct, Sent}]} = inet:getstat(Client, [send_oct]),
+    Taken =
+        case erlang:get({taken, Connection}) of
+            undefined -> 0;
+            Count -> Count
+        end,
+    erlang:put({taken, Connection}, Sent),
+    case Sent - Taken of
+        0 ->
+            <<>>;
+        Want ->
+            {ok, Bytes} = gen_tcp:recv(Connection, Want, 10000),
+            Bytes
     end.

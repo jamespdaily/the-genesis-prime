@@ -40,12 +40,14 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, WorldLocation2Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, SpellCoolDownId,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -699,6 +701,20 @@ fn use_or_press(
   }
 }
 
+/// The creature's activation and the Spell4 it casts: the first activate column that holds
+/// a spell; none for a creature with no activate spell.
+fn activation_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(#(activate.Creature, Int), Nil) {
+  use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
+  let activation = activate.creature_of(row:)
+  use column <- result.map(
+    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
+  )
+  #(activation, column.spell4_id)
+}
+
 /// The cast time of the creature's activate cast: its own `activateSpellCastTime` when not
 /// 0, else the spell's `castTime` (`0x1407a1680`, `0x14054e340`); none for a creature with no
 /// activate spell.
@@ -706,18 +722,36 @@ fn activation_cast_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Int, Nil) {
-  use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
-  let activation = activate.creature_of(row:)
-  use column <- result.try(
-    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
-  )
-  case
-    activate.cast_time_for(creature: activation, spell4_id: column.spell4_id)
-  {
+  use #(activation, spell4_id) <- result.try(activation_of(tables:, creature:))
+  case activate.cast_time_for(creature: activation, spell4_id:) {
     0 ->
-      spell4.get(tables:, id: Spell4Id(column.spell4_id))
+      spell4.get(tables:, id: Spell4Id(spell4_id))
       |> result.map(fn(spell) { spell.cast_time })
     cast_ms -> Ok(cast_ms)
+  }
+}
+
+/// How long the creature's activate spell holds the next press back: the cooldown of its
+/// global cooldown row (`SpellCoolDown` of `spellCoolDownIdGlobal`, which a spell of
+/// `globalCooldownEnum` 0 or 1 starts, `0x14046afc0`), 0 when it starts none; none for a creature
+/// with no activate spell.
+pub fn activation_cooldown_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Int, Nil) {
+  use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
+  use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+  let starts_cooldown =
+    { spell.global_cooldown_enum == 0 || spell.global_cooldown_enum == 1 }
+    && spell.spell_cool_down_id_global != 0
+  case starts_cooldown {
+    False -> Ok(0)
+    True ->
+      spell_cool_down.get(
+        tables:,
+        id: SpellCoolDownId(spell.spell_cool_down_id_global),
+      )
+      |> result.map(fn(row) { row.cooldown_time })
   }
 }
 

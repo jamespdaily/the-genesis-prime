@@ -219,8 +219,15 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
     as "opcode.0x35c: Quest2 10518 is told accepted, as the hoverboard's 10527 ends"
   let progress =
     numbers_after(output: printed, prefix: "quest_progress 10518 0 ")
-  assert progress == ["1"]
-    as "opcode.0x35d: the one kill the bot made counts once for 10518's objective 0"
+  assert list.first(progress) == Ok("1")
+    as "opcode.0x35d: the first kill counts for 10518's objective 0"
+  // The run ends after the first slay step: one press strikes every unit in its area, so
+  // that step may credit more than one kill, but no second step follows it.
+  assert list.count(string.split(printed, "\n"), fn(line) {
+      string.starts_with(line, "step: 10518: slay one of ")
+    })
+    == 1
+    as "the bot stopped after one slay"
   let confirmed_casts =
     numbers_after(output: printed, prefix: "confirmed_casts ")
   assert confirmed_casts != [] && list.all(confirmed_casts, is_above_zero)

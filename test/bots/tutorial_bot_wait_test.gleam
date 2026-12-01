@@ -42,7 +42,7 @@ pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> N
             sources: quest_plan_support.sources(),
             advance: fn(_) { Nil },
             reading: fn(game, have) {
-              #(game_client.read(game:, count: 1), have)
+              game_client.read_until(game:, have:, found: fn(_) { False })
             },
           ),
           route_start: tutorial_bot_support.route_start,

@@ -28,6 +28,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
+import mug
 import support/fixture_tables
 import support/frame_peer
 import support/loadout_support
@@ -235,6 +236,7 @@ pub fn standing_beside_the_player(
 pub type Peer {
   Peer(
     game: Game,
+    socket: mug.Socket,
     connection: frame_peer.Connection,
     sent: Subject(Frame),
     session_key: BitArray,
@@ -253,6 +255,7 @@ pub fn scripted_peer(limit limit: socket_read.Limit) -> Peer {
       cipher: game_client.session_cipher(session_key:),
       limit:,
     ),
+    socket:,
     connection:,
     sent: process.new_subject(),
     session_key:,
@@ -288,7 +291,7 @@ pub fn all_sent(peer peer: Peer) -> List(Frame) {
 
 fn unseen(peer peer: Peer) -> List(Frame) {
   frames_of(
-    frame_peer.received(peer.connection),
+    frame_peer.received(peer.connection, peer.socket),
     game_client.session_cipher(session_key: peer.session_key),
   )
 }
