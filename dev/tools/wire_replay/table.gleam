@@ -35,11 +35,13 @@
 ////   has begun and not finished (`finished`); `await_quiet` answers when both
 ////   are zero. The connection's own shell is counted from its first `finished`, so one that
 ////   never calls it holds nothing back. Timers are kept by connection, shell and number; a wait for a
-////   number two shells have started fails the connection (`TimerShared`). The
-////   first shell to take a delivered message or the end of a watch owns that
-////   kind, for the recorded line holds no value that tells shells apart; a
-////   take by another fails (`Ambiguous`). The connection's shell for its end is
-////   the first to take an input.
+////   number two shells have started fails the connection (`TimerShared`). A line that
+////   names the unit's shell (`Recorded.shell`) is taken by any shell of the player but the
+////   connection's own (`OtherShell`), and the timer it fires is one a shell other than the
+////   connection's started. For a line with no shell's name the first shell to take a delivered
+////   message or the end of a watch owns that kind, for the recorded line holds no value that
+////   tells shells apart; a take by another fails (`Ambiguous`). The connection's shell for its
+////   end is the first to take an input.
 //// - **A table that ends.** The client's calls watch the table's process: a
 ////   table that ends (its supervisor starts another that knows no connection)
 ////   answers no call, and the client's call says so (`TableEnded`) instead of
@@ -62,10 +64,12 @@ import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 
-/// One recorded input of a connection: the line it is on (the header is line 0)
-/// and the `Now` it carried.
+/// One recorded input of a connection: the line it is on (the header is line 0), the `Now` it
+/// carried and, for a line a shell of the player other than the connection's own took, that
+/// shell's name (`None` for a line without one: the connection's, or any shell's in a
+/// recording made before the unit wrote lines).
 pub type Recorded {
-  Recorded(line: Int, input: Input, at: Now)
+  Recorded(line: Int, input: Input, at: Now, shell: Option(String))
 }
 
 /// A connection as the table is loaded with it: its file's name, its accept
@@ -109,6 +113,9 @@ pub type Mismatch {
   /// Two shells of the player have each started the timer the recording's line
   /// fires, and the line does not say which.
   TimerShared(timer: Int)
+  /// The connection's own shell took an input whose recorded line names another shell of the
+  /// player (the unit's): `line` is the recorded line, and `taken` the input.
+  OtherShell(line: Int, taken: Input)
 }
 
 /// A sentence that says why an input matches no recorded one, for the log of the
@@ -129,6 +136,10 @@ pub fn describe(mismatch mismatch: Mismatch) -> String {
       "two shells started timer "
       <> int.to_string(timer)
       <> " and the recorded line does not say which fires"
+    OtherShell(line:, ..) ->
+      "the connection's own shell took an input, and line "
+      <> int.to_string(line)
+      <> " is recorded for another shell of the player"
   }
 }
 
@@ -191,6 +202,7 @@ pub opaque type Command {
   AwaitTimer(
     connection: String,
     timer: Int,
+    owner: TimerOwner,
     reply: Subject(Result(Started, Nil)),
   )
   ShellOf(connection: String, reply: Subject(Option(Pid)))
@@ -273,11 +285,29 @@ type Entry {
   Failed(plan: Plan, shell: Pid, mismatch: Mismatch, progress: Progress)
 }
 
+/// Which shells' start of a timer a line that fires it is for: any shell's (a line with no
+/// shell's name, which holds no value that tells the shells apart), or the unit's shells' (a
+/// line that names the unit's shell: the connection's own timers are not its).
+pub type TimerOwner {
+  AnyShell
+  UnitShells
+}
+
+/// Whether a timer started by the shell numbered `shell` (0 for the connection's own) is one a
+/// line of `owner` fires.
+fn fires(owner: TimerOwner, shell: Int) -> Bool {
+  case owner {
+    AnyShell -> True
+    UnitShells -> shell > 0
+  }
+}
+
 /// A timer wait of the client.
 type TimerWaiter {
   TimerWaiter(
     connection: String,
     timer: Int,
+    owner: TimerOwner,
     reply: Subject(Result(Started, Nil)),
   )
 }
@@ -542,8 +572,32 @@ pub fn await_timer(
   timer timer: Int,
   within_ms within_ms: Int,
 ) -> Result(Started, Unanswered) {
+  awaiting_timer(table:, connection:, timer:, owner: AnyShell, within_ms:)
+}
+
+/// As `await_timer`, for a line that names the unit's shell: only a timer started by a shell
+/// of the player other than the connection's own is the one it fires, so a timer of the
+/// connection's with the same number is no collision.
+pub fn await_unit_timer(
+  table table: Subject(Command),
+  connection connection: String,
+  timer timer: Int,
+  within_ms within_ms: Int,
+) -> Result(Started, Unanswered) {
+  awaiting_timer(table:, connection:, timer:, owner: UnitShells, within_ms:)
+}
+
+fn awaiting_timer(
+  table table: Subject(Command),
+  connection connection: String,
+  timer timer: Int,
+  owner owner: TimerOwner,
+  within_ms within_ms: Int,
+) -> Result(Started, Unanswered) {
   case
-    ask(table, within_ms, fn(reply) { AwaitTimer(connection:, timer:, reply:) })
+    ask(table, within_ms, fn(reply) {
+      AwaitTimer(connection:, timer:, owner:, reply:)
+    })
   {
     Ok(Ok(started)) -> Ok(started)
     Ok(Error(Nil)) -> Error(NotInTime)
@@ -730,7 +784,9 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
     TimerStarted(connection:, shell:, timer:, started:) -> {
       let #(waiting, others) =
         list.partition(state.timer_waiters, fn(waiter) {
-          waiter.connection == connection && waiter.timer == timer
+          waiter.connection == connection
+          && waiter.timer == timer
+          && fires(waiter.owner, shell)
         })
       // The oldest wait is the last of those kept newest first.
       case list.reverse(waiting) {
@@ -767,11 +823,13 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           )
         Ok(Started(..)) | Error(Nil) -> actor.continue(state)
       }
-    AwaitTimer(connection:, timer:, reply:) ->
+    AwaitTimer(connection:, timer:, owner:, reply:) ->
       case
         list.filter(dict.to_list(state.timers), fn(start) {
-          let #(#(started_connection, _shell, started_timer), _started) = start
-          started_connection == connection && started_timer == timer
+          let #(#(started_connection, shell, started_timer), _started) = start
+          started_connection == connection
+          && started_timer == timer
+          && fires(owner, shell)
         })
       {
         [#(key, started)] -> {
@@ -781,7 +839,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
         [] ->
           actor.continue(
             State(..state, timer_waiters: [
-              TimerWaiter(connection:, timer:, reply:),
+              TimerWaiter(connection:, timer:, owner:, reply:),
               ..state.timer_waiters
             ]),
           )
@@ -1188,23 +1246,37 @@ fn match_input(
     recorded, _ ->
       case wire_recording.same_kind(recorded, taking) {
         True ->
-          case owned_by(progress.work, taking, shell) {
-            Ok(work) ->
-              Ok(#(
-                Progress(
-                  ..progress,
-                  pending: Untouched(inputs: later),
-                  taken: progress.taken + 1,
-                  work:,
-                ),
-                first.at,
-              ))
-            Error(Nil) -> Error(Ambiguous(line: first.line, taken: taking))
+          case first.shell, shell {
+            // A line that names the unit's shell is the unit's whichever of the player's
+            // other shells took it, and never the connection's own.
+            Some(_), 0 -> Error(OtherShell(line: first.line, taken: taking))
+            Some(_), _ -> Ok(#(taken_line(progress:, later:), first.at))
+            None, _ ->
+              case owned_by(progress.work, taking, shell) {
+                Ok(work) ->
+                  Ok(#(
+                    Progress(..taken_line(progress:, later:), work:),
+                    first.at,
+                  ))
+                Error(Nil) -> Error(Ambiguous(line: first.line, taken: taking))
+              }
           }
         False ->
           Error(OutOfOrder(line: first.line, expected: recorded, taken: taking))
       }
   }
+}
+
+/// The progress with the line the shell has just taken counted, `later` being the lines after it.
+fn taken_line(
+  progress progress: Progress,
+  later later: List(Recorded),
+) -> Progress {
+  Progress(
+    ..progress,
+    pending: Untouched(inputs: later),
+    taken: progress.taken + 1,
+  )
 }
 
 /// The work with `shell` as the owner of the kind of `taking` when that kind's

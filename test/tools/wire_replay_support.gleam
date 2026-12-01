@@ -14,7 +14,7 @@ import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/fixture
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
-  type Input, type Recording, type Side, Closing, Header, Took, Wrote,
+  type Input, type Recording, type Side, Closing, Header, Took, TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/service/service
@@ -53,8 +53,15 @@ pub type Planted {
 /// `Planted`.
 pub type Step {
   In(connection: Int, at: Now, input: Input)
+  /// An input a shell of the player other than the connection's own took, named by `shell`.
+  InBy(connection: Int, shell: String, at: Now, input: Input)
   Out(connection: Int, bytes: BitArray)
   Closed(connection: Int, by: Side)
+}
+
+/// The one connection of a session of the replay rule: seeded 1, with the accept ordinal 1.
+pub fn one_connection() -> List(Planted) {
+  [Planted(rule: "replay_rule", seed: seed(1), ordinal: 1)]
 }
 
 /// The clock reading `n` milliseconds in, as a recording writes it: the file
@@ -106,13 +113,16 @@ pub fn write(
           In(connection:, at:, input:) if connection == index -> [
             wire_recording.encode_line(Took(sequence:, at:, input:)),
           ]
+          InBy(connection:, shell:, at:, input:) if connection == index -> [
+            wire_recording.encode_line(TookBy(sequence:, at:, input:, shell:)),
+          ]
           Out(connection:, bytes:) if connection == index -> [
             wire_recording.encode_line(Wrote(sequence:, bytes:)),
           ]
           Closed(connection:, by:) if connection == index -> [
             wire_recording.encode_closing(Closing(sequence:, by:)),
           ]
-          In(..) | Out(..) | Closed(..) -> []
+          In(..) | InBy(..) | Out(..) | Closed(..) -> []
         }
       })
       |> list.flatten

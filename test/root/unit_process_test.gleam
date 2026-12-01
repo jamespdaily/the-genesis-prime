@@ -15,7 +15,9 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/recording/writer
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -55,6 +57,7 @@ import gleam/otp/system
 import gleam/result
 import gleam/set
 import root/unit_take_support
+import simplifile
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/driven_time
@@ -62,6 +65,7 @@ import support/event_wait
 import support/game_connection_support
 import support/mailbox_support
 import support/recording_support
+import tools/log_capture
 import tools/open_wait
 import tools/owned_test
 import unit/cast/cast_support
@@ -78,6 +82,7 @@ fn launch() -> UnitLaunch {
     link:,
     ordinal: 1,
     stamp: step.Now(monotonic_ms: 0, filetime: 0),
+    writer: None,
   )
 }
 
@@ -1239,4 +1244,308 @@ pub fn the_host_ending_ends_its_unit_and_frees_the_maps_slot_test() -> Nil {
   event_wait.until("the registry holds no unit at the address", fn() {
     unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
   })
+}
+
+// The unit's recording (the shell the unit's inputs are written by is its rule's name, and the
+// writer is its connection's): each unstamped input the unit takes is a line of the connection's
+// file, written before the rule's step; the unit's start and a tell the host stamped are the
+// host's inputs and write none. Expected values are `genesis_prime/platform/recording/writer`'s
+// doc comments and the rule's own name.
+
+const unit_shell = "genesis_prime/unit/process"
+
+/// A world whose units are recorded through a writer of `folder`, and the writer's file; each
+/// failed write is told to `failed`.
+fn recorded_world(
+  folder folder: String,
+  answer_ms answer_ms: Int,
+  failed failed: fn(WriteError) -> Nil,
+) -> #(World, writer.Writer, String) {
+  let #(writer, path) =
+    recording_support.started_writer(folder:, answer_ms:, failed:)
+  let time = driven_time.new()
+  let world =
+    started_world_on(
+      players: driven_time.players(time),
+      entry_deadline_ms: 60_000,
+    )
+  #(world, writer, path)
+}
+
+fn unit_started(
+  world world: World,
+  writer writer: writer.Writer,
+) -> #(UnitLaunch, process.Pid) {
+  let launch = UnitLaunch(..launch(), writer: Some(writer))
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(pid) =
+    unit_registry.find(world.registry, launch.placement.address)
+    as "the unit is running"
+  #(launch, pid)
+}
+
+/// What a map sends a unit that is no step of the unit's own: an unstamped input to it.
+fn a_notice() -> Mail {
+  mail.StaySent(sent: exchange.SentByMap(map_message.ObjectsSeen(units: [])))
+}
+
+/// Waits until the unit has taken what was sent it before this call.
+fn unit_has_taken_what_was_sent(pid pid: process.Pid) -> Nil {
+  let _settled = mailbox_support.settled(pid)
+  Nil
+}
+
+/// The inputs of the lines the unit's shell took, in the file's order.
+fn unit_inputs(path path: String) -> List(wire_recording.Input) {
+  list.filter_map(recording_support.lines_so_far(path:), fn(line) {
+    case line {
+      wire_recording.TookBy(shell:, input:, ..) if shell == unit_shell ->
+        Ok(input)
+      wire_recording.TookBy(..)
+      | wire_recording.Took(..)
+      | wire_recording.Wrote(..) -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_units_timer_input_is_written_through_its_connections_writer_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The unit is hurt, alive and out of combat, so its regeneration tick falls due on its own
+  // timer (as in `a_unit_timer_is_taken_while_the_character_asks_the_store_test`).
+  let time = driven_time.new()
+  let #(writer, path) =
+    recording_support.started_writer(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  let world =
+    started_world_on(
+      players: driven_time.players(time),
+      entry_deadline_ms: 60_000,
+    )
+  let launch = launch()
+  let launch =
+    UnitLaunch(
+      ..launch,
+      start: start.UnitStart(..launch.start, saved_health: Some(10)),
+      writer: Some(writer),
+    )
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  driven_time.advance(time:, ms: 10_000)
+  let #(_, written) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Wrote(..), ..) = written
+    as "the regeneration tick was taken and written to the host"
+  let inputs = unit_inputs(path:)
+  assert list.any(inputs, fn(input) {
+    case input {
+      wire_recording.TimerFired(..) -> True
+      _ -> False
+    }
+  })
+    as "the timer's firing is a line the unit's shell took, named by its rule"
+}
+
+pub fn a_units_peer_news_input_is_written_through_its_connections_writer_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(world, writer, path) =
+    recorded_world(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  let #(launch, pid) = unit_started(world:, writer:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert unit_inputs(path:) == [wire_recording.Woken]
+    as "the map's notice is one line, named by the unit's rule, and the unit's start none"
+}
+
+pub fn a_stamped_tell_and_the_units_start_write_no_line_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(world, writer, path) =
+    recorded_world(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  let #(launch, pid) = unit_started(world:, writer:)
+  let assert Ok(Nil) =
+    unit_registry.tell_stamped(
+      world.registry,
+      launch.placement.address,
+      begin_mail(),
+      step.Now(monotonic_ms: 5, filetime: 50),
+    )
+  let #(_, entered) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the host's stamped Begin was taken"
+  // A line the unit does write, after the two it does not, shows the writer takes the unit's
+  // lines at all.
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert unit_inputs(path:) == [wire_recording.Woken]
+    as "the start and the stamped tell wrote no line: only the unstamped notice did"
+}
+
+pub fn a_unit_input_taken_after_the_connection_closed_its_file_writes_nothing_and_logs_nothing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let failures = process.new_subject()
+  let #(world, writer, path) =
+    recorded_world(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(error) { process.send(failures, error) },
+    )
+  let #(launch, pid) = unit_started(world:, writer:)
+  let lines = process.new_subject()
+  let capture = log_capture.start(from: pid, into: lines)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert unit_inputs(path:) == [wire_recording.Woken]
+    as "a line is written while the recording is open"
+  let assert Ok(_sequence) = writer.closed(writer, by: wire_recording.Client)
+    as "the connection closes its file"
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert unit_inputs(path:) == [wire_recording.Woken]
+    as "the input after the close is not written"
+  assert mailbox_support.drain(lines) == []
+    as "a clean close is no fault: nothing is logged"
+  assert process.receive(failures, 0) == Error(Nil)
+    as "and the connection is not told of a failure"
+  log_capture.stop(capture)
+  assert process.is_alive(pid) as "the unit goes on"
+}
+
+pub fn a_unit_write_that_fails_ends_the_recording_and_its_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows: how the recording fails under a unit that is running. The unit tells its connection
+  // through the writer's `failed` notice (the connection's shell ends on it) and goes on.
+  list.each(
+    [
+      #("the file refuses the line", fn(folder: String, _writer: writer.Writer) {
+        let assert Ok(Nil) = simplifile.delete(folder)
+          as "the folder is removed"
+        Nil
+      }),
+      #("the writer is gone", fn(_folder: String, writer: writer.Writer) {
+        let assert Ok(pid) = writer.process(writer:) as "the writer runs"
+        let monitor = process.monitor(pid)
+        process.kill(pid)
+        let _down =
+          process.new_selector()
+          |> process.select_specific_monitor(monitor, fn(down) { down })
+          |> process.selector_receive_forever
+        Nil
+      }),
+    ],
+    fn(row) {
+      let #(reason, break) = row
+      use folder <- recording_support.in_folder
+      let failures = process.new_subject()
+      let #(world, writer, path) =
+        recorded_world(
+          folder:,
+          answer_ms: recording_support.answer_ms,
+          failed: fn(error) { process.send(failures, error) },
+        )
+      let #(launch, pid) = unit_started(world:, writer:)
+      break(folder, writer)
+      let assert Ok(Nil) =
+        unit_registry.tell(world.registry, launch.placement.address, a_notice())
+      unit_has_taken_what_was_sent(pid:)
+      let assert Ok(error) = process.receive(failures, 0)
+        as { reason <> ": the connection is told the recording failed" }
+      assert error.path == path as reason
+      assert process.is_alive(pid) as { reason <> ": the unit goes on" }
+      let assert Ok(Nil) = simplifile.create_directory_all(folder)
+        as "the folder is there for the test's end"
+    },
+  )
+}
+
+pub fn a_unit_write_with_no_answer_in_time_ends_the_recording_and_its_late_answer_is_not_stray_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let failures = process.new_subject()
+  // The writer is held, as on a stuck disk write: a wait of 0 ms is over when no answer is in
+  // the mailbox, which the held writer guarantees.
+  let #(world, writer, _path) =
+    recorded_world(folder:, answer_ms: 0, failed: fn(error) {
+      process.send(failures, error)
+    })
+  let #(launch, pid) = unit_started(world:, writer:)
+  let assert Ok(writer_pid) = writer.process(writer:) as "the writer runs"
+  let lines = process.new_subject()
+  let capture = log_capture.start(from: pid, into: lines)
+  system.suspend(writer_pid)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  let assert Ok(_error) = process.receive(failures, 0)
+    as "the connection is told the recording failed, the writer having given no answer in time"
+  // The writer wakes and answers the line late: the answer goes to no one that waits for it.
+  system.resume(writer_pid)
+  let _settled = mailbox_support.settled(writer_pid)
+  unit_has_taken_what_was_sent(pid:)
+  assert mailbox_support.drain(lines) == []
+    as "the late answer is not logged as a message the unit does not take"
+  log_capture.stop(capture)
+  assert process.is_alive(pid) as "the unit goes on"
+}
+
+pub fn a_unit_that_dies_leaves_the_lines_it_wrote_and_the_recording_goes_on_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(world, writer, path) =
+    recorded_world(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  let #(launch, pid) = unit_started(world:, writer:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  let monitor = process.monitor(pid)
+  process.kill(pid)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  let assert Ok(_sequence) =
+    writer.taken(
+      writer,
+      at: world_entry_support.now(),
+      input: wire_recording.PeerClosed,
+    )
+    as "the connection's own line is written after the unit's end"
+  assert list.map(recording_support.lines_so_far(path:), fn(line) {
+      case line {
+        wire_recording.TookBy(input:, ..) -> #("unit", input)
+        wire_recording.Took(input:, ..) -> #("connection", input)
+        wire_recording.Wrote(..) -> #("write", wire_recording.Accepted)
+      }
+    })
+    == [
+      #("unit", wire_recording.Woken),
+      #("connection", wire_recording.PeerClosed),
+    ]
+    as "the line the unit wrote stays, and the recording goes on with the connection's"
 }

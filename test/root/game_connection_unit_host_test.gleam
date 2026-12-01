@@ -145,6 +145,7 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
       link: joiner,
       ordinal:,
       stamp:,
+      writer: None,
     )
   let assert Ok(settings) =
     unit_process.settings(
@@ -403,6 +404,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
       link: joiner,
       ordinal:,
       stamp:,
+      writer: None,
     )
   let object =
     spawn_support.holoring(
@@ -981,6 +983,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         link: joiner,
         ordinal:,
         stamp:,
+        writer: None,
       ),
       rules: unit_take_support.the_rules(),
       entry_deadline_ms: 10_000,

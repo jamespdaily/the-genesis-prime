@@ -42,7 +42,7 @@ import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
 import support/character_tables
@@ -133,6 +133,7 @@ fn join_unstarted(
         start: join_support.start(),
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
+        writer: None,
       ),
     )),
   )

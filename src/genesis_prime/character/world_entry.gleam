@@ -1520,6 +1520,7 @@ fn joining(
         start:,
         ordinal: origin.ordinal,
         stamp: origin.stamp,
+        writer: None,
       ),
     ),
   ])

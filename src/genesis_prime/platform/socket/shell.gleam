@@ -29,7 +29,10 @@
 //// - The server's stop is `Stopping` with a deadline of shutdown less the send deadline;
 ////   a rule not stopped in time is killed, its recording unclosed.
 //// - A crash ends the actor with its reason; nothing restarts it and its recording never replays.
-//// - A recording that cannot be written is logged and ends the process before that step's effects.
+//// - A connection that records starts one writer (genesis_prime/platform/recording/writer) it owns,
+////   writes its lines through it and puts it in the request that makes the player's unit
+////   (`Settings.recorded`). A recording that cannot be written, or that a unit's shell found
+////   failed (`RecordingFailed`), is logged and ends the process before that step's effects.
 //// - An ask (`EffectsThenAsk`): the step's effects run first, then the `directory` is called and a
 ////   monitored wait runs until the ask's deadline; an unanswered ask is kept by tag.
 //// - A tell: `Connection`, `Unit` or `ZoneChannel` through `deliver`, any other through its open
@@ -47,10 +50,9 @@
 //// - A timer fires once by reference through the script's scheduler; a stale firing is dropped;
 ////   an id already running or negative (the shell's own) ends the connection.
 
-import genesis_prime/platform/recording/recorder.{
-  type WireRecorder, type WireWriter, type WriteError,
-}
+import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording.{type Side}
+import genesis_prime/platform/recording/writer.{type Records, type Writer}
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service.{type Sent}
 import genesis_prime/platform/socket/frame
@@ -87,9 +89,12 @@ pub type Settings(settings, state, message, answer, request) {
     /// How long a connection has to stop once the server stops.
     shutdown_ms: Int,
     /// Where the bytes of each connection's socket reads and writes are
-    /// recorded, a line after each (genesis_prime/platform/recording/wire_recording); `None`
-    /// unless GENESIS_RECORD_DIR turns recording on (genesis_prime/root/sitting).
-    wire_recorder: Option(WireRecorder),
+    /// recorded, a line for each input taken and each write given to the socket, which a
+    /// failed send follows with a `write_failed` input line
+    /// (genesis_prime/platform/recording/wire_recording), with the
+    /// writer supervisor that starts the connection's writer; `None` unless GENESIS_RECORD_DIR
+    /// turns recording on (genesis_prime/root/sitting).
+    wire_recorder: Option(Records),
     /// Hands each connection, once the shell holds its socket, its own script:
     /// its seed, the clock that gives each input its `Now` and the scheduler
     /// its timers start through (genesis_prime/platform/socket/script). The server's
@@ -121,6 +126,11 @@ pub type Settings(settings, state, message, answer, request) {
     /// and records no line for it, since the sender's input caused it. `None` for a message of
     /// any other process, which takes the clock's reading as any input does.
     stamped: fn(message) -> Option(Now),
+    /// How a request that makes another shell of the player's life (the join that starts the
+    /// unit) carries the connection's writer, so the unit's shell writes its inputs through it:
+    /// the request with the writer put in, or the request as it is for any other. Made once at
+    /// start by the root, so this shell knows no request type.
+    recorded: fn(request, Writer) -> request,
   )
 }
 
@@ -179,6 +189,9 @@ type Mail(message, answer) {
   /// An ask's answer, tagged with the ask's reference, whether the shell
   /// still waits for it or not.
   AnswerArrived(tag: Reference, answer: answer)
+  /// The recording's writer failed under a shell of the player other than this one (the
+  /// unit's): the connection ends as for its own failed write.
+  RecordingFailed(error: WriteError)
   /// A message no other selector takes.
   Stray(message: Dynamic)
 }
@@ -196,7 +209,7 @@ type Running(state, request) {
     socket: ClientSocket,
     script: Script,
     state: state,
-    wire: Option(WireWriter),
+    wire: Option(Writer),
     at: step.Now,
     taken_ms: Int,
     reading: Reading,
@@ -259,6 +272,7 @@ type Connection(settings, state, message, answer, request) {
     timers: Subject(Elapsed),
     held_reads: Subject(Elapsed),
     answers: Subject(#(Reference, answer)),
+    recording_failures: Subject(WriteError),
     status: Status(state, request),
   )
 }
@@ -302,6 +316,7 @@ fn initialise(
   let answers = process.new_subject()
   let timers = process.new_subject()
   let held_reads = process.new_subject()
+  let recording_failures = process.new_subject()
   process.send(subject, Begin)
   actor.initialised(Connection(
     settings:,
@@ -309,6 +324,7 @@ fn initialise(
     timers:,
     held_reads:,
     answers:,
+    recording_failures:,
     status: AwaitingHandshake(ranch_ref:),
   ))
   |> actor.selecting(selector(
@@ -316,6 +332,7 @@ fn initialise(
     timers:,
     held_reads:,
     answers:,
+    recording_failures:,
     parent:,
     registry: settings.registry,
   ))
@@ -331,6 +348,7 @@ fn selector(
   timers timers: Subject(Elapsed),
   held_reads held_reads: Subject(Elapsed),
   answers answers: Subject(#(Reference, answer)),
+  recording_failures recording_failures: Subject(WriteError),
   parent parent: Pid,
   registry registry: Option(Registry(message)),
 ) -> Selector(Mail(message, answer)) {
@@ -345,6 +363,9 @@ fn selector(
   })
   |> process.select_map(answers, fn(reply) {
     AnswerArrived(tag: reply.0, answer: reply.1)
+  })
+  |> process.select_map(recording_failures, fn(error) {
+    RecordingFailed(error:)
   })
   |> process.merge_selector(socket_and_exits(parent))
   |> select_delivered(registry)
@@ -400,6 +421,7 @@ fn handle(
         | HeldReadElapsed(..)
         | Ended(..)
         | AnswerArrived(..)
+        | RecordingFailed(..)
         | Stray(..) ->
           panic as "a connection takes Begin first: its initialiser queued it before Ranch could send anything"
       }
@@ -449,6 +471,7 @@ fn handle(
           held_read_elapsed(connection:, running:, reference:)
         Ended(down:) -> ended(connection:, running:, down:)
         AnswerArrived(tag:, ..) -> late_answer(connection:, running:, tag:)
+        RecordingFailed(error:) -> wire_recording_failed(running.socket, error)
         Stray(message:) -> {
           runtime.log_stray(message:, shell: "connection shell")
           keep_open(connection:, running:)
@@ -517,18 +540,7 @@ fn accepted(
       peer: Some(accepted),
     ),
   )
-  let wire = case
-    recorder.open_if(
-      recorder: settings.wire_recorder,
-      rule_name: settings.rule.name,
-      connection: id,
-      accept_ordinal: issued.ordinal,
-      seed: script.seed,
-    )
-  {
-    Ok(wire) -> wire
-    Error(error) -> wire_recording_failed(socket, error)
-  }
+  let wire = open_recording(connection:, socket:, id:, issued:)
   join_registry(settings.registry, ConnectionId(id))
   let rule = settings.rule
   let now = script.clock(wire_recording.Accepted)
@@ -558,6 +570,50 @@ fn accepted(
     )),
     recorded: True,
   )
+}
+
+/// Opens the recording of the connection when its listener records, and starts the writer that
+/// owns its file, owned by this process: a failed line a shell of the player other than this one
+/// found is told to this connection (`RecordingFailed`). A recording that cannot be made or
+/// started ends the connection.
+fn open_recording(
+  connection connection: Connection(settings, state, message, answer, request),
+  socket socket: ClientSocket,
+  id id: Int,
+  issued issued: Issued,
+) -> Option(Writer) {
+  let settings = connection.settings
+  case settings.wire_recorder {
+    None -> None
+    Some(records) -> {
+      let opened =
+        recorder.open_if(
+          recorder: Some(records.recorder),
+          rule_name: settings.rule.name,
+          connection: id,
+          accept_ordinal: issued.ordinal,
+          seed: issued.script.seed,
+        )
+      case opened {
+        Ok(Some(wire)) ->
+          case
+            writer.start(
+              supervisor: records.writers,
+              wire:,
+              answer_ms: records.answer_ms,
+              failed: fn(error) {
+                process.send(connection.recording_failures, error)
+              },
+            )
+          {
+            Ok(started) -> Some(started)
+            Error(error) -> wire_recording_failed(socket, error)
+          }
+        Ok(None) -> None
+        Error(error) -> wire_recording_failed(socket, error)
+      }
+    }
+  }
 }
 
 /// A sentence that says why the connection could not take its socket.
@@ -620,16 +676,13 @@ fn take(
 ) {
   case recorded {
     True ->
-      case
-        recorder.taken(
-          writer: running.wire,
-          sequence: wire_sequence(running.wire),
-          at: now,
-          input: wire_input(event),
-        )
-      {
-        Ok(Nil) -> Nil
-        Error(error) -> wire_recording_failed(running.socket, error)
+      case running.wire {
+        None -> Nil
+        Some(wire) ->
+          case writer.taken(wire, at: now, input: wire_input(event)) {
+            Ok(_sequence) -> Nil
+            Error(unwritten) -> unwritten_ends(running.socket, unwritten)
+          }
       }
     False -> Nil
   }
@@ -826,6 +879,7 @@ fn receive_for_rest(
     | HeldReadElapsed(..)
     | Ended(..)
     | AnswerArrived(..)
+    | RecordingFailed(..)
     | Stray(..) -> mail
   }
 }
@@ -843,15 +897,6 @@ fn socket_and_exits(parent: Pid) -> Selector(Mail(message, answer)) {
       False -> OtherExited
     }
   })
-}
-
-/// The sequence number of a wire recording's next line, taken as the line's
-/// event happens; 0 when nothing is recorded.
-fn wire_sequence(wire: Option(WireWriter)) -> Int {
-  case wire {
-    Some(_) -> runtime.unique_id()
-    None -> 0
-  }
 }
 
 /// The kind of an input as the wire recording keeps it.
@@ -924,15 +969,21 @@ fn carry_effect(
 ) {
   case effect {
     OwnEffect(Write(bytes:)) -> {
-      let sequence = wire_sequence(running.wire)
+      // The line takes its sequence before the socket is given the bytes, so a client's answer
+      // on any connection is taken after it.
+      case running.wire {
+        None -> Nil
+        Some(wire) ->
+          case writer.sent(wire, bytes:) {
+            Ok(_sequence) -> Nil
+            Error(unwritten) -> unwritten_ends(running.socket, unwritten)
+          }
+      }
       case send(running.socket, bytes), then {
         Ok(Nil), _ ->
-          case recorder.sent(writer: running.wire, sequence:, bytes:) {
-            Ok(Nil) ->
-              carry(connection:, running:, effects: later, then:, closing:)
-            Error(error) -> wire_recording_failed(running.socket, error)
-          }
+          carry(connection:, running:, effects: later, then:, closing:)
         Error(failure), EndProcess(..) -> {
+          mark_failed_write(running:, failure:)
           runtime.log(
             LogWarning,
             "a write after the rule's Stop failed ("
@@ -1276,10 +1327,14 @@ fn make_ask(
 ) {
   let deadline_ms =
     asking.real_deadline_ms(taken_ms: running.taken_ms, at: running.at, ask:)
+  let request = case running.wire {
+    Some(wire) -> connection.settings.recorded(ask.request, wire)
+    None -> ask.request
+  }
   let started =
     asking.start(
       directory: connection.settings.directory,
-      request: ask.request,
+      request:,
       deadline_ms:,
       answers: connection.answers,
     )
@@ -1356,8 +1411,65 @@ fn stop(
   Mail(message, answer),
 ) {
   close(running.socket)
-  runtime.finish_wire_recording(writer: running.wire, by:)
+  finish_recording(wire: running.wire, by:)
   actor.stop()
+}
+
+/// Closes the recording of a connection that is stopping, with the side that closed it. A
+/// recording that cannot be closed is logged, since the process ends either way.
+fn finish_recording(wire wire: Option(Writer), by by: Side) -> Nil {
+  case wire {
+    None -> Nil
+    Some(wire) ->
+      case writer.closed(wire, by:) {
+        Ok(_sequence) -> Nil
+        Error(writer.Closed) -> Nil
+        Error(writer.Failed(error:)) ->
+          runtime.log(
+            LogError,
+            "the wire recording could not be finished: "
+              <> recorder.describe(error),
+            step.no_one,
+          )
+      }
+  }
+}
+
+/// Records the failed send of a write after the rule's `Stop` as the input `WriteFailed`, the
+/// recording's mark for bytes the socket refused (the rule takes no input after its `Stop`, so
+/// the line is the only trace).
+fn mark_failed_write(
+  running running: Running(state, request),
+  failure failure: SocketFailure,
+) -> Nil {
+  case running.wire {
+    None -> Nil
+    Some(wire) -> {
+      let event = OwnEvent(WriteFailed(failure:))
+      case
+        writer.taken(
+          wire,
+          at: running.script.clock(wire_input(event)),
+          input: wire_input(event),
+        )
+      {
+        Ok(_sequence) -> Nil
+        Error(unwritten) -> unwritten_ends(running.socket, unwritten)
+      }
+    }
+  }
+}
+
+/// Ends the connection as `wire_recording_failed` does for a line its own writer did not append;
+/// a connection closes its recording only as it stops, so one closed already is a bug.
+fn unwritten_ends(socket: ClientSocket, unwritten: writer.Unwritten) -> a {
+  case unwritten {
+    writer.Failed(error:) -> wire_recording_failed(socket, error)
+    writer.Closed -> {
+      close(socket)
+      panic as "a connection's recording is closed only as it stops"
+    }
+  }
 }
 
 /// Ends the connection before its input is taken or the next effect carried

@@ -48,7 +48,7 @@ import genesis_prime/platform/login/sts_message.{
 }
 import genesis_prime/platform/login/sts_wire.{type WireError}
 import genesis_prime/platform/recording/wire_recording.{
-  type Recording, Took, Wrote,
+  type Recording, Took, TookBy, Wrote,
 }
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame.{type WrapError}
@@ -269,7 +269,7 @@ fn numbered(recording: Recording) -> List(Chunk) {
         Ok(Chunk(line: numbered.0, direction: ClientToServer, bytes:))
       Wrote(bytes:, ..) ->
         Ok(Chunk(line: numbered.0, direction: ServerToClient, bytes:))
-      Took(..) -> Error(Nil)
+      Took(..) | TookBy(..) -> Error(Nil)
     }
   })
 }

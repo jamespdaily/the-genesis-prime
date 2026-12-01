@@ -239,6 +239,7 @@ fn player(
             ),
             ordinal: 1,
             stamp: runtime.now(),
+            writer: None,
           ),
           fn(answer) { process.send(replies, answer) },
         )

@@ -41,6 +41,7 @@
 ////   start.
 
 import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/service/service.{type Reach}
 import genesis_prime/platform/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/platform/socket/script.{type Players, type Script}
@@ -53,7 +54,7 @@ import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
@@ -137,7 +138,12 @@ pub fn start_process(
           scope: unit_registry.scope(registry),
           address: step.Unit(address: start.launch.placement.address),
         )),
-        time: started_by(script:, stamp: start.launch.stamp),
+        time: started_by(
+          script:,
+          stamp: start.launch.stamp,
+          writer: start.launch.writer,
+          shell: unit_process.rule(settings).name,
+        ),
       ))
     }
   }
@@ -146,8 +152,16 @@ pub fn start_process(
 /// The unit's time: its player's script, except that the unit's start (its only `Accepted`
 /// input) takes the time the host stamped on the join, as the script's `caused` gives it, so a
 /// replay of the player's recording gives the start no line of its own. `dispatched` was called
-/// before the start, and `caused` takes that message in flight.
-fn started_by(script script: Script, stamp stamp: Now) -> ServiceTime {
+/// before the start, and `caused` takes that message in flight. Every other input is written as
+/// a line of its connection's recording, named by `shell`, through `writer` when there is one,
+/// after the script gives it its time and before the rule's step. A line the writer does not
+/// take is the writer's to report: the unit goes on.
+fn started_by(
+  script script: Script,
+  stamp stamp: Now,
+  writer writer: Option(Writer),
+  shell shell: String,
+) -> ServiceTime {
   service_shell.ServiceTime(
     ..service_shell.script_time(script:),
     clock: fn(taking) {
@@ -161,7 +175,17 @@ fn started_by(script script: Script, stamp stamp: Now) -> ServiceTime {
         | wire_recording.Stopping
         | wire_recording.PeerClosed
         | wire_recording.ReadFailed
-        | wire_recording.WriteFailed -> script.clock(taking)
+        | wire_recording.WriteFailed -> {
+          let now = script.clock(taking)
+          case writer {
+            Some(writer) -> {
+              let _written =
+                writer.taken_by(writer, shell:, at: now, input: taking)
+              now
+            }
+            None -> now
+          }
+        }
       }
     },
   )

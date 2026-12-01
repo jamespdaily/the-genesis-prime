@@ -76,10 +76,6 @@ fn record(letter: Int, n: Int) -> BitArray {
   <<letter, n:64>>
 }
 
-fn one() -> List(support.Planted) {
-  [support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1)]
-}
-
 /// A client that sends one echo and closes: the server writes the record of
 /// the echo.
 fn echo_session() -> List(support.Step) {
@@ -121,7 +117,12 @@ fn giving_up(
 pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  assert replayed(folder:, connections: one(), steps: echo_session()) == Ok(Nil)
+  assert replayed(
+      folder:,
+      connections: support.one_connection(),
+      steps: echo_session(),
+    )
+    == Ok(Nil)
     as "the replay client sent the echo and the server wrote its record"
   // The server writes a pong, then an envelope; the recording holds the
   // envelope, then the pong: the same two sequences.
@@ -129,14 +130,18 @@ pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -
     command(letter: replay_rule.frame_command, n: 16, milliseconds: pong_id):bits,
     command(letter: replay_rule.frame_command, n: 1, milliseconds: envelope_id):bits,
   >>
-  assert replayed(folder: folder <> "/pong", connections: one(), steps: [
-      support.In(0, support.now_at(1), Accepted),
-      support.In(0, support.now_at(2), Read(read)),
-      support.Out(0, envelope(1)),
-      support.Out(0, pong(16)),
-      support.In(0, support.now_at(3), PeerClosed),
-      support.Closed(0, Client),
-    ])
+  assert replayed(
+      folder: folder <> "/pong",
+      connections: support.one_connection(),
+      steps: [
+        support.In(0, support.now_at(1), Accepted),
+        support.In(0, support.now_at(2), Read(read)),
+        support.Out(0, envelope(1)),
+        support.Out(0, pong(16)),
+        support.In(0, support.now_at(3), PeerClosed),
+        support.Closed(0, Client),
+      ],
+    )
     == Ok(Nil)
     as "a pong written elsewhere among the game frames replays to its end"
 }
@@ -155,7 +160,11 @@ pub fn a_changed_byte_the_server_writes_fails_naming_the_connection_the_line_and
     support.In(0, support.now_at(3), PeerClosed),
     support.Closed(0, Client),
   ]
-  assert replayed(folder:, connections: one(), steps: changed)
+  assert replayed(
+      folder:,
+      connections: support.one_connection(),
+      steps: changed,
+    )
     == Error(Differs(
       connection: support.rule_recording_file(),
       line: 3,
@@ -185,7 +194,7 @@ pub fn a_client_byte_the_servers_reader_refuses_fails_the_replay_with_the_server
     support.Closed(0, Client),
   ]
   let assert Error(EndedEarly(connection:, line:, logged:, ..)) =
-    replayed(folder:, connections: one(), steps: refused)
+    replayed(folder:, connections: support.one_connection(), steps: refused)
     as "the server ended the connection where the recording goes on"
   assert connection == support.rule_recording_file() && line == 3
   assert list.contains(logged, replay_rule.refusal(3))
@@ -224,9 +233,17 @@ pub fn a_recorded_read_in_two_lines_gives_the_same_bytes_as_in_one_test() -> Nil
     support.In(0, support.now_at(4), PeerClosed),
     support.Closed(0, Client),
   ]
-  assert replayed(folder: folder <> "/whole", connections: one(), steps: whole)
+  assert replayed(
+      folder: folder <> "/whole",
+      connections: support.one_connection(),
+      steps: whole,
+    )
     == Ok(Nil)
-  assert replayed(folder: folder <> "/split", connections: one(), steps: split)
+  assert replayed(
+      folder: folder <> "/split",
+      connections: support.one_connection(),
+      steps: split,
+    )
     == Ok(Nil)
     as "the rule buffers commands, so one read or two give the same records"
 }
@@ -242,7 +259,7 @@ pub fn a_read_the_client_sends_in_two_parts_is_reassembled_by_the_shell_test() -
   let watch = command(letter: replay_rule.watch_command, n: 1, milliseconds: 0)
   let echoed_seven =
     command(letter: replay_rule.echo_command, n: 7, milliseconds: 0)
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(<<watch:bits, echoed_seven:bits>>)),
     support.Out(0, record(replay_rule.echoed, 7)),
@@ -323,7 +340,8 @@ pub fn the_servers_writes_cut_differently_give_the_same_bytes_test() -> Nil {
     support.In(0, support.now_at(3), PeerClosed),
     support.Closed(0, Client),
   ]
-  assert replayed(folder:, connections: one(), steps: cut) == Ok(Nil)
+  assert replayed(folder:, connections: support.one_connection(), steps: cut)
+    == Ok(Nil)
     as "what is compared is the stream, so a record the recording holds in two writes is the one the server writes in one"
 }
 
@@ -351,7 +369,11 @@ pub fn an_input_taken_out_of_the_recorded_order_fails_the_replay_as_an_ordering_
     support.In(0, support.now_at(5), PeerClosed),
     support.Closed(0, Client),
   ]
-  assert replayed(folder:, connections: one(), steps: reordered)
+  assert replayed(
+      folder:,
+      connections: support.one_connection(),
+      steps: reordered,
+    )
     == Error(TookOutOfOrder(
       connection: support.rule_recording_file(),
       line: 3,
@@ -378,7 +400,7 @@ pub fn a_shell_that_takes_an_input_the_recording_does_not_hold_fails_naming_the_
     support.Closed(0, Server),
   ]
   let assert Error(TookUnrecordedInput(connection:, ..)) =
-    replayed(folder:, connections: one(), steps: unrecorded)
+    replayed(folder:, connections: support.one_connection(), steps: unrecorded)
     as "the watch's end is an input the recording holds no line for"
   assert connection == support.rule_recording_file()
 }
@@ -408,7 +430,8 @@ pub fn a_recorded_timer_fires_at_its_line_and_not_before_and_a_recorded_close_is
     support.In(0, support.now_at(5), PeerClosed),
     support.Closed(0, Client),
   ]
-  assert replayed(folder:, connections: one(), steps: timed) == Ok(Nil)
+  assert replayed(folder:, connections: support.one_connection(), steps: timed)
+    == Ok(Nil)
     as "the timer fired when the client reached its line, then the client closed and the shell took the close"
 }
 
@@ -421,7 +444,7 @@ pub fn a_timer_the_shell_never_started_fails_naming_it_after_5_s_test() -> Nil {
   ]
   assert giving_up(
       folder:,
-      connections: one(),
+      connections: support.one_connection(),
       steps: list.append(never, [support.Closed(0, Client)]),
     )
     == Error(TimerNeverStarted(
@@ -448,7 +471,7 @@ pub fn a_shell_that_never_takes_its_next_input_fails_within_5_s_naming_the_input
     support.In(0, support.now_at(3), Woken),
     support.Closed(0, Client),
   ]
-  assert giving_up(folder:, connections: one(), steps: never)
+  assert giving_up(folder:, connections: support.one_connection(), steps: never)
     == Error(NeverTaken(
       connection: support.rule_recording_file(),
       line: 4,
@@ -472,7 +495,11 @@ pub fn a_server_that_writes_nothing_fails_within_5_s_naming_the_message_it_waite
     support.Out(0, record(replay_rule.echoed, 9)),
     support.Closed(0, Client),
   ]
-  assert giving_up(folder:, connections: one(), steps: silent)
+  assert giving_up(
+      folder:,
+      connections: support.one_connection(),
+      steps: silent,
+    )
     == Error(Silent(
       connection: support.rule_recording_file(),
       line: 4,
@@ -488,7 +515,7 @@ pub fn a_server_that_does_not_close_where_the_recording_says_it_did_fails_after_
     support.In(0, support.now_at(1), Accepted),
     support.Closed(0, Server),
   ]
-  assert giving_up(folder:, connections: one(), steps: open)
+  assert giving_up(folder:, connections: support.one_connection(), steps: open)
     == Error(StillOpen(connection: support.rule_recording_file(), line: 2))
     as "the rule never stops, and the recording says the server closed"
 }
@@ -565,7 +592,10 @@ pub fn a_seed_or_a_time_taken_from_another_recording_shows_in_the_bytes_test() -
       case step {
         support.In(1, _, Accepted) ->
           support.In(1, support.now_at(11), Accepted)
-        support.In(..) | support.Out(..) | support.Closed(..) -> step
+        support.In(..)
+        | support.InBy(..)
+        | support.Out(..)
+        | support.Closed(..) -> step
       }
     })
   support.write(folder: folder <> "/time", connections:, steps: retimed)
@@ -600,7 +630,7 @@ pub fn the_scripts_are_handed_out_once_each_in_the_order_of_the_accept_ordinals_
 pub fn a_replays_clock_gives_the_recorded_time_of_each_kind_of_input_and_counts_those_taken_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(<<1, 2, 3, 4, 5, 6, 7, 8>>)),
     support.In(0, support.now_at(3), Read(<<9, 9>>)),
@@ -743,7 +773,11 @@ pub fn the_two_sequences_of_frames_are_compared_each_in_order_test() -> Nil {
 pub fn the_plan_of_a_session_connects_waits_sends_expects_and_closes_in_sequence_order_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let read = command(letter: replay_rule.echo_command, n: 7, milliseconds: 0)
   assert wire_replay.plan(support.load(folder))
     == [
@@ -855,7 +889,11 @@ fn two_connections_with_a_gap(
 pub fn a_recording_whose_client_build_or_tables_differ_is_refused_with_its_reason_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let session = support.load(folder)
   assert wire_replay.refuse_stale(session, 16_042, None) == Ok(Nil)
     as "the build the recording was made on"
@@ -922,7 +960,11 @@ fn digest_with_a_class_table_of(class_id: Int) -> String {
 pub fn a_changed_byte_in_a_table_file_the_server_does_not_load_refuses_the_replay_as_tables_differ_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let recorded_on = digest_with_a_class_table_of(9)
   let session = recorded_with_tables_digest(support.load(folder), recorded_on)
   assert wire_replay.refuse_stale(session, 16_042, Some(recorded_on)) == Ok(Nil)
@@ -940,7 +982,7 @@ pub fn a_changed_byte_in_a_table_file_the_server_does_not_load_refuses_the_repla
 pub fn a_recording_without_its_closing_line_is_reported_as_cut_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
   ])
   assert wire_replay.load(folder)
@@ -954,7 +996,11 @@ pub fn a_recording_without_its_closing_line_is_reported_as_cut_test() -> Nil {
 pub fn a_folder_with_no_fixture_is_refused_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let assert Ok(Nil) = simplifile.delete(folder <> "/fixture.sql")
     as "the fixture was removed"
   assert wire_replay.load(folder)
@@ -964,7 +1010,7 @@ pub fn a_folder_with_no_fixture_is_refused_test() -> Nil {
 pub fn a_recording_holding_an_ask_that_timed_out_is_refused_saying_which_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Answered(outcome: NoAnswerInTime)),
     support.Closed(0, Client),
@@ -1176,7 +1222,7 @@ pub fn two_replays_at_once_share_no_state_test() -> Nil {
   use folder <- recording_support.in_folder
   support.write(
     folder: folder <> "/a",
-    connections: one(),
+    connections: support.one_connection(),
     steps: echo_session(),
   )
   let #(connections, steps) = script_rule_session()
@@ -1207,7 +1253,11 @@ pub fn two_replays_at_once_share_no_state_test() -> Nil {
 pub fn a_session_replays_against_a_rule_whose_internal_types_changed_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   assert support.run(folder:, rule: replay_rule.rule()) == Ok(Nil)
     as "the rule as it stands"
   assert support.run(folder:, rule: replay_rule_planted.rule()) == Ok(Nil)
@@ -1226,7 +1276,7 @@ pub fn a_write_that_arrives_before_the_read_it_follows_is_kept_for_its_own_expec
   let first = command(letter: replay_rule.cancel_command, n: 1, milliseconds: 0)
   let second =
     command(letter: replay_rule.cancel_command, n: 2, milliseconds: 0)
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(echoes)),
     support.Out(0, record(replay_rule.echoed, 1)),
@@ -1267,25 +1317,33 @@ pub fn a_write_that_arrives_before_the_read_it_follows_is_kept_for_its_own_expec
 pub fn a_recording_of_a_shutdown_is_refused_before_it_is_played_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder: folder <> "/stopping", connections: one(), steps: [
-    support.In(0, support.now_at(1), Accepted),
-    support.In(0, support.now_at(2), wire_recording.Stopping),
-    support.Closed(0, Server),
-  ])
+  support.write(
+    folder: folder <> "/stopping",
+    connections: support.one_connection(),
+    steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), wire_recording.Stopping),
+      support.Closed(0, Server),
+    ],
+  )
   assert result.is_error(wire_replay.refuse_unreproducible(
     support.load(folder <> "/stopping"),
     60_000,
   ))
     as "a replay cannot make the tree send the exit that is a connection's Stopping"
-  support.write(folder: folder <> "/ask", connections: one(), steps: [
-    support.In(0, support.now_at(1), Accepted),
-    support.In(
-      0,
-      support.now_at(2),
-      Answered(outcome: wire_recording.StoppedWaiting),
-    ),
-    support.Closed(0, Server),
-  ])
+  support.write(
+    folder: folder <> "/ask",
+    connections: support.one_connection(),
+    steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(
+        0,
+        support.now_at(2),
+        Answered(outcome: wire_recording.StoppedWaiting),
+      ),
+      support.Closed(0, Server),
+    ],
+  )
   assert result.is_error(wire_replay.refuse_unreproducible(
     support.load(folder <> "/ask"),
     60_000,
@@ -1325,7 +1383,11 @@ pub fn a_shell_that_takes_the_clients_close_and_stays_open_fails_the_replay_afte
 pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_naming_the_connection_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let replays = process.new_subject()
   // The client waits for timer 99, which is no timer of the rule, before it
   // sends the echo: the killer starts it once the listener is gone.
@@ -1405,6 +1467,7 @@ pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_
     | Error(StillOpen(..))
     | Error(wire_replay.TookAmbiguousInput(..))
     | Error(wire_replay.TimerIdShared(..))
+    | Error(wire_replay.TookAnotherShellsLine(..))
     | Error(wire_replay.WorkNeverEnded(..))
     | Error(TableLost) ->
       panic as "the replay failed some other way than by the connection ending"
@@ -1494,7 +1557,11 @@ fn release_after(
 pub fn a_second_shell_takes_its_players_script_by_ordinal_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: echo_session())
+  support.write(
+    folder:,
+    connections: support.one_connection(),
+    steps: echo_session(),
+  )
   let replay = support.start_replay(support.load(folder))
   assert replay.players(1) == Error(Nil)
     as "no script of the connection of ordinal 1 is handed out yet"
@@ -1516,7 +1583,7 @@ pub fn a_units_work_keeps_its_causes_time_when_the_link_takes_later_inputs_first
   // The link's ask (line 2) caused the stand-in's work; the link takes its own
   // recorded answer (line 3) before the stand-in takes the work. The client
   // sends the echo (line 4) only once the work is done.
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(ask_command())),
     support.In(0, support.now_at(3), answer()),
@@ -1562,7 +1629,7 @@ pub fn a_recorded_answer_taken_before_the_work_read_k_caused_does_not_change_tha
   // The answer (line 3) is autonomous: the client sends nothing for it. The
   // stand-in takes its work after the link took the answer, then sends the
   // link a message stamped with the same time.
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(ask_command())),
     support.In(0, support.now_at(3), answer()),
@@ -1631,7 +1698,7 @@ pub fn the_client_fires_a_timer_only_when_no_work_is_in_flight_test() -> Nil {
   // reference B), 5 answer, 6 the timer fires, 7 close.
   list.each([BeforeSending, BeforeTaking, MidStep, Late], fn(hold) {
     use folder <- recording_support.in_folder
-    support.write(folder:, connections: one(), steps: [
+    support.write(folder:, connections: support.one_connection(), steps: [
       support.In(0, support.now_at(1), Accepted),
       support.In(0, support.now_at(2), Read(ask_command())),
       support.In(0, support.now_at(3), answer()),
@@ -1897,7 +1964,7 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
     use folder <- recording_support.in_folder
     support.write(
       folder: folder <> "/" <> row.name,
-      connections: one(),
+      connections: support.one_connection(),
       steps: list.append(
         [
           support.In(0, support.now_at(1), Accepted),
@@ -1960,7 +2027,7 @@ pub fn the_replay_never_suspends_a_shell_that_is_asking_test() -> Nil {
   use folder <- recording_support.in_folder
   // The stand-in's step ends (line 2's work) and it waits for its own answer,
   // recorded at line 5; the client sends the echo (line 4) while it waits.
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(ask_command())),
     support.In(0, support.now_at(3), answer()),
@@ -2010,7 +2077,7 @@ pub fn the_replay_never_suspends_a_shell_that_is_asking_test() -> Nil {
 pub fn a_timer_a_shell_starts_fires_at_its_recorded_line_and_is_taken_as_that_kind_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(0, support.now_at(2), Read(ask_command())),
     support.In(0, support.now_at(3), answer()),
@@ -2093,7 +2160,7 @@ pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call
   // (line 3), which it does only once the work between the player's shells has ended. The
   // link is in its step (its clock was called for line 2, its step has not ended) when it
   // starts the timer, so the table must not say quiet.
-  support.write(folder:, connections: one(), steps: [
+  support.write(folder:, connections: support.one_connection(), steps: [
     support.In(0, support.now_at(1), Accepted),
     support.In(
       0,
@@ -2120,4 +2187,72 @@ pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call
   assert open_wait.received(from: seen, what: "the table's answer to the wait")
     == Error(replay_table.NotInTime)
     as "while the link was in its step, the client's wait for quiet did not end"
+}
+
+pub fn a_recorded_session_with_a_unit_timer_and_map_news_replays_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The link takes a message of its own (line 4) and the unit, a shell of the same player, takes
+  // map news (line 5) and fires a timer (line 6): the lines of the two shells are of one kind
+  // each, and the recording says which shell took each by the unit's name. Without it the first
+  // shell to take a message would own the kind and the other's take would fail the replay.
+  let unit = "genesis_prime/unit/process"
+  support.write(folder:, connections: support.one_connection(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(0, support.now_at(4), Woken),
+    support.InBy(0, unit, support.now_at(5), Woken),
+    support.InBy(0, unit, support.now_at(6), TimerFired(9)),
+    support.In(0, support.now_at(7), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let times = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        work.wait()
+        process.send(times, #("link's message", work.link.clock(Woken)))
+        work.link.finished()
+        let _time = work.script().caused(work.stamp)
+        work.script().finished()
+        process.send(times, #("map news", work.script().clock(Woken)))
+        let _cancel =
+          work.script().schedule(
+            work.elapsed,
+            step.TimerId(9),
+            reference.new(),
+            1000,
+          )
+        work.script().finished()
+        state
+      },
+      fired: fn(script, _elapsed, state) {
+        process.send(times, #("timer", script.clock(TimerFired(9))))
+        script.finished()
+        state
+      },
+    )
+  assert replayed_with_a_stand_in(
+      folder:,
+      stand_in:,
+      releasing: release_after(stand_in:, inputs: 3),
+    )
+    == Ok(Nil)
+    as "each shell took the lines recorded for it, so the replay ran to the client's close"
+  assert [
+      open_wait.received(from: times, what: "the link's message"),
+      open_wait.received(from: times, what: "the unit's map news"),
+      open_wait.received(from: times, what: "the unit's timer"),
+    ]
+    == [
+      #("link's message", support.now_at(4)),
+      #("map news", support.now_at(5)),
+      #("timer", support.now_at(6)),
+    ]
+    as "and each took the time of its own line"
 }

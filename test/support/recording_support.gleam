@@ -1,13 +1,20 @@
 //// What the tests of a recorder share: a folder of its own under `build/`, the
 //// wire recording read back from it, and a recorder that writes into it.
 
-import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/recorder.{
+  type WireRecorder, type WriteError,
+}
+import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/recording/writer.{
+  type Records, type Writer, Records,
+}
 import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
-import gleam/erlang/process
+import gleam/erlang/process.{type Name}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
+import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import simplifile
 
@@ -68,6 +75,79 @@ pub fn wire_text_in(folder: String) -> String {
 /// made for and with no table digest and no realm.
 pub fn wire_recorder(folder folder: String) -> WireRecorder {
   recorder.new(folder:, client_build: 16_042, tables_digest: None, realm: None)
+}
+
+/// A writer supervisor started for the test and linked to the calling process, so it ends with
+/// the test, and its name.
+pub fn started_writers() -> Name(writer.WriterSupervisor) {
+  let writers = process.new_name("test_writers")
+  let assert Ok(_started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.restart_tolerance(intensity: 3, period: 10)
+    |> supervisor.add(writer.supervisor(name: writers, shutdown_ms: 1000))
+    |> supervisor.start
+    as "the writer supervisor started"
+  writers
+}
+
+/// How long a shell waits for a writer's answer in a test, which no test reaches.
+pub const answer_ms = 3_600_000
+
+/// The recording of a listener whose connections are recorded into `folder`: a wire recorder,
+/// a writer supervisor (`started_writers`), and a wait for a writer's answer that no test reaches
+/// (`answer_ms`).
+pub fn records(folder folder: String) -> Records {
+  Records(
+    recorder: wire_recorder(folder:),
+    writers: started_writers(),
+    answer_ms:,
+  )
+}
+
+/// The writer of a connection's recording in `folder`, owned by the calling process as the
+/// connection's shell owns it, a failed write told to `failed`, and the path of its file. A call
+/// to it waits `answer_ms`.
+pub fn started_writer(
+  folder folder: String,
+  answer_ms answer_ms: Int,
+  failed failed: fn(WriteError) -> Nil,
+) -> #(Writer, String) {
+  let records = records(folder:)
+  let assert Ok(Some(wire)) =
+    recorder.open_if(
+      recorder: Some(records.recorder),
+      rule_name: "game_rule",
+      connection: 1,
+      accept_ordinal: 1,
+      seed: counting_seed(),
+    )
+    as "the recording opens"
+  let assert Ok(started) =
+    writer.start(supervisor: records.writers, wire:, answer_ms:, failed:)
+    as "the writer starts"
+  #(started, recorder.path(wire:))
+}
+
+/// The recording at `path`, closed by its connection: `read` refuses a file whose sequence
+/// numbers do not grow, and one that was never closed.
+pub fn whole_recording(path path: String) -> wire_recording.Recording {
+  let assert Ok(text) = simplifile.read(path) as "the file reads"
+  let assert Ok(recording) = wire_recording.read(text)
+    as "the file is a whole recording whose sequence numbers grow"
+  recording
+}
+
+/// The recording at `path` as far as it goes, whether or not it is closed.
+pub fn recording_so_far(path path: String) -> wire_recording.Recording {
+  let assert Ok(text) = simplifile.read(path) as "the file reads"
+  let assert Ok(recording) = wire_recording.read_so_far(text)
+    as "the file is a recording as far as it goes"
+  recording
+}
+
+/// The lines of the recording at `path` as far as it goes.
+pub fn lines_so_far(path path: String) -> List(wire_recording.Line) {
+  recording_so_far(path:).lines
 }
 
 /// The seed of `counting_seed_bytes`.

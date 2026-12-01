@@ -157,6 +157,7 @@ pub fn settings_over(
       hand_off_shutdown_ms: 1500,
       writers: process.new_name("test_writers"),
       writer_shutdown_ms: 1500,
+      writer_answer_ms: 600_000,
       sessions: process.new_name("sessions"),
       sessions_shutdown_ms: 1500,
       registry: registry.new(),

@@ -247,6 +247,7 @@ fn apply(play play: Play, op op: Op, fire_sweeps fire_sweeps: Bool) -> Play {
                 start: join_support.start(),
                 ordinal: 1,
                 stamp: step.Now(monotonic_ms: 0, filetime: 0),
+                writer: None,
               ),
             )),
             connection:,

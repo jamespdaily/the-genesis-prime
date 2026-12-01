@@ -3,12 +3,12 @@
 //// `WireRecorder` is made only by genesis_prime/root/sitting, when GENESIS_RECORD_DIR
 //// names a folder; a connection with none writes nothing.
 ////
-//// The shell takes each line's sequence number from `runtime.unique_id` as
-//// the line's event happens (a write's before the socket is given the bytes)
-//// and hands it in, since the runtime module calls this one.
+//// The connection's writer (genesis_prime/platform/recording/writer) takes each line's sequence
+//// number from `runtime.unique_id` as the line's event happens (a write's before the socket is
+//// given the bytes) and hands it in, since the runtime module calls this one.
 
 import genesis_prime/platform/recording/wire_recording.{
-  type Input, type Realm, type Side, Closing, Header, Took, Wrote,
+  type Input, type Realm, type Side, Closing, Header, Took, TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now}
@@ -114,22 +114,27 @@ pub fn open_if(
   }
 }
 
-/// Appends the line of an input the shell is taking, with the `Now` its clock
-/// gave it. With no recording open it writes nothing.
+/// Appends the line of an input a shell is taking, with the `Now` its clock gave it. `shell` is
+/// the name of a shell of the player other than the connection's own (the unit's), and `None`
+/// for the connection's. With no recording open it writes nothing.
 pub fn taken(
   writer writer: Option(WireWriter),
   sequence sequence: Int,
+  shell shell: Option(String),
   at at: Now,
   input input: Input,
 ) -> Result(Nil, WriteError) {
   append(writer, fn() {
-    wire_recording.encode_line(Took(sequence:, at:, input:))
+    wire_recording.encode_line(case shell {
+      None -> Took(sequence:, at:, input:)
+      Some(shell) -> TookBy(sequence:, at:, input:, shell:)
+    })
   })
 }
 
-/// Appends the line of bytes the socket took from the shell, with the sequence
-/// number taken before they were given to it. With no recording open it writes
-/// nothing.
+/// Appends the line of bytes the shell gave the socket, with the sequence number taken before
+/// they were given to it; a send the socket refused is told by a later `WriteFailed` input
+/// line. With no recording open it writes nothing.
 pub fn sent(
   writer writer: Option(WireWriter),
   sequence sequence: Int,

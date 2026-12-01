@@ -44,6 +44,8 @@ const sources = [
   "genesis_prime/data/table/loader/genesis_prime_tbl_file_ffi.erl",
   "genesis_prime/platform/recording/wire_recording.gleam",
   "genesis_prime/platform/recording/recorder.gleam",
+  "genesis_prime/platform/recording/writer.gleam",
+  "genesis_prime/platform/recording/genesis_prime_writer_ffi.erl",
   "genesis_prime/platform/service/service.gleam",
   "genesis_prime/platform/service/genesis_prime_service_ffi.erl",
   "genesis_prime/platform/group_registry.gleam",

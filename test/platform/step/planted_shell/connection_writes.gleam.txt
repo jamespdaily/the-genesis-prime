@@ -21,5 +21,6 @@ pub fn settings() {
     locate: fn(_address) { Error(Nil) },
     deliver: fn(_address, _request) { Error(Nil) },
     stamped: fn(_message) { None },
+    recorded: fn(request, _writer) { request },
   )
 }

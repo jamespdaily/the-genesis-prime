@@ -48,7 +48,7 @@ import genesis_prime/data/message/server_message
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
-  type Recording, Took, Wrote,
+  type Recording, Took, TookBy, Wrote,
 }
 import genesis_prime/platform/socket/frame
 import gleam/bit_array
@@ -265,7 +265,7 @@ fn clock(recording: Recording) -> Clock {
   let accepted_ms =
     list.find_map(recording.lines, fn(line) {
       case line {
-        Took(at:, ..) -> Ok(at.monotonic_ms)
+        Took(at:, ..) | TookBy(at:, ..) -> Ok(at.monotonic_ms)
         Wrote(..) -> Error(Nil)
       }
     })
@@ -276,7 +276,10 @@ fn clock(recording: Recording) -> Clock {
     fn(state, line, index) {
       let #(times, last_ms) = state
       let #(sequence, at_ms) = case line {
-        Took(sequence:, at:, ..) -> #(sequence, at.monotonic_ms)
+        Took(sequence:, at:, ..) | TookBy(sequence:, at:, ..) -> #(
+          sequence,
+          at.monotonic_ms,
+        )
         Wrote(sequence:, ..) -> #(sequence, last_ms)
       }
       #(dict.insert(times, index + 1, #(sequence, at_ms - accepted_ms)), at_ms)
@@ -401,8 +404,12 @@ fn direction_of_line(
   case line > 0, list.first(list.drop(recording.lines, line - 1)) {
     True, Ok(Took(input: wire_recording.Read(..), ..)) -> Some(ClientToServer)
     True, Ok(Wrote(..)) -> Some(ServerToClient)
-    True, Ok(Took(..)) | True, Error(Nil) -> None
-    False, Ok(Took(..)) | False, Ok(Wrote(..)) | False, Error(Nil) -> None
+    True, Ok(Took(..)) | True, Ok(TookBy(..)) | True, Error(Nil) -> None
+    False, Ok(Took(..))
+    | False, Ok(TookBy(..))
+    | False, Ok(Wrote(..))
+    | False, Error(Nil)
+    -> None
   }
 }
 
@@ -440,7 +447,7 @@ fn platform_login_entries(
             "not read",
             size(bytes),
           ))
-        Took(..) -> Error(Nil)
+        Took(..) | TookBy(..) -> Error(Nil)
       }
     })
   }
