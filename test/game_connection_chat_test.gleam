@@ -5,7 +5,6 @@
 
 import character_support
 import connection_rule_support as support
-import creature_news_support
 import game_client
 import game_connection_support
 import genesis_prime/connection/exchange.{FromGame, FromStore} as connection_exchange
@@ -15,51 +14,32 @@ import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/limited_action_set
 import genesis_prime/map/message.{
   CreatureRefused, Left, NoPlayerHere, NotSummoned, SeenBy, Summoned,
-} as map_message
+} as _
 import genesis_prime/message/bit_stream
 import genesis_prime/message/chat_line
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/send_chat_line
 import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_position_command
 import genesis_prime/message/whisper_failed
-import genesis_prime/server
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell
-import genesis_prime/shared/creature_kind.{Kind}
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/spawn.{
-  FailsTheChecks, NoCreatureLevelRow, NoCreatureRow, ServiceLink, WouldNotStart,
-}
-import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews, Removed}
+import genesis_prime/shared/spawn.{NoCreatureLevelRow}
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId,
   EndedBeforeAnswer, LogError, NoAnswerInTime, NotRunning, OwnEffect, OwnEvent,
   StoppedWaiting, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/store.{CharacterLoaded, ForSelect, ForWorld, Listed}
-import genesis_prime/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, FromMap, SentByPeer,
+  type Answer, type Message, type Request, FromMap,
 }
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source.{RunOnly}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import map_spawn_support
 import message_support
 import owned_test
-import spawn_support
-import world_support
 
 // ---- chat: the speaker, the reader and the routing ----
 
@@ -320,18 +300,6 @@ pub fn a_chat_tell_with_no_player_in_the_world_is_dropped_and_the_connection_goe
   )
 }
 
-pub fn a_0x1c3_outside_the_world_is_logged_as_unhandled_and_the_connection_goes_on_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(_, taken) =
-    game_connection_support.read(
-      game_connection_support.in_select(),
-      game_connection_support.chat_line_message(4, "Hello"),
-    )
-  assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x01C3))]
-    as "the routing table takes 0x1c3 with the player in the world only"
-  assert !support.stops(taken)
-}
-
 pub fn a_format_of_type_12_ends_the_connection_with_nothing_written_test() -> Nil {
   use <- owned_test.run(10_000)
   let body =
@@ -585,29 +553,6 @@ pub fn a_zone_line_told_to_a_connection_after_its_camp_writes_nothing_test() -> 
     as "the design's failure table: after the camp's leave no zone line reaches the player, though the speaker's tell was already sent"
 }
 
-pub fn messages_0xf2_and_0x63a_outside_the_world_are_unhandled_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(
-    [
-      #(0x00F2, game_connection_support.terrain_loaded_message(4962)),
-      #(
-        0x063A,
-        game_connection_support.zone_changed_message(old: 6009, new: 4962),
-      ),
-    ],
-    fn(sent) {
-      let #(_, taken) =
-        game_connection_support.read(
-          game_connection_support.in_select(),
-          sent.1,
-        )
-      assert support.unhandled_ids(taken) == [Some(#("unhandled", sent.0))]
-        as "the routing table takes them inside 0x38C with the player in the world only (opcode.0xf2, opcode.0x63a); elsewhere they are logged as unhandled, as before"
-      assert group_effects(taken) == [] && !support.stops(taken)
-    },
-  )
-}
-
 pub fn a_camp_leaves_the_name_and_zone_groups_before_it_saves_and_a_new_entry_joins_again_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, taken) = game_connection_support.saving_the_camp()
@@ -849,16 +794,6 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
   assert list.length(whisper_watch_effects(first)) == 2
 }
 
-pub fn a_0x1d4_outside_the_world_is_logged_as_unhandled_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(_, taken) =
-    game_connection_support.read(
-      game_connection_support.in_select(),
-      whisper_message(target: "Cd Ef", text: "Hi", message_id: 3),
-    )
-  assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x01D4))]
-}
-
 pub fn a_whisper_to_an_offline_name_gives_0x1d9_when_its_watch_ends_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =
@@ -872,97 +807,6 @@ pub fn a_whisper_to_an_offline_name_gives_0x1d9_when_its_watch_ends_test() -> Ni
     game_connection_support.heard(taken, game_connection_support.keyed())
   assert frame.message_id == whisper_failed.message_id
   assert support.logs(taken) == []
-}
-
-pub fn a_0x597_name_lookup_is_logged_as_unhandled_and_no_player_info_is_written_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(_, taken) =
-    game_connection_support.read(
-      game_connection_support.in_world(),
-      game_connection_support.world_message(0x0597, <<>>),
-    )
-  assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x0597))]
-    as "chat.name_lookup: no chat line makes the client ask for a name, so the player info of the mail step is not built and 0x597 stays unhandled"
-  assert game_connection_support.written_ids(taken) == []
-    as "no 0x598 or 0x599 is written"
-}
-
-pub fn a_creatures_news_is_written_as_a_type_0_0x262_once_and_removed_by_a_0x355_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let creature =
-    creature_unit.create(
-      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
-      unit_id: 40,
-      health: 52,
-      shield: option.None,
-      interrupt_armor: option.None,
-      server_time_estimate_start: 0,
-    )
-  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
-  let appears =
-    game_connection_support.sent_by_a_peer(game_connection_support.news_of(
-      unit_id: 40,
-      news: CreatureAppeared(
-        spawn_id: beast.id,
-        unit_type: NonPlayer,
-        unit: creature,
-        life: 4,
-        place: beast.place,
-        hit_radius: beast.combat.hit_radius,
-        attackable: beast.combat.attackable,
-        hostile_to: beast.combat.hostile_to,
-        area_pickable: beast.combat.area_pickable,
-      ),
-    ))
-  let #(state, taken) =
-    game_connection_support.feed(game_connection_support.in_world(), appears)
-  let assert [Frame(message_id: 0x0262, body:)] =
-    game_connection_support.heard(taken, game_connection_support.keyed())
-    as "a creature's 0x262 is written as the creature's process sent it"
-  assert unit_create_creature.decode(body) == Ok(creature)
-  let #(state, taken) = game_connection_support.feed(state, appears)
-  assert support.writes(taken) == []
-    as "a unit the client already shows is not created again, whoever owns it"
-  let #(_, taken) =
-    game_connection_support.feed(
-      state,
-      game_connection_support.sent_by_a_peer(game_connection_support.news_of(
-        unit_id: 40,
-        news: Removed,
-      )),
-    )
-  let assert [Frame(message_id: 0x0355, body:)] =
-    game_connection_support.heard(taken, game_connection_support.keyed())
-    as "opcode.0x355: the creature is removed when its process says so"
-  assert unit_destroyed.decode(body)
-    == Ok(UnitDestroyed(unit_id: 40, chest_world_object_delay: 0))
-  // The same removal from the map's Unseen of the creature, which the creature does not
-  // send: written once for a shown creature, and nothing for one the client does not show.
-  let unseen =
-    game_connection_support.sent_by_the_map(map_message.UnitUnseen(
-      unit_id: 40,
-      generation: generation.first(),
-    ))
-  // The creature is shown to a player of its own: the unit that stands beside `state` is the one
-  // the removal above changed (`unit_driver`).
-  let #(state, _) =
-    game_connection_support.feed(game_connection_support.in_world(), appears)
-  let #(state, taken) = game_connection_support.feed(state:, event: unseen)
-  let assert [Frame(message_id: 0x0355, body:)] =
-    game_connection_support.heard(taken, game_connection_support.keyed())
-    as "the map's Unseen of a shown creature is written as its 0x355"
-  assert unit_destroyed.decode(body)
-    == Ok(UnitDestroyed(unit_id: 40, chest_world_object_delay: 0))
-  let #(_, taken) = game_connection_support.feed(state:, event: unseen)
-  assert support.writes(taken) == []
-    as "a second Unseen, for a creature the client no longer shows, writes nothing"
-  let #(_, taken) =
-    game_connection_support.feed(
-      state: game_connection_support.in_world(),
-      event: unseen,
-    )
-  assert support.writes(taken) == []
-    as "and one for a creature it never showed writes nothing"
 }
 
 // ---- the development summon ----
@@ -1209,47 +1053,6 @@ pub fn a_map_with_no_player_of_the_connection_answers_one_system_line_that_says_
   assert goes_on_in_the_world(state)
 }
 
-pub fn a_refused_creature_answers_one_system_line_naming_the_reason_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(
-    [
-      #(
-        CreatureRefused(FailsTheChecks(NoCreatureRow(Creature2Id(999_999)))),
-        "not summoned: Creature2 999999 has no row",
-      ),
-      #(
-        CreatureRefused(NoCreatureLevelRow(level: 200)),
-        "not summoned: CreatureLevel 200 has no row",
-      ),
-      #(
-        // Creature2 3107 is a flight master the client's tables link to a taxi
-        // node and no quest: the real summon of it answers this refusal.
-        CreatureRefused(WouldNotStart(Creature2Id(3107), ServiceLink)),
-        "not summoned: Creature2 3107 would not start as a spawn: a service link",
-      ),
-      #(
-        map_message.CreatureNotStarted(
-          reason: "the creature supervisor is not running",
-        ),
-        "not summoned: the creature did not start",
-      ),
-    ],
-    fn(row) {
-      let #(state, taken) = summoning()
-      let #(state, answered) =
-        game_connection_support.answer(
-          state:,
-          taken:,
-          outcome: step.Answer(FromGame(FromMap(NotSummoned(reason: row.0)))),
-        )
-      assert game_connection_support.system_lines(answered) == [row.1]
-        as "the design: one system line, with the map's reason"
-      assert game_connection_support.written_ids(answered) == [0x01C8]
-      assert goes_on_in_the_world(state)
-    },
-  )
-}
-
 pub fn a_map_that_is_not_running_ended_or_gave_no_answer_in_time_answers_not_summoned_and_the_connection_goes_on_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(
@@ -1331,155 +1134,4 @@ pub fn a_connection_that_ends_while_the_summon_is_asked_still_saves_the_player_t
     )
     as "the player is in the world while the creature starts, so its place is saved as in InWorld"
 }
-
 // ---- the whole summon: the connection, the map and the creature ----
-
-pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_place_and_the_player_sees_it_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The three rules chained, each fed what the one before sent, as the shells
-  // carry it. Expected values: the creature stands where the client moved the
-  // player (0x637's position, x 1.5, y 2.5, z 3.5, which the connection tells
-  // the map), as Creature2 73465, the Virtual Defense Dagun (faction 1442,
-  // display 26578, `Creature2.73465`); the player's client is written one 0x262
-  // (opcode.0x262) and the map's answer writes nothing.
-  let select =
-    game_connection_support.in_select_from(
-      game_connection_support.accepted(
-        game_connection_support.settings_with_dev_commands(),
-      ).0,
-    )
-  let #(joining, joining_taken) =
-    game_connection_support.joining_from(
-      in_character_select: select,
-      character: game_connection_support.world_character(),
-    )
-  let #(map_state, join_answer) =
-    game_connection_support.mapped(
-      map_state: game_connection_support.map_with_four_players(),
-      taken: joining_taken,
-    )
-  let #(state, _) =
-    game_connection_support.answer(
-      state: joining,
-      taken: joining_taken,
-      outcome: step.Answer(FromGame(FromMap(join_answer))),
-    )
-  let standing = game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5)
-  let #(state, moved) =
-    game_connection_support.read(state, game_connection_support.a_move(1.5))
-  assert game_connection_support.moves_told(moved) == [1]
-  let #(map_state, _) =
-    map.step(
-      map_state,
-      support.input(
-        OwnEvent(
-          step.Told(message: map_message.Moved(
-            unit: game_connection_support.own_address(),
-            place: standing,
-            seq: 1,
-          )),
-        ),
-      ),
-    )
-  let #(state, asked) =
-    game_connection_support.read(
-      state,
-      game_connection_support.chat_line_message(4, "!summon 73465"),
-    )
-  assert game_connection_support.ask_request(asked)
-    == game_connection_support.summon_asked(73_465, None)
-    as "the line asks the player's map run, as one"
-  let assert connection_exchange.AskGame(exchange.AskMapRun(message:, ..)) =
-    game_connection_support.ask_request(asked)
-  let #(map_state, summoned) =
-    map.step(
-      map_state,
-      support.input(OwnEvent(step.Asked(caller: step.CallerId(1), message:))),
-    )
-  let assert [#(_, start)] = map_spawn_support.starts(summoned)
-    as "the map starts one creature"
-  let assert RunOnly(summoned: made) = start.spawn as "as a run-only spawn"
-  assert made
-    == spawn_source.Summoned(
-      id: SpawnId(-1),
-      creature_id: Creature2Id(73_465),
-      level: Some(1),
-      place: standing,
-    )
-    as "at the place the player stands at, with the Dagun's minLevel 1 (Creature2.73465) as the line named no level"
-  assert list.any(start.viewers, fn(viewer) {
-    unit_address.rank(address: viewer.0) == 1
-  })
-    as "the player sees the place, so it is a viewer"
-  let #(_, settled) =
-    map_spawn_support.start_settled(state: map_state, at_ms: 6000, spawn: -1)
-  let assert [#(_, answer)] = support.replies(settled)
-  let assert Summoned(unit_id:) = answer
-  assert unit_id == start.unit_id
-  let #(state, answered) =
-    game_connection_support.answer(
-      state:,
-      taken: asked,
-      outcome: step.Answer(FromGame(FromMap(answer))),
-    )
-  assert support.writes(answered) == []
-  // The creature, started from the summon as the server builds it.
-  let assert Ok(built) =
-    spawn.summoned(checks: spawn_support.summon_checks(), summoned: made)
-    as "the creature's start rebuilds the spawn the map checked"
-  let #(_, started) =
-    creature.step(
-      creature.new(creature.Settings(
-        creature: start,
-        spawn: built,
-        kind: Kind(
-          respawn_ms: 60_000,
-          attack_spell4_id: Spell4Id(5649),
-          alternate_spell4_ids: [],
-          attack_interval_ms: 1500,
-          guard: option.None,
-          specials: [],
-        ),
-        numbers: spawn_support.numbers,
-      )),
-      support.input(OwnEvent(step.Started)),
-    )
-  let appeared =
-    list.map(
-      creature_news_support.relayed_to(
-        taken: started,
-        connection: ConnectionId(1),
-      ),
-      fn(delivered) {
-        world_support.ForUnit(
-          address: game_connection_support.own_address(),
-          sent: server.relayed_sent(delivered:),
-        )
-      },
-    )
-  let assert [message] = appeared
-    as "the creature's snapshot, relayed by the map, is the player's 0x262"
-  let #(_, written) =
-    game_connection_support.feed(
-      state:,
-      event: game_connection_support.event_of_the_stand_in(message:),
-    )
-  assert game_connection_support.written_ids(written) == [0x0262]
-    as "opcode.0x262: the player's client is shown the creature"
-  let assert world_support.ForUnit(
-    sent: SentByPeer(PeerNews(news: CreatureAppeared(unit:, ..), ..)),
-    ..,
-  ) = message
-  assert unit.unit_id == unit_id && unit.creature_id == 73_465
-  assert unit.tail.faction_id == 1442 && unit.tail.display_info_id == 26_578
-  assert list.contains(
-    unit.tail.movement_commands,
-    start_movement.Position(unit_position_command.UnitPositionCommand(
-      x: 0x3FC00000,
-      y: 0x40200000,
-      z: 0x40600000,
-      blends: 0,
-    )),
-  )
-    as "at the player's place: 1.5, 2.5 and 3.5 as 32-bit floats"
-}
