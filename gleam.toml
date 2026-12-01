@@ -67,6 +67,9 @@ label_possible = "off"
 "test/root/game_wire_*_test.gleam" = ["unqualified_import"]
 # The sitting bot's whole-server tests are written in the same way and sit with the tool's other tests.
 "test/bots/sitting_bot_test.gleam" = ["unqualified_import"]
+# `already_there.nothing` takes a subject of any message type and writes the stray message
+# into its failure text, which is a debug view by purpose.
+"test/support/already_there.gleam" = ["string_inspect"]
 
 # Modules that may have effects; every other module is a pure rule.
 [tools.code_rules]
