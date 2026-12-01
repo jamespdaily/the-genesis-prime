@@ -133,6 +133,7 @@ jobs:
           - {name: gleam-test 2/3}
           - {name: gleam-test 3/3}
           - {name: real-start}
+          - {name: bot-measure}
           - {name: real-tables}
           - {name: world-data}
           - {name: migrations}

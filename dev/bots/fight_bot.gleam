@@ -19,6 +19,10 @@ pub const paralytic_surge_cast_ms = 0
 /// (`Spell4Effects.durationTime`, 2700 ms).
 pub const paralytic_surge_lingers_ms = 2700
 
+/// The Spell4Base of Paralytic Surge (Spell4 42352's spell4BaseId), the item the Medic's
+/// bag slot 2 holds (`opcode.0x111.ability_bag`).
+pub const paralytic_surge_spell4_base_id = 26_543
+
 /// The ability a fight presses: its slot in the ability bag (the bag index of a press),
 /// the Spell4's `castTime` that the clock runs before its go, and how long a hit of it
 /// lasts after its go.

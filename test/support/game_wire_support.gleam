@@ -14,7 +14,6 @@ import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_list
 import genesis_prime/data/message/character_list_entry
-import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/unit_create_creature
@@ -148,17 +147,12 @@ pub fn offer_session_key(
 /// A create request for CharacterCreation row 466 with a path of 1 and the
 /// look of labels 2 and 22, as the client's bytes.
 pub fn create_request(name: String) -> BitArray {
-  let assert Ok(body) =
-    create_character.encode(
-      CreateCharacter(
-        ..character_support.create_request(name),
-        path: 1,
-        customisation_labels: [2, 22],
-        customisation_values: [1, 1],
-      ),
-    )
-    as "the request encodes"
-  body
+  character_support.create_request_of_row(
+    name,
+    creation_id: 466,
+    labels: [2, 22],
+    values: [1, 1],
+  )
 }
 
 pub fn created_result(

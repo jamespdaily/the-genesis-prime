@@ -3,6 +3,7 @@
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -153,4 +154,13 @@ pub fn result_decode(
 ) -> Result(a, Nil) {
   use body <- result.try(result.replace_error(encoded, Nil))
   result.replace_error(decode(body), Nil)
+}
+
+/// The frame of a message the test plants: its id and the body its encoder made.
+pub fn encoded_frame(
+  message_id: Int,
+  encoded: Result(BitArray, encode_error),
+) -> Frame {
+  let assert Ok(body) = encoded as "the planted message encodes"
+  Frame(message_id:, body:)
 }

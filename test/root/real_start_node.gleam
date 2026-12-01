@@ -32,6 +32,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option.{None}
 import load/load_player.{Account}
 import support/character_support
 import support/driven_time
@@ -145,6 +146,7 @@ fn play(
         reading: fn(game, have) {
           game_wire_support.read_settled(time:, game:, have:)
         },
+        spawns: None,
       ),
     )
   case played {
@@ -153,7 +155,7 @@ fn play(
       io.println("scenario passed")
       process.sleep_forever()
     }
-    Error(tutorial_bot.Stuck(step:, reason:)) ->
+    Error(tutorial_bot.Stuck(step:, reason:, ..)) ->
       panic as { "the bot stopped in " <> step <> ": " <> reason }
   }
 }
