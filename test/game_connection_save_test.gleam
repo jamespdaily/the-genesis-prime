@@ -5,7 +5,7 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{FromStore} as _
+import genesis_prime/connection/exchange as _
 import genesis_prime/connection/frame
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/message/disconnect_reason.{
@@ -13,10 +13,9 @@ import genesis_prime/message/disconnect_reason.{
 }
 import genesis_prime/step.{
   type ConnectionEvent, type Event, CancelTimer, LogError, LogInfo, LogWarning,
-  NoAnswerInTime, NotRunning, OtherSocketFailure, OwnEffect, OwnEvent,
-  StartTimer, StoppedWaiting, TimerFired, TimerId, Unwatch, WatchEnded, WatchId,
+  NoAnswerInTime, OtherSocketFailure, OwnEffect, OwnEvent, StartTimer,
+  TimerFired, TimerId, WatchEnded, WatchId,
 }
-import genesis_prime/store.{ForMove, NothingSaved, PlaceRefused}
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{None, Some}
@@ -35,51 +34,10 @@ import owned_test
 // writes are the step's own design: the Design artifact of the move step and
 // its failure table.
 
-pub fn a_command_the_clients_code_never_sends_ends_the_connection_after_saving_the_last_good_place_and_writes_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let state =
-    game_connection_support.moved_to(
-      state: game_connection_support.in_world(),
-      x: 7.5,
-      y: 8.5,
-      z: 9.5,
-    )
-  list.each(game_connection_support.refused_messages(), fn(refused) {
-    let #(bytes, what) = refused
-    let #(refusing, taken) = game_connection_support.read(state, bytes)
-    let assert [line] = support.logs_of(step: taken, level: LogError)
-      as { what <> ": one error line says what the client sent" }
-    assert line.about.account_id == Some(7)
-      && line.about.character_id == Some(42)
-      as "and whose it is"
-    assert game_connection_support.ask_request(taken)
-      == game_connection_support.save_asked(
-        1,
-        game_connection_support.standing_at(x: 7.5, y: 8.5, z: 9.5),
-      )
-      as {
-        what
-        <> ": the last good place is saved, and nothing of the message is kept"
-      }
-    assert support.writes(taken) == []
-      as "nothing is written to a client that sent what its own code never does"
-    assert !support.stops(taken)
-      as "the connection ends once the save is answered"
-    let #(_, taken) =
-      game_connection_support.answer(
-        state: refusing,
-        taken:,
-        outcome: game_connection_support.place_saved(),
-      )
-    assert support.effects_of(taken) == [step.Stop]
-      as {
-        what <> ": the save answered, the connection ends with nothing written"
-      }
-  })
-}
-
 // ---- every 60 s ----
 
+// Kept (host, until 11b): the timer's id and its 60 s period are the host's
+// effect of world entry.
 pub fn the_save_timer_starts_when_the_player_enters_the_world_test() -> Nil {
   use <- owned_test.run(10_000)
   assert list.contains(
@@ -89,6 +47,9 @@ pub fn the_save_timer_starts_when_the_player_enters_the_world_test() -> Nil {
     as "a save every 60 s from the moment the player is in the world"
 }
 
+// Kept (host, until 11b): the timer's restart, the report deadline's start and
+// the ask's deadline are the host's effects around the character's pull and
+// save.
 pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_since_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -148,6 +109,8 @@ pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_
     as "a move since the last save is in the next"
 }
 
+// Kept (host, until 11b): the host takes no frame while its ask is out; the
+// link's own holds are rows of link_rule_test.
 pub fn a_frame_that_arrives_while_the_save_is_out_waits_and_is_taken_after_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -167,100 +130,9 @@ pub fn a_frame_that_arrives_while_the_save_is_out_waits_and_is_taken_after_the_a
     as "taken once the answer comes, in the order it arrived"
 }
 
-pub fn a_60_s_save_the_store_cannot_make_is_a_warning_the_player_goes_on_and_the_next_timer_asks_again_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(game_connection_support.no_answers(), fn(outcome) {
-    let #(state, taken) =
-      game_connection_support.feed(
-        game_connection_support.in_world(),
-        OwnEvent(TimerFired(TimerId(2))),
-      )
-    let #(state, taken) =
-      game_connection_support.answer(state:, taken:, outcome:)
-    let assert [line] = support.logs_of(step: taken, level: LogWarning)
-      as "an outside failure the server recovered from"
-    assert line.about.account_id == Some(7)
-      && line.about.character_id == Some(42)
-      && line.about.map == Some(game_connection_support.camp_map())
-      as "the line says who and where"
-    assert !support.stops(taken) && support.writes(taken) == []
-      as "the player stays in the world"
-    let #(_, taken) =
-      game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
-    assert game_connection_support.ask_request(taken)
-      == game_connection_support.save_asked(
-        2,
-        game_connection_support.entry_place(),
-      )
-      as "the next timer tries again, with the next number"
-  })
-}
-
-pub fn a_60_s_save_that_changed_nothing_is_an_info_line_and_one_the_database_refused_is_an_error_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      OwnEvent(TimerFired(TimerId(2))),
-    )
-  let #(_, taken) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(FromStore(ForMove(NothingSaved))),
-    )
-  let assert [line] = support.logs(taken)
-  assert line.level == LogInfo
-    as "a later login holds the character, or a newer save of this one was stored first: nothing is wrong"
-  assert !support.stops(taken)
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      OwnEvent(TimerFired(TimerId(2))),
-    )
-  let #(state, taken) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromStore(
-          ForMove(PlaceRefused(constraint: "character_position_is_finite")),
-        ),
-      ),
-    )
-  let assert [line] = support.logs(taken)
-  assert line.level == LogError
-    as "no place the rule keeps breaks a check, so a refusal is a bug"
-  assert support.says(line, "character_position_is_finite")
-    as "the log names the constraint that refused the place"
-  assert !support.stops(taken)
-  let #(_, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
-  assert support.asked(taken) != None
-    as "the player goes on, and the timer tries again"
-}
-
-pub fn a_stop_during_the_60_s_save_leaves_the_player_in_the_world_and_the_stop_that_follows_saves_again_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      OwnEvent(TimerFired(TimerId(2))),
-    )
-  let #(state, taken) =
-    game_connection_support.answer(state:, taken:, outcome: StoppedWaiting)
-  assert support.effects_of(taken) == [] && !support.stops(taken)
-    as "the shell's next input is Stopping, which says what the stop does"
-  let #(_, taken) =
-    game_connection_support.feed(state, step.Stopping(deadline_ms: 9000))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      2,
-      game_connection_support.entry_place(),
-    )
-    as "the save the stop cut short may have committed or not: the stop saves once more, with the next number"
-}
-
+// Kept (host, until 11b): the host's end saves the place once more, numbered
+// after the timer's save (`state.end_with`); the numbering is pinned by
+// player_movement_test.
 pub fn a_drop_taken_after_a_60_s_save_saves_again_with_the_next_number_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -284,38 +156,6 @@ pub fn a_drop_taken_after_a_60_s_save_saves_again_with_the_next_number_test() ->
     as "the shell took the client's close after the save's answer: the drop saves, numbered after the timer's save"
 }
 
-pub fn an_answer_that_is_none_a_save_asked_for_is_a_bug_with_reason_8_and_an_error_and_no_second_save_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(game_connection_support.answers_to_other_asks(), fn(outcome) {
-    let #(state, taken) =
-      game_connection_support.feed(
-        game_connection_support.in_world(),
-        OwnEvent(TimerFired(TimerId(2))),
-      )
-    let #(_, taken) = game_connection_support.answer(state:, taken:, outcome:)
-    assert game_connection_support.disconnect(
-        taken,
-        game_connection_support.keyed(),
-      )
-      == LostUserServer
-    assert list.length(support.logs_of(step: taken, level: LogError)) == 1
-    assert support.asked(taken) == None
-      as "the save is over: a bug ends the connection without saving again"
-    let #(state, taken) =
-      game_connection_support.feed(
-        game_connection_support.in_world(),
-        step.Stopping(deadline_ms: 9000),
-      )
-    let #(_, taken) = game_connection_support.answer(state:, taken:, outcome:)
-    assert game_connection_support.disconnect(
-        taken,
-        game_connection_support.keyed(),
-      )
-      == LostUserServer
-    assert support.asked(taken) == None
-  })
-}
-
 // ---- every drop saves ----
 
 /// The socket's ends the shell gives the rule, with the log lines each makes
@@ -328,6 +168,9 @@ fn socket_ends() -> List(#(Event(ConnectionEvent(Message, Answer)), Int)) {
   ]
 }
 
+// Kept (host, until 11b): the host's end (`state.end_with`) saves the place,
+// then writes the notice; the link's causes are rows of link_rule_test
+// the_end_with_a_player_rows.
 pub fn a_client_close_or_a_failed_read_or_write_saves_the_last_place_then_ends_with_nothing_written_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(socket_ends(), fn(socket_end) {
@@ -361,6 +204,8 @@ pub fn a_client_close_or_a_failed_read_or_write_saves_the_last_place_then_ends_w
   })
 }
 
+// Kept (host, until 11b): the host maps a socket that failed as closed to the
+// peer's close, and its end saves the place (`state.end_with`).
 pub fn a_socket_that_fails_as_closed_ends_as_a_peer_close_saves_and_logs_no_warning_test() -> Nil {
   use <- owned_test.run(10_000)
   // A write to a socket the peer has closed fails as closed, and so does
@@ -402,31 +247,9 @@ pub fn a_socket_that_fails_as_closed_ends_as_a_peer_close_saves_and_logs_no_warn
   })
 }
 
-pub fn a_drop_the_store_cannot_save_is_a_warning_and_the_connection_ends_anyway_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(game_connection_support.no_answers(), fn(outcome) {
-    let #(state, taken) =
-      game_connection_support.feed(
-        game_connection_support.in_world(),
-        OwnEvent(step.PeerClosed),
-      )
-    let #(_, taken) = game_connection_support.answer(state:, taken:, outcome:)
-    let assert [line] = support.logs_of(step: taken, level: LogWarning)
-    assert line.about.character_id == Some(42)
-    assert support.stops(taken) && support.writes(taken) == []
-      as "the last 60 s save stands: the connection ends, a store that is away does not keep it open"
-  })
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      OwnEvent(step.PeerClosed),
-    )
-  let #(_, taken) =
-    game_connection_support.answer(state:, taken:, outcome: StoppedWaiting)
-  assert support.stops(taken) && support.logs(taken) == []
-    as "the server stopping is no failure: no warning"
-}
-
+// Kept (host, until 11b): the host's end saves the place before the notice
+// (`state.end_with`); the takeover's reason 19 is a row of link_rule_test
+// the_sessions_rows_while_playing.
 pub fn a_takeover_in_the_world_saves_the_place_then_writes_0x036a_reason_19_and_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
   let state =
@@ -463,84 +286,8 @@ pub fn a_takeover_in_the_world_saves_the_place_then_writes_0x036a_reason_19_and_
   assert support.logs(taken) == []
 }
 
-pub fn the_end_of_the_players_map_saves_the_place_then_writes_0x036a_reason_8_and_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      WatchEnded(WatchId(2)),
-    )
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.entry_place(),
-    )
-  assert support.writes(taken) == [] && !support.stops(taken)
-  let assert [line] = support.logs_of(step: taken, level: LogWarning)
-  assert line.about.map == Some(game_connection_support.camp_map())
-  let #(_, taken) =
-    game_connection_support.answer(state:, taken:, outcome: NoAnswerInTime)
-  assert game_connection_support.disconnect(
-      taken,
-      game_connection_support.keyed(),
-    )
-    == LostUserServer
-    as "the player is gone from the world with its map: the client is told whether or not the save was answered"
-  assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
-    as "a save with no answer is a warning of its own"
-}
-
-pub fn a_notice_that_fails_to_write_after_the_leaving_save_does_not_save_again_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      game_connection_support.taken_over(),
-    )
-  let #(state, _) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: game_connection_support.place_saved(),
-    )
-  let #(_, taken) =
-    game_connection_support.feed(
-      state,
-      OwnEvent(step.WriteFailed(OtherSocketFailure(reason: "gone"))),
-    )
-  assert support.asked(taken) == None
-    as "the leaving save was answered: the failed write of the notice ends the connection and saves nothing again"
-  assert support.stops(taken)
-  assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
-}
-
-pub fn an_end_reached_while_a_save_is_out_never_saves_a_second_time_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      OwnEvent(step.PeerClosed),
-    )
-  // The end of the watch on the player's map is the end of the unit's map for the unit
-  // (`unit_driver` hands it to the unit as `MapEnded`), whose last message the host takes after
-  // the save's answer, since the shell takes no input while the ask is out: no row feeds it here.
-  list.each(
-    [
-      OwnEvent(step.ReadFailed(OtherSocketFailure(reason: "gone"))),
-      OwnEvent(step.WriteFailed(OtherSocketFailure(reason: "gone"))),
-      OwnEvent(step.PeerClosed),
-      step.Stopping(deadline_ms: 9000),
-      game_connection_support.taken_over(),
-    ],
-    fn(event) {
-      let #(_, taken) = game_connection_support.feed(state, event)
-      assert support.asked(taken) == None
-        as "the connection is already leaving, with its save out: no second save is asked"
-      assert support.stops(taken)
-    },
-  )
-}
-
+// Kept (host, until 11b): the host ends a connection past its limits with no
+// save, which the link's cause rows do not say.
 pub fn the_rate_and_the_held_bytes_limits_end_the_connection_in_the_world_without_a_save_test() -> Nil {
   use <- owned_test.run(10_000)
   // The last 60 s save stands: a client past a limit is no client, and the
@@ -581,6 +328,8 @@ fn bad_wrapper() -> BitArray {
   bytes
 }
 
+// Kept (host, until 11b): the host maps each protocol break to its end and
+// saves first (`state.end_with`).
 pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
   use <- owned_test.run(10_000)
   let breaks = [
@@ -662,6 +411,9 @@ pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
 
 // ---- the stop ----
 
+// Kept (host, until 11b): the host's end bounds its save's deadline by the
+// stop's (`state.end_with`); the budget is a row of link_rule_test
+// the_stop_budget_rows.
 pub fn the_server_stopping_in_the_world_saves_within_the_stops_deadline_then_tells_the_client_and_ends_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -701,6 +453,9 @@ pub fn the_server_stopping_in_the_world_saves_within_the_stops_deadline_then_tel
     as "a stop that leaves less than the ask's deadline bounds the save: it must be done by the stop's own deadline"
 }
 
+// Kept (host, until 11b): the host skips the save and warns when no time is
+// left (`state.end_with`); the budget is a row of link_rule_test
+// the_stop_budget_rows.
 pub fn a_stop_whose_deadline_has_passed_skips_the_save_tells_the_client_and_ends_with_a_warning_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each([support.now_ms, support.now_ms - 500], fn(deadline_ms) {
@@ -721,103 +476,11 @@ pub fn a_stop_whose_deadline_has_passed_skips_the_save_tells_the_client_and_ends
   })
 }
 
-pub fn a_save_at_shutdown_the_store_cannot_make_is_a_warning_and_the_client_is_still_told_and_the_connection_ends_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(game_connection_support.no_answers(), fn(outcome) {
-    let #(state, taken) =
-      game_connection_support.feed(
-        game_connection_support.in_world(),
-        step.Stopping(deadline_ms: 9000),
-      )
-    let #(_, taken) = game_connection_support.answer(state:, taken:, outcome:)
-    assert game_connection_support.disconnect(
-        taken,
-        game_connection_support.keyed(),
-      )
-      == LostUserServer
-    assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
-  })
-  let #(state, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      step.Stopping(deadline_ms: 9000),
-    )
-  let #(_, taken) =
-    game_connection_support.answer(state:, taken:, outcome: StoppedWaiting)
-  assert game_connection_support.disconnect(
-      taken,
-      game_connection_support.keyed(),
-    )
-    == LostUserServer
-  assert support.logs(taken) == []
-}
-
-pub fn a_stop_while_the_connection_waits_to_claim_again_saves_then_ends_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
-    )
-  let #(state, taken) =
-    game_connection_support.feed(state, step.Stopping(deadline_ms: 9000))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.entry_place(),
-    )
-    as "the player is in the world still, whatever the claim is doing"
-  let #(_, taken) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: game_connection_support.place_saved(),
-    )
-  assert game_connection_support.disconnect(
-      taken,
-      game_connection_support.keyed(),
-    )
-    == LostUserServer
-}
-
-pub fn a_stop_that_interrupts_the_claim_with_the_player_in_the_world_goes_back_to_the_world_and_the_stop_that_follows_saves_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
-    )
-  let #(state, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.claim_ask()
-  let #(state, taken) =
-    game_connection_support.answer(state:, taken:, outcome: StoppedWaiting)
-  assert !support.stops(taken) && support.writes(taken) == []
-    as "the claim is cut short by the stop, with nothing told: the shell's next input is Stopping"
-  let #(state, taken) =
-    game_connection_support.feed(state, step.Stopping(deadline_ms: 9000))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.entry_place(),
-    )
-    as "a player in the world is saved by the stop whatever the claim was doing"
-  let #(_, taken) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: game_connection_support.place_saved(),
-    )
-  assert game_connection_support.disconnect(
-      taken,
-      game_connection_support.keyed(),
-    )
-    == LostUserServer
-}
-
 // ---- the save timer and the claim ----
 
+// Kept (host, until 11b): the four timers cancelled and started around a claim
+// made again are the host's effects; the pause and resume are rows of
+// link_rule_test the_sessions_rows_while_playing.
 pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started_on_the_claim_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -855,30 +518,8 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
     as "the claim kept where the player stands"
 }
 
-pub fn a_claim_that_finds_sessions_not_running_keeps_the_save_timer_cancelled_until_it_is_claimed_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
-    )
-  let #(state, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))
-  let #(state, taken) =
-    game_connection_support.answer(state:, taken:, outcome: NotRunning)
-  assert support.effects_of(taken)
-    == [Unwatch(WatchId(1)), OwnEffect(StartTimer(TimerId(1), 100))]
-    as "the claim is made again after a wait, and the save timer is not started in between"
-  let #(state, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))
-  let #(_, taken) = game_connection_support.claimed(state:, taken:)
-  assert support.effects_of(taken)
-    == [
-      OwnEffect(StartTimer(TimerId(2), 60_000)),
-      OwnEffect(StartTimer(TimerId(10), 48_800_000)),
-    ]
-}
-
+// Kept (host, until 11b): the host takes a save timer that fires during a claim
+// as a bug and saves the place first.
 pub fn a_save_timer_that_fires_while_the_connection_claims_again_is_a_bug_that_saves_and_ends_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(waiting, _) =
@@ -906,16 +547,4 @@ pub fn a_save_timer_that_fires_while_the_connection_claims_again_is_a_bug_that_s
       )
     assert support.effects_of(taken) == [step.Stop]
   })
-}
-
-pub fn a_save_timer_firing_in_character_select_still_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(_, taken) =
-    game_connection_support.feed(
-      game_connection_support.in_select_with_a_list(),
-      OwnEvent(TimerFired(TimerId(2))),
-    )
-  assert support.stops(taken) && support.asked(taken) == None
-    as "no player is in the world, so no save timer runs, and there is nothing to save"
-  assert list.length(support.logs_of(step: taken, level: LogError)) == 1
 }
