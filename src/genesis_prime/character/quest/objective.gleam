@@ -352,7 +352,7 @@ pub fn advance(
 ///
 /// The client says nothing of a counted creature leaving; the split is the server's choice.
 /// Over the client's tables the objectives that count a use of a creature that gives or
-/// receives a quest are the cases of `test/objective_release_test.gleam`, which names those
+/// receives a quest are the cases of `test/character/quest/objective_release_test.gleam`, which names those
 /// that stay.
 fn stays_for_another_quest(
   tables tables: table_store.Tables,

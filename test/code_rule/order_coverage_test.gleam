@@ -13,7 +13,7 @@ import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 const kinds = #("genesis_prime/thing", "Kind")

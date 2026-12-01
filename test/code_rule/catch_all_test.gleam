@@ -13,7 +13,7 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 fn shape_case(clauses: List(String)) -> List(String) {

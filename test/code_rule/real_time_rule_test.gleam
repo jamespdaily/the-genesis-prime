@@ -17,7 +17,7 @@ import glance
 import gleam/int
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 /// The planted test file: the imports, then the body's lines inside one
@@ -200,17 +200,17 @@ fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases()
       "the function imported unqualified under an alias",
     ),
     #(
-      ["import fresh_node", "", "pub fn planted() {", "  Nil", "}"],
+      ["import support/fresh_node", "", "pub fn planted() {", "  Nil", "}"],
       [1],
       "a separate node of the test's, at its import",
     ),
     #(
-      ["import serving_node", "", "pub fn planted() {", "  Nil", "}"],
+      ["import root/serving_node", "", "pub fn planted() {", "  Nil", "}"],
       [1],
       "a serving node",
     ),
     #(
-      ["import real_start_node", "", "pub fn planted() {", "  Nil", "}"],
+      ["import root/real_start_node", "", "pub fn planted() {", "  Nil", "}"],
       [1],
       "a real start node",
     ),
@@ -321,10 +321,10 @@ fn a_helper_in_a_support_module_cases() -> List(Case) {
 fn support_caller(body: List(String)) -> List(String) {
   list.flatten([
     [
-      "import ask_support",
-      "import content_support",
-      "import login_support",
-      "import world_support",
+      "import root/ask_support",
+      "import support/content_support",
+      "import support/login_support",
+      "import support/world_support",
       "",
       "pub fn planted() {",
     ],
@@ -413,7 +413,7 @@ fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_cases() -> 
   let files = [
     #(
       [
-        "import login_support as logins",
+        "import support/login_support as logins",
         "",
         "pub fn planted() {",
         "  logins.servers_settings()",
@@ -424,7 +424,7 @@ fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_cases() -> 
     ),
     #(
       [
-        "import login_support.{servers_settings}",
+        "import support/login_support.{servers_settings}",
         "",
         "pub fn planted() {",
         "  servers_settings()",
@@ -440,8 +440,8 @@ fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_cases() -> 
 fn a_new_test_through_login_support_cases() -> List(Case) {
   let planted_test =
     planted.file("test/planted_via_support_test.gleam", [
-      "import login_support",
-      "import owned_test",
+      "import support/login_support",
+      "import tools/owned_test",
       "",
       "pub fn a_new_test() {",
       "  use <- owned_test.run(5000)",
@@ -831,9 +831,9 @@ type Case {
 fn probe_lines(body: List(String)) -> List(String) {
   list.flatten([
     [
-      "import event_wait",
+      "import support/event_wait",
       "import bots/login_client",
-      "import mailbox_support",
+      "import support/mailbox_support",
       "import other",
       "",
       "pub fn planted() {",
@@ -937,16 +937,16 @@ fn time_cases() -> List(Case) {
 }
 
 fn row_cases() -> List(Case) {
-  let whole_server = ["import bots/game_client", "import login_support"]
+  let whole_server = ["import bots/game_client", "import support/login_support"]
   let reading =
     module_reading(
-      imports: ["import bots/game_client", "import login_support"],
+      imports: ["import bots/game_client", "import support/login_support"],
       body: [read],
     )
   let both =
     planted.file("test/planted_test.gleam", [
       "import bots/game_client",
-      "import login_support",
+      "import support/login_support",
       "",
       "pub fn a_test() {",
       read,
@@ -958,7 +958,7 @@ fn row_cases() -> List(Case) {
     ])
   let silent =
     module_reading(
-      imports: ["import bots/game_client", "import login_support"],
+      imports: ["import bots/game_client", "import support/login_support"],
       body: ["  Nil"],
     )
   let row = fn(function, line) {
@@ -992,8 +992,8 @@ fn row_cases() -> List(Case) {
     ),
     probe_case(
       [
-        "import event_wait as waiting",
-        "import mailbox_support as mailbox",
+        "import support/event_wait as waiting",
+        "import support/mailbox_support as mailbox",
         "",
         "pub fn planted() {",
         "  waiting.until(\"x\", fn() { mailbox.queued(pid) == 0 })",
@@ -1004,8 +1004,8 @@ fn row_cases() -> List(Case) {
     ),
     probe_case(
       [
-        "import event_wait.{until}",
-        "import mailbox_support.{queued}",
+        "import support/event_wait.{until}",
+        "import support/mailbox_support.{queued}",
         "",
         "pub fn planted() {",
         "  until(\"x\", fn() { queued(pid) == 0 })",
@@ -1017,7 +1017,7 @@ fn row_cases() -> List(Case) {
     probe_case(
       [
         "import gleam/erlang/process",
-        "import mailbox_support",
+        "import support/mailbox_support",
         "",
         "pub fn planted() {",
         "  assert mailbox_support.queued(process.self()) == 0",
@@ -1029,7 +1029,7 @@ fn row_cases() -> List(Case) {
     probe_case(
       [
         "import gleam/erlang/process as p",
-        "import mailbox_support as mailbox",
+        "import support/mailbox_support as mailbox",
         "",
         "pub fn planted() {",
         "  assert mailbox.tagged(pid: p.self(), tag: tag) == 0",
@@ -1040,7 +1040,7 @@ fn row_cases() -> List(Case) {
     ),
     probe_case(
       [
-        "import mailbox_support",
+        "import support/mailbox_support",
         "",
         "pub fn planted() {",
         "  assert mailbox_support.monitored(mailbox_support.settled(pid)) == []",
@@ -1051,7 +1051,7 @@ fn row_cases() -> List(Case) {
     ),
     probe_case(
       [
-        "import mailbox_support.{settled}",
+        "import support/mailbox_support.{settled}",
         "",
         "pub fn planted() {",
         "  assert mailbox_support.queued(pid: settled(pid)) == 0",
@@ -1147,7 +1147,7 @@ fn row_cases() -> List(Case) {
     ),
     body_case(
       [
-        "import owned_test", "", "pub fn short_test() {",
+        "import tools/owned_test", "", "pub fn short_test() {",
         "  use <- owned_test.run(5000)", "  assert 1 == 1", "}", "",
         "pub fn long_test() {", "  use <- owned_test.run(60_000)",
         "  assert 1 == 1", "}",
@@ -1157,8 +1157,8 @@ fn row_cases() -> List(Case) {
     ),
     body_case(
       [
-        "import owned_test", "", "pub fn bare_test() {", "  assert 1 == 1", "}",
-        "", "pub fn late_test() {", "  let value = 1",
+        "import tools/owned_test", "", "pub fn bare_test() {", "  assert 1 == 1",
+        "}", "", "pub fn late_test() {", "  let value = 1",
         "  use <- owned_test.run(5000)", "  assert value == 1", "}", "",
         "pub fn other_helper_test() {", "  use <- other.run(5000)",
         "  assert 1 == 1", "}", "", "pub fn conforming_test() {",
@@ -1196,7 +1196,7 @@ fn row_cases() -> List(Case) {
       module_reading(
         imports: [
           "import bots/game_client.{read_until_pong}",
-          "import login_support",
+          "import support/login_support",
         ],
         body: ["  read_until_pong(game:, have:, number: 1)"],
       ),
@@ -1207,7 +1207,7 @@ fn row_cases() -> List(Case) {
     ),
     pong_case(
       module_reading(
-        imports: ["import bots/game_client", "import game_wire_support"],
+        imports: ["import bots/game_client", "import support/game_wire_support"],
         body: [read],
       ),
       [],
@@ -1236,7 +1236,7 @@ fn row_cases() -> List(Case) {
       "a support module's helper that reads a pong is a breach as well",
     ),
     pong_case(
-      planted.file("test/game_wire_support.gleam", [
+      planted.file("test/support/game_wire_support.gleam", [
         "import bots/game_client",
         "",
         "pub fn read_settled() {",
@@ -1253,9 +1253,9 @@ fn row_cases() -> List(Case) {
       "`game_wire_support`'s `read_settled` is made of pongs, but its other functions are not exempt",
     ),
     pong_case(
-      planted.file("test/game_wire_settled_test.gleam", [
+      planted.file("test/root/game_wire_settled_test.gleam", [
         "import bots/game_client",
-        "import login_support",
+        "import support/login_support",
         "",
         "pub fn a_test() {",
         read,

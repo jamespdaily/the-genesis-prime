@@ -61,7 +61,7 @@
 //// database (PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE); when it cannot be
 //// read the tool says so and goes on.
 ////
-//// The measure's own tests (`test/coverage_*_test.gleam`) read the client's
+//// The measure's own tests (`test/tools/coverage/coverage_*_test.gleam`) read the client's
 //// tables and are not part of `./check`: whoever changes the measure runs them
 //// with `gleam test -- --tag coverage`.
 

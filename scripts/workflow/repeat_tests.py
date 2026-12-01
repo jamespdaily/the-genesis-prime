@@ -14,7 +14,7 @@ max(2, GENESIS_REPEAT_RUNS // files) of them, so a pull request with many test f
 fewer runs of each. Each run is a VM of its own on the code `gleam build` already built,
 with its own random seed, GENESIS_REPEAT_AT_ONCE VMs at a time (default the number of
 CPUs), so every run is under the load of the others. The seed orders the tests and is also
-the run's GENESIS_TEST_SEED_SALT (test/fixed_seed.gleam), so each run's whole-server tests
+the run's GENESIS_TEST_SEED_SALT (test/support/fixed_seed.gleam), so each run's whole-server tests
 roll other dice: without it all runs would roll the same ones, and a test that depends on a
 roll could not fail here. A VM takes the file as its one argument
 because unitest runs one file per start. The skip variables are the ones ./check's test run
@@ -62,7 +62,7 @@ MINIMUM_RUNS_PER_FILE = 2
 DEFAULT_RUN_SECONDS = 300
 DEFAULT_BUDGET_SECONDS = 450
 WARNING = "check WARNING:"
-# The variable test/fixed_seed.gleam reads: the salt every seed of a whole-server test is derived with.
+# The variable test/support/fixed_seed.gleam reads: the salt every seed of a whole-server test is derived with.
 SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
 # The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"

@@ -2,7 +2,6 @@
 //// found and every byte offset turned into a line number.
 
 import code_rule/source.{type SourceFile}
-import database_support
 import glance.{type Expression, type Statement}
 import gleam/bit_array
 import gleam/bool
@@ -11,6 +10,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import support/database_support
 
 /// The parsed module. A file that does not parse stops the test with the
 /// file's path, because every rule reads a parsed module. The parse is kept
@@ -49,7 +49,7 @@ pub fn import_offsets(file: SourceFile) -> List(#(Int, String)) {
 }
 
 /// The module's name from its path: `src/genesis_prime/root/server.gleam` is
-/// `genesis_prime/root/server`, and `test/owned_test.gleam` is `owned_test`.
+/// `genesis_prime/root/server`, and `test/tools/owned_test.gleam` is `owned_test`.
 pub fn module_name(path: String) -> String {
   path
   |> string.remove_prefix("src/")

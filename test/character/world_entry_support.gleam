@@ -1,0 +1,922 @@
+//// What the world entry tests share: a character's entry through the rule
+//// (`genesis_prime/character/world_entry`) on the tables given, with the effects it
+//// decided and the player it keeps.
+
+import character/quest/tutorial_support
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{
+  type QuestRules, type Rules, QuestRules, Rules,
+}
+import genesis_prime/character/quest/objective
+import genesis_prime/character/vendor/vendor
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
+import genesis_prime/platform/store/store.{
+  type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
+  Character, HeldItem, NameStands,
+}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/rules.{type UnitRules, UnitRules}
+import genesis_prime/unit/start.{type Placement, type UnitStart}
+import genesis_prime/unit/state as unit_state
+import gleam/dict.{type Dict}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/set
+import map/map_support
+import shared/creature/spawn_support
+import shared/player/zone_welcome_support
+import shared/spell/server_proxy_support
+import support/character_support
+import support/character_tables
+import support/connection_rule_support
+import support/novice_tables
+import support/place_support
+import support/unit_support
+import unit/cast/class_resource_support
+import unit/movement/projector_support
+
+/// The system time every entry of the tests is made at, as a FILETIME.
+pub const filetime = 133_900_000_000_000_000
+
+/// The Spell4Base of each alternate spell the class's abilities at the level name, in bag order:
+/// the ability book holds them (GetAbilityBookSpell `0x1403bad30`), after the bag. Spell4.43468
+/// (Quick Draw) names 76002 of base 52215 and Spell4.34718 (Charged Shot) names 34719 of base
+/// 20685 in `spell4IdMechanicAlternateSpell`; no other class's level-1 spell names one. The
+/// Spellslinger's SpellLevel 1012 (Spell4 34756, level 4) names 79171 of base 54909; its
+/// level-6 Runes of Protection (SpellLevel 1144, Spell4 39092, base 23441) names 39327 of base
+/// 23661 and its level-6 Vitality Burst (Spell4 39132, base 23479) names 39133 of base 23480
+/// (`table_rows -- Spell4 39092 39327 39132 39133`), in bag order; the Spellslinger's other
+/// rows through level 6 name none that is planned.
+pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
+  case class_id, level >= 6, level >= 4 {
+    7, True, _ -> [52_215, 20_685, 54_909, 23_661, 23_480]
+    7, False, True -> [52_215, 20_685, 54_909]
+    7, False, False -> [52_215, 20_685]
+    _, _, _ -> []
+  }
+}
+
+/// What the quest rules read of the content load when it holds nothing.
+/// The character's rule for the player `character` on `tables`: the account 7, the realm
+/// "Test Realm" and no development commands.
+pub fn character_rules(
+  character character: character.State,
+  tables tables: table_store.Tables,
+) -> Rules {
+  Rules(
+    tables:,
+    numbers: spawn_support.numbers,
+    loadout: character.loadout,
+    account_id: AccountId(7),
+    quests: quest_rules(),
+    realm_name: "Test Realm",
+    connection: ConnectionId(1),
+    dev_commands: False,
+  )
+}
+
+pub fn quest_rules() -> QuestRules {
+  QuestRules(
+    reused_unit_objectives: set.new(),
+    held_objectives: set.new(),
+    arrival_objectives: set.new(),
+    script_rows: objective.no_rows(),
+    tutorial_chain: tutorial_support.none(),
+    vendors: vendor.none(),
+  )
+}
+
+/// The time every entry of the tests is made at.
+pub fn now() -> Now {
+  Now(monotonic_ms: 0, filetime:)
+}
+
+/// What the store's answer to a play of the character leads to on these tables,
+/// when it holds these items: the map is asked, or the play is refused.
+pub fn loaded(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_holding(
+    tables:,
+    character:,
+    items:,
+    saved_experience: None,
+    quests: [],
+  )
+}
+
+/// What the store's answer to a play of the character leads to on these tables,
+/// when it holds these items, saved experience (`None` for none) and quest rows.
+pub fn loaded_holding(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(QuestRow),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_seeing(
+    tables:,
+    character:,
+    items:,
+    saved_health: None,
+    saved_experience:,
+    quests:,
+    visibility: dict.new(),
+  )
+}
+
+/// What the store's answer to a play of the character leads to when the content
+/// load holds these visibility prerequisites for the worlds (`Settings.visibility`).
+pub fn loaded_seeing(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(QuestRow),
+  visibility visibility: Dict(Int, List(Prerequisite)),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_answer(
+    tables:,
+    character:,
+    items:,
+    currencies: [],
+    unset: [],
+    saved_health:,
+    saved_experience:,
+    quests:,
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    visibility:,
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+  )
+}
+
+/// What the store's answer to a play of the character leads to when its saved quests are
+/// these rows, the loaded world's stored spawns are these and the store holds these items
+/// with no charges recorded.
+pub fn loaded_with_spawns(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  spawns spawns: LoadedSpawns,
+  unset unset: List(UnsetItem),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_answer(
+    tables:,
+    character:,
+    items: [],
+    currencies: [],
+    unset:,
+    saved_health: None,
+    saved_experience: None,
+    quests:,
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    visibility: dict.new(),
+    spawns:,
+  )
+}
+
+/// What the load of a character whose saved quests are these rows leads to when the loaded
+/// world's stored spawns are these and the store holds these items with no charges recorded:
+/// the effects the load asks, the effects of the join that follows the store's fill (none
+/// when no item is unset, as the load joins at once and its own effects are the join's), and
+/// the player the connection keeps once the map took it.
+pub fn entry_with_spawns(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  spawns spawns: LoadedSpawns,
+  unset unset: List(UnsetItem),
+) -> #(List(world_entry.Effect), List(world_entry.Effect), unit_state.State) {
+  let #(load_effects, join_effects, _, entered) =
+    entry_with_spawns_played(tables:, character:, quests:, spawns:, unset:)
+  #(load_effects, join_effects, entered)
+}
+
+/// `entry_with_spawns` with the character the entry builds beside the unit.
+pub fn entry_with_spawns_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  spawns spawns: LoadedSpawns,
+  unset unset: List(UnsetItem),
+) -> #(
+  List(world_entry.Effect),
+  List(world_entry.Effect),
+  character.State,
+  unit_state.State,
+) {
+  let #(_, loaded) =
+    loaded_with_spawns(tables:, character:, quests:, spawns:, unset:)
+  let #(load_effects, joining, join_effects) = case loaded {
+    world_entry.Join(state:, effects:) -> #(effects, state, [])
+    world_entry.Fill(state: filling, effects:) -> {
+      let assert Ok(world_entry.Join(state:, effects: after_fill)) =
+        answered(
+          state: filling,
+          answer: store.ChargesFilled(answer: store.ItemsSaved),
+          tables:,
+        )
+        as "the fill's answer goes on to the join"
+      #(effects, state, after_fill)
+    }
+    world_entry.Refused(..) | world_entry.Fault(..) ->
+      panic as "the store holds the character and its place"
+  }
+  let Played(character: played, unit: entered, ..) =
+    played_in(joined_state(
+      state: joining,
+      tables:,
+      character:,
+      place: join_place(),
+      now: now(),
+    ))
+  #(load_effects, join_effects, played, entered)
+}
+
+/// What the store's answer to a play of the character leads to when the store holds
+/// the items `held` with their charges and the items `unset` with none recorded.
+pub fn loaded_with_unset(
+  tables tables: table_store.Tables,
+  character character: Character,
+  held items: List(HeldItem),
+  unset unset: List(UnsetItem),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_answer(
+    tables:,
+    character:,
+    items:,
+    currencies: [],
+    unset:,
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+  )
+}
+
+/// What the store's answer to a play of the character leads to when the store holds
+/// these action slot rows for it and these items with no charges recorded.
+pub fn loaded_with_action_sets(
+  tables tables: table_store.Tables,
+  character character: Character,
+  action_sets action_sets: store.ActionSets,
+  unset unset: List(UnsetItem),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_answer(
+    tables:,
+    character:,
+    items: novice_items(character:),
+    currencies: [],
+    unset:,
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets:,
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+  )
+}
+
+fn loaded_answer(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  unset unset: List(UnsetItem),
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(QuestRow),
+  action_sets action_sets: store.ActionSets,
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  spawns spawns: LoadedSpawns,
+) -> #(world_entry.State, world_entry.Loaded) {
+  let #(state, _asks) =
+    world_entry.take(
+      account_id: AccountId(7),
+      request: PlayCharacter(character_id: 42),
+      now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
+    )
+  let assert Ok(loaded) =
+    world_entry.loaded(
+      state:,
+      answer: store.CharacterLoaded(
+        character:,
+        session_epoch: character_support.epoch(1),
+        saved_health:,
+        saved_experience:,
+        items:,
+        quests:,
+        currencies:,
+        unset:,
+        action_sets:,
+      ),
+      connection: ConnectionId(1),
+      tables:,
+      visibility:,
+      spawns:,
+      origin: origin(),
+    )
+    as "the store's answer is the one world entry asked for"
+  #(state, loaded)
+}
+
+/// The join a fill asked for leads to once the store answers the fill `ItemsSaved`.
+pub fn filled(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+) -> world_entry.State {
+  let assert Ok(world_entry.Join(state:, ..)) =
+    answered(
+      state:,
+      answer: store.ChargesFilled(answer: store.ItemsSaved),
+      tables:,
+    )
+    as "the saved fill leads to the join"
+  state
+}
+
+/// What the rule makes of the store's answer `answer` in the state `state`.
+pub fn answered(
+  state state: world_entry.State,
+  answer answer: store.WorldAnswer,
+  tables tables: table_store.Tables,
+) -> Result(world_entry.Loaded, Nil) {
+  world_entry.loaded(
+    state:,
+    answer:,
+    connection: ConnectionId(1),
+    tables:,
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    origin: origin(),
+  )
+}
+
+/// The items a character of a created class and faction holds after its create:
+/// the Novice set of its CharacterCreation row at location 0, each in the bag
+/// index of its slot, with the guids 1 to 7 in bag order. A character of any
+/// other class or faction holds none.
+pub fn novice_items(character character: Character) -> List(HeldItem) {
+  case
+    novice_tables.set_of(
+      class_id: character.class_id.value,
+      faction_id: character.faction_id,
+    )
+  {
+    Ok(set) ->
+      list.index_map(novice_tables.equipped_of(set:), fn(pair, index) {
+        HeldItem(
+          item_guid: index + 1,
+          item2_id: Item2Id(pair.0),
+          location: 0,
+          bag_index: pair.1,
+          stack_count: 1,
+          words: store.ItemWords(
+            random_stats: 0,
+            charges: 0,
+            item_flags: 0,
+            expires_at_unix_ms: None,
+          ),
+        )
+      })
+    Error(Nil) -> []
+  }
+}
+
+/// The frames of the entry of a Dominion character of the class and level on the committed
+/// rows, and the player the connection keeps.
+pub fn entering(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(List(Frame), unit_state.State) {
+  let #(frames, _, entered) = entering_played(class_id:, level:)
+  #(frames, entered)
+}
+
+/// `entering` with the character the entry builds beside the unit.
+pub fn entering_played(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(List(Frame), character.State, unit_state.State) {
+  let #(effects, played, entered) =
+    entry_at_played(
+      tables: character_tables.shared(),
+      character: character(class: class_id, faction: 166, level:),
+      items: novice_items(character: character(
+        class: class_id,
+        faction: 166,
+        level:,
+      )),
+      quests: [],
+      now: now(),
+    )
+  #(frames_of(effects:), played, entered)
+}
+
+/// The frames of the Holocrypt's join for a Dominion character of the class that entered at
+/// `entered_at` and rose to `risen_to` in the session: the rejoin takes the level the
+/// session holds (`experience.gained` keeps it in `Entered`).
+pub fn rejoining(
+  class_id class_id: Int,
+  entered_at entered_at: Int,
+  risen_to risen_to: Int,
+) -> List(Frame) {
+  let #(_, played, entered) = entering_played(class_id:, level: entered_at)
+  rejoining_from(
+    character: character.State(
+      ..played,
+      loaded: Character(..played.loaded, level: risen_to),
+    ),
+    entered:,
+  )
+}
+
+/// The frames of the Holocrypt's join of this player on the committed rows: what it keeps of
+/// the stay it leaves is sent again.
+pub fn rejoining_from(
+  character character: character.State,
+  entered entered: unit_state.State,
+) -> List(Frame) {
+  frames_of(effects: rejoining_effects(character:, entered:))
+}
+
+/// The effects of the Holocrypt's join of this player on the committed rows, in order.
+pub fn rejoining_effects(
+  character character: character.State,
+  entered entered: unit_state.State,
+) -> List(world_entry.Effect) {
+  let #(_, _, effects) = rejoined(character:, entered:)
+  effects
+}
+
+/// The player the Holocrypt's join of this player on the committed rows builds, and its
+/// effects, in order.
+pub fn rejoined(
+  character played: character.State,
+  entered entered: unit_state.State,
+) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
+  let Played(character: played, unit: entered, effects:, ..) =
+    played_in(rejoined_answer(character: played, entered:))
+  #(played, entered, effects)
+}
+
+/// What the rule makes of the map's answer to the Holocrypt's join of this player on the
+/// committed rows.
+pub fn rejoined_answer(
+  character played: character.State,
+  entered entered: unit_state.State,
+) -> world_entry.Joined {
+  let tables = character_tables.shared()
+  let character = played.loaded
+  let landing =
+    place_support.at(
+      world_id: 426,
+      world_zone_id: 648,
+      x: 4098.16015625,
+      y: -665.9780883789062,
+      z: -5165.10009765625,
+    )
+  let assert Ok(#(state, _)) =
+    world_entry.rejoining(
+      character: played,
+      moving: movement.is_moving(state: entered.movement),
+      place: landing,
+      health: None,
+      told: None,
+      connection: ConnectionId(1),
+      tables:,
+      visibility: dict.new(),
+      origin: origin(),
+    )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
+  joined_state_at(
+    state:,
+    tables:,
+    character:,
+    place: landing,
+    now: now(),
+    address: 2,
+  )
+}
+
+/// `entry` with the character the entry builds beside the unit.
+pub fn entry_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_holding_played(tables:, character:, items: novice_items(character:))
+}
+
+/// What a character's entry decides on these tables, with the Novice set its
+/// create stored: its effects, in order, and the player the connection keeps.
+pub fn entry(
+  tables tables: table_store.Tables,
+  character character: Character,
+) -> #(List(world_entry.Effect), unit_state.State) {
+  entry_holding(tables:, character:, items: novice_items(character:))
+}
+
+/// What a character's entry decides on these tables when the store holds these
+/// items for it: its effects, in order, and the player the connection keeps.
+pub fn entry_holding(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+) -> #(List(world_entry.Effect), unit_state.State) {
+  entry_at(tables:, character:, items:, quests: [], currencies: [], now: now())
+}
+
+/// `entry_holding` with the character the entry builds beside the unit.
+pub fn entry_holding_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_at_played(tables:, character:, items:, quests: [], now: now())
+}
+
+/// What a character's entry decides on these tables when the store holds these
+/// items, quest rows and currency amounts for it and the entry is made at `now`: its
+/// effects, in order, and the player the connection keeps.
+pub fn entry_at(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  currencies currencies: List(store.HeldCurrency),
+  now now: Now,
+) -> #(List(world_entry.Effect), unit_state.State) {
+  let Played(unit: entered, effects:, ..) =
+    played_in(answered_holding(
+      tables:,
+      character:,
+      items:,
+      quests:,
+      currencies:,
+      now:,
+    ))
+  #(effects, entered)
+}
+
+/// `entry_at` with the character the entry builds beside the unit.
+pub fn entry_at_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  now now: Now,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let Played(character: played, unit: entered, effects:, ..) =
+    played_in(answered_at(tables:, character:, items:, quests:, now:))
+  #(effects, played, entered)
+}
+
+/// What the rule makes of the map's answer to a join of the character on these tables
+/// when the store holds these items and quest rows for it, made at `now`: the answer
+/// the map gives a character of a created class and faction, which holds no health or
+/// gear of its own.
+pub fn answered_at(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  now now: Now,
+) -> world_entry.Joined {
+  answered_holding(tables:, character:, items:, quests:, currencies: [], now:)
+}
+
+fn answered_holding(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  currencies currencies: List(store.HeldCurrency),
+  now now: Now,
+) -> world_entry.Joined {
+  let assert #(_, world_entry.Join(state:, ..)) =
+    loaded_answer(
+      tables:,
+      character:,
+      items:,
+      currencies:,
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests:,
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    )
+    as "the store holds the character, its place and its level's row"
+  joined_state(state:, tables:, character:, place: join_place(), now:)
+}
+
+/// The place the tests' map gives a joining character.
+pub fn join_place() -> Place {
+  place_support.at(
+    world_id: 3460,
+    world_zone_id: 6009,
+    x: 29.0,
+    y: -853.0,
+    z: -560.0,
+  )
+}
+
+/// What the rule makes of the map's answer to the join of a Dominion character of the class
+/// and level on the committed rows when the store holds these action slot rows for it and
+/// these items with no charges recorded. With none unset the load goes straight to the join;
+/// with some the store is asked to fill them, and the join follows the fill's answer. A row the
+/// table's checks refuse is the load's fault, which ends the entry before the map is asked; it is
+/// given as the `ActionSlotFault` the entry's text names.
+pub fn joined_with_action_sets(
+  class_id class_id: Int,
+  level level: Int,
+  action_sets action_sets: store.ActionSets,
+  unset unset: List(UnsetItem),
+) -> world_entry.Joined {
+  let tables = character_tables.shared()
+  let character = character(class: class_id, faction: 166, level:)
+  let #(_, loaded) =
+    loaded_with_action_sets(tables:, character:, action_sets:, unset:)
+  case loaded {
+    world_entry.Fault(text:) -> world_entry.ActionSlotFault(text:)
+    world_entry.Join(..) | world_entry.Fill(..) | world_entry.Refused(..) ->
+      joined_after_the_load(tables:, character:, loaded:)
+  }
+}
+
+/// The answer the map gives the join the load asked for.
+fn joined_after_the_load(
+  tables tables: table_store.Tables,
+  character character: Character,
+  loaded loaded: world_entry.Loaded,
+) -> world_entry.Joined {
+  let joining = case loaded {
+    world_entry.Join(state:, ..) -> state
+    world_entry.Fill(state: filling, ..) -> {
+      let assert Ok(world_entry.Join(state:, ..)) =
+        answered(
+          state: filling,
+          answer: store.ChargesFilled(answer: store.ItemsSaved),
+          tables:,
+        )
+        as "the fill's answer goes on to the join"
+      state
+    }
+    world_entry.Refused(..) | world_entry.Fault(..) ->
+      panic as "the store holds the character, its place and its level's row"
+  }
+  joined_state(
+    state: joining,
+    tables:,
+    character:,
+    place: join_place(),
+    now: now(),
+  )
+}
+
+/// What the rule makes of the map's answer to the join `state` asked for, the answer
+/// the map gives a character of a created class and faction at `place`, made at `now`.
+pub fn joined_state(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+) -> world_entry.Joined {
+  joined_state_at(state:, tables:, character:, place:, now:, address: 1)
+}
+
+/// `joined_state` for the unit the map issued the address number `address`.
+pub fn joined_state_at(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+) -> world_entry.Joined {
+  let unit =
+    unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
+  let assert Ok(joined) =
+    world_entry.joined(
+      state:,
+      answer: map_message.Joined(
+        unit: player_unit.create(unit:, realm_id: 1),
+        loadout: player_unit.loadout(unit:),
+        address: map_support.address(number: address),
+        incarnation: 1,
+        clock_origin_ms: 0,
+      ),
+      realm_id: 1,
+      next_whisper: 1,
+      numbers: spawn_support.numbers,
+      chain: tutorial_support.none(),
+      arrival_objectives: set.new(),
+      scripts: objective.no_rows(),
+      held_objectives: set.new(),
+      tables:,
+      origin: origin(),
+      now:,
+    )
+    as "the map's answer to the join is the one world entry asked for"
+  joined
+}
+
+/// The frames among an entry's effects, in order.
+pub fn frames_of(effects effects: List(world_entry.Effect)) -> List(Frame) {
+  world_entry.frames_of(effects:)
+}
+
+/// A character of the class, faction and level, a human male at the planted start
+/// place of World 3460, that the world entry tests play.
+pub fn character(
+  class class: Int,
+  faction faction: Int,
+  level level: Int,
+) -> Character {
+  Character(
+    character_id: store.character_id(42),
+    name: "Ab Cd",
+    gender: 0,
+    race_id: RaceId(1),
+    class_id: ClassId(class),
+    faction_id: faction,
+    level:,
+    path: 3,
+    place: Some(place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 29.0,
+      y: -853.0,
+      z: -560.0,
+    )),
+    look: [],
+    bones: [],
+    naming: NameStands,
+  )
+}
+
+/// The character of the player `entered_after` builds, for a status that holds both.
+pub fn a_character() -> character.State {
+  let #(_, played, _) =
+    entry_played(
+      tables: character_tables.shared(),
+      character: character(class: 4, faction: 167, level: 1),
+    )
+  played
+}
+
+/// A player that entered a map whose clock started at `clock_origin_ms` on the
+/// monotonic clock: what the frames of another unit's movement are written from.
+pub fn entered_after(clock_origin_ms clock_origin_ms: Int) -> unit_state.State {
+  let #(_, entered) =
+    entry(
+      tables: character_tables.shared(),
+      character: character(class: 4, faction: 167, level: 1),
+    )
+  unit_state.State(..entered, clock_origin_ms:)
+}
+
+/// The `item_added` (0x0111) messages among the frames, decoded, in order.
+pub fn items_added(frames frames: List(Frame)) -> List(item_added.ItemAdded) {
+  list.filter(frames, fn(frame) { frame.message_id == item_added.message_id })
+  |> list.map(fn(frame) {
+    let assert Ok(added) = item_added.decode(frame.body)
+      as "an item_added decodes"
+    added
+  })
+}
+
+/// The one frame with this message id among the frames.
+pub fn only_frame(
+  frames frames: List(Frame),
+  message_id message_id: Int,
+) -> Frame {
+  let assert [frame] =
+    list.filter(frames, fn(frame) { frame.message_id == message_id })
+    as "the entry sends the message once"
+  frame
+}
+
+/// The settings the unit's start reads, as the connection's tests make them.
+pub fn unit_rules() -> UnitRules {
+  UnitRules(
+    tables: character_tables.shared(),
+    zone_welcomes: zone_welcome_support.none(),
+    projector_landings: projector_support.landings(),
+    server_proxies: server_proxy_support.none(),
+    visibility: dict.new(),
+    ask_deadline_ms: 15_000,
+    numbers: spawn_support.numbers,
+    class_resources: class_resource_support.classes(),
+    camp_countdown_ms: 10_000,
+    use_targets: fn(_) { fn(_, _, _) { False } },
+  )
+}
+
+/// What the map's answer to the play of a Dominion character of the class and level on the
+/// committed rows gives the unit: its start and the map's part of it, as the character's
+/// `joined` makes them.
+pub fn start_inputs(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(UnitStart, Placement) {
+  let character = character(class: class_id, faction: 166, level:)
+  let Played(start:, placement:, ..) =
+    played_in(answered_at(
+      tables: character_tables.shared(),
+      character:,
+      items: novice_items(character:),
+      quests: [],
+      now: now(),
+    ))
+  #(start, placement)
+}
+
+/// A join that put the player in the world, as the connection carries it out: the character
+/// the answer built, the unit started and begun (`unit_entry.start`, `begin`), the frames of the
+/// burst as `Send` effects in order with the entry's warnings, and what the answer gave the
+/// character's side.
+pub type Played {
+  Played(
+    character: character.State,
+    unit: unit_state.State,
+    effects: List(world_entry.Effect),
+    told: Option(String),
+    start: UnitStart,
+    placement: Placement,
+    block: List(Frame),
+  )
+}
+
+/// The player the map's answer puts in the world: the character's side, the unit started and
+/// begun with the burst written in the order the client reads.
+pub fn played_in(joined joined: world_entry.Joined) -> Played {
+  let assert world_entry.InTheWorld(
+    character:,
+    told:,
+    start:,
+    placement:,
+    block:,
+    warnings:,
+  ) = joined
+    as "the map's answer to the join puts the player in the world"
+  let assert Ok(unit) =
+    unit_entry.start(start:, placement:, rules: unit_rules())
+    as "the tables hold the level's rows"
+  let #(entered, outs) =
+    unit_entry.begin_with(
+      state: unit,
+      from: character.address,
+      block:,
+      quests: character.sent_quests,
+      rules: unit_rules(),
+      now: now(),
+    )
+  Played(
+    character:,
+    unit: entered,
+    effects: list.flatten([
+      list.map(unit_out.frames(outs:), fn(frame) { world_entry.Send(frame:) }),
+      list.map(warnings, fn(text) { world_entry.Warn(text:) }),
+    ]),
+    told:,
+    start:,
+    placement:,
+    block:,
+  )
+}
+
+/// The origin of the connection a world entry test plays on: its first play, no earlier unit's
+/// counters, a seed of one byte and accept ordinal 1.
+pub fn origin() -> world_entry.Origin {
+  world_entry.Origin(
+    play: 1,
+    move_seq: 0,
+    report_seq: 0,
+    unrelayed_logged: set.new(),
+    seed: <<0>>,
+    ordinal: 1,
+    stamp: now(),
+  )
+}

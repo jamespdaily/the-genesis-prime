@@ -238,7 +238,7 @@ if [ "$*" = "test -- --tag client_rows" ] && [ -n "$PLANT_CLIENT_ROWS_FAILS" ]; 
   echo "planted stale client rows"
   exit 1
 fi
-# PLANT_LISTED_TESTS lists tests as test/test_progress.gleam does, in the file the run is
+# PLANT_LISTED_TESTS lists tests as test/tools/test_progress.gleam does, in the file the run is
 # given (GENESIS_TEST_PROGRESS_FILE): one that began 7 seconds ago and ended, one that
 # began 5 seconds ago and has not ended; with "ended" only the first.
 if [ "$1" = test ] && [ -n "$PLANT_LISTED_TESTS" ] && [ -n "$GENESIS_TEST_PROGRESS_FILE" ]; then
@@ -2542,14 +2542,14 @@ PINNED_ADDED_SHARDS = {"added_one_test": 1, "spells/added_test": 1}
 # 2 shards 305.6 and 303.4.
 PINNED_HEAVY_SHARDS = {
     2: {
-        "table_value_test": 1, "account_store_test": 2, "apply_migrations_test": 2, "game_wire_quest_test": 1,
-        "objective_test": 2, "migration_start_test": 1, "sigterm_test": 2, "spell_area_test": 1,
-        "spell_plan_lasting_test": 2, "limited_action_set_test": 1,
+        "shared/spell/table_value_test": 1, "platform/store/account_store_test": 2, "scripts/data/apply_migrations_test": 2, "root/game_wire_quest_test": 1,
+        "character/quest/objective_test": 2, "root/migration_start_test": 1, "root/sigterm_test": 2, "shared/spell/spell_area_test": 1,
+        "shared/spell/spell_plan_lasting_test": 2, "character/ability/limited_action_set_test": 1,
     },
     3: {
-        "table_value_test": 1, "account_store_test": 2, "apply_migrations_test": 3, "game_wire_quest_test": 3,
-        "objective_test": 2, "migration_start_test": 1, "sigterm_test": 3, "spell_area_test": 2,
-        "spell_plan_lasting_test": 1, "limited_action_set_test": 3,
+        "shared/spell/table_value_test": 1, "platform/store/account_store_test": 2, "scripts/data/apply_migrations_test": 3, "root/game_wire_quest_test": 3,
+        "character/quest/objective_test": 2, "root/migration_start_test": 1, "root/sigterm_test": 3, "shared/spell/spell_area_test": 2,
+        "shared/spell/spell_plan_lasting_test": 1, "character/ability/limited_action_set_test": 3,
     },
 }
 

@@ -1,0 +1,229 @@
+//// The server's supervision tree. Expected values come from these places.
+//// - The tree in the doc comment of `genesis_prime/root/server`, as approved on the
+////   login processes card: the pool, then the store, then the hand-off, each a
+////   permanent child of a one-for-one supervisor that allows 3 restarts in
+////   10 seconds; and the world subtree
+////   after Sessions and before the login and game subtrees: a `rest_for_one`
+////   supervisor of Maps and then the map supervisor, so Maps' restart ends
+////   every map.
+//// - The login's two listeners, the STS listener and then the auth listener,
+////   each a permanent child that is a supervisor (Ranch's), as the doc comment
+////   of `genesis_prime/root/server` draws them.
+//// - The closer after the game subtree: OTP stops a supervisor's children in the
+////   reverse of the order they started, so the last child stops first, which
+////   the closer needs to close every listener before any connection drains.
+//// - OTP's supervisor: a child that is a supervisor has no shutdown limit, and
+////   a worker's limit is the milliseconds its spec states.
+//// - The supervision-setting code rule (`test/code_rule/supervision_setting.
+////   gleam`) checks that the code states each setting; this test reads what
+////   the running supervisor holds.
+
+import genesis_prime/map/message as map_message
+import genesis_prime/map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_tell
+import genesis_prime/unit/exchange.{AskMap, TellChat, TellMoved}
+import gleam/erlang/process
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/otp/static_supervisor
+import gleam/otp/supervision.{Permanent}
+import map/map_support
+import root/ask_support
+import root/supervisor_flags.{Flags}
+import support/driven_time
+import support/login_support
+import support/place_support
+import support/supervisor_children.{ChildSettings}
+import tools/log_capture
+import tools/open_wait
+import tools/owned_test
+import unitest
+
+pub fn the_servers_own_settings_let_the_tree_restart_3_times_in_10_seconds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("registry")
+  assert login_support.servers_settings().tree_restarts
+    == server.Restarts(intensity: 3, period_s: 10)
+    as "the limit the tree's doc comment states, which the settings the server starts with carry into its supervisor"
+}
+
+pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let settings = started.settings
+  let pool_name = settings.pool.pool_name
+  let assert Ok(pool) = process.named(pool_name) as "the pool is registered"
+  let assert Ok(store) = process.named(settings.store)
+    as "the store is registered"
+  let assert Ok(writers) = process.named(settings.writers)
+    as "the writer supervisor is registered"
+  let assert Ok(hand_off) = process.named(settings.hand_off)
+    as "the hand-off is registered"
+  let assert Ok(sessions) = process.named(settings.sessions)
+    as "Sessions is registered"
+  let children = supervisor_children.in_start_order(started.tree)
+  assert list.take(children, 5) == [pool, store, writers, hand_off, sessions]
+    as "the pool starts first, then the store, the writers, the hand-off and Sessions"
+  assert list.length(children) == 9
+    as "the world subtree, the login subtree, the game subtree and the closer follow Sessions"
+  assert supervisor_flags.read(started.tree)
+    == Flags(static_supervisor.OneForOne, 3, 10)
+    as "one-for-one, 3 restarts in 10 seconds"
+  assert supervisor_children.settings_in_start_order(started.tree)
+    == [
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(5000)),
+    ]
+    as "each child is permanent; the pool, the store, the writers and the three subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
+  let assert [_, _, _, _, _, world, _, game, _closer] = children
+  let world_children = supervisor_children.in_start_order(world)
+  let assert Ok(maps) = process.named(settings.world.maps)
+    as "Maps is registered"
+  let assert Ok(creature_supervisor) =
+    process.named(settings.world.creature_supervisor)
+    as "the creature supervisor is registered"
+  let assert Ok(unit_supervisor) = process.named(settings.world.unit_supervisor)
+    as "the unit supervisor is registered"
+  let assert Ok(map_supervisor) = process.named(settings.world.map_supervisor)
+    as "the map supervisor is registered"
+  let assert [_creature_registry, _unit_registry, ..after_the_registries] =
+    world_children
+    as "the world subtree starts with the creatures' registry and the units'"
+  assert after_the_registries
+    == [maps, creature_supervisor, unit_supervisor, map_supervisor]
+    as "the world subtree holds the two registries, Maps, the creature supervisor, the unit supervisor, then the map supervisor: the registries start first, so they stop last, and a restart of either, of Maps or of the creature supervisor ends every unit and map"
+  assert supervisor_flags.read(world)
+    == Flags(static_supervisor.RestForOne, 3, 10)
+    as "rest for one, so a restarted registry or Maps, which knows no creature or map, restarts the supervisors after it, and every creature and map ends with it"
+  assert supervisor_children.settings_in_start_order(world)
+    == [
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+    ]
+    as "the two registries and Maps stop within a second; the creature, unit and map supervisors are supervisors"
+  let game_children = supervisor_children.in_start_order(game)
+  assert list.length(game_children) == 2
+    as "the game subtree holds the registry and the game listener"
+  assert supervisor_flags.read(game)
+    == Flags(static_supervisor.RestForOne, 3, 10)
+    as "rest for one, so a restarted registry, which knows no connection, restarts the listener after it"
+  assert supervisor_children.settings_in_start_order(game)
+    == [
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
+    ]
+    as "the registry stops within a second; the listener is a supervisor"
+  let _reason = ask_support.stop_tree(started.tree)
+  Nil
+}
+
+/// The most connections a listener holds and how many acceptors it runs, as
+/// Ranch reports them.
+fn listener_limits(listener: process.Name(Nil)) -> #(Int, Int) {
+  #(
+    ask_support.max_connections_of(listener),
+    list.length(ask_support.acceptors_of(listener)),
+  )
+}
+
+pub fn each_listener_holds_the_connections_its_setting_gives_with_one_acceptor_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let settings = started.settings
+  assert listener_limits(settings.login.sts.listener)
+    == #(login_support.sts_max_connections, 1)
+    as "the STS listener: its own setting, and one acceptor, since Ranch lets one connection in past the limit for each extra acceptor"
+  assert listener_limits(settings.login.auth.listener)
+    == #(login_support.auth_max_connections, 1)
+    as "the auth listener: its own setting, not the STS listener's"
+  assert listener_limits(settings.game.listener)
+    == #(login_support.game_max_connections, 1)
+    as "the game listener: its own setting"
+  login_support.stop(started)
+}
+
+pub fn the_hand_off_sessions_and_the_world_take_each_inputs_time_from_the_trees_service_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let settings = started.settings
+  let assert Ok(hand_off) = process.named(settings.hand_off)
+    as "the hand-off is registered"
+  let assert Ok(sessions) = process.named(settings.sessions)
+    as "Sessions is registered"
+  let assert Ok(map) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        settings.world.maps,
+        MapId(world_id: 426, instance: 0),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "Maps started the map"
+  let readers = driven_time.participants(time)
+  assert list.contains(readers, hand_off)
+    as "the hand-off reads the tree's clock for each input: it was started with the setting's service time, not its own"
+  assert list.contains(readers, sessions)
+    as "Sessions reads the tree's clock for each input"
+  assert list.contains(readers, map.pid)
+    as "a map the world started reads the tree's clock for each input"
+  login_support.stop(started)
+}
+
+// ---- a tell to a map ----
+
+pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent_to_no_one_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let run = process.new_subject()
+  let unit = map_support.address(number: 7)
+  let place = place_support.live_character_place()
+  server.tell_the_run(run, AskGame(TellMoved(unit:, place:, seq: 4)))
+  assert process.receive(run, 0)
+    == Ok(service.TellCall(map_message.Moved(unit:, place:, seq: 4)))
+    as "a move reaches the run as the map's own Moved, told with no reply"
+  let logged = process.new_subject()
+  let capture = log_capture.start(from: process.self(), into: logged)
+  server.tell_the_run(
+    run,
+    AskGame(AskMap(
+      map: MapId(world_id: 3460, instance: 0),
+      message: map_message.Leave(unit:),
+    )),
+  )
+  let assert #("error", _text) =
+    open_wait.received(
+      from: logged,
+      what: "the error line for a tell that is an ask",
+    )
+  server.tell_the_run(
+    run,
+    AskGame(TellChat(tell: chat_tell.NotHeard(whisper: 1))),
+  )
+  let assert #("error", _text) =
+    open_wait.received(
+      from: logged,
+      what: "the error line for a tell for a connection that is none for a map",
+    )
+  log_capture.stop(capture)
+  // Absence check: the limit is how long this watches for a message that must
+  // not come, here a look at the mailbox now.
+  assert process.receive(run, 0) == Error(Nil)
+    as "and nothing is sent to the map"
+}

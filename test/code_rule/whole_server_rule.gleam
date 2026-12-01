@@ -68,8 +68,8 @@ pub const starters = [
   Starter("genesis_prime/root/application", "start_server"),
   Starter("genesis_prime/root/application", "start_server_unless_stopping"),
   Starter("genesis_prime/platform/socket/listener", "supervised"),
-  Starter("serving_node", "start"),
-  Starter("serving_node", "start_node"),
+  Starter("root/serving_node", "start"),
+  Starter("root/serving_node", "start_node"),
 ]
 
 /// A whole-server test and where it is written.

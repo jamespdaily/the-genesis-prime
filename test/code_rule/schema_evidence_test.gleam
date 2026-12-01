@@ -14,9 +14,9 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import owned_test
 import simplifile
 import tools/message_schema
+import tools/owned_test
 import unitest
 
 const fact_keys = ["opcode.0x1", "0x1400a9140", "0x1400ac130", "opcode.0x2"]

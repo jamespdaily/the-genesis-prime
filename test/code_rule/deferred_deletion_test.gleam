@@ -6,7 +6,7 @@ import code_rule/repository
 import code_rule/rule_report
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 pub fn no_test_or_module_says_the_host_is_deleted_later_test() -> Nil {

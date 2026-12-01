@@ -123,8 +123,8 @@ pub fn entry_points() -> List(EntryPoint) {
   let settings =
     "its settings serve on the operating system's script with real service time and the server's own deadlines"
   [
-    EntryPoint("login_support", "servers_settings", settings),
-    EntryPoint("login_support", "servers_settings_over", settings),
+    EntryPoint("support/login_support", "servers_settings", settings),
+    EntryPoint("support/login_support", "servers_settings_over", settings),
   ]
 }
 
@@ -148,7 +148,11 @@ const sources_of_real_time = [
 const bounded_receives = ["receive", "selector_receive"]
 
 /// The test modules that start the release's own processes.
-const node_modules = ["serving_node", "fresh_node", "real_start_node"]
+const node_modules = [
+  "root/serving_node",
+  "support/fresh_node",
+  "root/real_start_node",
+]
 
 /// A constructor or function of a module, the fields or arguments of it that a
 /// process takes as a deadline, and where they are read: in any file, or only in
@@ -534,91 +538,91 @@ fn short_deadline(
 pub fn genuine_real_time() -> List(Exception) {
   [
     Exception(
-      "test/migration_start_test.gleam",
+      "test/root/migration_start_test.gleam",
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/sigterm_test.gleam",
+      "test/root/sigterm_test.gleam",
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/real_start_test.gleam",
+      "test/root/real_start_test.gleam",
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/server_table_test.gleam",
+      "test/root/table_loader/server_table_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/table_load_test.gleam",
+      "test/root/table_loader/table_load_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/table_value_test.gleam",
+      "test/shared/spell/table_value_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
     Exception(
-      "test/service_shell_server_time_test.gleam",
+      "test/platform/service/service_shell_server_time_test.gleam",
       "checks the server's own time: the node's clock for a stamped message and hooks that do nothing",
     ),
     Exception(
-      "test/fixed_seed_test.gleam",
+      "test/root/fixed_seed_test.gleam",
       "starts a node of its own, whose connections' seeds the test reads",
     ),
     Exception(
-      "test/serving_node.gleam",
+      "test/root/serving_node.gleam",
       "serves the tree on a node of its own, on the operating system's script and real service time with short deadlines (real_settings), and the readiness settings the release's start gives",
     ),
     Exception(
-      "test/application_test.gleam",
+      "test/root/application_test.gleam",
       "its root-application test starts the node's application on a node of its own",
     ),
     Exception(
-      "test/readiness_test.gleam",
+      "test/platform/readiness_test.gleam",
       "checks the wait for the database, which counts the monotonic clock (genesis_prime/platform/readiness)",
     ),
     Exception(
-      "test/readiness_support.gleam",
+      "test/platform/readiness_support.gleam",
       "the wait for the database that every tree start makes (login_support.started_from) and the readiness tests use: its window, attempts and pauses count the node's monotonic clock, since the database is a process outside the tree that no driven clock reaches",
     ),
     Exception(
-      "test/content_load_test.gleam",
+      "test/root/content/content_load_test.gleam",
       "checks that the content load asks again after a window with no answer passes, a real wait of the readiness ask",
     ),
     Exception(
-      "test/owned_test.gleam",
+      "test/tools/owned_test.gleam",
       "the test runner's own deadline, which waits a real time for the test's body",
     ),
     Exception(
-      "test/event_wait.gleam",
+      "test/support/event_wait.gleam",
       "the wait for an event no clock causes, such as a pool's first connection",
     ),
     Exception(
-      "test/second_login.gleam",
+      "test/support/second_login.gleam",
       "the live check's second login, run by hand against the running server on its default ports: its reads of the game server's bytes are bounded by real time, since no driven clock reaches a server in another node",
     ),
     Exception(
-      "test/connection_script_test.gleam",
+      "test/root/connection_script_test.gleam",
       "its four tests of the server's own script check the system seed, the node's monotonic reading, the operating system's timer and the readings the script gives the wire recorder",
     ),
     Exception(
-      "test/late_sends_support.gleam",
+      "test/support/late_sends_support.gleam",
       "holds the maps' sends to one connection back by a real time (a forwarder), the late map that makes a race between a viewer's picture and the moves told to it happen on demand: no driven clock reaches a send between two processes of the tree, and the tests that use it assert what holds whatever the timing",
     ),
     Exception(
-      "test/game_wire_settled_test.gleam",
+      "test/root/game_wire_settled_test.gleam",
       "holds a map's send by a real sleep inside the map's own process, to show that the settled read waits for a participant that is slow to send: no driven clock reaches a send, and the read's frames do not depend on how long the sleep is",
     ),
     Exception(
-      "test/world_map_registry_test.gleam",
+      "test/root/world_map_registry_test.gleam",
       "checks Maps' deadlines passing on the node's time against a Maps that never answers",
     ),
     Exception(
-      "test/server_test.gleam",
+      "test/root/server_test.gleam",
       "its settings tests read the server's own settings (login_support.servers_settings), which carry the operating system's script, real service time and production deadlines by design; they start no process",
     ),
     Exception(
-      "test/sitting_test.gleam",
+      "test/root/sitting_test.gleam",
       "its settings tests read the server's own settings (login_support.servers_settings) to check what a sitting changes in them; they start no process",
     ),
     Exception(
@@ -719,7 +723,7 @@ pub fn real_breaches(rule rule: Rule) -> List(Breach) {
 
 /// The modules the probes belong to, and the probes of each.
 const probes = [
-  #("mailbox_support", [
+  #("support/mailbox_support", [
     "monitored", "queued", "tagged", "tagged_by_reference", "call_waiting_from",
   ]),
   #("bots/login_client", ["refused"]),
@@ -757,7 +761,7 @@ fn waiting_closures(
   calls: List(syntax.Call),
 ) -> List(glance.Span) {
   let until_locations =
-    syntax.references_to(module:, from: ["event_wait"], named: ["until"])
+    syntax.references_to(module:, from: ["support/event_wait"], named: ["until"])
     |> list.map(syntax.location_of)
   list.flat_map(calls, fn(call) {
     case list.contains(until_locations, call.function) {
@@ -775,7 +779,7 @@ fn probes_of_settled_state(
 ) -> List(glance.Span) {
   let settled_locations =
     list.append(
-      syntax.references_to(module:, from: ["mailbox_support"], named: [
+      syntax.references_to(module:, from: ["support/mailbox_support"], named: [
         "settled",
       ]),
       syntax.references_to(module:, from: ["gleam/erlang/process"], named: [
@@ -908,10 +912,10 @@ pub const list_path = "test/code_rule/pong_barriers.txt"
 pub const most_rows = 6
 
 /// The module the settled read is tried in, whose pongs show what a pong read misses.
-const primitive_module = "game_wire_settled_test"
+const primitive_module = "root/game_wire_settled_test"
 
 /// The one function of `game_wire_support` that is made of pongs.
-const primitive_function = #("game_wire_support", "read_settled")
+const primitive_function = #("support/game_wire_support", "read_settled")
 
 /// The functions of `game_client` that read to a pong.
 const pong_reads = ["read_until_pong", "read_through_pong"]

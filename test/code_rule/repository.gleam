@@ -2,12 +2,12 @@
 //// tracked paths and the client's fact file.
 
 import code_rule/source.{type SourceFile, SourceFile}
-import database_support
-import fact_file
 import gleam/dict
 import gleam/list
 import gleam/string
 import simplifile
+import support/database_support
+import support/fact_file
 
 @external(erlang, "repository_ffi", "tracked_files")
 fn tracked_files() -> String

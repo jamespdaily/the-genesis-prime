@@ -13,7 +13,7 @@ import code_rule/whole_server_rule
 import gleam/int
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 /// A planted test module `test/<name>.gleam` from its lines.
@@ -57,8 +57,8 @@ pub fn a_function_that_refers_to_a_starter_is_whole_server_whichever_starter_it_
         "start_server_unless_stopping",
       ),
       #("genesis_prime/platform/socket/listener", "listener", "supervised"),
-      #("serving_node", "serving_node", "start"),
-      #("serving_node", "serving_node", "start_node"),
+      #("root/serving_node", "serving_node", "start"),
+      #("root/serving_node", "serving_node", "start_node"),
     ],
     fn(row) {
       let #(module_path, qualifier, function) = row
@@ -183,7 +183,7 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let replay =
-    module("wire_replay_support", [
+    module("tools/wire_replay_support", [
       "import genesis_prime/root/server",
       "",
       "pub fn run() {",
@@ -193,7 +193,7 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
   list.each(
     [
       #("an aliased support module", [
-        "import wire_replay_support as support",
+        "import tools/wire_replay_support as support",
         "",
         "pub fn a_test() {",
         "  support.run()",
@@ -474,7 +474,7 @@ pub fn a_new_whole_server_test_planted_beside_the_repositorys_files_breaks_the_c
   let count = list.length(whole_server_rule.whole_server_tests(files:))
   let new_test =
     module("planted_new_test", [
-      "import wire_replay_support",
+      "import tools/wire_replay_support",
       "",
       "pub fn a_new_one_test() {",
       "  wire_replay_support.run()",

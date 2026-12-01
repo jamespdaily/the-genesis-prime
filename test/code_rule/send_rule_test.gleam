@@ -20,7 +20,7 @@ import genesis_prime/data/gap
 import genesis_prime/unit/life/landing as connection_landing
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 const game_directory = "src/genesis_prime"

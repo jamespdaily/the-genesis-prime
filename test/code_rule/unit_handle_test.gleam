@@ -14,7 +14,7 @@ import code_rule/repository
 import code_rule/source.{type SourceFile}
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 
 const session_module = "genesis_prime/connection/state"
 

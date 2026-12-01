@@ -13,8 +13,8 @@ import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import gleam/list
 import gleam/string
-import owned_test
 import tools/message_generator
+import tools/owned_test
 import unitest
 
 const module_path = "src/genesis_prime/unit/planted_module.gleam"
@@ -221,7 +221,7 @@ fn test_tag_cases() -> List(Case) {
       TestTag,
       [
         test_file([
-          "import owned_test",
+          "import tools/owned_test",
           "import unitest",
           "",
           "pub fn untagged_test() {",

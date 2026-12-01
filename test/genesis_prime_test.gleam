@@ -1,19 +1,19 @@
 import argv
-import character_tables
-import chosen_tests
-import client_tables
 import code_rule/repository
 import envoy
-import fixture_tables
 import gleam/bool
 import gleam/list
 import gleam/result
 import gleam/string
-import literal_area
-import module_preload
+import shared/creature/spawn_support
 import simplifile
-import spawn_support
-import spell_tables
+import support/character_tables
+import support/chosen_tests
+import support/client_tables
+import support/fixture_tables
+import support/literal_area
+import support/module_preload
+import support/spell_tables
 import unitest
 
 /// Runs the tests. The tests tagged `serial` share a machine-wide resource (a

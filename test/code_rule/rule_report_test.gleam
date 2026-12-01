@@ -14,10 +14,10 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/result
 import gleam/string
-import owned_test
-import recording_support
 import shellout
 import simplifile
+import support/recording_support
+import tools/owned_test
 import unitest
 
 fn raw_type_breach() -> List(String) {

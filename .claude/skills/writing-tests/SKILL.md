@@ -30,7 +30,7 @@ A test proves the game, not the code. Four layers, most tests at the bottom:
 
 ## Data and isolation
 
-- Tests share nothing: no fixed names, nodes or ports. A database test runs in its own database, made from the template `test/database_support.gleam` migrates once per run; database tests are for processes and saves, and rules and engines stay pure.
+- Tests share nothing: no fixed names, nodes or ports. A database test runs in its own database, made from the template `test/support/database_support.gleam` migrates once per run; database tests are for processes and saves, and rules and engines stay pure.
 - A logic test reads client rows from the committed fixture, so it runs without the client's files; a test that reads a whole table is guarded by `client_tables.present()`. A planted table is only for the table format itself; an edge case no client row holds edits a real row with `fixture_tables.changed` or `added`, and says why.
 - A whole-world data read (every spawn, every table row) belongs in the check's real-data part, not in a plain test.
 
@@ -44,4 +44,4 @@ A test proves the game, not the code. Four layers, most tests at the bottom:
 ## A failing test
 
 - Stop and name its cause before changing anything; a test that fails once is unexplained until then.
-- A fix names its cause with the evidence (the failing lines and the code that makes them) in the commit and the hand-back. A slower step, a longer wait or a rerun is not a cause. A test that fails in one run of many rolled a die (`GENESIS_TEST_SEED_SALT`, `test/fixed_seed.gleam`).
+- A fix names its cause with the evidence (the failing lines and the code that makes them) in the commit and the hand-back. A slower step, a longer wait or a rerun is not a cause. A test that fails in one run of many rolled a die (`GENESIS_TEST_SEED_SALT`, `test/support/fixed_seed.gleam`).
