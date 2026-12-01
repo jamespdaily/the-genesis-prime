@@ -288,7 +288,7 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         timestamp.difference(began, timestamp.system_time())
         |> duration.to_seconds
       io.println(
-        "bot_measure row "
+        "bot_measure time "
         <> row.key
         <> " took "
         <> float.to_string(float.to_precision(seconds, 1))
@@ -296,7 +296,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       )
       measured
     })
-  io.println(bot_measure.table(measured))
+  // The check's summary prints each line that starts with `bot_measure `.
+  list.each(string.split(bot_measure.table(measured), "\n"), fn(line) {
+    io.println("bot_measure table\t" <> line)
+  })
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)

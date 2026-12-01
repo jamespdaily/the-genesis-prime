@@ -154,6 +154,9 @@ for _ in range(int(sys.argv[1])):
 esac
 if [ "$1" = test ]; then
   case "$*" in
+    *"--tag bot_measure"*) echo "dots.bot_measure table	planted row" ;;
+  esac
+  case "$*" in
     *"--tag serial"*) echo "Seed: 222" ;;
     *) echo "Seed: 111" ;;
   esac
@@ -2141,6 +2144,7 @@ class TaggedPartTest(unittest.TestCase):
             "the folder holds the files that name the tag, and not the runner that names every tag it skips")
         self.assertEqual([c for c in run.commands if "bot_measure" in c], ["built test -- --tag bot_measure --no-color"], "the part runs the tag once")
         self.assertNotIn("GENESIS_TEST_SKIP_BOT_MEASURE=1", run.environment, "the part's own run does not skip its tag")
+        self.assertIn("\nbot_measure table\tplanted row\n", run.output, "the summary shows the table the test printed, though the part passed")
         ran_nothing = part_run("bot-measure-ran-nothing", "bot-measure", PLANT_PASSED_BOT_MEASURE="0")
         self.assertEqual(failed_line(self, ran_nothing.output), "check FAILED: bot-measure")
         self.assertIn("no test tagged bot_measure ran", ran_nothing.output)
