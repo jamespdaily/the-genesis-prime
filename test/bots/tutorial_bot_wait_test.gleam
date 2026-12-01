@@ -14,6 +14,7 @@ import gleam/option.{Some}
 import gleam/set
 import gleam/string
 import root/ask_support
+import support/quest_plan_support
 import support/tutorial_bot_support
 import tools/owned_test
 
@@ -36,7 +37,17 @@ pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> N
           game: silent_game(),
           have: <<>>,
           entry:,
-          env: tutorial_bot_support.env(spawns: option.None),
+          env: tutorial_bot_support.env_with(
+            spawns: option.None,
+            sources: quest_plan_support.sources(),
+            advance: fn(_) { Nil },
+            reading: fn(game, have) {
+              #(game_client.read(game:, count: 1), have)
+            },
+          ),
+          route_start: tutorial_bot_support.route_start,
+          start_zone: tutorial_bot_support.start_zone(),
+          until: tutorial_bot_support.never,
         )
       Nil
     })
@@ -67,6 +78,7 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
       have: <<>>,
       entry:,
       env: tutorial_bot_support.env(spawns:),
+      start_zone: tutorial_bot_support.start_zone(),
       creatures: [73_419],
     )
   }

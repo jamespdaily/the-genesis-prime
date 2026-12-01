@@ -10,9 +10,8 @@ import bots/quest_plan.{
   Press, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
   UnhandledObjective, UseUnit, Visit,
 }
-import genesis_prime/data/table/id.{Spell4Id, WorldLocation2Id}
-import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
@@ -24,19 +23,6 @@ import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
 import tools/owned_test
-
-/// The place of a WorldLocation2 row of the fixture, as the server's reader makes it.
-fn place_of(location_id location_id: Int) -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location_id),
-    )
-    as "the fixture holds the WorldLocation2 row"
-  let assert Ok(place) = start_place.of_row(row:)
-    as "the row is one the server can place a unit at"
-  place
-}
 
 /// The action for a log of these frames over the fixture tables.
 fn plan(frames frames: List(Frame)) -> Action {
@@ -167,7 +153,12 @@ pub fn an_open_slot_of_each_type_asks_for_its_action_test() -> Nil {
   use <- owned_test.run(60_000)
   let cases = [
     // type 22, QuestObjective 21271: WorldLocation2 51735
-    #("22", 10_513, [], Visit(10_513, 0, place_of(51_735))),
+    #(
+      "22",
+      10_513,
+      [],
+      Visit(10_513, 0, quest_plan_support.place_of(location_id: 51_735)),
+    ),
     // type 12 with a spell, 21324: Creature2 73419 casts Spell4 86744, castTime 1500
     #("12 with a spell", 10_527, [#(0, 1)], Press(10_527, 2, 73_419, 1500)),
     // type 12 without one, 21341: Creature2 73491 has no spell4IdActivate00
@@ -195,25 +186,48 @@ pub fn an_open_slot_of_each_type_asks_for_its_action_test() -> Nil {
       Press(10_518, 3, 73_668, 2000),
     ),
     // type 14, 21294, QuestDirection 2488: its first place
-    #("14", 10_520, [], Visit(10_520, 0, place_of(51_698))),
+    #(
+      "14",
+      10_520,
+      [],
+      Visit(10_520, 0, quest_plan_support.place_of(location_id: 51_698)),
+    ),
     // type 17 and 12 of a projector: migration 0032's rows; Creature2 activateSpellCastTime
     #(
       "17 housing",
       10_525,
       [],
-      Project(10_525, 0, 73_741, place_of(51_617), 1000),
+      Project(
+        10_525,
+        0,
+        73_741,
+        quest_plan_support.place_of(location_id: 51_617),
+        1000,
+      ),
     ),
     #(
       "12 combat",
       10_527,
       [#(0, 1), #(2, 1), #(3, 1)],
-      Project(10_527, 4, 73_735, place_of(51_615), 1000),
+      Project(
+        10_527,
+        4,
+        73_735,
+        quest_plan_support.place_of(location_id: 51_615),
+        1000,
+      ),
     ),
     #(
       "17 cryo",
       10_520,
       [#(0, 7), #(2, 1), #(3, 1000)],
-      Project(10_520, 4, 73_745, place_of(51_658), 2000),
+      Project(
+        10_520,
+        4,
+        73_745,
+        quest_plan_support.place_of(location_id: 51_658),
+        2000,
+      ),
     ),
     // type 23, 21327: the terminal of the primary receiver, the window's base of Spell4 34680
     #("23", 10_528, [#(0, 1)], Depart(10_528, 1, 73_606, 20_650)),
@@ -318,7 +332,7 @@ pub fn a_slot_credited_by_the_same_visit_is_not_visited_again_test() -> Nil {
   assert plan(
       frames: holding(quest: 10_513, credits: [#(0, 1), #(1, 1), #(2, 1)]),
     )
-    == Visit(10_513, 3, place_of(51_737))
+    == Visit(10_513, 3, quest_plan_support.place_of(location_id: 51_737))
 }
 
 pub fn a_kill_count_is_asked_one_kill_at_a_time_until_needed_test() -> Nil {
@@ -340,9 +354,9 @@ pub fn a_partial_checklist_never_revisits_a_counted_place_test() -> Nil {
   use <- owned_test.run(60_000)
   // 21294 counts 3 places (WorldLocation2 51698 to 51700), a bit each (`0x1406113b0`).
   assert plan(frames: holding(quest: 10_520, credits: [#(0, 0b001)]))
-    == Visit(10_520, 0, place_of(51_699))
+    == Visit(10_520, 0, quest_plan_support.place_of(location_id: 51_699))
   assert plan(frames: holding(quest: 10_520, credits: [#(0, 0b011)]))
-    == Visit(10_520, 0, place_of(51_700))
+    == Visit(10_520, 0, quest_plan_support.place_of(location_id: 51_700))
   // 21319 counts 2 units of TargetGroup 14368: one bit set is one talk short.
   assert plan(frames: holding(quest: 10_525, credits: [#(0, 1), #(1, 0b01)]))
     == Talk(10_525, 1, [73_422])
@@ -649,17 +663,35 @@ pub fn the_faction_of_the_entry_picks_the_projector_row_test() -> Nil {
   let #(dominion_asked, _) = walk(first: 10_521, quest: 10_523)
   assert list.contains(
     dominion_asked,
-    Project(10_523, 4, 73_745, place_of(51_657), 2000),
+    Project(
+      10_523,
+      4,
+      73_745,
+      quest_plan_support.place_of(location_id: 51_657),
+      2000,
+    ),
   )
     as "the Dominion's cryo projector lands at 51657"
-  assert start_place.world_zone_id(place_of(51_657)) == 5999
+  assert start_place.world_zone_id(quest_plan_support.place_of(
+      location_id: 51_657,
+    ))
+    == 5999
   let #(exile_asked, _) = walk(first: 10_513, quest: 10_520)
   assert list.contains(
     exile_asked,
-    Project(10_520, 4, 73_745, place_of(51_658), 2000),
+    Project(
+      10_520,
+      4,
+      73_745,
+      quest_plan_support.place_of(location_id: 51_658),
+      2000,
+    ),
   )
     as "the Exile's cryo projector lands at 51658"
-  assert start_place.world_zone_id(place_of(51_658)) == 5998
+  assert start_place.world_zone_id(quest_plan_support.place_of(
+      location_id: 51_658,
+    ))
+    == 5998
 }
 
 pub fn a_departure_arrival_ends_the_run_before_any_quest_action_test() -> Nil {

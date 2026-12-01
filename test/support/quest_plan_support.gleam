@@ -2,7 +2,10 @@
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
 import bots/quest_plan.{type Log, type Sources, Sources}
+import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/unit/movement/projector
@@ -108,4 +111,17 @@ pub fn heard_one_by_one(frames frames: List(Frame)) -> Log {
   list.fold(frames, quest_plan.new(), fn(log, frame) {
     quest_plan.hear(log:, frames: [frame])
   })
+}
+
+/// The place of a WorldLocation2 row of the fixture, as the server's reader makes it.
+pub fn place_of(location_id location_id: Int) -> Place {
+  let assert Ok(row) =
+    world_location2.get(
+      tables: fixture_tables.shared(),
+      id: WorldLocation2Id(location_id),
+    )
+    as "the fixture holds the WorldLocation2 row"
+  let assert Ok(place) = start_place.of_row(row:)
+    as "the row is one the server can place a unit at"
+  place
 }

@@ -36,3 +36,8 @@ pub fn write(connection: Connection, bytes: BitArray) -> Nil
 /// owner has taken from the system, not the bytes written to it.
 @external(erlang, "frame_peer_ffi", "bytes_received")
 pub fn bytes_received(client: mug.Socket) -> Int
+
+/// The bytes the client has sent on the connection that the system holds now, and takes
+/// them: those the sender's calls had returned from are all there.
+@external(erlang, "frame_peer_ffi", "received")
+pub fn received(connection: Connection) -> BitArray

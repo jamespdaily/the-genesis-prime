@@ -1,5 +1,5 @@
 -module(frame_peer_ffi).
--export([listen/0, write_once_accepted/2, accept/1, write/2, bytes_received/1]).
+-export([listen/0, write_once_accepted/2, accept/1, write/2, bytes_received/1, received/1]).
 
 %% A listening socket on the loopback, on a port the system chooses, and that
 %% port. The socket is owned by the process that calls this and closes with it.
@@ -45,3 +45,16 @@ write(Connection, Bytes) ->
 bytes_received(Socket) ->
     {ok, [{recv_oct, Received}]} = inet:getstat(Socket, [recv_oct]),
     Received.
+
+%% Every byte the client has sent on an accepted connection that the system
+%% holds, taken now: the client's sends return once their bytes are handed to the
+%% system, so a caller that reads after the sender has returned sees them all.
+-spec received(port()) -> binary().
+received(Connection) ->
+    received(Connection, <<>>).
+
+received(Connection, Taken) ->
+    case gen_tcp:recv(Connection, 0, 0) of
+        {ok, Bytes} -> received(Connection, <<Taken/binary, Bytes/binary>>);
+        {error, timeout} -> Taken
+    end.

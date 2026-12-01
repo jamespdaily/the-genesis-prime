@@ -219,13 +219,8 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
     as "opcode.0x35c: Quest2 10518 is told accepted, as the hoverboard's 10527 ends"
   let progress =
     numbers_after(output: printed, prefix: "quest_progress 10518 0 ")
-  assert list.any(progress, fn(count) {
-    case int.parse(count) {
-      Ok(count) -> count >= 1
-      Error(Nil) -> False
-    }
-  })
-    as "opcode.0x35d: the first beast's kill counts for 10518's objective 0"
+  assert progress == ["1"]
+    as "opcode.0x35d: the one kill the bot made counts once for 10518's objective 0"
   let confirmed_casts =
     numbers_after(output: printed, prefix: "confirmed_casts ")
   assert confirmed_casts != [] && list.all(confirmed_casts, is_above_zero)
@@ -264,7 +259,7 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
     as "the report names the exit status"
   assert string.contains(
     report,
-    "the last quest step the bot started:\nstep: 10527: hoverboard, finish line, projector\n",
+    "the last quest step the bot started:\nstep: 10527: press 73419, slot 2\n",
   )
     as report
   assert string.contains(report, "step: 0x262 of a unit of Creature2 73419")

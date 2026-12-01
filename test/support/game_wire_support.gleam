@@ -8,6 +8,7 @@ import bots/fight_bot
 import bots/fight_plan
 import bots/game_client
 import bots/item_bot
+import bots/quest_plan
 import bots/socket_read
 import data/world/terrain_support
 import genesis_prime
@@ -34,6 +35,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
@@ -1488,6 +1490,19 @@ pub fn on_rows_with_turrets_that_never_deflect(
     )
     as "Spell4 42352 holds the column spellCoolDown, and Creature2Difficulty 1, the Sim-Turret's difficulty, unitPropertyMultiplier101"
   fixture_tables.on_rows(rows:, reaching: [], body:)
+}
+
+/// What the tutorial bot plans its quests from on this server: the tables, the projector
+/// landings the server serves and the creature kinds it loaded (the turrets' guards).
+pub fn quest_sources(
+  tables tables: table_store.Tables,
+  settings settings: server.Settings,
+) -> quest_plan.Sources {
+  quest_plan.Sources(
+    tables:,
+    landings: settings.game.settings.projector_landings,
+    kinds: content_creature_kind.kinds(settings.world.spawns),
+  )
 }
 
 /// The rows a bot chooses its fighting abilities by: the plans and areas of the tables the

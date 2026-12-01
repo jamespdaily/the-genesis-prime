@@ -19,6 +19,7 @@
 import bots/bot_frames
 import bots/game_client
 import bots/login_client.{Ports}
+import bots/quest_plan
 import bots/tutorial_bot
 import genesis_prime
 import genesis_prime/data/message/create_result
@@ -40,6 +41,7 @@ import support/driven_time
 import support/fixed_seed
 import support/game_wire_support
 import support/login_support
+import support/tutorial_bot_support
 import tools/open_wait
 
 /// The account the test seeds: its login name, password and SRP seed, and the name of
@@ -130,7 +132,7 @@ fn play(
       has_message(frames, 0x01BC) && has_message(frames, 0x035C)
     })
   let played =
-    tutorial_bot.play_opening(
+    tutorial_bot.play(
       game:,
       have:,
       entry:,
@@ -147,7 +149,19 @@ fn play(
           game_wire_support.read_settled(time:, game:, have:)
         },
         spawns: None,
+        sources: game_wire_support.quest_sources(
+          tables: client_tables.shared(),
+          settings:,
+        ),
       ),
+      route_start: 10_513,
+      start_zone: tutorial_bot_support.start_zone_of(
+        tables: client_tables.shared(),
+        creation_id: 477,
+      ),
+      until: fn(log) {
+        quest_plan.progress_of(log:, quest_id: 10_518, slot: 0) >= 1
+      },
     )
   case played {
     Ok(played) ->

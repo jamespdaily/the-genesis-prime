@@ -27,6 +27,7 @@ import bots/fight_bot
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
+import bots/quest_plan
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
@@ -67,6 +68,8 @@ pub type Env {
     reading: quest_bot.Reading,
     /// The Creature2 ids the loaded spawn rows hold, or None where the caller cannot say.
     spawns: Option(Set(Int)),
+    /// The tables, projector landings and creature kinds the plan reads.
+    sources: quest_plan.Sources,
   )
 }
 
@@ -96,6 +99,8 @@ pub type Stop {
   /// started named the turret, its cast ran its whole life, and the turret's charge was not
   /// broken: `struck` is every unit those gos named.
   ChargeNotBroken(client_cast_id: Int, struck: List(Int))
+  /// The plan ends in a stop: a quest or slot the tables give no action for.
+  Unplayable(reason: quest_plan.Reason)
 }
 
 /// The words a stop is recorded and printed in.
@@ -117,6 +122,42 @@ pub fn describe(stop stop: Stop) -> String {
       <> " went on units ["
       <> string.join(list.map(struck, int.to_string), " ")
       <> "] and the turret's charge was not broken"
+    Unplayable(reason:) -> describe_unplayable(reason:)
+  }
+}
+
+/// The presses of the killer that fit in an opening of `opening_ms` after the interrupter's
+/// press, and the time they use from the interrupt.
+pub fn opening_presses(
+  opening_ms _opening_ms: Int,
+  interrupter _interrupter: fight_plan.Press,
+  killer _killer: fight_plan.Press,
+) -> #(Int, Int) {
+  #(0, 0)
+}
+
+/// The words of the reason a plan ends in a stop.
+fn describe_unplayable(reason reason: quest_plan.Reason) -> String {
+  case reason {
+    quest_plan.NoGiver(quest_id:) ->
+      "no creature gives quest " <> int.to_string(quest_id)
+    quest_plan.UnhandledObjective(quest_id:, slot:, type_number:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is an objective of type "
+      <> int.to_string(type_number)
+      <> ", which the bot has no action for"
+    quest_plan.UnknownQuest(quest_id:) ->
+      "the tables hold no row of quest "
+      <> int.to_string(quest_id)
+      <> " or of one of its objectives"
+    quest_plan.NoTerminal(quest_id:) ->
+      "no terminal of the departure of quest "
+      <> int.to_string(quest_id)
+      <> " lands where its receiver is"
+    quest_plan.NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
 
@@ -141,13 +182,14 @@ pub fn charge_verdict(
   client_cast_id client_cast_id: Int,
   charge_cast charge_cast: Int,
   guard_cast guard_cast: Int,
+  opening_spell4_id opening_spell4_id: Int,
   turret turret: Int,
   strikes_damage strikes_damage: Bool,
 ) -> ChargeVerdict {
   let events = game_client.casts_in(frames:)
   let broken =
     list.contains(events, game_client.CastFinished(cast_id: charge_cast))
-    && game_client.starts_of(events:, spell4_id: 85_472) != []
+    && game_client.starts_of(events:, spell4_id: opening_spell4_id) != []
     && list.contains(
       game_client.targets_removed_in(frames:),
       #(guard_cast, [turret]),
@@ -418,6 +460,26 @@ pub opaque type Bot {
 /// 0x35C after it, with the bytes beyond them in `have`) to the landing in the Northern
 /// Wilds, and gives every frame the server wrote, or the step it stopped at.
 pub fn play(
+  game _game: Game,
+  have _have: BitArray,
+  entry entry: List(Frame),
+  env _env: Env,
+  route_start route_start: Int,
+  start_zone start_zone: Int,
+  until _until: fn(quest_plan.Log) -> Bool,
+) -> Result(Played, Stuck) {
+  Error(Stuck(
+    step: "stub",
+    reason: "the planner is not wired for the route of "
+      <> int.to_string(route_start)
+      <> " from zone "
+      <> int.to_string(start_zone),
+    frames: entry,
+  ))
+}
+
+/// The constant script, kept until the planner plays in its place.
+pub fn old_play(
   game game: Game,
   have have: BitArray,
   entry entry: List(Frame),
@@ -458,6 +520,7 @@ pub fn play_search(
   have have: BitArray,
   entry entry: List(Frame),
   env env: Env,
+  start_zone _start_zone: Int,
   creatures creatures: List(Int),
 ) -> Result(Played, Stuck) {
   let bot = at_the_entry(game:, have:, entry:, env:)
@@ -476,6 +539,8 @@ pub fn play_slay(
   have have: BitArray,
   entry entry: List(Frame),
   env env: Env,
+  route_start _route_start: Int,
+  start_zone _start_zone: Int,
   creatures creatures: List(Int),
   kills kills: Int,
 ) -> Result(Played, Stuck) {
@@ -1607,6 +1672,7 @@ fn open_and_press(
       client_cast_id: interrupt_cast,
       charge_cast:,
       guard_cast:,
+      opening_spell4_id: 85_472,
       turret:,
       strikes_damage: interrupter.strikes_damage,
     )
