@@ -1090,3 +1090,37 @@ pub fn tutorial_rows_1_test() -> Nil {
   assert states_written(frames:) == [#(5859, 3)]
     as "opcode.0x35c: 5859 Completed, and no state 1 after it"
 }
+
+// ---- the innate at the Holocrypt's join ----
+
+pub fn innate_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A camp or the Holocrypt drops the passive, so the next join starts it again, with the
+  // innate's item and 0x19F sent as at a play: the join's burst holds 0x19F, and the unit it
+  // builds wants the class's passive among its standing spells (Class.spell4IdInnateAbilityPassive00:
+  // the Warrior's is Spell4 44926, of Spell4Base 29035).
+  let tables = character_tables.shared()
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 1, level: 1)
+  let #(_, rejoined, effects) =
+    world_entry_support.rejoined(character: played, entered:)
+  assert list.contains(
+    cast_support.ids(frames: world_entry_support.frames_of(effects:)),
+    0x019F,
+  )
+    as "the join sends 0x19F again"
+  let wanted =
+    casting.wanted_of(
+      entered: rejoined,
+      tables:,
+      plans: unit_rules.held_plans(
+        rules: world_entry_support.unit_rules(),
+        entered: rejoined,
+      ),
+    )
+  assert list.map(wanted.standing, fn(standing) {
+      standing.spell.spell4_base_id.value
+    })
+    == [29_035]
+    as "the rejoined player wants the Warrior's passive, so the unit starts it again"
+}
