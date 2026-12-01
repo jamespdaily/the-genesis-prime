@@ -502,83 +502,67 @@ pub fn a_ghosts_0x637_the_clients_code_never_sends_ends_the_connection_after_sav
 
 pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_clients_reader_refuses_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(dead, _) = game_connection_support.dead_in_world()
-  let refused = fn(case_: #(game_connection.State, BitArray)) {
-    let #(_, taken) = game_connection_support.read(case_.0, case_.1)
-    assert support.effects_of(taken)
-      |> list.filter(fn(effect) {
-        case effect {
-          step.Log(..) -> False
-          OwnEffect(_) | Watch(..) | Unwatch(..) | step.Stop -> True
-        }
-      })
-      == []
-      as "another unit, the ghost, a choice not offered, a nonzero value, the living: nothing changes"
-    assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
-      as "a warning names the refusal"
+  // The living player's state equals the dead one's (the host holds no death: the unit does), so
+  // each case makes its own state and reads it alone, in whatever order the cases stand.
+  let dead_choice = fn(unit_id: Int, choice: Int, value: Int) {
+    fn() {
+      #(
+        game_connection_support.dead_in_world().0,
+        game_connection_support.choice_message(unit_id:, choice:, value:),
+      )
+    }
+  }
+  let refused = fn(make: fn() -> #(game_connection.State, BitArray)) {
+    unit_driver.alone(fn() {
+      let case_ = make()
+      let #(_, taken) = game_connection_support.read(case_.0, case_.1)
+      assert support.effects_of(taken)
+        |> list.filter(fn(effect) {
+          case effect {
+            step.Log(..) -> False
+            OwnEffect(_) | Watch(..) | Unwatch(..) | step.Stop -> True
+          }
+        })
+        == []
+        as "another unit, the ghost, a choice not offered, a nonzero value, the living: nothing changes"
+      assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
+        as "a warning names the refusal"
+    })
   }
   list.each(
     [
-      #(
-        dead,
-        game_connection_support.choice_message(unit_id: 9, choice: 1, value: 0),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: ghost_unit_id,
-          choice: 1,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 4,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 32,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 1,
-          value: 5,
-        ),
-      ),
+      dead_choice(9, 1, 0),
+      dead_choice(ghost_unit_id, 1, 0),
+      dead_choice(game_connection_support.own_unit_id, 4, 0),
+      dead_choice(game_connection_support.own_unit_id, 32, 0),
+      dead_choice(game_connection_support.own_unit_id, 1, 5),
+      fn() {
+        #(
+          game_connection_support.in_world(),
+          game_connection_support.wake_here(),
+        )
+      },
     ],
     refused,
   )
-  let #(_, malformed) =
-    game_connection_support.read(
-      dead,
-      game_connection_support.world_message(0x015A, <<>>),
-    )
-  let assert [line] = support.logs_of(step: malformed, level: LogError)
-    as "a body the client's reader would refuse ends the connection"
-  assert support.says(line:, words: "does not decode")
-    && game_connection_support.ask_request(malformed)
-    == game_connection_support.save_asked_keeping(
-      sequence: 1,
-      place: game_connection_support.entry_place(),
-      health: Some(0),
-    )
-    as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
-  // The living player comes last: it is a state equal to the dead one, and the unit that stands
-  // beside a state is the one that was built last (`unit_driver`).
-  refused(#(
-    game_connection_support.in_world(),
-    game_connection_support.wake_here(),
-  ))
+  unit_driver.alone(fn() {
+    let #(dead, _) = game_connection_support.dead_in_world()
+    let #(_, malformed) =
+      game_connection_support.read(
+        dead,
+        game_connection_support.world_message(0x015A, <<>>),
+      )
+    let assert [line] = support.logs_of(step: malformed, level: LogError)
+      as "a body the client's reader would refuse ends the connection"
+    assert support.says(line:, words: "does not decode")
+      && game_connection_support.ask_request(malformed)
+      == game_connection_support.save_asked_keeping(
+        sequence: 1,
+        place: game_connection_support.entry_place(),
+        health: Some(0),
+      )
+      as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
+  })
 }
 
 pub fn wake_here_writes_the_coming_back_in_the_clients_order_where_the_body_lies_and_a_later_strike_lands_test() -> Nil {

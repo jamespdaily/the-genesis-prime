@@ -22,8 +22,10 @@
 ////   ask is out, so the unit's messages are delivered after the answer's step.
 //// - **A unit is made when the host watches it** (`Watch(Unit(address))`, which the map's answer
 ////   to the join leads to), from the start the host's join ask carried and the placement the answer
-////   gave. It stands beside the host state the step returned; a state equal to one that stands
-////   beside another unit is a bug of the test, and panics.
+////   gave. It stands beside the host state the step returned; a state equal to one
+////   that stands beside another unit takes the unit made last (a fixture builds a fresh scene
+////   after the unit of an earlier one moved on, and asks for the same state again), so a test that
+////   holds two scenes of equal states and different units at once makes each inside `alone`.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange as connection_exchange
@@ -746,6 +748,17 @@ pub fn unharmed(make make: fn() -> a) -> a {
   made
 }
 
+/// What `make` returns, made with no unit standing beside any state, and every unit kept as it
+/// was before: a scene of a test whose state equals one of another scene's, with a different
+/// unit, is made and read inside this, so it does not depend on the other scenes' order.
+pub fn alone(make make: fn() -> a) -> a {
+  let before = kept_dynamic()
+  clear_units_dynamic()
+  let made = make()
+  put_back_dynamic(before)
+  made
+}
+
 // ---- the process dictionary ----
 
 fn recall(state state: game_connection.State) -> Option(Held) {
@@ -779,6 +792,9 @@ fn replace_dynamic(key: a, value: b) -> Nil
 
 @external(erlang, "unit_driver_ffi", "kept")
 fn kept_dynamic() -> Dynamic
+
+@external(erlang, "unit_driver_ffi", "clear_units")
+fn clear_units_dynamic() -> Nil
 
 @external(erlang, "unit_driver_ffi", "put_back")
 fn put_back_dynamic(before: Dynamic) -> Nil

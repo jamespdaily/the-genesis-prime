@@ -7,7 +7,7 @@
 %% fails, and a state is large. The test's settings (the rules, the join) are in the dictionary,
 %% each in a fun (`setting/1`).
 -module(unit_driver_ffi).
--export([recall/1, remember/2, replace/2, coerce/1, tagged/2, kept/0, put_back/1]).
+-export([recall/1, remember/2, replace/2, coerce/1, tagged/2, kept/0, clear_units/0, put_back/1]).
 
 table() ->
     case erlang:get(unit_driver_table) of
@@ -125,4 +125,9 @@ put_back({Objects, Settings}) ->
     ets:insert(Table, Objects),
     [erlang:erase(Key) || {{unit_driver_setting, _} = Key, _} <- erlang:get()],
     [erlang:put(Key, Held) || {Key, Held} <- Settings],
+    nil.
+
+%% No unit kept beside any state; the settings stay.
+clear_units() ->
+    ets:delete_all_objects(table()),
     nil.
