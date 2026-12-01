@@ -59,8 +59,9 @@ import gleam/string
 /// and the unit's in the writer's order, a second stay of one connection writes through the
 /// same writer, and a server that records nothing starts none (three, under the server's
 /// tree), and the replay gives each shell of a player the lines recorded for it (one, under
-/// the replay's listener).
-pub const ceiling = 194
+/// the replay's listener). 195 with the one that shows a shell's writer is held before the outcome
+/// of its ask is written, which only a listener's connection can show.
+pub const ceiling = 195
 
 /// A function that starts the server's listener or application.
 pub type Starter {

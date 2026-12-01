@@ -317,8 +317,17 @@ fn realm_json(realm: Realm) -> Json {
 /// The bytes as lower-case hexadecimal, the way a recording, a fixture and a
 /// failure's text write them.
 pub fn hex(bytes bytes: BitArray) -> String {
-  string.lowercase(bit_array.base16_encode(bytes))
+  encode_lowercase_hex(bytes, Lowercase)
 }
+
+type HexCase {
+  Lowercase
+}
+
+/// `binary:encode_hex/2`, which writes lower case itself: lower-casing the upper-case text
+/// afterwards (`string:lowercase`) takes about 350 bytes of memory for each byte of input.
+@external(erlang, "binary", "encode_hex")
+fn encode_lowercase_hex(bytes: BitArray, hex_case: HexCase) -> String
 
 /// The recording a file's text holds. A file whose last line is cut, or that
 /// has no closing line, is `Cut`; each line's sequence number must be larger
