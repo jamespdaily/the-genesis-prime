@@ -106,12 +106,13 @@ import tutorial_support
 import unit_support
 import world_entry_support
 
-/// The frames a step's outs write to the client: those for the link, and those a copy for the
-/// unit carries to write first and after the level.
+/// The frames a step's outs write to the client: those for the link, those that settle the
+/// client's intent, and those a copy for the unit carries to write first and after the level.
 fn written(outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
       ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
       ToUnit(unit_message.Copy(
         before:,
         change: LevelChanged(after_stat:, ..),
@@ -1162,18 +1163,6 @@ fn builder_save(
   )
 }
 
-/// The frames the client's intent is answered with: a copy's before-frames, or the settled
-/// answer of a save that changes nothing.
-fn answered_with(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-  })
-}
-
 /// The result of the 0x019D a 0xB1 of this body is answered with, the player being alive and out
 /// of combat unless said.
 fn result_of(
@@ -1184,7 +1173,7 @@ fn result_of(
 ) -> Int {
   let #(_, outs) =
     stepped(state:, rules:, messages: [#(0, builder_save(body:, facts:))])
-  limited.the_action_set(frames: answered_with(outs)).result
+  limited.the_action_set(frames: written(outs)).result
 }
 
 /// The player of the scene.
@@ -1307,9 +1296,9 @@ pub fn action_set_rows_1_test() -> Nil {
     stepped(state: stalker.character, rules: rules_stalker, messages: [
       #(0, builder_save(body: pick, facts: alive)),
     ])
-  assert limited.the_action_set(frames: answered_with(outs)).result == 31
+  assert limited.the_action_set(frames: written(outs)).result == 31
     as "the total power at level 9 is 0"
-  assert limited.amp_lists_in(frames: answered_with(outs)) == [#(0, [])]
+  assert limited.amp_lists_in(frames: written(outs)) == [#(0, [])]
     as "nothing is held, so the list is empty"
   let #(stalker_risen, _) =
     stepped(state: stalker.character, rules: rules_stalker, messages: [
@@ -1327,9 +1316,9 @@ pub fn action_set_rows_1_test() -> Nil {
     stepped(state: stalker_risen, rules: rules_stalker, messages: [
       #(0, builder_save(body: pick, facts: alive)),
     ])
-  assert limited.the_action_set(frames: answered_with(outs)).result == 1
+  assert limited.the_action_set(frames: written(outs)).result == 1
     as "after the rise the level gives 7 power: the character reads its level"
-  assert limited.amp_lists_in(frames: answered_with(outs)) == [#(0, [770])]
+  assert limited.amp_lists_in(frames: written(outs)) == [#(0, [770])]
   // Every save of the place carries the sets the character holds: a saved bar, a bar and a
   // tier, a bar and four AMPs, and what the player never saved (the class's own bar is the
   // default, so no row; no tier, no AMP).
