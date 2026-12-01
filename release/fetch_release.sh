@@ -19,7 +19,7 @@ asset=$3
 directory=$4
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-. setup_check/sha256.sh
+. scripts/setup/sha256.sh
 
 curl --fail --silent --show-error --location --retry 3 \
   --output "$directory/$asset" \

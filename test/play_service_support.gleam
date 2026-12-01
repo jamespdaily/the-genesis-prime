@@ -1,4 +1,4 @@
-//// Scenes for the tests of the play service's shell scripts (`dev/play_service`):
+//// Scenes for the tests of the play service's shell scripts (`scripts/workflow/play_service`):
 //// a folder of its own holding a planted `GENESIS_HOME` and a folder of fake
 //// `podman` and `lsof` (`play_service_fake_tool.sh`), and a run of a script or
 //// of a `lib.sh` function through `/usr/bin/env -i` with a `PATH` of the fakes
@@ -333,7 +333,7 @@ pub fn run_library(
 ) -> Ran {
   run_shell(
     scene:,
-    commands: ". dev/play_service/lib.sh; "
+    commands: ". scripts/workflow/play_service/lib.sh; "
       <> commands
       <> "; echo \"returned $?\"",
     extra:,

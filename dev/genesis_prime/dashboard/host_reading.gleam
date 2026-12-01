@@ -10,7 +10,7 @@
 ////
 //// - A fact the report gives is fresh as of the read's time; one it does not
 ////   give, or gives in a form the dashboard does not know, keeps its last
-////   value, stale with the reason (`dev/play_service/state.sh`'s header lists
+////   value, stale with the reason (`scripts/workflow/play_service/state.sh`'s header lists
 ////   each key and its values).
 //// - A read that did not succeed (the script's status, its deadline, a script
 ////   that is missing) stales every fact the same way, with the reason.

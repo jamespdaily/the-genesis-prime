@@ -1,6 +1,6 @@
 //// The state script's report read into the Overview's facts, and the rule that
 //// keeps a fact's last good value when a read does not succeed. Expected
-//// values are the `key=value` contract of `dev/play_service/state.sh` (its
+//// values are the `key=value` contract of `scripts/workflow/play_service/state.sh` (its
 //// header lists each key and its values) and the Overview's rule: a true state
 //// read successfully is never stale, a read that did not succeed leaves the
 //// last value, marked stale with the reason and the age since it was read.

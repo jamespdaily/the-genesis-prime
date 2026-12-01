@@ -59,8 +59,8 @@
 # merge base with origin/main (or main): uncommitted and untracked files count,
 # and a deleted or renamed file counts under both of its names. When there is at
 # least one and every one is in the light set (light_set below: guidance, the
-# licence, .gitignore and the untested shell and Python tools under dev/,
-# apply_migrations.sh excepted; the workflow is not light, its own run is what tests
+# licence, .gitignore and the untested shell and Python tools under scripts/workflow and scripts/data,
+# apply_migrations.sh and the tools' tests excepted; the workflow is not light, its own run is what tests
 # it), it runs only the parts of ./check fast,
 # with ./check fast's budget, prints one `scope: light` line saying why, and ends
 # with `check passed (scope: light)`. Every other case runs every part and prints
@@ -82,7 +82,7 @@
 #
 # Then the setup check (./setup-check): it names every part this machine is
 # missing, and when it fails nothing else runs. Before it, this script reads
-# $GENESIS_HOME/env.sh (default ~/.genesis-prime/env.sh) (setup_check/environment.sh).
+# $GENESIS_HOME/env.sh (default ~/.genesis-prime/env.sh) (scripts/setup/environment.sh).
 #
 # Then the parts, independent ones side by side; a part that fails is named, and the
 # script exits non-zero:
@@ -92,7 +92,7 @@
 #                  its style group (glinter_style_rules) only warns, any other fails
 #   generated-tables  genesis_prime/table_generator check, started on the built code
 #                  regenerates src/genesis_prime/table* from the client's
-#                  game tables in $GENESIS_TABLE_DIR (setup_check/extract_tables.py
+#                  game tables in $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py
 #                  fills it) and compares; skipped where GENESIS_NO_CLIENT=1
 #                                                       (after gleam-build)
 #   gleam-test     the tests, started on the built code, with GENESIS_TEST_WORKERS module groups at
@@ -114,11 +114,11 @@
 #                  A run whose VM dies by any signal (an abort of the VM, 6; a kill for
 #                  memory, 9) prints the signal and the same names in its log, and fails the part.
 #                  Every VM that runs this project's tests gets `+hmqd off_heap` from one
-#                  place, ERL_AFLAGS in setup_check/environment.sh, which this script
+#                  place, ERL_AFLAGS in scripts/setup/environment.sh, which this script
 #                  sources; the VMs the tests start inherit it. A launcher outside this
-#                  script (`gleam test`, dev/repeat_tests.py) runs after
-#                  `. setup_check/environment.sh`, as CI's repeat step does;
-#                  dev/repeat_tests.py refuses to start without the flag. The release
+#                  script (`gleam test`, scripts/workflow/repeat_tests.py) runs after
+#                  `. scripts/setup/environment.sh`, as CI's repeat step does;
+#                  scripts/workflow/repeat_tests.py refuses to start without the flag. The release
 #                  (release/vm.args) and the load runs' peer name `+hmqd off_heap` themselves.
 #                  No tag but serial, world_data, real_start, real_tables and client_rows is
 #                  skipped, so the first run also runs the tests tagged code_rule
@@ -177,7 +177,7 @@
 #                                                       (after gleam-test, real-tables and world-data)
 #   migrations     a fresh database with a unique name, every
 #                  priv/migrations/*.sql applied in name order and recorded in
-#                  schema_migration by dev/apply_migrations.sh, each file and
+#                  schema_migration by scripts/data/apply_migrations.sh, each file and
 #                  its record in one psql --single-transaction
 #   squirrel       squirrel check, started on the built code, against that database
 #                                                       (after gleam-build and migrations)
@@ -196,7 +196,7 @@
 # fact checker's form checks (fact_checker_form) and the code rules named in
 # test/code_rule/rule_report.gleam (raw_type, server_table, order_coverage). Every rule fire,
 # warning or failure, appends one line `UTC-time RULE warn|fail COMMIT` to the rule fire log
-# (dev/rule_fire.sh: GENESIS_RULE_FIRE_LOG, else ~/.genesis-prime/rule_fires.log, else CI's own
+# (scripts/workflow/rule_fire.sh: GENESIS_RULE_FIRE_LOG, else ~/.genesis-prime/rule_fires.log, else CI's own
 # log), by this script's parts and by the code rules' report.
 #
 # ./check fast has two parts more, each the tests of one tag (`gleam test -- --tag TAG`),
@@ -338,7 +338,7 @@ client_scripts=.claude/skills/decoding-the-client/scripts
 test_workers=${GENESIS_TEST_WORKERS:-2}
 
 # The literal region of the test VM, in bytes: literal_alloc's super carrier, which
-# setup_check/environment.sh sets to 2048 MiB (+MIscs 2048; the VM's default is 1024
+# scripts/setup/environment.sh sets to 2048 MiB (+MIscs 2048; the VM's default is 1024
 # MiB). A new carrier needs one free stretch of it, and a fill test in a fresh VM stopped
 # at 97% of it, so a run that nears the region dies partway with `literal_alloc: Cannot
 # allocate`. The client's tables are persistent terms held once for the run, and a
@@ -360,7 +360,7 @@ literal_region_bytes=2147483648
 literal_limit_percent=85
 
 # The machine's settings (env.sh), before any part.
-. setup_check/environment.sh
+. scripts/setup/environment.sh
 
 : "${PGHOST:=/tmp}"
 : "${PGPORT:=5433}"
@@ -386,10 +386,10 @@ tag_of_fast_part() {
 
 # The light set: the paths whose change no part beyond the fast parts reads. Each
 # entry is "pattern|reason". A pattern is a shell glob in which `**` crosses
-# folders; one without `**` matches only a path of its own depth, so `dev/*.sh`
-# leaves out dev/genesis_prime/. Whatever the set does not name is not light,
+# folders; one without `**` matches only a path of its own depth, so `scripts/workflow/*.sh`
+# leaves out scripts/workflow/hooks/. Whatever the set does not name is not light,
 # among it the fact file and the client's scripts (the fact checker and the client
-# suite read them), check and setup_check (the setup check's tests), and the
+# suite read them), check and scripts/setup (the setup check's tests), and the
 # sources.
 light_set=(
   "CLAUDE.md|guidance: no part reads it"
@@ -397,13 +397,17 @@ light_set=(
   ".claude/agents/**|guidance: no part reads it"
   "LICENSE|the licence text: no part reads it"
   ".gitignore|which files git skips: no part reads it"
-  "dev/*.sh|a shell tool beside the code: no part tests it"
-  "dev/*.py|a Python tool beside the code: no part tests it"
+  "scripts/workflow/*.sh|a shell tool beside the code: no part tests it"
+  "scripts/workflow/*.py|a Python tool beside the code: no part tests it"
+  "scripts/data/*.sh|a shell tool beside the code: no part tests it"
+  "scripts/data/*.py|a Python tool beside the code: no part tests it"
 )
 
-# The paths the light set's globs would take that are not light, as "path|reason".
+# The paths the light set's globs would take that are not light, as "glob|reason".
 light_set_except=(
-  "dev/apply_migrations.sh|the migrations part runs it"
+  "scripts/data/apply_migrations.sh|the migrations part runs it"
+  "scripts/data/test_*.py|the tools job runs it"
+  "scripts/workflow/test_*.py|the tools job runs it"
 )
 
 # slash_count PATH: how many `/` PATH holds.
@@ -417,7 +421,10 @@ slash_count() {
 in_light_set() {
   local entry pattern
   for entry in "${light_set_except[@]}"; do
-    [ "$1" = "${entry%%|*}" ] && return 1
+    # shellcheck disable=SC2254 # the exception is a glob on purpose
+    case "$1" in
+      ${entry%%|*}) return 1 ;;
+    esac
   done
   for entry in "${light_set[@]}"; do
     pattern=${entry%%|*}
@@ -769,10 +776,10 @@ fi
 # the arguments after -extra, where the argv package reads them. The program's exit
 # status is the function's. MODULE is written as gleam's -m takes it (a folder
 # separator is `/`).
-# fire RULE KIND: appends one line to the rule fire log (dev/rule_fire.sh): KIND is `warn`
+# fire RULE KIND: appends one line to the rule fire log (scripts/workflow/rule_fire.sh): KIND is `warn`
 # or `fail`. It never fails the check.
 fire() {
-  dev/rule_fire.sh "$1" "$2" || true
+  scripts/workflow/rule_fire.sh "$1" "$2" || true
 }
 
 # warn_only RULE COMMAND...: runs the command; a failure is a warning, not a failure of the
@@ -859,7 +866,7 @@ in_background() {
 prepare_database() {
   psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "create database \"$database\"" || return 1
   touch "$work/database_created"
-  dev/apply_migrations.sh "$database"
+  scripts/data/apply_migrations.sh "$database"
 }
 
 database_url() {
@@ -1203,7 +1210,7 @@ literal_area_check() {
   local flags="${ERL_FLAGS:-} ${ERL_AFLAGS:-} ${ERL_ZFLAGS:-} ${ELIXIR_ERL_OPTIONS:-}"
   case "${flags//+MIscs 2048/}" in
     *+MIscs*)
-      echo "check WARNING: +MIscs set in ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or ELIXIR_ERL_OPTIONS: the limit is a share of the 2048 MiB literal region setup_check/environment.sh reserves, so the area was not measured against it; unset it"
+      echo "check WARNING: +MIscs set in ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or ELIXIR_ERL_OPTIONS: the limit is a share of the 2048 MiB literal region scripts/setup/environment.sh reserves, so the area was not measured against it; unset it"
       return 0
       ;;
   esac

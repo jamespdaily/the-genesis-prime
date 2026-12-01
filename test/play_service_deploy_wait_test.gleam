@@ -1,6 +1,6 @@
 //// When the updater's deploy waits for a game connection and when it does not
 //// (`game_connection_open`, `deploy_waits`, `forget_closed_wait` and
-//// `image_inputs` of `dev/play_service/lib.sh`), run against planted recordings
+//// `image_inputs` of `scripts/workflow/play_service/lib.sh`), run against planted recordings
 //// and a planted bare repository (`play_service_support`). Expected values are
 //// `update.sh`'s header: a stopped server has no connection to wait for, a wait
 //// is counted from its first run and starts again after a run that found no

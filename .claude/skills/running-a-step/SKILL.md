@@ -10,16 +10,16 @@ The coordinator (the main session) owns a step from design to merge; investigato
 ## The phases
 
 Test list (with a Design and its review when needed), shape (when processes change), one builder, hand-back check, one result review, fix round if needed, green, merge, closing summary.
-- No builder starts until the approved list is posted as one issue comment headed "Test list"; `dev/test_list_check.py --existing BASE N` exits 2 when none is.
+- No builder starts until the approved list is posted as one issue comment headed "Test list"; `scripts/workflow/test_list_check.py --existing BASE N` exits 2 when none is.
 - Ask Jim every decision the step needs in one batch while the list is drafted, never after the build.
-- Merge with `dev/merge_when_green.sh P`, one at a time; move the card with `dev/card.sh`; the merge line carries `dev/step_measure.py N`.
+- Merge with `scripts/workflow/merge_when_green.sh P`, one at a time; move the card with `scripts/workflow/card.sh`; the merge line carries `scripts/workflow/step_measure.py N`.
 
 ## Design and test list
 
 - One fresh investigator per step maps the code it touches (file, line, signature, callers) and drafts the list from the map. Planning a milestone is a run of its own.
 - One case per decision the step adds, at the lowest layer that makes it; a decision that fits a table test is a row there, marked "row".
 - A whole-server test only for a new message, a new order across processes, or a client flow none walks yet. Each listed test names its layer; one above the pure rule says why the rule cannot make that decision, else it is a row of the rule's table. A whole-server test raises the ceiling of `whole_server_rule`.
-- A Design, with one review before any code (`dev/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
+- A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case the evidence shows, not the one that ends the case at hand.
 - Before approving, settle the review's open questions and trace in the code every input the changed process takes.
@@ -29,7 +29,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 
 ## The shape
 
-A step that changes processes, supervision or what one process asks another gets a shape commit before the build: types, signatures, supervision, each message's sequence, and what happens when a deadline passes or a process dies. Codex reviews it (`dev/codex_review.sh`), else a `reviewer`.
+A step that changes processes, supervision or what one process asks another gets a shape commit before the build: types, signatures, supervision, each message's sequence, and what happens when a deadline passes or a process dies. Codex reviews it (`scripts/workflow/codex_review.sh`), else a `reviewer`.
 
 ## The brief
 
@@ -42,7 +42,7 @@ A step that changes processes, supervision or what one process asks another gets
 
 ## Reviews
 
-- Run `dev/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
+- Run `scripts/workflow/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
 - Builders and reviewers run only the test files they touch and `./check fast`; CI runs the rest.
 - A hand-back without each listed test's first failure lines, each touched file's last pass line, or a cause for a test fix goes back to the builder.
 - One result review per build, by a `reviewer`, on the pushed commit, started once CI is green on it; a CI failure goes to the builder with the review's findings. Codex runs design and shape reviews with the list and design text in its prompt; the coordinator posts its output.
@@ -57,7 +57,7 @@ A step that changes processes, supervision or what one process asks another gets
 
 ## Failures, gaps and questions
 
-- Done is CI green with no rerun (`dev/pr_wait.sh P`, in the background).
+- Done is CI green with no rerun (`scripts/workflow/pr_wait.sh P`, in the background).
 - A failure met in a step is fixed before it merges: in the step if it caused it, else in its own pull request merged first.
 - A red main stops merging. A failure in a test the pull request did not touch is main's: never rerun or merge around it; name its cause, fix it first, then every open pull request merges main.
 - Unhandled is missing, not a bug; build it only when the step's goal fails without it. A wrong, crashed or silently wrong result is a bug. Where the evidence cannot settle it, ask Jim (Waiting on Jim).
@@ -75,11 +75,11 @@ When the client sees or sends something new, a goal's steps share one sitting af
 
 ## Tracking
 
-- A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`dev/card.sh block`).
+- A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`).
 - Next step: biggest impact first, by `gleam run -m genesis_prime/coverage` and `genesis_prime/unhandled_ranking`; a step handles a type for every row that uses it. The tutorial goal is last.
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent.
-- After each merge, post "Where it stands" from `dev/where_it_stands.py PARENT`, and run it with `--body`.
-- At a milestone's close, post the coverage measure and the cost per type (`dev/step_measure.py --milestone`); a cost that did not fall goes to Jim.
+- After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
+- At a milestone's close, post the coverage measure and the cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.
 - When a rule is broken twice in a row, or a rule or check catches nothing in ten steps, the coordinator tells Jim, with the counts, and proposes a check or a removal instead of more text.
 
 ## The closing summary

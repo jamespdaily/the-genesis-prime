@@ -8,7 +8,7 @@
 #
 # The run holds the live lock (live_lock.sh) from before it starts anything until it has ended
 # everything it started: the PC's client, the server's ports and the dev database belong to one run
-# at a time. The play server's container (dev/play_service) holds those ports, so the run stops it
+# at a time. The play server's container (scripts/workflow/play_service) holds those ports, so the run stops it
 # first (the updater skips while the lock is held) and starts it again once its own server has
 # ended, also when the run fails part-way; the lock's owner record holds that it did, so --recover
 # starts it too. A container that was not running is left alone. A second session.sh, or a client.sh start outside the run, refuses and names the owner;
@@ -18,7 +18,7 @@
 # the copy fails while another session is connected to genesis_play). The server and the verdict read
 # the copy, and it is dropped after the verdict, a failed one too: the recordings and the report keep
 # the evidence, and the verdict's lines name the values it compared. --verdict reads genesis_play.
-# genesis_play is the play Postgres container's database (dev/play_service), reached on 127.0.0.1
+# genesis_play is the play Postgres container's database (scripts/workflow/play_service), reached on 127.0.0.1
 # at GENESIS_PLAY_PGPORT (default 5434) with GENESIS_PLAY_PGPASSWORD.
 #
 # --recover ends what a lock's owner started, a run or a client.sh start outside one. It refuses
@@ -70,11 +70,11 @@ esac
 
 scripts=$(cd "$(dirname "$0")" && pwd)
 cd "$scripts/../../../.."
-. setup_check/environment.sh
+. scripts/setup/environment.sh
 : "${GENESIS_PLAY_ACCOUNT:?set GENESIS_PLAY_ACCOUNT (the account the client logs in with) in ~/.genesis-prime/env.sh}"
 export GENESIS_PLAY_ACCOUNT
 dev_database=genesis_play
-: "${GENESIS_PLAY_PGPASSWORD:?set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres container) in ~/.genesis-prime/env.sh; dev/play_service/install.sh makes it}"
+: "${GENESIS_PLAY_PGPASSWORD:?set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres container) in ~/.genesis-prime/env.sh; scripts/workflow/play_service/install.sh makes it}"
 export PGHOST=127.0.0.1 PGPORT=${GENESIS_PLAY_PGPORT:-5434} PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=$dev_database
 tool=session
 . "$scripts/live_lock.sh"
@@ -271,7 +271,7 @@ stop_client() {
 # A container that was not running (or none) is left alone and started by no one.
 stop_play_service() {
   local out status=0
-  out=$(dev/play_service/stop.sh) || status=$?
+  out=$(scripts/workflow/play_service/stop.sh) || status=$?
   # The word comes before the port wait, so a failed wait still marks the container as stopped by this run.
   case $out in
     *stopped*) mark play_service_stopped 1 ;;
@@ -294,11 +294,11 @@ start_play_service() {
     echo "session: the play server's container is not started: a process holds the server's ports (above)" >&2
     return 1
   fi
-  if dev/play_service/start.sh > /dev/null; then
+  if scripts/workflow/play_service/start.sh > /dev/null; then
     mark play_service_stopped 0
     step "play server container: started"
   else
-    echo "session: the play server's container did not start: dev/play_service/start.sh failed" >&2
+    echo "session: the play server's container did not start: scripts/workflow/play_service/start.sh failed" >&2
     return 1
   fi
 }

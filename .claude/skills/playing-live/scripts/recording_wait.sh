@@ -97,7 +97,7 @@ case "$command" in
         if [ "$size" != "$seen_size" ] || [ "$file" != "$seen_file" ]; then
           seen_size=$size
           seen_file=$file
-          if ! dump=$(cd "$root" && dev/with_env gleam run -m genesis_prime/recording_dump -- "$file" 2> "$dump_errors"); then
+          if ! dump=$(cd "$root" && scripts/workflow/with_env gleam run -m genesis_prime/recording_dump -- "$file" 2> "$dump_errors"); then
             echo "recording_wait: the recording dump of $file failed:" >&2
             cat "$dump_errors" >&2
             exit 1

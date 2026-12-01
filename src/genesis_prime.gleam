@@ -186,7 +186,7 @@ fn table_folder() -> String {
 }
 
 /// The folder GENESIS_TERRAIN_DIR names, which holds the ground files of the client's
-/// area files (dev/terrain_extract.py); a missing variable stops the program with the
+/// area files (scripts/data/terrain_extract.py); a missing variable stops the program with the
 /// reason.
 fn terrain_folder() -> String {
   case envoy.get("GENESIS_TERRAIN_DIR") {

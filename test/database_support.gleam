@@ -1,6 +1,6 @@
 //// What the database test helper shares across a test run: where the Postgres
 //// server is, one template database migrated from `priv/migrations` by
-//// `dev/apply_migrations.sh` (the script `./check` and the play database use
+//// `scripts/data/apply_migrations.sh` (the script `./check` and the play database use
 //// too, so a database a test makes is migrated and recorded the one way), one
 //// administration pool, and a watcher that drops what the run made when the
 //// VM ends however it ends, except when it is killed with its process group
@@ -190,7 +190,7 @@ pub fn create_database(
   Nil
 }
 
-/// Runs `dev/apply_migrations.sh` on the database, with `arguments` before the
+/// Runs `scripts/data/apply_migrations.sh` on the database, with `arguments` before the
 /// database's name, as the script is run from a shell.
 pub fn migrate(
   with settings: Settings,
@@ -199,7 +199,7 @@ pub fn migrate(
 ) -> Result(String, CommandFailed) {
   run_command(
     "bash",
-    ["dev/apply_migrations.sh", ..list.append(arguments, [database])],
+    ["scripts/data/apply_migrations.sh", ..list.append(arguments, [database])],
     psql_environment(settings),
   )
 }

@@ -1,5 +1,5 @@
 //// The literal area of the test VM: the region the VM keeps its persistent
-//// terms in (literal_alloc, 2 GiB: `+MIscs 2048` in setup_check/environment.sh). The suite
+//// terms in (literal_alloc, 2 GiB: `+MIscs 2048` in scripts/setup/environment.sh). The suite
 //// holds the client's tables there for the whole run, and a full region ends
 //// the VM (`literal_alloc: Cannot allocate`) partway through a run.
 ////

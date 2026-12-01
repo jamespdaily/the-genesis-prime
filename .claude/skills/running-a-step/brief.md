@@ -11,6 +11,6 @@ Each heading is left out when it has nothing.
 - **Reuse:** the investigator's map, on the base commit.
 - **Failure table** (for a shape, locks, timers or remote steps): each step of the flow, killed there, run twice at once, or timed out. A new mechanism gets its own test; a repeat names the test that covers it.
 - **Tests:** the test list.
-- **Done when:** `dev/test_list_check.py N origin/main HEAD` exits 0, the touched test files and `./check fast` pass, and the last commit is pushed.
+- **Done when:** `scripts/workflow/test_list_check.py N origin/main HEAD` exits 0, the touched test files and `./check fast` pass, and the last commit is pushed.
 - **Live check:** the scenario a sitting runs.
 - **Scratch:** its subfolder, `<step>-<role>`.

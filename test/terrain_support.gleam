@@ -1,5 +1,5 @@
 //// What the tests of the ground share: a `.heights` file written from vertex
-//// functions (the layout the ground files hold, dev/terrain_extract.py's header),
+//// functions (the layout the ground files hold, scripts/data/terrain_extract.py's header),
 //// a ground built from such files, a reader that answers flat ground, and a
 //// planted terrain folder.
 

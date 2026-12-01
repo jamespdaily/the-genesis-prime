@@ -1,7 +1,7 @@
 //// The client build the server is written for. The client's own build, 16042
 //// (0x3eaa), is the constant returned by GetVersionInfo at 0x1406f8360. The
 //// archive indexes' builds are read by the table extractor
-//// (`setup_check/extract_tables.py`), whose tests plant each index.
+//// (`scripts/setup/extract_tables.py`), whose tests plant each index.
 
 import genesis_prime/client_archive
 import owned_test
