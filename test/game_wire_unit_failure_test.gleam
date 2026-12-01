@@ -130,7 +130,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
   // message is sent and the host's loss of the unit saves the report the entry made. It is equal
   // to the final report of a unit that was begun and whose map then ended, since nothing
   // happened between.
-  let #(ended, before, entry_report) = the_unit_dead_at_its_start()
+  let #(ended, _before, entry_report) = the_unit_dead_at_its_start()
   assert ended.reason == LostUserServer as "the client is told reason 8"
   // The same entry, begun, and its map ended.
   let entered = unit_failure_support.entered(time: driven_time.new())
