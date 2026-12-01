@@ -27,6 +27,9 @@ import unitest
 /// opening, most of a minute) is skipped the same way with
 /// `GENESIS_TEST_SKIP_REAL_START=1`, and `./check` runs it in a run of its own
 /// beside the other tests (`gleam test -- --tag real_start`).
+/// The test tagged `bot_measure` (a bot of each of twelve rows on a fresh server, the table held
+/// to its committed baseline) is skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE=1`, and
+/// `./check` runs it in its bot-measure part (`gleam test -- --tag bot_measure`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -109,6 +112,7 @@ pub fn main() -> Nil {
         list.flatten([
           skipped_when_set("GENESIS_TEST_SKIP_WORLD_DATA", tag: "world_data"),
           skipped_when_set("GENESIS_TEST_SKIP_REAL_START", tag: "real_start"),
+          skipped_when_set("GENESIS_TEST_SKIP_BOT_MEASURE", tag: "bot_measure"),
           skipped_when_set("GENESIS_TEST_SKIP_CLIENT_ROWS", tag: "client_rows"),
           skipped_when_set("GENESIS_TEST_SKIP_REAL_TABLES", tag: "real_tables"),
         ]),

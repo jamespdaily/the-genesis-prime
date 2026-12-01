@@ -538,6 +538,10 @@ fn short_deadline(
 pub fn genuine_real_time() -> List(Exception) {
   [
     Exception(
+      "test/bots/tutorial_bot_test.gleam",
+      "checks that the bot's read of a server that writes nothing ends the run in a crash, never in a stop: the read's bound, `socket_read.Within`, is what it plants",
+    ),
+    Exception(
       "test/root/migration_start_test.gleam",
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
