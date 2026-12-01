@@ -14,6 +14,7 @@ import genesis_prime/game/chat
 import genesis_prime/link/message as link_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/send_chat_line.{SendChatLine}
+import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{Speaker}
 import genesis_prime/shared/copy.{Revisions}
@@ -154,6 +155,23 @@ pub fn said_by_the_player(
     as "the line fits its fields"
   character_message.Chatted(asked: character_intent_support.chat(
     message_id: send_chat_line.message_id,
+    body:,
+  ))
+}
+
+pub fn whispered_by_the_player(target: String) -> character_message.Message {
+  let assert Ok(body) =
+    send_whisper.encode(SendWhisper(
+      target_name: bit_stream.utf16_units(target),
+      target_realm_name: [],
+      text: bit_stream.utf16_units("Hi"),
+      formats: [],
+      chat_message_id: 3,
+      account: 0,
+    ))
+    as "the whisper fits its fields"
+  character_message.Chatted(asked: character_intent_support.chat(
+    message_id: send_whisper.message_id,
     body:,
   ))
 }

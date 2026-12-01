@@ -46,7 +46,6 @@ import genesis_prime/message/chat_zone_named
 import genesis_prime/message/disconnect_reason
 import genesis_prime/message/item_move
 import genesis_prime/message/item_place
-import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
@@ -2604,23 +2603,6 @@ fn line_of(channel_type: chat_channel.ChannelType, channel_id: Int) -> Line {
   )
 }
 
-fn whispered_by_the_player(target: String) -> character_message.Message {
-  let assert Ok(body) =
-    send_whisper.encode(SendWhisper(
-      target_name: bit_stream.utf16_units(target),
-      target_realm_name: [],
-      text: bit_stream.utf16_units("Hi"),
-      formats: [],
-      chat_message_id: 3,
-      account: 0,
-    ))
-    as "the whisper fits its fields"
-  character_message.Chatted(asked: character_intent_support.chat(
-    message_id: send_whisper.message_id,
-    body:,
-  ))
-}
-
 /// A chat decision is written in one order while a level is unapplied: the character holds the
 /// whole decision (the 0x1c2, the line for the map, the chat's tells) until the level's
 /// `Applied`, so the speaker never gets the map's relay of its line (0x1c8) before the client's own
@@ -2642,7 +2624,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
   }
   let first_watch = step.WatchId(101)
   // The speaker's whisper was made before the level was sent, so its target's reply is read.
-  let #(whispered, _) = step_on(state, whispered_by_the_player("Cd Ef"))
+  let #(whispered, _) = step_on(state, driver.whispered_by_the_player("Cd Ef"))
   let rows = [
     #(
       "the player's say",
@@ -2678,7 +2660,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
     #(
       "the player's whisper",
       state,
-      whispered_by_the_player("Cd Ef"),
+      driver.whispered_by_the_player("Cd Ef"),
       Seen(..driver.nothing_seen(), chatted: [
         chat.Watch(
           watch: first_watch,
@@ -2997,7 +2979,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
     ),
     #(
       "the player's whisper: watched and told through the watch by the target's folded name",
-      whispered_by_the_player("Cd Ef"),
+      driver.whispered_by_the_player("Cd Ef"),
       Seen(..driver.nothing_seen(), chatted: [
         chat.Watch(
           watch: first_watch,
@@ -3124,8 +3106,8 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
     as "a zone line with no player is dropped"
   // The whisper counter is the character's: each whisper takes the next number, and the
   // number the next entry starts from is the count the state holds.
-  let #(one, _) = step_on(state, whispered_by_the_player("Cd Ef"))
-  let #(two, outs) = step_on(one, whispered_by_the_player("Ef Gh"))
+  let #(one, _) = step_on(state, driver.whispered_by_the_player("Cd Ef"))
+  let #(two, outs) = step_on(one, driver.whispered_by_the_player("Ef Gh"))
   assert chat.next_whisper(chat: two.chat) == 3
     as "two whispers made: the next is the third, and a camp carries that number on"
   let assert [chat.Watch(watch: step.WatchId(102), ..), ..] =
