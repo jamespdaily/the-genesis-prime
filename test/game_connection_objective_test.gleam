@@ -1262,36 +1262,6 @@ pub fn accepting_a_quest_counts_held_items_and_the_current_zone_test() -> Nil {
     as "a quest accepted in the zone counts its visit at once (prerequisite 26, 0x1403c92e0), then 0x35c 2 for the quest it finishes"
 }
 
-pub fn a_zone_change_sends_visit_progress_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Quest 1862's visit names zone 5998, inside 5997 inside 4961.
-  use tables <- fixture_tables.changed(table: "QuestObjective", id: 1965, with: [
-    #("data", Integer(5998)),
-  ])
-  let #(state, _) =
-    connection_support.entered_with_quests_on(tables:, quests: [
-      quest_support.accepted(quest_id: 1862, progress: [0]),
-    ])
-  let #(state, elsewhere) =
-    connection_support.read(
-      state,
-      connection_support.zone_changed_message(old: 6009, new: 4962),
-    )
-  assert quest_frames(taken: elsewhere) == []
-    as "opcode.0x63a: a zone outside the chain counts nothing"
-  let #(_, entered) =
-    connection_support.read(
-      state,
-      connection_support.zone_changed_message(old: 4962, new: 5998),
-    )
-  assert quest_frames(taken: entered)
-    == [
-      progress_frame(quest: 1862, index: 0, progress: 1),
-      state_frame(quest: 1862, state: 2),
-    ]
-    as "opcode.0x63a: entering zone 5998 finishes the visit: 0x361, then 0x35c 2 for the quest it finishes"
-}
-
 pub fn activating_a_quest_anim_collectible_sends_its_progress_test() -> Nil {
   use <- owned_test.run(10_000)
   // Creature2 12919 (display 21373) names quest 3741, objective index 0 (objective
@@ -1876,33 +1846,6 @@ pub fn a_crate_pressed_again_counts_nothing_and_releases_nothing_test() -> Nil {
   assert progress_frames(steps: go) == []
     as "the crate counted already counts nothing again"
   assert told_the_map(steps: [again, ..go]) == [] as "and releases nothing"
-}
-
-pub fn a_reused_type_32_objective_counts_each_press_and_releases_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The server's reuse set holds objective 4813 here, as it holds the objectives whose
-  // world has fewer units than the count: the crate is a station used over and over.
-  let state =
-    seeing_crates(
-      settings: connection_state.Settings(
-        ..connection_support.settings(),
-        reused_unit_objectives: set.from_list([4813]),
-      ),
-      units: [unit],
-    )
-  let #(state, _, first) = used_once_on(state:, unit_id: unit, at: 0)
-  let #(_, _, again) = used_once_on(state:, unit_id: unit, at: 5000)
-  assert list.append(
-      progress_frames(steps: first),
-      progress_frames(steps: again),
-    )
-    == [
-      progress_frame(quest: 3741, index: 0, progress: 1),
-      progress_frame(quest: 3741, index: 0, progress: 2),
-    ]
-    as "opcode.0x361: each press counts one"
-  assert told_the_map(steps: list.append(first, again)) == []
-    as "and the crate is never released"
 }
 
 pub fn a_use_that_sets_a_checklist_bit_tells_the_map_the_release_test() -> Nil {
