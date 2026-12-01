@@ -617,7 +617,7 @@ pub fn genuine_real_time() -> List(Exception) {
       "its settings tests read the server's own settings (login_support.servers_settings) to check what a sitting changes in them; they start no process",
     ),
     Exception(
-      "test/literal_area_ffi.erl",
+      "test/support/literal_area_ffi.erl",
       "samples the VM's literal allocator on a process of its own; no test waits on it",
     ),
   ]
