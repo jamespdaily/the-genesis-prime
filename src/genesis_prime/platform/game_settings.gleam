@@ -29,7 +29,7 @@ pub const client_base_character_slots = 2
 /// The most slots the client counts: the base and Entitlement 12's maxCount
 /// (Entitlement.tbl: 12), which row 118 of RewardPropertyPremiumModifier adds
 /// to the most.
-const client_most_character_slots = 14
+pub const client_most_character_slots = 14
 
 /// The game's settings. `camp_countdown_ms` is the countdown the server gives
 /// a camp, in milliseconds; `character_slots` is the number of characters an

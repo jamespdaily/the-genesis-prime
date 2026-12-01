@@ -98,8 +98,8 @@ pub fn the_header_is_one_json_line_with_its_keys_in_order_test() -> Nil {
   assert wire_recording.encode_header(header())
     == "{\"format\":1,\"rule\":\"genesis_prime/login/sts_connection\",\"client_build\":16042,\"tables_digest\":\"52E6\",\"seed\":\""
     <> seed_hex()
-    <> "\",\"accept_ordinal\":3,\"realm\":null}\n"
-    as "the header's keys are format, rule, client_build, tables_digest, seed, accept_ordinal and realm, the seed in lower-case hex"
+    <> "\",\"accept_ordinal\":3,\"realm\":null,\"character_slots\":2}\n"
+    as "the header's keys are format, rule, client_build, tables_digest, seed, accept_ordinal, realm and character_slots, the seed in lower-case hex"
 }
 
 pub fn the_realm_a_rule_writes_is_in_its_header_and_reads_back_test() -> Nil {

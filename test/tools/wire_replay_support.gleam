@@ -8,6 +8,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/client_archive
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/recorded_realm
 import genesis_prime/platform/login/sts_connection
@@ -463,8 +464,22 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
   recorded_realm.from_header(realm)
 }
 
+/// The character slots the session's game connection recorded in its header: the
+/// server settings that show in the bytes the game server wrote are the
+/// recording's, so a replay of a session recorded with 14 slots writes the
+/// entitlement count the live server did.
+fn recorded_character_slots(session: Session) -> Int {
+  let assert Ok(connection) =
+    list.find(session.connections, fn(connection) {
+      connection.recording.header.rule == game_connection.rule_name
+    })
+    as "the session holds a game connection"
+  connection.recording.header.character_slots
+}
+
 /// What the committed session was recorded under, which the replay's tree is
 /// made with: the auth server's realm is the one the auth header records, the
+/// game server's character slots are the ones the game header records, the
 /// game server holds the welcomes of the zones the session lands in (the live
 /// server read them from the zone_welcome table), and every other setting is
 /// the server's own.
@@ -473,6 +488,7 @@ fn session_settings(
   servers servers: server.Settings,
   replay replay: wire_replay.Replay,
   realm realm: auth_connection.Realm,
+  character_slots character_slots: Int,
 ) -> server.Settings {
   server.Settings(
     ..settings,
@@ -498,7 +514,13 @@ fn session_settings(
     game: wire_replay.serve_from(
       server.Served(
         ..settings.game,
-        settings: on_the_clients_tables(servers.game.settings),
+        settings: connection_state.Settings(
+          ..on_the_clients_tables(servers.game.settings),
+          game: game_settings.GameSettings(
+            ..servers.game.settings.game,
+            character_slots:,
+          ),
+        ),
       ),
       replay,
     ),
@@ -531,6 +553,7 @@ pub fn replay_tree(
           servers,
           replay,
           recorded_auth_realm(session),
+          recorded_character_slots(session),
         ))
       let ports = login_support.ports(started)
       let result = case

@@ -142,7 +142,7 @@ pub fn start_process(
           script:,
           stamp: start.launch.stamp,
           writer: start.launch.writer,
-          shell: unit_process.rule(settings).name,
+          shell: unit_process.rule_name,
         ),
       ))
     }
