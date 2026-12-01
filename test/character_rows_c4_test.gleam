@@ -32,6 +32,7 @@
 import ability_book_support as book_support
 import ability_points_support
 import cast_support
+import character_intent_support
 import character_rule_driver_support as driver
 import character_tables
 import facts_support
@@ -50,6 +51,8 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
+import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place
@@ -69,9 +72,11 @@ import genesis_prime/shared/copy.{LevelChanged, LevelKind}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/player_unit
+import genesis_prime/shared/spell_plan
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
-import genesis_prime/step.{Now}
+import genesis_prime/step.{LogWarning, Now}
 import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, Spell4BaseId}
 import genesis_prime/table/loader/store as table_store
@@ -79,10 +84,12 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules as unit_rules
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import gleam/string
 import limited_action_set_support as limited
 import map_support
 import message_support
@@ -93,7 +100,6 @@ import quest_turn_in_support
 import spawn_support
 import tutorial_support
 import unit_support
-import unitest
 import world_entry_support
 
 /// The frames a step's outs write to the client: those for the link, and those a copy for the
@@ -1123,4 +1129,441 @@ pub fn innate_rows_1_test() -> Nil {
     })
     == [29_035]
     as "the rejoined player wants the Warrior's passive, so the unit starts it again"
+}
+
+// ---- the ability builder's save ----
+
+/// The facts of the player's own unit with this life.
+fn facts_of_a_player(
+  dead dead: Bool,
+  in_combat in_combat: Bool,
+) -> unit_facts.Facts {
+  unit_facts.Facts(
+    ..facts_support.none(),
+    life: unit_facts.OwnLife(dead:, in_combat:, saved_health: 100),
+  )
+}
+
+/// The client's 0xB1 with this body, as the unit forwards it with the player's facts.
+fn builder_save(
+  body body: BitArray,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.ActionSetSaved(
+      save: character_intent_support.action_set_save(body:),
+    ),
+    facts:,
+  )
+}
+
+/// The frames the client's intent is answered with: a copy's before-frames, or the settled
+/// answer of a save that changes nothing.
+fn answered_with(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      ToUnit(unit_message.Copy(before:, ..)) -> before
+      _ -> []
+    }
+  })
+}
+
+/// The result of the 0x019D a 0xB1 of this body is answered with, the player being alive and out
+/// of combat unless said.
+fn result_of(
+  state state: State,
+  rules rules: Rules,
+  body body: BitArray,
+  facts facts: unit_facts.Facts,
+) -> Int {
+  let #(_, outs) =
+    stepped(state:, rules:, messages: [#(0, builder_save(body:, facts:))])
+  limited.the_action_set(frames: answered_with(outs)).result
+}
+
+/// The player of the scene.
+fn tiered_or(
+  what what: String,
+  entered entered: driver.Player,
+  tiered tiered: driver.Player,
+) -> driver.Player {
+  case what {
+    "a saved bar" -> entered
+    _ -> tiered
+  }
+}
+
+/// The store's ask among the outs of a save the character took the unit's report for.
+fn saved_action_sets(
+  state state: State,
+  rules rules: Rules,
+  player player: driver.Player,
+  begin begin: character_message.Message,
+) -> store.ActionSets {
+  let unit = player.unit.address
+  let #(pulling, _) = stepped(state:, rules:, messages: [#(0, begin)])
+  let report =
+    unit_report.Report(
+      revision: 1,
+      place: player.unit.entered_at,
+      health: Some(100),
+    )
+  let #(_, outs) = case pulling.pulling {
+    Some(character.Pulling(request:, ..)) ->
+      stepped(state: pulling, rules:, messages: [
+        #(0, character_message.Reported(from: unit, request:, report:)),
+      ])
+    None -> #(pulling, [])
+  }
+  let assert [
+    character_rule.Ask(
+      request: store.Move(store.SavePlace(action_sets:, ..)),
+      ..,
+    ),
+  ] = asks(outs:)
+    as "the save asks the store to keep the place with the sets"
+  action_sets
+}
+
+pub fn action_set_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let refused =
+    limited.body(ids: [0, 0, 0, 0, 20_718, 0, 0, 0, 0, 0, 0, 0], set: 0)
+  let alive = facts_of_a_player(dead: False, in_combat: False)
+  // 0x1407580e0: the client refuses a save of a dead player (27) and one in combat (30) itself
+  // and never sends them; slot 4 opens at level 5, so the body is refused 2 at level 4. The
+  // character reads the player's life from the facts of its unit and its level from its own
+  // state, so a level the session raised is read as it stands.
+  let #(entered, rules) =
+    driver.a_character_of(class_id: limited.spellslinger, level: 4)
+  assert result_of(
+      state: entered.character,
+      rules:,
+      body: refused,
+      facts: alive,
+    )
+    == 2
+    as "slot 4 opens at level 5"
+  assert result_of(
+      state: entered.character,
+      rules:,
+      body: limited.hex(limited.save_a),
+      facts: facts_of_a_player(dead: True, in_combat: False),
+    )
+    == 27
+    as "a dead player: the character reads the player's life from the unit's facts"
+  assert result_of(
+      state: entered.character,
+      rules:,
+      body: limited.hex(limited.save_a),
+      facts: facts_of_a_player(dead: False, in_combat: True),
+    )
+    == 30
+    as "a player in combat"
+  // A player of level 3 who rises to level 4 in the session: the same save is refused and then
+  // taken.
+  let #(at_three, rules_three) =
+    driver.a_character_of(class_id: limited.spellslinger, level: 3)
+  assert result_of(
+      state: at_three.character,
+      rules: rules_three,
+      body: limited.hex(limited.save_a),
+      facts: alive,
+    )
+    == 2
+    as "at level 3 slot 3 is not open"
+  let #(risen, _) =
+    stepped(state: at_three.character, rules: rules_three, messages: [
+      #(0, credited_to(level: 4, rose: True)),
+      #(
+        0,
+        character_message.Applied(
+          from: at_three.unit.address,
+          kind: LevelKind,
+          revision: 1,
+        ),
+      ),
+    ])
+  assert result_of(
+      state: risen,
+      rules: rules_three,
+      body: limited.hex(limited.save_a),
+      facts: alive,
+    )
+    == 1
+    as "after the rise slot 3 is open: the character reads the level it holds"
+  // A Stalker of level 9 picks AMP 770 (cost 1): the level gives no power, so the pick is refused
+  // 31 with the held list sent again; after the rise to level 10 (7 power, GameFormula 942) the
+  // same body is accepted.
+  let pick = limited.amps_body(class_id: 5, amp_ids: [770])
+  let #(stalker, rules_stalker) = driver.a_character_of(class_id: 5, level: 9)
+  let #(_, outs) =
+    stepped(state: stalker.character, rules: rules_stalker, messages: [
+      #(0, builder_save(body: pick, facts: alive)),
+    ])
+  assert limited.the_action_set(frames: answered_with(outs)).result == 31
+    as "the total power at level 9 is 0"
+  assert limited.amp_lists_in(frames: answered_with(outs)) == [#(0, [])]
+    as "nothing is held, so the list is empty"
+  let #(stalker_risen, _) =
+    stepped(state: stalker.character, rules: rules_stalker, messages: [
+      #(0, credited_to(level: 10, rose: True)),
+      #(
+        0,
+        character_message.Applied(
+          from: stalker.unit.address,
+          kind: LevelKind,
+          revision: 1,
+        ),
+      ),
+    ])
+  let #(_, outs) =
+    stepped(state: stalker_risen, rules: rules_stalker, messages: [
+      #(0, builder_save(body: pick, facts: alive)),
+    ])
+  assert limited.the_action_set(frames: answered_with(outs)).result == 1
+    as "after the rise the level gives 7 power: the character reads its level"
+  assert limited.amp_lists_in(frames: answered_with(outs)) == [#(0, [770])]
+  // Every save of the place carries the sets the character holds: a saved bar, a bar and a
+  // tier, a bar and four AMPs, and what the player never saved (the class's own bar is the
+  // default, so no row; no tier, no AMP).
+  let ends = [
+    #(
+      "the 60 s timer",
+      character_message.Timer(timer: character_message.SaveTimer),
+    ),
+    #("the camp", character_message.Save(then: after_save.Camped)),
+  ]
+  let #(tiered, tiered_rules) =
+    driver.a_character_of(class_id: limited.spellslinger, level: 10)
+  let scenes = [
+    #(
+      "a saved bar",
+      entered.character,
+      rules,
+      limited.hex(limited.save_a),
+      limited.with_rows(
+        slots: limited.rows_of(set: 0, ids: limited.ids_a),
+        tiers: [],
+        amps: [],
+      ),
+    ),
+    #(
+      "a saved bar and a tier",
+      tiered.character,
+      tiered_rules,
+      limited.tiering([#(27_638, 2)]),
+      store.ActionSets(
+        slots: limited.rows_of(set: 0, ids: limited.ids_a),
+        tiers: [
+          store.AbilityTierRow(action_set: 0, spell4_base_id: 27_638, tier: 2),
+        ],
+        amps: [],
+      ),
+    ),
+  ]
+  list.each(scenes, fn(scene) {
+    let #(what, state, scene_rules, body, expected) = scene
+    let #(saved, _) =
+      stepped(state:, rules: scene_rules, messages: [
+        #(0, builder_save(body:, facts: alive)),
+      ])
+    list.each(ends, fn(end) {
+      let #(why, begin) = end
+      assert saved_action_sets(
+          state: saved,
+          rules: scene_rules,
+          player: tiered_or(what, entered, tiered),
+          begin:,
+        )
+        == expected
+        as { what <> ", " <> why }
+    })
+  })
+  // A player who saved nothing saves no row (the class's bar stays the default), no tier row
+  // and no AMP row.
+  assert saved_action_sets(
+      state: tiered.character,
+      rules: tiered_rules,
+      player: tiered,
+      begin: character_message.Timer(timer: character_message.SaveTimer),
+    )
+    == limited_action_set.rows(saved: limited_action_set.none())
+    as "a player who saved nothing saves no row"
+  // A tier returned to 1 is no row: the next save carries the bar and an empty tier list, which
+  // deletes the stored row.
+  let #(tier_saved, _) =
+    stepped(state: tiered.character, rules: tiered_rules, messages: [
+      #(0, builder_save(body: limited.tiering([#(27_638, 2)]), facts: alive)),
+    ])
+  let #(returned, _) =
+    stepped(state: tier_saved, rules: tiered_rules, messages: [
+      #(0, builder_save(body: limited.tiering([#(27_638, 1)]), facts: alive)),
+    ])
+  assert saved_action_sets(
+      state: returned,
+      rules: tiered_rules,
+      player: tiered,
+      begin: character_message.Timer(timer: character_message.SaveTimer),
+    )
+    == limited.with_rows(
+      slots: limited.rows_of(set: 0, ids: limited.ids_a),
+      tiers: [],
+      amps: [],
+    )
+    as "a tier returned to 1 is no row: the next save carries the bar and an empty tier list"
+  // A refusal leaves the rows as they were: the next save carries the rows of the set before it.
+  let #(after_a, _) =
+    stepped(state: entered.character, rules:, messages: [
+      #(0, builder_save(body: limited.hex(limited.save_a), facts: alive)),
+    ])
+  let #(after_refusal, _) =
+    stepped(state: after_a, rules:, messages: [
+      #(0, builder_save(body: refused, facts: alive)),
+    ])
+  assert saved_action_sets(
+      state: after_refusal,
+      rules:,
+      player: entered,
+      begin: character_message.Timer(timer: character_message.SaveTimer),
+    )
+    == limited.with_rows(
+      slots: limited.rows_of(set: 0, ids: limited.ids_a),
+      tiers: [],
+      amps: [],
+    )
+    as "a refused save leaves what the next place save carries unchanged"
+  let #(from_nothing, _) =
+    stepped(state: entered.character, rules:, messages: [
+      #(0, builder_save(body: refused, facts: alive)),
+    ])
+  assert saved_action_sets(
+      state: from_nothing,
+      rules:,
+      player: entered,
+      begin: character_message.Timer(timer: character_message.SaveTimer),
+    )
+    == limited_action_set.rows(saved: limited_action_set.none())
+    as "a refusal from no saved set leaves no rows to save"
+}
+
+// ---- what the unit does with the bars a save changed ----
+
+/// The unit of a character of the class and level after it takes the copy of the bars the
+/// 0xB1 of this body makes, the frames it writes with the copy's own, and the lines it logs.
+fn unit_after_a_builder_save(
+  class_id class_id: Int,
+  level level: Int,
+  body body: BitArray,
+) -> #(unit_state.State, List(Frame), List(Frame), List(String), Bool) {
+  let #(entered, rules) = driver.a_character_of(class_id:, level:)
+  let #(_, outs) =
+    stepped(state: entered.character, rules:, messages: [
+      #(
+        0,
+        builder_save(
+          body:,
+          facts: facts_of_a_player(dead: False, in_combat: False),
+        ),
+      ),
+    ])
+  let assert [ToUnit(unit_message.Copy(revision:, change:, before:, ..))] = outs
+    as "the save changes the bars: one copy"
+  let unit_rules = world_entry_support.unit_rules()
+  let now = world_entry_support.now()
+  // The unit starts its standing spells at the entry, before any save.
+  let #(standing_at_entry, _) =
+    casting.standing_changed(entered: entered.unit, rules: unit_rules, now:)
+  let assert Ok(done) =
+    connection_copy.applied(
+      entered: standing_at_entry,
+      rules: unit_rules,
+      now:,
+      revision:,
+      change:,
+      before:,
+    )
+    as "the unit takes the copy"
+  let #(unit, standing) =
+    casting.standing_changed(entered: done.state, rules: unit_rules, now:)
+  #(
+    unit,
+    before,
+    unit_out.frames(outs: standing),
+    list.filter_map(standing, fn(out) {
+      case out {
+        unit_out.Log(level: LogWarning, text:) -> Ok(text)
+        _ -> Error(Nil)
+      }
+    }),
+    done.standing,
+  )
+}
+
+pub fn action_set_copy_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A level 10 Stalker picks the chain of category 3 and its tier 1 AMP 863 (7 of 7 power): AMP
+  // 770, 771, 772 and 863 name Spell4 56845, 56846, 56847 and 59436 (`EldanAugmentation`). The
+  // spells start after the answer, in AMP id order, and 59436's Proxy (Spell4Effects 208250)
+  // starts 79230 on the caster; none starts before the answer.
+  let #(_, answer, standing, _, follows) =
+    unit_after_a_builder_save(
+      class_id: 5,
+      level: 10,
+      body: limited.amps_body(class_id: 5, amp_ids: [770, 771, 772, 863]),
+    )
+  assert follows as "the picked AMPs change the standing spells"
+  assert game_connection_support.started_spells(frames: answer) == []
+    as "none starts before the answer"
+  assert game_connection_support.started_spells(frames: standing)
+    == [56_845, 56_846, 56_847, 59_436, 79_230]
+    as "then the spells of the picked AMPs start, in AMP id order"
+  // A level 10 Esper (class 3) picks the chain of category 1 and AMP 440, whose spell 41594 the
+  // plans leave out (GainAimNotRead): the pick is kept, the chain's spells start and one warning
+  // names the spell.
+  let #(_, _, standing, warnings, _) =
+    unit_after_a_builder_save(
+      class_id: 3,
+      level: 10,
+      body: limited.amps_body(class_id: 3, amp_ids: [447, 448, 449, 440]),
+    )
+  assert game_connection_support.started_spells(frames: standing)
+    == [59_198, 59_199, 59_200]
+    as "the three spells of the chain stand, 447, 448 and 449's"
+  assert list.count(warnings, string.contains(_, "41594")) == 1
+    as "the spell the plans leave out is warned about once"
+  // Paralytic Surge's tiers 1 and 2 are Spell4 42352 and 51979 (`table_rows -- Spell4
+  // spell4BaseIdBaseSpell=26543`): the unit that took the save of tier 2 (a Medic of level 10 has
+  // 1 point; tier 2 needs level 10 and costs 1) casts the held tier's row.
+  let tier_of_the_surge = fn(unit: unit_state.State) {
+    let assert Ok(spell) =
+      spell_plan.in_plans(
+        plans: unit_rules.held_plans(
+          rules: world_entry_support.unit_rules(),
+          entered: unit,
+        ),
+        base: Spell4BaseId(26_543),
+      )
+      as "Paralytic Surge is planned"
+    spell.spell4_id.value
+  }
+  let #(entered, _) = driver.a_character_of(class_id: 4, level: 10)
+  assert tier_of_the_surge(entered.unit) == 42_352
+    as "the player holds tier 1: the press starts tier 1's row"
+  let #(unit, _, _, _, follows) =
+    unit_after_a_builder_save(
+      class_id: 4,
+      level: 10,
+      body: limited.body_with(
+        ids: [38_201, 16_322, 26_543, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        set: 0,
+        tier_changes: [#(26_543, 2)],
+        amp_ids: [],
+      ),
+    )
+  assert !follows as "a tier changes no standing spell"
+  assert tier_of_the_surge(unit) == 51_979
+    as "the press after buying tier 2 starts the held tier's row 51979, not tier 1's 42352"
 }
