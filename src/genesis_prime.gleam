@@ -375,6 +375,11 @@ pub fn settings(
     hand_off_shutdown_ms: 5000,
     writers: process.new_name("writers"),
     writer_shutdown_ms: 5000,
+    // The server's choice, a guess: how long a shell waits for a writer's answer before it takes
+    // the recording as failed. Too short, a slow disk append ends a healthy recorded session
+    // and cuts its file; too long, each shell stalls that long on every call while a writer is
+    // stuck. Every call is bounded either way.
+    writer_answer_ms: 5000,
     sessions: process.new_name("sessions"),
     sessions_shutdown_ms: 5000,
     registry: registry.new(),

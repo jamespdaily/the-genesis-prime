@@ -44,7 +44,7 @@ import genesis_prime/unit/supervisor as unit_supervisor
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/function
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import root/ask_support
@@ -222,6 +222,7 @@ fn join_of(id id: Int, character character: Character) -> map_message.Message {
     start: join_support.start(),
     ordinal: 1,
     stamp: step.Now(monotonic_ms: 0, filetime: 0),
+    writer: None,
   )
 }
 
@@ -539,6 +540,7 @@ fn a_unit_in_a_run(world world: World) -> #(MapProcess, start.Placement, Pid) {
       link: ConnectionId(7),
       ordinal: 1,
       stamp: step.Now(monotonic_ms: 0, filetime: 0),
+      writer: None,
     )
   let _host = connection(world, 7)
   let assert Ok(Nil) =
@@ -599,6 +601,7 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
       link: joiner,
       ordinal:,
       stamp:,
+      writer: None,
     ),
     watched,
   )

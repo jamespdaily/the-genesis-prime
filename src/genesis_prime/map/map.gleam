@@ -771,6 +771,7 @@ import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
   type CallerId, type ConnectionId, type Effect, type Now,
   type QuietServiceInput, type QuietServiceRule, type QuietServiceStep,
@@ -1136,6 +1137,7 @@ pub fn step(
         start:,
         ordinal:,
         stamp:,
+        writer:,
       ),
     )) ->
       joined(
@@ -1149,6 +1151,7 @@ pub fn step(
         start:,
         ordinal:,
         stamp:,
+        writer:,
         now_ms: input.now.monotonic_ms,
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
@@ -3595,6 +3598,7 @@ fn joined(
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,
+  writer writer: Option(Writer),
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
@@ -3618,6 +3622,7 @@ fn joined(
       start:,
       ordinal:,
       stamp:,
+      writer:,
     )
   #(state, effects_after(removal:, joining:))
 }
@@ -3648,6 +3653,7 @@ fn joined_new(
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,
+  writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
@@ -3698,6 +3704,7 @@ fn joined_new(
           link: joiner,
           ordinal:,
           stamp:,
+          writer:,
         )
       #(
         State(

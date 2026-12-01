@@ -17,6 +17,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type RingMember,
 }
@@ -145,6 +146,11 @@ pub type Message {
     /// The time of the input of the connection's shell that asked, which the unit's start
     /// takes for its own (genesis_prime/unit/start `UnitLaunch`).
     stamp: Now,
+    /// The writer of the joiner's recording, when its connection is recorded: the map copies it
+    /// into the unit's launch, and the unit writes the inputs it takes through it. The
+    /// connection's own join (`character/world_entry`) holds `None`; the connection's shell
+    /// puts its writer in before the ask leaves (`platform/socket/shell`, `Settings.recorded`).
+    writer: Option(Writer),
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the

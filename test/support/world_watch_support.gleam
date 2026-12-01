@@ -31,6 +31,7 @@ import gleam/dict
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import map/map_support
 import root/ask_support
@@ -228,6 +229,7 @@ pub fn join_at(
           start: join_support.start(),
           ordinal: 1,
           stamp: step.Now(monotonic_ms: 0, filetime: 0),
+          writer: None,
         ),
         reply,
       )

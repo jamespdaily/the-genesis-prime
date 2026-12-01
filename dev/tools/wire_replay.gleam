@@ -70,7 +70,7 @@ import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
   type Input, type ReadFailure, type Recording, type Side, NoAnswerInTime, Took,
-  Wrote,
+  TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/socket/frame
@@ -211,6 +211,9 @@ pub type Failure {
   /// Two shells of the player have each started timer `timer`, and the line
   /// that fires it does not say which.
   TimerIdShared(connection: String, timer: Int)
+  /// The connection's own shell took an input of the kind of `line`, which is recorded for
+  /// another shell of the player (the unit's).
+  TookAnotherShellsLine(connection: String, line: Int, taken: Input)
   /// The shells of the player still had work in flight at `line` after
   /// `wait_ms`: a message sent between them not taken, or a step not finished.
   WorkNeverEnded(connection: String, line: Int)
@@ -421,7 +424,7 @@ pub fn refuse_unreproducible(
                 ..,
               ) ->
               Ok(ShutdownRecorded(connection: connection.name, line: numbered.0))
-            Took(..) | Wrote(..) -> Error(Nil)
+            Took(..) | TookBy(..) | Wrote(..) -> Error(Nil)
           }
         })
       {
@@ -476,7 +479,12 @@ fn last_read_at(connection: Connection) -> Int {
 fn inputs_of(connection: Connection) -> List(Recorded) {
   list.index_map(connection.recording.lines, fn(line, index) {
     case line {
-      Took(at:, input:, ..) -> [Recorded(line: index + 1, input:, at:)]
+      Took(at:, input:, ..) -> [
+        Recorded(line: index + 1, input:, at:, shell: None),
+      ]
+      TookBy(at:, input:, shell:, ..) -> [
+        Recorded(line: index + 1, input:, at:, shell: Some(shell)),
+      ]
       Wrote(..) -> []
     }
   })
@@ -853,7 +861,7 @@ fn items_of(connection: Connection) -> List(Item) {
       fn(so_far, line, index) {
         let #(items, inputs) = so_far
         case line {
-          Took(sequence:, input:, ..) -> #(
+          Took(sequence:, input:, ..) | TookBy(sequence:, input:, ..) -> #(
             [
               Item(
                 sequence:,
@@ -1090,14 +1098,11 @@ fn act(
     }
     Fire(connection:, line:, timer:) -> {
       use Nil <- result.try(quiet(replay:, connection:, line:))
-      case
-        replay_table.await_timer(
-          table:,
-          connection:,
-          timer:,
-          within_ms: replay.wait_ms,
-        )
-      {
+      let await = case recorded_shell(session:, connection:, line:) {
+        Some(_) -> replay_table.await_unit_timer
+        None -> replay_table.await_timer
+      }
+      case await(table, connection, timer, replay.wait_ms) {
         Ok(replay_table.Started(subject:, reference:)) -> {
           process.send(
             subject,
@@ -1144,6 +1149,25 @@ fn act(
       }
     AwaitEnd(connection:, line:, by:) ->
       await_end(session:, replay:, client:, connection:, line:, by:)
+  }
+}
+
+/// The shell the recording names for the input line `line` of the connection, when it does:
+/// the name of the unit's shell.
+fn recorded_shell(
+  session session: Session,
+  connection connection: String,
+  line line: Int,
+) -> Option(String) {
+  let lines =
+    list.find(session.connections, fn(candidate) {
+      candidate.name == connection
+    })
+    |> result.map(fn(candidate) { candidate.recording.lines })
+    |> result.unwrap([])
+  case list.first(list.drop(lines, line - 1)) {
+    Ok(TookBy(shell:, ..)) -> Some(shell)
+    Ok(Took(..)) | Ok(Wrote(..)) | Error(Nil) -> None
   }
 }
 
@@ -1752,6 +1776,8 @@ fn mismatch_failure(
     replay_table.Ambiguous(line:, taken:) ->
       TookAmbiguousInput(connection:, line:, taken:)
     replay_table.TimerShared(timer:) -> TimerIdShared(connection:, timer:)
+    replay_table.OtherShell(line:, taken:) ->
+      TookAnotherShellsLine(connection:, line:, taken:)
   }
 }
 

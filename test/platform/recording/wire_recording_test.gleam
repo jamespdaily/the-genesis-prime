@@ -174,6 +174,14 @@ pub fn an_input_line_holds_its_sequence_its_whole_time_and_its_kind_test() -> Ni
   assert wire_recording.encode_line(Took(48, at(), PeerClosed))
     == "{\"sequence\":48,\"monotonic_ms\":-576460743128,\"filetime\":134380604412280090,\"in\":\"peer_closed\"}\n"
     as "an input with nothing more to keep is its kind alone"
+  assert wire_recording.encode_line(wire_recording.TookBy(
+      49,
+      at(),
+      Woken,
+      shell: "genesis_prime/unit/process",
+    ))
+    == "{\"sequence\":49,\"monotonic_ms\":-576460743128,\"filetime\":134380604412280090,\"in\":\"woken\",\"shell\":\"genesis_prime/unit/process\"}\n"
+    as "an input another shell of the player took names that shell after its kind"
 }
 
 pub fn a_write_line_holds_its_sequence_and_bytes_and_no_time_test() -> Nil {
@@ -214,21 +222,26 @@ fn every_input() -> List(wire_recording.Input) {
 
 pub fn a_recording_of_every_kind_of_line_reads_back_as_written_test() -> Nil {
   use <- owned_test.run(30_000)
+  // Each kind of input as the connection's shell took it, then as the unit's.
   let lines =
     list.index_map(every_input(), fn(input, index) {
-      Took(
-        sequence: 10 + 2 * index,
-        at: Now(
-          monotonic_ms: -5 + index,
-          filetime: 9_000_000_000_000_000 + index,
+      let at =
+        Now(monotonic_ms: -5 + index, filetime: 9_000_000_000_000_000 + index)
+      [
+        Took(sequence: 10 + 4 * index, at:, input:),
+        wire_recording.TookBy(
+          sequence: 12 + 4 * index,
+          at:,
+          input:,
+          shell: "genesis_prime/unit/process",
         ),
-        input:,
-      )
+      ]
     })
+    |> list.flatten
   let written =
     list.flat_map(lines, fn(line) {
       case line {
-        Took(sequence:, ..) -> [
+        Took(sequence:, ..) | wire_recording.TookBy(sequence:, ..) -> [
           line,
           Wrote(sequence: sequence + 1, bytes: <<7>>),
         ]

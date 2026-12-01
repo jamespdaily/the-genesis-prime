@@ -2,19 +2,15 @@
 //// number for a new connection or recording, and the logger. It is the one
 //// place a shell's rule inputs get their time and its log lines their
 //// metadata, so the connection shell and the service shell take them alike.
-//// It also holds what the two shells do alike when a recording cannot be
-//// written or ended, and the reason they give a process they end.
+//// It also holds what the shells and the writer do alike when a recording cannot be
+//// written, and the reason they give a process they end.
 
-import genesis_prime/platform/recording/recorder.{
-  type WireWriter, type WriteError,
-}
-import genesis_prime/platform/recording/wire_recording.{type Side}
+import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/step/step.{
   type About, type LogLevel, type Now, LogError, Now,
 }
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process
-import gleam/option.{type Option}
 import gleam/otp/actor
 
 /// Why a process is asked to exit; the atom `shutdown`.
@@ -106,24 +102,6 @@ pub fn log_wire_recording_failure(error: WriteError) -> Nil {
     "the wire recording could not be written: " <> recorder.describe(error),
     step.no_one,
   )
-}
-
-/// Ends the wire recording of a process that is stopping, with the side that
-/// closed the connection. A recording that cannot be ended is logged, since the
-/// process ends either way.
-pub fn finish_wire_recording(
-  writer writer: Option(WireWriter),
-  by by: Side,
-) -> Nil {
-  case recorder.close_if(writer:, sequence: unique_id(), by:) {
-    Ok(Nil) -> Nil
-    Error(error) ->
-      log(
-        LogError,
-        "the wire recording could not be finished: " <> recorder.describe(error),
-        step.no_one,
-      )
-  }
 }
 
 /// Sets the logger's primary level to info, so the info lines the shells

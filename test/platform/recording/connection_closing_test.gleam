@@ -28,7 +28,7 @@ fn started(folder: String) -> ask_support.Server {
   ask_support.start_driven(
     rule: leaving_rule.rule(),
     directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-    wire_recorder: Some(recording_support.wire_recorder(folder)),
+    wire_recorder: Some(recording_support.records(folder)),
     scripts: ask_support.driven_scripts(driven_time.new()),
     registry: None,
     locate: fn(_address) { Error(Nil) },

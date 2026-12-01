@@ -10,10 +10,12 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, WatchEnded,
 }
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set
 import support/connection_rule_support as support
 import support/join_support
 import support/map_spawn_support as spawns
+import support/recording_support
 import tools/owned_test
 
 /// The kind of each effect of a step, in order.
@@ -204,4 +206,36 @@ pub fn a_start_outcome_no_join_waits_for_is_logged_and_changes_nothing_test() ->
     )
   assert kinds(failed) == ["Log"]
   Nil
+}
+
+pub fn a_join_carries_its_writer_into_the_units_launch_test() -> Nil {
+  use <- owned_test.run(5000)
+  use folder <- recording_support.in_folder
+  // Rows: a join of a recorded connection carries its writer and the unit's launch holds it; a
+  // join of one that is not recorded carries none and the launch holds none. The map only
+  // copies it: it never calls it.
+  let #(writer, _path) =
+    recording_support.started_writer(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  list.each([Some(writer), None], fn(carried) {
+    let #(_state, first) =
+      spawns.join_unstarted_recorded(
+        state: spawns.started_with_spawns(spawns: []),
+        at_ms: 6100,
+        connection: 2,
+        x: 10.0,
+        alive: True,
+        hidden: set.new(),
+        writer: carried,
+      )
+    let assert [
+      step.OwnEffect(step.StartUnit(launch: map_message.StartsUnit(launch:), ..)),
+    ] = support.effects_of(first)
+      as "the join's step ends in the unit's start"
+    assert launch.writer == carried
+      as "the launch holds the writer the join carried"
+  })
 }

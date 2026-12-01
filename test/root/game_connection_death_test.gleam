@@ -713,6 +713,7 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
         start: join_support.start(),
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
+        writer: None,
       ),
     ))
     as "a Dominion Cassian in World 3460: the Novice start's row 51596 is that world's start of its race and faction"
@@ -961,6 +962,7 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
         start: join_support.start(),
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
+        writer: None,
       ),
     ))
 }
