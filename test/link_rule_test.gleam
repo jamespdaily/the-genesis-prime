@@ -151,7 +151,7 @@ fn selecting() -> Stage {
 }
 
 /// Character select with its list asked of the store: its ask is out.
-fn in_select_waiting() -> Stage {
+pub fn in_select_waiting() -> Stage {
   InCharacterSelect(
     holder: holder(),
     select: character_select.started(account_id: AccountId(7)).0,

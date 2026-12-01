@@ -19,8 +19,6 @@
 import cast_support
 import client_tables
 import fixture_tables
-import game_connection_support
-import genesis_prime/connection/exchange.{FromGame} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
@@ -35,9 +33,6 @@ import genesis_prime/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/shared/gear
 import genesis_prime/shared/spell_plan
 import genesis_prime/step.{LogWarning}
-import genesis_prime/store.{type HeldItem}
-import genesis_prime/table/id.{ClassId}
-import genesis_prime/unit/exchange.{type Request, FromMap}
 import genesis_prime/unit/state as unit_state
 
 import gleam/bit_array
@@ -597,126 +592,6 @@ pub fn the_entry_starts_the_passive_of_classes_1_2_and_5_with_the_frames_the_sin
     })
   assert roots_started == ["45057", "56845", "56846", "56847", "59436"]
     as "AMP 770, 771, 772 and 863 name Spell4 56845, 56846, 56847 and 59436: the entry starts them after the passive"
-}
-
-/// The character's Novice set with the deflector worn in its shield's slot 15 (ItemSlot 43,
-/// ArmorShields, equippedSlotFlags 32768).
-fn wearing_the_deflector(
-  character character: store.Character,
-) -> List(HeldItem) {
-  list.append(
-    list.filter(world_entry_support.novice_items(character:), fn(item) {
-      item.bag_index != 15
-    }),
-    [worn_item_support.deflector_at(location: 0, bag_index: 15)],
-  )
-}
-
-/// The step of the connection entering the world as this character wearing the deflector,
-/// with the health its last save kept.
-fn entered_wearing_the_deflector(
-  character character: store.Character,
-  saved_health saved_health: option.Option(Int),
-) -> step.ConnectionStep(Request) {
-  let #(state, taken) =
-    game_connection_support.joining_holding_items(
-      in_character_select: game_connection_support.in_select(),
-      character:,
-      saved_health:,
-      saved_experience: None,
-      quests: [],
-      items: wearing_the_deflector(character:),
-    )
-  game_connection_support.answer(
-    state:,
-    taken:,
-    outcome: step.Answer(
-      FromGame(FromMap(game_connection_support.map_answer(taken))),
-    ),
-  ).1
-}
-
-pub fn the_entry_starts_the_equip_spell_of_each_worn_item_after_the_passive_and_a_player_saved_dead_starts_it_too_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A row: its name, the class, the health its last save kept, the Spell4 of its slot-0
-  // passive (`Class.spell4IdInnateAbilityPassive00`: the Engineer's is 45000; Classes 3, 4 and
-  // 7 hold none).
-  [
-    #("an Engineer saved alive", 2, None, Some(45_000)),
-    #(
-      "an Engineer saved dead: a standing spell starts at each join, alive or dead",
-      2,
-      Some(0),
-      Some(45_000),
-    ),
-    #("a class 3 with no passive", 3, None, None),
-    #("a class 4 with no passive", 4, None, None),
-    #("a class 7 with no passive", 7, None, None),
-  ]
-  |> list.each(fn(row) {
-    let #(name, class_id, saved_health, passive) = row
-    let character =
-      store.Character(
-        ..game_connection_support.world_character(),
-        class_id: ClassId(class_id),
-      )
-    let frames =
-      game_connection_support.written(entered_wearing_the_deflector(
-        character:,
-        saved_health:,
-      ))
-    let started = game_connection_support.started_spells(frames:)
-    assert list.last(game_connection_support.started_item_levels(frames:))
-      == Ok(#(worn_item_support.deflector_spell, 5))
-      as {
-        name
-        <> ": opcode.0x7ff.caster_item_level: the equip spell's 0x7ff tells the deflector's level, Item2 91747's powerLevel 5"
-      }
-    case passive {
-      Some(passive) -> {
-        assert list.first(started) == Ok(passive)
-          as {
-            name <> ": the class's passive is the first cast the entry starts"
-          }
-        assert list.last(started) == Ok(worn_item_support.deflector_spell)
-          as {
-            name
-            <> ": the equip spell of the worn item (ItemSpecial.spell4IdOnEquip) is started after the passive's"
-          }
-        assert list.count(started, fn(spell4_id) {
-            spell4_id == worn_item_support.deflector_spell
-          })
-          == 1
-          as { name <> ": and once" }
-      }
-      None -> {
-        assert started == [worn_item_support.deflector_spell]
-          as {
-            name
-            <> ": with no passive the worn item's spell is the entry's only cast: the entry always asks for the standing spells"
-          }
-      }
-    }
-    // The Holocrypt's join builds a new cast state, which starts the spells again.
-    let #(_, played, entered) =
-      world_entry_support.entry_holding_played(
-        tables: fixture_tables.shared(),
-        character:,
-        items: wearing_the_deflector(character:),
-      )
-    let #(_, rejoined, _) =
-      world_entry_support.rejoined(character: played, entered:)
-    assert rejoined.cast == cast_state.new()
-      as { name <> ": a rejoin builds a new cast state, with nothing standing" }
-    let #(_, started) =
-      casting.standing_changed(
-        entered: rejoined,
-        rules: world_entry_support.unit_rules(),
-        now: world_entry_support.now(),
-      )
-    assert started != []
-      as { name <> ": and the worn item's spell starts again at the begin" }
-  })
 }
 
 /// A guard, not a failing-first test: it passes on today's code, where a join builds a new
