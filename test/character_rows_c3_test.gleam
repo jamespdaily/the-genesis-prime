@@ -25,7 +25,7 @@ import facts_support
 import fixture_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character.{type State}
+import genesis_prime/game/character.{type State, State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Draw, ToLink, ToUnit,
@@ -39,18 +39,24 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/shown
 import genesis_prime/link/message as link_message
 import genesis_prime/message/buyback_list.{BuybackList}
+import genesis_prime/message/buyback_removed
+import genesis_prime/message/currency_changed.{CurrencyChanged}
 import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/interaction_request.{InteractionRequest} as interaction_request_message
 import genesis_prime/message/item_added
+import genesis_prime/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_place
 import genesis_prime/message/item_removed
 import genesis_prime/message/item_split
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/message/unit_dialog_open.{UnitDialogOpen}
+import genesis_prime/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
 import genesis_prime/message/vendor_items.{VendorItems}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/shared/copy
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
@@ -1848,4 +1854,467 @@ pub fn interaction_rows_2_test() -> Nil {
   assert string.contains(line, "no quest")
     && !string.contains(line, "not a creature")
     as "the line says the row has no quest: a Simple unit is a unit the client's check reads"
+}
+
+// ---- interaction_rows_3: the character's rule on a sale, a buy back and a buy ----
+
+/// One step `after_ms` after the entry, then the unit's applying of each copy it sent: the state
+/// and the outs of both, which hold every frame the step writes.
+fn settling(
+  state state: State,
+  rules rules: Rules,
+  unit unit: unit_address.UnitAddress,
+  after_ms after_ms: Int,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  let #(state, outs) = at(state:, rules:, after_ms:, message:)
+  let applied =
+    list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
+          Ok(character_message.Applied(
+            from: unit,
+            kind: copy.kind_of(change:),
+            revision:,
+          ))
+        _ -> Error(Nil)
+      }
+    })
+  let #(state, released) =
+    list.fold(applied, #(state, []), fn(so_far, message) {
+      let #(state, outs) = at(state: so_far.0, rules:, after_ms:, message:)
+      #(state, list.append(so_far.1, outs))
+    })
+  #(state, list.append(outs, released))
+}
+
+/// The client's message of this id and body, as the unit forwards it with the facts of the walker
+/// `gap` away.
+fn vendor_message(
+  message_id message_id: Int,
+  body body: BitArray,
+  gap gap: Float,
+) -> character_message.Message {
+  let assert Ok(asked) = intent.for_character(message_id:, body:)
+    as "the body is one the client's reader accepts"
+  character_message.Forwarded(
+    seq: 1,
+    intent: asked,
+    facts: facts_of(picture: walker_picture(gap:, alive: True, hostile: False)),
+  )
+}
+
+fn selling(
+  place place: item_place.ItemPlace,
+  quantity quantity: Int,
+) -> character_message.Message {
+  let assert Ok(body) = vendor_sale.encode(VendorSale(place:, quantity:))
+    as "a place and a quantity of 32 bits fit the message"
+  vendor_message(message_id: 0x0166, body:, gap: 5.9)
+}
+
+fn buying_back(buyback_id buyback_id: Int) -> character_message.Message {
+  let assert Ok(body) = vendor_buyback.encode(VendorBuyback(buyback_id:))
+    as "a buyback id of 32 bits fits the message"
+  vendor_message(message_id: 0x00BB, body:, gap: 5.9)
+}
+
+fn buying(
+  unique_id unique_id: Int,
+  quantity quantity: Int,
+) -> character_message.Message {
+  let assert Ok(body) =
+    vendor_purchase.encode(VendorPurchase(unique_id:, quantity:))
+    as "a unique id and a quantity of 32 bits fit the message"
+  vendor_message(message_id: 0x00BE, body:, gap: 5.9)
+}
+
+/// The vendor's request to open its window, answered by 0xbc with the entries held.
+fn opening_the_window() -> character_message.Message {
+  interaction_request(
+    unit_id: 40,
+    kind: 0x31,
+    facts: facts_of(picture: walker_picture(
+      gap: 5.9,
+      alive: True,
+      hostile: False,
+    )),
+  )
+}
+
+/// The entries of the 0xBC the vendor's window opens with, as the id, the Item2, the quantity and
+/// the credits of each in the order sent.
+fn buyback_listed(outs outs: List(Out)) -> List(#(Int, Int, Int, Int)) {
+  let assert Ok(list_frame) =
+    list.find(written(outs:), fn(frame) { frame.message_id == 0x00BC })
+    as "a vendor within reach is answered with 0xbc"
+  let assert Ok(BuybackList(entries:)) = buyback_list.decode(list_frame.body)
+    as "opcode.0xbc: the list decodes"
+  list.map(entries, fn(entry) {
+    #(entry.buyback_id, entry.item_id, entry.quantity, entry.amount_1)
+  })
+}
+
+/// Dorian Walker's window open on a player holding 100 credits and, besides the Novice set, 5 of
+/// Item2 20791 (guid 500, inventory slot 0).
+fn at_the_window(
+  tables tables: table_store.Tables,
+  stack stack: HeldItem,
+) -> #(State, Rules, unit_address.UnitAddress) {
+  let #(state, rules, unit) =
+    a_player_holding(tables:, quests: [], items: [stack])
+  let rules =
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        vendors: vendor_support.stocking(creature_ids: [74_812]),
+      ),
+    )
+  let state =
+    State(..state, currencies: quest_turn_in_support.credits(total: 100))
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [opening_the_window()])
+  assert buyback_listed(outs:) == []
+    as "opcode.0xbc: an empty list clears the tab; nothing has been sold"
+  #(state, rules, unit)
+}
+
+fn stack_of_20791(count count: Int) -> HeldItem {
+  item_expiry_support.held(
+    guid: 500,
+    item2: 20_791,
+    location: 1,
+    bag_index: 0,
+    count:,
+    expires_at_unix_ms: None,
+  )
+}
+
+fn sold_answer(
+  amount amount: Int,
+  words words: store.ItemWords,
+) -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(
+      answer: ForItems(
+        answer: store.Sold(amount:, words: [
+          store.SoldWord(item_guid: 500, words:),
+        ]),
+      ),
+    ),
+  )
+}
+
+/// The frames the outs write to the link and the ones the unit writes first with an items copy,
+/// in the order of the outs.
+fn all_frames(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      ToUnit(unit_message.Copy(before:, ..)) -> before
+      _ -> []
+    }
+  })
+}
+
+/// A sale of 2 of the 5 items of Item2 20791 at 1 credit each (`item_price_test`) asks the store
+/// to delete them against the login's epoch and the 100 credits held (`opcode.0x166`), and its
+/// answer writes the credits' total, the gain, the stack's new count (0x17F, reason 7) and the
+/// buyback entry (0xBA), nothing before. A second sale is taken against the state the first left.
+/// The window's 0xBC then lists every entry, the oldest first, and the list belongs to the
+/// player. A buy back asks for the entry's items at the credits the sale paid, writes the total,
+/// the grown stack (0x17F, reason 16 Buyback) and the entry's removal (0xBD), takes the entry off
+/// the list, and answers an entry already bought back with 0x106 code 14 (Vendor_UnknownItem).
+pub fn interaction_rows_3_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let place = item_place.ItemPlace(location: 1, bag_index: 0)
+  let #(state, rules, unit) =
+    at_the_window(tables:, stack: stack_of_20791(count: 5))
+  let #(asked, outs) =
+    at(state:, rules:, after_ms: 0, message: selling(place:, quantity: 2))
+  let assert [Ask(request: first, ..)] = outs
+    as "the accepted sale is the store's ask, nothing written before it is saved"
+  assert first
+    == store.Items(
+      store.SellToVendor(
+        account_id: store.AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: state.saves.session_epoch,
+        currency_type_id: 1,
+        held: 100,
+        after: 102,
+        sold: [
+          store.SoldStack(
+            item_guid: 500,
+            location: 1,
+            held_count: 5,
+            sold_count: 2,
+          ),
+        ],
+      ),
+    )
+    as "opcode.0x166: 2 of the 5 held, at the 1 credit each item sells for, fenced by the login's epoch and the 100 credits held"
+  let #(sold_once, outs) =
+    settling(
+      state: asked,
+      rules:,
+      unit:,
+      after_ms: 0,
+      message: sold_answer(amount: 102, words: store.plain_words),
+    )
+  assert cast_support.ids(frames: all_frames(outs:))
+    == [0x0919, 0x00DD, 0x017F, 0x00BA]
+    as "opcode.0x919 (the total), opcode.0xdd (the gain), 0x17F (3 left, reason 7) and 0xBA (the buyback entry)"
+  let #(asked_again, outs) =
+    at(
+      state: sold_once,
+      rules:,
+      after_ms: 0,
+      message: selling(place:, quantity: 3),
+    )
+  let assert [Ask(request: second, ..)] = outs
+    as "the second sale asks the store"
+  assert second
+    == store.Items(
+      store.SellToVendor(
+        account_id: store.AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: state.saves.session_epoch,
+        currency_type_id: 1,
+        held: 102,
+        after: 105,
+        sold: [
+          store.SoldStack(
+            item_guid: 500,
+            location: 1,
+            held_count: 3,
+            sold_count: 3,
+          ),
+        ],
+      ),
+    )
+    as "the second sale is taken against the state after the first: 3 are left and 102 credits are held"
+  let #(sold_twice, _) =
+    settling(
+      state: asked_again,
+      rules:,
+      unit:,
+      after_ms: 0,
+      message: sold_answer(amount: 105, words: store.plain_words),
+    )
+  let #(_, listing) =
+    driver.steps(state: sold_twice, rules:, messages: [opening_the_window()])
+  let entries = buyback_listed(outs: listing)
+  assert entries == [#(1, 20_791, 2, 2), #(2, 20_791, 3, 3)]
+    as "opcode.0xbc: every entry held, the oldest sale first, as 0xBA adds the newest last"
+  let #(_, relisting) =
+    driver.steps(state: sold_twice, rules:, messages: [opening_the_window()])
+  assert buyback_listed(outs: relisting) == entries
+    as "a second opening sends the same list: the list belongs to the player, not the window"
+  // The buy back of entry 1 from the state after the first sale.
+  let #(back_asked, outs) =
+    at(
+      state: sold_once,
+      rules:,
+      after_ms: 0,
+      message: buying_back(buyback_id: 1),
+    )
+  let assert [Ask(request: back, ..)] = outs as "the buy back asks the store"
+  assert back
+    == store.Items(store.BuyFromVendor(
+      account_id: store.AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: state.saves.session_epoch,
+      currency_type_id: 1,
+      held: 102,
+      cost: 2,
+      grow: [store.StackGrowth(item_guid: 500, held_count: 3, new_count: 5)],
+      make: [],
+      item2_id: id.Item2Id(20_791),
+    ))
+    as "opcode.0xbb: the entry's 2 items for the 2 credits the sale paid, back into the held stack of 3"
+  let #(bought_back, outs) =
+    settling(
+      state: back_asked,
+      rules:,
+      unit:,
+      after_ms: 0,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(answer: store.Bought(amount: 100, made: [])),
+        ),
+      ),
+    )
+  let assert [total, grown, removed] = all_frames(outs:)
+    as "a 0x919, a 0x17F for the grown stack, then a 0xBD"
+  assert currency_changed.decode(total.body)
+    == Ok(CurrencyChanged(kind: 0, total: 100, field_3: 0, field_4: 0))
+    as "opcode.0x919: kind 0 sets the credits to the total the store left"
+  assert item_count_changed.decode(grown.body)
+    == Ok(ItemCountChanged(item_guid: 500, count: 5, reason: 16))
+    as "Item.CodeEnumItemUpdateReason: Buyback is 16"
+  assert buyback_removed.decode(removed.body)
+    == Ok(buyback_removed.BuybackRemoved(buyback_id: 1))
+    as "opcode.0xbd: the id of the entry bought back"
+  let #(_, listing) =
+    driver.steps(state: bought_back, rules:, messages: [opening_the_window()])
+  assert buyback_listed(outs: listing) == []
+    as "the entry left the list the character holds: opening the vendor sends none"
+  let #(_, again) =
+    driver.steps(state: bought_back, rules:, messages: [
+      buying_back(buyback_id: 1),
+    ])
+  assert !list.any(again, is_ask)
+    as "an entry already bought back asks the store nothing"
+  let assert [refusal] = written(outs: again)
+    as "and is answered with one message"
+  assert generic_error.decode(refusal.body) == Ok(GenericError(code: 14))
+    as "enum 14, Vendor_UnknownItem"
+}
+
+/// The 0x111 each item added by the outs carries: the guid and the milliseconds to its moment
+/// (`opcode.0x111.time_left`).
+fn times_left(outs outs: List(Out)) -> List(#(Int, Int)) {
+  list.filter_map(all_frames(outs:), fn(frame) {
+    case frame.message_id == item_added.message_id {
+      True -> {
+        let assert Ok(added) = item_added.decode(frame.body)
+          as "the 0x111 decodes"
+        Ok(#(added.held_item.item.item_guid, added.held_item.item.time_left_ms))
+      }
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// A timed item at a vendor: a sale of the only timed stack takes its moment off the timer, a
+/// buy back makes the stack again with the moment it had when it was sold (the countdown does not
+/// stop on the buyback list; a server choice, marked as a guess in `item_expiry`) and sends it with
+/// the time left to that moment, at least 1 once it has passed, and a purchase of a timed row
+/// makes the stack with a moment one lifetime from the purchase (`Item2.expirationTimeMinutes`),
+/// sent with its whole lifetime (`opcode.0x111.time_left`).
+pub fn interaction_rows_4_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 20791 runs out after 5 minutes and 14838 after 1, which no row of the client's
+  // vendors does.
+  use tables <- item_expiry_support.tables_with(lifetimes: [
+    #(20_791, 5),
+    #(14_838, 1),
+  ])
+  let place = item_place.ItemPlace(location: 1, bag_index: 0)
+  let stack =
+    item_expiry_support.held(
+      guid: 500,
+      item2: 20_791,
+      location: 1,
+      bag_index: 0,
+      count: 5,
+      expires_at_unix_ms: Some(unix_at(after_ms: 25_000)),
+    )
+  let #(state, rules, unit) = at_the_window(tables:, stack:)
+  let #(asked, outs) =
+    at(state:, rules:, after_ms: 0, message: selling(place:, quantity: 5))
+  let assert [Ask(..)] = outs as "the sale asks the store"
+  let #(sold, outs) =
+    settling(
+      state: asked,
+      rules:,
+      unit:,
+      after_ms: 0,
+      message: sold_answer(amount: 105, words: stack.words),
+    )
+  assert expiry_moves(outs) == [deadline_timer.CancelDeadlineTimer]
+    as "the stack sold is no longer held, so its moment is no deadline and the timer is cancelled"
+  // The buy back 15,000 ms in, 10,000 ms before the moment, and 40,000 ms in, after it.
+  list.each(
+    [
+      #(15_000, 10_000, [deadline_timer.StartDeadlineTimer(after_ms: 10_000)]),
+      #(40_000, 1, [deadline_timer.StartDeadlineTimer(after_ms: 0)]),
+    ],
+    fn(row) {
+      let #(after_ms, time_left, moves) = row
+      let #(back_asked, outs) =
+        at(state: sold, rules:, after_ms:, message: buying_back(buyback_id: 1))
+      let assert [
+        Ask(request: store.Items(store.BuyFromVendor(make: [made], ..)), ..),
+      ] = outs
+        as "the buy back asks the store to make the stack again"
+      assert made.words.expires_at_unix_ms == Some(unix_at(after_ms: 25_000))
+        as "the stack is made with the moment it had when it was sold, not a new lifetime"
+      let #(_, outs) =
+        settling(
+          state: back_asked,
+          rules:,
+          unit:,
+          after_ms:,
+          message: character_message.Answered(
+            outcome: character_ask.Answered(
+              answer: ForItems(
+                answer: store.Bought(amount: 100, made: [
+                  item_expiry_support.held(
+                    guid: 900,
+                    item2: 20_791,
+                    location: made.location,
+                    bag_index: made.bag_index,
+                    count: 5,
+                    expires_at_unix_ms: made.words.expires_at_unix_ms,
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        )
+      assert times_left(outs:) == [#(900, time_left)]
+        as "opcode.0x111.time_left: the time left to the same moment, at least 1 once it has passed"
+      assert expiry_moves(outs) == moves
+        as "the timer is set for the moment, in 0 ms when it has passed"
+    },
+  )
+  // A purchase of position 2, Item2 14838 at 67 credits.
+  let #(plain, rules, unit) =
+    at_the_window(tables:, stack: stack_of_20791(count: 5))
+  let #(buying_asked, outs) =
+    at(
+      state: plain,
+      rules:,
+      after_ms: 0,
+      message: buying(unique_id: 2, quantity: 1),
+    )
+  let assert [
+    Ask(request: store.Items(store.BuyFromVendor(make: [new_stack], ..)), ..),
+  ] = outs
+    as "the purchase asks the store to make one stack"
+  assert new_stack.words.expires_at_unix_ms == Some(unix_at(after_ms: 60_000))
+    as "the new stack runs out one lifetime, 60,000 ms, from the purchase"
+  let #(_, outs) =
+    settling(
+      state: buying_asked,
+      rules:,
+      unit:,
+      after_ms: 0,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(
+            answer: store.Bought(amount: 33, made: [
+              item_expiry_support.held(
+                guid: 900,
+                item2: 14_838,
+                location: new_stack.location,
+                bag_index: new_stack.bag_index,
+                count: 1,
+                expires_at_unix_ms: new_stack.words.expires_at_unix_ms,
+              ),
+            ]),
+          ),
+        ),
+      ),
+    )
+  assert expiry_moves(outs)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
+    as "the first timed item starts the timer for its lifetime"
+  assert times_left(outs:) == [#(900, 60_000)]
+    as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
 }
