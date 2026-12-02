@@ -213,7 +213,12 @@ pub fn place(
         )
       })
     })
-  let kill_slots = kill_slot_counts(stands:)
+  let kill_slots =
+    slot_counts(
+      stands: list.map(stands, fn(stand) {
+        #(stand.marker, list.length(stand.creatures))
+      }),
+    )
   let click_rows =
     list.flat_map(click_stands, fn(stand) {
       let taken = result.unwrap(dict.get(kill_slots, stand.marker.row.id), 0)
@@ -241,7 +246,12 @@ pub fn place(
         )
       })
     })
-  let click_slots = click_slot_counts(click_stands:)
+  let click_slots =
+    slot_counts(
+      stands: list.map(click_stands, fn(stand) {
+        #(stand.marker, list.length(stand.wants))
+      }),
+    )
   let stand_rows =
     list.flat_map(talk_stands, fn(stand) {
       let taken =
@@ -520,21 +530,10 @@ fn with_largest_counts(
   |> list.append(held, _)
 }
 
-/// How many creatures of kill objectives each marker stands, by the marker's id.
-fn kill_slot_counts(stands stands: List(Stand)) -> Dict(Int, Int) {
-  list.map(stands, fn(stand) {
-    #(stand.marker.row.id, list.length(stand.creatures))
-  })
-  |> dict.from_list
-}
-
-/// How many click targets each marker stands, by the marker's id.
-fn click_slot_counts(
-  click_stands click_stands: List(ClickStand),
-) -> Dict(Int, Int) {
-  list.map(click_stands, fn(stand) {
-    #(stand.marker.row.id, list.length(stand.wants))
-  })
+/// How many creatures each marker stands, by the marker's id, from the number each of
+/// its stands holds.
+fn slot_counts(stands stands: List(#(Marker, Int))) -> Dict(Int, Int) {
+  list.map(stands, fn(stand) { #({ stand.0 }.row.id, stand.1) })
   |> dict.from_list
 }
 
