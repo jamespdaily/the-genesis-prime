@@ -985,8 +985,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
   assert dict.size(world.objects) == 206
     as "the static objects standing in World 426"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_896
-    as "the stored and placed spawns of every world"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_902
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, and the 6 more are the placed Dominion creatures"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 864
     as "the objectives whose unit counts again"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
