@@ -17,6 +17,7 @@ const code_paths = [
   "src/genesis_prime/unit/cast/cast.gleam",
   "src/genesis_prime/character/quest/objective.gleam",
   "dev/tools/coverage/plan.gleam", "dev/tools/coverage.gleam",
+  "scripts/workflow/play_service/look.sh", "scripts/data/apply.py",
 ]
 
 fn found(test_paths: List(String)) -> List(String) {
