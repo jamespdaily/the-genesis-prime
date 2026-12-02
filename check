@@ -169,9 +169,8 @@
 #                                                       (after gleam-build)
 #   world-data     the tests tagged world_data, the whole world database's
 #                  spawn counts, in a VM of its own beside gleam-test (about a
-#                  minute alone, and a replay of the committed bot sitting over the content
-#                  it ran over); skipped where the test cannot run: GENESIS_NO_CLIENT=1,
-#                  GENESIS_WORLD_DATA unset or GENESIS_TERRAIN_DIR naming no folder
+#                  minute alone, and the content load over the real ground); skipped where the test cannot run:
+#                  GENESIS_NO_CLIENT=1 or GENESIS_WORLD_DATA unset
 #                                                       (after gleam-build)
 #   literal-area   the test run's room for persistent terms: the highest carriers
 #                  size of the literal allocator (the region the VM keeps its
@@ -1078,17 +1077,18 @@ tagged_parts_with_a_peak="real-tables world-data"
 # tagged_part_needs PART: what the part needs to run, as the reason a skip states.
 tagged_part_needs() {
   case "$1" in
-    world-data) echo "the client's tables, GENESIS_WORLD_DATA and the ground folder GENESIS_TERRAIN_DIR names (GENESIS_NO_CLIENT=1, GENESIS_WORLD_DATA unset or no ground folder here)" ;;
+    world-data) echo "the client's tables and GENESIS_WORLD_DATA (GENESIS_NO_CLIENT=1 or GENESIS_WORLD_DATA unset here)" ;;
     *) echo "the client's tables (GENESIS_NO_CLIENT=1 here)" ;;
   esac
 }
 
 # tagged_part_wanted PART: succeeds where the part's tests can run: they need the client's
 # tables, as their own guards say, and the world-data tests also Jim's world database
-# (GENESIS_WORLD_DATA) and the ground (the folder GENESIS_TERRAIN_DIR names).
+# (GENESIS_WORLD_DATA); the tests that load the content also read the ground
+# (GENESIS_TERRAIN_DIR) and fail, naming it, where it is missing.
 tagged_part_wanted() {
   [ "${GENESIS_NO_CLIENT:-}" != 1 ] || return 1
-  [ "$1" != world-data ] || { [ -n "${GENESIS_WORLD_DATA:-}" ] && [ -d "${GENESIS_TERRAIN_DIR:-}" ]; }
+  [ "$1" != world-data ] || [ -n "${GENESIS_WORLD_DATA:-}" ]
 }
 
 # tagged_part_test PART: the tests of the part's tag alone.
