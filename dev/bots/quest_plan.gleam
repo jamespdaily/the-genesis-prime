@@ -666,6 +666,7 @@ fn slot_action(
     | objective_kind.Placeholder
     | objective_kind.CollectVirtualItem(..)
     | objective_kind.CraftItem(..)
+    | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
   }

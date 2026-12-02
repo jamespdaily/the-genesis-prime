@@ -35,12 +35,14 @@ import genesis_prime/data/table/level_up_unlock
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_group_list
 import genesis_prime/data/table/spell4_thresholds
 import genesis_prime/data/table/spell_phase
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
@@ -2422,4 +2424,51 @@ pub fn the_planted_tables_hold_every_table_the_plan_and_the_activate_cast_read_t
   assert line.rows == 1 as "the one planted row of type 8"
   assert measurement.is_handled(line.status)
     as "a type 8 row aimed at the area is read by the plan"
+}
+
+pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  assert engine.handles(engine: declared, type_number: 38)
+    as "type 38 is handled: the held count of the schematic's output item"
+  let assert Ok(gap) =
+    list.find(declared.partial, fn(gap) { gap.type_number == 38 })
+    as "type 38 has a partial entry"
+  assert gap.fact_key == "QuestObjective.type.38"
+  assert string.contains(gap.reason, "972")
+    as "the gap names the rows with no TradeskillSchematic2 row"
+  assert coverage_support.has_record(
+    facts: coverage_support.fact_file(),
+    key: gap.fact_key,
+  )
+    as "the fact the type rests on is a record the fact file holds"
+}
+
+pub fn type_38_gap_rows_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let schematic_ids =
+    list.map(tradeskill_schematic2.all(tables), fn(row) {
+      tradeskill_schematic2.id(row).value
+    })
+  let without_a_schematic =
+    quest_objective.all(tables)
+    |> list.filter(fn(row) {
+      row.type_ == 38 && !list.contains(schematic_ids, row.data)
+    })
+  assert without_a_schematic != []
+    as "type 38 rows name no TradeskillSchematic2 row (972 when the gap was measured)"
+  let declared = coverage_support.engine_named("Quest objectives")
+  let assert Ok(gap) =
+    list.find(declared.partial, fn(gap) { gap.type_number == 38 })
+    as "type 38 has a partial entry"
+  assert string.contains(
+    gap.reason,
+    int.to_string(list.length(without_a_schematic))
+      <> " rows with no TradeskillSchematic2 row",
+  )
+    as "the entry names the rows no schematic row backs, computed from the two tables"
 }

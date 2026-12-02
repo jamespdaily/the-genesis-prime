@@ -93,6 +93,7 @@ pub fn units_of(
     | objective_kind.KillByDifficulty(_)
     | objective_kind.CollectItem(_)
     | objective_kind.CraftItem(_)
+    | objective_kind.ObtainSchematic(_)
     | objective_kind.VisitZone(_)
     | objective_kind.ReachPlace
     | objective_kind.FinishQuest(_)

@@ -1052,6 +1052,84 @@ pub fn settle_counts_type_33_through_the_schematic_output_item_test() -> Nil {
     as "and finishes the quest"
 }
 
+/// Objective 13485 of quest 7415 (type 33, schematic 374, output Item2 21484) made a work
+/// order as QuestObjective rows 9305 and 10999 are: type 38 and a count above 1. The
+/// fixture holds no type 38 row, so the real rows' type and count are set on this one.
+fn work_order_edits(data data: Int) -> List(#(Int, String, Int)) {
+  [#(13_485, "type", 38), #(13_485, "count", 12), #(13_485, "data", data)]
+}
+
+pub fn settle_counts_type_38_through_the_schematic_output_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_objectives(edits: work_order_edits(data: 374))
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 7415, progress: [0]),
+    ])
+  let held_output = fn(stack) {
+    settled(
+      log:,
+      tables:,
+      items: [held(item: 21_484, at: 1, slot: 0, stack:)],
+      zones: [],
+    )
+  }
+  assert held_output(11).effects
+    == [SendProgress(quest_id: 7415, objective_index: 0, progress: 11)]
+    as "11 of the 12 the objective needs: progress 11 and no state"
+  let done = held_output(12)
+  assert done.effects
+    == [
+      SendProgress(quest_id: 7415, objective_index: 0, progress: 12),
+      SendState(quest_id: 7415, state: 2),
+    ]
+    as "12 held: progress 12 and state 2 (the held output item counts: the server's guess)"
+  assert settled(
+      log:,
+      tables:,
+      items: [held(item: 374, at: 1, slot: 0, stack: 12)],
+      zones: [],
+    )
+    == Advanced(log:, effects: [])
+    as "the item whose id is the schematic's id counts for nothing"
+  let fallen =
+    settled(
+      log: done.log,
+      tables:,
+      items: [held(item: 21_484, at: 1, slot: 0, stack: 5)],
+      zones: [],
+    )
+  assert fallen.effects
+    == [
+      SendProgress(quest_id: 7415, objective_index: 0, progress: 5),
+      SendState(quest_id: 7415, state: 1),
+    ]
+    as "a count that falls from 12 to 5 sends progress 5 and takes the done bit away"
+  assert quest_log.stored_state(log: fallen.log, quest_id: 7415) == 1
+    as "the Achieved quest is Accepted again"
+}
+
+pub fn settle_leaves_a_type_38_objective_with_no_schematic_row_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Row 10999 has data 40, which no TradeskillSchematic2 row has (972 type 38 rows are so).
+  use tables <- quest_support.with_objectives(edits: work_order_edits(data: 40))
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 7415, progress: [0]),
+    ])
+  assert settled(
+      log:,
+      tables:,
+      items: [
+        held(item: 21_484, at: 1, slot: 0, stack: 12),
+        held(item: 40, at: 1, slot: 1, stack: 12),
+      ],
+      zones: [],
+    )
+    == Advanced(log:, effects: [])
+    as "an objective whose schematic has no row counts nothing and does not crash"
+}
+
 pub fn settle_sends_progress_before_the_state_both_ways_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- quest_support.with_objectives(edits: [])

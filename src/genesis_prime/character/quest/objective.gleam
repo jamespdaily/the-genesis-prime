@@ -1437,7 +1437,7 @@ fn held_item(
 ) -> Result(Item2Id, Nil) {
   case
     objective_kind.collected_item(objective.kind),
-    objective_kind.crafted_schematic(objective.kind)
+    objective_kind.output_schematic(objective.kind)
   {
     Ok(item2_id), _ -> Ok(item2_id)
     Error(Nil), Ok(schematic_id) -> {
