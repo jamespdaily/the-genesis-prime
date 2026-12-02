@@ -186,6 +186,7 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
     effect_kind.Immunity
     | effect_kind.SummonPet
+    | effect_kind.GiveSchematic
     | effect_kind.UnitState
     | effect_kind.Unread(..) -> []
   }

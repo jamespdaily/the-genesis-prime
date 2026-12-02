@@ -43,6 +43,7 @@ import genesis_prime/shared/unit/copy.{
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 /// What the unit holds of the character's values.
 pub type Copies {
@@ -50,6 +51,8 @@ pub type Copies {
     bars: Bars,
     quests: Quests,
     items: List(HeldItem),
+    /// The recipes the character holds (TradeskillSchematic2 ids), as its last items copy said.
+    schematics: Set(Int),
     gear: Gear,
     revisions: Revisions,
     unconfirmed: List(Unconfirmed),
@@ -95,11 +98,21 @@ pub fn entering(
   bars bars: Bars,
   quests quests: Quests,
   items items: List(HeldItem),
+  schematics schematics: Set(Int),
   gear gear: Gear,
   answered answered: Int,
   revisions revisions: Revisions,
 ) -> Copies {
-  Copies(bars:, quests:, items:, gear:, revisions:, unconfirmed: [], answered:)
+  Copies(
+    bars:,
+    quests:,
+    items:,
+    schematics:,
+    gear:,
+    revisions:,
+    unconfirmed: [],
+    answered:,
+  )
 }
 
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
@@ -163,8 +176,12 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:) ->
-          items_taken(copies: Copies(..copies, revisions:), items:, answered:)
+        ItemsChanged(items:, answered:, schematics:) ->
+          items_taken(
+            copies: Copies(..copies, schematics:, revisions:),
+            items:,
+            answered:,
+          )
         GearChanged(gear:) ->
           applied(copies: Copies(..copies, gear:, revisions:), change:)
         QuestsChanged(quests:) ->
@@ -225,5 +242,9 @@ fn items_taken(
       }
     })
   let copies = Copies(..before, items: final, unconfirmed: remaining, answered:)
-  Applied(copies:, change: ItemsChanged(items:, answered:), corrections:)
+  Applied(
+    copies:,
+    change: ItemsChanged(items:, answered:, schematics: copies.schematics),
+    corrections:,
+  )
 }

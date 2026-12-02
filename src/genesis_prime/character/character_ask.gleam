@@ -15,9 +15,11 @@
 ////             an answer of the items  ─▶ ReadItems   (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (a spend: the charge stays, no copy is sent)
+////                                                (a spend: the store may have committed the spend and
+////                                                its recipes together, so the next entry reads both;
+////                                                no copy and no 0x085F is sent)
 //// Learning    an answer of the schematics ─▶ ReadSchematics   (Added, AlreadyStored, NotHeld, SchematicRefused)
-////             not running, ended, no answer in time
+////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
@@ -102,13 +104,15 @@ pub type Kind {
   Granting(grant: dev_command.Grant)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
-  /// against `facts`. Its answer, whatever it is, is an items copy that names `ref` answered; a
-  /// failure to answer ends the connection and sends none.
+  /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
+  /// store request saves. Its answer, whatever it is, is an items copy that names `ref`
+  /// answered; a failure to answer ends the connection and sends none.
   Spending(
     ref: Int,
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
+    teaches: List(Int),
   )
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.

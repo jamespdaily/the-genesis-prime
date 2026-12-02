@@ -223,6 +223,7 @@ fn press(scene scene: Scene, guid guid: Int) -> Result(Scene, Nil) {
               ref:,
               item_guid: guid,
               facts: facts_support.none(),
+              teaches: [],
             ),
           ]),
         ),
@@ -399,7 +400,11 @@ fn changed_by_the_character(
       unit_message.Copy(
         from: scene.character.address,
         revision:,
-        change: ItemsChanged(items:, answered: scene.character.spend_answered),
+        change: ItemsChanged(
+          items:,
+          answered: scene.character.spend_answered,
+          schematics: scene.character.schematics,
+        ),
         before:,
       ),
     ]),
@@ -653,6 +658,7 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
         ref: 1,
         item_guid: stack_guid,
         facts: facts_support.none(),
+        teaches: [],
       ),
     ]
     as "the press writes the inventory frame (0x17f, the stack lowered) and tells the character the spend numbered 1"

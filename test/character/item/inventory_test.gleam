@@ -1098,12 +1098,15 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.DeleteItem(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      item: stack,
-    ))
+    == store.Items(
+      store.DeleteItem(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        item: stack,
+        learn: [],
+      ),
+    )
     as "the store is asked for the delete, fenced by the login's epoch and the item as held"
   let #(left, effects) =
     inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)

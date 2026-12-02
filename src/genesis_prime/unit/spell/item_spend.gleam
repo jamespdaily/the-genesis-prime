@@ -6,11 +6,14 @@
 ////
 //// ```
 //// InWorld ─ cast.use_item gave Started ─▶ the row's limits, copies.predicted
-////     nothing to spend ─▶ cast.item_started at the press, its effects carried out
+////     nothing to spend ─▶ cast.item_started at the press, its effects carried out, then
+////       Learn(unit, recipe) for each recipe the item's spell teaches (nothing is spent, so
+////       there is no spend to carry them)
 ////     otherwise, in this order:
 ////       the inventory frame, cast.item_started at the press (adopted with the press id), its
-////       effects, then Spend(unit, ref, guid, facts) taken by the character, which asks the
-////       store (the connection waits on it, other inputs held)
+////       effects, then Spend(unit, ref, guid, facts, teaches) taken by the character, which asks
+////       the store to save the spend and the recipes together (the connection waits on it,
+////       other inputs held)
 //// ```
 ////
 //// - **The press is checked once, at the press, against the unit's own copy of the items**, and
@@ -51,7 +54,7 @@ pub type Release =
 /// this module's header): the unit's items lowered (`copies.predicted`), the inventory frame
 /// written, the cast made at the press's time (`cast.item_started`), adopted and its effects
 /// carried out, and `Spend(unit, ref, item_guid, facts)` told to the character. A use that
-/// spends nothing makes the cast and tells nothing.
+/// spends nothing but teaches recipes tells the character `Learn` for each instead.
 pub fn pressed(
   entered entered: unit_state.State,
   rules rules: UnitRules,
@@ -93,9 +96,21 @@ pub fn pressed(
           ref:,
           item_guid: item.item_guid,
           facts: unit_state.facts_of(entered:, now:),
+          teaches: press.teaches,
         )),
       ]),
     )
-    option.None -> #(entered, written)
+    option.None -> #(
+      entered,
+      list.append(
+        written,
+        list.map(press.teaches, fn(tradeskill_schematic2_id) {
+          out.ToCharacter(message: character_message.Learn(
+            from: entered.address,
+            tradeskill_schematic2_id:,
+          ))
+        }),
+      ),
+    )
   }
 }

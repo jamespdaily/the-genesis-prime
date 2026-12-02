@@ -86,6 +86,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import shared/quest/prerequisite_support
 import support/attacker_support
 import support/client_tables
@@ -584,6 +585,7 @@ pub fn caster() -> Caster {
     stats: attacker_support.fresh(),
     vitals: damage.Vitals(health: 0, max_health: 0, shield: 0, max_shield: 0),
     heal_scaling: heal_split.unscaled,
+    schematics: set.new(),
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
       race_id: 1,

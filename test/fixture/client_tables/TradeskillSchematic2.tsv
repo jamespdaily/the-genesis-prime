@@ -1,2 +1,6 @@
 ID	localizedTextIdName	tradeSkillId	item2IdOutput	item2IdOutputFail	outputCount	lootId	tier	flags	item2IdMaterial00	item2IdMaterial01	item2IdMaterial02	item2IdMaterial03	item2IdMaterial04	materialCost00	materialCost01	materialCost02	materialCost03	materialCost04	tradeskillSchematic2IdParent	vectorX	vectorY	radius	critRadius	item2IdOutputCrit	outputCountCritBonus	priority	maxAdditives	discoverableQuadrant	discoverableRadius	discoverableAngle	tradeskillCatalystOrderingId
 374	234261	17	21484	0	1	0	1	1	14700	81821	0	0	0	3	2	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0x00000000	0x00000000	0
+982	298133	2	12912	0	3	0	1	0	12901	14426	0	0	0	2	2	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0x00000000	0x00000000	0
+1254	0	16	14912	0	5	0	4	0	14784	14995	0	0	0	10	4	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0x00000000	0x00000000	0
+1256	0	16	14914	0	5	0	4	0	0	0	0	0	0	0	0	0	0	0	1254	0x40c00000	0x40000000	0x3f800000	0x00000000	0	0	0	0	0	0x00000000	0x00000000	0
+3296	0	16	49342	16034	5	0	6	0	14778	15000	15001	0	0	1	2	2	0	0	0	0x00000000	0x00000000	0x3f800000	0x00000000	0	0	0	0	0	0x00000000	0x00000000	0

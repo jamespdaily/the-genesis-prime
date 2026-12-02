@@ -22,10 +22,12 @@
 ////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
-////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
-////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/shared/item/item_charge)
+////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
+////        the recipes); its answer, saved or refused: Copy(Items, answered: ref, before: one 0x085F
+////        for each recipe the set lacked, the set having gained them), the objectives, the timer
+////        (genesis_prime/shared/item/item_charge)
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
-////        its answer: Added ─▶ the set and one 0x085F; AlreadyStored ─▶ the set only; NotHeld and
+////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
@@ -317,10 +319,10 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
-    character_message.Spend(from:, ref:, item_guid:, facts:) ->
+    character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:)
+        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, teaches:)
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -643,8 +645,18 @@ fn read_items(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
       grant_answered(state:, rules:, grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:) ->
-      spend_answered(state:, rules:, now:, ref:, item:, spend:, facts:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
+      spend_answered(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        teaches:,
+        answer:,
+      )
     character_ask.SavingPlace(..)
     | character_ask.Learning(..)
     | character_ask.Summoning(..)
@@ -2559,30 +2571,14 @@ fn learn_taken(
   rules rules: Rules,
   tradeskill_schematic2_id tradeskill_schematic2_id: Int,
 ) -> #(State, List(Out)) {
-  case
-    schematic_book.learn(
+  let taught =
+    schematic_book.taught(
       known: state.schematics,
       tables: rules.tables,
-      schematic: tradeskill_schematic2_id,
+      recipes: [tradeskill_schematic2_id],
     )
-  {
-    schematic_book.NoRow -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "a learn of the recipe "
-          <> int.to_string(tradeskill_schematic2_id)
-          <> ", which the TradeskillSchematic2 table has no row for, was dropped",
-      ),
-    ])
-    schematic_book.AlreadyKnown -> #(state, [
-      Log(
-        level: LogDebug,
-        text: "a learn of the recipe "
-          <> int.to_string(tradeskill_schematic2_id)
-          <> ", which the character holds, was dropped",
-      ),
-    ])
-    schematic_book.Learned(message:) ->
+  case taught.told, taught.dropped {
+    [message, ..], _ ->
       asks_items(
         state:,
         request: store.Schematics(store.LearnSchematic(
@@ -2593,15 +2589,28 @@ fn learn_taken(
         )),
         kind: character_ask.Learning(message:),
       )
+    [], [_, ..] -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a learn of a recipe was dropped: "
+          <> schematic_book.dropped_text(dropped: taught.dropped),
+      ),
+    ])
+    [], [] -> #(state, [
+      Log(
+        level: LogDebug,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the character holds, was dropped",
+      ),
+    ])
   }
 }
 
-/// The store answered a learn: a recipe stored is added to the set and told in 0x085F; one
-/// already stored is added and told nothing, though a frame would be right there (the client can
-/// hold only a recipe this login told it, so one the set lacked it lacks too); the step that
-/// combines the spend and the learn decides it; no learn reaches such an answer on its own.
-/// A character another login holds, or an id the database refused, changes nothing and tells
-/// nothing, and play goes on.
+/// The store answered a learn: a recipe stored, or already stored, is added to the set and told in
+/// 0x085F, because the client holds only a recipe this login told it and the set lacked this one
+/// (`schematic_book`); the unit is given the set in an items copy. A character another login holds,
+/// or an id the database refused, changes nothing and tells nothing, and play goes on.
 fn learn_answered(
   state state: State,
   message message: schematic_learned.SchematicLearned,
@@ -2613,16 +2622,23 @@ fn learn_answered(
       ..state,
       schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
     )
+  let told = fn(state, logs) {
+    let #(state, written) =
+      writing(state:, frames: [schematic_book.frame(message:)])
+    let #(state, copied, _) =
+      items_copied(state:, items: state.items, before: [])
+    #(state, list.flatten([logs, written, copied]))
+  }
   case answer {
-    store.Added ->
-      writing(state: added, frames: [schematic_book.frame(message:)])
-    store.AlreadyStored -> #(added, [
-      Log(
-        level: LogDebug,
-        text: named
-          <> " was already stored: the character learned it before, and the answer was not seen",
-      ),
-    ])
+    store.Added -> told(added, [])
+    store.AlreadyStored ->
+      told(added, [
+        Log(
+          level: LogDebug,
+          text: named
+            <> " was already stored: the character learned it before, and the answer was not seen; the client may not hold it, so it is told",
+        ),
+      ])
     store.NotHeld -> #(state, [
       Log(
         level: LogWarning,
@@ -2750,7 +2766,11 @@ fn items_copied(
   let #(state, out, wait) =
     copy_sent(
       state:,
-      change: ItemsChanged(items:, answered: state.spend_answered),
+      change: ItemsChanged(
+        items:,
+        answered: state.spend_answered,
+        schematics: state.schematics,
+      ),
       before:,
     )
   #(state, [out], [wait])
@@ -2789,6 +2809,7 @@ fn spend_taken(
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
+  teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -2808,7 +2829,8 @@ fn spend_taken(
           <> int.to_string(item_guid)
           <> ": its use is not charged",
       )
-    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:)
+    True, Some(item) ->
+      spend_asked(state:, rules:, ref:, item:, facts:, teaches:)
   }
 }
 
@@ -2819,6 +2841,7 @@ fn spend_asked(
   ref ref: Int,
   item item: HeldItem,
   facts facts: unit_facts.Facts,
+  teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
   let tables = rules.tables
   let limits =
@@ -2849,13 +2872,14 @@ fn spend_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
+          learn: teaches,
         )
       {
         Some(request) ->
           asks_items(
             state:,
             request:,
-            kind: character_ask.Spending(ref:, item:, spend:, facts:),
+            kind: character_ask.Spending(ref:, item:, spend:, facts:, teaches:),
           )
         None ->
           spend_unwritten(
@@ -2896,11 +2920,12 @@ fn spend_answered(
   item item: HeldItem,
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
+  teaches teaches: List(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
     "the spend of a charge of the item " <> int.to_string(item.item_guid)
-  let answered = fn(items, logs) {
+  let answered = fn(state, items, logs, frames) {
     items_left(
       state:,
       rules:,
@@ -2909,7 +2934,7 @@ fn spend_answered(
       seq: None,
       left: ItemsLeft(
         logs:,
-        frames: [],
+        frames:,
         items:,
         currencies: state.currencies,
         buyback: state.buyback,
@@ -2919,25 +2944,43 @@ fn spend_answered(
     )
   }
   case answer {
-    store.ItemsSaved ->
-      answered(item_charge.spent(items: state.items, item:, spend:).0, [])
+    store.ItemsSaved -> {
+      let #(taught, logs, frames) =
+        recipes_taught(state:, rules:, teaches:, because: what)
+      answered(
+        taught,
+        item_charge.spent(items: state.items, item:, spend:).0,
+        logs,
+        frames,
+      )
+    }
     store.ItemsNotSaved ->
-      answered(state.items, [
-        Log(
-          level: LogWarning,
-          text: what
-            <> ": a later login holds the character, or the item is not as the server holds it",
-        ),
-      ])
+      answered(
+        state,
+        state.items,
+        [
+          Log(
+            level: LogWarning,
+            text: what
+              <> ": a later login holds the character, or the item is not as the server holds it",
+          ),
+        ],
+        [],
+      )
     store.SaveRefused(constraint:) ->
-      answered(state.items, [
-        Log(
-          level: LogError,
-          text: what
-            <> ": the store refused the change by the constraint "
-            <> constraint,
-        ),
-      ])
+      answered(
+        state,
+        state.items,
+        [
+          Log(
+            level: LogError,
+            text: what
+              <> ": the store refused the change by the constraint "
+              <> constraint,
+          ),
+        ],
+        [],
+      )
     store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
@@ -2949,6 +2992,40 @@ fn spend_answered(
       ),
     ])
   }
+}
+
+/// The set with the recipes a saved spend taught, the log lines of any the table has no row for
+/// (the unit judged them, so one is a fault of the tables), and one 0x085F for each recipe the
+/// set lacked before the answer, in order: a recipe the set holds is told nothing
+/// (`schematic_book`).
+fn recipes_taught(
+  state state: State,
+  rules rules: Rules,
+  teaches teaches: List(Int),
+  because because: String,
+) -> #(State, List(Out), List(Frame)) {
+  let taught =
+    schematic_book.taught(
+      known: state.schematics,
+      tables: rules.tables,
+      recipes: teaches,
+    )
+  let logs = case taught.dropped {
+    [] -> []
+    dropped -> [
+      Log(
+        level: LogWarning,
+        text: because
+          <> " taught recipes: "
+          <> schematic_book.dropped_text(dropped:),
+      ),
+    ]
+  }
+  #(
+    State(..state, schematics: taught.known),
+    logs,
+    list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
+  )
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the

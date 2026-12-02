@@ -36,7 +36,6 @@ import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/player_health
 import genesis_prime/data/message/spell_cast_refused
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/exchange.{FromStore} as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -45,7 +44,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
-  ForItems, ItemsSaved, NewItem, SpendItem,
+  ForItems, ItemsSaved, SpendItem,
 }
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
@@ -79,35 +78,6 @@ fn charged_rows(
     rows: support_items.charged_rows(cast_time_ms:, cooldown_ms:),
     reaching: [],
     body:,
-  )
-}
-
-/// A press of the item at `place` with this client cast id, at `ms`.
-fn pressed(
-  state state: game_connection.State,
-  client_cast_id client_cast_id: Int,
-  place place: ItemPlace,
-  at ms: Int,
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  connection_support.at(
-    state:,
-    ms:,
-    event: OwnEvent(step.Read(support_items.press(client_cast_id:, place:))),
-  )
-}
-
-/// The store's answer to the ask in the step, at `ms`.
-fn answered_at(
-  state state: game_connection.State,
-  taken taken: ConnectionStep(Request),
-  outcome outcome: Outcome(Answer),
-  at ms: Int,
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  let assert Some(ask) = support.asked(taken) as "the step ends in an ask"
-  connection_support.at(
-    state:,
-    ms:,
-    event: OwnEvent(step.Answered(ask: ask.ask, outcome:)),
   )
 }
 
@@ -206,6 +176,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
           item: support_items.stack(count: 5),
           stack_count: 4,
           charges: 1,
+          learn: [],
         ),
         told: Count(guid: 4_000_002, count: 4, reason: 1),
         why: "a stack of 5 is lowered to 4 by 0x17f with reason 1 (ConsumeCharge)",
@@ -220,6 +191,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
           item: support_items.single(charges: 3),
           stack_count: 1,
           charges: 2,
+          learn: [],
         ),
         told: Charges(guid: 4_000_001, charges: 2),
         why: "an item of 3 charges holds 2: 0xca",
@@ -232,6 +204,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: support_items.single(charges: 1),
+          learn: [],
         ),
         told: Removed(guid: 4_000_001, reason: 1),
         why: "the last charge removes the item by 0x148 with reason 1",
@@ -240,7 +213,12 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
     fn(row) {
       let state = support_items.seeing_a_shack(tables:, items: row.items)
       let #(state, taken) =
-        pressed(state:, client_cast_id: 9, place: row.place, at: 0)
+        support_items.pressed(
+          state:,
+          client_cast_id: 9,
+          place: row.place,
+          at: 0,
+        )
       assert support_items.spend_asked(taken) == row.asks
         as "the character asks the store with the item as it holds it"
       assert list.take(ids(taken:), 4) |> list.drop(1)
@@ -249,14 +227,19 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
       let assert [first, ..] = connection_support.written(taken:)
       assert told_by(frame: first) == row.told as row.why
       let #(state, answered) =
-        answered_at(state:, taken:, outcome: saved(), at: 0)
+        support_items.answered_at(state:, taken:, outcome: saved(), at: 0)
       let counted = list.drop(ids(taken:), 4)
       assert counted != [] && list.all(counted, fn(id) { id == 0x0361 })
         as "opcode.0x361: the count of quest 4743's objectives, which the go raised, comes last of the press: after the inventory frame and the cast's frames, as the use event goes to the character inside the release, before the spend, and the end-of-input work (the moves, the save, the creatures) waits for the answer"
       assert ids(taken: answered) == []
         as "the answer writes nothing: the unit's copy already agrees with the store, so no true frame follows, and the spend opens no objective the press did not"
       let #(_, again) =
-        pressed(state:, client_cast_id: 9, place: row.place, at: 1)
+        support_items.pressed(
+          state:,
+          client_cast_id: 9,
+          place: row.place,
+          at: 1,
+        )
       assert ids(taken: again) == [] && support.asked(again) == None
         as "the press id is recorded at the press: the same id spends nothing"
     },
@@ -272,14 +255,19 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
       support_items.single(charges: 3),
     ])
   let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
+    support_items.pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   // While the spend is out the shell takes no message or timer: the strike the map sent and the
   // save timer that fired wait in the mailbox, in that order, and are taken after the answer.
   assert list.take(ids(taken:), 4) == [0x00CA, 0x07FD, 0x07F4, 0x07FE]
     as "the spend's frame and the cast's were written at the press, before the strike"
   let #(_, answered) =
     connection_support.taken_after(
-      answered: answered_at(state:, taken:, outcome: saved(), at: 3),
+      answered: support_items.answered_at(
+        state:,
+        taken:,
+        outcome: saved(),
+        at: 3,
+      ),
       arrived: [
         fn(state) {
           connection_support.at(
@@ -318,8 +306,9 @@ pub fn a_cast_started_at_the_press_keeps_its_cooldown_from_the_press_test() -> N
       support_items.single(charges: 3),
     ])
   let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
+    support_items.pressed(state:, client_cast_id: 9, place: single_place, at: 0)
+  let #(state, _) =
+    support_items.answered_at(state:, taken:, outcome: saved(), at: 400)
   // The cooldown (2000 ms) runs from the press at 0 ms, not from the answer at 400 ms
   // (Design R10: the cast's times are the press's), and ends at 2000 ms.
   assert_cooldown_ends_at(state:, ends_ms: 2000)
@@ -344,7 +333,12 @@ fn assert_cooldown_ends_at(
     fn(row) {
       let #(at, result, why) = row
       let #(_, again) =
-        pressed(state:, client_cast_id: 10, place: single_place, at:)
+        support_items.pressed(
+          state:,
+          client_cast_id: 10,
+          place: single_place,
+          at:,
+        )
       assert ids(taken: again) == [0x07FC] as why
       assert refusal_of(taken: again)
         == #(10, support_items.grenade_spell, result)
@@ -362,15 +356,25 @@ pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_targ
       support_items.single(charges: 3),
     ])
   let #(_, late) =
-    pressed(state: fresh, client_cast_id: 9, place: single_place, at: 400)
+    support_items.pressed(
+      state: fresh,
+      client_cast_id: 9,
+      place: single_place,
+      at: 400,
+    )
   assert refusal_of(taken: late) == #(9, support_items.grenade_spell, 105)
     as "the runner is 4.0 further away at 400 ms, beyond Spell4 26663's targetMaxRange 30.0 (TargetRangeMax 105): a press made at 400 ms is refused"
   let #(state, taken) =
-    pressed(state: fresh, client_cast_id: 9, place: single_place, at: 0)
+    support_items.pressed(
+      state: fresh,
+      client_cast_id: 9,
+      place: single_place,
+      at: 0,
+    )
   assert list.take(ids(taken:), 3) == [0x00CA, 0x07FD, 0x07F4]
     as "the press decided at 0 ms, in range, starts at once: the inventory frame, the cast's start and its go, and no refusal"
   let #(state, answered) =
-    answered_at(state:, taken:, outcome: saved(), at: 400)
+    support_items.answered_at(state:, taken:, outcome: saved(), at: 400)
   assert !list.contains(ids(taken: answered), 0x07FC)
     && support.asked(answered) == None
     as "the answer judges nothing: the cast is decided once, so the one charge is spent once"
@@ -391,12 +395,13 @@ pub fn a_cast_with_a_cast_time_starts_its_timers_at_the_press_test() -> Nil {
       support_items.single(charges: 3),
     ])
   let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
+    support_items.pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   assert list.length(connection_support.cast_timers(steps: [taken], ms: 0)) >= 1
     as "the cast's go timer starts at the press, as the cast is adopted at the press"
   assert list.take(ids(taken:), 2) |> list.drop(1) == [0x07FD]
     as "opcode.0x7fd follows the inventory frame; the go waits for its timer"
-  let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 10)
+  let #(_, answered) =
+    support_items.answered_at(state:, taken:, outcome: saved(), at: 10)
   assert connection_support.cast_timers(steps: [answered], ms: 10) == []
     as "the answer starts no cast timer"
 }
@@ -414,30 +419,6 @@ fn with_a_heal_over_time(body body: fn(table_store.Tables) -> a) -> a {
   )
 }
 
-/// Every cast timer the steps leave pending, fired in due order at its due time, with the
-/// timers each firing starts; the due times in the order they fired.
-fn fired_in_order(
-  state state: game_connection.State,
-  pending pending: List(#(Int, step.TimerId)),
-) -> List(Int) {
-  case list.sort(pending, fn(a, b) { int.compare(a.0, b.0) }) {
-    [] -> []
-    [#(due, timer), ..rest] -> {
-      let #(state, taken) = connection_support.fired_at(state:, timer:, ms: due)
-      [
-        due,
-        ..fired_in_order(
-          state:,
-          pending: list.append(
-            rest,
-            connection_support.cast_timers(steps: [taken], ms: due),
-          ),
-        )
-      ]
-    }
-  }
-}
-
 /// Kept: the lasting and periodic effects run from the press: the unit's, and no unit rule test pins it yet.
 pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -447,12 +428,13 @@ pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() ->
       support_items.single(charges: 3),
     ])
   let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
+    support_items.pressed(state:, client_cast_id: 9, place: single_place, at: 0)
+  let #(state, _) =
+    support_items.answered_at(state:, taken:, outcome: saved(), at: 400)
   // The cast starts at the press, 0 ms: the heal's four ticks (tickTime 1000, durationTime
   // 4000) are due 1000, 2000, 3000 and 4000 ms after it, and the lasting effect ends with the
   // last.
-  assert fired_in_order(
+  assert fired_due(
       state:,
       pending: connection_support.cast_timers(steps: [taken], ms: 0),
     )
@@ -461,35 +443,6 @@ pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() ->
 }
 
 // ---- on the real store ----
-
-/// A stored character holding the Engineer's worn items and these items in its bags.
-fn stored_holding(items items: List(NewItem)) -> Stored {
-  account_store_support.stored_holding(
-    worn: character_support.row_466_items(),
-    items:,
-  )
-}
-
-fn bag_item(
-  item2 item2: Int,
-  bag_index bag_index: Int,
-  count count: Int,
-  charges charges: Int,
-) -> NewItem {
-  NewItem(
-    item2_id: Item2Id(item2),
-    location: 1,
-    bag_index:,
-    stack_count: count,
-    charges:,
-  )
-}
-
-/// The items of the bags the store holds now, as a login finds them.
-fn loaded(stored stored: Stored) -> #(Int, List(HeldItem)) {
-  let #(epoch, items) = account_store_support.loaded(stored:)
-  #(epoch, list.filter(items, fn(item) { item.location == 1 }))
-}
 
 /// The store's answer to the connection's request.
 fn store_answer(
@@ -512,10 +465,11 @@ fn used_on_the_store(
   place place: ItemPlace,
   at ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, taken) = pressed(state:, client_cast_id:, place:, at: ms)
+  let #(state, taken) =
+    support_items.pressed(state:, client_cast_id:, place:, at: ms)
   let outcome =
     store_answer(stored:, request: support_items.spend_asked(taken:))
-  let #(state, _) = answered_at(state:, taken:, outcome:, at: ms)
+  let #(state, _) = support_items.answered_at(state:, taken:, outcome:, at: ms)
   #(state, taken)
 }
 
@@ -541,7 +495,7 @@ fn entry_of_item(
   stored stored: Stored,
   guid guid: Int,
 ) -> List(#(Int, Int)) {
-  let #(_, items) = loaded(stored:)
+  let #(_, items) = support_items.loaded(stored:)
   support_items.entry_of(tables:, held: items, unset: []).frames
   |> added_in
   |> list.filter(fn(added) { added.0 == guid })
@@ -562,7 +516,7 @@ pub fn a_crash_before_the_spend_commits_shows_the_press_and_the_next_login_resyn
   list.each(
     [
       #(
-        bag_item(
+        support_items.bag_item(
           item2: support_items.grenade,
           bag_index: 0,
           count: 1,
@@ -573,7 +527,7 @@ pub fn a_crash_before_the_spend_commits_shows_the_press_and_the_next_login_resyn
         "a lowered charge",
       ),
       #(
-        bag_item(
+        support_items.bag_item(
           item2: support_items.grenade,
           bag_index: 0,
           count: 1,
@@ -584,7 +538,12 @@ pub fn a_crash_before_the_spend_commits_shows_the_press_and_the_next_login_resyn
         "the last charge, a delete",
       ),
       #(
-        bag_item(item2: the_stack_row, bag_index: 1, count: 5, charges: 1),
+        support_items.bag_item(
+          item2: the_stack_row,
+          bag_index: 1,
+          count: 5,
+          charges: 1,
+        ),
         stack_place,
         #(5, 1),
         "a lowered stack",
@@ -592,10 +551,11 @@ pub fn a_crash_before_the_spend_commits_shows_the_press_and_the_next_login_resyn
     ],
     fn(row) {
       let #(item, place, entry, why) = row
-      let stored = stored_holding(items: [item])
-      let #(_, rows) = loaded(stored:)
+      let stored = support_items.stored_holding(items: [item])
+      let #(_, rows) = support_items.loaded(stored:)
       let state = support_items.seeing_a_shack(tables:, items: rows)
-      let #(state, taken) = pressed(state:, client_cast_id: 9, place:, at: 0)
+      let #(state, taken) =
+        support_items.pressed(state:, client_cast_id: 9, place:, at: 0)
       assert support.asked(taken) != None
         as "the use asks the store to save the spend"
       assert list.contains(ids(taken:), 0x07FD)
@@ -640,7 +600,12 @@ pub fn a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test() -> Ni
     [
       Committed(
         items: [
-          bag_item(item2: the_stack_row, bag_index: 1, count: 5, charges: 1),
+          support_items.bag_item(
+            item2: the_stack_row,
+            bag_index: 1,
+            count: 5,
+            charges: 1,
+          ),
         ],
         place: stack_place,
         entry: Some(#(4, 1)),
@@ -648,7 +613,7 @@ pub fn a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test() -> Ni
       ),
       Committed(
         items: [
-          bag_item(
+          support_items.bag_item(
             item2: support_items.grenade,
             bag_index: 0,
             count: 1,
@@ -661,7 +626,7 @@ pub fn a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test() -> Ni
       ),
       Committed(
         items: [
-          bag_item(
+          support_items.bag_item(
             item2: support_items.grenade,
             bag_index: 0,
             count: 1,
@@ -674,11 +639,16 @@ pub fn a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test() -> Ni
       ),
     ],
     fn(row) {
-      let stored = stored_holding(items: row.items)
-      let #(_, rows) = loaded(stored:)
+      let stored = support_items.stored_holding(items: row.items)
+      let #(_, rows) = support_items.loaded(stored:)
       let state = support_items.seeing_a_shack(tables:, items: rows)
       let #(state, taken) =
-        pressed(state:, client_cast_id: 9, place: row.place, at: 0)
+        support_items.pressed(
+          state:,
+          client_cast_id: 9,
+          place: row.place,
+          at: 0,
+        )
       let assert ForItems(store.ItemsSaved) =
         account_store_support.ask(
           store: stored.store,
@@ -717,7 +687,7 @@ fn the_client_holds_what_the_store_does(
 ) -> Nil {
   let assert [first, ..] = connection_support.written(taken: answered)
     as "the answer wrote the inventory frame"
-  let #(_, rows) = loaded(stored:)
+  let #(_, rows) = support_items.loaded(stored:)
   case told_by(frame: first) {
     Charges(guid:, charges:) -> {
       let assert Ok(row) = list.find(rows, fn(row) { row.item_guid == guid })
@@ -742,11 +712,21 @@ pub fn using_a_charged_item_until_it_runs_out_and_a_relog_keeping_the_count_test
   use <- owned_test.run(60_000)
   use tables <- support_items.with_charged_rows
   let stored =
-    stored_holding(items: [
-      bag_item(item2: support_items.grenade, bag_index: 0, count: 1, charges: 3),
-      bag_item(item2: the_stack_row, bag_index: 1, count: 2, charges: 1),
+    support_items.stored_holding(items: [
+      support_items.bag_item(
+        item2: support_items.grenade,
+        bag_index: 0,
+        count: 1,
+        charges: 3,
+      ),
+      support_items.bag_item(
+        item2: the_stack_row,
+        bag_index: 1,
+        count: 2,
+        charges: 1,
+      ),
     ])
-  let #(_, rows) = loaded(stored:)
+  let #(_, rows) = support_items.loaded(stored:)
   let assert Ok(single_row) = list.find(rows, fn(row) { row.bag_index == 0 })
   let assert Ok(stack_row) = list.find(rows, fn(row) { row.bag_index == 1 })
   let state = support_items.seeing_a_shack(tables:, items: rows)
@@ -782,7 +762,7 @@ pub fn using_a_charged_item_until_it_runs_out_and_a_relog_keeping_the_count_test
   assert entry_of_item(tables:, stored:, guid: single_row.item_guid)
     == [#(1, 1)]
     as "the relog's 0x111 carries the charges left, 1"
-  let #(_, rows) = loaded(stored:)
+  let #(_, rows) = support_items.loaded(stored:)
   let state = support_items.seeing_a_shack(tables:, items: rows)
   let #(state, third) =
     used_on_the_store(
@@ -797,7 +777,12 @@ pub fn using_a_charged_item_until_it_runs_out_and_a_relog_keeping_the_count_test
     as "a use after the relog writes 0x148 with reason 1: the last charge"
   the_client_holds_what_the_store_does(stored:, answered: third)
   let #(state, fourth) =
-    pressed(state:, client_cast_id: 2, place: single_place, at: 5000)
+    support_items.pressed(
+      state:,
+      client_cast_id: 2,
+      place: single_place,
+      at: 5000,
+    )
   assert ids(taken: fourth) == [0x07FC]
     && refusal_of(taken: fourth) == #(2, 0, 22)
     as "a fourth 0x943 finds no item at the place: ItemBad (22), nothing asked"
@@ -828,4 +813,12 @@ pub fn using_a_charged_item_until_it_runs_out_and_a_relog_keeping_the_count_test
     as "the second removes the stack with 0x148"
   the_client_holds_what_the_store_does(stored:, answered: stack_second)
   account_store_support.stop(stored.store)
+}
+
+/// The due times, in the order the pending cast timers fired.
+fn fired_due(
+  state state: game_connection.State,
+  pending pending: List(#(Int, step.TimerId)),
+) -> List(Int) {
+  list.map(support_items.fired_in_order(state:, pending:), fn(fired) { fired.0 })
 }

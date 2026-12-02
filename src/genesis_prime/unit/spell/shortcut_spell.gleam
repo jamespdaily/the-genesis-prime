@@ -20,9 +20,18 @@
 ////   played (`effect_row_read.first_unplayed`) and its plan holds; else the use is refused,
 ////   with the reason in `item_refusals`. An item's spell of any other kind stays with the
 ////   creature's activate cast (genesis_prime/shared/spell/activate).
+//// - **A recipe item** teaches the TradeskillSchematic2 recipes its own spell's GiveSchematic
+////   rows name (`teaching`, `PlayedOnUser.teaches`): the press carries them, no go applies them,
+////   so the plan leaves the row unread and the refusal leaves it out. Only the item entry has
+////   them, so an objective's cast of the same spell, and a GiveSchematic row of a child spell, stay
+////   unread with their reason. The recipe's learner is the caster: every item spell here takes the
+////   caster (`takes_caster`), and the client has no reader of a GiveSchematic row's targetFlags
+////   (the server's guess).
 
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{Spell4ConditionsId, Spell4Id}
+import genesis_prime/data/table/id.{
+  Spell4ConditionsId, Spell4Id, TradeskillSchematic2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
@@ -30,14 +39,19 @@ import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_target_mechanics
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/result
+import gleam/set
 
 /// What the plans hold of an objective's spell.
 pub type Planned {
@@ -61,13 +75,18 @@ pub type Shortcuts {
     /// words: its plan cannot be built, or the first row of its tree no item's cast plays.
     /// A spell with no entry is played, or not an item's to play.
     item_refusals: Dict(Int, String),
+    /// For an item's spell, the TradeskillSchematic2 ids of the type 38 rows of its own
+    /// rows, in orderIndex order: the recipes the item's use teaches. Built from the
+    /// items' spells alone, so an objective's cast of the same spell teaches nothing.
+    teaching: Dict(Int, List(Int)),
   )
 }
 
 /// What an item's use of its spell comes to.
 pub type ItemSpell {
-  /// The spell is cast on the user and every row of it is played.
-  PlayedOnUser(spell: Spell)
+  /// The spell is cast on the user and every row of it is played; `teaches` are the
+  /// recipes its use teaches.
+  PlayedOnUser(spell: Spell, teaches: List(Int))
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
   /// The spell is cast at a unit or a place: the creature's activate cast has it.
@@ -109,7 +128,11 @@ pub fn item_spell_of(
     planned_of(shortcuts:, spell4_id:)
   {
     Ok(why), _ -> NotBuilt(why:)
-    Error(Nil), Ok(Planned(spell:)) -> PlayedOnUser(spell:)
+    Error(Nil), Ok(Planned(spell:)) ->
+      PlayedOnUser(
+        spell:,
+        teaches: dict.get(shortcuts.teaching, spell4_id) |> result.unwrap([]),
+      )
     Error(Nil), Ok(Aimed(..))
     | Error(Nil), Ok(NoSpell4Row)
     | Error(Nil), Ok(CannotBePlanned(..))
@@ -147,18 +170,71 @@ fn build(tables tables: table_store.Tables) -> Shortcuts {
     |> dict.from_list
   let place_of =
     effect_row_read.places(tables:, effects: spell4_effects.all(tables))
+  let recipe_rows =
+    dict.from_list(
+      list.map(item_ids, fn(spell4_id) {
+        #(spell4_id, own_recipe_rows(tables:, sources:, spell4_id:))
+      }),
+    )
   Shortcuts(
     spells:,
     item_refusals: list.filter_map(item_ids, fn(spell4_id) {
       case dict.get(spells, spell4_id) {
         Ok(planned) ->
-          item_refusal(tables:, sources:, place_of:, planned:)
+          item_refusal(
+            tables:,
+            sources:,
+            place_of:,
+            planned:,
+            taught: taught_rows(recipe_rows:, spell4_id:),
+          )
           |> result.map(fn(why) { #(spell4_id, why) })
         Error(Nil) -> Error(Nil)
       }
     })
       |> dict.from_list,
+    teaching: dict.filter(
+      dict.map_values(recipe_rows, fn(_, rows) {
+        list.map(rows, fn(row) { row.data_bits00 })
+      }),
+      fn(_, recipes) { recipes != [] },
+    ),
   )
+}
+
+/// The GiveSchematic rows of an item's own spell (`effect_kind.GiveSchematic`) whose
+/// schematic has a TradeskillSchematic2 row, in orderIndex order, then row id: the recipes its
+/// press teaches. A schematic with no row is not here: the client ignores its message, so the
+/// row stays one no rule plays. A row of a child spell is not the item's own.
+fn own_recipe_rows(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+) -> List(spell4_effects.Spell4Effects) {
+  spell_plan.effects_of(sources:, spell4_id:)
+  |> list.filter(fn(row) {
+    effect_kind.kind_of(effect_type: row.effect_type)
+    == effect_kind.GiveSchematic
+    && result.is_ok(tradeskill_schematic2.get(
+      tables:,
+      id: TradeskillSchematic2Id(row.data_bits00),
+    ))
+  })
+  |> list.sort(fn(first, second) {
+    int.compare(first.order_index, second.order_index)
+    |> order.break_tie(int.compare(first.id, second.id))
+  })
+}
+
+/// The ids of the recipe rows of the item spell `spell4_id`, which its refusal leaves out.
+fn taught_rows(
+  recipe_rows recipe_rows: Dict(Int, List(spell4_effects.Spell4Effects)),
+  spell4_id spell4_id: Int,
+) -> set.Set(Int) {
+  dict.get(recipe_rows, spell4_id)
+  |> result.unwrap([])
+  |> list.map(fn(row) { row.id })
+  |> set.from_list
 }
 
 /// The Spell4 ids items cast (ItemSpecial.spell4IdOnActivate) whose Spell4, Spell4Base and
@@ -185,12 +261,19 @@ fn item_refusal(
   sources sources: spell_plan.Sources,
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   planned planned: Planned,
+  taught taught: set.Set(Int),
 ) -> Result(String, Nil) {
   case planned {
     CannotBePlanned(why:) -> Ok("cannot be planned: " <> why)
     Planned(spell:) ->
       case
-        effect_row_read.first_unplayed(tables:, sources:, place_of:, spell:)
+        effect_row_read.first_unplayed_leaving_out(
+          tables:,
+          sources:,
+          place_of:,
+          spell:,
+          taught:,
+        )
       {
         Some(why) -> Ok("holds a row the server does not play: " <> why)
         None -> Error(Nil)

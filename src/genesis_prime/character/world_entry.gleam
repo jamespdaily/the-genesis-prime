@@ -247,7 +247,8 @@ pub opaque type State {
     standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
-    schematics: Set(Int),
+    /// The TradeskillSchematic2 ids the store holds, as it held them: the join judges them once.
+    schematics: List(Int),
   )
   /// The map is asked to take the character at `place`, with the movement it
   /// enters with: at a play, the saved place as the login whose epoch the store
@@ -375,6 +376,7 @@ fn start_or_fault(
       items:,
       quests:,
       action_sets:,
+      schematics:,
       entry:,
       hidden:,
       ..,
@@ -409,6 +411,7 @@ fn start_or_fault(
         bars: limited_action_set.held_bars(saved: judged.saved),
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
+        schematics:,
         worn: gear.of_items(tables:, items:, level: character.level),
         origin:,
       ))
@@ -459,6 +462,7 @@ fn unit_start_of(
   bars bars: copy.Bars,
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
+  schematics schematics: Set(Int),
   worn worn: gear.Gear,
   origin origin: Origin,
 ) -> UnitStart {
@@ -479,6 +483,7 @@ fn unit_start_of(
     bars:,
     quests:,
     items:,
+    schematics:,
     gear: worn,
     revisions:,
     move_seq: origin.move_seq,
@@ -728,7 +733,7 @@ pub fn loaded(
             quests:,
             lost: [],
             action_sets:,
-            schematics: set.to_list(schematics),
+            schematics:,
             connection:,
             tables:,
             visibility:,
@@ -799,7 +804,6 @@ fn charges_asked(
   schematics stored_schematics: List(Int),
   tables tables: table_store.Tables,
 ) -> Loaded {
-  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let filled =
     list.try_map(unset, fn(item) {
       item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -827,13 +831,10 @@ fn charges_asked(
           standings:,
           quests:,
           action_sets:,
-          schematics: schematics.known,
+          schematics: stored_schematics,
         ),
         effects: list.append(
-          list.append(
-            lost_spawns_warned(character_id: character_number(character), lost:),
-            dropped_schematics_warned(character:, dropped: schematics.dropped),
-          ),
+          lost_spawns_warned(character_id: character_number(character), lost:),
           [
             AskStore(request: store.FillCharges(
               account_id:,
@@ -1097,6 +1098,7 @@ pub fn joined(
               bars:,
               quests: loaded_quests,
               items:,
+              schematics:,
               worn:,
               origin:,
             )
@@ -1279,8 +1281,8 @@ fn dropped_schematics_warned(
       Warn(
         text: "a play of character "
         <> int.to_string(character_number(character))
-        <> ", whose stored recipes include ones the TradeskillSchematic2 table has no row for, dropped: "
-        <> string.join(list.map(dropped, int.to_string), ", "),
+        <> " holds stored recipes: "
+        <> schematic_book.dropped_text(dropped:),
       ),
     ]
   }

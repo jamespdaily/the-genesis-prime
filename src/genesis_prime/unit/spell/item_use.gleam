@@ -238,5 +238,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item use",
       missing: "the objective check of a castMethod 3 quest item, whose unit the client reads from the quest record's word 0x18",
     ),
+    gap.Entry(
+      area: "Item use",
+      missing: "the refund of an item whose cast is cancelled after its press: the spend, and the recipes a recipe item taught, are saved at the press and stay",
+    ),
   ]
 }

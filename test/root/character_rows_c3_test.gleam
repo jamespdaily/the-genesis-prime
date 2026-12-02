@@ -2407,6 +2407,7 @@ fn spending(
     ref:,
     item_guid:,
     facts: facts_support.none(),
+    teaches: [],
   )
 }
 
@@ -2462,6 +2463,7 @@ pub fn the_spend_rows_test() -> Nil {
             item: item_charge_support.stack(count: 5),
             stack_count: 4,
             charges: 1,
+            learn: [],
           )
         },
       ),
@@ -2476,6 +2478,7 @@ pub fn the_spend_rows_test() -> Nil {
             item: item_charge_support.single(charges: 3),
             stack_count: 1,
             charges: 2,
+            learn: [],
           )
         },
       ),
@@ -2488,6 +2491,7 @@ pub fn the_spend_rows_test() -> Nil {
             character_id:,
             session_epoch: epoch,
             item: item_charge_support.single(charges: 1),
+            learn: [],
           )
         },
       ),

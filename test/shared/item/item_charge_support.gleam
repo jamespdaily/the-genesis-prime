@@ -15,19 +15,25 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, type Outcome, OwnEvent,
+}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type UnsetItem, type WorldRequest, HeldItem, UnsetItem,
+  type HeldItem, type NewItem, type UnsetItem, type WorldRequest, HeldItem,
+  NewItem, UnsetItem,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/unit/exchange
+import genesis_prime/unit/exchange.{type Answer, type Request}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import platform/store/account_store_support.{type Stored}
 import shared/creature/spawn_support
 import support/character_support
+import support/connection_rule_support as rule_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/place_support
@@ -295,24 +301,120 @@ pub fn runner_set_down_in_range(
 
 const runner_radius = 1.0
 
-/// The client's 0x943 of the item at `place`, at the shack, with this client cast id,
-/// inside the client's 0x038C.
-pub fn press(
+/// The body of the client's 0x943 of the item at `place`, at the unit `target_unit_id`.
+pub fn use_body(
   client_cast_id client_cast_id: Int,
   place place: ItemPlace,
+  target_unit_id target_unit_id: Int,
 ) -> BitArray {
   let assert Ok(body) =
     item_use.encode(ItemUse(
       client_cast_id:,
       item: place,
-      target_unit_id: shack_unit,
+      target_unit_id:,
       second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
       position_x: 0,
       position_y: 0,
       position_z: 0,
     ))
     as "the message fits"
-  connection_support.world_message(message_id: item_use.message_id, body:)
+  body
+}
+
+/// The client's 0x943 of the item at `place`, at the shack, with this client cast id,
+/// inside the client's 0x038C.
+pub fn press(
+  client_cast_id client_cast_id: Int,
+  place place: ItemPlace,
+) -> BitArray {
+  connection_support.world_message(
+    message_id: item_use.message_id,
+    body: use_body(client_cast_id:, place:, target_unit_id: shack_unit),
+  )
+}
+
+/// A press of the item at `place` with this client cast id, at `ms`.
+pub fn pressed(
+  state state: game_connection.State,
+  client_cast_id client_cast_id: Int,
+  place place: ItemPlace,
+  at ms: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  connection_support.at(
+    state:,
+    ms:,
+    event: OwnEvent(step.Read(press(client_cast_id:, place:))),
+  )
+}
+
+/// The step of the answer `outcome` to the ask the step `taken` ends in, at `ms`.
+pub fn answered_at(
+  state state: game_connection.State,
+  taken taken: ConnectionStep(Request),
+  outcome outcome: Outcome(Answer),
+  at ms: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let assert Some(ask) = rule_support.asked(taken) as "the step ends in an ask"
+  connection_support.at(
+    state:,
+    ms:,
+    event: OwnEvent(step.Answered(ask: ask.ask, outcome:)),
+  )
+}
+
+/// A stored character holding the Engineer's worn items and these items in its bags.
+pub fn stored_holding(items items: List(NewItem)) -> Stored {
+  account_store_support.stored_holding(
+    worn: character_support.row_466_items(),
+    items:,
+  )
+}
+
+/// A new item in the bags.
+pub fn bag_item(
+  item2 item2: Int,
+  bag_index bag_index: Int,
+  count count: Int,
+  charges charges: Int,
+) -> NewItem {
+  NewItem(
+    item2_id: Item2Id(item2),
+    location: 1,
+    bag_index:,
+    stack_count: count,
+    charges:,
+  )
+}
+
+/// The items of the bags the store holds now, as a login finds them, with the epoch of that
+/// login.
+pub fn loaded(stored stored: Stored) -> #(Int, List(HeldItem)) {
+  let #(epoch, items) = account_store_support.loaded(stored:)
+  #(epoch, list.filter(items, fn(item) { item.location == 1 }))
+}
+
+/// Every cast timer the steps leave pending, fired in due order at its due time, with the timers
+/// each firing starts: the due time and the step of each firing, in the order they fired.
+pub fn fired_in_order(
+  state state: game_connection.State,
+  pending pending: List(#(Int, step.TimerId)),
+) -> List(#(Int, ConnectionStep(Request))) {
+  case list.sort(pending, fn(a, b) { int.compare(a.0, b.0) }) {
+    [] -> []
+    [#(due, timer), ..rest] -> {
+      let #(state, taken) = connection_support.fired_at(state:, timer:, ms: due)
+      [
+        #(due, taken),
+        ..fired_in_order(
+          state:,
+          pending: list.append(
+            rest,
+            connection_support.cast_timers(steps: [taken], ms: due),
+          ),
+        )
+      ]
+    }
+  }
 }
 
 /// The store's items request the step ends in.

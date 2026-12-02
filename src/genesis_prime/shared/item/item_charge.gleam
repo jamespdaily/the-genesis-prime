@@ -82,13 +82,15 @@ pub fn spend(
 
 /// The store's request for the spend, fenced by the login's epoch and holding the item as
 /// it is: `SpendItem` for a lowered stack or charge count, `DeleteItem` for `Gone`, none
-/// for `NothingToSpend`.
+/// for `NothingToSpend`. `learn` are the recipes the same transaction stores when the spend
+/// is made.
 pub fn request(
   spend spend: Spend,
   item item: HeldItem,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
   session_epoch session_epoch: SessionEpoch,
+  learn learn: List(Int),
 ) -> Option(store.Request) {
   let lowered = fn(stack_count, charges) {
     Some(
@@ -99,6 +101,7 @@ pub fn request(
         item:,
         stack_count:,
         charges:,
+        learn:,
       )),
     )
   }
@@ -113,6 +116,7 @@ pub fn request(
           character_id:,
           session_epoch:,
           item:,
+          learn:,
         )),
       )
   }

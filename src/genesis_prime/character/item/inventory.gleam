@@ -1135,7 +1135,13 @@ pub fn request(
         to:,
       )
     Deleted(item:, ..) ->
-      store.DeleteItem(account_id:, character_id:, session_epoch:, item:)
+      store.DeleteItem(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        learn: [],
+      )
   })
 }
 

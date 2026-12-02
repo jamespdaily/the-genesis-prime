@@ -28,10 +28,11 @@
 ////   right-click of a unit), holds no suspend prerequisite (a Prerequisite the server does
 ////   not read gates when the row works).
 
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id, TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
@@ -41,7 +42,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// Where each spell of these rows is planned, by the spell's Spell4 id: whether a Proxy
 /// among the rows starts it on each struck unit, whether its costs spend every point held, and
@@ -112,10 +113,23 @@ pub fn first_unplayed(
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   spell spell: spell_plan.Spell,
 ) -> Option(String) {
+  first_unplayed_leaving_out(tables:, sources:, place_of:, spell:, taught: set.new())
+}
+
+/// `first_unplayed` that leaves out the rows whose ids are `taught`: the type 38 rows of an item's
+/// own spell, whose recipes the item's press teaches (`shortcut_spell`), not a go.
+pub fn first_unplayed_leaving_out(
+  tables tables: store.Tables,
+  sources sources: spell_plan.Sources,
+  place_of place_of: fn(Int) -> spell_plan.RowPlace,
+  spell spell: spell_plan.Spell,
+  taught taught: Set(Int),
+) -> Option(String) {
   spell_plan.tree(spell:, started: fn(_) { True })
   |> list.flat_map(fn(below) {
     spell_plan.effects_of(sources:, spell4_id: below.spell4_id.value)
   })
+  |> list.filter(fn(effect) { !set.contains(taught, effect.id) })
   |> list.find_map(fn(effect) {
     case unplayed_why(tables:, sources:, place_of:, effect:) {
       Some(why) -> Ok(why)
@@ -140,6 +154,58 @@ fn unplayed_why(
   let suspend = effect.prerequisite_id_target_suspend
   let is_activate =
     effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Activate
+  case
+    effect_kind.kind_of(effect_type: effect.effect_type)
+    == effect_kind.GiveSchematic
+  {
+    True -> Some(row <> " " <> recipe_why(tables:, effect:))
+    False ->
+      unplayed_row(
+        tables:,
+        sources:,
+        place_of:,
+        effect:,
+        row:,
+        suspend:,
+        is_activate:,
+      )
+  }
+}
+
+/// Why a GiveSchematic row is not played where it is met: the schematic has no
+/// TradeskillSchematic2 row, so the client ignores the message, or the spell is not an item's
+/// own and nothing but the item's press teaches.
+fn recipe_why(
+  tables tables: store.Tables,
+  effect effect: Spell4Effects,
+) -> String {
+  let schematic = int.to_string(effect.data_bits00)
+  case
+    tradeskill_schematic2.get(
+      tables:,
+      id: TradeskillSchematic2Id(effect.data_bits00),
+    )
+  {
+    Error(Nil) ->
+      "names the schematic "
+      <> schematic
+      <> ", which has no TradeskillSchematic2 row, so the client ignores the message"
+    Ok(_) ->
+      "teaches the TradeskillSchematic2 recipe "
+      <> schematic
+      <> ", which only the press of an item that casts its spell teaches"
+  }
+}
+
+fn unplayed_row(
+  tables tables: store.Tables,
+  sources sources: spell_plan.Sources,
+  place_of place_of: fn(Int) -> spell_plan.RowPlace,
+  effect effect: Spell4Effects,
+  row row: String,
+  suspend suspend: Int,
+  is_activate is_activate: Bool,
+) -> Option(String) {
   case is_read(tables:, sources:, place: place_of(effect.spell_id), effect:) {
     False -> Some(row <> " is not read by any rule")
     True if is_activate ->

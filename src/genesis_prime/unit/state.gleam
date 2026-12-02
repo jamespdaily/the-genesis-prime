@@ -178,6 +178,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       bars: start.bars,
       quests: start.quests,
       items: start.items,
+      schematics: start.schematics,
       gear: start.gear,
       answered: 0,
       revisions: start.revisions,

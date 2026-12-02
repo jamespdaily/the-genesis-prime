@@ -132,6 +132,10 @@ pub type Kind {
   /// A QuestAdvanceObjective effect (42): adds `dataBits02` to the progress of the objective
   /// at index `dataBits01` of the quest `dataBits00` names (`Spell4Effects.effectType.42`).
   QuestAdvance
+  /// A GiveSchematic effect (38): the TradeskillSchematic2 recipe `dataBits00` names
+  /// (`Spell4Effects.effectType.38`, `opcode.0x85f`). No go applies it, so it is not read
+  /// (`is_read`): an item's press teaches it (genesis_prime/unit/spell/shortcut_spell).
+  GiveSchematic
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -175,6 +179,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     15 -> UnitState
     35 -> NpcExecutionDelay
     42 -> QuestAdvance
+    38 -> GiveSchematic
     other -> Unread(effect_type: other)
   }
 }
@@ -212,7 +217,7 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | UnitState
     | NpcExecutionDelay
     | QuestAdvance -> True
-    Immunity | SummonPet | Unread(..) -> False
+    Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
 
@@ -261,7 +266,7 @@ pub fn is_row_read(
     | ItemVisualSwap
     | RavelSignal
     | Activate -> True
-    Immunity | SummonPet | Unread(..) -> False
+    Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
 

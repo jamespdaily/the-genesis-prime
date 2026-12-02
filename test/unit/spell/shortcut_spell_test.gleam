@@ -16,6 +16,7 @@
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate
@@ -23,14 +24,18 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/spell/effect_row_read
 import genesis_prime/unit/spell/shortcut_spell.{Aimed, CannotBePlanned, Planned}
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
 import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -232,7 +237,7 @@ pub fn the_six_healing_potions_and_brace_for_impact_are_played_on_the_user_and_g
     })
   list.each(spells, fn(spell) {
     let #(spell4_id, gives) = spell
-    let assert shortcut_spell.PlayedOnUser(spell: planned) =
+    let assert shortcut_spell.PlayedOnUser(spell: planned, ..) =
       shortcut_spell.item_spell_of(shortcuts:, spell4_id:)
       as {
         "Spell4 "
@@ -284,4 +289,120 @@ pub fn the_six_healing_potions_and_brace_for_impact_are_played_on_the_user_and_g
 type Gives {
   Heal
   Absorb
+}
+
+/// The recipes an item's use teaches: its spell is the one the item names, and the fixture holds
+/// the rows of Item2 13025 (Spell4 36956, Spell4Effects 78310, schematic 982), Item2 36230
+/// (Spell4 58382, row 139628, the variant 1256) and Item2 49348 (Spell4 77545, row 202733,
+/// schematic 3296), read from the client's tables (`table_rows -- Spell4Effects effectType=38`
+/// joined with `-- TradeskillSchematic2`). No item holds two rows that name a recipe, so the order
+/// is shown on rows the test edits and says so.
+pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let taught = fn(tables, spell4_id) {
+    case
+      shortcut_spell.item_spell_of(
+        shortcuts: shortcut_spell.shortcuts(tables:),
+        spell4_id:,
+      )
+    {
+      shortcut_spell.PlayedOnUser(teaches:, ..) -> Ok(teaches)
+      shortcut_spell.NotBuilt(why:) -> Error(why)
+      shortcut_spell.OnAUnit -> Error("cast at a unit")
+    }
+  }
+  let shared = fixture_tables.shared()
+  assert taught(shared, 36_956) == Ok([982])
+    as "Spell4 36956 holds one type 38 row naming the base schematic 982"
+  assert taught(shared, 58_382) == Ok([1256])
+    as "Spell4 58382 holds one type 38 row naming the variant schematic 1256"
+  assert taught(shared, 77_545) == Ok([3296])
+    as "Spell4 77545 (an item with maxCharges 0) names schematic 3296"
+  let refused = taught(shared, 28_682)
+  assert result.is_error(refused)
+    as "Spell4 28682's type 38 row 49524 names schematic 25, which has no TradeskillSchematic2 row: the client ignores the message, so the item stays refused"
+  let assert Error(why) = refused
+  assert string.contains(why, "49524")
+    && string.contains(why, "names the schematic 25,")
+    as "the reason names the row and the schematic id it holds"
+  // An edit: a second type 38 row on Spell4 36956 with a higher id and a lower orderIndex, so
+  // the order is the orderIndex and not the row id.
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "Spell4Effects",
+      id: 78_310,
+      with: [#("orderIndex", Integer(1))],
+    )
+    as "Spell4Effects 78310 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows:,
+      table: "Spell4Effects",
+      copy_of: 78_310,
+      id: 900_001,
+      with: [#("dataBits00", Integer(1256)), #("orderIndex", Integer(0))],
+    )
+    as "the row is added"
+  fixture_tables.on_rows(rows:, reaching: [], body: fn(tables) {
+    assert taught(tables, 36_956) == Ok([1256, 982])
+      as "the ids follow orderIndex, not the row id"
+  })
+  // An edit: a type 38 row in a child spell of the tree (a Proxy row on Spell4 36956 naming
+  // Spell4 58382) is not the item's own row, so the item is refused.
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "Spell4Effects",
+      copy_of: 78_310,
+      id: 900_002,
+      with: [#("effectType", Integer(26)), #("dataBits00", Integer(58_382))],
+    )
+    as "the Proxy row is added"
+  fixture_tables.on_rows(rows:, reaching: [], body: fn(tables) {
+    let assert Error(why) = taught(tables, 36_956)
+      as "a type 38 row below the item's own spell leaves the item refused"
+    assert string.contains(why, "139628")
+      as "the reason names the child spell's row"
+  })
+}
+
+/// One spell id through the item entry and through the entries that are not an item's: the
+/// quest objective's shortcut plan and the rule that reads a row.
+pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Quest objective 13884 casts Spell4 40471; the edit makes it cast Spell4 36956, which Item2
+  // 13025 also casts.
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 13_884,
+    with: [#("data", Integer(36_956))],
+    body: fn(tables) {
+      let shortcuts = shortcut_spell.shortcuts(tables:)
+      let assert shortcut_spell.PlayedOnUser(spell: through_the_item, teaches:) =
+        shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
+        as "the item entry plays Spell4 36956"
+      assert teaches == [982] as "and teaches the recipe its type 38 row names"
+      let assert Ok(Planned(spell: through_the_objective)) =
+        shortcut_spell.planned_of(shortcuts:, spell4_id: 36_956)
+        as "the objective's button is planned"
+      assert through_the_objective.effects == []
+        as "the plan the objective's press casts applies nothing: no rule reads the type 38 row there"
+      assert through_the_item.effects == []
+        as "the item's plan applies nothing either: the recipe goes to the character by the press, not by a go"
+      let sources = spell_plan.sources_of(tables:)
+      let place_of =
+        effect_row_read.places(tables:, effects: spell4_effects.all(tables))
+      let assert Some(why) =
+        effect_row_read.first_unplayed(
+          tables:,
+          sources:,
+          place_of:,
+          spell: through_the_objective,
+        )
+        as "the row stays unread in the plan"
+      assert string.contains(why, "78310") && string.contains(why, "type 38")
+        as "with the row and its type named"
+    },
+  )
 }

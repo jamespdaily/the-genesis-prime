@@ -84,6 +84,7 @@ pub type UnitStart {
     bars: Bars,
     quests: Quests,
     items: List(HeldItem),
+    schematics: Set(Int),
     gear: Gear,
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence

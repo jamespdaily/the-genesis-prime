@@ -88,6 +88,8 @@ pub type CastResult {
   CasterNeedsLos
   /// The value 169, the fact file's `Spell.CodeEnumCastResult`.
   WeaponSlot
+  /// The value 180, the fact file's `Spell.CodeEnumCastResult`.
+  SchematicAlreadyKnown
   /// The value 182, the fact file's `Spell.CodeEnumCastResult`.
   SpellNoCharges
   /// The value 183, the fact file's `Spell.CodeEnumCastResult`.
@@ -170,6 +172,7 @@ pub fn to_value(value: CastResult) -> Int {
     PrereqCasterCast -> 151
     CasterNeedsLos -> 166
     WeaponSlot -> 169
+    SchematicAlreadyKnown -> 180
     SpellNoCharges -> 182
     TargetRangeVertical -> 183
     TargetMustBeCastersPet -> 255
@@ -235,6 +238,7 @@ pub fn from_value(number: Int) -> CastResult {
     151 -> PrereqCasterCast
     166 -> CasterNeedsLos
     169 -> WeaponSlot
+    180 -> SchematicAlreadyKnown
     182 -> SpellNoCharges
     183 -> TargetRangeVertical
     255 -> TargetMustBeCastersPet

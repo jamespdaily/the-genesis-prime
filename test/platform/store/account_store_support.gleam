@@ -14,16 +14,20 @@ import genesis_prime/platform/store/store.{
   SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
+import gleam/string
 import platform/readiness_support
 import pog
 import root/ask_support
 import support/database_support
+import support/event_wait
 import support/login_support
 import support/place_support
+import tools/open_wait
 
 /// A new character with the values of CharacterCreation row 466 (class 1,
 /// race 1, sex 1, faction 167), the level 3 of a Veteran row's xp 1710, the
@@ -228,7 +232,30 @@ pub fn stored_holding_credits(
   items items: List(store.NewItem),
   starting_credits starting_credits: Int,
 ) -> Stored {
-  let store = start_store(pool_size: 2)
+  stored_on(store: start_store(pool_size: 2), worn:, items:, starting_credits:)
+}
+
+/// As `stored_holding`, on a pool of `pool_size` connections: a test that holds some of them
+/// itself (a lock) needs more than the two the store and its reads use.
+pub fn stored_holding_pooled(
+  worn worn: List(store.NewItem),
+  items items: List(store.NewItem),
+  pool_size pool_size: Int,
+) -> Stored {
+  stored_on(
+    store: start_store(pool_size:),
+    worn:,
+    items:,
+    starting_credits: a_new_character("Ab Cd").starting_credits,
+  )
+}
+
+fn stored_on(
+  store store: Store,
+  worn worn: List(store.NewItem),
+  items items: List(store.NewItem),
+  starting_credits starting_credits: Int,
+) -> Stored {
   let account = insert_account(store:, login_name: "login-1")
   let assert ForSelect(Created(CharacterCreated(character_id:))) =
     ask(
@@ -289,4 +316,58 @@ pub fn own_request(
     TurnInQuest(..) ->
       TurnInQuest(..request, account_id:, character_id:, session_epoch:)
   }
+}
+
+/// The rows `run` reads, read again while the pool answers with the error a connection that a test
+/// ended gives (a QueryTimeout, a ConnectionUnavailable or a 57P01 error until the pool has
+/// replaced it, after its one-second reconnect backoff). Any other error ends the test.
+pub fn read_after_termination(
+  run run: fn() -> Result(pog.Returned(row), pog.QueryError),
+) -> List(row) {
+  let outcomes = process.new_subject()
+  event_wait.until("the pool to replace the connection the test ended", fn() {
+    case run() {
+      Error(pog.ConnectionUnavailable)
+      | Error(pog.QueryTimeout)
+      | Error(pog.PostgresqlError(code: "57P01", ..)) -> False
+      outcome -> {
+        process.send(outcomes, outcome)
+        True
+      }
+    }
+  })
+  case open_wait.received(from: outcomes, what: "the read's outcome") {
+    Ok(returned) -> returned.rows
+    Error(error) -> panic as { "the read failed: " <> string.inspect(error) }
+  }
+}
+
+/// The recipes (TradeskillSchematic2 ids) the character's rows hold, in id order.
+pub fn recipes_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(Int) {
+  let assert Ok(returned) = recipes_read(pool:, character_id:)
+    as "the recipe rows were read"
+  returned.rows
+}
+
+/// `recipes_of` for a pool that holds a connection a test ended (`read_after_termination`).
+pub fn recipes_after_termination(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(Int) {
+  read_after_termination(fn() { recipes_read(pool:, character_id:) })
+}
+
+fn recipes_read(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> Result(pog.Returned(Int), pog.QueryError) {
+  pog.query(
+    "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decode.at([0], decode.int))
+  |> pog.execute(pool)
 }
