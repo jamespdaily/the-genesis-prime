@@ -161,6 +161,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
@@ -246,6 +247,7 @@ pub opaque type State {
     standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
+    schematics: Set(Int),
   )
   /// The map is asked to take the character at `place`, with the movement it
   /// enters with: at a play, the saved place as the login whose epoch the store
@@ -284,6 +286,10 @@ pub opaque type State {
     standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
+    /// The crafting recipes the character holds, TradeskillSchematic2 ids judged at the load
+    /// (genesis_prime/character/tradeskill/schematic_book `judged`); a map change keeps the
+    /// stay's own.
+    schematics: Set(Int),
     buyback: Buyback,
     map: MapId,
     entry: Entry,
@@ -626,6 +632,7 @@ pub fn loaded(
         quests:,
         action_sets:,
         reputations:,
+        schematics:,
       )
     ->
       Ok(case character.place {
@@ -663,6 +670,7 @@ pub fn loaded(
                     quests: log,
                     lost:,
                     action_sets:,
+                    schematics:,
                     connection:,
                     tables:,
                     visibility:,
@@ -683,6 +691,7 @@ pub fn loaded(
                     quests: log,
                     lost:,
                     action_sets:,
+                    schematics:,
                     tables:,
                   )
               }
@@ -699,6 +708,7 @@ pub fn loaded(
       standings:,
       quests:,
       action_sets:,
+      schematics:,
       ..,
     ),
       store.ChargesFilled(answer:)
@@ -718,6 +728,7 @@ pub fn loaded(
             quests:,
             lost: [],
             action_sets:,
+            schematics: set.to_list(schematics),
             connection:,
             tables:,
             visibility:,
@@ -785,8 +796,10 @@ fn charges_asked(
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
+  schematics stored_schematics: List(Int),
   tables tables: table_store.Tables,
 ) -> Loaded {
+  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let filled =
     list.try_map(unset, fn(item) {
       item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -814,9 +827,13 @@ fn charges_asked(
           standings:,
           quests:,
           action_sets:,
+          schematics: schematics.known,
         ),
         effects: list.append(
-          lost_spawns_warned(character_id: character_number(character), lost:),
+          list.append(
+            lost_spawns_warned(character_id: character_number(character), lost:),
+            dropped_schematics_warned(character:, dropped: schematics.dropped),
+          ),
           [
             AskStore(request: store.FillCharges(
               account_id:,
@@ -883,11 +900,13 @@ fn joining_a_play(
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
+  schematics stored_schematics: List(Int),
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Loaded {
+  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let place =
     departures.recovered(
       tables:,
@@ -935,6 +954,7 @@ fn joining_a_play(
           standings:,
           quests:,
           action_sets:,
+          schematics: schematics.known,
           buyback: Buyback(next_id: 1, entries: []),
           connection:,
           entry: PlayEntry(character_state: frame),
@@ -948,9 +968,15 @@ fn joining_a_play(
           Join(
             state:,
             effects: list.append(
-              lost_spawns_warned(
-                character_id: character_number(character),
-                lost:,
+              list.append(
+                lost_spawns_warned(
+                  character_id: character_number(character),
+                  lost:,
+                ),
+                dropped_schematics_warned(
+                  character:,
+                  dropped: schematics.dropped,
+                ),
               ),
               effects,
             ),
@@ -992,6 +1018,7 @@ pub fn joined(
       standings:,
       quests:,
       action_sets:,
+      schematics:,
       buyback:,
       map:,
       entry:,
@@ -1124,6 +1151,7 @@ pub fn joined(
               experience:,
               quests:,
               action_sets:,
+              schematics:,
               buttons:,
               completing:,
               gear: worn,
@@ -1237,6 +1265,25 @@ fn dropped_amps_warned(
       <> amp_spec.describe(refusal: dropped.refusal),
     )
   })
+}
+
+/// One warning that names the learned recipes the character's rows hold and the table has no
+/// row for, which the entry drops, or none when there are none.
+fn dropped_schematics_warned(
+  character character: Character,
+  dropped dropped: List(Int),
+) -> List(Effect) {
+  case dropped {
+    [] -> []
+    _ -> [
+      Warn(
+        text: "a play of character "
+        <> int.to_string(character_number(character))
+        <> ", whose stored recipes include ones the TradeskillSchematic2 table has no row for, dropped: "
+        <> string.join(list.map(dropped, int.to_string), ", "),
+      ),
+    ]
+  }
 }
 
 /// The health the character enters at against its maximum, as `player_life.entering`
@@ -1467,6 +1514,7 @@ pub fn rejoining(
     standings: character.standings,
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
+    schematics: character.schematics,
     buyback: character.buyback,
     connection:,
     entry: InWorldEntry(completing: character.completing, told:),
@@ -1493,6 +1541,7 @@ fn joining(
   standings standings: Standings,
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
+  schematics schematics: Set(Int),
   buyback buyback: Buyback,
   connection connection: ConnectionId,
   entry entry: Entry,
@@ -1525,6 +1574,7 @@ fn joining(
       standings:,
       quests:,
       action_sets:,
+      schematics:,
       buyback:,
       map:,
       entry:,

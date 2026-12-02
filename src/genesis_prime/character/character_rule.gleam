@@ -24,6 +24,9 @@
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
 ////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/shared/item/item_charge)
+////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
+////        its answer: Added ─▶ the set and one 0x085F; AlreadyStored ─▶ the set only; NotHeld and
+////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -65,6 +68,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -74,6 +78,7 @@ import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
@@ -259,6 +264,7 @@ fn sent_by(
   case message {
     character_message.Event(from:, ..)
     | character_message.Spend(from:, ..)
+    | character_message.Learn(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -315,6 +321,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
         True -> spend_taken(state:, rules:, ref:, item_guid:, facts:)
+      }
+    character_message.Learn(from:, tradeskill_schematic2_id:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a learn")
+        True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -591,8 +602,13 @@ fn answered(
     Some(kind) -> {
       let state = State(..state, asking: None)
       case character_ask.next(kind:, outcome:) {
-        character_ask.Read(answer:) ->
-          read(state:, rules:, now:, kind:, answer:)
+        character_ask.ReadItems(answer:) ->
+          read_items(state:, rules:, now:, kind:, answer:)
+        character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
+        character_ask.ReadSchematics(answer:) ->
+          read_schematics(state:, kind:, answer:)
+        character_ask.ReadWorld(..) ->
+          panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
         character_ask.NoMapHolds -> left_answered(state:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
@@ -607,95 +623,92 @@ fn answered(
   }
 }
 
-/// The answer that is the ask's own, read by the rule of its kind. The table gave it only for an
-/// answer of the kind's own store request.
-fn read(
+/// The store's answer of the items, read by the rule of the kind that asked for them. The table
+/// gave it only for such a kind.
+fn read_items(
   state state: State,
   rules rules: Rules,
   now now: Now,
   kind kind: character_ask.Kind,
-  answer answer: store.Answer,
+  answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   case kind {
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
-      turn_in_answered(
-        state:,
-        rules:,
-        now:,
-        turn_in:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.MovingItem(moving:, facts:, seq:) ->
-      move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
     character_ask.Buying(purchase:, facts:, seq:) ->
-      buy_answered(
-        state:,
-        rules:,
-        now:,
-        purchase:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.Selling(sale:, facts:, seq:) ->
-      sale_answered(
-        state:,
-        rules:,
-        now:,
-        sale:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
-      grant_answered(state:, rules:, grant:, answer: items_answer(answer:))
+      grant_answered(state:, rules:, grant:, answer:)
     character_ask.Spending(ref:, item:, spend:, facts:) ->
-      spend_answered(
-        state:,
-        rules:,
-        now:,
-        ref:,
-        item:,
-        spend:,
-        facts:,
-        answer: items_answer(answer:),
-      )
-    character_ask.SavingPlace(then:) ->
-      case answer {
-        store.ForMove(answer:) ->
-          after_save(
-            state:,
-            then:,
-            lines: list.map(character_ask.saved(answer:), fn(effect) {
-              case effect {
-                character_ask.Fault(text:) -> Log(level: LogError, text:)
-                character_ask.Note(text:) -> Log(level: LogInfo, text:)
-              }
-            }),
-          )
-        store.ForItems(..)
-        | store.ForLogin(..)
-        | store.ForSelect(..)
-        | store.ForWorld(..)
-        | store.Unavailable ->
-          panic as "the table reads only a save's answer for a save"
-      }
-    character_ask.Loading ->
-      panic as "not built: the character's load is the entry's own"
-    character_ask.Summoning(..)
+      spend_answered(state:, rules:, now:, ref:, item:, spend:, facts:, answer:)
+    character_ask.SavingPlace(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
+    | character_ask.Loading
     | character_ask.Joining ->
-      panic as "the table reads a store's answer only for a kind that asks the store"
+      panic as "the table reads an answer of the items only for a kind that asks for them"
+  }
+}
+
+/// The store's answer of a save of the player's place, read for the save.
+fn read_move(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.MoveAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.SavingPlace(then:) ->
+      after_save(
+        state:,
+        then:,
+        lines: list.map(character_ask.saved(answer:), fn(effect) {
+          case effect {
+            character_ask.Fault(text:) -> Log(level: LogError, text:)
+            character_ask.Note(text:) -> Log(level: LogInfo, text:)
+          }
+        }),
+      )
+    character_ask.TurningIn(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of a save only for a save"
+  }
+}
+
+/// The store's answer of a learned recipe, read for the learn.
+fn read_schematics(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.SchematicsAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.Learning(message:) ->
+      learn_answered(state:, message:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of the recipes only for a learn"
   }
 }
 
@@ -758,21 +771,9 @@ fn read_map(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.Spending(..)
+    | character_ask.Learning(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
-  }
-}
-
-/// The store's answer of the items, which the table read for a kind that asks for them.
-fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
-  case answer {
-    store.ForItems(answer:) -> answer
-    store.ForMove(..)
-    | store.ForLogin(..)
-    | store.ForSelect(..)
-    | store.ForWorld(..)
-    | store.Unavailable ->
-      panic as "the table reads only an answer of the items for a kind that asks for them"
   }
 }
 
@@ -814,7 +815,10 @@ fn ended_without_reading(
     | character_ask.Lost(..)
     | character_ask.Unanswered(..)
     | character_ask.NotAsked(..)
-    | character_ask.Read(..)
+    | character_ask.ReadItems(..)
+    | character_ask.ReadMove(..)
+    | character_ask.ReadSchematics(..)
+    | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) -> #(
@@ -857,7 +861,10 @@ fn ended_without_a_save(
         None -> [Ends(level: LogError, text:)]
       }
     character_ask.WarnsAndGoesOn(..)
-    | character_ask.Read(..)
+    | character_ask.ReadItems(..)
+    | character_ask.ReadMove(..)
+    | character_ask.ReadSchematics(..)
+    | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) ->
@@ -2541,6 +2548,99 @@ fn sold(
         kind: character_ask.Selling(sale:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The unit teaches the character a recipe: one the table has no row for or the character holds
+/// asks nothing and writes nothing, any other is saved by the store first and told on its answer
+/// (`learn_answered`).
+fn learn_taken(
+  state state: State,
+  rules rules: Rules,
+  tradeskill_schematic2_id tradeskill_schematic2_id: Int,
+) -> #(State, List(Out)) {
+  case
+    schematic_book.learn(
+      known: state.schematics,
+      tables: rules.tables,
+      schematic: tradeskill_schematic2_id,
+    )
+  {
+    schematic_book.NoRow -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the TradeskillSchematic2 table has no row for, was dropped",
+      ),
+    ])
+    schematic_book.AlreadyKnown -> #(state, [
+      Log(
+        level: LogDebug,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the character holds, was dropped",
+      ),
+    ])
+    schematic_book.Learned(message:) ->
+      asks_items(
+        state:,
+        request: store.Schematics(store.LearnSchematic(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          tradeskill_schematic2_id:,
+        )),
+        kind: character_ask.Learning(message:),
+      )
+  }
+}
+
+/// The store answered a learn: a recipe stored is added to the set and told in 0x085F; one
+/// already stored is added and told nothing, though a frame would be right there (the client can
+/// hold only a recipe this login told it, so one the set lacked it lacks too); the step that
+/// combines the spend and the learn decides it; no learn reaches such an answer on its own.
+/// A character another login holds, or an id the database refused, changes nothing and tells
+/// nothing, and play goes on.
+fn learn_answered(
+  state state: State,
+  message message: schematic_learned.SchematicLearned,
+  answer answer: store.SchematicsAnswer,
+) -> #(State, List(Out)) {
+  let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
+  let added =
+    State(
+      ..state,
+      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
+    )
+  case answer {
+    store.Added ->
+      writing(state: added, frames: [schematic_book.frame(message:)])
+    store.AlreadyStored -> #(added, [
+      Log(
+        level: LogDebug,
+        text: named
+          <> " was already stored: the character learned it before, and the answer was not seen",
+      ),
+    ])
+    store.NotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the learn of "
+          <> named
+          <> " changed nothing: a later login holds the character",
+      ),
+    ])
+    store.SchematicRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the database refused "
+          <> named
+          <> " by the constraint "
+          <> constraint
+          <> "; nothing was learned",
+      ),
+    ])
   }
 }
 

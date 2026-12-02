@@ -4,25 +4,29 @@
 ////
 //// ```
 //// kind ───────────────── outcome ──────────────────────────────────────────▶ next
-//// TurningIn   an answer of the turn-in ─▶ Read   (quest_turn_in.answered: saved, or not saved)
+//// TurningIn   an answer of the turn-in ─▶ ReadItems   (quest_turn_in.answered: saved, or not saved)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
-//// SavingPlace an answer of the save    ─▶ Read   (saved: the lines)
+//// SavingPlace an answer of the save    ─▶ ReadMove   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
 //// MovingItem, Buying, Selling, Granting, Spending
-////             an answer of the items  ─▶ Read   (the kind's rule: saved, not saved, refused)
+////             an answer of the items  ─▶ ReadItems   (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the charge stays, no copy is sent)
+//// Learning    an answer of the schematics ─▶ ReadSchematics   (Added, AlreadyStored, NotHeld, SchematicRefused)
+////             not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the set stays)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
 //// LeavingMap  Left, not running, ended ─▶ ReadMap(Left)   the unit's end is next (`character_rule`)
 ////             no answer in time       ─▶ Unanswered   reason 8 logged as a warning, nothing saved
 ////                                                (the map drops the player by its watch)
-//// Loading     an answer of the store   ─▶ Read   (genesis_prime/character/world_entry)
+//// Loading     an answer of the store   ─▶ ReadWorld   (genesis_prime/character/world_entry)
 //// Joining     an answer of the map     ─▶ ReadMap (genesis_prime/character/world_entry)
 //// Loading, Joining
 ////             unavailable, not running, ended, no answer in time
@@ -41,6 +45,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -105,6 +110,9 @@ pub type Kind {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
   )
+  /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
+  /// `message`): the frame and the set change wait for the store's answer.
+  Learning(message: SchematicLearned)
   /// The player's map is asked to start the creature of a `!summon` (`map_message.Summon`):
   /// the player stays in the world, and the answer is told as one system line.
   Summoning(creature2_id: Creature2Id, level: Option(Int))
@@ -140,8 +148,14 @@ pub type Outcome {
 
 /// What an ended ask does next.
 pub type Next {
-  /// The answer is the ask's own: the rule of the kind reads it.
-  Read(answer: store.Answer)
+  /// The store's answer of the items, the ask's own: the rule of the kind reads it.
+  ReadItems(answer: store.ItemsAnswer)
+  /// The store's answer of a save of the player's place, the ask's own.
+  ReadMove(answer: store.MoveAnswer)
+  /// The store's answer of a learned recipe, the ask's own.
+  ReadSchematics(answer: store.SchematicsAnswer)
+  /// The store's answer of the character's load, which world entry reads.
+  ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
   ReadMap(answer: map_message.Outgoing)
   /// No map holds the player (the map was not running, or ended before it answered): the leave
@@ -177,6 +191,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Selling(..)
     | Granting(..)
     | Spending(..)
+    | Learning(..)
     | Summoning(..)
     | LeavingMap(..)
     | Loading
@@ -196,6 +211,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Selling(..)
     | Granting(..)
     | Spending(..)
+    | Learning(..)
     | Summoning(..) -> True
   }
 }
@@ -213,7 +229,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Granting(..)
-    | Spending(..) -> next_of_the_store(kind:, outcome:)
+    | Spending(..)
+    | Learning(..) -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -233,14 +250,29 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       case answer {
         store.Unavailable ->
           without_answer(kind:, why: "the store is unavailable")
-        store.ForItems(..) ->
-          case saved_then(kind:) {
-            Some(_) -> not_asked(kind:)
-            None -> Read(answer:)
+        store.ForItems(answer:) ->
+          case saved_then(kind:), kind {
+            Some(_), _ | None, Learning(..) -> not_asked(kind:)
+            None, _ -> ReadItems(answer:)
           }
-        store.ForMove(..) ->
+        store.ForSchematics(answer:) ->
+          case kind {
+            Learning(..) -> ReadSchematics(answer:)
+            TurningIn(..)
+            | SavingPlace(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..)
+            | Spending(..)
+            | Summoning(..)
+            | LeavingMap(..)
+            | Loading
+            | Joining -> not_asked(kind:)
+          }
+        store.ForMove(answer:) ->
           case saved_then(kind:) {
-            Some(_) -> Read(answer:)
+            Some(_) -> ReadMove(answer:)
             None -> not_asked(kind:)
           }
         store.ForLogin(..) | store.ForSelect(..) | store.ForWorld(..) ->
@@ -291,7 +323,7 @@ fn next_of_the_map_or_entry(
     Misdirected -> not_asked(kind:)
     Answered(answer:) ->
       case ask, answer {
-        Load, store.ForWorld(..) -> Read(answer:)
+        Load, store.ForWorld(answer:) -> ReadWorld(answer:)
         Load, store.Unavailable | Join, store.Unavailable ->
           Unanswered(text: "the store is unavailable")
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
@@ -322,6 +354,9 @@ fn what(kind kind: Kind) -> String {
       "dev command !currency " <> int.to_string(grant.currency_type_id)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
+    Learning(message:) ->
+      "the learn of the recipe "
+      <> int.to_string(message.tradeskill_schematic2_id)
     Summoning(creature2_id:, ..) ->
       "dev command !summon " <> int.to_string(creature2_id.value)
     LeavingMap(..) -> "the map's leave"
@@ -358,6 +393,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
+    Learning(..) -> asked_for(kind:, asked: "a learn")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

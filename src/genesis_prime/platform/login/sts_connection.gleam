@@ -89,7 +89,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{
   type Account, AccountFound, FindAccount, ForItems, ForLogin, ForMove,
-  ForSelect, ForWorld, Login, NoSuchAccount, Unavailable,
+  ForSchematics, ForSelect, ForWorld, Login, NoSuchAccount, Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -678,6 +678,11 @@ fn found(
       end_for(
         session,
         "the store answered the ask for the account with an answer for the player's items",
+      )
+    step.Answer(FromStore(ForSchematics(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's recipes",
       )
     step.NotRunning
     | step.NoAnswerInTime

@@ -1322,23 +1322,19 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a turn-in saved",
       turning,
       items(store.TurnedIn(credits: 0, made: [])),
-      character_ask.Read(
-        answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
-      ),
+      character_ask.ReadItems(answer: store.TurnedIn(credits: 0, made: [])),
     ),
     #(
       "a turn-in the store did not save",
       turning,
       items(store.ItemsNotSaved),
-      character_ask.Read(answer: store.ForItems(answer: store.ItemsNotSaved)),
+      character_ask.ReadItems(answer: store.ItemsNotSaved),
     ),
     #(
       "a turn-in the database refused",
       turning,
       items(store.SaveRefused(constraint: "c")),
-      character_ask.Read(
-        answer: store.ForItems(answer: store.SaveRefused(constraint: "c")),
-      ),
+      character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
     ),
     #(
       "a turn-in with the store unavailable discards the pending work",
@@ -1390,7 +1386,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.Read(answer: store.ForMove(answer: store.PlaceSaved)),
+      character_ask.ReadMove(answer: store.PlaceSaved),
     ),
     #(
       "a save with the store unavailable goes on",
@@ -1524,22 +1520,16 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     let #(name, kind, what, asked, saved) = entry
     let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
     let rows = [
-      #(
-        name <> " saved",
-        items(saved),
-        character_ask.Read(answer: store.ForItems(answer: saved)),
-      ),
+      #(name <> " saved", items(saved), character_ask.ReadItems(answer: saved)),
       #(
         name <> " the store did not save",
         items(store.ItemsNotSaved),
-        character_ask.Read(answer: store.ForItems(answer: store.ItemsNotSaved)),
+        character_ask.ReadItems(answer: store.ItemsNotSaved),
       ),
       #(
         name <> " the database refused",
         items(store.SaveRefused(constraint: "c")),
-        character_ask.Read(
-          answer: store.ForItems(answer: store.SaveRefused(constraint: "c")),
-        ),
+        character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
       ),
       #(
         name <> " with the store unavailable ends the connection",

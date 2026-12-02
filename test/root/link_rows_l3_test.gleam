@@ -616,6 +616,7 @@ pub fn select_rows_3_test() -> Nil {
         reputations: [],
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        schematics: [],
       ),
       tables:,
     )

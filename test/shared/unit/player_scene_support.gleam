@@ -983,7 +983,11 @@ fn store_answered(
 fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
   case request {
     store.Move(request: store.SavePlace(..)) -> connection_support.place_saved()
-    store.Login(..) | store.Select(..) | store.World(..) | store.Items(..) ->
+    store.Login(..)
+    | store.Select(..)
+    | store.World(..)
+    | store.Items(..)
+    | store.Schematics(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

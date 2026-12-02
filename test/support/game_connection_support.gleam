@@ -712,18 +712,21 @@ pub fn joining_holding_currencies(
     taken:,
     outcome: step.Answer(
       FromStore(
-        ForWorld(CharacterLoaded(
-          character,
-          character_support.epoch(1),
-          saved_health,
-          saved_experience,
-          items,
-          [],
-          quests,
-          currencies,
-          action_sets,
-          reputations,
-        )),
+        ForWorld(
+          CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            saved_health,
+            saved_experience,
+            items,
+            [],
+            quests,
+            currencies,
+            action_sets,
+            reputations,
+            [],
+          ),
+        ),
       ),
     ),
   )
@@ -1205,6 +1208,7 @@ pub fn entered_stocking_with_quests(
               quests,
               [HeldCurrency(currency_type_id: 1, amount: credits)],
               limited_action_set.rows(saved: limited_action_set.none()),
+              [],
               [],
             ),
           ),
@@ -2409,6 +2413,7 @@ pub fn entered_with_dev_commands(
                 _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
               },
               limited_action_set.rows(saved: limited_action_set.none()),
+              [],
               [],
             ),
           ),

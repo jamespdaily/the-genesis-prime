@@ -434,14 +434,31 @@ pub type NewCharacter {
 }
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
-/// character select's, world entry's, the player's movement's and the player's
-/// items', so a rule names only the groups it does not ask as a mismatch.
+/// character select's, world entry's, the player's movement's, the player's
+/// items' and the player's learned recipes', so a rule names only the groups it does not
+/// ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
   World(request: WorldRequest)
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
+  Schematics(request: SchematicsRequest)
+}
+
+/// What the player's learned crafting recipes ask the store.
+pub type SchematicsRequest {
+  /// Stores that the character has learned the recipe `tradeskill_schematic2_id` (a
+  /// TradeskillSchematic2 id): one statement, in the transaction that holds the character's
+  /// row lock, that changes the rows only while the character's `session_epoch` is still
+  /// `session_epoch`, the one the login was told. Storing a recipe the character holds
+  /// changes nothing, so a retry is safe. Answered by `ForSchematics`.
+  LearnSchematic(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_schematic2_id: Int,
+  )
 }
 
 /// What world entry asks the store.
@@ -743,6 +760,24 @@ pub type Answer {
   ForWorld(answer: WorldAnswer)
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
+  ForSchematics(answer: SchematicsAnswer)
+}
+
+/// What the store answers a `LearnSchematic`.
+pub type SchematicsAnswer {
+  /// The recipe is stored: the character's `session_epoch` was the request's and it held
+  /// none of that recipe.
+  Added
+  /// The character's `session_epoch` was the request's and the recipe was already stored,
+  /// by an earlier learn whose answer was not seen.
+  AlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  NotHeld
+  /// The database refused the recipe for the check constraint of this name
+  /// (`character_schematic_id_is_positive`), which no recipe of a table row breaks: a bug of
+  /// the server's, so nothing was stored.
+  SchematicRefused(constraint: String)
 }
 
 /// What the store answers world entry. `items` hold the rows whose charges are recorded and
@@ -759,7 +794,9 @@ pub type WorldAnswer {
   /// none) and its standings with factions, by Faction2 id (none for a character with
   /// no standing saved). The rows are read in the transaction that raised the epoch, so no
   /// delete lands between them, and the slots and tiers of the action sets it has saved
-  /// (none for a character that never saved a bar or bought a tier). Asking again takes the
+  /// (none for a character that never saved a bar or bought a tier) and the crafting recipes it
+  /// has learned (`schematics`, TradeskillSchematic2 ids in id order; none for a character
+  /// that learned none). Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
     character: Character,
@@ -772,6 +809,7 @@ pub type WorldAnswer {
     currencies: List(HeldCurrency),
     action_sets: ActionSets,
     reputations: List(HeldReputation),
+    schematics: List(Int),
   )
   /// The account has no character with the id.
   NotTheAccounts
