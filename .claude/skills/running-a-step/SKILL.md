@@ -5,13 +5,13 @@ description: How the coordinator carries a step from design to merge - the issue
 
 # Running a step
 
-The coordinator (the main session) owns a step to its merge; investigators, builders and reviewers are fresh agents with their own agent files. The step's issue holds its state, so a new session resumes from the parent issue and the board.
+The coordinator (the main session) owns a step to its merge; other roles are fresh agents with their own files. The step's issue holds its state, so a new session resumes from the parent issue and the board.
 
 ## The issue
 
 - The body holds the current state, edited in place: Goal and proof, Done when, Test list, Decisions (one dated line each), Status (one line).
 - Comments are events, with a fixed first line: `**Hand-back** <branch> @ <commit>`, `## Result review`.
-- Long evidence (the map, a Codex review, measurements) is an issue artifact, Markdown, one per kind per issue, named Map, Design or Measurements, under about two pages. Five top lines: name, covers, base commit, date, status (draft, settled, superseded). Facts are table rows with file:line and a source mark (client, retail record, bezgelor, guess); raw data is a separate TSV or JSON attachment. The Map is one page: facts, questions for Jim, options, draft tests.
+- Long evidence (the map, a Codex review, measurements) is an issue artifact, Markdown, one per kind per issue, named Map, Design or Measurements, under about two pages. Five top lines: name, covers, base commit, date, status (draft, settled, superseded). Facts are table rows with file:line and a source mark (client, retail record, bezgelor, guess); raw data is a TSV or JSON attachment. The Map is one page: facts, questions for Jim, options, draft tests.
 
 ## The phases
 
@@ -22,15 +22,15 @@ Test list (with a Design and its review when needed), shape (when processes chan
 
 ## Design and test list
 
-- One fresh investigator per step maps the code it touches and drafts the list.
+- One fresh investigator per step maps the code it touches and drafts the list. Planning a milestone is a run of its own.
 - One case per decision the step adds, at the lowest layer that makes it; a decision that fits a table test is a row there, marked "row".
-- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it raises the ceiling of `whole_server_rule`. Each listed test names its layer; one above the pure rule says why the rule cannot decide it.
+- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it raises the ceiling of `whole_server_rule`. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
 - A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
-- Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown, not the case at hand.
+- Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown.
 - Before approving, settle the review's open questions and trace every input the changed process takes.
 - Steps that share no function run at once; parts that share one are one build. At most two builders and two test runs run at once.
-- A step that builds on an unmerged step stacks on its branch (`gh stack link`, then `gh stack merge`); the base branch merges main at each builder session's start, as GitHub runs no CI on a conflict.
+- A step that builds on an unmerged step stacks on its branch (`gh stack link`, then `gh stack merge`); the base merges main at each builder session's start (no CI runs on a conflict).
 
 ## The shape
 
@@ -38,22 +38,22 @@ A step that changes processes, supervision or what one process asks another gets
 
 ## The brief block
 
-- One fresh `implementer` per step, local, in its own worktree, never `isolation: remote`. Split a build over about 2 hours or 60 files first.
+- One fresh local `implementer` per step, in its own worktree, never `isolation: remote`. Split a build over about 2 hours or 60 files first.
 - The coordinator opens the draft pull request before the builder starts.
-- The brief is a short block at the top of the issue's Test list section; the builder's prompt is one line naming the issue. It names the simplest mechanism and each test's layer, no line budget. Its headings are in [brief.md](brief.md).
+- The brief is a short block at the top of the issue's Test list section; the builder's prompt is one line naming the issue. It names the simplest mechanism and each test's layer, no line budget. Its headings are in [brief.md](brief.md). A brief asks for no more local runs than the implementer file; CI is the broad run.
 - A scope change edits the Test list section in place; once the builder starts, changes go as a message.
 
 ## Reviews
 
 - Run `scripts/workflow/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
 - A comment not headed `**Hand-back** <branch> @ <commit>`, or a hand-back with a field missing, goes back to the builder.
-- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (Codex is not billed to Claude: Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; a CI failure goes to the builder with the review's findings.
+- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (not billed to Claude: Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; a CI failure goes to the builder with the findings.
 - The coordinator reads every diff against the step's skills.
 
 ## The fix round
 
-- Check each finding against the code, then fix what holds in one round. A few-line fix the coordinator makes, tests and pushes; a larger round goes to a fresh implementer naming the findings comment, never the first builder.
-- A bug the step caused is fixed before it merges, as is a test that hangs, depends on timing or lets a player-visible bug through. Other test and no-behaviour findings go to the next step in the area.
+- Check each finding against the code, then fix what holds in one round. A few-line fix the coordinator makes, tests and pushes; a larger round goes to a fresh implementer, never the first builder.
+- A bug the step caused is fixed before it merges, as is a test that hangs, depends on timing or lets a visible bug through. Other test and no-behaviour findings go to the next step in the area.
 - A top finding caused by the last fix is a second failure with one cause.
 
 ## Failures, gaps and questions
@@ -61,8 +61,8 @@ A step that changes processes, supervision or what one process asks another gets
 - Done is CI green with no rerun (`scripts/workflow/pr_wait.sh P`).
 - A failure met in a step is fixed before it merges: in the step if it caused it, else in its own pull request first.
 - A red main stops merging. A failure in a test the pull request did not touch is main's: never rerun or merge around it; name its cause and fix it first, then every open pull request merges main.
-- Unhandled is missing, not a bug; build it only when the step's goal fails without it. A wrong, crashed or silently wrong result is a bug. Where the evidence cannot settle it, ask Jim.
-- A live report on a built system is a bug and the next step; one on unbuilt work is a dated line on the issue that builds it. A milestone does not end with a bug open; when live reports keep extending it, propose a scope cut to Jim.
+- Unhandled is missing, not a bug; build it only when the step's goal fails without it. A wrong, crashed or silently wrong result is a bug. Where evidence cannot settle it, ask Jim.
+- A live report on a built system is a bug and the next step; on unbuilt work, a dated line on the issue that builds it. A milestone does not end with a bug open; when live reports keep extending it, propose a scope cut to Jim.
 - A gap has a dated line on the open issue that closes it; closing an issue as not planned names where its open items go.
 - A bug fix covers every type, row or path the same rule applies to; a suspected bug found by reading goes to a builder for its failing test at once.
 - Before a fix, a question to Jim or a new issue, search the closed issues for the same cause.
@@ -75,7 +75,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 ## Tracking
 
 - A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`). File every issue with `scripts/workflow/card.sh file`.
-- Next step: biggest impact first, by `gleam run -m tools/coverage` and `tools/unhandled_ranking`; a step handles a type for every row using it. The tutorial goal is last.
+- Next step: biggest impact first (`gleam run -m tools/coverage`, `tools/unhandled_ranking`); a step handles a type for every row using it. The tutorial goal is last.
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent. It ends with `Done when:` (one sentence) and, when no list exists yet, `Test list: not drafted`.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
 - At a milestone's close, post the coverage measure and cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.
