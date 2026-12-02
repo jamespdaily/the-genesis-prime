@@ -52,6 +52,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/result
+import gleam/set
 import gleam/string
 import support/client_tables
 import support/fixture_tables
@@ -2451,13 +2452,13 @@ pub fn type_38_gap_rows_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let schematic_ids =
-    list.map(tradeskill_schematic2.all(tables), fn(row) {
-      tradeskill_schematic2.id(row).value
-    })
+    tradeskill_schematic2.all(tables)
+    |> list.map(fn(row) { tradeskill_schematic2.id(row).value })
+    |> set.from_list
   let without_a_schematic =
     quest_objective.all(tables)
     |> list.filter(fn(row) {
-      row.type_ == 38 && !list.contains(schematic_ids, row.data)
+      row.type_ == 38 && !set.contains(schematic_ids, row.data)
     })
   assert without_a_schematic != []
     as "type 38 rows name no TradeskillSchematic2 row (972 when the gap was measured)"

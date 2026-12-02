@@ -796,8 +796,7 @@ pub fn settle_on(
 /// what raises it. So the server sets each type 4
 /// objective to the number of its Item2 held in the locations the accept check counts
 /// (`quest.held_count`), a type 33 or 38 objective to that of its schematic's output item
-/// (for type 38 the held output item is the server's guess; one whose schematic has no row
-/// is left alone),
+/// (`held_item`),
 /// and a type 17 objective to done while its zone is among `zones`. A count that falls
 /// takes the done bit away, and an Achieved quest with an objective not done is Accepted
 /// again. A held count is set whether or not its objective is reachable; a visit counts
@@ -1445,15 +1444,15 @@ fn held_item(
     objective_kind.output_schematic(objective.kind)
   {
     Ok(item2_id), _ -> Ok(item2_id)
-    Error(Nil), Ok(schematic_id) -> {
+    Error(Nil), Ok(#(schematic_id, row)) -> {
       let schematic = tradeskill_schematic2.get(tables:, id: schematic_id)
-      case objective_kind.crafted_schematic(objective.kind) {
-        Ok(_) -> {
+      case row {
+        objective_kind.RowRequired -> {
           let assert Ok(schematic) = schematic
             as "a type 33 objective names a TradeskillSchematic2 row"
           Ok(tradeskill_schematic2.item2_id_output(schematic))
         }
-        Error(Nil) ->
+        objective_kind.RowMayBeMissing ->
           result.map(schematic, tradeskill_schematic2.item2_id_output)
       }
     }

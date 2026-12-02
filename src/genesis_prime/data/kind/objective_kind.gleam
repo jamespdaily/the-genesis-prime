@@ -420,41 +420,23 @@ pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
   }
 }
 
-/// The schematic a craft objective names: type 33 (`QuestObjective.type.33`).
-pub fn crafted_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
-  case kind {
-    CraftItem(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
-    Unconditional
-    | KillCreature(_)
-    | TalkTo(_)
-    | CollectItem(_)
-    | Scripted
-    | KillGroup(_)
-    | ServerChecklist
-    | CastSpell(_)
-    | UseCreature(_)
-    | ChecklistUse(_)
-    | KillByCluster(_)
-    | VisitZone(_)
-    | ChecklistTalk(_)
-    | ReachPlace
-    | UseGroup(_)
-    | FinishQuest(_)
-    | ChecklistActivate(_)
-    | Placeholder
-    | CollectVirtualItem(_)
-    | KillByDifficulty(_)
-    | ObtainSchematic(_)
-    | Unread(_) -> Error(Nil)
-  }
+/// Whether the schematic an objective names must be a row of the table: every type 33 one is
+/// (the tables test checks it), while 972 type 38 rows name none.
+pub type SchematicRow {
+  RowRequired
+  RowMayBeMissing
 }
 
 /// The schematic whose output item an objective counts: a craft objective (type 33,
 /// `QuestObjective.type.33`) or a work-order objective (type 38, `QuestObjective.type.38`).
-pub fn output_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
+pub fn output_schematic(
+  kind: Kind,
+) -> Result(#(TradeskillSchematic2Id, SchematicRow), Nil) {
   case kind {
-    CraftItem(tradeskill_schematic2_id:)
-    | ObtainSchematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    CraftItem(tradeskill_schematic2_id:) ->
+      Ok(#(tradeskill_schematic2_id, RowRequired))
+    ObtainSchematic(tradeskill_schematic2_id:) ->
+      Ok(#(tradeskill_schematic2_id, RowMayBeMissing))
     Unconditional
     | KillCreature(_)
     | TalkTo(_)
@@ -671,7 +653,7 @@ pub fn is_checklist(
 /// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15, 31 and
 /// 46 differ from the decode: 10, 13, 15, 31 and 46 decode but advance no objective
 /// (progress of 10 and 13 comes only from the server, no kill advances 15 or 46, 31 is
-/// not shown). Type 38 counts the held count of its schematic's output item, a guess of the server.
+/// not shown).
 /// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {

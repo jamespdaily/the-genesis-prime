@@ -647,7 +647,7 @@ fn held_for(
       objective_kind.output_schematic(objective.kind)
     {
       Ok(item2_id), _ -> Ok(item2_id)
-      Error(Nil), Ok(schematic_id) ->
+      Error(Nil), Ok(#(schematic_id, _)) ->
         tradeskill_schematic2.get(tables:, id: schematic_id)
         |> result.map(tradeskill_schematic2.item2_id_output)
       Error(Nil), Error(Nil) -> Error(Nil)
