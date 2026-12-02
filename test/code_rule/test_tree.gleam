@@ -56,7 +56,7 @@ pub fn misplaced_in_tree(tracked_paths: List(String)) -> List(Breach) {
   let test_paths =
     list.filter(tracked_paths, fn(path) {
       string.starts_with(path, "test/")
-      && list.any([".gleam"], string.ends_with(path, _))
+      && list.any([".gleam", ".erl", ".sh"], string.ends_with(path, _))
     })
   misplaced(test_paths:, code_paths: tracked_paths)
 }
