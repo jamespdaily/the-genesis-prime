@@ -204,7 +204,7 @@ pub fn delivering_row_reputation_condition_is_not_read_test() -> Nil {
   let assert [Log(text:, ..)] = effects as "one log line"
   assert string.ends_with(
     text,
-    "needs the player's reputation with faction 167, which the server does not hold",
+    "needs the player's reputation with faction 167, which the server does not read",
   )
     as "the log line says what the server does not hold, and names no issue"
 }

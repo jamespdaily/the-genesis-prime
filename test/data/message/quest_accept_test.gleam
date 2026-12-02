@@ -1245,7 +1245,7 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     #(
       "factionIdPreq0",
       648,
-      "the reputation a quest needs, which the server does not hold",
+      "the reputation a quest needs, which the server does not read",
     ),
     #(
       "preq_item",
@@ -1301,7 +1301,7 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   let sentence_of = fn(kind: quest.Gap) {
     case kind {
       quest.Reputation ->
-        "the reputation a quest needs, which the server does not hold"
+        "the reputation a quest needs, which the server does not read"
       quest.PrerequisiteItemCounter ->
         "a prerequisite item in the per-item inventory counter, which the server does not read"
       quest.PrerequisiteType(..) ->

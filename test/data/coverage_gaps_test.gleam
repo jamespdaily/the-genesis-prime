@@ -61,7 +61,7 @@ pub fn the_registry_is_not_empty_and_each_entry_is_plain_and_unique_test() -> Ni
     entries,
     Entry(
       area: "Quest acceptance",
-      missing: "the reputation a quest needs, which the server does not hold",
+      missing: "the reputation a quest needs, which the server does not read",
     ),
   )
     as "the registry holds the quest module's reputation entry"
