@@ -17,16 +17,19 @@
 ////   client's own start value comes from a call no decode has read (`0x1403cae70`).
 //// - **The amounts** are the quest's type 2 rows (a Faction2 id in the object, the amount in the
 ////   object's amount: Dialog.lua 430-439) and each nonzero Quest2 `faction2IdRewardReputation00`
-////   and `01`: `rewardReputationOverride` when above 0, else XpPerLevel `baseRepRewardPerLevel`
-////   at the quest's `conLevel` times Quest2Difficulty `repRewardMultiplier` in 32 bits, truncated,
-////   and none when that is not above 0 or the conLevel has no XpPerLevel row (`0x140665c80`).
+////   and `01`: with no Quest2Difficulty row for the quest, none; else `rewardReputationOverride`
+////   when above 0, else XpPerLevel `baseRepRewardPerLevel` at the quest's `conLevel` times
+////   `repRewardMultiplier` in 32 bits, truncated, and none when that is not above 0 or the
+////   conLevel has no XpPerLevel row (`0x140665c80`).
 ////   The amounts of one faction are added; the type 2 rows come first, then the columns, each
 ////   faction at its first appearance (the server's order).
 //// - **A faction with no Faction2 row** gives nothing (`0x1403cada0` skips an id with none) and is
 ////   reported to the caller to log. **A total of 0** gives no gain (`0x1403cae70` returns at a
 ////   change of 0).
 ////
-//// Gaps for the coverage measure: the client ignores a change for the faction of the player's own
+//// Gaps for the coverage measure: the client gives a Quest2 column's reputation only when the
+//// player's reputation object accepts the faction (an unread call, `0x140665c80`), and the server
+//// gives it for every faction; the client ignores a change for the faction of the player's own
 //// unit (`0x1403cae70`) and the server sends it; the standing has no limit.
 
 import genesis_prime/character/quest/quest_reward_kind
@@ -132,16 +135,16 @@ pub fn rewarded(
   )
 }
 
-/// The amounts of the quest's two reputation columns (`0x140665c80`): each nonzero faction with
-/// the override when above 0, else the base per level times the difficulty's multiplier in 32
-/// bits, truncated, kept when above 0. The conLevel's XpPerLevel row must exist.
+/// The amounts of the quest's two reputation columns (`0x140665c80`): with no Quest2Difficulty
+/// row for the quest, none. Else each nonzero faction gives the override when above 0, and
+/// otherwise the computed amount.
 fn column_amounts(
   tables tables: table_store.Tables,
   row row: Quest2,
 ) -> List(#(Int, Int)) {
-  case xp_per_level.get(tables:, id: XpPerLevelId(row.con_level)) {
+  case quest2_difficulty.get(tables:, id: quest2.quest2_difficulty_id(row)) {
     Error(Nil) -> []
-    Ok(per_level) ->
+    Ok(difficulty) ->
       list.filter_map(
         [
           #(
@@ -155,31 +158,38 @@ fn column_amounts(
         ],
         fn(slot) {
           let #(faction2_id, override) = slot
-          case faction2_id {
-            0 -> Error(Nil)
-            _ ->
-              case override >. 0.0 {
-                True -> Ok(#(faction2_id, float.truncate(override)))
-                False ->
-                  quest2_difficulty.get(
-                    tables:,
-                    id: quest2.quest2_difficulty_id(row),
-                  )
-                  |> result.try(fn(difficulty) {
-                    let product =
-                      float32.product(
-                        left: int.to_float(per_level.base_rep_reward_per_level),
-                        right: difficulty.rep_reward_multiplier,
-                      )
-                    case product >. 0.0 {
-                      True -> Ok(#(faction2_id, float.truncate(product)))
-                      False -> Error(Nil)
-                    }
-                  })
-              }
+          case faction2_id, override >. 0.0 {
+            0, _ -> Error(Nil)
+            _, True -> Ok(#(faction2_id, float.truncate(override)))
+            _, False ->
+              computed_amount(tables:, row:, difficulty:)
+              |> result.map(fn(amount) { #(faction2_id, amount) })
           }
         },
       )
+  }
+}
+
+/// The amount with no override: XpPerLevel `baseRepRewardPerLevel` at the quest's conLevel times
+/// the difficulty's multiplier in 32 bits, truncated; an error when it is not above 0 or the
+/// conLevel has no XpPerLevel row.
+fn computed_amount(
+  tables tables: table_store.Tables,
+  row row: Quest2,
+  difficulty difficulty: quest2_difficulty.Quest2Difficulty,
+) -> Result(Int, Nil) {
+  use per_level <- result.try(xp_per_level.get(
+    tables:,
+    id: XpPerLevelId(row.con_level),
+  ))
+  let product =
+    float32.product(
+      left: int.to_float(per_level.base_rep_reward_per_level),
+      right: difficulty.rep_reward_multiplier,
+    )
+  case product >. 0.0 {
+    True -> Ok(float.truncate(product))
+    False -> Error(Nil)
   }
 }
 

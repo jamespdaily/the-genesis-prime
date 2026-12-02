@@ -1283,6 +1283,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
+      missing: "the client's check of the faction before it gives a Quest2 column's reputation (an unread call on the player's reputation object, `0x140665c80`), which can hide the reward: the server gives the column for every faction",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
       missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
     ),
   ]

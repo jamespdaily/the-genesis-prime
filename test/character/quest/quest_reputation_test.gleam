@@ -170,6 +170,28 @@ pub fn turn_in_gives_the_quest_reputation_columns_by_override_or_level_test() ->
       [#("Quest2", 3163, [#("quest2DifficultyId", Integer(6))])],
       [],
     ),
+    #(
+      "an override with no XpPerLevel row for the conLevel gives the override: 0x140665c80 reads the row only without one",
+      3163,
+      [
+        #("Quest2", 3163, [
+          #("conLevel", Integer(9999)),
+          #("rewardReputationOverride00", Float(50.0)),
+        ]),
+      ],
+      [#(609, 50)],
+    ),
+    #(
+      "an override with no Quest2Difficulty row gives nothing: 0x140665c80 looks the row up before both slots",
+      3163,
+      [
+        #("Quest2", 3163, [
+          #("quest2DifficultyId", Integer(9999)),
+          #("rewardReputationOverride00", Float(50.0)),
+        ]),
+      ],
+      [],
+    ),
   ]
   list.each(cases, fn(row) {
     let #(why, quest_id, changes, expected) = row
