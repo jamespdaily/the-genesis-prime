@@ -23,7 +23,7 @@
 # client-files folder that client_files.py check does not call current.
 #
 # unpack puts the parts at $HOME/.genesis-prime/{tables,client-files,client,world-data,terrain},
-# where ./check finds the tables, the client files and the ground by default; CI names the
+# where ./check finds the tables and the client files by default, and the tests that read the ground look there when GENESIS_TERRAIN_DIR is not set; CI names the
 # client's exe ($HOME/.genesis-prime/client/Client64/WildStar64.exe) and the world data. It refuses, naming
 # `scripts/data/client_data.sh publish`, when the unpacked Patch/*.index files are not the ones STAMP
 # lists, or one is of another build than scripts/setup/extract_tables.py's TARGET_BUILD, the

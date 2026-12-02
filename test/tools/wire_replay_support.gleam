@@ -35,6 +35,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import pog
+import data/world/terrain_support
 import root/ask_support
 import shared/player/zone_welcome_support
 import simplifile
@@ -476,17 +477,24 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
 }
 
 /// The game settings a replay of the session runs with: `servers`, with the
-/// character slots the session's game connection recorded in its header. The server
-/// settings that show in the bytes the game server wrote are the recording's, so a
-/// replay of a session recorded with 14 slots writes the entitlement count the live
-/// server did.
+/// character slots, camp countdown and dev-commands setting the session's game
+/// connection recorded in its header (a header without the last two means the
+/// servers' own value). The server settings that show in the bytes the game server
+/// wrote are the recording's, so a replay of a session recorded with 14 slots writes
+/// the entitlement count the live server did, and one recorded with dev commands on
+/// handles a `!` line as the live server did.
 pub fn recorded_game_settings(
   session session: Session,
   servers servers: game_settings.GameSettings,
 ) -> game_settings.GameSettings {
+  let header = recorded_header(session, game_connection.rule_name)
   game_settings.GameSettings(
-    ..servers,
-    character_slots: recorded_header(session, game_connection.rule_name).character_slots,
+    character_slots: header.character_slots,
+    camp_countdown_ms: option.unwrap(
+      header.camp_countdown_ms,
+      servers.camp_countdown_ms,
+    ),
+    dev_commands: option.unwrap(header.dev_commands, servers.dev_commands),
   )
 }
 
@@ -574,7 +582,7 @@ pub fn replay_tree(
       wire_replay.refuse_unset_content(
         session,
         world_data: option.from_result(envoy.get("GENESIS_WORLD_DATA")),
-        terrain: option.from_result(envoy.get("GENESIS_TERRAIN_DIR")),
+        terrain: Some(terrain_support.real_folder()),
       )
   }
   case refused {

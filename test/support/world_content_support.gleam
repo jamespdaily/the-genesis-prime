@@ -21,6 +21,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import gleam/erlang/process
 import gleam/option.{Some}
 import simplifile
+import data/world/terrain_support
 import support/client_tables
 import support/content_support
 import support/database_support
@@ -37,10 +38,11 @@ pub type WorldContent {
   WorldContent(key: Key, manifest: Manifest)
 }
 
-/// Whether both folders the load reads are named: the world database and the ground.
+/// Whether both folders the load reads are there: the world database is named, and the
+/// ground is at its folder (`terrain_support.real_folder`) with the client's tables.
 pub fn present() -> Bool {
   envoy.get("GENESIS_WORLD_DATA") != Error(Nil)
-  && envoy.get("GENESIS_TERRAIN_DIR") != Error(Nil)
+  && terrain_support.real_folder_present()
 }
 
 /// The SHA-256 of the `spawn.tsv` in the world database folder.
@@ -61,8 +63,7 @@ pub fn world_content() -> WorldContent {
 fn load() -> WorldContent {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
-  let assert Ok(terrain) = envoy.get("GENESIS_TERRAIN_DIR")
-    as "the guard saw GENESIS_TERRAIN_DIR"
+  let terrain = terrain_support.real_folder()
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(

@@ -60,8 +60,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
-import pog
-import root/ask_support
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
@@ -69,14 +67,12 @@ import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
-import support/event_wait
 import support/fixture_tables
 import support/login_support
 import support/place_support
 import support/planted_table
 import support/spell_tables
 import support/world_content_support
-import tools/dev_database
 import tools/log_capture
 import tools/owned_test
 import unitest
@@ -936,48 +932,18 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
   content_support.plant_import(database:, sha256: content_support.planted_sha)
-  // A transaction takes the spawn table's lock and changes the import row without
-  // committing, so the load reads the old row, waits at its query of the spawn rows, and
-  // reads the new row after the commit that lets the query go on.
-  let locked = process.new_subject()
-  let _locker =
-    process.spawn(fn() {
-      let assert Ok(Nil) =
-        dev_database.transaction(
-          db: content_support.connect(database:),
-          deadline_ms: ask_support.beyond_the_test_ms,
-          work: fn(db) {
-            let assert Ok(_) =
-              pog.query("lock table spawn in access exclusive mode")
-              |> pog.execute(db)
-            let assert Ok(_) =
-              pog.query(
-                "update content_import set sha256 = '"
-                <> content_support.changed_sha
-                <> "' where file = 'spawn.tsv'",
-              )
-              |> pog.execute(db)
-            process.send(locked, Nil)
-            event_wait.until(
-              "the load waits for the lock on the spawn table",
-              fn() {
-                content_support.count(
-                  database:,
-                  sql: "select count(*) from pg_stat_activity where datname = '"
-                    <> database
-                    <> "' and wait_event_type = 'Lock'",
-                )
-                > 0
-              },
-            )
-            Ok(Nil)
-          },
-        )
-        as "the lock's transaction committed"
-      Nil
-    })
-  let assert Ok(Nil) = process.receive(locked, 60_000)
-    as "the transaction holds the lock"
+  // The import record is a view over the planted row whose sha256 is the planted one on
+  // its odd reads and the changed one on its even reads (a sequence counts them), so the
+  // load's first read of the record gives the old row and its second the new one, with
+  // no lock and no wait between them.
+  content_support.change(
+    database:,
+    sql: "alter table content_import rename to content_import_planted;
+create sequence content_import_reads;
+create view content_import as select file, rows, imported_at, case when nextval('content_import_reads') % 2 = 1 then sha256 else '"
+      <> content_support.changed_sha
+      <> "' end as sha256 from content_import_planted",
+  )
   let #(loaded, key) = content_support.load(database:)
   let assert Error(content.SpawnImportChanged(before:, after:)) = loaded
     as "an import that changed while the load read is refused"
@@ -1005,6 +971,9 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
+  // The terms below were counted over the spawn.tsv the pin names; a republished file
+  // is not checked against them, so this test skips on it until the pin and the terms
+  // are redone together.
   use <- unitest.guard(
     world_content_support.spawn_file_sha256()
     == world_content_support.pinned_spawn_sha256,
