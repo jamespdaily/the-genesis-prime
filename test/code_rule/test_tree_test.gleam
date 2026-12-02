@@ -28,16 +28,25 @@ fn found(test_paths: List(String)) -> List(String) {
 pub fn the_real_test_tree_has_no_misplaced_helper_file_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("code_rule")
-  let paths = repository.tracked_paths()
-  let test_paths =
-    list.filter(paths, fn(path) {
-      string.starts_with(path, "test/")
-      && list.any([".gleam", ".erl", ".sh"], string.ends_with(path, _))
-    })
   rule_report.check_breaches(
     rule: "test_tree",
-    breaches: test_tree.misplaced(test_paths:, code_paths: paths),
+    breaches: test_tree.misplaced_in_tree(repository.tracked_paths()),
   )
+}
+
+pub fn a_misplaced_helper_in_the_tracked_tree_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let tracked =
+    list.append(code_paths, [
+      "test/x_ffi.erl",
+      "test/spells/x.sh",
+      "test/unit/y_ffi.erl",
+    ])
+  assert list.map(test_tree.misplaced_in_tree(tracked), fn(breach) {
+      breach.path
+    })
+    == ["test/x_ffi.erl", "test/spells/x.sh"]
 }
 
 pub fn a_test_module_loose_under_test_is_a_breach_test() -> Nil {

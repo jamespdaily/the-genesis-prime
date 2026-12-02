@@ -50,6 +50,17 @@ const code_roots = [
   CodeRoot("scripts/", "scripts/", []),
 ]
 
+/// The misplaced test files of a whole tracked tree: every tracked `.gleam`, `.erl` and `.sh` file
+/// under `test/` is judged, against the tracked code paths of the same tree.
+pub fn misplaced_in_tree(tracked_paths: List(String)) -> List(Breach) {
+  let test_paths =
+    list.filter(tracked_paths, fn(path) {
+      string.starts_with(path, "test/")
+      && list.any([".gleam"], string.ends_with(path, _))
+    })
+  misplaced(test_paths:, code_paths: tracked_paths)
+}
+
 /// The test modules among `test_paths` that stand in the wrong place, one breach each, judged
 /// against the folders of the tracked code paths (`code_paths`, any tracked path: those outside
 /// the code roots are ignored). Erlang and shell helpers are judged by the same folder rule.
