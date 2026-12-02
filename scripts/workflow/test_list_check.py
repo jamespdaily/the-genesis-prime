@@ -5,7 +5,8 @@
     python3 -I scripts/workflow/test_list_check.py --existing BASE LIST
 
 The test list is the newest comment on ISSUE headed "test list" (any case) that
-names a test, else the issue's body when it is headed so and names one; a headed
+names a test, else the issue's body: the whole body when it is headed so, or its `Test list`
+heading's section (to the next heading of the same level or higher) when it names one; a headed
 comment naming no test, such as a note on a change to the list, is passed over. Headed means the first non-blank line,
 after its leading `#`, `*` and spaces, starts with "test list". A listed test is a
 backticked name that ends in `_test` (Gleam, optionally `module.` first) or starts
@@ -21,8 +22,7 @@ that already existed is told apart from a missing one.
 
 Exit 0 when every listed test is defined in the diff, 1 when one is not,
 2 when no test list on the issue names a test (a test module's name is not a test). It replaces the reviewers' by-hand test
-list check; it gates no merge, so it has no tests of its own and is checked by
-use.
+list check; it gates no merge; test_test_list_check.py tests where it finds a list and its exit-2 message.
 
 `--existing BASE LIST` runs before the build: LIST is an issue number (its test list as above)
 or the path of a draft file (the whole file), and each backticked listed test already defined at BASE
@@ -45,6 +45,11 @@ LISTED = re.compile(r"`(?:[a-z0-9_]+\.)*([a-z0-9_]+_test|test_[a-z0-9_]+)`")
 DEFINED = re.compile(r"^\+\s*(?:pub fn|def)\s+([a-z0-9_]+)\s*\(", re.MULTILINE)
 HUNK = re.compile(r"^@@ [^@]* \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 TOP_LEVEL = re.compile(r"^(pub fn|fn|pub const|const|pub type|type) ")
+HEADING = re.compile(r"^(#+)\s*test list\b.*$", re.IGNORECASE | re.MULTILINE)
+NO_LIST = (
+    "write the list headed `Test list` (in a comment or the body), backtick each new test, "
+    "and write `row` on a table row"
+)
 ROW_WORD = re.compile(r"\brows?\b", re.IGNORECASE)
 
 
@@ -72,13 +77,25 @@ def is_headed_test_list(text: str) -> bool:
     return False
 
 
+def body_section(body: str) -> str | None:
+    """The body's `Test list` heading and what follows it up to the next heading of the same level or higher."""
+    heading = HEADING.search(body)
+    if heading is None:
+        return None
+    level = len(heading.group(1))
+    after = body[heading.end():]
+    end = re.search(rf"^#{{1,{level}}}\s", after, re.MULTILINE)
+    return heading.group(0) + (after[: end.start()] if end else after)
+
+
 def test_list_text(issue: str) -> str | None:
     found = json.loads(run("gh", "issue", "view", issue, "--json", "body,comments"))
     texts = [c["body"] for c in reversed(found["comments"])] + [found["body"]]
     for text in texts:
         if is_headed_test_list(text) and LISTED.search(text):
             return text
-    return None
+    section = body_section(found["body"])
+    return section if section and LISTED.search(section) else None
 
 
 def listed_names(text: str, ref: str) -> list[str]:
@@ -94,7 +111,7 @@ def existing(base: str, source: str) -> int:
     path = Path(source)
     text = path.read_text() if path.is_file() else test_list_text(source)
     if text is None or not LISTED.search(text):
-        print(f"{source} holds no test list naming a test")
+        print(f"{source} holds no test list naming a test: {NO_LIST}")
         return 2
     found = 0
     names = listed_names(text, base)
@@ -149,7 +166,7 @@ def main() -> int:
     issue, base, head = sys.argv[1:]
     text = test_list_text(issue)
     if text is None:
-        print(f"issue {issue} holds no test list naming a test")
+        print(f"issue {issue} holds no test list naming a test: {NO_LIST}")
         return 2
     listed = listed_names(text, head)
     if not listed:

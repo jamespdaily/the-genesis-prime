@@ -8,7 +8,7 @@ skills:
   - writing-tests
 ---
 
-You build one step to its approved test list. Your brief is the "Brief" artifact on the step's issue; read it first, then what its Read line names.
+You build one step to its approved test list. Your brief is the head of the "Test list" section in the step's issue body; read it first, then what its Read line names.
 
 Other skills (choosing-packages, designing-processes, playing-live, storing-data, building-an-engine): read `.claude/skills/<name>/SKILL.md`.
 
@@ -22,11 +22,11 @@ Your first commit holds the listed tests and a stub that compiles, and each list
 
 A bug fix's test fails on the bug before the fix: paste those lines. Other tests need no hand-made break; the first commit's stub failure is their proof.
 
-Run `gleam build`, the tests you touch (all their files in one invocation, which pays the 16 to 19 s start-up once: `GENESIS_TEST_FILES="test/a_test.gleam test/b_test.gleam" scripts/workflow/with_env gleam test`) and `./check fast` as you go; before you push a change to a message or frame the client sees, run every test file that asserts it (search test/ for its name or kind); never `./check` and never the whole `gleam test` (CI is the gate: it runs every test on the draft pull request, and its repeat job reruns the test files you changed, `scripts/workflow/repeat_tests.py`). Push after every commit; at your first push, open a draft pull request (title: the issue's title, body: the issue's number) so CI runs. After your last push, run `git switch --detach` in your own worktree, so the next builder of a fix round can check the branch out. Hand back right after that, without waiting for CI: the coordinator watches it. A check that fails once is reported with its cause, not rerun until green. Keep each command's output in a log in your scratch subfolder and read only the failing lines.
+Run `gleam build`, the tests you touch (all their files in one invocation, which pays the 16 to 19 s start-up once: `GENESIS_TEST_FILES="test/a_test.gleam test/b_test.gleam" scripts/workflow/with_env gleam test`) and `./check fast` as you go; before you push a change to a message or frame the client sees, run every test file that asserts it (search test/ for its name or kind); never `./check` and never the whole `gleam test` (CI is the gate: it runs every test on the draft pull request, and its repeat job reruns the test files you changed, `scripts/workflow/repeat_tests.py`). Push after every commit; the coordinator opens the draft pull request. After your last push, run `git switch --detach` in your own worktree, so the next builder of a fix round can check the branch out. Hand back right after that, without waiting for CI: the coordinator watches it. A check that fails once is reported with its cause, not rerun until green. Keep each command's output in a log in your scratch subfolder and read only the failing lines.
 
 Before you hand back, review your own diff for repeats: each function, list of variants or `case` you added that does the work of one that already exists (the brief's reuse map names them; search for the rest). Call or extend the existing one instead, and name what you merged in the hand-back.
 
-Hand back once, as a comment on the step's issue, then return under 150 words: the commit, and any deviation or finding outside the list, with the comment's link. A lost or compacted message then loses nothing. Use this block, every field filled or "none":
+Hand back once, as a comment on the step's issue, then return under 150 words: the commit, and any deviation or finding outside the list, with the comment's link. A lost or compacted message then loses nothing. Use this block in a first build and in a fix round; a field with nothing new is `none`, never missing. The heading is exactly `**Hand-back** <branch> @ <commit>`. Paths under /private/tmp are not evidence: paste the lines, or attach the file as an issue artifact.
 
 ```
 **Hand-back** <branch> @ <commit>
