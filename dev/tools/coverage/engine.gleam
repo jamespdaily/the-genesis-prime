@@ -218,7 +218,7 @@ fn quest_objectives() -> EngineDeclaration {
       ),
       Missing(
         type_number: 38,
-        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess; 1548 rows have a TradeskillSchematic2 row and count that way, and the 972 rows with no TradeskillSchematic2 row count nothing",
+        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest, and no table or text picks the row of a type 31 slot, so no quest holds them; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
         fact_key: "QuestObjective.type.38",
       ),
     ],

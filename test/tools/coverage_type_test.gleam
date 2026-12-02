@@ -27,6 +27,7 @@ import genesis_prime/data/table/id.{
   EldanAugmentationId, LevelUpUnlockId, PrerequisiteId, Spell4EffectsId,
   Spell4Id,
 }
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_slot
@@ -35,6 +36,7 @@ import genesis_prime/data/table/level_up_unlock
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
@@ -2437,13 +2439,118 @@ pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
     list.find(declared.partial, fn(gap) { gap.type_number == 38 })
     as "type 38 has a partial entry"
   assert gap.fact_key == "QuestObjective.type.38"
-  assert string.contains(gap.reason, "972")
-    as "the gap names the rows with no TradeskillSchematic2 row"
+  assert string.contains(gap.reason, "named by no quest")
+    as "the gap names the rows no quest holds"
+  assert string.contains(gap.reason, "no table or text picks")
+    as "and why: nothing picks the row of a type 31 slot"
+  assert string.contains(gap.reason, "no TradeskillSchematic2 row")
+    as "and the rows with no TradeskillSchematic2 row"
   assert coverage_support.has_record(
     facts: coverage_support.fact_file(),
     key: gap.fact_key,
   )
     as "the fact the type rests on is a record the fact file holds"
+}
+
+/// The 2,520 type 38 rows by class (Quest2 objective0 to objective05, TradeskillSchematic2):
+/// named by a quest, unnamed with a schematic row, unnamed with none. The entry's reason
+/// carries each count, computed here from the tables.
+pub fn type_38_rows_by_class_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let schematic_ids =
+    tradeskill_schematic2.all(tables)
+    |> list.map(fn(row) { tradeskill_schematic2.id(row).value })
+    |> set.from_list
+  let named_ids =
+    quest2.all(tables)
+    |> list.flat_map(fn(quest) {
+      [
+        quest.objective0,
+        quest.objective01,
+        quest.objective02,
+        quest.objective03,
+        quest.objective04,
+        quest.objective05,
+      ]
+    })
+    |> set.from_list
+  let rows =
+    quest_objective.all(tables) |> list.filter(fn(row) { row.type_ == 38 })
+  let named =
+    list.filter(rows, fn(row) {
+      set.contains(named_ids, quest_objective.id(row).value)
+    })
+  let unnamed =
+    list.filter(rows, fn(row) {
+      !set.contains(named_ids, quest_objective.id(row).value)
+    })
+  let with_schematic =
+    list.filter(unnamed, fn(row) { set.contains(schematic_ids, row.data) })
+  let without_schematic =
+    list.filter(unnamed, fn(row) { !set.contains(schematic_ids, row.data) })
+  assert list.length(named)
+    + list.length(with_schematic)
+    + list.length(without_schematic)
+    == list.length(rows)
+    as "the three classes split the rows"
+  assert list.all(named, fn(row) { set.contains(schematic_ids, row.data) })
+    as "every row a quest names has a schematic row"
+  let declared = coverage_support.engine_named("Quest objectives")
+  let assert Ok(gap) =
+    list.find(declared.partial, fn(gap) { gap.type_number == 38 })
+    as "type 38 has a partial entry"
+  let counted = fn(rows, words) {
+    int.to_string(list.length(rows)) <> " rows " <> words
+  }
+  assert string.contains(gap.reason, counted(named, "are named by a quest"))
+    as "the reason counts the rows a quest names"
+  assert string.contains(
+    gap.reason,
+    counted(
+      with_schematic,
+      "with a TradeskillSchematic2 row are named by no quest",
+    ),
+  )
+    as "the reason counts the unnamed rows with a schematic row"
+  assert string.contains(
+    gap.reason,
+    counted(without_schematic, "with no TradeskillSchematic2 row"),
+  )
+    as "the reason counts the unnamed rows with no schematic row"
+}
+
+/// Each schematic a type 38 row names makes one Item2 row's item, and no two of them make
+/// the same item, so one held item never satisfies two work orders. Jabbithole's "Creates"
+/// item equals the table's output for 461 of 461 such schematics (marked retail source).
+pub fn type_38_schematics_name_an_output_item_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let named_schematics =
+    quest_objective.all(tables)
+    |> list.filter(fn(row) { row.type_ == 38 })
+    |> list.map(fn(row) { row.data })
+    |> set.from_list
+  let used =
+    tradeskill_schematic2.all(tables)
+    |> list.filter(fn(row) {
+      set.contains(named_schematics, tradeskill_schematic2.id(row).value)
+    })
+  assert used != [] as "type 38 rows name schematic rows"
+  assert list.all(used, fn(row) {
+    let output = tradeskill_schematic2.item2_id_output(row)
+    output.value != 0 && result.is_ok(item2.get(tables:, id: output))
+  })
+    as "each names a nonzero output that is an Item2 row"
+  let outputs =
+    list.map(used, fn(row) { tradeskill_schematic2.item2_id_output(row).value })
+  assert list.length(set.to_list(set.from_list(outputs)))
+    == list.length(outputs)
+    as "no two schematics a type 38 row names share an output item"
 }
 
 pub fn type_38_gap_rows_test() -> Nil {
