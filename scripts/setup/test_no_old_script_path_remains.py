@@ -149,9 +149,13 @@ def moved_test_paths(name: str, text: str, tracked: list[str]) -> list[str]:
     tracked path) whose stem (`NAME` or `NAME_test`) a file below a folder of test/ has."""
     below = [path for path in tracked if path.startswith("test/") and path.count("/") > 1]
     names = {path.rsplit("/", 1)[1] for path in below}
-    stems = {name.split(".", 1)[0].removesuffix("_test") for name in names}
+    stems = {stem for name in names for stem in (name.split(".", 1)[0], name.split(".", 1)[0].removesuffix("_test"))}
     known = set(tracked)
-    folders = {path.rsplit("/", 1)[0] for path in tracked}
+    folders = {
+        folder
+        for path in tracked
+        for folder in (path.rsplit("/", 1)[0],) + tuple(str(parent) for parent in PurePosixPath(path).parents)
+    }
     found = []
     for number, line in enumerate(text.splitlines(), 1):
         for match in SUBFOLDER_TEST_PATH.finditer(line):
