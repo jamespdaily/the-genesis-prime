@@ -55,15 +55,10 @@ pub fn spawn_file_sha256() -> String {
 /// The world content: loaded on the first call of the run, and the same one for every
 /// later call, in any test process.
 pub fn world_content() -> WorldContent {
-  database_support.once("world_content", fn() {
-    loaded_after(change: fn(_) { Nil })
-  })
+  database_support.once("world_content", load)
 }
 
-/// The world content loaded again, not shared, after `change` has changed the database
-/// the spawn file was imported into (given its name) and before the load reads it. The
-/// terms stay under a key of their own until the run ends.
-pub fn loaded_after(change change: fn(String) -> Nil) -> WorldContent {
+fn load() -> WorldContent {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
   let assert Ok(terrain) = envoy.get("GENESIS_TERRAIN_DIR")
@@ -75,7 +70,6 @@ pub fn loaded_after(change change: fn(String) -> Nil) -> WorldContent {
       folder: world_data,
     )
     as "the world database imports"
-  change(database)
   let key = owned_key.new_shared_key()
   let pool =
     database_support.config(

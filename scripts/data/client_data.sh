@@ -41,6 +41,7 @@ cd "$(dirname "$0")/../.."
 . scripts/setup/sha256.sh
 
 part_size=47185920
+parts="client tables client-files world-data terrain"
 key_title="CI read-only"
 
 fail() {
@@ -113,9 +114,11 @@ sys.exit(0 if build == extract_tables.TARGET_BUILD else 1)' "$2/$path" 2>/dev/nu
 unpack() {
   local from=${1:-} dest=${2:-$HOME}/.genesis-prime part
   [ -n "$from" ] || fail "unpack needs the packed folder: scripts/data/client_data.sh unpack DIR [HOME]"
-  for part in client tables client-files world-data terrain; do
+  for part in $parts; do
     compgen -G "$from/$part.tgz.*" >/dev/null ||
       fail "the client data holds no $part part: Jim runs 'scripts/data/client_data.sh publish' at his terminal to pack it again"
+  done
+  for part in $parts; do
     rm -rf "${dest:?}/$part"
     mkdir -p "$dest/$part"
     cat "$from/$part".tgz.* | tar -xzf - -C "$dest/$part"

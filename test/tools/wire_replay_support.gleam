@@ -476,9 +476,7 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
 }
 
 /// The game settings a replay of the session runs with: `servers`, with the
-/// character slots, the camp countdown and the dev commands setting the session's game
-/// connection recorded in its header (a header that holds one of the last two is of a
-/// server that ran with the default of it, which is `servers`' own). The server
+/// character slots the session's game connection recorded in its header. The server
 /// settings that show in the bytes the game server wrote are the recording's, so a
 /// replay of a session recorded with 14 slots writes the entitlement count the live
 /// server did.
@@ -486,14 +484,9 @@ pub fn recorded_game_settings(
   session session: Session,
   servers servers: game_settings.GameSettings,
 ) -> game_settings.GameSettings {
-  let header = recorded_header(session, game_connection.rule_name)
   game_settings.GameSettings(
-    camp_countdown_ms: option.unwrap(
-      header.camp_countdown_ms,
-      servers.camp_countdown_ms,
-    ),
-    character_slots: header.character_slots,
-    dev_commands: option.unwrap(header.dev_commands, servers.dev_commands),
+    ..servers,
+    character_slots: recorded_header(session, game_connection.rule_name).character_slots,
   )
 }
 
@@ -558,17 +551,6 @@ pub fn session_settings(
   )
 }
 
-/// The folder of the first recorded session whose game header holds a manifest of the
-/// content its server ran over, the sitting the world-aware replay tests read.
-pub fn world_session() -> String {
-  let assert Ok(folder) =
-    list.find(recorded_sessions(), fn(folder) {
-      wire_replay.recorded_content(load(folder)) != None
-    })
-    as "a committed session holds a manifest of its content"
-  folder
-}
-
 /// Replays the session in `folder` against the real server tree on a database
 /// of its own, with the fixture applied: the result, and the log lines each
 /// connection wrote. A session whose header holds a manifest is replayed over the
@@ -599,24 +581,14 @@ pub fn replay_tree(
     Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
     Ok(Nil) ->
       case wire_replay.recorded_content(session) {
-        None ->
-          replay_over(
-            session:,
-            content: None,
-            wait_ms: ask_support.beyond_the_test_ms,
-          )
+        None -> replay_over(session:, content: None)
         Some(_) -> {
           let content = world_content_support.world_content()
           case
             wire_replay.refuse_other_content(session, loaded: content.manifest)
           {
             Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
-            Ok(Nil) ->
-              replay_over(
-                session:,
-                content: Some(content),
-                wait_ms: ask_support.beyond_the_test_ms,
-              )
+            Ok(Nil) -> replay_over(session:, content: Some(content))
           }
         }
       }
@@ -625,13 +597,12 @@ pub fn replay_tree(
 
 /// Replays the session against the real server tree on a database of its own, over
 /// the content given (none: no spawns and the recorded welcomes), with no check of the
-/// session against it. Every wait of the replay ends after `wait_ms` of real time.
+/// session against it.
 pub fn replay_over(
   session session: Session,
   content content: Option(world_content_support.WorldContent),
-  wait_ms wait_ms: Int,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
-  let replay = start_replay_waiting(session:, wait_ms:)
+  let replay = start_replay(session)
   let time = driven_time.new()
   let servers = case content {
     Some(content) ->
