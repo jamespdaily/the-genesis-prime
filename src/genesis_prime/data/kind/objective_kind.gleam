@@ -95,7 +95,8 @@ pub type Kind {
   CraftItem(tradeskill_schematic2_id: TradeskillSchematic2Id)
   /// Type 38: a work-order objective (`QuestObjective.type.38`, `0x140553890`); the data
   /// is a TradeskillSchematic2 id, and the client counts nothing for it. The server's own
-  /// guess: the held count of the schematic's output item is the progress.
+  /// guess: the held count of the schematic's output item is the progress; a variant
+  /// schematic counts its own output, not its parent's.
   ObtainSchematic(tradeskill_schematic2_id: TradeskillSchematic2Id)
   /// Type 46: kill a hostile unit whose Creature2Difficulty id is at least the data
   /// (`QuestObjective.type.46`).
