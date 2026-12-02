@@ -88,6 +88,7 @@ import genesis_prime/data/message/rename_character_result.{
 }
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
+import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/data/message/server_tutorial.{type ServerTutorial}
 import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
@@ -255,6 +256,7 @@ pub type ServerMessage {
   BuybackRemoved(message: BuybackRemoved)
   CurrencyChanged(message: CurrencyChanged)
   CurrencyGained(message: CurrencyGained)
+  SchematicLearned(message: SchematicLearned)
 }
 
 /// Why a body is not a message the server sends.
@@ -536,6 +538,8 @@ pub fn decode(
     0x0919 ->
       decoded(body, message_id, currency_changed.decode, CurrencyChanged)
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
+    0x085F ->
+      decoded(body, message_id, schematic_learned.decode, SchematicLearned)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -645,6 +649,7 @@ pub fn name(message: ServerMessage) -> String {
     BuybackRemoved(..) -> "buyback_removed"
     CurrencyChanged(..) -> "currency_changed"
     CurrencyGained(..) -> "currency_gained"
+    SchematicLearned(..) -> "schematic_learned"
   }
 }
 

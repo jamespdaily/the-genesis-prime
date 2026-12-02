@@ -49,18 +49,6 @@ fn learn(
   )
 }
 
-fn the_stores_answer(
-  stored stored: account_store_support.Stored,
-  taken taken: step.ConnectionStep(unit_exchange.Request),
-) -> step.Outcome(unit_exchange.Answer) {
-  step.Answer(
-    FromStore(store_support.through_the_store(
-      stored:,
-      request: store_support.store_request(request: support.ask_request(taken)),
-    )),
-  )
-}
-
 pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> Nil {
   use <- owned_test.run(120_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
@@ -68,7 +56,7 @@ pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> 
   let #(state, taken) = learn(state:, recipe:)
   assert support.written_ids(taken) == []
     as "nothing is written until the store has answered"
-  let outcome = the_stores_answer(stored:, taken:)
+  let outcome = store_support.stored_answer(stored:, taken:)
   assert outcome == step.Answer(FromStore(ForSchematics(store.Added)))
     as "the store stores the recipe"
   let #(state, answered) = support.answer(state:, taken:, outcome:)
@@ -97,7 +85,7 @@ pub fn a_learn_whose_answer_is_not_seen_tells_the_client_nothing_and_the_next_lo
   use <- owned_test.run(120_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let #(state, taken) = learn(state: support.in_world(), recipe:)
-  assert the_stores_answer(stored:, taken:)
+  assert store_support.stored_answer(stored:, taken:)
     == step.Answer(FromStore(ForSchematics(store.Added)))
     as "the store ran the request and committed it"
   let #(state, answered) =

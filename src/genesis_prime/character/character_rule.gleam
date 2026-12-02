@@ -24,6 +24,9 @@
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
 ////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/shared/item/item_charge)
+////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
+////        its answer: Added ─▶ the set and one 0x085F; AlreadyStored ─▶ the set only; NotHeld and
+////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -64,6 +67,7 @@ import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -2557,22 +2561,95 @@ fn sold(
   }
 }
 
-/// The unit teaches the character a recipe. A stub: nothing is asked and nothing is learned.
+/// The unit teaches the character a recipe: one the table has no row for or the character holds
+/// asks nothing and writes nothing, any other is saved by the store first and told on its answer
+/// (`learn_answered`).
 fn learn_taken(
   state state: State,
-  rules _rules: Rules,
-  tradeskill_schematic2_id _tradeskill_schematic2_id: Int,
+  rules rules: Rules,
+  tradeskill_schematic2_id tradeskill_schematic2_id: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  case
+    schematic_book.learn(
+      known: state.schematics,
+      tables: rules.tables,
+      schematic: tradeskill_schematic2_id,
+    )
+  {
+    schematic_book.NoRow -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the TradeskillSchematic2 table has no row for, was dropped",
+      ),
+    ])
+    schematic_book.AlreadyKnown -> #(state, [
+      Log(
+        level: LogDebug,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the character holds, was dropped",
+      ),
+    ])
+    schematic_book.Learned(message:) ->
+      asks_items(
+        state:,
+        request: store.Schematics(store.LearnSchematic(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          tradeskill_schematic2_id:,
+        )),
+        kind: character_ask.Learning(message:),
+      )
+  }
 }
 
-/// The store answered a learn. A stub: nothing changes.
+/// The store answered a learn: a recipe stored is added to the set and told in 0x085F; one
+/// already stored is added and told nothing (the client's list appends with no check); a
+/// character another login holds, or an id the database refused, changes nothing and tells
+/// nothing, and play goes on.
 fn learn_answered(
   state state: State,
-  message _message: schematic_learned.SchematicLearned,
-  answer _answer: store.SchematicsAnswer,
+  message message: schematic_learned.SchematicLearned,
+  answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
+  let added =
+    State(
+      ..state,
+      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
+    )
+  case answer {
+    store.Added ->
+      writing(state: added, frames: [schematic_book.frame(message:)])
+    store.AlreadyStored -> #(added, [
+      Log(
+        level: LogDebug,
+        text: named
+          <> " was already stored: the character learned it before, and the answer was not seen",
+      ),
+    ])
+    store.NotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the learn of "
+          <> named
+          <> " changed nothing: a later login holds the character",
+      ),
+    ])
+    store.SchematicRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the database refused "
+          <> named
+          <> " by the constraint "
+          <> constraint
+          <> "; nothing was learned",
+      ),
+    ])
+  }
 }
 
 /// A development command's `!currency`: the info line, then the store is asked to set the

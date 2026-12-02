@@ -34,6 +34,9 @@
 ////   character, epoch and sequence, writing the health, experience, level
 ////   and place with the quest log (character_quest) and the action sets
 ////   (character_action_slot, character_ability_tier, character_action_amp).
+//// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
+////   row lock, fenced by the epoch; the load reads the character's recipes
+////   (load_character_schematics.sql) in its own transaction.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -57,20 +60,20 @@ import genesis_prime/platform/store/store.{
   type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
   type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
   type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  ActionSetRefused, ActionSlotRow, ActiveQuest, AmpRow, Bought, BuyFromVendor,
-  Character, CharacterCreated, CharacterDeleted, CharacterLoaded,
-  CharacterRenamed, ChargesFilled, CreateCharacter, CreateForNoSuchAccount,
-  Created, CurrencySet, DeleteCharacter, DeleteItem, Deleted, ExperienceRefused,
-  FillCharges, FindAccount, ForItems, ForLogin, ForMove, ForSchematics,
-  ForSelect, ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
-  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
-  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
-  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  RenameCharacter, Renamed, SavePlace, SaveRefused, Schematics, Select,
-  SellToVendor, SetCurrency, SpendItem, SplitItem, TurnInQuest, TurnedIn,
-  Unavailable, UnsetItem, UsedSpawn, World,
+  ActionSetRefused, ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow,
+  Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
+  CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
+  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
+  Deleted, ExperienceRefused, FillCharges, FindAccount, ForItems, ForLogin,
+  ForMove, ForSchematics, ForSelect, ForWorld, HealthRefused, HeldCurrency,
+  HeldItem, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
+  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
+  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
+  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused,
+  SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
+  SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -142,6 +145,10 @@ const action_set_checks = [
   "character_action_amp_id_fits_the_message",
 ]
 
+/// The check of the character_schematic table (migration 0054) that a recipe's id is above 0,
+/// which a learn refused answers `SchematicRefused` with.
+const character_schematic_id_is_positive = "character_schematic_id_is_positive"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -150,6 +157,7 @@ pub fn mapped_constraints() -> List(String) {
     character_name_follows_rule_0,
     character_health_is_not_negative,
     character_experience_is_not_negative,
+    character_schematic_id_is_positive,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -319,14 +327,41 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
   result.unwrap(answer, Unavailable)
 }
 
-/// Runs one of the player's learned recipes' requests. A stub: nothing is stored, and every
-/// learn is answered `NotHeld`.
+/// Runs one of the player's learned recipes' requests: one transaction, the character's row
+/// lock (lock_character_for_save.sql) and then learn_character_schematic.sql, which names the
+/// account, the character and the epoch. A recipe stored is `Added`, one already stored
+/// `AlreadyStored`, a character another login holds `NotHeld`, and a refusal of the id check
+/// `SchematicRefused`; `Error(Nil)` when the database is away.
 fn schematics(
-  _pool: pog.Connection,
+  pool: pog.Connection,
   request: SchematicsRequest,
 ) -> Result(SchematicsAnswer, Nil) {
-  case request {
-    LearnSchematic(..) -> Ok(NotHeld)
+  let LearnSchematic(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    tradeskill_schematic2_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.learn_character_schematic(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        tradeskill_schematic2_id,
+      )
+    })
+  case attempted {
+    Ok([sql.LearnCharacterSchematicRow(held: 0, ..)]) -> Ok(NotHeld)
+    Ok([sql.LearnCharacterSchematicRow(held: _, added: 0)]) -> Ok(AlreadyStored)
+    Ok([sql.LearnCharacterSchematicRow(held: _, added: _)]) -> Ok(Added)
+    Ok(_) -> panic as "the statement returns exactly one row"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
   }
 }
 
@@ -1302,9 +1337,14 @@ fn load_character(
           sql.load_character_ability_tiers(connection, character_id)
         }),
       )
-      use action_amp_rows <- result.map(
+      use action_amp_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_action_amps(connection, character_id)
+        }),
+      )
+      use schematic_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_schematics(connection, character_id)
         }),
       )
       pog.Returned(
@@ -1318,6 +1358,7 @@ fn load_character(
             action_slots: action_slot_rows.rows,
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
+            schematics: schematic_rows.rows,
           )
         }),
       )
@@ -1334,6 +1375,7 @@ fn load_character(
         action_slots: action_slot_rows,
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
+        schematics: schematic_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -1380,7 +1422,9 @@ fn load_character(
           tiers: ability_tier_rows,
           amps: action_amp_rows,
         ),
-        schematics: [],
+        schematics: list.map(schematic_rows, fn(row) {
+          row.tradeskill_schematic2_id
+        }),
       )
     }
     [] -> NotTheAccounts
@@ -1389,7 +1433,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, action slots, ability tiers and AMPs.
+/// update raised, with its items, quest log, currencies, action slots, ability tiers, AMPs and learned recipes.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1399,6 +1443,7 @@ type LoadRow {
     action_slots: List(sql.LoadCharacterActionSlotsRow),
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
+    schematics: List(sql.LoadCharacterSchematicsRow),
   )
 }
 

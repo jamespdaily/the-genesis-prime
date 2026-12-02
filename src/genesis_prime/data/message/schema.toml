@@ -3635,3 +3635,16 @@ fields = [
   { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0xdd", named_by = "opcode.0xdd" },
   { name = "signature_amount", kind = "unsigned", bits = 64, evidence = "opcode.0xdd", named_by = "opcode.0xdd" },
 ]
+
+[[message]]
+id = 0x085F
+name = "schematic_learned"
+direction = "server_to_client"
+evidence = "opcode.0x85f"
+summary = "a crafting recipe the character has learned: the client looks the recipe up in TradeskillSchematic2, does nothing when it has no row, and otherwise adds the recipe to the tradeskill's discovered list and to the learned list (with no check for a recipe it holds, so a second message doubles the entry), and for a recipe whose output item has a row writes the chat line \"Learned schematic\" and raises CraftingSchematicLearned"
+fields = [
+  { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
+  { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
+  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What are the two floats for a recipe an item taught? The client stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced.", safe_by = "opcode.0x85f" },
+  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What is the second float for a recipe an item taught? Stored with the first (see field_3); no reader of it was traced.", safe_by = "opcode.0x85f" },
+]

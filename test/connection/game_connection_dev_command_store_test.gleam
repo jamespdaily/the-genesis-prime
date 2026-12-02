@@ -198,19 +198,6 @@ fn connected_to(
   )
 }
 
-/// The store's answer to the ask `taken` ends with, as an outcome of the connection.
-fn stored_answer(
-  stored stored: account_store_support.Stored,
-  taken taken: step.ConnectionStep(exchange.Request),
-) -> step.Outcome(exchange.Answer) {
-  step.Answer(
-    FromStore(store_support.through_the_store(
-      stored:,
-      request: store_support.store_request(request: support.ask_request(taken)),
-    )),
-  )
-}
-
 pub fn a_currency_the_command_set_is_loaded_by_the_next_login_test() -> Nil {
   use <- owned_test.run(120_000)
   list.each(
@@ -233,7 +220,7 @@ pub fn a_currency_the_command_set_is_loaded_by_the_next_login_test() -> Nil {
       assert store_support.currencies_found(stored:) == rows as why
       let state = connected_to(stored:)
       let #(state, taken) = dev_support.said(state:, text: "!currency 1 5000")
-      let outcome = stored_answer(stored:, taken:)
+      let outcome = store_support.stored_answer(stored:, taken:)
       assert outcome
         == step.Answer(FromStore(ForItems(store.CurrencySet(amount: 5000))))
         as why
@@ -257,7 +244,7 @@ pub fn a_currency_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_n
     )
   let state = connected_to(stored:)
   let #(state, taken) = dev_support.said(state:, text: "!currency 1 5000")
-  assert stored_answer(stored:, taken:)
+  assert store_support.stored_answer(stored:, taken:)
     == step.Answer(FromStore(ForItems(store.CurrencySet(amount: 5000))))
     as "the store ran the request and committed it"
   let #(state, answered) =
@@ -268,7 +255,7 @@ pub fn a_currency_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_n
     support.answer(
       state:,
       taken: answered,
-      outcome: stored_answer(stored:, taken: answered),
+      outcome: store_support.stored_answer(stored:, taken: answered),
     )
   assert support.disconnect(saved, support.keyed()) == LostUserServer
     as "the connection ends with reason 8 after the place is saved"
@@ -294,13 +281,13 @@ pub fn two_currency_commands_in_a_row_leave_the_second_total_test() -> Nil {
     support.answer(
       state:,
       taken: first,
-      outcome: stored_answer(stored:, taken: first),
+      outcome: store_support.stored_answer(stored:, taken: first),
     )
   let #(_, _) =
     support.answer(
       state:,
       taken: second,
-      outcome: stored_answer(stored:, taken: second),
+      outcome: store_support.stored_answer(stored:, taken: second),
     )
   assert store_support.currencies_found(stored:)
     == [store.HeldCurrency(currency_type_id: 1, amount: 100)]
@@ -484,7 +471,7 @@ pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_comma
     support.answer(
       state:,
       taken: save,
-      outcome: stored_answer(stored:, taken: save),
+      outcome: store_support.stored_answer(stored:, taken: save),
     )
   assert is_the_place_commanded(place: found(stored:).place)
     as "the next save stores the commanded place"

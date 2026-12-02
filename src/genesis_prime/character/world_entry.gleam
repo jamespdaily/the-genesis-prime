@@ -651,8 +651,7 @@ pub fn loaded(
                 <> ", whose saved quest log the client would refuse: "
                 <> quest_log.describe(refused:),
               )
-            Ok(#(log, lost)) -> {
-              let judged = schematic_book.judged(tables:, stored: schematics)
+            Ok(#(log, lost)) ->
               case unset {
                 [] ->
                   joining_a_play(
@@ -666,7 +665,7 @@ pub fn loaded(
                     quests: log,
                     lost:,
                     action_sets:,
-                    schematics: judged,
+                    schematics:,
                     connection:,
                     tables:,
                     visibility:,
@@ -686,11 +685,10 @@ pub fn loaded(
                     quests: log,
                     lost:,
                     action_sets:,
-                    schematics: judged,
+                    schematics:,
                     tables:,
                   )
               }
-            }
           }
       })
     Filling(
@@ -722,7 +720,7 @@ pub fn loaded(
             quests:,
             lost: [],
             action_sets:,
-            schematics: schematic_book.Judged(known: schematics, dropped: []),
+            schematics: set.to_list(schematics),
             connection:,
             tables:,
             visibility:,
@@ -789,9 +787,10 @@ fn charges_asked(
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
-  schematics schematics: schematic_book.Judged,
+  schematics stored_schematics: List(Int),
   tables tables: table_store.Tables,
 ) -> Loaded {
+  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let filled =
     list.try_map(unset, fn(item) {
       item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -890,12 +889,13 @@ fn joining_a_play(
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
-  schematics schematics: schematic_book.Judged,
+  schematics stored_schematics: List(Int),
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Loaded {
+  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let place =
     departures.recovered(
       tables:,
@@ -1493,7 +1493,7 @@ pub fn rejoining(
     currencies: character.currencies,
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
-    schematics: set.new(),
+    schematics: character.schematics,
     buyback: character.buyback,
     connection:,
     entry: InWorldEntry(completing: character.completing, told:),

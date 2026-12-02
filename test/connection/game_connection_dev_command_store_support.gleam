@@ -2,6 +2,7 @@
 //// ask made the stored character's own and answered by the store.
 
 import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   CharacterLoaded, ForWorld, Items, LoadCharacter, Move, SavePlace, Schematics,
   World,
@@ -10,6 +11,7 @@ import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Stored}
+import support/game_connection_support as support
 
 /// The store's answer to the connection's ask, made the stored character's
 /// own: the ask names the account, character and session epoch the tests'
@@ -56,13 +58,20 @@ pub fn through_the_store(
   account_store_support.ask(store: stored.store, request: own)
 }
 
-/// The currency rows the stored character's next login finds, sorted by type.
-pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
-  let assert ForWorld(CharacterLoaded(currencies:, ..)) =
+/// What the stored character's next login finds.
+fn found(stored stored: Stored) -> store.WorldAnswer {
+  let assert ForWorld(answer) =
     account_store_support.ask(
       store: stored.store,
       request: World(LoadCharacter(stored.account, stored.character_id, 0)),
     )
+    as "the account's character loads"
+  answer
+}
+
+/// The currency rows the stored character's next login finds, sorted by type.
+pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
+  let assert CharacterLoaded(currencies:, ..) = found(stored:)
     as "the account's character loads"
   list.sort(currencies, fn(a, b) {
     int.compare(a.currency_type_id, b.currency_type_id)
@@ -71,13 +80,22 @@ pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
 
 /// The recipe ids the stored character's next login finds, in id order.
 pub fn schematics_found(stored stored: Stored) -> List(Int) {
-  let assert ForWorld(CharacterLoaded(schematics:, ..)) =
-    account_store_support.ask(
-      store: stored.store,
-      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
-    )
+  let assert CharacterLoaded(schematics:, ..) = found(stored:)
     as "the account's character loads"
   schematics
+}
+
+/// The store's answer to the ask `taken` ends with, as an outcome of the connection.
+pub fn stored_answer(
+  stored stored: Stored,
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> step.Outcome(exchange.Answer) {
+  step.Answer(
+    connection_exchange.FromStore(through_the_store(
+      stored:,
+      request: store_request(request: support.ask_request(taken)),
+    )),
+  )
 }
 
 /// The store request of an ask of the store.
