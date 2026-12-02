@@ -189,15 +189,12 @@ def milestone_comment(number):
 
 def milestone_parents(milestones):
     """The parent issue numbers named by 'Parent issue: #N' in the descriptions of the open milestones."""
-    return []
+    found = (re.search(r"Parent issue: #(\d+)", m.get("description") or "") for m in milestones if m["state"] == "open")
+    return [int(f.group(1)) for f in found if f]
 
 
 def where_it_stands():
-    issues = json.loads(
-        run(["gh", "issue", "list", "--state", "open", "--search", "Milestone in:title",
-             "--json", "number,title", "--limit", "50"])
-    )
-    parents = [i["number"] for i in issues if re.match(r"Milestone \d+:", i["title"])]
+    parents = milestone_parents(json.loads(run(["gh", "api", "repos/{owner}/{repo}/milestones?state=open&per_page=100"])))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         found = [c for c in pool.map(lambda n: part_safe(milestone_comment, n), parents) if c]
     if not found:
