@@ -1,6 +1,7 @@
 //// A shown Dorian Walker (Creature2 74812), the creature of the tutorial that gives quest
 //// 10528 and receives quest 10520, for the quest tests that need a creature in reach.
 
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/data/table/id
@@ -76,6 +77,24 @@ pub fn in_world_with_walker(
   ).0
 }
 
+/// The connection of the tests' character in the world with Dorian Walker shown to it, these
+/// quest rows saved and these standings saved.
+pub fn in_world_with_walker_holding_standings(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+  reputations reputations: List(store.HeldReputation),
+) -> game_connection.State {
+  connection_support.feed(
+    state: in_world_holding(
+      tables:,
+      quests:,
+      character: connection_support.world_character(),
+      reputations:,
+    ),
+    event: walker_appears(),
+  ).0
+}
+
 /// The same connection with no creature shown to it.
 pub fn in_world(
   tables tables: table_store.Tables,
@@ -90,17 +109,31 @@ pub fn in_world_as(
   quests quests: List(store.QuestRow),
   character character: store.Character,
 ) -> game_connection.State {
+  in_world_holding(tables:, quests:, character:, reputations: [])
+}
+
+/// The same for a character whose store holds these standings.
+fn in_world_holding(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+  character character: store.Character,
+  reputations reputations: List(store.HeldReputation),
+) -> game_connection.State {
   let #(accepted, _) =
     connection_support.accepted(
       Settings(..connection_support.settings(), tables:),
     )
   let #(state, taken) =
-    connection_support.joining_holding(
+    connection_support.joining_holding_currencies(
       in_character_select: connection_support.in_select_from(accepted),
       character:,
       saved_health: option.None,
       saved_experience: option.None,
       quests:,
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: connection_support.no_action_sets(),
+      reputations:,
     )
   connection_support.answer(
     state:,

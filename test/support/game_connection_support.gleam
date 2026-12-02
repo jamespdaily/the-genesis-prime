@@ -684,6 +684,7 @@ pub fn joining_holding_items(
     items:,
     currencies: [],
     action_sets: no_action_sets(),
+    reputations: [],
   )
 }
 
@@ -703,6 +704,7 @@ pub fn joining_holding_currencies(
   items items: List(store.HeldItem),
   currencies currencies: List(store.HeldCurrency),
   action_sets action_sets: store.ActionSets,
+  reputations reputations: List(store.HeldReputation),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
@@ -720,6 +722,7 @@ pub fn joining_holding_currencies(
           quests,
           currencies,
           action_sets,
+          reputations,
         )),
       ),
     ),
@@ -1191,17 +1194,20 @@ pub fn entered_stocking_with_quests(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            [HeldCurrency(currency_type_id: 1, amount: credits)],
-            limited_action_set.rows(saved: limited_action_set.none()),
-          )),
+          ForWorld(
+            CharacterLoaded(
+              character,
+              character_support.epoch(1),
+              None,
+              None,
+              list.append(world_entry_support.novice_items(character:), items),
+              [],
+              quests,
+              [HeldCurrency(currency_type_id: 1, amount: credits)],
+              limited_action_set.rows(saved: limited_action_set.none()),
+              [],
+            ),
+          ),
         ),
       ),
     )
@@ -2389,20 +2395,23 @@ pub fn entered_with_dev_commands(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            case credits {
-              0 -> []
-              _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
-            },
-            limited_action_set.rows(saved: limited_action_set.none()),
-          )),
+          ForWorld(
+            CharacterLoaded(
+              character,
+              character_support.epoch(1),
+              None,
+              None,
+              list.append(world_entry_support.novice_items(character:), items),
+              [],
+              quests,
+              case credits {
+                0 -> []
+                _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
+              },
+              limited_action_set.rows(saved: limited_action_set.none()),
+              [],
+            ),
+          ),
         ),
       ),
     )

@@ -106,10 +106,10 @@ pub type Asked {
 
 /// What the server does not read that a check of the client's needs.
 pub type Gap {
-  /// The reputation a quest requires (Quest2 `factionIdPreq`): the server holds none.
+  /// The reputation a quest requires (Quest2 `factionIdPreq`): the server does not read the standings.
   Reputation
   /// A prerequisite item the client may count in its per-item inventory counter,
-  /// which the server does not hold.
+  /// which the server does not read.
   PrerequisiteItemCounter
   /// A prerequisite condition of this PrerequisiteType.
   PrerequisiteType(prerequisite_type: Int)
@@ -687,7 +687,7 @@ fn exclusions(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
   }
 }
 
-/// Check 6: the reputation the quest needs, which the server does not hold.
+/// Check 6: the reputation the quest needs, which the server does not read.
 fn reputation(quest quest: Quest2) -> Result(Nil, Stop) {
   case
     named(ids: [
@@ -927,7 +927,7 @@ pub fn describe(error error: CheckError) -> String {
 /// What the server does not read, of one kind of `Gap` and with no row's id in it.
 pub fn gap_kind(gap gap: Gap) -> String {
   case gap {
-    Reputation -> "the reputation a quest needs, which the server does not hold"
+    Reputation -> "the reputation a quest needs, which the server does not read"
     PrerequisiteItemCounter ->
       "a prerequisite item in the per-item inventory counter, which the server does not read"
     PrerequisiteType(..) ->

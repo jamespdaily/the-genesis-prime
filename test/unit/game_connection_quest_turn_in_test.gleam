@@ -15,20 +15,28 @@
 
 import character/ability/limited_action_set_support as limited
 import character/quest/quest_turn_in_support
+import character/world_entry_support
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/message/player_character_state
 import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/message/reputation.{Reputation}
+import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/table/id.{ClassId}
-import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
-  AccountId, Character, CompletedRow, ForItems, Items, Move, SavePlace,
-  TurnInQuest, TurnedIn,
+  AccountId, Character, CompletedRow, ForItems, Items, ItemsNotSaved, Move,
+  SavePlace, TurnInQuest, TurnedIn,
 }
 import genesis_prime/unit/exchange
 import gleam/list
+import gleam/option.{None}
 import support/character_tables
 import support/connection_rule_support as support
 import support/game_connection_support
+import support/message_support
 import support/quest_walker_support
 import tools/owned_test
 
@@ -184,6 +192,7 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
   assert later_sets == action_sets
     as "after the turn-in's answer the next place save carries the same slots, tier and AMP rows"
 }
+
 // ---- the server completes a quest no creature receives ----
 //
 // Quest 1857 (Quest2: flags 0, no Creature2 names it as its receiver) has one objective,
@@ -192,3 +201,127 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
 // fixed items Item2 81917 and 29661) are moved to it where a test needs items. Quest
 // 5859 (flags 0; Creature2 26071 receives it, so `quest_turn_in_support.unreceived_5859`
 // clears that) is the quest a log holds Achieved at entry.
+
+// ---- a turn-in that gives reputation ----
+//
+// Quest 1808 (Quest2Reward 3075: type 2, faction 260, amount 200) is made one Dorian Walker
+// receives. A float is kept as its bits: 250.5 is 0x437A8000 (250.0 is 0x437A0000 and .5 adds
+// 0x8000) and 200.0 is 0x43480000.
+
+/// The connection of a character with the standing 50.5 with faction 260, quest 1808 Achieved and
+/// Dorian Walker in reach, with the tables that have him receive it.
+fn in_world_with_standing(
+  tables tables: table_store.Tables,
+) -> game_connection.State {
+  quest_walker_support.in_world_with_walker_holding_standings(
+    tables:,
+    quests: [quest_turn_in_support.achieved(quest_id: 1808)],
+    reputations: [store.HeldReputation(faction2_id: 260, value: 50.5)],
+  )
+}
+
+pub fn turn_in_with_reputation_sends_0x1a5_and_relogin_lists_the_sum_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(1808),
+  ])
+  let state = in_world_with_standing(tables:)
+  let #(state, taken) =
+    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+  let assert TurnInQuest(reputations:, ..) = asked_turn_in(taken:)
+    as "a TurnInQuest"
+  assert reputations == [store.HeldReputation(faction2_id: 260, value: 250.5)]
+    as "the standing the store is asked to save is the saved 50.5 and the 200 of the row"
+  let #(_, answered) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(FromStore(ForItems(TurnedIn(credits: 1, made: [])))),
+    )
+  let ids = game_connection_support.written_ids(answered)
+  let assert [change] =
+    list.filter(game_connection_support.written(answered), fn(frame) {
+      frame.message_id == 0x01A5
+    })
+    as "one 0x1A5 for the one faction"
+  assert change.body == message_support.packed([#(14, 260), #(32, 0x43480000)])
+    as "opcode.0x1a5, reader 0x14008d430: the faction in 14 bits, then the float 200.0, from the lowest bit up"
+  assert list.last(ids) == Ok(0x035C) as "opcode.0x35c is last"
+  assert list.take_while(ids, fn(id) { id != 0x035C })
+    |> list.contains(0x01A5)
+    as "the change comes before the quest's state"
+  // The next login finds what the turn-in asked the store to save.
+  let #(joining, asked) =
+    game_connection_support.joining_holding_currencies(
+      in_character_select: game_connection_support.in_select(),
+      character: game_connection_support.world_character(),
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      items: world_entry_support.novice_items(
+        character: game_connection_support.world_character(),
+      ),
+      currencies: [],
+      action_sets: game_connection_support.no_action_sets(),
+      reputations:,
+    )
+  let #(_, entered) =
+    game_connection_support.answer(
+      state: joining,
+      taken: asked,
+      outcome: step.Answer(
+        connection_exchange.FromGame(
+          exchange.FromMap(game_connection_support.map_answer(asked)),
+        ),
+      ),
+    )
+  let assert [character_state] =
+    list.filter(game_connection_support.written(entered), fn(frame) {
+      frame.message_id == 0x025E
+    })
+    as "the relogin's entry writes one 0x25E"
+  let assert Ok(state_message) =
+    player_character_state.decode(character_state.body)
+    as "0x25E decodes"
+  assert state_message.reputations
+    == ReputationList(unread_1: 0, reputations: [
+      Reputation(faction_id: 260, value: 0x437A8000),
+    ])
+    as "opcode.0x25e: the relogin lists the sum, 50.5 + 200 = 250.5"
+}
+
+pub fn a_refused_save_sends_no_change_and_keeps_the_quest_achieved_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(1808),
+  ])
+  list.each(
+    [ItemsNotSaved, store.SaveRefused(constraint: "a_constraint")],
+    fn(refusal) {
+      let state = in_world_with_standing(tables:)
+      let #(state, taken) =
+        game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+      let assert TurnInQuest(reputations: first, quests: first_quests, ..) =
+        asked_turn_in(taken:)
+        as "a TurnInQuest"
+      assert first == [store.HeldReputation(faction2_id: 260, value: 250.5)]
+        as "the turn-in asks for the new total"
+      let #(state, answered) =
+        game_connection_support.answer(
+          state:,
+          taken:,
+          outcome: step.Answer(FromStore(ForItems(refusal))),
+        )
+      assert game_connection_support.written_ids(answered) == []
+        as "a refused save sends no 0x1A5 and no 0x35C"
+      let #(_, taken_again) =
+        game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+      let assert TurnInQuest(reputations: again, quests: again_quests, ..) =
+        asked_turn_in(taken: taken_again)
+        as "the quest is still Achieved, so the same turn-in is taken again"
+      assert again == first
+        as "the standing was not changed, so the ask is from the same 50.5"
+      assert again_quests == first_quests
+    },
+  )
+}

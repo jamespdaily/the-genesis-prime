@@ -123,6 +123,7 @@ pub fn entered_holding_action_sets(
       items: world_entry_support.novice_items(character:),
       currencies: [],
       action_sets:,
+      reputations: [],
     )
   support.answer(
     state:,

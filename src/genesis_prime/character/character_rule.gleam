@@ -64,6 +64,7 @@ import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
+import genesis_prime/character/reputation_standing
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -1859,6 +1860,7 @@ fn turn_in_asked(
         level: state.loaded.level,
       ),
       currencies: state.currencies,
+      standings: state.standings,
       item_proficiencies: character_state.item_proficiencies(
         tables:,
         class_id: state.loaded.class_id,
@@ -1917,6 +1919,7 @@ fn completing(
             level: state.loaded.level,
           ),
           currencies: state.currencies,
+          standings: state.standings,
           item_proficiencies: character_state.item_proficiencies(
             tables:,
             class_id: state.loaded.class_id,
@@ -2121,7 +2124,17 @@ fn turn_in_answered(
     quest_turn_in.Saved(items:, currencies:, rewards:, then:) -> {
       let before = state.quests
       let held_before = state.items
-      let state = State(..state, items:, currencies:, quests: turn_in.log)
+      let state =
+        State(
+          ..state,
+          items:,
+          currencies:,
+          standings: reputation_standing.gained(
+            standings: state.standings,
+            gains: turn_in.gains,
+          ),
+          quests: turn_in.log,
+        )
       let #(state, items_out, items_wait) = case items != held_before {
         True -> items_copied(state:, items:, before: [])
         False -> #(state, [], [])

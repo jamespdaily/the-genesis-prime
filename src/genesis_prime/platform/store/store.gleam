@@ -386,6 +386,14 @@ pub type HeldCurrency {
   HeldCurrency(currency_type_id: Int, amount: Int)
 }
 
+/// A character's standing with one faction, as the character_reputation table keeps it: the
+/// client's Faction2 id (14 bits, 1 or more) and the standing as the client holds it, a
+/// 32-bit float. A faction with no row stands at the start value
+/// (genesis_prime/character/reputation_standing).
+pub type HeldReputation {
+  HeldReputation(faction2_id: Int, value: Float)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -632,8 +640,9 @@ pub type ItemsRequest {
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
-  /// made as `BuyFromVendor` does it, in one transaction. Answered by `TurnedIn` with the
-  /// credits held after and the rows made.
+  /// made as `BuyFromVendor` does it, in one transaction, with each standing of
+  /// `reputations` set to its value (the totals after the turn-in's gains). Answered by
+  /// `TurnedIn` with the credits held after and the rows made.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,
@@ -648,6 +657,7 @@ pub type ItemsRequest {
     credits_held: Int,
     credits_after: Int,
     placed: List(Placed),
+    reputations: List(HeldReputation),
   )
 }
 
@@ -746,7 +756,8 @@ pub type WorldAnswer {
   /// location then bag index (none for a character with no stored items) and
   /// the rows of its quest log, in quest id order (none for a character with no
   /// quest) and the currencies it holds, by type (none for a character that holds
-  /// none). The rows are read in the transaction that raised the epoch, so no
+  /// none) and its standings with factions, by Faction2 id (none for a character with
+  /// no standing saved). The rows are read in the transaction that raised the epoch, so no
   /// delete lands between them, and the slots and tiers of the action sets it has saved
   /// (none for a character that never saved a bar or bought a tier). Asking again takes the
   /// character again and raises it again.
@@ -760,6 +771,7 @@ pub type WorldAnswer {
     quests: List(QuestRow),
     currencies: List(HeldCurrency),
     action_sets: ActionSets,
+    reputations: List(HeldReputation),
   )
   /// The account has no character with the id.
   NotTheAccounts

@@ -82,6 +82,21 @@ pub fn given_item(kind: Kind) -> Result(Item2Id, Nil) {
   }
 }
 
+/// Whether the reward is reputation: type 2, whose object is a Faction2 id and whose amount is
+/// the change (`Quest2Reward.quest2RewardTypeId`, Dialog.lua 430-439).
+pub fn is_reputation(kind: Kind) -> Bool {
+  case kind {
+    Reputation -> True
+    Item(_)
+    | Money(_)
+    | TradeskillExperience
+    | TradeskillGrant
+    | AccountCurrency
+    | RotationEssence
+    | Unread(_) -> False
+  }
+}
+
 /// The type number of a reward the server does not read, for the log line that names it.
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {

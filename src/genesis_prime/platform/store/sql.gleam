@@ -1252,6 +1252,47 @@ order by location, bag_index;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_reputations` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_reputations.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterReputationsRow {
+  LoadCharacterReputationsRow(faction2_id: Int, value: Float)
+}
+
+/// The standings a character has with factions, one row each, by Faction2 id. A faction with no
+/// row stands at the start value the server reads.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_reputations(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterReputationsRow), pog.QueryError) {
+  let decoder = {
+    use faction2_id <- decode.field(0, decode.int)
+    use value <- decode.field(1, decode.float)
+    decode.success(LoadCharacterReputationsRow(faction2_id:, value:))
+  }
+
+  "-- The standings a character has with factions, one row each, by Faction2 id. A faction with no
+-- row stands at the start value the server reads.
+select
+  faction2_id::int as faction2_id,
+  value::float8 as value
+from character_reputation
+where character_id = $1
+order by faction2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_quest_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_quest_log.sql`.
 ///
@@ -2635,7 +2676,9 @@ pub type TurnInRewardsRow {
 /// held with, the count it holds after) is raised, and a stack is inserted for each position of
 /// the lists `$11` to `$18` (an Item2, a location, a bag index, a count, the item's
 /// random-stat word, its charges, its flags byte and the Unix milliseconds it runs out, -1 for
-/// never). It changes only
+/// never), and each faction of the list `$19` is given the standing at the same position of the
+/// list `$20` (the total after the turn-in, a 32-bit float; its row is made when the character has
+/// none). It changes only
 /// while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
 /// the character holds exactly `$5` credits (the total the login holds, a missing row being 0)
@@ -2677,6 +2720,8 @@ pub fn turn_in_rewards(
   arg_16: List(Int),
   arg_17: List(Int),
   arg_18: List(Int),
+  arg_19: List(Int),
+  arg_20: List(Float),
 ) -> Result(pog.Returned(TurnInRewardsRow), pog.QueryError) {
   let decoder = {
     use amount <- decode.field(0, decode.int)
@@ -2709,7 +2754,9 @@ pub fn turn_in_rewards(
 -- held with, the count it holds after) is raised, and a stack is inserted for each position of
 -- the lists `$11` to `$18` (an Item2, a location, a bag index, a count, the item's
 -- random-stat word, its charges, its flags byte and the Unix milliseconds it runs out, -1 for
--- never). It changes only
+-- never), and each faction of the list `$19` is given the standing at the same position of the
+-- list `$20` (the total after the turn-in, a 32-bit float; its row is made when the character has
+-- none). It changes only
 -- while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
 -- the character holds exactly `$5` credits (the total the login holds, a missing row being 0)
@@ -2761,6 +2808,16 @@ paid as (
   on conflict (character_id, currency_type_id) do update
     set amount = excluded.amount
   returning amount
+),
+standing as (
+  insert into character_reputation (character_id, faction2_id, value)
+  select allowed.character_id, given.faction2_id, given.value
+  from allowed
+  cross join unnest($19::int[], $20::float4[])
+    as given (faction2_id, value)
+  on conflict (character_id, faction2_id) do update
+    set value = excluded.value
+  returning faction2_id
 ),
 raised as (
   update character_item as held
@@ -2814,6 +2871,8 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_20))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

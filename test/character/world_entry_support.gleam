@@ -157,6 +157,7 @@ pub fn loaded_seeing(
     character:,
     items:,
     currencies: [],
+    reputations: [],
     unset: [],
     saved_health:,
     saved_experience:,
@@ -182,6 +183,7 @@ pub fn loaded_with_spawns(
     character:,
     items: [],
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -263,6 +265,7 @@ pub fn loaded_with_unset(
     character:,
     items:,
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -286,6 +289,7 @@ pub fn loaded_with_action_sets(
     character:,
     items: novice_items(character:),
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -301,6 +305,7 @@ fn loaded_answer(
   character character: Character,
   items items: List(HeldItem),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   unset unset: List(UnsetItem),
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -326,6 +331,7 @@ fn loaded_answer(
         items:,
         quests:,
         currencies:,
+        reputations:,
         unset:,
         action_sets:,
       ),
@@ -542,7 +548,15 @@ pub fn entry_holding(
   character character: Character,
   items items: List(HeldItem),
 ) -> #(List(world_entry.Effect), unit_state.State) {
-  entry_at(tables:, character:, items:, quests: [], currencies: [], now: now())
+  entry_at(
+    tables:,
+    character:,
+    items:,
+    quests: [],
+    currencies: [],
+    reputations: [],
+    now: now(),
+  )
 }
 
 /// `entry_holding` with the character the entry builds beside the unit.
@@ -555,7 +569,7 @@ pub fn entry_holding_played(
 }
 
 /// What a character's entry decides on these tables when the store holds these
-/// items, quest rows and currency amounts for it and the entry is made at `now`: its
+/// items, quest rows, currency amounts and standings for it and the entry is made at `now`: its
 /// effects, in order, and the player the connection keeps.
 pub fn entry_at(
   tables tables: table_store.Tables,
@@ -563,6 +577,7 @@ pub fn entry_at(
   items items: List(HeldItem),
   quests quests: List(QuestRow),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   now now: Now,
 ) -> #(List(world_entry.Effect), unit_state.State) {
   let Played(unit: entered, effects:, ..) =
@@ -572,6 +587,7 @@ pub fn entry_at(
       items:,
       quests:,
       currencies:,
+      reputations:,
       now:,
     ))
   #(effects, entered)
@@ -601,7 +617,15 @@ pub fn answered_at(
   quests quests: List(QuestRow),
   now now: Now,
 ) -> world_entry.Joined {
-  answered_holding(tables:, character:, items:, quests:, currencies: [], now:)
+  answered_holding(
+    tables:,
+    character:,
+    items:,
+    quests:,
+    currencies: [],
+    reputations: [],
+    now:,
+  )
 }
 
 fn answered_holding(
@@ -610,6 +634,7 @@ fn answered_holding(
   items items: List(HeldItem),
   quests quests: List(QuestRow),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   now now: Now,
 ) -> world_entry.Joined {
   let assert #(_, world_entry.Join(state:, ..)) =
@@ -618,6 +643,7 @@ fn answered_holding(
       character:,
       items:,
       currencies:,
+      reputations:,
       unset: [],
       saved_health: None,
       saved_experience: None,

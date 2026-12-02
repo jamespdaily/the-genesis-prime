@@ -26,20 +26,22 @@
 ////   (`0x1403e1400`, `opcode.0x25e.safe_body`).
 //// - **The 15 currencies** are what the character holds, credits first
 ////   (genesis_prime/character/item/currency, `opcode.0x25e`).
+//// - **The reputations** are the character's saved standings, by faction id
+////   (genesis_prime/character/reputation_standing, `0x1403cab70`).
 //// - **Sent as 0 or empty**, each the client's value for a character with none of
 ////   it (`opcode.0x25e.safe_body`): the held items (world entry sends them in
 ////   0x111), the money trade limit, the rest experience, the
 ////   elder points, the periodic elder points, the attribute points, the bonus AMP
 ////   power, the bonus ability tier points, no unlocked AMPs (the client's list
-////   holds at most 54), no reputations, no pets, the bind point, the PvP flag time
+////   holds at most 54), no pets, the bind point, the PvP flag time
 ////   left (0 is no flag), the supply satchel, the gear score, no PvP server, no
 ////   character entitlements and the matching word, which the client's code gives
 ////   no use.
 
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
-import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type ClassId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
@@ -77,14 +79,15 @@ pub fn item_proficiencies(
   class_row.starting_item_proficiencies
 }
 
-/// 0x025E for the character at its class with its `experience` and `currencies`, the
-/// class's item proficiencies, the client's start values, and every other field 0 or
+/// 0x025E for the character at its class with its `experience`, `currencies` and `standings`,
+/// the class's item proficiencies, the client's start values, and every other field 0 or
 /// empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
   experience experience: Int,
   currencies currencies: Currencies,
+  standings standings: Standings,
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -103,7 +106,7 @@ pub fn frame(
         active_action_set: 0,
         bonus_amp_power: 0,
         bonus_ability_tier_points: 0,
-        reputations: ReputationList(unread_1: 0, reputations: []),
+        reputations: reputation_standing.list_of(standings:),
         pets: [],
         input_key_set: 3,
         bind_point: 0,
