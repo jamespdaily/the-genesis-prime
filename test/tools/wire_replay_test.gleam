@@ -919,11 +919,10 @@ pub fn a_recording_whose_client_build_or_tables_differ_is_refused_with_its_reaso
     ))
 }
 
-/// The session with the digest of the game table files in each connection's
-/// header.
-fn recorded_with_tables_digest(
+/// The session with every connection's header changed by `change`.
+fn recorded_with_header(
   session: wire_replay.Session,
-  digest: String,
+  change: fn(wire_recording.Header) -> wire_recording.Header,
 ) -> wire_replay.Session {
   wire_replay.Session(
     ..session,
@@ -933,14 +932,22 @@ fn recorded_with_tables_digest(
         ..connection,
         recording: wire_recording.Recording(
           ..recording,
-          header: wire_recording.Header(
-            ..recording.header,
-            tables_digest: Some(digest),
-          ),
+          header: change(recording.header),
         ),
       )
     }),
   )
+}
+
+/// The session with the digest of the game table files in each connection's
+/// header.
+fn recorded_with_tables_digest(
+  session: wire_replay.Session,
+  digest: String,
+) -> wire_replay.Session {
+  recorded_with_header(session, fn(header) {
+    wire_recording.Header(..header, tables_digest: Some(digest))
+  })
 }
 
 /// The digest of a read of the localized text table alone from a folder that
@@ -1001,22 +1008,9 @@ fn recorded_with_content(
   session: wire_replay.Session,
   manifest: Manifest,
 ) -> wire_replay.Session {
-  wire_replay.Session(
-    ..session,
-    connections: list.map(session.connections, fn(connection) {
-      let recording = connection.recording
-      wire_replay.Connection(
-        ..connection,
-        recording: wire_recording.Recording(
-          ..recording,
-          header: wire_recording.Header(
-            ..recording.header,
-            content: Some(manifest),
-          ),
-        ),
-      )
-    }),
-  )
+  recorded_with_header(session, fn(header) {
+    wire_recording.Header(..header, content: Some(manifest))
+  })
 }
 
 fn written_session(folder: String) -> wire_replay.Session {

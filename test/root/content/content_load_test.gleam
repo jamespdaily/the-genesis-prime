@@ -891,22 +891,6 @@ pub fn a_server_proxy_row_that_cannot_be_planned_stops_the_load_naming_each_test
   )
 }
 
-const planted_sha =
-  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-const changed_sha =
-  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-
-/// Records the import of the spawn file in the database's `content_import`.
-fn plant_import(database database: String, sha256 sha256: String) -> Nil {
-  content_support.change(
-    database:,
-    sql: "insert into content_import (file, sha256, rows, imported_at) values ('spawn.tsv', '"
-      <> sha256
-      <> "', 77794, now())",
-  )
-}
-
 pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_of_the_spawn_file_test() -> Nil {
   use <- owned_test.run(120_000)
   let migrated = database_support.new_database(on: database_support.shared())
@@ -915,12 +899,16 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
   assert manifest.of(key) == None
     as "a database with only the migrations' rows holds no import record of the spawn file, so there is no manifest"
   let imported = database_support.new_database(on: database_support.shared())
-  plant_import(database: imported, sha256: planted_sha)
+  content_support.plant_import(
+    database: imported,
+    sha256: content_support.planted_sha,
+  )
   let #(loaded, key) = content_support.load(database: imported)
   assert loaded == Ok(Nil)
   let assert Some(found) = manifest.of(key)
     as "a database that holds the import record gives a manifest"
-  assert found.spawn_sha256 == planted_sha && found.spawn_rows == 77_794
+  assert found.spawn_sha256 == content_support.planted_sha
+    && found.spawn_rows == 77_794
     as "the file's digest and row count are the content_import row's"
   let stored = content_support.stored_spawns(database: imported)
   assert found.rows_sha256 == content_spawn.rows_digest(rows: stored)
@@ -947,7 +935,7 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
 pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_import_row_is_refused_test() -> Nil {
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
-  plant_import(database:, sha256: planted_sha)
+  content_support.plant_import(database:, sha256: content_support.planted_sha)
   // A transaction takes the spawn table's lock and changes the import row without
   // committing, so the load reads the old row, waits at its query of the spawn rows, and
   // reads the new row after the commit that lets the query go on.
@@ -965,7 +953,7 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
             let assert Ok(_) =
               pog.query(
                 "update content_import set sha256 = '"
-                <> changed_sha
+                <> content_support.changed_sha
                 <> "' where file = 'spawn.tsv'",
               )
               |> pog.execute(db)
@@ -993,12 +981,20 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
   let #(loaded, key) = content_support.load(database:)
   let assert Error(content.SpawnImportChanged(before:, after:)) = loaded
     as "an import that changed while the load read is refused"
-  assert before == Some(content_spawn.Import(sha256: planted_sha, rows: 77_794))
-    && after == Some(content_spawn.Import(sha256: changed_sha, rows: 77_794))
+  assert before
+    == Some(content_spawn.Import(
+      sha256: content_support.planted_sha,
+      rows: 77_794,
+    ))
+    && after
+    == Some(content_spawn.Import(
+      sha256: content_support.changed_sha,
+      rows: 77_794,
+    ))
     as "the refusal holds both records"
   let sentence = content.describe(content.SpawnImportChanged(before:, after:))
-  assert string.contains(sentence, planted_sha)
-    && string.contains(sentence, changed_sha)
+  assert string.contains(sentence, content_support.planted_sha)
+    && string.contains(sentence, content_support.changed_sha)
     as "the start stops with both digests"
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }

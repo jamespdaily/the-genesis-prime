@@ -525,32 +525,17 @@ fn header_written_by(
   header
 }
 
-const planted_sha =
-  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-const changed_sha =
-  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-
-fn plant_import(database database: String, sha256 sha256: String) -> Nil {
-  content_support.change(
-    database:,
-    sql: "insert into content_import (file, sha256, rows, imported_at) values ('spawn.tsv', '"
-      <> sha256
-      <> "', 77794, now()) on conflict (file) do update set sha256 = excluded.sha256",
-  )
-}
-
 pub fn a_sitting_records_the_manifest_the_load_read_not_the_database_as_it_stands_when_the_sitting_begins_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
   let database = database_support.new_database(on: database_support.shared())
-  plant_import(database:, sha256: planted_sha)
+  content_support.plant_import(database:, sha256: content_support.planted_sha)
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
   let assert Some(read_by_the_load) = manifest.of(key)
     as "the load recorded a manifest of the spawn file it read"
   // The import changes after the load and before the sitting begins.
-  plant_import(database:, sha256: changed_sha)
+  content_support.plant_import(database:, sha256: content_support.changed_sha)
   let recorded =
     sitting.recorded(
       settings: login_support.servers_settings(),
@@ -568,7 +553,7 @@ pub fn a_sitting_records_the_manifest_the_load_read_not_the_database_as_it_stand
   assert header.content == Some(read_by_the_load)
     as "the game header holds what the load read"
   let assert Some(Manifest(spawn_sha256:, ..)) = header.content
-  assert spawn_sha256 == planted_sha
+  assert spawn_sha256 == content_support.planted_sha
     as "the digest of the file the load read, not the one the database holds now"
 }
 

@@ -208,9 +208,7 @@ pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_
   assert manifest.is_sha256(digest)
     as "the digest is a SHA-256 in lower-case hex"
   assert digest_of([own]) == digest as "the same files give the same digest"
-  let assert Ok(shorter) = bit_array.slice(flat, 0, 100)
-  let other_byte =
-    bit_array.concat([shorter, <<255>>, bit_array_after(flat, 101)])
+  let other_byte = bit_array.append(bit_array_without_last_byte(flat), <<255>>)
   assert digest_of([#("NewPlayerExperience/3447.heights", other_byte)])
     != digest
     as "one byte changed gives another digest"
@@ -236,11 +234,4 @@ pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_
       ]),
     )
     as "a change in any one area changes it"
-}
-
-fn bit_array_after(bytes: BitArray, from: Int) -> BitArray {
-  let assert Ok(rest) =
-    bit_array.slice(bytes, from, bit_array.byte_size(bytes) - from)
-    as "the file is longer"
-  rest
 }

@@ -492,28 +492,47 @@ fn header_decoder() -> decode.Decoder(Header) {
   ))
 }
 
+/// The character slots a header holds: a whole number the client allows, 2 to 14
+/// (genesis_prime/platform/game_settings).
+fn character_slots_decoder() -> decode.Decoder(Int) {
+  allowed_whole_number(
+    allowed: game_settings.allowed_character_slots,
+    expected: "character slots from "
+      <> int.to_string(game_settings.client_base_character_slots)
+      <> " to "
+      <> int.to_string(game_settings.client_most_character_slots),
+  )
+}
+
 /// The camp countdown a header holds: a whole number of milliseconds the settings allow
 /// (genesis_prime/platform/game_settings).
 fn camp_countdown_decoder() -> decode.Decoder(Option(Int)) {
-  decode.then(decode.int, fn(ms) {
-    case game_settings.allowed_camp_countdown_ms(ms) {
-      True -> decode.success(Some(ms))
-      False ->
-        decode.failure(
-          None,
-          "camp countdown from 0 to "
-            <> int.to_string(game_settings.most_camp_countdown_ms),
-        )
-    }
-  })
+  allowed_whole_number(
+    allowed: game_settings.allowed_camp_countdown_ms,
+    expected: "camp countdown from 0 to "
+      <> int.to_string(game_settings.most_camp_countdown_ms),
+  )
+  |> decode.map(Some)
 }
 
 /// The dev commands a header holds: 0 for off or 1 for on.
 fn dev_commands_decoder() -> decode.Decoder(Option(Bool)) {
+  allowed_whole_number(
+    allowed: game_settings.allowed_dev_commands,
+    expected: "dev commands 0 or 1",
+  )
+  |> decode.map(fn(value) { Some(value == 1) })
+}
+
+/// A whole number that `allowed` accepts, or a failure that says what was expected.
+fn allowed_whole_number(
+  allowed allowed: fn(Int) -> Bool,
+  expected expected: String,
+) -> decode.Decoder(Int) {
   decode.then(decode.int, fn(value) {
-    case game_settings.allowed_dev_commands(value) {
-      True -> decode.success(Some(value == 1))
-      False -> decode.failure(None, "dev commands 0 or 1")
+    case allowed(value) {
+      True -> decode.success(value)
+      False -> decode.failure(0, expected)
     }
   })
 }
@@ -531,24 +550,6 @@ fn manifest_decoder() -> decode.Decoder(Manifest) {
     Ok(Nil) -> decode.success(manifest)
     Error(invalid) -> decode.failure(manifest, manifest.describe(invalid:))
   }
-}
-
-/// The character slots a header holds: a whole number the client allows, 2 to 14
-/// (genesis_prime/platform/game_settings).
-fn character_slots_decoder() -> decode.Decoder(Int) {
-  decode.then(decode.int, fn(slots) {
-    case game_settings.allowed_character_slots(slots) {
-      True -> decode.success(slots)
-      False ->
-        decode.failure(
-          game_settings.client_base_character_slots,
-          "character slots from "
-            <> int.to_string(game_settings.client_base_character_slots)
-            <> " to "
-            <> int.to_string(game_settings.client_most_character_slots),
-        )
-    }
-  })
 }
 
 fn realm_decoder() -> decode.Decoder(Realm) {
