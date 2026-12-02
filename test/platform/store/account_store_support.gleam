@@ -14,16 +14,20 @@ import genesis_prime/platform/store/store.{
   SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import platform/readiness_support
 import pog
 import root/ask_support
 import support/database_support
+import support/event_wait
 import support/login_support
 import support/place_support
+import tools/open_wait
 
 /// A new character with the values of CharacterCreation row 466 (class 1,
 /// race 1, sex 1, faction 167), the level 3 of a Veteran row's xp 1710, the
@@ -312,4 +316,33 @@ pub fn own_request(
     TurnInQuest(..) ->
       TurnInQuest(..request, account_id:, character_id:, session_epoch:)
   }
+}
+
+/// The rows `run` reads. A connection of the pool that a test ended fails its first read and is
+/// replaced, so the read is tried until the pool answers it.
+pub fn read_until_answered(
+  run run: fn() -> Result(pog.Returned(row), pog.QueryError),
+) -> List(row) {
+  let rows = process.new_subject()
+  event_wait.until("the pool to answer a read", fn() {
+    run()
+    |> result.map(fn(returned) { process.send(rows, returned.rows) })
+    |> result.is_ok
+  })
+  open_wait.received(from: rows, what: "the rows the read found")
+}
+
+/// The recipes (TradeskillSchematic2 ids) the character's rows hold, in id order.
+pub fn recipes_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(Int) {
+  read_until_answered(fn() {
+    pog.query(
+      "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+  })
 }

@@ -247,7 +247,8 @@ pub opaque type State {
     standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
-    schematics: Set(Int),
+    /// The TradeskillSchematic2 ids the store holds, as it held them: the join judges them once.
+    schematics: List(Int),
   )
   /// The map is asked to take the character at `place`, with the movement it
   /// enters with: at a play, the saved place as the login whose epoch the store
@@ -732,7 +733,7 @@ pub fn loaded(
             quests:,
             lost: [],
             action_sets:,
-            schematics: set.to_list(schematics),
+            schematics:,
             connection:,
             tables:,
             visibility:,
@@ -803,7 +804,6 @@ fn charges_asked(
   schematics stored_schematics: List(Int),
   tables tables: table_store.Tables,
 ) -> Loaded {
-  let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let filled =
     list.try_map(unset, fn(item) {
       item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -831,13 +831,10 @@ fn charges_asked(
           standings:,
           quests:,
           action_sets:,
-          schematics: schematics.known,
+          schematics: stored_schematics,
         ),
         effects: list.append(
-          list.append(
-            lost_spawns_warned(character_id: character_number(character), lost:),
-            dropped_schematics_warned(character:, dropped: schematics.dropped),
-          ),
+          lost_spawns_warned(character_id: character_number(character), lost:),
           [
             AskStore(request: store.FillCharges(
               account_id:,

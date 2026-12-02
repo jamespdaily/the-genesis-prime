@@ -24,9 +24,9 @@ pub type SchematicLearned {
   SchematicLearned(
     tradeskill_id: Int,
     tradeskill_schematic2_id: Int,
-    /// Open: What does the client use the two floats of a taught recipe for? It
-    /// stores them beside the recipe in the tradeskill's discovered list
-    /// (0x1403b6760 at +0x58) and no reader of them was traced. The server
+    /// Open: What does the client use the two floats of a recipe an item taught
+    /// for? It stores them beside the recipe in the tradeskill's discovered
+    /// list (0x1403b6760 at +0x58) and no reader of them was traced. The server
     /// writes the TradeskillSchematic2 row's vectorX: the client's Lua
     /// documentation of a schematic names vectorX and vectorY the schematic's
     /// position on the crafting map, only useful for a variant, and the table
@@ -34,9 +34,9 @@ pub type SchematicLearned {
     /// tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of
     /// the value by the client is not read.
     field_3: Int,
-    /// Open: What does the client use the second float of a taught recipe for?
-    /// Stored with the first (see field_3); the server writes the row's
-    /// vectorY; no reader of it was traced.
+    /// Open: What does the client use the second float of a recipe an item
+    /// taught for? Stored with the first (see field_3); the server writes the
+    /// row's vectorY; no reader of it was traced.
     field_4: Int,
   )
 }

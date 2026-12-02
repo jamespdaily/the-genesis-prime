@@ -262,6 +262,41 @@ pub fn loaded_with_unset(
   held items: List(HeldItem),
   unset unset: List(UnsetItem),
 ) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_and_schematics(
+    tables:,
+    character:,
+    held: items,
+    unset:,
+    schematics: [],
+  )
+}
+
+/// What the store's answer to a play of the character leads to when its stored recipes are
+/// these TradeskillSchematic2 ids.
+pub fn loaded_with_schematics(
+  tables tables: table_store.Tables,
+  character character: Character,
+  schematics schematics: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_and_schematics(
+    tables:,
+    character:,
+    held: novice_items(character:),
+    unset: [],
+    schematics:,
+  )
+}
+
+/// What the store's answer to a play of the character leads to when the store holds the items
+/// `held` with their charges, the items `unset` with none recorded (the charges path, which asks
+/// the store to fill them first) and these stored TradeskillSchematic2 ids.
+pub fn loaded_with_unset_and_schematics(
+  tables tables: table_store.Tables,
+  character character: Character,
+  held items: List(HeldItem),
+  unset unset: List(UnsetItem),
+  schematics schematics: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
     character:,
@@ -273,56 +308,6 @@ pub fn loaded_with_unset(
     saved_experience: None,
     quests: [],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    schematics: [],
-    visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
-  )
-}
-
-/// What the store's answer to a play of the character leads to when the store holds the items
-/// `unset` with no charges recorded and its stored recipes are these TradeskillSchematic2 ids:
-/// the charges path, which asks the store to fill them first.
-pub fn loaded_with_unset_and_schematics(
-  tables tables: table_store.Tables,
-  character character: Character,
-  unset unset: List(UnsetItem),
-  schematics schematics: List(Int),
-) -> #(world_entry.State, world_entry.Loaded) {
-  loaded_answer(
-    tables:,
-    character:,
-    items: novice_items(character:),
-    currencies: [],
-    reputations: [],
-    unset:,
-    saved_health: None,
-    saved_experience: None,
-    quests: [],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    schematics:,
-    visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
-  )
-}
-
-/// What the store's answer to a play of the character leads to when its stored recipes are
-/// these TradeskillSchematic2 ids.
-pub fn loaded_with_schematics(
-  tables tables: table_store.Tables,
-  character character: Character,
-  schematics schematics: List(Int),
-) -> #(world_entry.State, world_entry.Loaded) {
-  loaded_answer(
-    tables:,
-    character:,
-    items: novice_items(character:),
-    currencies: [],
-    unset: [],
-    saved_health: None,
-    saved_experience: None,
-    quests: [],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    reputations: [],
     schematics:,
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),

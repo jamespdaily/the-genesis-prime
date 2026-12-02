@@ -742,6 +742,63 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `learn_character_schematics` query
+/// defined in `./src/genesis_prime/platform/store/sql/learn_character_schematics.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LearnCharacterSchematicsRow {
+  LearnCharacterSchematicsRow(tradeskill_schematic2_id: Int)
+}
+
+/// Stores the recipes `$2` (TradeskillSchematic2 ids) for the character `$1`, in the same
+/// transaction as the spend of an item that taught them, after the spend statement
+/// (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
+/// so the item's change and the recipes are saved together or not at all. A recipe the character
+/// holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
+/// refuses (character_schematic_id_is_positive) raises, which rolls the whole transaction back,
+/// the spend with it. The rows it returns are the recipes it stored.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch; the spend statement before it has already checked the epoch.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn learn_character_schematics(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(LearnCharacterSchematicsRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_schematic2_id <- decode.field(0, decode.int)
+    decode.success(LearnCharacterSchematicsRow(tradeskill_schematic2_id:))
+  }
+
+  "-- Stores the recipes `$2` (TradeskillSchematic2 ids) for the character `$1`, in the same
+-- transaction as the spend of an item that taught them, after the spend statement
+-- (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
+-- so the item's change and the recipes are saved together or not at all. A recipe the character
+-- holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
+-- refuses (character_schematic_id_is_positive) raises, which rolls the whole transaction back,
+-- the spend with it. The rows it returns are the recipes it stored.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch; the spend statement before it has already checked the epoch.
+insert into character_schematic (character_id, tradeskill_schematic2_id)
+select $1, recipe
+from unnest($2::int[]) as recipe
+on conflict do nothing
+returning tradeskill_schematic2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `list_characters` query
 /// defined in `./src/genesis_prime/platform/store/sql/list_characters.sql`.
 ///

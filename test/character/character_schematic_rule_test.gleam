@@ -33,18 +33,16 @@ import genesis_prime/platform/store/store.{
   Added, AlreadyStored, ForItems, ForSchematics, ItemsNotSaved, ItemsSaved,
   NotHeld, SaveRefused, SchematicRefused,
 }
+import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/set
 import shared/item/item_charge_support as support_items
-import simplifile
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
-import tools/message_generator
-import tools/message_schema
 import tools/owned_test
 
 const recipe = 374
@@ -111,7 +109,7 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
         Answered(store.Unavailable),
         False,
         [],
-        ends("was unavailable"),
+        ends("is unavailable"),
         "Unavailable: reason 8, the set unchanged, no frame",
       ),
       Row(
@@ -179,12 +177,23 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
       assert driver.written_ids(outs) == row.written as row.why
       assert list.filter(outs, fn(out) {
           case out {
-            ToLink(..) -> False
+            ToLink(..) | character_rule.ToUnit(..) -> False
             _ -> True
           }
         })
         == row.others
         as row.why
+      assert list.any(outs, fn(out) {
+          case out {
+            character_rule.ToUnit(unit_message.Copy(
+              change: copy.ItemsChanged(schematics:, ..),
+              ..,
+            )) -> schematics == after.schematics
+            _ -> False
+          }
+        })
+        == row.learned
+        as { row.why <> ": the unit is given the set with an items copy" }
     },
   )
 }
@@ -474,7 +483,8 @@ pub fn an_already_stored_recipe_is_told_and_an_already_known_one_is_not_test() -
 
 /// The frame carries the schematic row's own vectorX and vectorY (TradeskillSchematic2: 0.0 on
 /// every base row, non-zero on the 507 variant rows; Item2 36230 teaches the variant 1256 whose
-/// vectors are (6.0, 2.0) and Item2 13025 the base 982, (0.0, 0.0)).
+/// vectors are (6.0, 2.0) and Item2 13025 the base 982, (0.0, 0.0)). The schema's two open
+/// floats with no safe_by are checked in `schematic_learned_message_test`.
 pub fn the_frame_carries_the_rows_own_vector_floats_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -499,25 +509,6 @@ pub fn the_frame_carries_the_rows_own_vector_floats_test() -> Nil {
       && message.field_4 == float32.to_bits(y)
       as "the frame's two floats are the row's vectorX and vectorY"
   })
-  // The schema keeps the two floats open (the client's reader of them was not traced) and gives
-  // them no safe_by.
-  let assert Ok(text) = simplifile.read(message_generator.schema_path)
-    as "the schema is readable"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
-  let assert Ok(message) =
-    list.find(schema.messages, fn(message) {
-      message.name == "schematic_learned"
-    })
-    as "the schema holds 0x085F"
-  let floats =
-    list.filter(message.fields, fn(field) {
-      field.name == "field_3" || field.name == "field_4"
-    })
-  assert list.length(floats) == 2
-  assert list.all(floats, fn(field) {
-    option.is_some(field.open) && field.safe_by == None
-  })
-    as "both floats carry the open question and no safe_by"
 }
 
 fn framed(outs outs: List(Out)) -> List(schematic_learned.SchematicLearned) {

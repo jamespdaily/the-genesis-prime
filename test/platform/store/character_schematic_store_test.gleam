@@ -14,7 +14,6 @@ import genesis_prime/platform/store/store.{
   SchematicRefused, Schematics, World,
 }
 import genesis_prime/platform/store/worker
-import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/result
@@ -78,19 +77,6 @@ fn learn(
   answer
 }
 
-/// The rows of the table for the character, by recipe.
-fn rows(store store: Store, character_id character_id: Int) -> List(Int) {
-  let assert Ok(returned) =
-    pog.query(
-      "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(store.pool)
-    as "the rows were read"
-  returned.rows
-}
-
 pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -103,7 +89,8 @@ pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
   assert learn(store:, account:, character_id: mine, epoch:, recipe:)
     == AlreadyStored
     as "the same recipe again is already stored, so a retry is safe"
-  assert rows(store:, character_id: mine) == [recipe]
+  assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
+    == [recipe]
     as "one row, keyed by the character and the recipe"
   assert learn(
       store:,
@@ -126,15 +113,21 @@ pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
       == SchematicRefused(constraint: id_check)
       as { "the id " <> int.to_string(id) <> " is refused by the check" }
   })
-  assert rows(store:, character_id: mine) == [12, recipe]
+  assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
+    == [12, recipe]
     as "a refused id stores nothing"
   assert pog.query("delete from character where character_id = $1")
     |> pog.parameter(pog.int(mine))
     |> pog.execute(store.pool)
     |> result.is_ok
-  assert rows(store:, character_id: mine) == []
+  assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
+    == []
     as "a deleted character keeps no recipe"
-  assert rows(store:, character_id: theirs) == [recipe]
+  assert account_store_support.recipes_of(
+      pool: store.pool,
+      character_id: theirs,
+    )
+    == [recipe]
   account_store_support.stop(store)
 }
 
@@ -153,7 +146,8 @@ pub fn a_learn_of_a_character_a_later_login_holds_is_not_held_test() -> Nil {
     )
     == NotHeld
     as "a later login raised the epoch past the request's"
-  assert rows(store:, character_id: mine) == []
+  assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
+    == []
   assert learn(
       store:,
       account: AccountId(0),

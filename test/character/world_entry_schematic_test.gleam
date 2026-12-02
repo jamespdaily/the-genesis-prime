@@ -151,6 +151,7 @@ pub fn a_stale_recipe_id_on_the_charges_path_is_warned_of_once_test() -> Nil {
     support.loaded_with_unset_and_schematics(
       tables:,
       character:,
+      held: support.novice_items(character:),
       unset: [
         support_items.unset(
           guid: 9001,

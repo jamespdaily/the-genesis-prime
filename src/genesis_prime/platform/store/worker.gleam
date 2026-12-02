@@ -370,7 +370,8 @@ fn schematics(
 /// that names the account, the character, the epoch and each item as the request
 /// holds it (move_character_items.sql, split_character_item.sql,
 /// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
-/// set_currency.sql). A
+/// set_currency.sql); a spend or a delete of a use that taught recipes runs
+/// learn_character_schematics.sql after its statement matched, in the same transaction. A
 /// move answers `ItemsSaved` when it moved as many items as the request has moves,
 /// a split `ItemMade` with the new stack's guid, a merge and a delete `ItemsSaved`,
 /// a purchase `Bought` with the amount of its currency left and the stacks it made, a
@@ -414,8 +415,15 @@ fn items(
         target:,
         count:,
       )
-    DeleteItem(account_id:, character_id:, session_epoch:, item:, ..) ->
-      delete_item(pool:, account_id:, character_id:, session_epoch:, item:)
+    DeleteItem(account_id:, character_id:, session_epoch:, item:, learn:) ->
+      delete_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        learn:,
+      )
     SpendItem(
       account_id:,
       character_id:,
@@ -423,7 +431,7 @@ fn items(
       item:,
       stack_count:,
       charges:,
-      ..,
+      learn:,
     ) ->
       spend_item(
         pool:,
@@ -433,6 +441,7 @@ fn items(
         item:,
         stack_count:,
         charges:,
+        learn:,
       )
     BuyFromVendor(
       account_id:,
@@ -920,13 +929,15 @@ fn buy_from_vendor(
 }
 
 /// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
-/// deleted the stack.
+/// deleted the stack, and then, in the same transaction, learn_character_schematics.sql for
+/// the recipes `learn` the use taught (`learning`).
 fn delete_item(
   pool pool: pog.Connection,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   item item: store.HeldItem,
+  learn learn: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -942,6 +953,7 @@ fn delete_item(
       item.stack_count,
       item.words.charges,
     )
+    |> learning(connection:, character_id:, learn:)
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -952,7 +964,8 @@ fn delete_item(
 }
 
 /// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
-/// row.
+/// row, and then, in the same transaction, learn_character_schematics.sql for the recipes
+/// `learn` the use taught (`learning`).
 fn spend_item(
   pool pool: pog.Connection,
   account_id account_id: store.AccountId,
@@ -961,6 +974,7 @@ fn spend_item(
   item item: store.HeldItem,
   stack_count stack_count: Int,
   charges charges: Int,
+  learn learn: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -978,6 +992,7 @@ fn spend_item(
       charges,
       item.words.charges,
     )
+    |> learning(connection:, character_id:, learn:)
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -985,6 +1000,25 @@ fn spend_item(
       _ -> panic as "the statement lowers one row or none"
     }
   })
+}
+
+/// What a spend statement gave, and, when it matched a row and the use taught recipes, the
+/// recipes stored on the same connection, so the item's change and the recipes are one
+/// transaction's: a spend that matched nothing stores none, and a recipe the database refuses
+/// gives its error, which rolls the spend back.
+fn learning(
+  spent spent: Result(pog.Returned(row), pog.QueryError),
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  learn learn: List(Int),
+) -> Result(pog.Returned(row), pog.QueryError) {
+  use returned <- result.try(spent)
+  case returned.rows, learn {
+    [_, ..], [_, ..] ->
+      sql.learn_character_schematics(connection, character_id, learn)
+      |> result.map(fn(_) { returned })
+    _, _ -> Ok(returned)
+  }
 }
 
 /// A move or swap: move_character_items.sql, answered with `ItemsSaved` when it

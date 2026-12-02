@@ -483,15 +483,20 @@ fn item_spell_cast(
       ))
       |> teaching
     shortcut_spell.PlayedOnUser(spell:, teaches:) ->
-      item_on_user(
-        cast:,
-        caster:,
-        now_ms:,
-        client_cast_id:,
-        spell:,
-        from: item_cast_of(item),
-      )
-      |> result.map(fn(checked) { #(checked, teaches) })
+      case teaches_nothing_new(teaches:, held: caster.schematics) {
+        True ->
+          refusal(spell4_id, cast_result.SchematicAlreadyKnown) |> teaching
+        False ->
+          item_on_user(
+            cast:,
+            caster:,
+            now_ms:,
+            client_cast_id:,
+            spell:,
+            from: item_cast_of(item),
+          )
+          |> result.map(fn(checked) { #(checked, teaches) })
+      }
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -508,6 +513,16 @@ fn item_spell_cast(
       )
       |> teaching
   }
+}
+
+/// Whether an item that teaches recipes teaches none the player lacks: refused 180
+/// (SchematicAlreadyKnown, Spell4CastResult row 180), before the costs and the spend. The client
+/// never produces 180, so when to send it is the server's choice.
+fn teaches_nothing_new(
+  teaches teaches: List(Int),
+  held held: Set(Int),
+) -> Bool {
+  teaches != [] && list.all(teaches, set.contains(held, _))
 }
 
 /// The cast of an item's spell on the user, which the press's target does not enter (the

@@ -13,17 +13,18 @@
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type SessionEpoch, DeleteItem, ForItems, ItemsNotSaved,
-  ItemsSaved, NewItem, SaveRefused, SpendItem,
+  type HeldItem, type SessionEpoch, CharacterLoaded, DeleteItem, ForItems,
+  ForWorld, ItemsNotSaved, ItemsSaved, LoadCharacter, NewItem, SaveRefused,
+  SpendItem, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
-import gleam/result
 import gleam/string
 import platform/store/account_store_support.{type Stored}
 import pog
+import support/already_there
 import support/event_wait
 import tools/open_wait
 import tools/owned_test
@@ -53,11 +54,15 @@ fn bag(
   )
 }
 
-/// The items of the bags and the epoch of a login that has just read them.
+/// The items of the bags and the epoch of a login that has just read them (asked again while the
+/// store is unavailable: `answer_when_available`).
 fn login(stored stored: Stored) -> #(SessionEpoch, List(HeldItem)) {
-  let #(epoch, items) = account_store_support.loaded(stored:)
-  let assert Ok(session_epoch) = store.session_epoch(epoch)
-    as "a login's epoch is 1 or more"
+  let assert ForWorld(CharacterLoaded(session_epoch:, items:, ..)) =
+    answer_when_available(
+      stored:,
+      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
+    )
+    as "the account's character loads"
   #(session_epoch, list.filter(items, fn(item) { item.location == 1 }))
 }
 
@@ -95,35 +100,17 @@ fn delete(
   ))
 }
 
-/// The rows `run` reads. A connection of the pool that a test ended fails its first read and is
-/// replaced, so the read is tried until the pool answers it.
-fn read_rows(
-  run run: fn() -> Result(pog.Returned(row), pog.QueryError),
-) -> List(row) {
-  let rows = process.new_subject()
-  event_wait.until("the pool to answer a read", fn() {
-    run()
-    |> result.map(fn(returned) { process.send(rows, returned.rows) })
-    |> result.is_ok
-  })
-  open_wait.received(from: rows, what: "the rows the read found")
-}
-
 /// The recipe rows the character holds, in id order.
 fn recipes(stored stored: Stored) -> List(Int) {
-  read_rows(fn() {
-    pog.query(
-      "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(store.character_id_number(stored.character_id)))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(stored.store.pool)
-  })
+  account_store_support.recipes_of(
+    pool: stored.store.pool,
+    character_id: store.character_id_number(stored.character_id),
+  )
 }
 
 /// The (count, charges) of the item row, none when it is gone.
 fn row_of(stored stored: Stored, item item: HeldItem) -> List(#(Int, Int)) {
-  read_rows(fn() {
+  account_store_support.read_until_answered(fn() {
     pog.query(
       "select stack_count, charges from character_item where item_guid = $1",
     )
@@ -411,7 +398,7 @@ pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
   assert list.map(reloaded, fn(held) { #(held.stack_count, held.words.charges) })
     == [#(1, 3)]
     as "the next entry loads the item unspent"
-  assert answer(
+  assert answer_when_available(
       stored:,
       request: spend(
         stored:,
@@ -426,6 +413,28 @@ pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
   assert recipes(stored:) == [recipe]
     as "the same spend with no lock held commits both: the interrupted one was the only reason nothing was saved"
   account_store_support.stop(stored.store)
+}
+
+/// The store's answer to `request`, asked again while the store is unavailable: a connection of the
+/// pool that a test ended fails the first request that meets it before running anything, and is
+/// replaced, so an unavailable answer committed nothing.
+fn answer_when_available(
+  stored stored: Stored,
+  request request: store.Request,
+) -> store.Answer {
+  let answers = process.new_subject()
+  event_wait.until("the store to answer", fn() {
+    let answer = answer(stored:, request:)
+    process.send(answers, answer)
+    answer != store.Unavailable
+  })
+  let assert [answer, ..] =
+    list.reverse(already_there.drained(
+      from: answers,
+      because: "each try of the request sent its answer before the wait ended",
+    ))
+    as "the last try answered"
+  answer
 }
 
 /// The process id of the backend that waits for a lock: the test waits until there is one.

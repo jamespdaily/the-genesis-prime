@@ -7,7 +7,9 @@
 ////   for tradeskill 17 and recipe 374 (row 374 of TradeskillSchematic2 has tradeSkillId 17) with
 ////   both floats 0.0: 17, 374, 0, 0 as 16 bytes with the low byte first.
 //// - Handler 0x1403b6760 stores the two floats beside the recipe; what they mean for a recipe an
-////   item taught is not read, so the schema marks both open and the server writes 0.0.
+////   item taught is not read, so the schema marks both open, with no safe_by, and the server
+////   writes the row's own vectorX and vectorY (0.0 on a base row such as 374, non-zero on the
+////   variant rows: `character_schematic_rule_test` has the variant 1256).
 ////
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step shows the
 //// client taking the 0x85F.
@@ -15,7 +17,7 @@
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import qcheck
@@ -87,6 +89,8 @@ pub fn schematic_0x85f_open_floats_are_marked_test() -> Nil {
       as {
         field.name <> "'s question asks what it is for an item-taught recipe"
       }
+    assert field.safe_by == None
+      as { field.name <> " names no fact that shows its value is safe" }
   })
   let assert Ok(learned) =
     schematic_book.learn(
@@ -97,7 +101,7 @@ pub fn schematic_0x85f_open_floats_are_marked_test() -> Nil {
     |> learned_of
   assert schematic_book.frame(message: learned).body
     == message_support.packed([#(32, 17), #(32, 374), #(32, 0), #(32, 0)])
-    as "the frame writes both floats 0.0"
+    as "the frame writes both floats 0.0, row 374 being a base row whose vectors are 0.0"
 }
 
 fn learned_of(
