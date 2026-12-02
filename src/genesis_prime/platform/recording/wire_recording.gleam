@@ -12,6 +12,9 @@
 ////           "accept_ordinal":3,
 ////           "realm":{"id":1,"name":"Genesis","address":..,"port":..},
 ////           "character_slots":14}
+////           the game connection's header adds, when it holds them, "camp_countdown_ms":20000,
+////           "dev_commands":1 and "content":{"spawn_sha256":..,"spawn_rows":..,
+////           "rows_sha256":..,"ground_sha256":..} (none for the STS and auth rules)
 //// an input {"sequence":41,"monotonic_ms":..,"filetime":..,"in":"read","bytes":"<hex>"}
 ////          {"sequence":43,"monotonic_ms":..,"filetime":..,"in":"answered","outcome":"answer"}
 ////          {"sequence":47,"monotonic_ms":..,"filetime":..,"in":"timer_fired","timer":2}
@@ -35,7 +38,16 @@
 ////   realm the auth server hands the client to (`realm`, `null` for a rule
 ////   that writes none) and the character slots the game server ran with
 ////   (`character_slots`, 2 to 14, which shows in the game connection's
-////   account entitlements, 0x0968; a header without the key is the default 2).
+////   account entitlements, 0x0968; a header without the key is the default 2),
+////   the camp countdown (`camp_countdown_ms`, 0 to 59,999, which shows in the
+////   camp's exit window, 0x0092) and whether the development chat commands were
+////   on (`dev_commands`, 0 or 1), each missing for a header that holds none, which
+////   is the setting's default. The content the game server ran over is its
+////   manifest (`content`, genesis_prime/data/content/manifest): the spawn file's
+////   SHA-256 and row count, the SHA-256 of the spawn rows the load read and of the
+////   ground files it read; a replay loads the content again and refuses a manifest
+////   that differs. A header with no `content` is a session recorded before the load
+////   was recorded, and is replayed over no spawns.
 //// - **Time.** An input line holds the whole `Now` the shell's clock gave the
 ////   input: the monotonic clock and the FILETIME. A write line holds none: the
 ////   bytes depend on the time of the input whose step wrote them, and a replay
@@ -52,6 +64,7 @@
 ////   line holds only the kind of input and, for an answer, how the ask ended.
 ////   A replay gets the same messages and answers by running the real services.
 
+import genesis_prime/data/content/manifest.{type Manifest, Manifest}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now, Now}
@@ -86,8 +99,19 @@ pub type Header {
     /// it.
     realm: Option(Realm),
     /// The character slots the server ran with (genesis_prime/platform/game_settings):
-    /// the count the game connection writes in the account entitlements.
+    /// the game connection writes the slots less the client's base of 2 as the
+    /// entitlement count in the account entitlements.
     character_slots: Int,
+    /// The camp countdown in milliseconds the game server ran with
+    /// (genesis_prime/platform/game_settings), or `None` for a header that holds none:
+    /// the setting's default.
+    camp_countdown_ms: Option(Int),
+    /// Whether the game server ran with the development chat commands on, or
+    /// `None` for a header that holds none: the setting's default, off.
+    dev_commands: Option(Bool),
+    /// What the content load the game server ran over read, or `None` for a
+    /// header that holds none (a session recorded before the load was recorded).
+    content: Option(Manifest),
   )
 }
 
@@ -225,6 +249,36 @@ pub fn encode_header(header header: Header) -> String {
     #("accept_ordinal", json.int(header.accept_ordinal)),
     #("realm", json.nullable(header.realm, realm_json)),
     #("character_slots", json.int(header.character_slots)),
+    ..optional_entries(header)
+  ])
+}
+
+/// The keys a header holds only when it has them, each named by its setting: the
+/// camp countdown, the dev commands (0 or 1) and the content's manifest.
+fn optional_entries(header: Header) -> List(#(String, Json)) {
+  list.flatten([
+    case header.camp_countdown_ms {
+      Some(ms) -> [#("camp_countdown_ms", json.int(ms))]
+      None -> []
+    },
+    case header.dev_commands {
+      Some(True) -> [#("dev_commands", json.int(1))]
+      Some(False) -> [#("dev_commands", json.int(0))]
+      None -> []
+    },
+    case header.content {
+      Some(manifest) -> [#("content", manifest_json(manifest))]
+      None -> []
+    },
+  ])
+}
+
+fn manifest_json(manifest: Manifest) -> Json {
+  json.object([
+    #("spawn_sha256", json.string(manifest.spawn_sha256)),
+    #("spawn_rows", json.int(manifest.spawn_rows)),
+    #("rows_sha256", json.string(manifest.rows_sha256)),
+    #("ground_sha256", json.string(manifest.ground_sha256)),
   ])
 }
 
@@ -408,6 +462,21 @@ fn header_decoder() -> decode.Decoder(Header) {
     game_settings.client_base_character_slots,
     character_slots_decoder(),
   )
+  use camp_countdown_ms <- decode.optional_field(
+    "camp_countdown_ms",
+    None,
+    camp_countdown_decoder(),
+  )
+  use dev_commands <- decode.optional_field(
+    "dev_commands",
+    None,
+    dev_commands_decoder(),
+  )
+  use content <- decode.optional_field(
+    "content",
+    None,
+    decode.optional(manifest_decoder()),
+  )
   decode.success(Header(
     format:,
     rule:,
@@ -417,25 +486,70 @@ fn header_decoder() -> decode.Decoder(Header) {
     accept_ordinal:,
     realm:,
     character_slots:,
+    camp_countdown_ms:,
+    dev_commands:,
+    content:,
   ))
 }
 
 /// The character slots a header holds: a whole number the client allows, 2 to 14
 /// (genesis_prime/platform/game_settings).
 fn character_slots_decoder() -> decode.Decoder(Int) {
-  decode.then(decode.int, fn(slots) {
-    case game_settings.allowed_character_slots(slots) {
-      True -> decode.success(slots)
-      False ->
-        decode.failure(
-          game_settings.client_base_character_slots,
-          "character slots from "
-            <> int.to_string(game_settings.client_base_character_slots)
-            <> " to "
-            <> int.to_string(game_settings.client_most_character_slots),
-        )
+  allowed_whole_number(
+    allowed: game_settings.allowed_character_slots,
+    expected: "character slots from "
+      <> int.to_string(game_settings.client_base_character_slots)
+      <> " to "
+      <> int.to_string(game_settings.client_most_character_slots),
+  )
+}
+
+/// The camp countdown a header holds: a whole number of milliseconds the settings allow
+/// (genesis_prime/platform/game_settings).
+fn camp_countdown_decoder() -> decode.Decoder(Option(Int)) {
+  allowed_whole_number(
+    allowed: game_settings.allowed_camp_countdown_ms,
+    expected: "camp countdown from 0 to "
+      <> int.to_string(game_settings.most_camp_countdown_ms),
+  )
+  |> decode.map(Some)
+}
+
+/// The dev commands a header holds: 0 for off or 1 for on.
+fn dev_commands_decoder() -> decode.Decoder(Option(Bool)) {
+  allowed_whole_number(
+    allowed: game_settings.allowed_dev_commands,
+    expected: "dev commands 0 or 1",
+  )
+  |> decode.map(fn(value) { Some(value == 1) })
+}
+
+/// A whole number that `allowed` accepts, or a failure that says what was expected.
+fn allowed_whole_number(
+  allowed allowed: fn(Int) -> Bool,
+  expected expected: String,
+) -> decode.Decoder(Int) {
+  decode.then(decode.int, fn(value) {
+    case allowed(value) {
+      True -> decode.success(value)
+      False -> decode.failure(0, expected)
     }
   })
+}
+
+/// The manifest a header holds: every digest and the row count, each as the manifest
+/// allows.
+fn manifest_decoder() -> decode.Decoder(Manifest) {
+  use spawn_sha256 <- decode.field("spawn_sha256", decode.string)
+  use spawn_rows <- decode.field("spawn_rows", decode.int)
+  use rows_sha256 <- decode.field("rows_sha256", decode.string)
+  use ground_sha256 <- decode.field("ground_sha256", decode.string)
+  let manifest =
+    Manifest(spawn_sha256:, spawn_rows:, rows_sha256:, ground_sha256:)
+  case manifest.check(manifest:) {
+    Ok(Nil) -> decode.success(manifest)
+    Error(invalid) -> decode.failure(manifest, manifest.describe(invalid:))
+  }
 }
 
 fn realm_decoder() -> decode.Decoder(Realm) {

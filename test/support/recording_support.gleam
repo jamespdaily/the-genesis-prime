@@ -80,6 +80,9 @@ pub fn wire_recorder(folder folder: String) -> WireRecorder {
     tables_digest: None,
     realm: None,
     character_slots: 2,
+    camp_countdown_ms: None,
+    dev_commands: None,
+    content: None,
   )
 }
 

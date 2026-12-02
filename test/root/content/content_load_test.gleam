@@ -16,11 +16,13 @@
 //// The waits are the load's own settings, shortened here, so no test waits 30 s.
 
 import character/quest/tutorial_support
+import data/world/terrain_support
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -55,13 +57,14 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
 import support/character_tables
+import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
@@ -69,6 +72,7 @@ import support/login_support
 import support/place_support
 import support/planted_table
 import support/spell_tables
+import support/world_content_support
 import tools/log_capture
 import tools/owned_test
 import unitest
@@ -881,4 +885,112 @@ pub fn a_server_proxy_row_that_cannot_be_planned_stops_the_load_naming_each_test
         as { why <> ": " <> refused.rule }
     },
   )
+}
+
+pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_of_the_spawn_file_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let migrated = database_support.new_database(on: database_support.shared())
+  let #(loaded, key) = content_support.load(database: migrated)
+  assert loaded == Ok(Nil)
+  assert manifest.of(key) == None
+    as "a database with only the migrations' rows holds no import record of the spawn file, so there is no manifest"
+  let imported = database_support.new_database(on: database_support.shared())
+  content_support.plant_import(
+    database: imported,
+    sha256: content_support.planted_sha,
+  )
+  let #(loaded, key) = content_support.load(database: imported)
+  assert loaded == Ok(Nil)
+  let assert Some(found) = manifest.of(key)
+    as "a database that holds the import record gives a manifest"
+  assert found.spawn_sha256 == content_support.planted_sha
+    && found.spawn_rows == 77_794
+    as "the file's digest and row count are the content_import row's"
+  let stored = content_support.stored_spawns(database: imported)
+  assert found.rows_sha256 == content_spawn.rows_digest(rows: stored)
+    && manifest.is_sha256(found.rows_sha256)
+    as "the rows digest is of every row the load's query returned, in the order it returned them"
+  let assert Ok(grounds) =
+    content_terrain.grounds(
+      tables: character_tables.content_tables(),
+      rows: stored,
+      read: terrain_support.flat_reader(),
+    )
+    as "the flat ground the load read"
+  assert found.ground_sha256
+    == content_terrain.digest(
+      tables: character_tables.content_tables(),
+      grounds:,
+    )
+    && manifest.is_sha256(found.ground_sha256)
+    as "the ground digest is of the files the load read"
+  let changed = content_spawn.rows_digest(rows: list.drop(stored, 1))
+  assert changed != found.rows_sha256 as "a row fewer is another digest"
+}
+
+pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_import_row_is_refused_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.plant_import(database:, sha256: content_support.planted_sha)
+  // The import record is a view over the planted row whose sha256 is the planted one on
+  // its odd reads and the changed one on its even reads (a sequence counts them), so the
+  // load's first read of the record gives the old row and its second the new one, with
+  // no lock and no wait between them.
+  content_support.change(
+    database:,
+    sql: "alter table content_import rename to content_import_planted;
+create sequence content_import_reads;
+create view content_import as select file, rows, imported_at, case when nextval('content_import_reads') % 2 = 1 then sha256 else '"
+      <> content_support.changed_sha
+      <> "' end as sha256 from content_import_planted",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  let assert Error(content.SpawnImportChanged(before:, after:)) = loaded
+    as "an import that changed while the load read is refused"
+  assert before
+    == Some(content_spawn.Import(
+      sha256: content_support.planted_sha,
+      rows: 77_794,
+    ))
+    && after
+    == Some(content_spawn.Import(
+      sha256: content_support.changed_sha,
+      rows: 77_794,
+    ))
+    as "the refusal holds both records"
+  let sentence = content.describe(content.SpawnImportChanged(before:, after:))
+  assert string.contains(sentence, content_support.planted_sha)
+    && string.contains(sentence, content_support.changed_sha)
+    as "the start stops with both digests"
+  assert content_support.terms(key) == [] as "a refused load puts no term"
+}
+
+pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {
+  // deadline: about 20 s measured: the import, the client's tables and the load over the real ground
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  // The terms below were counted over the spawn.tsv the pin names; a republished file
+  // is not checked against them, so this test skips on it until the pin and the terms
+  // are redone together.
+  use <- unitest.guard(
+    world_content_support.spawn_file_sha256()
+    == world_content_support.pinned_spawn_sha256,
+  )
+  let content = world_content_support.world_content()
+  let key = content.key
+  let world = content_spawn.world(key:, world_id: 426)
+  assert dict.size(world.by_id) == 464
+    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
+  assert dict.size(world.objects) == 206
+    as "the static objects standing in World 426"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_896
+    as "the stored and placed spawns of every world"
+  assert set.size(content_spawn.reused_unit_objectives(key:)) == 864
+    as "the objectives whose unit counts again"
+  let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
+  assert spawn_sha256 == world_content_support.pinned_spawn_sha256
+    && spawn_rows == 77_794
+    as "the manifest is of the file the terms are pinned to"
 }

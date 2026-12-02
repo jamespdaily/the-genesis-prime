@@ -1,0 +1,97 @@
+//// The content a replay of a recorded sitting loads: the world database's
+//// spawn file imported into a database of its own, the server's own content
+//// load over the client's whole tables and the real ground, run once for the
+//// whole test run and shared by every test and every replay that reads it.
+////
+//// ```
+//// GENESIS_WORLD_DATA ─▶ import_world_data.import_spawns ─▶ a new database
+//// GENESIS_TERRAIN_DIR ─▶ content.load(every_table, the repository's migrations) ─▶ key + manifest
+//// ```
+////
+//// A test that reads it carries `unitest.tag("world_data")` and a guard on both
+//// variables; the load refuses on any row the live server's start would refuse.
+
+import envoy
+import genesis_prime
+import genesis_prime/data/content/manifest.{type Manifest}
+import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/platform/digest
+import genesis_prime/root/content/content
+import genesis_prime/root/content/terrain as content_terrain
+import gleam/erlang/process
+import gleam/option.{Some}
+import simplifile
+import data/world/terrain_support
+import support/client_tables
+import support/content_support
+import support/database_support
+import support/owned_key
+import tools/import_world_data
+
+/// The SHA-256 of the `spawn.tsv` the tests that pin the real world database's terms
+/// were written against.
+pub const pinned_spawn_sha256 =
+  "e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002"
+
+/// The content a load put under `key`, with the manifest it recorded.
+pub type WorldContent {
+  WorldContent(key: Key, manifest: Manifest)
+}
+
+/// Whether both folders the load reads are there: the world database is named, and the
+/// ground is at its folder (`terrain_support.real_folder`) with the client's tables.
+pub fn present() -> Bool {
+  envoy.get("GENESIS_WORLD_DATA") != Error(Nil)
+  && terrain_support.real_folder_present()
+}
+
+/// The SHA-256 of the `spawn.tsv` in the world database folder.
+pub fn spawn_file_sha256() -> String {
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw GENESIS_WORLD_DATA"
+  let assert Ok(bytes) = simplifile.read_bits(folder <> "/spawn.tsv")
+    as "spawn.tsv reads"
+  digest.sha256(bytes)
+}
+
+/// The world content: loaded on the first call of the run, and the same one for every
+/// later call, in any test process.
+pub fn world_content() -> WorldContent {
+  database_support.once("world_content", load)
+}
+
+fn load() -> WorldContent {
+  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw GENESIS_WORLD_DATA"
+  let terrain = terrain_support.real_folder()
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder: world_data,
+    )
+    as "the world database imports"
+  let key = owned_key.new_shared_key()
+  let pool =
+    database_support.config(
+      database_support.settings(),
+      database:,
+      pool_name: process.new_name("world_content_pool"),
+      pool_size: 1,
+    )
+  let loaded =
+    content.load(
+      tables: client_tables.every_table(),
+      migrations: genesis_prime.load_migrations(),
+      pool:,
+      ask: content_support.asking(),
+      probe: content.pool_probe,
+      terrain: content_terrain.folder_reader(terrain),
+      key:,
+    )
+  let assert Ok(Nil) = loaded
+    as "the real world database loads over the client's whole tables and the real ground"
+  let assert Some(manifest) = manifest.of(key)
+    as "the load recorded a manifest of the spawn file it read"
+  WorldContent(key:, manifest:)
+}

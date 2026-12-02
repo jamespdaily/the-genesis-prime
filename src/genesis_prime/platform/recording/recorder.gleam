@@ -7,6 +7,7 @@
 //// number from `runtime.unique_id` as the line's event happens (a write's before the socket is
 //// given the bytes) and hands it in, since the runtime module calls this one.
 
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/recording/wire_recording.{
   type Input, type Realm, type Side, Closing, Header, Took, TookBy, Wrote,
@@ -31,6 +32,9 @@ pub opaque type WireRecorder {
     tables_digest: Option(String),
     realm: Option(Realm),
     character_slots: Int,
+    camp_countdown_ms: Option(Int),
+    dev_commands: Option(Bool),
+    content: Option(Manifest),
   )
 }
 
@@ -57,8 +61,20 @@ pub fn new(
   tables_digest tables_digest: Option(String),
   realm realm: Option(Realm),
   character_slots character_slots: Int,
+  camp_countdown_ms camp_countdown_ms: Option(Int),
+  dev_commands dev_commands: Option(Bool),
+  content content: Option(Manifest),
 ) -> WireRecorder {
-  WireRecorder(folder:, client_build:, tables_digest:, realm:, character_slots:)
+  WireRecorder(
+    folder:,
+    client_build:,
+    tables_digest:,
+    realm:,
+    character_slots:,
+    camp_countdown_ms:,
+    dev_commands:,
+    content:,
+  )
 }
 
 /// The suffix of the file of a connection's recording: JSON lines.
@@ -113,6 +129,9 @@ pub fn open_if(
           accept_ordinal:,
           realm: recorder.realm,
           character_slots: recorder.character_slots,
+          camp_countdown_ms: recorder.camp_countdown_ms,
+          dev_commands: recorder.dev_commands,
+          content: recorder.content,
         )
       use Nil <- result.try(
         simplifile.create_directory_all(recorder.folder)

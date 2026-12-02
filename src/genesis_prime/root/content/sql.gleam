@@ -437,6 +437,48 @@ order by spell4_base_id, phase, spell4_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_spawn_import` query
+/// defined in `./src/genesis_prime/root/content/sql/load_spawn_import.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadSpawnImportRow {
+  LoadSpawnImportRow(sha256: String, rows: Int)
+}
+
+/// The import record of the spawn file: its SHA-256 and row count, when the
+/// import tool has run on this database. The load reads it before and after its
+/// query of the spawn rows (genesis_prime/root/content/spawn), so an import that
+/// ran between the two is seen.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_spawn_import(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadSpawnImportRow), pog.QueryError) {
+  let decoder = {
+    use sha256 <- decode.field(0, decode.string)
+    use rows <- decode.field(1, decode.int)
+    decode.success(LoadSpawnImportRow(sha256:, rows:))
+  }
+
+  "-- The import record of the spawn file: its SHA-256 and row count, when the
+-- import tool has run on this database. The load reads it before and after its
+-- query of the spawn rows (genesis_prime/root/content/spawn), so an import that
+-- ran between the two is seen.
+select
+  sha256,
+  rows
+from content_import
+where file = 'spawn.tsv';
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_spawns` query
 /// defined in `./src/genesis_prime/root/content/sql/load_spawns.sql`.
 ///
