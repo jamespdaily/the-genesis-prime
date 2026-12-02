@@ -160,6 +160,7 @@ import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
+import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
@@ -242,6 +243,7 @@ pub opaque type State {
     saved_experience: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
+    standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
   )
@@ -279,6 +281,7 @@ pub opaque type State {
     experience: Int,
     items: List(store.HeldItem),
     currencies: Currencies,
+    standings: Standings,
     quests: QuestLog,
     action_sets: store.ActionSets,
     buyback: Buyback,
@@ -622,7 +625,7 @@ pub fn loaded(
         currencies:,
         quests:,
         action_sets:,
-        reputations: _,
+        reputations:,
       )
     ->
       Ok(case character.place {
@@ -656,6 +659,7 @@ pub fn loaded(
                     saved_experience:,
                     items:,
                     currencies: currency.from_held(held: currencies),
+                    standings: reputation_standing.from_held(held: reputations),
                     quests: log,
                     lost:,
                     action_sets:,
@@ -675,6 +679,7 @@ pub fn loaded(
                     items:,
                     unset:,
                     currencies: currency.from_held(held: currencies),
+                    standings: reputation_standing.from_held(held: reputations),
                     quests: log,
                     lost:,
                     action_sets:,
@@ -691,6 +696,7 @@ pub fn loaded(
       saved_experience:,
       items:,
       currencies:,
+      standings:,
       quests:,
       action_sets:,
       ..,
@@ -708,6 +714,7 @@ pub fn loaded(
             saved_experience:,
             items:,
             currencies:,
+            standings:,
             quests:,
             lost: [],
             action_sets:,
@@ -774,6 +781,7 @@ fn charges_asked(
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
+  standings standings: Standings,
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
@@ -803,6 +811,7 @@ fn charges_asked(
           saved_experience:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
+          standings:,
           quests:,
           action_sets:,
         ),
@@ -870,6 +879,7 @@ fn joining_a_play(
   saved_experience saved_experience: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
+  standings standings: Standings,
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
@@ -904,7 +914,13 @@ fn joining_a_play(
     }
     Ok(experience) -> {
       let frame =
-        character_state.frame(tables:, character:, experience:, currencies:)
+        character_state.frame(
+          tables:,
+          character:,
+          experience:,
+          currencies:,
+          standings:,
+        )
       case
         joining(
           character:,
@@ -916,6 +932,7 @@ fn joining_a_play(
           experience:,
           items:,
           currencies:,
+          standings:,
           quests:,
           action_sets:,
           buyback: Buyback(next_id: 1, entries: []),
@@ -972,6 +989,7 @@ pub fn joined(
       experience:,
       items:,
       currencies:,
+      standings:,
       quests:,
       action_sets:,
       buyback:,
@@ -1100,6 +1118,7 @@ pub fn joined(
               character_id: character.character_id,
               items:,
               currencies:,
+              standings:,
               vendor: None,
               buyback:,
               experience:,
@@ -1445,6 +1464,7 @@ pub fn rejoining(
     experience: character.experience,
     items: character.items,
     currencies: character.currencies,
+    standings: character.standings,
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
     buyback: character.buyback,
@@ -1470,6 +1490,7 @@ fn joining(
   experience experience: Int,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
+  standings standings: Standings,
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
   buyback buyback: Buyback,
@@ -1501,6 +1522,7 @@ fn joining(
       experience:,
       items:,
       currencies:,
+      standings:,
       quests:,
       action_sets:,
       buyback:,

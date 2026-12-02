@@ -548,7 +548,15 @@ pub fn entry_holding(
   character character: Character,
   items items: List(HeldItem),
 ) -> #(List(world_entry.Effect), unit_state.State) {
-  entry_at(tables:, character:, items:, quests: [], currencies: [], now: now())
+  entry_at(
+    tables:,
+    character:,
+    items:,
+    quests: [],
+    currencies: [],
+    reputations: [],
+    now: now(),
+  )
 }
 
 /// `entry_holding` with the character the entry builds beside the unit.
@@ -561,7 +569,7 @@ pub fn entry_holding_played(
 }
 
 /// What a character's entry decides on these tables when the store holds these
-/// items, quest rows and currency amounts for it and the entry is made at `now`: its
+/// items, quest rows, currency amounts and standings for it and the entry is made at `now`: its
 /// effects, in order, and the player the connection keeps.
 pub fn entry_at(
   tables tables: table_store.Tables,
@@ -569,6 +577,7 @@ pub fn entry_at(
   items items: List(HeldItem),
   quests quests: List(QuestRow),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   now now: Now,
 ) -> #(List(world_entry.Effect), unit_state.State) {
   let Played(unit: entered, effects:, ..) =
@@ -578,30 +587,10 @@ pub fn entry_at(
       items:,
       quests:,
       currencies:,
-      reputations: [],
+      reputations:,
       now:,
     ))
   #(effects, entered)
-}
-
-/// What a character's entry decides on these tables when the store holds these standings
-/// for it (and the novice items): its effects, in order.
-pub fn entry_with_reputations(
-  tables tables: table_store.Tables,
-  character character: Character,
-  reputations reputations: List(store.HeldReputation),
-) -> List(world_entry.Effect) {
-  let Played(effects:, ..) =
-    played_in(answered_holding(
-      tables:,
-      character:,
-      items: novice_items(character:),
-      quests: [],
-      currencies: [],
-      reputations:,
-      now: now(),
-    ))
-  effects
 }
 
 /// `entry_at` with the character the entry builds beside the unit.

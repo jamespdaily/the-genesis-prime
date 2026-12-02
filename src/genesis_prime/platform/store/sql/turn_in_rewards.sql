@@ -4,7 +4,9 @@
 -- held with, the count it holds after) is raised, and a stack is inserted for each position of
 -- the lists `$11` to `$18` (an Item2, a location, a bag index, a count, the item's
 -- random-stat word, its charges, its flags byte and the Unix milliseconds it runs out, -1 for
--- never). It changes only
+-- never), and each faction of the list `$19` is given the standing at the same position of the
+-- list `$20` (the total after the turn-in, a 32-bit float; its row is made when the character has
+-- none). It changes only
 -- while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
 -- the character holds exactly `$5` credits (the total the login holds, a missing row being 0)
@@ -56,6 +58,16 @@ paid as (
   on conflict (character_id, currency_type_id) do update
     set amount = excluded.amount
   returning amount
+),
+standing as (
+  insert into character_reputation (character_id, faction2_id, value)
+  select allowed.character_id, given.faction2_id, given.value
+  from allowed
+  cross join unnest($19::int[], $20::float4[])
+    as given (faction2_id, value)
+  on conflict (character_id, faction2_id) do update
+    set value = excluded.value
+  returning faction2_id
 ),
 raised as (
   update character_item as held

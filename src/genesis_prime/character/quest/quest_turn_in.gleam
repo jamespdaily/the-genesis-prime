@@ -3,13 +3,14 @@
 //// sequence is this module's.
 ////
 //// ```
-//// 0x35D {quest, reward, by communicator} ─▶ take(message, asker, standing, facts, progress, currencies, life, ...)
+//// 0x35D {quest, reward, by communicator} ─▶ take(message, asker, standing, facts, progress, currencies, standings, life, ...)
 ////                                           ├─ refused ─▶ Refused([Log])  or  Refused([Refuse(27)])  or  Refused([Log, Refuse(57)])   nothing asked, nothing changed
 ////                                           └─ accepted ─▶ Asks(turn_in) ─▶ the connection asks the store (request(..))
 //// the store's answer ─▶ answered(turn_in, items, currencies, answer)
 ////                       TurnedIn(credits, made): the log has the quest Completed, the items, the credits, the
 ////                                                experience and the level are saved; 0x111, the count changes,
-////                                                0x1ac, 0x938 with the Level news, 0x919 and 0xDD, then 0x35C {quest, 3, 0}
+////                                                0x1ac, 0x938 with the Level news, 0x919 and 0xDD, 0x1A5 for each
+////                                                faction gained, then 0x35C {quest, 3, 0}
 ////                       ItemsNotSaved:           Warning, nothing sent, nothing changed (the quest stays Achieved)
 ////                       SaveRefused(c):          Error naming c, nothing sent, nothing changed
 //// a quest Achieved that no creature receives ─▶ completed_by_server(quest, asker, progress, currencies, ...)
@@ -53,9 +54,11 @@
 ////   multiplier times the quest's experience multiplier, truncated; the credits are the
 ////   override when above 0, else the quest's level raised to GameFormula 530's first value
 ////   times the cash multiplier, plus a half, truncated, at most the currency's cap
-////   (`currency.cap`). Reward kinds the server does not build yet (reputation, other
-////   currencies, account currency, rotation essence, tradeskill kinds, contracts) are logged
-////   once per kind and the turn-in goes on.
+////   (`currency.cap`). The reputation is the quest's type 2 rows and Quest2 reputation columns
+////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
+////   with no Faction2 row is logged once and gives nothing. Reward kinds the server does not
+////   build (other currencies, account currency, rotation essence, tradeskill kinds, contracts)
+////   are logged once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -68,7 +71,8 @@
 //// - **The frames, in this order** (a server choice; the client needs only 0x35C last of the
 ////   turn-in's): 0x111 (reason 8) for each stack made, a count change for each stack grown,
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
-////   rose, 0x919 and the 0xDD of the credits gained when the credits changed (`currency.total_frames`), then 0x35C with state 3, then the frames of the
+////   rose, 0x919 and the 0xDD of the credits gained when the credits changed (`currency.total_frames`), a
+////   0x1A5 for each faction gained, then 0x35C with state 3, then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
 ////
@@ -607,7 +611,19 @@ fn rewarded(
       placed:,
       gains: reputation.gains,
     ),
-    left_out(quest_id:, row:, given:),
+    list.append(
+      left_out(quest_id:, row:, given:),
+      list.map(reputation.without_row, fn(faction2_id) {
+        #(
+          "reputation faction",
+          "quest "
+            <> int.to_string(quest_id)
+            <> " rewards reputation with faction "
+            <> int.to_string(faction2_id)
+            <> ", which has no Faction2 row; the turn-in goes on without it",
+        )
+      }),
+    ),
   ))
 }
 
@@ -1022,12 +1038,6 @@ fn left_out(
   }
   let kinds = [
     #(
-      row.faction2_id_reward_reputation00 != 0
-        || row.faction2_id_reward_reputation01 != 0
-        || has(ReputationLeft),
-      #("reputation reward", line("a reputation reward")),
-    ),
-    #(
       has(CurrencyLeft),
       #("currency reward", line("a reward of a currency but credits")),
     ),
@@ -1070,18 +1080,16 @@ fn left_out(
 
 /// The reward kinds the server leaves out, one for each line `left_out` gives.
 type Left {
-  ReputationLeft
   CurrencyLeft
   RotationLeft
   TradeskillLeft
   NotLeft
 }
 
-/// Which left-out line a reward kind belongs to: credits, items and the unread types have none
-/// (an unread type has its own line).
+/// Which left-out line a reward kind belongs to: credits, items, reputation and the unread types
+/// have none (an unread type has its own line).
 fn left_of(kind: quest_reward_kind.Kind) -> Left {
   case kind {
-    quest_reward_kind.Reputation -> ReputationLeft
     quest_reward_kind.Money(currency:) ->
       case currency_kind.is_credits(currency) {
         True -> NotLeft
@@ -1091,7 +1099,9 @@ fn left_of(kind: quest_reward_kind.Kind) -> Left {
     quest_reward_kind.RotationEssence -> RotationLeft
     quest_reward_kind.TradeskillExperience
     | quest_reward_kind.TradeskillGrant -> TradeskillLeft
-    quest_reward_kind.Item(_) | quest_reward_kind.Unread(_) -> NotLeft
+    quest_reward_kind.Item(_)
+    | quest_reward_kind.Reputation
+    | quest_reward_kind.Unread(_) -> NotLeft
   }
 }
 
@@ -1215,6 +1225,7 @@ pub fn answered(
               )
             False -> []
           }
+            |> list.append(reputation_standing.frames(gains: turn_in.gains))
             |> list.append([
               quest_log.quest_state_frame(
                 quest_id: turn_in.quest_id,
@@ -1265,6 +1276,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest turn-in",
       missing: "a communicator quest of flag 1 or 4 that completes without being taken: the client's path needs a side-list entry a call from the server makes, and the server sends no call",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the standing a faction starts at before any change: the client's value comes from a call no decode has read, so the server starts it at 0",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
     ),
   ]
 }

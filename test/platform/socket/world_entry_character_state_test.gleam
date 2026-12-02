@@ -210,6 +210,7 @@ pub fn an_entry_writes_each_held_currency_in_its_types_slot_of_0x25e_test() -> N
       items: world_entry_support.novice_items(character:),
       quests: [],
       currencies: [HeldCurrency(1, 933), HeldCurrency(3, 7)],
+      reputations: [],
       now: world_entry_support.now(),
     )
   assert state_of(frames: world_entry_support.frames_of(effects:)).currencies
@@ -221,14 +222,18 @@ pub fn world_entry_lists_each_saved_standing_test() -> Nil {
   use <- owned_test.run(60_000)
   let character =
     world_entry_support.character(class: 1, faction: 166, level: 1)
-  let effects =
-    world_entry_support.entry_with_reputations(
+  let #(effects, _) =
+    world_entry_support.entry_at(
       tables: character_tables.shared(),
       character:,
+      items: world_entry_support.novice_items(character:),
+      quests: [],
+      currencies: [],
       reputations: [
         HeldReputation(faction2_id: 260, value: 200.5),
         HeldReputation(faction2_id: 609, value: -3.25),
       ],
+      now: world_entry_support.now(),
     )
   // IEEE 754 single precision: 200.0 is 0x43480000 and 200.5 adds 0x8000 to it; -3.25 is
   // 0xC0500000.

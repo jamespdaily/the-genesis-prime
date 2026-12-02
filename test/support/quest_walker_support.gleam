@@ -84,34 +84,15 @@ pub fn in_world_with_walker_holding_standings(
   quests quests: List(store.QuestRow),
   reputations reputations: List(store.HeldReputation),
 ) -> game_connection.State {
-  let #(accepted, _) =
-    connection_support.accepted(
-      Settings(..connection_support.settings(), tables:),
-    )
-  let character = connection_support.world_character()
-  let #(state, taken) =
-    connection_support.joining_holding_currencies(
-      in_character_select: connection_support.in_select_from(accepted),
-      character:,
-      saved_health: option.None,
-      saved_experience: option.None,
+  connection_support.feed(
+    state: in_world_holding(
+      tables:,
       quests:,
-      items: world_entry_support.novice_items(character:),
-      currencies: [],
-      action_sets: connection_support.no_action_sets(),
+      character: connection_support.world_character(),
       reputations:,
-    )
-  let in_world =
-    connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        connection_exchange.FromGame(
-          exchange.FromMap(connection_support.map_answer(taken)),
-        ),
-      ),
-    ).0
-  connection_support.feed(state: in_world, event: walker_appears()).0
+    ),
+    event: walker_appears(),
+  ).0
 }
 
 /// The same connection with no creature shown to it.
@@ -128,17 +109,31 @@ pub fn in_world_as(
   quests quests: List(store.QuestRow),
   character character: store.Character,
 ) -> game_connection.State {
+  in_world_holding(tables:, quests:, character:, reputations: [])
+}
+
+/// The same for a character whose store holds these standings.
+fn in_world_holding(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+  character character: store.Character,
+  reputations reputations: List(store.HeldReputation),
+) -> game_connection.State {
   let #(accepted, _) =
     connection_support.accepted(
       Settings(..connection_support.settings(), tables:),
     )
   let #(state, taken) =
-    connection_support.joining_holding(
+    connection_support.joining_holding_currencies(
       in_character_select: connection_support.in_select_from(accepted),
       character:,
       saved_health: option.None,
       saved_experience: option.None,
       quests:,
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: connection_support.no_action_sets(),
+      reputations:,
     )
   connection_support.answer(
     state:,

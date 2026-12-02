@@ -455,7 +455,7 @@ fn items(
       credits_held:,
       credits_after:,
       placed:,
-      reputations: _,
+      reputations:,
     ) ->
       turn_in_quest(
         pool:,
@@ -472,12 +472,14 @@ fn items(
         credits_held:,
         credits_after:,
         placed:,
+        reputations:,
       )
   }
 }
 
 /// A quest turned in: save_place.sql and then turn_in_rewards.sql in the one transaction
-/// of the character's row lock, answered with `TurnedIn`, the credits held after and the
+/// of the character's row lock, which also sets each standing of `reputations` to its total,
+/// answered with `TurnedIn`, the credits held after and the
 /// stacks made in the order of the request, when both changed their rows; `ItemsNotSaved`
 /// when either changed nothing, which rolls the other back; `SaveRefused` when a check or
 /// the unique key of a table refused a row, which rolls the transaction back too.
@@ -496,6 +498,7 @@ fn turn_in_quest(
   credits_held credits_held: Int,
   credits_after credits_after: Int,
   placed placed: List(store.Placed),
+  reputations reputations: List(store.HeldReputation),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -556,6 +559,8 @@ fn turn_in_quest(
           made_words.charges,
           made_words.item_flags,
           made_words.expires_at_unix_ms,
+          list.map(reputations, fn(standing) { standing.faction2_id }),
+          list.map(reputations, fn(standing) { standing.value }),
         )
         |> result.map_error(Failed),
       )
@@ -1277,6 +1282,11 @@ fn load_character(
           sql.load_character_currencies(connection, character_id)
         }),
       )
+      use reputation_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_reputations(connection, character_id)
+        }),
+      )
       use action_slot_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_action_slots(connection, character_id)
@@ -1300,6 +1310,7 @@ fn load_character(
             items: item_rows.rows,
             quests: quest_rows.rows,
             currencies: currency_rows.rows,
+            reputations: reputation_rows.rows,
             action_slots: action_slot_rows.rows,
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
@@ -1316,6 +1327,7 @@ fn load_character(
         items: item_rows,
         quests: quest_rows,
         currencies: currency_rows,
+        reputations: reputation_rows,
         action_slots: action_slot_rows,
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
@@ -1365,7 +1377,9 @@ fn load_character(
           tiers: ability_tier_rows,
           amps: action_amp_rows,
         ),
-        reputations: [],
+        reputations: list.map(reputation_rows, fn(row) {
+          store.HeldReputation(faction2_id: row.faction2_id, value: row.value)
+        }),
       )
     }
     [] -> NotTheAccounts
@@ -1374,13 +1388,14 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, action slots, ability tiers and AMPs.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers and AMPs.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
     items: List(sql.LoadCharacterItemsRow),
     quests: List(sql.LoadQuestLogRow),
     currencies: List(sql.LoadCharacterCurrenciesRow),
+    reputations: List(sql.LoadCharacterReputationsRow),
     action_slots: List(sql.LoadCharacterActionSlotsRow),
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),

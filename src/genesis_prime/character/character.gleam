@@ -25,6 +25,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/world/start_place.{type Place}
@@ -47,7 +48,7 @@ import gleam/set.{type Set}
 /// What a character holds in a stay: the character as the store loaded it (which a join
 /// at the Holocrypt asks the map with again), its id, the items it holds as the store
 /// saved them (each with its own guid, its item2 id, where it is held and how many it
-/// stacks), what it holds of each currency, the vendor window it has open (which a
+/// stacks), what it holds of each currency, its standing with each faction, the vendor window it has open (which a
 /// purchase is made from, and a join of a world has none), what it has sold since it
 /// entered (the list the vendor window offers to buy back), its experience, its quest
 /// log, the bars it saved in the ability builder, the spell buttons its client holds for
@@ -60,6 +61,9 @@ pub type State {
     character_id: CharacterId,
     items: List(store.HeldItem),
     currencies: Currencies,
+    /// What the character stands at with each faction, as the store saved it and the turn-ins
+    /// since have moved it (genesis_prime/character/reputation_standing).
+    standings: Standings,
     vendor: Option(vendor.Opened),
     buyback: Buyback,
     experience: Int,

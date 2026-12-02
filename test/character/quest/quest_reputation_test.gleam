@@ -36,6 +36,7 @@ import gleam/set
 import gleam/string
 import support/client_tables
 import support/planted_table.{type Cell, Float, Integer}
+import support/vendor_support
 import tools/owned_test
 import unitest
 
@@ -75,13 +76,9 @@ fn after_saving(
   then
 }
 
+/// The ids of the messages among the effects.
 fn sent_ids(effects effects: List(Effect)) -> List(Int) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      Send(frame:) -> Ok(frame.message_id)
-      Log(..) | vendor_trade.Refuse(..) -> Error(Nil)
-    }
-  })
+  list.map(vendor_support.frames(effects:), fn(frame) { frame.message_id })
 }
 
 pub fn turn_in_gives_a_fixed_type_2_reward_to_its_faction_test() -> Nil {
@@ -436,9 +433,10 @@ pub fn every_reputation_reward_names_a_faction_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The client's tables: every quest's Quest2Reward rows and Quest2 row go through the rule.
-  // Each type 2 row (objectId, a Faction2 id) gives its faction a gain, and no faction of a
-  // type 2 row or of a nonzero Quest2 faction2IdRewardReputation00 or 01 is left without a
-  // Faction2 row (0x1403cada0 skips an id with no row).
+  // Each type 2 row (objectId, a Faction2 id) with an amount other than 0 gives its faction a
+  // gain (the client's table holds rows of amount 0, which 0x1403cae70 ignores), and no
+  // faction of a type 2 row or of a nonzero Quest2 faction2IdRewardReputation00 or 01 is left
+  // without a Faction2 row (0x1403cada0 skips an id with no row).
   let tables = client_tables.shared()
   let rows_of_quest =
     list.fold(
@@ -477,7 +475,7 @@ pub fn every_reputation_reward_names_a_faction_row_test() -> Nil {
         }),
         list.filter_map(given, fn(reward) {
           case
-            reward.quest2_reward_type_id == 2,
+            reward.quest2_reward_type_id == 2 && reward.object_amount != 0,
             list.contains(gained, reward.object_id)
           {
             True, False ->
