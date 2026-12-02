@@ -136,6 +136,11 @@ def flat_test_paths(name: str, text: str, deeper: set[str]) -> list[str]:
     ]
 
 
+def moved_test_paths(name: str, text: str, tracked: list[str]) -> list[str]:
+    """Each place in `text` that names a test path whose file moved, as `name:line: path`."""
+    raise NotImplementedError
+
+
 def tracked_files() -> list[str]:
     listing = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPOSITORY, check=True, capture_output=True
@@ -188,6 +193,35 @@ class NoOldScriptPathRemains(unittest.TestCase):
         self.assertEqual(3, len(flat_test_paths("planted", planted, deeper)))
         kept = "test/unit/cast_test.gleam\ntest/genesis_prime_test.gleam\nbuild/test/cast_test.gleam\n"
         self.assertEqual([], flat_test_paths("kept", kept, deeper))
+
+    def test_test_path_without_extension_is_found_stale_test(self):
+        tracked = ["test/unit/spell_tables_test.gleam", "test/support/mailbox_support_ffi.erl", "test/unit/cast.gleam"]
+        planted = "read `test/" + "spell_tables` and test/" + "cast.\ntest/support/mailbox_support_ffi.erl\ntest/unit\n"
+        found = moved_test_paths("planted", planted, tracked)
+        self.assertEqual(["planted:1: test/spell_tables", "planted:1: test/cast"], found)
+
+    def test_a_test_path_to_a_moved_file_in_a_subfolder_is_found_stale_test(self):
+        tracked = ["test/scripts/workflow/play_service/play_service_fake_tool.sh", "test/support/driven_time_ffi.erl"]
+        planted = "sh test/" + "support/play_service_fake_tool.sh\n"
+        self.assertEqual(
+            ["planted:1: test/support/play_service_fake_tool.sh"], moved_test_paths("planted", planted, tracked)
+        )
+        kept = "sh test/scripts/workflow/play_service/play_service_fake_tool.sh\ntest/support/driven_time_ffi.erl\n"
+        self.assertEqual([], moved_test_paths("kept", kept, tracked))
+
+    def test_no_flat_or_stale_subfolder_test_path_remains_test(self):
+        tracked = tracked_files()
+        found = []
+        for name in tracked:
+            path = REPOSITORY / name
+            if path == Path(__file__).resolve() or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            found += moved_test_paths(name, text, tracked)
+        self.assertEqual([], found, "test paths whose file moved")
 
     def test_the_search_finds_a_planted_old_module_name(self):
         planted = (

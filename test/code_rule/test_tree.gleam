@@ -123,7 +123,7 @@ fn is_group(folder: String) -> Bool {
 }
 
 /// Every folder, with each of its parents, that holds a tracked file below a code root.
-fn code_folders(code_paths: List(String)) -> set.Set(String) {
+pub fn code_folders(code_paths: List(String)) -> set.Set(String) {
   list.flat_map(code_roots, fn(root) {
     list.filter(code_paths, string.starts_with(_, root))
     |> list.flat_map(fn(path) {
