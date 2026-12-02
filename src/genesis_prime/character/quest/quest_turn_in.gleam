@@ -92,6 +92,7 @@ import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
@@ -225,6 +226,7 @@ pub type TurnIn {
     credits_held: Int,
     credits_after: Int,
     placed: List(store.Placed),
+    gains: List(reputation_standing.Gain),
   )
 }
 
@@ -267,6 +269,7 @@ pub fn take(
   facts facts: Facts,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
+  standings standings: Standings,
   item_proficiencies item_proficiencies: Int,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -283,6 +286,7 @@ pub fn take(
       facts:,
       progress:,
       currencies:,
+      standings:,
       item_proficiencies:,
       tables:,
       unix_seconds:,
@@ -327,6 +331,7 @@ pub fn completed_by_server(
   asker asker: quest.Asker,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
+  standings standings: Standings,
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -372,6 +377,7 @@ pub fn completed_by_server(
         asker:,
         progress:,
         currencies:,
+        standings:,
         item_proficiencies:,
         tables:,
         unix_ms:,
@@ -417,6 +423,7 @@ fn checked(
   facts facts: Facts,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
+  standings standings: Standings,
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -466,6 +473,7 @@ fn checked(
     asker:,
     progress:,
     currencies:,
+    standings:,
     item_proficiencies:,
     tables:,
     unix_ms:,
@@ -528,6 +536,7 @@ fn rewarded(
   asker asker: quest.Asker,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
+  standings standings: Standings,
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -586,8 +595,18 @@ fn rewarded(
       unit_id: 0,
       tables:,
     )
+  let reputation =
+    reputation_standing.rewarded(tables:, row:, given:, standings:)
   Ok(#(
-    TurnIn(quest_id:, log:, credited:, credits_held:, credits_after:, placed:),
+    TurnIn(
+      quest_id:,
+      log:,
+      credited:,
+      credits_held:,
+      credits_after:,
+      placed:,
+      gains: reputation.gains,
+    ),
     left_out(quest_id:, row:, given:),
   ))
 }
@@ -1138,6 +1157,7 @@ pub fn request(
     credits_held: turn_in.credits_held,
     credits_after: turn_in.credits_after,
     placed: turn_in.placed,
+    reputations: reputation_standing.saved(gains: turn_in.gains),
   ))
 }
 

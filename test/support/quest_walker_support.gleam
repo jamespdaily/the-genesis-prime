@@ -1,6 +1,7 @@
 //// A shown Dorian Walker (Creature2 74812), the creature of the tutorial that gives quest
 //// 10528 and receives quest 10520, for the quest tests that need a creature in reach.
 
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/data/table/id
@@ -74,6 +75,43 @@ pub fn in_world_with_walker(
     state: in_world(tables:, quests:),
     event: walker_appears(),
   ).0
+}
+
+/// The connection of the tests' character in the world with Dorian Walker shown to it, these
+/// quest rows saved and these standings saved.
+pub fn in_world_with_walker_holding_standings(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+  reputations reputations: List(store.HeldReputation),
+) -> game_connection.State {
+  let #(accepted, _) =
+    connection_support.accepted(
+      Settings(..connection_support.settings(), tables:),
+    )
+  let character = connection_support.world_character()
+  let #(state, taken) =
+    connection_support.joining_holding_currencies(
+      in_character_select: connection_support.in_select_from(accepted),
+      character:,
+      saved_health: option.None,
+      saved_experience: option.None,
+      quests:,
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: connection_support.no_action_sets(),
+      reputations:,
+    )
+  let in_world =
+    connection_support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(
+        connection_exchange.FromGame(
+          exchange.FromMap(connection_support.map_answer(taken)),
+        ),
+      ),
+    ).0
+  connection_support.feed(state: in_world, event: walker_appears()).0
 }
 
 /// The same connection with no creature shown to it.

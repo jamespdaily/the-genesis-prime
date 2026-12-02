@@ -622,6 +622,7 @@ pub fn loaded(
         currencies:,
         quests:,
         action_sets:,
+        reputations: _,
       )
     ->
       Ok(case character.place {

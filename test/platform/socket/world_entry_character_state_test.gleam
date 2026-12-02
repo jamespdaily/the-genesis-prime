@@ -19,10 +19,13 @@ import character/world_entry_support
 import genesis_prime/data/message/player_character_state.{
   type PlayerCharacterState,
 }
+import genesis_prime/data/message/reputation.{Reputation}
 import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{type Character, HeldCurrency}
+import genesis_prime/platform/store/store.{
+  type Character, HeldCurrency, HeldReputation,
+}
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -212,4 +215,27 @@ pub fn an_entry_writes_each_held_currency_in_its_types_slot_of_0x25e_test() -> N
   assert state_of(frames: world_entry_support.frames_of(effects:)).currencies
     == <<933:little-size(64), 0:size(64), 7:little-size(64), 0:size(768)>>
     as "opcode.0x25e: 15 amounts of 64 bits, little-endian, currency types 1 to 15 in order, credits (type 1) first"
+}
+
+pub fn world_entry_lists_each_saved_standing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 1)
+  let effects =
+    world_entry_support.entry_with_reputations(
+      tables: character_tables.shared(),
+      character:,
+      reputations: [
+        HeldReputation(faction2_id: 260, value: 200.5),
+        HeldReputation(faction2_id: 609, value: -3.25),
+      ],
+    )
+  // IEEE 754 single precision: 200.0 is 0x43480000 and 200.5 adds 0x8000 to it; -3.25 is
+  // 0xC0500000.
+  assert state_of(frames: world_entry_support.frames_of(effects:)).reputations
+    == ReputationList(unread_1: 0, reputations: [
+      Reputation(faction_id: 260, value: 0x43488000),
+      Reputation(faction_id: 609, value: 0xC0500000),
+    ])
+    as "0x14008cee0 and 0x1403cab70: each saved standing is a Faction2 id of 14 bits and a float; a faction with no saved row is not listed"
 }

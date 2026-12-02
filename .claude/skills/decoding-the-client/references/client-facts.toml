@@ -17776,3 +17776,41 @@ statement = "Message 0xde (222), client to game server: the player's dash. Body:
 proof = "Registered in 0x14006c290 line 391 with the same size 4 and writer 0x14007edf0 as 0x15c (WriteBitsSlow(direction, 3)); `client_trace.py 0xDE`: one send site, 0x14039eff0 line 146, `SendWorldMessage(param_1,0xde,local_res20)` with the direction in local_res20. UpdatePlayerMovement 0x1403a25c0 (saved C 45db9ea8bc8ed260) lines 316 to 350: the end test `now - (press clock + DAT_140dc21e4)`, DAT_140dc21e4 = row 0x10c offset 8 (dataint01), 0x78d8 = 0 once it passes; the flag 0x4000 only inside the window the row 0x11b offset 8 (dataint01) sets after it. `gleam run -m tools/table_rows -- GameFormula 268 283`: 268 dataint01 500, 283 dataint01 0, so the window is empty. Live sitting 2026-11-28-154508 (commit 1a3f6581): seven 0xde bodies, one byte each: 01, 04, 03, 01, 04, 01, 04; the 0x637 states in the 600 ms after each are 0x100, 0x102, 0x1006, 0x1016 and 0x1102, never 0x4000. `-- Spell4 25293 25294 25295 25296 45648 45649 45650 45651`: innateCostType0 16, innateCost0 100, spellCoolDownIdGlobal 114, globalCooldownEnum 1; texts 125664, 125665, 125667, 125669, 430529, 430532. No fact record keyed 0x15c's caller list: 0x15c is sent only from the CC branch of the same function."
 grade = "fairly sure"
 gap = "The one effect of each of the four spells (Spell4Effects effectType 2, dataBits03 7) has no case in the client's effect switch 0x140718120, so what it makes the server do is not in the client; a retail recording of a dash would show whether a 0x7ff or an effect message follows the press. Whether the 600 ms and 500 ms windows of 0x15c (GameFormula 482, 483) or the 500 ms of this dash bind the server is not read."
+
+["opcode.0x1a5"]
+statement = "Message 0x1a5 (421), game server to client: one faction's standing changes. Body: the Faction2 id in 14 bits, then the change as a 32-bit float, least significant bit first, 46 bits in 6 bytes. The handler adds the change to the player's standing with that faction and raises ReputationChanged; a change of 0 does nothing, and so does a change for the faction the player's own unit reports (the faction id the first virtual call returns). The same reader serves message 0x1a9."
+proof = "Registration in 0x14006c290 (saved C) line 453: 0x1a5, record size 8, reader 0x14008d430 (also the reader of 0x1a9 at line 452). The handler 0x1403cae70 is the case of the world-message dispatcher 0x1403ec6a0 for 0x1a5, found from the jump table at 0x1403f1344 (the entry for 0x1403ecc0e). Saved C of 0x1403cae70: returns at once when the id equals the player's own faction id or the float is 0.0."
+grade = "fairly sure"
+gap = "The handler's use of the change is read from the saved C; no live body of 0x1a5 has been seen. Whether the player's own faction id is one a quest reward can name is not read."
+
+["0x14008d430"]
+statement = "Reads the body of messages 0x1a5 and 0x1a9: a 14-bit unsigned value, then a 32-bit float, into an 8-byte record (the value at the start, the float after it)."
+proof = "Saved C: ReadBits32 of 0xe bits into the record's first word, then ReadFloat 0x14006c1c0 into the word after it; a failed first read ends the function. Registered as the reader of 0x1a9 and 0x1a5 in 0x14006c290 (record 8 bytes). Run on Ghidra's p-code emulator (the query process's emulate request) with a planted stream over the bytes 34 12 00 00 f0 0f plus 16 bytes of slack, a chunk record whose end is past them and an 8-byte record: it returns 0 and the record holds 0x00001234 and 0x3FC00000 (see vector.opcode.0x1a5.body)."
+grade = "sure"
+name = "ReadFactionDeltaBody"
+
+["vector.opcode.0x1a5.body"]
+statement = "Message 0x1a5's body as the client's reader takes it: the Faction2 id 0x1234 (4660) in 14 bits and the float 1.5 (bits 0x3FC00000) in 32 give the 46 bits 34 12 00 00 f0 0f (6 bytes, the last byte's top 2 bits 0). The reader takes the 6 bytes back to those two values."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-02): ReadFactionDeltaBody 0x14008d430 run with rcx = a planted received stream (chunk pointer at 0x10, read pointer at 0x18, bit offset at 0x20 and no chain at 0x28, as the vector.opcode.0x3.body record plants it), rdx = 0 and r8 = a zeroed 8-byte record; the stream's chunk record ends 22 bytes past the read pointer (the 6 bytes and 16 bytes of slack). It returned 0 in rax and the record read back 34 12 00 00 00 00 c0 3f: the 14-bit value 0x1234 and the float bits 0x3FC00000, 125 steps. The run is a scratch request outside the repository, the same shape as the one of vector.opcode.0x3.body."
+grade = "sure"
+
+["0x1403cae70"]
+statement = "Handles message 0x1a5, a faction's standing change (faction id, float change). It does nothing when the id is the player's own faction or the change is 0. Otherwise it adds the change to the standing the player holds for the faction (a faction with no entry starts at the value a virtual call returns, not decoded) and stores it with no limit. When the Faction2 row exists, its flags lack bit 0 and the whole-number part of the standing moved, it shows the change as a chat line and a floater and raises ReputationLevel or ReputationBoundryWarning by a level lookup. It always raises ReputationChanged, triggers tutorial 0xc4 and refreshes the mentioned quests."
+proof = "Saved C of 0x1403cae70 (client_trace.py 0x1403cae70): the early returns, the map lookup keyed by the faction id with the insert of start value plus change or the add into the entry, the Faction2 row lookup 0x1401ff120 and its flags test, the whole-number comparison of the standing before and after, the strings L\"%.1g\", L\"%.0f\", L\"delta\", L\"total\", \"FactionFloater\", \"USiSi\", \"ReputationChanged\", \"ReputationLevel\" and \"ReputationBoundryWarning\", the call of 0x1403cada0 and TriggerTutorial 0xc4. No clamp of the sum appears."
+grade = "fairly sure"
+gap = "The start value for a faction with no entry (a virtual call on the player's reputation object, not decoded) and the levels at which ReputationLevel and ReputationBoundryWarning are raised are not read."
+name = "HandleReputationChanged"
+
+["0x1403cada0"]
+statement = "Notes a faction the player has a standing with: for a Faction2 id whose row exists and whose flags lack bit 0 it adds the id to the client's set of noted factions, and for a faction whose level is above 4 it adds a further entry. An id with no Faction2 row is skipped."
+proof = "Saved C of 0x1403cada0: the Faction2 row lookup 0x1401ff120 and its flags test, then the insert into the set at the game object's 0x1bd0 and, when a virtual call on the reputation object returns above 4, a second insert. Called by 0x1403cab70 (the 0x25e reputation list) for each entry and by 0x1403cae70 after a change."
+grade = "fairly sure"
+gap = "What the noted set and the further entry are used for, and what the level above 4 is, are not read."
+name = "NoteKnownFaction"
+
+["0x1403cab70"]
+statement = "Stores the reputation list of message 0x25e: for each entry (Faction2 id, float) it stores the float as the player's standing with that faction, then notes the faction (0x1403cada0, which skips an id with no Faction2 row). Fails when the game has no player."
+proof = "Saved C of 0x1403cab70: a loop over the list's count (a 16-bit count) that stores each entry's float in the map at the game object's 0x1b90 and calls 0x1403cada0 with the id. The record of the list is read by 0x14008cee0."
+grade = "fairly sure"
+gap = "Whether a standing is clamped to a range before the list's float is stored is not read: the saved C stores the float as it is."
+name = "StoreReputationList"

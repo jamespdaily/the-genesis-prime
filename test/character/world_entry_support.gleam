@@ -157,6 +157,7 @@ pub fn loaded_seeing(
     character:,
     items:,
     currencies: [],
+    reputations: [],
     unset: [],
     saved_health:,
     saved_experience:,
@@ -182,6 +183,7 @@ pub fn loaded_with_spawns(
     character:,
     items: [],
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -263,6 +265,7 @@ pub fn loaded_with_unset(
     character:,
     items:,
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -286,6 +289,7 @@ pub fn loaded_with_action_sets(
     character:,
     items: novice_items(character:),
     currencies: [],
+    reputations: [],
     unset:,
     saved_health: None,
     saved_experience: None,
@@ -301,6 +305,7 @@ fn loaded_answer(
   character character: Character,
   items items: List(HeldItem),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   unset unset: List(UnsetItem),
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -326,6 +331,7 @@ fn loaded_answer(
         items:,
         quests:,
         currencies:,
+        reputations:,
         unset:,
         action_sets:,
       ),
@@ -572,9 +578,30 @@ pub fn entry_at(
       items:,
       quests:,
       currencies:,
+      reputations: [],
       now:,
     ))
   #(effects, entered)
+}
+
+/// What a character's entry decides on these tables when the store holds these standings
+/// for it (and the novice items): its effects, in order.
+pub fn entry_with_reputations(
+  tables tables: table_store.Tables,
+  character character: Character,
+  reputations reputations: List(store.HeldReputation),
+) -> List(world_entry.Effect) {
+  let Played(effects:, ..) =
+    played_in(answered_holding(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      quests: [],
+      currencies: [],
+      reputations:,
+      now: now(),
+    ))
+  effects
 }
 
 /// `entry_at` with the character the entry builds beside the unit.
@@ -601,7 +628,15 @@ pub fn answered_at(
   quests quests: List(QuestRow),
   now now: Now,
 ) -> world_entry.Joined {
-  answered_holding(tables:, character:, items:, quests:, currencies: [], now:)
+  answered_holding(
+    tables:,
+    character:,
+    items:,
+    quests:,
+    currencies: [],
+    reputations: [],
+    now:,
+  )
 }
 
 fn answered_holding(
@@ -610,6 +645,7 @@ fn answered_holding(
   items items: List(HeldItem),
   quests quests: List(QuestRow),
   currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
   now now: Now,
 ) -> world_entry.Joined {
   let assert #(_, world_entry.Join(state:, ..)) =
@@ -618,6 +654,7 @@ fn answered_holding(
       character:,
       items:,
       currencies:,
+      reputations:,
       unset: [],
       saved_health: None,
       saved_experience: None,

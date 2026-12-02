@@ -249,7 +249,7 @@ fn quest_rewards() -> EngineDeclaration {
         })
       },
     ),
-    handled: Listed(ids: [1, 3]),
+    handled: Listed(ids: [1, 2, 3]),
     partial: [
       not_given(
         3,
@@ -259,7 +259,6 @@ fn quest_rewards() -> EngineDeclaration {
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [
-      not_given(2, "a reputation reward is not given"),
       not_given(4, "a tradeskill experience reward is not given"),
       not_given(5, "a new tradeskill is not given"),
       not_given(7, "an account currency reward is not given"),

@@ -455,6 +455,7 @@ fn items(
       credits_held:,
       credits_after:,
       placed:,
+      reputations: _,
     ) ->
       turn_in_quest(
         pool:,
@@ -1364,6 +1365,7 @@ fn load_character(
           tiers: ability_tier_rows,
           amps: action_amp_rows,
         ),
+        reputations: [],
       )
     }
     [] -> NotTheAccounts
