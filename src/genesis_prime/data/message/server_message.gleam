@@ -86,6 +86,7 @@ import genesis_prime/data/message/realm_list.{type RealmList}
 import genesis_prime/data/message/rename_character_result.{
   type RenameCharacterResult,
 }
+import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
@@ -255,6 +256,7 @@ pub type ServerMessage {
   RewardProperties(message: RewardProperties)
   BuybackRemoved(message: BuybackRemoved)
   CurrencyChanged(message: CurrencyChanged)
+  ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
   SchematicLearned(message: SchematicLearned)
 }
@@ -537,6 +539,8 @@ pub fn decode(
     0x00BD -> decoded(body, message_id, buyback_removed.decode, BuybackRemoved)
     0x0919 ->
       decoded(body, message_id, currency_changed.decode, CurrencyChanged)
+    0x01A5 ->
+      decoded(body, message_id, reputation_changed.decode, ReputationChanged)
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
     0x085F ->
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
@@ -648,6 +652,7 @@ pub fn name(message: ServerMessage) -> String {
     RewardProperties(..) -> "reward_properties"
     BuybackRemoved(..) -> "buyback_removed"
     CurrencyChanged(..) -> "currency_changed"
+    ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
     SchematicLearned(..) -> "schematic_learned"
   }

@@ -3625,6 +3625,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x01A5
+name = "reputation_changed"
+direction = "server_to_client"
+evidence = "opcode.0x1a5"
+summary = "one faction's standing changes: the Faction2 id and the change as a 32-bit float, which the client adds to the standing it holds (a change of 0 does nothing)"
+fields = [
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "0x14008d430", named_by = "opcode.0x1a5" },
+  { name = "delta", kind = "float32", evidence = "0x14008d430", named_by = "opcode.0x1a5" },
+]
+
+[[message]]
 id = 0x00DD
 name = "currency_gained"
 direction = "server_to_client"

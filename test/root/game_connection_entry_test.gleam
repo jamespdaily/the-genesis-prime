@@ -96,6 +96,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
               action_sets: limited_action_set.rows(
                 saved: limited_action_set.none(),
               ),
+              reputations: [],
               schematics: [],
             ),
           ),
@@ -374,6 +375,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
                 action_sets: limited_action_set.rows(
                   saved: limited_action_set.none(),
                 ),
+                reputations: [],
                 schematics: [],
               ),
             ),

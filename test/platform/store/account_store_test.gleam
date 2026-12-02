@@ -25,6 +25,7 @@
 import character/ability/limited_action_set_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_name
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
@@ -1095,6 +1096,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
         [],
         limited_action_set.rows(saved: limited_action_set.none()),
         [],
+        [],
       ),
     )
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
@@ -1199,6 +1201,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
         [],
         [],
         limited_action_set.rows(saved: limited_action_set.none()),
+        [],
         [],
       ),
     )
@@ -5408,6 +5411,7 @@ fn turn_in(
     credits_held:,
     credits_after:,
     placed:,
+    reputations: [],
   )
 }
 
@@ -5423,6 +5427,7 @@ fn turn_in_saving(
   credits_held credits_held: Int,
   credits_after credits_after: Int,
   placed placed: List(store.Placed),
+  reputations reputations: List(store.HeldReputation),
 ) -> store.Answer {
   account_store_support.ask(
     store:,
@@ -5447,6 +5452,7 @@ fn turn_in_saving(
       credits_held:,
       credits_after:,
       placed:,
+      reputations:,
     )),
   )
 }
@@ -8120,6 +8126,7 @@ pub fn saved_tiers_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_
       credits_held:,
       credits_after: credits_held + 145,
       placed: [],
+      reputations: [],
     )
   }
   let with_charged_shot = [#(0, 20_684, 2), ..quick_draws]
@@ -8368,6 +8375,7 @@ pub fn saved_amps_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_a
       credits_held:,
       credits_after: credits_held + 145,
       placed: [],
+      reputations: [],
     )
   }
   let with_222 = [#(0, 220), #(0, 221), #(0, 222), #(2, 220)]
@@ -8427,5 +8435,278 @@ pub fn a_migration_record_of_another_shape_is_read_as_unreadable_with_its_reason
     as "the database answered, so the probe reached it, and the record could not be read"
   assert string.contains(reason, "undefined_column (42703)")
     as "the reason is Postgres's own name and code for the failure"
+  account_store_support.stop(store)
+}
+
+// ---- reputation ----
+
+/// A login: the epoch it is told, the credits it finds and the standings it finds. Each load
+/// raises the epoch, so a request is made under the epoch of the login just before it.
+fn login_standing(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> #(Int, Int, List(store.HeldReputation)) {
+  let assert ForWorld(CharacterLoaded(
+    session_epoch:,
+    currencies:,
+    reputations:,
+    ..,
+  )) =
+    account_store_support.ask(
+      store:,
+      request: World(LoadCharacter(account, character_id, 0)),
+    )
+    as "the account's character loads"
+  let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
+    as "the character holds credits only"
+  #(store.session_epoch_number(session_epoch), amount, reputations)
+}
+
+/// A turn-in of the quest `quest_id` that takes the credits from `credits_held` to
+/// `credits_after`, places `placed` and sets these standings.
+fn turn_in_standing(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+  epoch epoch: Int,
+  sequence sequence: Int,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+  placed placed: List(store.Placed),
+  reputations reputations: List(store.HeldReputation),
+) -> store.Answer {
+  turn_in_saving(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    quests: [completed_quest(1001)],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    credits_held:,
+    credits_after:,
+    placed:,
+    reputations:,
+  )
+}
+
+pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let standings = [
+    store.HeldReputation(faction2_id: 260, value: 200.0),
+    store.HeldReputation(faction2_id: 261, value: -12.5),
+  ]
+  let turn_in = fn(epoch, sequence, placed, reputations) {
+    turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence:,
+      credits_held: 1000,
+      credits_after: 1145,
+      placed:,
+      reputations:,
+    )
+  }
+  let #(epoch, _, _) = login_standing(store:, account:, character_id:)
+  assert turn_in(epoch, 1, two_made(bag_index: 1), standings)
+    == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
+    as "a made stack on a taken slot is refused"
+  let #(epoch, credits, found) = login_standing(store:, account:, character_id:)
+  assert #(credits, found) == #(1000, [])
+    as "the refused row rolls the standings back with the credits"
+  assert turn_in(epoch, 1, [], [
+      store.HeldReputation(faction2_id: 16_384, value: 1.0),
+      ..standings
+    ])
+    == ForItems(SaveRefused(
+      constraint: "character_reputation_faction_fits_14_bits",
+    ))
+    as "a standing the table refuses is refused by its name"
+  let #(epoch, credits, found) = login_standing(store:, account:, character_id:)
+  assert #(credits, found) == #(1000, [])
+    as "and it rolls back the credits and writes no other standing"
+  let assert ForItems(store.TurnedIn(credits: 1145, ..)) =
+    turn_in(epoch, 1, two_made(bag_index: 5), standings)
+    as "the turn-in the tables accept is saved whole; the refused ones took no save sequence"
+  let #(epoch, credits, found) = login_standing(store:, account:, character_id:)
+  assert #(credits, found) == #(1145, standings)
+    as "the next login finds the credits and each standing, by faction"
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 2,
+      credits_held: 1145,
+      credits_after: 1145,
+      placed: [],
+      reputations: [],
+    )
+    as "a turn-in with no reputation is saved"
+  let #(epoch, _, found) = login_standing(store:, account:, character_id:)
+  assert found == standings
+    as "a turn-in with no reputation leaves the standings as they were"
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 3,
+      credits_held: 1145,
+      credits_after: 1145,
+      placed: [],
+      reputations: [store.HeldReputation(faction2_id: 260, value: 450.5)],
+    )
+    as "a later turn-in that sets a standing again"
+  let #(_, _, found) = login_standing(store:, account:, character_id:)
+  assert found
+    == [
+      store.HeldReputation(faction2_id: 260, value: 450.5),
+      store.HeldReputation(faction2_id: 261, value: -12.5),
+    ]
+    as "the standing is set to its new total and the other is as it was"
+  account_store_support.stop(store)
+}
+
+pub fn a_login_no_longer_the_characters_changes_no_standing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(first, _, _) = login_standing(store:, account:, character_id:)
+  let #(second, _, _) = login_standing(store:, account:, character_id:)
+  assert second > first as "the second login raised the epoch"
+  assert turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch: first,
+      sequence: 1,
+      credits_held: 1000,
+      credits_after: 1145,
+      placed: [],
+      reputations: [store.HeldReputation(faction2_id: 260, value: 200.0)],
+    )
+    == ForItems(ItemsNotSaved)
+    as "a turn-in under the epoch of a login another login has replaced changes nothing"
+  let #(third, credits, found) = login_standing(store:, account:, character_id:)
+  assert #(credits, found) == #(1000, [])
+    as "no standing is written, and the credits are as they were"
+  let held = [store.HeldReputation(faction2_id: 260, value: 200.0)]
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch: third,
+      sequence: 1,
+      credits_held: 1000,
+      credits_after: 1145,
+      placed: [],
+      reputations: held,
+    )
+    as "the same turn-in under the epoch of the login that holds the character is saved"
+  let #(_, _, found) = login_standing(store:, account:, character_id:)
+  assert found == held as "and it writes the standing"
+  account_store_support.stop(store)
+}
+
+pub fn reputation_loads_with_the_character_and_survives_a_restart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let standings = [store.HeldReputation(faction2_id: 260, value: 200.0)]
+  let #(epoch, _, found) = login_standing(store:, account:, character_id:)
+  assert found == [] as "a character with no standing loads none"
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_standing(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits_held: 1000,
+      credits_after: 1145,
+      placed: [],
+      reputations: standings,
+    )
+    as "the turn-in is saved"
+  account_store_support.stop(store)
+  let restarted = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(_, _, found) = login_standing(store: restarted, account:, character_id:)
+  assert found == standings
+    as "a new store on the same database loads the standing with the character"
+  assert reputation_standing.standing(
+      standings: reputation_standing.from_held(held: found),
+      faction2_id: 261,
+    )
+    == 0.0
+    as "a faction with no row reads as the start value 0, the server's guess"
+  account_store_support.stop(restarted)
+}
+
+pub fn reputation_table_constraints_hold_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(_, id) = one_character(store:)
+  assert constraints_of(store:, table: "character_reputation")
+    == [
+      #("character_reputation_character_exists", False, False),
+      #("character_reputation_faction_fits_14_bits", False, False),
+      #("character_reputation_pkey", False, False),
+      #("character_reputation_value_is_finite", False, False),
+    ]
+    as "the primary key and the three named constraints, none deferrable"
+  let insert = fn(character_id, faction, value) {
+    pog.query(
+      "insert into character_reputation (character_id, faction2_id, value) values ($1, $2, $3::text::real)",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(faction))
+    |> pog.parameter(pog.text(value))
+    |> pog.execute(store.pool)
+  }
+  let refused = fn(result) {
+    let assert Error(pog.ConstraintViolated(constraint:, ..)) = result
+      as "the row is refused by a constraint"
+    constraint
+  }
+  let assert Ok(_) = insert(id, 1, "-1.5")
+    as "the least faction id, a negative standing"
+  let assert Ok(_) = insert(id, 16_383, "3e38")
+    as "the greatest 14-bit faction id"
+  assert refused(insert(id, 0, "1"))
+    == "character_reputation_faction_fits_14_bits"
+    as "faction 0 is no Faction2 row"
+  assert refused(insert(id, 16_384, "1"))
+    == "character_reputation_faction_fits_14_bits"
+    as "the client reads the faction id in 14 bits (opcode.0x1a5)"
+  assert refused(insert(id, 2, "NaN")) == "character_reputation_value_is_finite"
+  assert refused(insert(id, 2, "Infinity"))
+    == "character_reputation_value_is_finite"
+  assert refused(insert(id, 2, "-Infinity"))
+    == "character_reputation_value_is_finite"
+  assert refused(insert(id, 1, "2")) == "character_reputation_pkey"
+    as "one row for each faction of a character"
+  assert refused(insert(id + 1000, 3, "1"))
+    == "character_reputation_character_exists"
+    as "a standing for no character"
+  execute(
+    store.pool,
+    "delete from character where character_id = " <> int.to_string(id),
+  )
+  let assert Ok(returned) =
+    pog.query("select count(*)::int from character_reputation")
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(store.pool)
+    as "the rows were counted"
+  assert returned.rows == [0] as "deleting the character deletes its standings"
   account_store_support.stop(store)
 }

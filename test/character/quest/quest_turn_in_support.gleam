@@ -11,6 +11,7 @@ import genesis_prime/character/experience.{Progress}
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_turn_in.{type Taken}
+import genesis_prime/character/reputation_standing
 import genesis_prime/character/vendor/vendor_trade.{type Effect}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/table/id.{RaceId}
@@ -54,6 +55,7 @@ pub type Scene {
     level: Int,
     experience: Int,
     credits: Int,
+    reputations: List(store.HeldReputation),
     picture: shown.Picture,
     proficiencies: Int,
     logged: Set(String),
@@ -77,6 +79,7 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     level: 1,
     experience: 0,
     credits: 0,
+    reputations: [],
     picture: quest_walker_support.walker(gap: 1.0, alive: True, hostile: False),
     proficiencies: 0,
     logged: set.new(),
@@ -142,6 +145,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: credits(total: scene.credits),
+    standings: reputation_standing.from_held(held: scene.reputations),
     item_proficiencies: scene.proficiencies,
     tables:,
     unix_seconds:,
@@ -254,6 +258,7 @@ pub fn server_taken(
     asker: asker(scene:),
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: credits(total: scene.credits),
+    standings: reputation_standing.from_held(held: scene.reputations),
     item_proficiencies: scene.proficiencies,
     tables:,
     unix_seconds:,

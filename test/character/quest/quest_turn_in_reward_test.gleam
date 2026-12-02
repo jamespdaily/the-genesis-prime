@@ -207,12 +207,6 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   // The reward rows, the key each logs under, the kind its text names and why.
   let cases = [
     #(
-      [Reward(type_number: 2, object_id: 1, amount: 1, flags: 0)],
-      "reputation reward",
-      "a reputation reward",
-      "type 2 is a reputation reward",
-    ),
-    #(
       [Reward(type_number: 3, object_id: 4, amount: 1, flags: 0)],
       "currency reward",
       "a reward of a currency but credits",
@@ -267,18 +261,16 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       Reward(type_number: 10, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 7, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 5, object_id: 1, amount: 1, flags: 0),
-      Reward(type_number: 2, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 4, object_id: 1, amount: 1, flags: 1),
     ])
   assert together
     == [
-      said("a reputation reward"),
       said("a reward of a currency but credits"),
       said("a rotation essence reward"),
       said("a tradeskill reward"),
       "quest 10520 has a reward of type 6, which the client's tables do not name for the server; the turn-in goes on without it",
     ]
-    as "one line for each kind in the order reputation, currency, rotation, tradeskill, and the unknown type last, whatever the order of the rows"
+    as "one line for each kind in the order currency, rotation, tradeskill, and the unknown type last, whatever the order of the rows"
   use tables <- support.with_changes(changes: [
     #("Quest2", quest_id, [#("flags", Integer(0x80000))]),
   ])

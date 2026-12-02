@@ -80,6 +80,7 @@ pub fn in_world_holding_currencies(
       items: world_entry_support.novice_items(character:),
       currencies:,
       action_sets: support.no_action_sets(),
+      reputations: [],
     )
   support.answer(
     state:,

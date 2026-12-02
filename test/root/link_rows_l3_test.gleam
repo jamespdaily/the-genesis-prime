@@ -613,6 +613,7 @@ pub fn select_rows_3_test() -> Nil {
         items: [],
         unset: [],
         currencies: [],
+        reputations: [],
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
         schematics: [],

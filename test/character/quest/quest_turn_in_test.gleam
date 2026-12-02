@@ -1072,7 +1072,7 @@ pub fn full_inventory_answers_inventory_full_test() -> Nil {
 pub fn left_out_reward_kinds_are_logged_once_test() -> Nil {
   use <- owned_test.run(10_000)
   // Quest 9578 has a currency 6 row (10) and the item 49083; a reputation faction is
-  // added to its row.
+  // added to its row, which the server gives and so does not log.
   use tables <- support.with_changes(changes: [
     support.receiving(9578),
     #("Quest2", 9578, [#("faction2IdRewardReputation00", Integer(609))]),
@@ -1099,18 +1099,13 @@ pub fn left_out_reward_kinds_are_logged_once_test() -> Nil {
         as "a warning, the first time"
       text
     })
-  assert list.length(texts) == 2 as "one line for each kind left out"
-  assert list.any(texts, string.ends_with(
-    _,
-    " has a reputation reward the server does not give; the turn-in goes on without it",
-  ))
-    as "the reputation reward is left out in plain words"
+  assert list.length(texts) == 1 as "one line for the kind left out"
   assert list.any(texts, string.ends_with(
     _,
     "a reward of a currency but credits the server does not give; the turn-in goes on without it",
   ))
-    as "so is a reward of another currency"
-  assert set.size(logged) == 2
+    as "a reward of another currency is left out in plain words"
+  assert set.size(logged) == 1
   let #(_, again) =
     support.asked(scene: support.Scene(..scene, logged:), tables:)
   assert list.all(again, fn(effect) {

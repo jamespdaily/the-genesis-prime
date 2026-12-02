@@ -1,6 +1,6 @@
 //// The learned crafting recipes on the real store, against a migrated database of the test's own
 //// (`test/support/database_support.gleam`). Expected values come from these places.
-//// - `priv/migrations/0054_character_schematic.sql`: one row for each character and recipe, deleted
+//// - `priv/migrations/0055_character_schematic.sql`: one row for each character and recipe, deleted
 ////   with the character, and the check that a recipe id is above 0.
 //// - The store's contract in the doc comments of `LearnSchematic` and `SchematicsAnswer`
 ////   (`genesis_prime/platform/store/store`): the statement changes rows only while the character's
