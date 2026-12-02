@@ -128,7 +128,8 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       after_stat: [],
     )
   let quests_change = copy.QuestsChanged(quests: no_quests())
-  let items_change = copy.ItemsChanged(items: [a_bag_item()], answered: 0)
+  let items_change =
+    copy.ItemsChanged(items: [a_bag_item()], answered: 0, schematics: set.new())
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
   // The held revisions of the five kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
@@ -327,6 +328,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     revisions:,
     unconfirmed: [],
     answered: 0,
+    schematics: set.new(),
   )
 }
 
@@ -1257,6 +1259,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
       item: held,
       spend: item_charge.Gone,
       facts: facts_support.none(),
+      teaches: [],
     )
   [
     #("a delete", moving),
@@ -1822,6 +1825,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
         ref: 1,
         item_guid: 50,
         facts: facts_support.none(),
+        teaches: [],
       )
     }),
   ]
@@ -3328,6 +3332,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
         ref: 1,
         item_guid: 50,
         facts: facts_support.none(),
+        teaches: [],
       ),
     ),
   ]

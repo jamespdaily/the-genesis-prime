@@ -8,11 +8,6 @@
 //// - The character reads the answer as `learn_answered` does: a refused id is an error line and
 ////   changes nothing (`character_rule`).
 
-import character/world_entry_support
-import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Ask, Log}
-import genesis_prime/character/message as character_message
-import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, Added, AlreadyStored, CharacterLoaded,
   ForSchematics, ForWorld, LearnSchematic, LoadCharacter, NotHeld,
@@ -23,10 +18,8 @@ import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/result
-import gleam/set
 import platform/store/account_store_support.{type Store}
 import pog
-import support/character_rule_driver_support as driver
 import support/character_support
 import tools/owned_test
 
@@ -184,37 +177,4 @@ pub fn character_schematic_id_check_is_a_mapped_constraint_test() -> Nil {
   assert refused == SchematicRefused(constraint: id_check)
     as "the store answers the check's name"
   account_store_support.stop(store)
-  // The character reads that answer: an error line, nothing learned, no frame.
-  let #(player, rules) = driver.a_medic_at(level: 3)
-  let state = player.character
-  let #(asking, outs) =
-    character_rule.step(
-      state:,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Learn(
-        from: state.unit,
-        tradeskill_schematic2_id: recipe,
-      ),
-    )
-  let assert [Ask(kind:, ..)] = outs
-    as "a learn of a recipe with a row asks the store"
-  let assert character_ask.Learning(..) = kind
-  let #(after, outs) =
-    character_rule.step(
-      state: asking,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Answered(
-        character_ask.Answered(ForSchematics(refused)),
-      ),
-    )
-  assert after.schematics == set.new() as "nothing was learned"
-  assert driver.written_ids(outs) == [] as "no frame was sent"
-  let assert [Log(level: LogError, text:)] = outs
-    as "one error line, and play goes on"
-  assert text
-    == "the database refused the recipe 374 by the constraint "
-    <> id_check
-    <> "; nothing was learned"
 }

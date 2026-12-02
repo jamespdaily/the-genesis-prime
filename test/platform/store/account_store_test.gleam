@@ -2956,12 +2956,15 @@ fn destroy(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(DeleteItem(
-      account_id: account,
-      character_id:,
-      session_epoch: character_support.epoch(epoch),
-      item:,
-    )),
+    request: Items(
+      DeleteItem(
+        account_id: account,
+        character_id:,
+        session_epoch: character_support.epoch(epoch),
+        item:,
+        learn: [],
+      ),
+    ),
   )
 }
 
@@ -6344,14 +6347,17 @@ fn spend(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(SpendItem(
-      account_id: account,
-      character_id:,
-      session_epoch: character_support.epoch(epoch),
-      item:,
-      stack_count:,
-      charges:,
-    )),
+    request: Items(
+      SpendItem(
+        account_id: account,
+        character_id:,
+        session_epoch: character_support.epoch(epoch),
+        item:,
+        stack_count:,
+        charges:,
+        learn: [],
+      ),
+    ),
   )
 }
 

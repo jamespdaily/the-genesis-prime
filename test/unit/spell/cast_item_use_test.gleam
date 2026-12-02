@@ -46,6 +46,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import shared/item/item_charge_support
 import shared/quest/prerequisite_support
@@ -998,6 +999,7 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
       client_cast_id: clients_cast_id,
       spell4_id: 26_663,
       place: the_item_place,
+      teaches: [],
     )
     as "the press names the client's cast id, the item's spell and the place"
   let #(started, effects) =
@@ -1832,4 +1834,45 @@ pub fn using_rations_gives_80_focus_at_a_go_of_their_channel_to_a_healer_test() 
   assert list.first(changes)
     == Ok(class_resource.Changed(slot: class_resource.focus_slot, value: 580.0))
     as "a healer holding 500 Focus holds 580: one 0x935 of stat 1"
+}
+
+/// Item2 13025 casts Spell4 36956, whose one type 38 row names schematic 982 (the fixture's rows).
+/// The client never produces result 180, SchematicAlreadyKnown (Spell4CastResult row 180, text
+/// 196708), so when to send it is the server's guess: a use that would teach nothing the player
+/// does not hold is refused with it at the press, which is before the costs and before the
+/// spend: the answer is `Frames`, not `Started`, so no `Spend` follows and the item keeps its
+/// charge.
+pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let recipe_item = 13_025
+  let caster = throwing()
+  let used = fn(known) {
+    used_with(
+      tables: tables(),
+      state: cast_state.new(),
+      caster: cast_state.Caster(..caster, schematics: set.from_list(known)),
+      held: Some(recipe_item),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: its_unit,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  let assert Ok(cast_state.Started(press:, ..)) = used([])
+    as "a recipe the player lacks starts the cast"
+  assert press.teaches == [982] as "and the press carries the recipe to teach"
+  let assert Ok(cast_state.Started(press:, ..)) = used([374])
+    as "another recipe held changes nothing"
+  assert press.teaches == [982]
+  let assert Ok(cast_state.Frames(cast: after, effects:)) = used([982])
+    as "a recipe the player holds is answered, not started"
+  assert support.refused_with(effects:) == [#(clients_cast_id, 36_956, 180)]
+    as "with 180 for the item's spell"
+  assert after.item_press_watermark == None
+    && support.started_timers(effects:) == []
+    as "it takes no press id and starts nothing, so no spend follows and the item keeps its charge"
 }

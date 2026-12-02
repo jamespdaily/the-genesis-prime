@@ -188,40 +188,50 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
       account_id: AccountId(7),
       character_id: store.character_id(42),
       session_epoch: support.epoch(),
+      learn: [],
     )
   }
   assert asked(stack, StackLowered(4))
     == Some(
-      Items(SpendItem(
-        account_id: AccountId(7),
-        character_id: store.character_id(42),
-        session_epoch: support.epoch(),
-        item: stack,
-        stack_count: 4,
-        charges: 1,
-      )),
+      Items(
+        SpendItem(
+          account_id: AccountId(7),
+          character_id: store.character_id(42),
+          session_epoch: support.epoch(),
+          item: stack,
+          stack_count: 4,
+          charges: 1,
+          learn: [],
+        ),
+      ),
     )
     as "a lowered stack names the item as held (guid, place, count 5, charges 1) and the new count with the same charges"
   assert asked(single, ChargeLowered(98))
     == Some(
-      Items(SpendItem(
-        account_id: AccountId(7),
-        character_id: store.character_id(42),
-        session_epoch: support.epoch(),
-        item: single,
-        stack_count: 1,
-        charges: 98,
-      )),
+      Items(
+        SpendItem(
+          account_id: AccountId(7),
+          character_id: store.character_id(42),
+          session_epoch: support.epoch(),
+          item: single,
+          stack_count: 1,
+          charges: 98,
+          learn: [],
+        ),
+      ),
     )
     as "lowered charges name the item as held and the new charges with the same count"
   assert asked(single, Gone)
     == Some(
-      Items(DeleteItem(
-        account_id: AccountId(7),
-        character_id: store.character_id(42),
-        session_epoch: support.epoch(),
-        item: single,
-      )),
+      Items(
+        DeleteItem(
+          account_id: AccountId(7),
+          character_id: store.character_id(42),
+          session_epoch: support.epoch(),
+          item: single,
+          learn: [],
+        ),
+      ),
     )
     as "the last charge deletes the item as held, charges included"
   assert asked(single, NothingToSpend) == None

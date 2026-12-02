@@ -102,13 +102,15 @@ pub type Kind {
   Granting(grant: dev_command.Grant)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
-  /// against `facts`. Its answer, whatever it is, is an items copy that names `ref` answered; a
-  /// failure to answer ends the connection and sends none.
+  /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
+  /// store request saves. Its answer, whatever it is, is an items copy that names `ref`
+  /// answered; a failure to answer ends the connection and sends none.
   Spending(
     ref: Int,
     item: HeldItem,
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
+    teaches: List(Int),
   )
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.

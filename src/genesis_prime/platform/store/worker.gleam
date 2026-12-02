@@ -414,7 +414,7 @@ fn items(
         target:,
         count:,
       )
-    DeleteItem(account_id:, character_id:, session_epoch:, item:) ->
+    DeleteItem(account_id:, character_id:, session_epoch:, item:, ..) ->
       delete_item(pool:, account_id:, character_id:, session_epoch:, item:)
     SpendItem(
       account_id:,
@@ -423,6 +423,7 @@ fn items(
       item:,
       stack_count:,
       charges:,
+      ..,
     ) ->
       spend_item(
         pool:,

@@ -12,8 +12,9 @@
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).
-//// - **`ItemsKind` carries the held items and `GearKind` what the worn items give**: the unit
-////   reads the items to find the item a press names and to check a prerequisite, and the gear
+//// - **`ItemsKind` carries the held items and the recipes the character holds, and `GearKind` what
+////   the worn items give**: the unit reads the items to find the item a press names and to
+////   check a prerequisite, the recipes to refuse a recipe item that teaches nothing new, and the gear
 ////   for the weapon, the properties, the look and the standing spells. A level that changes
 ////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
 //// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
@@ -44,8 +45,10 @@ pub type Change {
   /// The quest view and the buttons the unit reads, whole.
   QuestsChanged(quests: Quests)
   /// The items the player holds, whole, and the `ref` of the last `Spend` the character has
-  /// answered, whether it saved it or refused it (0 before the first).
-  ItemsChanged(items: List(HeldItem), answered: Int)
+  /// answered, whether it saved it or refused it (0 before the first), and the
+  /// TradeskillSchematic2 ids of the recipes the character holds, which a use of a recipe item
+  /// reads (the unit refuses an item that teaches nothing new).
+  ItemsChanged(items: List(HeldItem), answered: Int, schematics: Set(Int))
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.
   GearChanged(gear: Gear)

@@ -1655,3 +1655,9 @@ WorldLocation2	52750	marker of the talk objective 21347 (Juro 74778)	objective_s
 WorldLocation2	52748	choice marker of objective 21349 (Levian Bay terminal 74773)	objective_spawn_test
 WorldLocation2	52747	choice marker of objective 21350 (Crimson Isle terminal 74772)	objective_spawn_test
 WorldLocation2	52749	travel marker of objective 21348, which no terminal stands at	objective_spawn_test
+Item2	13025	a charged recipe item whose Spell4 36956 holds one type 38 row, schematic 982	shortcut_spell_test, game_connection_recipe_item_test
+Item2	36230	a charged recipe item whose Spell4 58382 teaches the variant schematic 1256 (vectorX 6, vectorY 2)	shortcut_spell_test, character_schematic_rule_test
+Item2	49348	a recipe item with maxCharges 0 (flags 1) whose Spell4 77545 teaches schematic 3296	item_spend_rule_test
+TradeskillSchematic2	982	the base schematic Spell4 36956 teaches (vectors 0, 0)	shortcut_spell_test, game_connection_recipe_item_test
+TradeskillSchematic2	1256	a variant schematic (vectorX 6, vectorY 2)	character_schematic_rule_test
+TradeskillSchematic2	3296	the schematic Spell4 77545 teaches	item_spend_rule_test

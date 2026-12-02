@@ -91,9 +91,18 @@ pub type Message {
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
   /// an item the character no longer holds, or a write the store refuses, is answered with the
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
-  /// leaves the charge. While another ask of the character is out the message waits in the
+  /// leaves the charge. `teaches` are the recipes the item's spell teaches
+  /// (`shortcut_spell.PlayedOnUser`): the store saves them in the transaction of the spend,
+  /// and the character tells the client of each its set lacked once the store has saved
+  /// both. While another ask of the character is out the message waits in the
   /// connection's mailbox until its answer.
-  Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: unit_facts.Facts)
+  Spend(
+    from: UnitAddress,
+    ref: Int,
+    item_guid: Int,
+    facts: unit_facts.Facts,
+    teaches: List(Int),
+  )
   /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
   /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's
   /// answer adds it to what it holds and writes 0x085F once

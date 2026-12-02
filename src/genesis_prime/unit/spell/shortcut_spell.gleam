@@ -61,13 +61,18 @@ pub type Shortcuts {
     /// words: its plan cannot be built, or the first row of its tree no item's cast plays.
     /// A spell with no entry is played, or not an item's to play.
     item_refusals: Dict(Int, String),
+    /// For an item's spell, the TradeskillSchematic2 ids of the type 38 rows of its own
+    /// rows, in orderIndex order: the recipes the item's use teaches. Built from the
+    /// items' spells alone, so an objective's cast of the same spell teaches nothing.
+    teaching: Dict(Int, List(Int)),
   )
 }
 
 /// What an item's use of its spell comes to.
 pub type ItemSpell {
-  /// The spell is cast on the user and every row of it is played.
-  PlayedOnUser(spell: Spell)
+  /// The spell is cast on the user and every row of it is played; `teaches` are the
+  /// recipes its use teaches.
+  PlayedOnUser(spell: Spell, teaches: List(Int))
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
   /// The spell is cast at a unit or a place: the creature's activate cast has it.
@@ -109,7 +114,11 @@ pub fn item_spell_of(
     planned_of(shortcuts:, spell4_id:)
   {
     Ok(why), _ -> NotBuilt(why:)
-    Error(Nil), Ok(Planned(spell:)) -> PlayedOnUser(spell:)
+    Error(Nil), Ok(Planned(spell:)) ->
+      PlayedOnUser(
+        spell:,
+        teaches: dict.get(shortcuts.teaching, spell4_id) |> result.unwrap([]),
+      )
     Error(Nil), Ok(Aimed(..))
     | Error(Nil), Ok(NoSpell4Row)
     | Error(Nil), Ok(CannotBePlanned(..))
@@ -158,6 +167,7 @@ fn build(tables tables: table_store.Tables) -> Shortcuts {
       }
     })
       |> dict.from_list,
+    teaching: dict.new(),
   )
 }
 

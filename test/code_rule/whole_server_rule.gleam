@@ -64,8 +64,11 @@ import gleam/string
 /// second account, which saves through one connection and logs in again, here and not as a
 /// replay row: a recording a bot made is not client evidence and its bytes would drift with every
 /// change to login or the character list, and a row replays only, while this test also proves
-/// that a live sitting writes the fixture of two accounts that its own replay accepts.
-pub const ceiling = 196
+/// that a live sitting writes the fixture of two accounts that its own replay accepts. 197 with
+/// the recipe item, a new item flow no whole-server test walked: the press's one store request
+/// that spends the item and saves the recipe, the 0x085F, and the refusal of a second copy over
+/// a real connection and a real database.
+pub const ceiling = 197
 
 /// A function that starts the server's listener or application.
 pub type Starter {

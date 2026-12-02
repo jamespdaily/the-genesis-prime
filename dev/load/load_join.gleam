@@ -50,6 +50,7 @@ pub fn start(
     bars: Bars(held_tiers: [], held_amps: []),
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
+    schematics: set.new(),
     gear: gear.of_items(tables:, items: [], level: 1),
     revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
     move_seq: 0,

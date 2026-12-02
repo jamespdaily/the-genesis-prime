@@ -130,6 +130,9 @@ pub type Caster {
     /// A snapshot of the player's quest log, which the quest conditions of a prerequisite
     /// (types 6, 68, 43 and 22 to 36) read: the client reads the checking player's own log.
     quests: QuestView,
+    /// The recipes the player holds (TradeskillSchematic2 ids), which an item that teaches
+    /// only recipes it holds is refused against.
+    schematics: Set(Int),
     /// The player's race, class, path, gender, level, World and zones, which the
     /// prerequisite types on the player (1, 2, 3, 10, 26, 39, 52 and 109) read.
     player: prerequisite.Player,
@@ -1134,10 +1137,17 @@ pub type HeldProc {
 }
 
 /// The press of an item that started a cast: the client's id of the cast (the 0x943's
-/// first field, `opcode.0x943`), the Spell4 the item casts and the place of the item the
-/// press named. The connection finds the held item at `place` to spend its charge.
+/// first field, `opcode.0x943`), the Spell4 the item casts, the place of the item the
+/// press named and the recipes the use teaches (`shortcut_spell.PlayedOnUser`, empty for
+/// an item that teaches none). The connection finds the held item at `place` to spend its
+/// charge.
 pub type ItemPress {
-  ItemPress(client_cast_id: Int, spell4_id: Int, place: ItemPlace)
+  ItemPress(
+    client_cast_id: Int,
+    spell4_id: Int,
+    place: ItemPlace,
+    teaches: List(Int),
+  )
 }
 
 /// What an item's press whose checks passed keeps for the start of its cast
@@ -1163,10 +1173,11 @@ pub type Used {
   /// `cast` and `effects` are applied at once.
   Frames(cast: State, effects: List(Effect))
   /// The press passed its checks and starts a cast, which the rule has not made: the
-  /// caster's state is as it was, and the cast is made by `cast.item_started` once the store
-  /// has saved the spend of the item's charge (genesis_prime/shared/item/item_charge), at the time
-  /// of the answer. It is dropped when the store did not save, so a refused save leaves
-  /// the caster as it was.
+  /// caster's state is as it was, and the cast is made by `cast.item_started` at the press,
+  /// before the store has saved the spend of the item's charge
+  /// (genesis_prime/unit/spell/item_spend `pressed`, which then tells the character the
+  /// spend). A spend the store does not save leaves the cast standing and the item
+  /// uncharged (genesis_prime/shared/item/item_charge).
   Started(press: ItemPress, start: ActivationStart)
 }
 

@@ -10,6 +10,7 @@ import character/world_entry_support as support
 import genesis_prime/character/character
 import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
 import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store
 import genesis_prime/unit/movement/movement
 import gleam/dict
 import gleam/int
@@ -17,6 +18,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import gleam/string
+import shared/item/item_charge_support as support_items
 import support/character_tables
 import support/place_support
 import tools/owned_test
@@ -127,4 +129,62 @@ pub fn a_map_change_keeps_the_learned_schematics_test() -> Nil {
     ))
   assert rejoined.character.schematics == held
     as "the next map's entry holds the same set, an id the table lost included until the next load judges it"
+}
+
+/// The charges path (the store holds an item with no charges recorded, so the entry asks the
+/// store to fill it before it joins) judges the stored recipes once: the stale id 1914 is named in
+/// one warning over the whole entry, and the set the character joins with is the same as on the
+/// path with no fill.
+pub fn a_stale_recipe_id_on_the_charges_path_is_warned_of_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let character = support.character(class: 4, faction: 166, level: 3)
+  let warnings = fn(effects) {
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        Warn(text:) -> Ok(text)
+        AskStore(..) | AskMap(..) | world_entry.Send(..) -> Error(Nil)
+      }
+    })
+  }
+  let #(_, loaded) =
+    support.loaded_with_unset_and_schematics(
+      tables:,
+      character:,
+      unset: [
+        support_items.unset(
+          guid: 9001,
+          item2: 1039,
+          location: 1,
+          bag_index: 0,
+          count: 1,
+        ),
+      ],
+      schematics: [374, 1914],
+    )
+  let assert world_entry.Fill(state: filling, effects: asking) = loaded
+    as "an item with no charges recorded asks the store to fill them"
+  let assert Ok(world_entry.Join(state:, effects: joining)) =
+    support.answered(
+      state: filling,
+      answer: store.ChargesFilled(answer: store.ItemsSaved),
+      tables:,
+    )
+    as "the saved fill leads to the join"
+  let named =
+    list.filter(list.append(warnings(asking), warnings(joining)), fn(text) {
+      string.contains(text, "1914")
+    })
+  assert list.length(named) == 1
+    as "the stale id is warned of once over the load and the join of the charges path"
+  let played =
+    support.played_in(joined: support.joined_state(
+      state:,
+      tables:,
+      character:,
+      place: support.join_place(),
+      now: support.now(),
+    ))
+  assert played.character.schematics == set.from_list([374])
+    as "and the set is the one the path with no fill joins with"
 }

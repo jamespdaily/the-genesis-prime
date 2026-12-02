@@ -317,10 +317,10 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
-    character_message.Spend(from:, ref:, item_guid:, facts:) ->
+    character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:)
+        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, teaches:)
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -643,8 +643,18 @@ fn read_items(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
       grant_answered(state:, rules:, grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:) ->
-      spend_answered(state:, rules:, now:, ref:, item:, spend:, facts:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
+      spend_answered(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        teaches:,
+        answer:,
+      )
     character_ask.SavingPlace(..)
     | character_ask.Learning(..)
     | character_ask.Summoning(..)
@@ -2750,7 +2760,11 @@ fn items_copied(
   let #(state, out, wait) =
     copy_sent(
       state:,
-      change: ItemsChanged(items:, answered: state.spend_answered),
+      change: ItemsChanged(
+        items:,
+        answered: state.spend_answered,
+        schematics: state.schematics,
+      ),
       before:,
     )
   #(state, [out], [wait])
@@ -2789,6 +2803,7 @@ fn spend_taken(
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
+  teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -2808,7 +2823,8 @@ fn spend_taken(
           <> int.to_string(item_guid)
           <> ": its use is not charged",
       )
-    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:)
+    True, Some(item) ->
+      spend_asked(state:, rules:, ref:, item:, facts:, teaches:)
   }
 }
 
@@ -2819,6 +2835,7 @@ fn spend_asked(
   ref ref: Int,
   item item: HeldItem,
   facts facts: unit_facts.Facts,
+  teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
   let tables = rules.tables
   let limits =
@@ -2849,13 +2866,14 @@ fn spend_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
+          learn: teaches,
         )
       {
         Some(request) ->
           asks_items(
             state:,
             request:,
-            kind: character_ask.Spending(ref:, item:, spend:, facts:),
+            kind: character_ask.Spending(ref:, item:, spend:, facts:, teaches:),
           )
         None ->
           spend_unwritten(
@@ -2896,6 +2914,7 @@ fn spend_answered(
   item item: HeldItem,
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
+  teaches _teaches: List(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =

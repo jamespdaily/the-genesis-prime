@@ -965,6 +965,7 @@ pub fn caster_of(
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
     quests: unit_state.quests_of(entered:),
+    schematics: entered.copies.schematics,
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
   )

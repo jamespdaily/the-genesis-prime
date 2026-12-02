@@ -93,6 +93,7 @@ pub fn pressed(
           ref:,
           item_guid: item.item_guid,
           facts: unit_state.facts_of(entered:, now:),
+          teaches: press.teaches,
         )),
       ]),
     )

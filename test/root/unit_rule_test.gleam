@@ -125,6 +125,7 @@ fn start(
     report_seq: move_seq + 1,
     unrelayed_logged: set.from_list([2, 5]),
     seed: <<1, 2, 3, 4>>,
+    schematics: set.new(),
   )
 }
 

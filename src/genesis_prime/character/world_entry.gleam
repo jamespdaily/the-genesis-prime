@@ -375,6 +375,7 @@ fn start_or_fault(
       items:,
       quests:,
       action_sets:,
+      schematics:,
       entry:,
       hidden:,
       ..,
@@ -409,6 +410,7 @@ fn start_or_fault(
         bars: limited_action_set.held_bars(saved: judged.saved),
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
+        schematics:,
         worn: gear.of_items(tables:, items:, level: character.level),
         origin:,
       ))
@@ -459,6 +461,7 @@ fn unit_start_of(
   bars bars: copy.Bars,
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
+  schematics schematics: Set(Int),
   worn worn: gear.Gear,
   origin origin: Origin,
 ) -> UnitStart {
@@ -479,6 +482,7 @@ fn unit_start_of(
     bars:,
     quests:,
     items:,
+    schematics:,
     gear: worn,
     revisions:,
     move_seq: origin.move_seq,
@@ -1097,6 +1101,7 @@ pub fn joined(
               bars:,
               quests: loaded_quests,
               items:,
+              schematics:,
               worn:,
               origin:,
             )

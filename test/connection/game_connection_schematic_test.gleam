@@ -20,7 +20,6 @@ import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/step/step.{OwnEvent, Woken}
 import genesis_prime/platform/store/store.{ForSchematics}
 import genesis_prime/unit/exchange as unit_exchange
-import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support
 import support/connection_rule_support as rule_support
@@ -110,6 +109,5 @@ pub fn a_learn_whose_answer_is_not_seen_tells_the_client_nothing_and_the_next_lo
   assert rule_support.stops(saved)
   assert store_support.schematics_found(stored:) == [recipe]
     as "the database holds the committed recipe, which the next login's load gives"
-  assert list.length(store_support.schematics_found(stored:)) == 1
   account_store_support.stop(stored.store)
 }

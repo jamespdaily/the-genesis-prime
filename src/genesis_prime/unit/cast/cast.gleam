@@ -384,16 +384,17 @@ fn item_used(
           )
           |> result.map(fn(checked) {
             case checked {
-              ActivationPassed(start:) ->
+              #(ActivationPassed(start:), teaches) ->
                 ItemChecked(
                   press: ItemPress(
                     client_cast_id:,
                     spell4_id: spell4_id.value,
                     place: press.item,
+                    teaches:,
                   ),
                   start:,
                 )
-              ActivationAnswered(taken:) -> ItemAnswered(taken:)
+              #(ActivationAnswered(taken:), _) -> ItemAnswered(taken:)
             }
           })
       }
@@ -457,7 +458,7 @@ fn item_spell_cast(
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
-) -> Result(ActivationChecked, Refusal) {
+) -> Result(#(ActivationChecked, List(Int)), Refusal) {
   let refusal = fn(spell4_id, result) {
     Ok(
       ActivationAnswered(
@@ -466,6 +467,9 @@ fn item_spell_cast(
         ]),
       ),
     )
+  }
+  let teaching = fn(checked) {
+    result.map(checked, fn(checked) { #(checked, []) })
   }
   case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
     shortcut_spell.NotBuilt(why:) ->
@@ -477,7 +481,8 @@ fn item_spell_cast(
         result: cast_result.IllegalSpellCast,
         why:,
       ))
-    shortcut_spell.PlayedOnUser(spell:) ->
+      |> teaching
+    shortcut_spell.PlayedOnUser(spell:, teaches:) ->
       item_on_user(
         cast:,
         caster:,
@@ -486,6 +491,7 @@ fn item_spell_cast(
         spell:,
         from: item_cast_of(item),
       )
+      |> result.map(fn(checked) { #(checked, teaches) })
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -500,6 +506,7 @@ fn item_spell_cast(
         spell4_id:,
         refusal:,
       )
+      |> teaching
   }
 }
 

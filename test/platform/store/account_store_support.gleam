@@ -228,7 +228,30 @@ pub fn stored_holding_credits(
   items items: List(store.NewItem),
   starting_credits starting_credits: Int,
 ) -> Stored {
-  let store = start_store(pool_size: 2)
+  stored_on(store: start_store(pool_size: 2), worn:, items:, starting_credits:)
+}
+
+/// As `stored_holding`, on a pool of `pool_size` connections: a test that holds some of them
+/// itself (a lock) needs more than the two the store and its reads use.
+pub fn stored_holding_pooled(
+  worn worn: List(store.NewItem),
+  items items: List(store.NewItem),
+  pool_size pool_size: Int,
+) -> Stored {
+  stored_on(
+    store: start_store(pool_size:),
+    worn:,
+    items:,
+    starting_credits: a_new_character("Ab Cd").starting_credits,
+  )
+}
+
+fn stored_on(
+  store store: Store,
+  worn worn: List(store.NewItem),
+  items items: List(store.NewItem),
+  starting_credits starting_credits: Int,
+) -> Stored {
   let account = insert_account(store:, login_name: "login-1")
   let assert ForSelect(Created(CharacterCreated(character_id:))) =
     ask(

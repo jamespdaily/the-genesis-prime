@@ -197,6 +197,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           item: held,
           stack_count: scene.count - 1,
           charges: 1,
+          learn: [],
         )
         as scene.why
       let assert Some(ask) = support.asked(pressed) as "the step ends in an ask"
