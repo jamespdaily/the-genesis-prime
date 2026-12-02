@@ -1114,7 +1114,8 @@ pub fn settle_counts_type_38_through_the_schematic_output_item_test() -> Nil {
 
 /// Objective 13485 made a work order of schematic `schematic_id` and count `count`, with
 /// the schematics `added` (id, output Item2, parent, each a copy of the fixture's
-/// schematic 374) and the Item2 rows `items_added` (copies of Item2 21484), neither of which
+/// schematic 374) and the Item2 rows `items_added` (copies of Item2 21484 that stack one high,
+/// as an armor piece does), neither of which
 /// the fixture holds.
 fn work_order_with_schematics(
   schematic_id schematic_id: Int,
@@ -1131,7 +1132,7 @@ fn work_order_with_schematics(
           table: "Item2",
           copy_of: 21_484,
           id: item_id,
-          with: [],
+          with: [#("maxStackCount", Integer(1))],
         )
         as "Item2 21484 is a fixture row and the new id is free"
       rows
