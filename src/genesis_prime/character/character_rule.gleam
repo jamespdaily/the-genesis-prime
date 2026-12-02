@@ -601,8 +601,13 @@ fn answered(
     Some(kind) -> {
       let state = State(..state, asking: None)
       case character_ask.next(kind:, outcome:) {
-        character_ask.Read(answer:) ->
-          read(state:, rules:, now:, kind:, answer:)
+        character_ask.ReadItems(answer:) ->
+          read_items(state:, rules:, now:, kind:, answer:)
+        character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
+        character_ask.ReadSchematics(answer:) ->
+          read_schematics(state:, kind:, answer:)
+        character_ask.ReadWorld(..) ->
+          panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
         character_ask.NoMapHolds -> left_answered(state:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
@@ -617,98 +622,92 @@ fn answered(
   }
 }
 
-/// The answer that is the ask's own, read by the rule of its kind. The table gave it only for an
-/// answer of the kind's own store request.
-fn read(
+/// The store's answer of the items, read by the rule of the kind that asked for them. The table
+/// gave it only for such a kind.
+fn read_items(
   state state: State,
   rules rules: Rules,
   now now: Now,
   kind kind: character_ask.Kind,
-  answer answer: store.Answer,
+  answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   case kind {
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
-      turn_in_answered(
-        state:,
-        rules:,
-        now:,
-        turn_in:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.MovingItem(moving:, facts:, seq:) ->
-      move_answered(
-        state:,
-        rules:,
-        now:,
-        moving:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
     character_ask.Buying(purchase:, facts:, seq:) ->
-      buy_answered(
-        state:,
-        rules:,
-        now:,
-        purchase:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.Selling(sale:, facts:, seq:) ->
-      sale_answered(
-        state:,
-        rules:,
-        now:,
-        sale:,
-        facts:,
-        seq:,
-        answer: items_answer(answer:),
-      )
+      sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
-      grant_answered(state:, rules:, grant:, answer: items_answer(answer:))
+      grant_answered(state:, rules:, grant:, answer:)
     character_ask.Spending(ref:, item:, spend:, facts:) ->
-      spend_answered(
-        state:,
-        rules:,
-        now:,
-        ref:,
-        item:,
-        spend:,
-        facts:,
-        answer: items_answer(answer:),
-      )
-    character_ask.Learning(message:) ->
-      learn_answered(state:, message:, answer: schematics_answer(answer:))
-    character_ask.SavingPlace(then:) ->
-      case answer {
-        store.ForMove(answer:) ->
-          after_save(
-            state:,
-            then:,
-            lines: list.map(character_ask.saved(answer:), fn(effect) {
-              case effect {
-                character_ask.Fault(text:) -> Log(level: LogError, text:)
-                character_ask.Note(text:) -> Log(level: LogInfo, text:)
-              }
-            }),
-          )
-        store.ForItems(..)
-        | store.ForSchematics(..)
-        | store.ForLogin(..)
-        | store.ForSelect(..)
-        | store.ForWorld(..)
-        | store.Unavailable ->
-          panic as "the table reads only a save's answer for a save"
-      }
-    character_ask.Loading ->
-      panic as "not built: the character's load is the entry's own"
-    character_ask.Summoning(..)
+      spend_answered(state:, rules:, now:, ref:, item:, spend:, facts:, answer:)
+    character_ask.SavingPlace(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
+    | character_ask.Loading
     | character_ask.Joining ->
-      panic as "the table reads a store's answer only for a kind that asks the store"
+      panic as "the table reads an answer of the items only for a kind that asks for them"
+  }
+}
+
+/// The store's answer of a save of the player's place, read for the save.
+fn read_move(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.MoveAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.SavingPlace(then:) ->
+      after_save(
+        state:,
+        then:,
+        lines: list.map(character_ask.saved(answer:), fn(effect) {
+          case effect {
+            character_ask.Fault(text:) -> Log(level: LogError, text:)
+            character_ask.Note(text:) -> Log(level: LogInfo, text:)
+          }
+        }),
+      )
+    character_ask.TurningIn(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of a save only for a save"
+  }
+}
+
+/// The store's answer of a learned recipe, read for the learn.
+fn read_schematics(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.SchematicsAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.Learning(message:) ->
+      learn_answered(state:, message:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of the recipes only for a learn"
   }
 }
 
@@ -777,34 +776,6 @@ fn read_map(
   }
 }
 
-/// The store's answer of the items, which the table read for a kind that asks for them.
-fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
-  case answer {
-    store.ForItems(answer:) -> answer
-    store.ForMove(..)
-    | store.ForSchematics(..)
-    | store.ForLogin(..)
-    | store.ForSelect(..)
-    | store.ForWorld(..)
-    | store.Unavailable ->
-      panic as "the table reads only an answer of the items for a kind that asks for them"
-  }
-}
-
-/// The store's answer of the recipes, which the table read for a learn.
-fn schematics_answer(answer answer: store.Answer) -> store.SchematicsAnswer {
-  case answer {
-    store.ForSchematics(answer:) -> answer
-    store.ForItems(..)
-    | store.ForMove(..)
-    | store.ForLogin(..)
-    | store.ForSelect(..)
-    | store.ForWorld(..)
-    | store.Unavailable ->
-      panic as "the table reads only an answer of the recipes for a learn"
-  }
-}
-
 /// A save of the player's place is over, whatever its answer: `lines` are what the answer said,
 /// and what follows is `then`. A camp goes on to the map's leave (the unit's leave was given at
 /// the camp's start); every other save is the host's to go on from (`SaveDone`).
@@ -843,7 +814,10 @@ fn ended_without_reading(
     | character_ask.Lost(..)
     | character_ask.Unanswered(..)
     | character_ask.NotAsked(..)
-    | character_ask.Read(..)
+    | character_ask.ReadItems(..)
+    | character_ask.ReadMove(..)
+    | character_ask.ReadSchematics(..)
+    | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) -> #(
@@ -886,7 +860,10 @@ fn ended_without_a_save(
         None -> [Ends(level: LogError, text:)]
       }
     character_ask.WarnsAndGoesOn(..)
-    | character_ask.Read(..)
+    | character_ask.ReadItems(..)
+    | character_ask.ReadMove(..)
+    | character_ask.ReadSchematics(..)
+    | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) ->
