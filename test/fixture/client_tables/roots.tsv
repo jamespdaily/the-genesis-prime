@@ -1661,3 +1661,5 @@ Item2	49348	a recipe item with maxCharges 0 (flags 1) whose Spell4 77545 teaches
 TradeskillSchematic2	982	the base schematic Spell4 36956 teaches (vectors 0, 0)	shortcut_spell_test, game_connection_recipe_item_test
 TradeskillSchematic2	1256	a variant schematic (vectorX 6, vectorY 2)	character_schematic_rule_test
 TradeskillSchematic2	3296	the schematic Spell4 77545 teaches	item_spend_rule_test
+Item2	30510	DEP (the one non-proxy item that unlocks an AMP)	item_use_test
+Item2	18767	an item that teaches a recipe with no TradeskillSchematic2 row and is no proxy	cast_item_use_test

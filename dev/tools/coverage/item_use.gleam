@@ -39,6 +39,8 @@ pub type Report {
   Report(
     /// The Item2 rows whose ItemSpecial names a spell.
     items_with_a_spell: Int,
+    /// How many of them are proxy items.
+    proxy_items: Int,
     /// How many of them the server plays.
     played: Int,
     /// How many are refused, by reason, most first.
@@ -81,6 +83,7 @@ pub fn measure(tables tables: store.Tables) -> Report {
   let passed_in = passed_in_spells(tables:)
   Report(
     items_with_a_spell: list.length(spell_ids),
+    proxy_items: 0,
     played: list.length(spell_ids)
       - list.fold(refused, 0, fn(sum, entry) { sum + entry.1 }),
     refused:,

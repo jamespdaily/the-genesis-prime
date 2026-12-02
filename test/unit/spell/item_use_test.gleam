@@ -24,21 +24,29 @@ import genesis_prime/data/message/cast_result.{
   ItemTooHighLevel, SpellPreRequisites,
 }
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/data/table/id.{type Spell4Id, Item2Id, Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4Id, Item2Id, ItemSpecialId, Spell4Id,
+}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/unit/spell/item_use.{
-  Declined, NotSentByClient, UnreadPrerequisite,
+  Declined, NoItemSpell, NotSentByClient, UnreadPrerequisite,
 }
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import support/character_tables
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
+import unitest
 
 const grenade = 12_444
 
@@ -48,6 +56,14 @@ const generic_item = 12_402
 const charged_item = 2509
 
 const objective_item = 21_966
+
+/// Item2 30510 "DEP": the one Item2 of type 127 (UnlockInlaidAugment) that is not a proxy;
+/// ItemSpecial 6026 -> Spell4 51674 (`Spell4Effects.effectType.127.items`).
+const dep_item = 30_510
+
+/// Item2 30462: a proxy (flags 0x4000) whose own ItemSpecial 5995 names Spell4 51515, an
+/// AMP unlock (`Spell4Effects.effectType.127.items`).
+const proxy_amp_item = 30_462
 
 const grenade_quest = 4743
 
@@ -129,6 +145,70 @@ pub fn an_item_casts_the_spell_its_item_special_names_test() -> Nil {
     )
     == Ok(Spell4Id(1545))
     as "item 12402 casts ItemSpecial 4350's spell"
+}
+
+pub fn a_non_proxy_item_still_casts_its_own_spell_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert item_use.check(
+      tables: character_tables.shared(),
+      item: Item2Id(dep_item),
+      charges: 1,
+      player_level: 50,
+      quests: quest_support.view_of(rows: []),
+      second_item: no_second_item(),
+      target_checklist_index: None,
+      prerequisite: passes,
+    )
+    == Ok(Spell4Id(51_674))
+    as "item 30510 (maxCharges 1, holding 1) is no proxy, so it casts ItemSpecial 6026's spell 51674"
+}
+
+pub fn a_proxy_item_has_no_spell_and_its_use_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let assert Ok(row) = item2.get(tables:, id: Item2Id(proxy_amp_item))
+    as "the fixture holds Item2 30462"
+  assert row.flags == 0x4000 as "Item2 30462 is a proxy"
+  assert item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
+    |> result.map(fn(special) { special.spell4_id_on_activate })
+    == Ok(51_515)
+    as "its own ItemSpecial names a spell, which the client never reads"
+  assert item_use.spell_of(tables:, row:) == Error(NoItemSpell)
+    as "the client reads itemSpecialId00 from Item2 74201, which is 0 (0x1404445d0.proxy)"
+  assert used(
+      tables:,
+      item: proxy_amp_item,
+      level: 50,
+      quests: quest_support.view_of(rows: []),
+      target: None,
+    )
+    == Error(NoItemSpell)
+    as "UseItem returns 23 and sends no 0x943, so a use of it is a body the client never sends"
+}
+
+pub fn every_proxy_row_with_an_own_spell_has_no_spell_for_the_client_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  assert list.all(item2.all(tables), fn(row) {
+    let own_spell =
+      item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
+      |> result.map(fn(special) { special.spell4_id_on_activate })
+      |> result.try(fn(spell4_id) {
+        case spell4_id {
+          0 -> Error(Nil)
+          spell4_id -> Ok(Spell4Id(spell4_id))
+        }
+      })
+    case int.bitwise_and(row.flags, 0x4000) != 0, own_spell {
+      True, _ -> item_use.spell_of(tables:, row:) == Error(NoItemSpell)
+      False, Ok(spell4_id) -> item_use.spell_of(tables:, row:) == Ok(spell4_id)
+      False, Error(Nil) ->
+        item_use.spell_of(tables:, row:) == Error(NoItemSpell)
+    }
+  })
+    as "a proxy row (flags 0x4000) has no spell for the client, any other row its own ItemSpecial's"
 }
 
 pub fn the_grenade_is_used_while_its_quest_is_accepted_test() -> Nil {
@@ -427,8 +507,8 @@ pub fn a_charged_item_is_refused_25_only_at_0_charges_test() -> Nil {
         0,
         50,
         prerequisite.Passes,
-        Ok(Spell4Id(1274)),
-        "a proxy row's own maxCharges 5 is not read: its source row, Item2 74201, holds 0 (`0x1404445d0.proxy`)",
+        Error(NoItemSpell),
+        "a proxy row has no spell (its source row, Item2 74201, names none), so no charge check is reached (`0x1404445d0.proxy`)",
       ),
       ChargeRow(
         None,

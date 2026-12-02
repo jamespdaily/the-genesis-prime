@@ -366,6 +366,33 @@ pub fn item_use_of_an_item_with_no_spell_ends_the_connection_test() -> Nil {
   Nil
 }
 
+/// Item2 13027 is a proxy (flags 0x4000) of a recipe item: its own ItemSpecial 4508 names
+/// Spell4 28682, but the client builds it from Item2 74201, which has no spell, so it never
+/// sends 0x943 for it (`0x1404445d0.proxy`). Item2 13025, no proxy, casts its recipe.
+pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let press = fn(item) {
+    use_with(
+      tables: tables(),
+      state: cast_state.new(),
+      caster: throwing(),
+      held: Some(item),
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: its_unit,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  assert press(13_027) == Error(cast_state.NoItemSpell)
+    as "a proxy recipe item has no spell for the client, so its use is a body the client never sends"
+  assert result.is_ok(press(13_025))
+    as "a recipe item that is no proxy is played"
+  Nil
+}
+
 pub fn the_grenade_at_a_slaver_shack_starts_the_activate_cast_test() -> Nil {
   use <- owned_test.run(10_000)
   let assert Ok(#(_, effects)) =
@@ -1311,8 +1338,8 @@ pub fn an_item_spell_with_a_type_42_row_is_planned_and_cast_without_a_use_of_its
 //   20.0 x e^(0.01 x 10) (GameFormula 65 at 60 - 50), 22.10, so 200 x it is 4,421.
 // - Item2 37649 -> Spell4 34993: Heal row 69936 of 206 every 2,000 ms for 20,000 ms.
 // - Item2 4730 -> Spell4 3792: a type 11 row 6403 of 900,000 ms, globalCooldownEnum 0.
-// - Item2 14850 -> 35022 (row 69997, type 11 with a type 18 parameter, which the plan does not read), 13027 -> 28682 (row
-//   49524, type 38), 2900 -> 1664 (Activate row 2530) and 90021 -> 87129 (rows holding the
+// - Item2 14850 -> 35022 (row 69997, type 11 with a type 18 parameter, which the plan does not read), 18767 -> 36970 (row
+//   78324, type 38), 2900 -> 1664 (Activate row 2530) and 90021 -> 87129 (rows holding the
 //   suspend prerequisite 43393).
 // - Item2 461 -> Spell4 28, a Targeted kind with no rows: the creature's activate cast has no
 //   plan for it.
@@ -1515,13 +1542,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
         ]),
       ),
       Drink(
-        "a type 38 row is not built",
-        13_027,
+        "a type 38 row is not built (Item2 18767, no proxy, names a schematic with no TradeskillSchematic2 row)",
+        18_767,
         50,
         0,
         NothingEarlier,
         1000,
-        NotBuilt(["49524", "type 38"]),
+        NotBuilt(["78324", "type 38"]),
       ),
       Drink(
         "an Activate row is not built (it was 91)",
