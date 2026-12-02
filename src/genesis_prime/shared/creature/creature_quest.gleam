@@ -74,3 +74,11 @@ pub fn received_quest_ids(row: Creature2) -> List(Int) {
     row.quest_id_receive24,
   ]
 }
+
+/// The distinct quests the creature receives: `received_quest_ids` without its empty columns
+/// and without a quest repeated in two columns.
+pub fn distinct_received_quest_ids(row: Creature2) -> List(Int) {
+  received_quest_ids(row)
+  |> list.filter(fn(quest_id) { quest_id != 0 })
+  |> list.unique
+}

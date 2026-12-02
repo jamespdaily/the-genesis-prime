@@ -88,7 +88,7 @@ pub fn a_selections_worlds_are_put_once_and_read_back_by_world_test() -> Nil {
 pub fn spawn_counts_count_rows_per_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   // The `spawn` table holds one row for each spawn, with its creature_id and world_id
-  // (`root/content/sql/load_spawns.sql`): a creature in two worlds has two rows.
+  // (`root/content/sql/load_spawn_page.sql`): a creature in two worlds has two rows.
   let in_world = fn(row: spawn.Row, world_id) { spawn.Row(..row, world_id:) }
   let survivor = fn(number) {
     spawn.Row(..spawn_support.beast_row(number:), creature_id: 11_070)

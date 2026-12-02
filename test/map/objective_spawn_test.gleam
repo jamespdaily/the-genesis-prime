@@ -44,8 +44,11 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  Creature2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index.{Candidate}
@@ -56,8 +59,10 @@ import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import gleam/dict.{type Dict}
@@ -65,6 +70,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import gleam_community/maths
@@ -87,6 +93,20 @@ const world = 3460
 const boss = 73_499
 
 const turret = 74_862
+
+/// Chancellor Juro Takigurian, the creature of the talk objective 21347.
+const juro = 74_778
+
+/// Artemis Zin, the Dominion's use objective 21358 and receiver of 10541, and the
+/// other Artemis Zin that receives 10523 beside it.
+const artemis = 74_861
+
+const artemis_docking = 74_863
+
+/// The Dominion's two departures terminals: Levian Bay and Crimson Isle.
+const levian_bay_terminal = 74_773
+
+const crimson_isle_terminal = 74_772
 
 /// A creature that no kill objective names, which a test stores in World 3460 so
 /// that the world is one the server holds spawns for.
@@ -564,6 +584,8 @@ pub fn a_refused_placed_row_is_labelled_as_a_placement_not_a_spawn_test() -> Nil
         click_rows: [],
         click_skipped: [],
         unread_links: [],
+        stand_rows: [],
+        stand_skipped: [],
       ),
     )
   assert list.map(labelled, fn(refusal) { refusal.row })
@@ -2446,6 +2468,8 @@ pub fn a_refused_click_row_is_labelled_as_a_click_placement_test() -> Nil {
         click_rows: [click_row],
         click_skipped: [],
         unread_links: [],
+        stand_rows: [],
+        stand_skipped: [],
       ),
     )
   assert list.map(labelled, fn(refusal) { refusal.table })
@@ -2486,11 +2510,16 @@ pub fn the_report_counts_click_targets_test() -> Nil {
         skipped: [],
         click_skipped: [skip],
         unread_links: [],
+        stand_rows: [],
+        stand_skipped: [],
       ),
     )
   let from_click =
     list.drop_while(lines, fn(line) {
       !string.starts_with(line, "click objectives:")
+    })
+    |> list.take_while(fn(line) {
+      !string.starts_with(line, "talk, use, choice and receiver stands:")
     })
   let assert [click_line, skip_line] = from_click
     as "the click line, then the skip"
@@ -2911,4 +2940,352 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ),
   )
     as "the report names the objective, the marker and the world that holds no spawn"
+}
+
+/// The rows placed for the talk, use, choice and receiver stands of the creature.
+fn stood(placed placed: Placed, creature creature: Int) -> List(Row) {
+  list.filter(placed.stand_rows, fn(row: Row) { row.creature_id == creature })
+}
+
+/// The Exile twins of the Dominion's talk, use, choice and receiver creatures, which the
+/// world database stores in World 3460: Dorian 73491, the turn-in 74812, the talk 73604, the
+/// terminals 73606 and 73605, and the projector 73419.
+const exile_twins = [73_491, 74_812, 73_604, 73_606, 73_605, 73_419]
+
+/// The placement the load makes over the content tables with the world's one stored row and
+/// the Exile twins' rows, as the world database holds them.
+fn placed_in_the_world(tables tables: store.Tables) -> Placed {
+  placed_by_the_load(
+    tables:,
+    stored: stored_twins(tables:),
+    factions: creature_faction.none(),
+  )
+}
+
+/// The world's one stored row, then a row of each Exile twin.
+fn stored_twins(tables tables: store.Tables) -> List(Row) {
+  list.index_map([filler, ..exile_twins], fn(creature_id, index) {
+    stored(tables:, id: index + 1, creature_id:, world_id: world)
+  })
+}
+
+pub fn a_talked_to_creature_with_no_stored_spawn_stands_at_its_objectives_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // QuestObjective 21347 is type 3 of Creature2 74778 at WorldLocation2 52750
+  // (`table_rows -- WorldLocation2 52750`): world 3460, zone 5999, (-3638.4099,
+  // -437.85535, -4357.4731), facing (0, 0.796526, 0, 0.604604). Its Exile twin, 73604,
+  // is the stored row 29390 on 51694 (objective 21326, type 3), 0.00 from its marker.
+  let assert [row] = stood(placed:, creature: juro)
+    as "the Chancellor stands once, at the marker of the talk"
+  assert row.world_id == world && row.area_id == 5999
+    as "the marker's world and zone"
+  assert stands_at(row, x: -3638.4099, y: -437.85535, z: -4357.4731)
+    as "the marker's position"
+  assert close(row.rotation_x, 2.0 *. maths.atan2(0.796526, 0.604604))
+    as "the yaw of the marker's quaternion"
+  assert row.entity_type == 10
+    as "CreationTypeEnum 10 stands as unit type 10 (`0x140479560`)"
+}
+
+pub fn a_used_creature_with_no_stored_spawn_stands_at_its_objectives_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // QuestObjective 21358 is type 12 of Creature2 74861 at WorldLocation2 52904: world
+  // 3460, zone 5967, (142.515, -849.47937, 544.768), facing (0, -0.235868, 0,
+  // 0.971785). Its Exile twin, Dorian 73491, is the stored row 29180 on 51733 (objective
+  // 21341, type 12), 0.00 from its marker.
+  let by_zone = fn(zone) {
+    list.filter(stood(placed:, creature: artemis), fn(row) {
+      row.area_id == zone
+    })
+  }
+  let assert [row] = by_zone(5967)
+    as "Artemis Zin stands once in the zone of the use objective's marker"
+  assert row.world_id == world
+  assert stands_at(row, x: 142.515, y: -849.47937, z: 544.768)
+    as "the marker's position"
+  assert close(row.rotation_x, 2.0 *. maths.atan2(-0.235868, 0.971785))
+    as "the yaw of the marker's quaternion"
+}
+
+pub fn a_receiver_with_no_stored_spawn_stands_at_the_quests_receiver_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // Quest2 10541's WorldLocation2IdReceiver is 51743: world 3460, zone 5968,
+  // (611.06653, -399.62097, 283.1857), facing (0, 0.996149, 0, 0.087679); Creature2
+  // 74861 receives it (questIdReceive). Its Exile twin, Dorian 73491, is the stored row
+  // 29181 on 51743, the receiver of 10540, 0.00 from the row.
+  let assert [row] =
+    list.filter(stood(placed:, creature: artemis), fn(row) {
+      row.area_id == 5968
+    })
+    as "Artemis Zin stands once at the receiver row"
+  assert row.world_id == world
+  assert stands_at(row, x: 611.06653, y: -399.62097, z: 283.1857)
+    as "the receiver row's position"
+  assert close(row.rotation_x, 2.0 *. maths.atan2(0.996149, 0.087679))
+    as "the yaw of the row's quaternion"
+}
+
+pub fn a_receiver_row_of_two_creatures_stands_the_one_that_receives_fewest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // Quest2 10523's receiver row is 52906 (world 3460, zone 5999, (-3669.1819,
+  // -437.97604, -4352.7271)); Creature2 74861 and 74863 both receive it, and 74861
+  // receives 3 quests where 74863 receives 1. The Exile twin 10520 names 73491 (3
+  // quests) and 74812 (1), and only 74812 stands at its row 51693 (stored row 29395).
+  // The client has no rule for which stands: the fewest is the server's marked guess.
+  let at_the_row = fn(creature) {
+    list.filter(stood(placed:, creature:), fn(row) { row.area_id == 5999 })
+  }
+  let assert [row] = at_the_row(artemis_docking)
+    as "74863 stands once at the docking bay"
+  assert stands_at(row, x: -3669.1819, y: -437.97604, z: -4352.7271)
+    as "the receiver row's position"
+  assert at_the_row(artemis) == [] as "74861 does not stand there too"
+  let received = fn(creature_id) {
+    let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+    list.count(creature_quest.received_quest_ids(creature), fn(quest) {
+      quest != 0
+    })
+  }
+  assert received(artemis_docking) == 1 && received(artemis) == 3
+    as "Creature2 questIdReceive: the one that stands receives the fewest"
+}
+
+pub fn a_terminal_stands_at_its_own_choice_objectives_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // QuestObjective 21349 (type 23, "via Levian Bay") has its marker 52748, 21350 ("via
+  // Crimson Isle") 52747, and the travel objective 21348 has 52749; all three name one
+  // TargetGroup (14387) that holds both terminals, so `departures.choice_terminal` ties
+  // each choice to its terminal. The Exile terminals 73606 and 73605 are stored rows
+  // 29389 and 29388, 0.58 and 0.57 from their choice markers 51696 and 51695.
+  assert departures.choice_terminal(objective_id: 21_349)
+    == option.Some(Creature2Id(levian_bay_terminal))
+  assert departures.choice_terminal(objective_id: 21_350)
+    == option.Some(Creature2Id(crimson_isle_terminal))
+  let assert [levian] = stood(placed:, creature: levian_bay_terminal)
+    as "the Levian Bay terminal stands once"
+  assert stands_at(levian, x: -3570.5374, y: -436.93027, z: -4316.3125)
+    as "at marker 52748, its own choice marker"
+  let assert [crimson] = stood(placed:, creature: crimson_isle_terminal)
+    as "the Crimson Isle terminal stands once"
+  assert stands_at(crimson, x: -3567.1978, y: -436.93021, z: -4312.8251)
+    as "at marker 52747, its own choice marker"
+  assert levian.entity_type == 32 && crimson.entity_type == 32
+    as "CreationTypeEnum 20 stands as unit type 32"
+  assert !list.any(placed.stand_rows, fn(row: Row) {
+    stands_at(row, x: -3569.4639, y: -438.10004, z: -4314.1753)
+  })
+    as "nothing stands at the travel marker 52749"
+}
+
+pub fn a_creature_a_stored_row_serves_in_the_world_is_not_placed_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  // The Exile twins stand in the world database (their rows are `stored_twins`).
+  assert stood(placed:, creature: juro) != []
+    as "the Dominion's creatures, which no stored row serves, are placed"
+  assert list.all(exile_twins, fn(creature_id) {
+    stood(placed:, creature: creature_id) == []
+  })
+    as "a stored row of the creature in the marker's world serves it"
+  let unplaced =
+    placed_by_the_load(
+      tables:,
+      stored: the_world_holds_spawns(tables:),
+      factions: creature_faction.none(),
+    )
+  assert list.any(exile_twins, fn(creature_id) {
+    stood(placed: unplaced, creature: creature_id) != []
+  })
+    as "the same creatures are placed when no stored row serves them"
+}
+
+pub fn the_new_stands_leave_every_placed_id_where_it_was_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = placed_in_the_world(tables:)
+  let stands = numbers_of(placed.stand_rows)
+  assert stands != [] as "the stands are placed"
+  let before = list.append(placed.rows, placed.click_rows) |> numbers_of
+  assert list.all(stands, fn(number) {
+    number >= first_placed_id
+    && list.all(before, fn(earlier) { number > earlier })
+  })
+    as "each stand's id is above every kill and click id, whose ranks are the client's tables'"
+  assert list.length(list.unique(stands)) == list.length(stands)
+    as "each id is once"
+  assert list.all(stands, fn(number) {
+    !spawn_source.is_run_only_id(SpawnId(number)) && number <= int4_largest
+  })
+    as "a stand's id fits the spawn table's 32-bit id"
+  // The kill rows of the turret keep the ids the ranks gave them (the rank of its two
+  // markers 52902 and 52903 is the client's tables' alone).
+  let ids = numbers_of(of_creatures(placed:, creatures: [turret]))
+  let without_stored =
+    placed_by_the_load(
+      tables:,
+      stored: [stored(tables:, id: 1, creature_id: filler, world_id: world)],
+      factions: creature_faction.none(),
+    )
+  assert numbers_of(of_creatures(placed: without_stored, creatures: [turret]))
+    == ids
+}
+
+pub fn a_marker_outside_the_training_world_gets_no_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // QuestObjective 4470 is type 12 of Creature2 11070 at WorldLocation2 12155, in
+  // world 426, which holds a stored row here: no stored spawn of 11070 is in it, and
+  // the stands are placed only in the training world 3460.
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored: [
+        stored(tables:, id: 1, creature_id: filler, world_id: world),
+        stored(tables:, id: 2, creature_id: filler, world_id: 426),
+      ],
+      factions: creature_faction.none(),
+    )
+  assert stood(placed:, creature: 11_070) == []
+    as "no stand in a world other than the training world"
+  assert placed.stand_rows != [] as "the training world's own stands are placed"
+  assert list.all(placed.stand_rows, fn(row: Row) { row.world_id == world })
+    as "every stand is in World 3460"
+}
+
+pub fn a_stand_whose_creature_has_no_creature2_row_is_reported_not_placed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let no_row = 9_999_997
+  use changed <- fixture_tables.changed(
+    table: "QuestObjective",
+    id: 21_347,
+    with: [#("data", Integer(no_row))],
+  )
+  let tables = character_tables.content_over(tables: changed)
+  let placed = placed_in_the_world(tables:)
+  assert stood(placed:, creature: juro) == []
+    && stood(placed:, creature: no_row) == []
+    as "the talk names a creature with no row: nothing stands for it"
+  assert list.contains(
+    placed.stand_skipped,
+    objective_spawn.Skipped(
+      objective_id: 21_347,
+      why: objective_spawn.NoCreatureRow(creature_id: no_row),
+    ),
+  )
+    as "the report names the objective and the creature"
+}
+
+pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_stored_or_placed_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let stored = content_support.stored_spawns(database:)
+  let tables = client_tables.with_content_tables()
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored:,
+      factions: spawn_support.the_boss_is_given_233(tables:),
+    )
+  let standing =
+    list.append(stored, objective_spawn.rows_of(placed))
+    |> list.filter(fn(row: Row) { row.world_id == world })
+    |> list.map(fn(row: Row) { row.creature_id })
+    |> set.from_list
+  let stored_here =
+    list.filter(stored, fn(row: Row) { row.world_id == world })
+    |> list.map(fn(row: Row) { row.creature_id })
+    |> set.from_list
+  assert list.all(placed.stand_rows, fn(row: Row) {
+    !set.contains(stored_here, row.creature_id)
+  })
+    as "no stand repeats a creature a stored row holds in the world: the Exile side stands as the world database holds it"
+  let in_the_world = fn(marker_id) {
+    case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
+      Ok(marker) -> marker.world_id == world
+      Error(Nil) -> False
+    }
+  }
+  // Every creature of an objective of type 2, 3, 8, 12, 16 or 23 with a marker in the
+  // world: the data's creature (type 2, 3, 12), each creature of its TargetGroup (8,
+  // 16), the terminal of a choice objective (23). A creature with no Creature2 row is
+  // left out, which the report names.
+  let objective_creatures =
+    quest_objective.all(tables)
+    |> list.filter(fn(objective) {
+      list.contains([2, 3, 8, 12, 16, 23], objective.type_)
+      && list.any(quest_row.marker_ids(objective:), in_the_world)
+    })
+    |> list.flat_map(fn(objective) {
+      let creatures = case objective.type_ {
+        8 | 16 -> target_group.listed_creatures(tables:, group: objective.data)
+        23 ->
+          case departures.choice_terminal(objective_id: objective.id) {
+            option.Some(terminal) -> [terminal.value]
+            option.None -> []
+          }
+        _ -> [objective.data]
+      }
+      list.map(creatures, fn(creature) {
+        #("objective", objective.id, creature)
+      })
+    })
+  // Every Quest2 receiver row in the world: some creature that receives the quest
+  // stands in the world.
+  let receivers =
+    quest2.all(tables)
+    |> list.filter(fn(quest) { in_the_world(quest.world_location2_id_receiver) })
+    |> list.map(fn(quest) {
+      #(
+        quest.id,
+        list.filter(creature2.all(tables), fn(creature) {
+          list.contains(creature_quest.received_quest_ids(creature), quest.id)
+        })
+          |> list.map(fn(creature) { creature.id }),
+      )
+    })
+  list.each(objective_creatures, fn(entry) {
+    let #(_, objective_id, creature) = entry
+    assert result.is_error(creature2.get(tables, Creature2Id(creature)))
+      || set.contains(standing, creature)
+      as {
+        "objective "
+        <> int.to_string(objective_id)
+        <> " names creature "
+        <> int.to_string(creature)
+        <> ", which neither a stored nor a placed row stands in World 3460"
+      }
+  })
+  list.each(receivers, fn(entry) {
+    let #(quest_id, creatures) = entry
+    assert creatures == []
+      || list.any(creatures, fn(creature) { set.contains(standing, creature) })
+      as {
+        "quest "
+        <> int.to_string(quest_id)
+        <> " has a receiver row in World 3460 and no creature that receives it stands there"
+      }
+  })
 }

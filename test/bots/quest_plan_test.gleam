@@ -10,7 +10,9 @@ import bots/quest_plan.{
   Press, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
   UnhandledObjective, UseUnit, Visit,
 }
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/character/quest/quest as quest_rule
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
@@ -81,7 +83,11 @@ fn done_progress(quest quest: Int, slot slot: Int) -> Int {
 /// What the planner asks of a quest from its start, every asked slot then heard as done:
 /// the actions in order and the action that ends the walk. `first` is the quest that
 /// told the faction (held and completed before `quest` when it is another).
-fn walk(first first: Int, quest quest: Int) -> #(List(Action), Action) {
+fn walk(
+  sources sources: quest_plan.Sources,
+  first first: Int,
+  quest quest: Int,
+) -> #(List(Action), Action) {
   let start = case first == quest {
     True -> holding(quest:, credits: [])
     False -> [
@@ -89,20 +95,22 @@ fn walk(first first: Int, quest quest: Int) -> #(List(Action), Action) {
       ..holding(quest:, credits: [])
     ]
   }
-  walking(log: quest_plan_support.heard(frames: start), asked: [])
+  walking(sources:, log: quest_plan_support.heard(frames: start), asked: [])
 }
 
 fn walking(
+  sources sources: quest_plan.Sources,
   log log: quest_plan.Log,
   asked asked: List(Action),
 ) -> #(List(Action), Action) {
-  let action = quest_plan.next(sources: quest_plan_support.sources(), log:)
+  let action = quest_plan.next(sources:, log:)
   case slot_of(action:) {
     Error(Nil) -> #(list.reverse(asked), action)
     Ok(#(quest, slot)) -> {
       assert list.length(asked) < 20
         as "a walk of a quest ends before twenty actions"
       walking(
+        sources:,
         log: quest_plan.hear(log:, frames: [
           quest_plan_support.credited(
             quest:,
@@ -254,19 +262,36 @@ pub fn the_planner_walks_every_required_slot_of_the_eighteen_quests_in_order_tes
   assert objectives == 78
     as "the eighteen quests hold 78 objectives (QuestObjective of the client)"
   list.each(tutorial_quests, fn(quest) {
-    let first = case list.contains(dominion_quests, quest) {
-      True -> 10_521
-      False -> 10_513
+    let #(first, sources) = case list.contains(dominion_quests, quest) {
+      True -> #(10_521, quest_plan_support.dominion_sources())
+      False -> #(10_513, quest_plan_support.sources())
     }
-    let #(asked, end) = walk(first:, quest:)
+    let #(asked, end) = walk(sources:, first:, quest:)
     let slots = list.filter_map(asked, fn(action) { slot_of(action:) })
     assert list.unique(slots) == slots
       as { "no slot of quest " <> int.to_string(quest) <> " is asked twice" }
+    // Each slot the quest's row does not flag optional (flag 0x20) is asked, once, as the
+    // client's own rule reaches them (`quest_row.every_objective_is_done`).
+    let assert Ok(row) =
+      quest_row.quest_of(tables: fixture_tables.shared(), id: quest)
+      as "the fixture holds the quest"
+    let required =
+      list.index_map(row.objectives, fn(objective, slot) { #(slot, objective) })
+      |> list.filter(fn(entry) {
+        !quest_row.has_flag(
+          flags: { entry.1 }.flags,
+          flag: quest_row.optional_flag,
+        )
+      })
+      |> list.map(fn(entry) { #(quest, entry.0) })
+    assert list.sort(slots, fn(a, b) { int.compare(a.1, b.1) }) == required
+      as {
+        "the slots asked of quest "
+        <> int.to_string(quest)
+        <> " are its required slots"
+      }
     case end {
       AwaitUpdate(..) | TurnIn(..) -> Nil
-      // Quest2 10530's receiver, WorldLocation2 42150, is the landing of none of the four
-      // terminals (42074, 41641, 42148, 8223): the Dominion's departure is not planned.
-      Stop(NoTerminal(10_530)) -> Nil
       other ->
         panic as {
           "the walk of quest "
@@ -316,7 +341,8 @@ pub fn an_optional_slot_is_never_asked_test() -> Nil {
     #(10_528, 4),
   ]
   list.each([#(10_513, 10_540), #(10_513, 10_513), #(10_513, 10_528)], fn(pair) {
-    let #(asked, _) = walk(first: pair.0, quest: pair.1)
+    let #(asked, _) =
+      walk(sources: quest_plan_support.sources(), first: pair.0, quest: pair.1)
     let slots = list.filter_map(asked, fn(action) { slot_of(action:) })
     list.each(optional, fn(slot) {
       assert !list.contains(slots, slot)
@@ -350,7 +376,7 @@ pub fn a_kill_count_is_asked_one_kill_at_a_time_until_needed_test() -> Nil {
     as "5 of 5 moves on"
 }
 
-pub fn a_partial_checklist_never_revisits_a_counted_place_test() -> Nil {
+pub fn a_partial_checklist_visits_the_first_place_whose_bit_is_unset_in_the_directions_order_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   // 21294 counts 3 places (WorldLocation2 51698 to 51700), a bit each (`0x1406113b0`).
@@ -526,6 +552,17 @@ pub fn a_quest_that_needs_a_mention_mentions_it_test() -> Nil {
     assert quest_id == quest
     assert mentioned == mention
       as { "mention of quest " <> int.to_string(quest) }
+    // The planner reads the flag the server's quest rule does (`quest_rule.needs_mention_flag`),
+    // so the Quest2 flags above are the evidence of both.
+    let assert Ok(row) =
+      quest2.get(tables: fixture_tables.shared(), id: Quest2Id(quest))
+      as "the fixture holds the quest"
+    assert quest_row.has_flag(
+        flags: row.flags,
+        flag: quest_rule.needs_mention_flag,
+      )
+      == mention
+      as { "Quest2 flags of quest " <> int.to_string(quest) }
   })
 }
 
@@ -623,7 +660,8 @@ pub fn a_kill_of_a_guarded_creature_is_a_turret_fight_with_its_loaded_record_tes
   let assert Some(Guard(opening: Opening(ends_after_ms:, ..), ..)) = kind.guard
   assert ends_after_ms == 15_000
   // The Dominion's turret, Creature2 74862, charges with Spell4 86978.
-  let #(asked, _) = walk(first: 10_521, quest: 10_524)
+  let #(asked, _) =
+    walk(sources: quest_plan_support.sources(), first: 10_521, quest: 10_524)
   let assert [DestroyTurret(creature: 74_862, kind: dominion_kind, ..), ..] =
     list.filter(asked, fn(action) {
       case action {
@@ -661,7 +699,8 @@ pub fn the_faction_of_the_entry_picks_the_projector_row_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 10523 holds the Dominion's Cryo objective 21311 (WorldLocation2 51657, zone
   // 5999); 10520 the Exile's, 21298 (51658, zone 5998).
-  let #(dominion_asked, _) = walk(first: 10_521, quest: 10_523)
+  let #(dominion_asked, _) =
+    walk(sources: quest_plan_support.sources(), first: 10_521, quest: 10_523)
   assert list.contains(
     dominion_asked,
     Project(
@@ -677,7 +716,8 @@ pub fn the_faction_of_the_entry_picks_the_projector_row_test() -> Nil {
       location_id: 51_657,
     ))
     == 5999
-  let #(exile_asked, _) = walk(first: 10_513, quest: 10_520)
+  let #(exile_asked, _) =
+    walk(sources: quest_plan_support.sources(), first: 10_513, quest: 10_520)
   assert list.contains(
     exile_asked,
     Project(
@@ -900,4 +940,37 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
         )
     },
   )
+}
+
+pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Each faction's departure quest at its travel slot, 1, with the talk done (slot 0):
+  // 10528 (Quest2, the Exile's) and 10530 (the Dominion's). A terminal's landing is a
+  // WorldLocation2 row (`departures.terminals`): Exile Human's Veteran start is 42074,
+  // the landing of Terminal 73606; a Dominion Cassian's is 42148, that of Terminal 74773
+  // (a retail record of the race's start in `start_place`). The windows' bases are
+  // Spell4Base 20650 (Spell4 34680, Terminal 73606's activate spell) and 32969 (Spell4
+  // 50279, Terminal 74773's).
+  let plan_for = fn(sources, quest) {
+    quest_plan.next(
+      sources:,
+      log: quest_plan_support.heard(frames: holding(quest:, credits: [#(0, 1)])),
+    )
+  }
+  assert plan_for(quest_plan_support.sources(), 10_528)
+    == Depart(10_528, 1, 73_606, 20_650)
+    as "the Exile Human leaves by the terminal that lands at 42074"
+  assert plan_for(quest_plan_support.dominion_sources(), 10_530)
+    == Depart(10_530, 1, 74_773, 32_969)
+    as "the Dominion Cassian leaves by the Levian Bay terminal, which lands at 42148"
+  // A race whose Veteran landing no terminal of the quest's group serves (WorldLocation2
+  // 51735, a place of the training world) has no terminal to take.
+  let elsewhere =
+    quest_plan.Sources(
+      ..quest_plan_support.dominion_sources(),
+      veteran_landing: quest_plan_support.place_of(location_id: 51_735),
+    )
+  assert plan_for(elsewhere, 10_530) == Stop(NoTerminal(10_530))
+    as "no terminal lands there"
 }

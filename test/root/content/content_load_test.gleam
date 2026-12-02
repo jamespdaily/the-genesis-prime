@@ -58,6 +58,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -103,8 +104,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a migrated database loads"
   let world = content_spawn.world(key:, world_id: 3460)
-  assert dict.size(world.by_id) == 27 + 12 + 4
-    as "migration 0008's 27 Virtual Defense Daguns, and the 16 creatures that start of the ones the fixture's kill objectives with a marker in World 3460 place, the boss and the four Sim-Turrets included"
+  assert dict.size(world.by_id) == 27 + 12 + 4 + 6
+    as "migration 0008's 27 Virtual Defense Daguns, the 16 creatures that start of the ones the fixture's kill objectives with a marker in World 3460 place, the boss and the four Sim-Turrets included, and the 6 that start of the talk, use and receiver stands the fixture's rows hold (Creature2 74812, 73491, 74861 at two markers, 74863 and 73421)"
   assert count_of(spawns: world.by_id, creature: 73_465) == 27
     as "the 27 Virtual Defense Daguns are the stored spawns the template holds"
   assert list.map([73_492, 73_567, 73_473, 73_566], fn(creature) {
@@ -506,8 +507,8 @@ pub fn a_database_that_answers_late_is_waited_for_and_loaded_from_test() -> Nil 
     == Error(Nil)
     as "it was told five times that the database was away"
   assert dict.size(content_spawn.world(key:, world_id: 3460).by_id)
-    == 27 + 12 + 4
-    as "the 27 stored spawns and the 16 marker-placed ones that start"
+    == 27 + 12 + 4 + 6
+    as "the 27 stored spawns, the 16 kill-placed ones and the 6 talk, use and receiver stands that start"
 }
 
 pub fn a_database_whose_migrations_differ_stops_the_load_with_the_difference_test() -> Nil {
@@ -940,9 +941,7 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
     database:,
     sql: "alter table content_import rename to content_import_planted;
 create sequence content_import_reads;
-create view content_import as select file, rows, imported_at, case when nextval('content_import_reads') % 2 = 1 then sha256 else '"
-      <> content_support.changed_sha
-      <> "' end as sha256 from content_import_planted",
+create view content_import as select file, rows, imported_at, case when nextval('content_import_reads') % 2 = 1 then sha256 else '" <> content_support.changed_sha <> "' end as sha256 from content_import_planted",
   )
   let #(loaded, key) = content_support.load(database:)
   let assert Error(content.SpawnImportChanged(before:, after:)) = loaded
@@ -985,12 +984,138 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
   assert dict.size(world.objects) == 206
     as "the static objects standing in World 426"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_896
-    as "the stored and placed spawns of every world"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_902
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, and the 6 more are the placed Dominion creatures"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 864
     as "the objectives whose unit counts again"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
   assert spawn_sha256 == world_content_support.pinned_spawn_sha256
     && spawn_rows == 77_794
     as "the manifest is of the file the terms are pinned to"
+}
+
+/// Replaces the database's spawn rows with rows at these `#(world_id, id)` keys, in the
+/// order given, one row each (the rest of a row is the same for all).
+fn plant_spawns(
+  database database: String,
+  keys keys: List(#(Int, Int)),
+) -> Nil {
+  content_support.change(
+    database:,
+    sql: "delete from spawn_stat; delete from spawn;"
+      <> case keys {
+      [] -> ""
+      _ ->
+        "insert into spawn (id, source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) overriding system value values "
+        <> string.join(
+          list.map(keys, fn(key) {
+            "("
+            <> int.to_string(key.1)
+            <> ", 'server_choice', 0, 1, "
+            <> int.to_string(key.0)
+            <> ", 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0)"
+          }),
+          ", ",
+        )
+    },
+  )
+}
+
+fn paged_keys(
+  database database: String,
+  page_size page_size: Int,
+) -> List(List(#(Int, Int))) {
+  let assert Ok(pages) =
+    content_spawn.pages(db: content_support.connect(database:), page_size:)
+    as "the pages read"
+  list.map(pages, fn(page) {
+    list.map(page, fn(row) {
+      let SpawnId(id) = row.id
+      #(row.world_id, id)
+    })
+  })
+}
+
+pub fn the_spawn_table_is_read_in_pages_of_at_most_the_page_size_and_gives_the_rows_of_one_query_in_the_same_order_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // 2 pages and 1 row of 4, over two worlds, planted out of order.
+  let keys = [
+    #(7, 5),
+    #(2, 30),
+    #(7, 1),
+    #(2, 4),
+    #(2, 8),
+    #(7, 9),
+    #(2, 2),
+    #(9, 3),
+    #(2, 6),
+  ]
+  plant_spawns(database:, keys:)
+  let pages = paged_keys(database:, page_size: 4)
+  assert list.all(pages, fn(page) { list.length(page) <= 4 })
+    as "no page holds more rows than the page size"
+  assert list.length(pages) == 3 as "9 rows of pages of 4 are 3 pages"
+  assert list.flatten(pages)
+    == list.sort(keys, by: fn(a, b) {
+      case int.compare(a.0, b.0) {
+        order.Eq -> int.compare(a.1, b.1)
+        other -> other
+      }
+    })
+    as "the pages' rows are the table's rows in world and id order"
+  assert list.map(content_support.stored_spawns(database:), fn(row) {
+      let SpawnId(id) = row.id
+      #(row.world_id, id)
+    })
+    == list.flatten(pages)
+    as "the read the load makes gives the pages' rows row for row"
+}
+
+pub fn a_page_boundary_inside_a_world_loses_and_repeats_no_row_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // Ids are not dense, and the second world's ids are lower than the first's.
+  let in_order = [
+    #(1, 3),
+    #(1, 9),
+    #(1, 10),
+    #(1, 40),
+    #(1, 41),
+    #(2, 1),
+    #(2, 2),
+    #(2, 50),
+    #(2, 60),
+  ]
+  plant_spawns(database:, keys: list.reverse(in_order))
+  // Size 2 puts boundaries between two rows of a world and between the worlds' last
+  // and first rows (41 | 1 is inside the page of 41 and 1); size 5 puts one exactly
+  // between the two worlds.
+  let by_two = paged_keys(database:, page_size: 2)
+  assert list.all(by_two, fn(page) { list.length(page) <= 2 })
+    as "no page holds more rows than the page size"
+  assert list.flatten(by_two) == in_order
+    as "boundaries inside a world lose no row and repeat none"
+  assert paged_keys(database:, page_size: 5)
+    == [
+      [#(1, 3), #(1, 9), #(1, 10), #(1, 40), #(1, 41)],
+      [#(2, 1), #(2, 2), #(2, 50), #(2, 60)],
+    ]
+    as "a boundary between two worlds lets the next world's lower ids follow"
+  assert list.flatten(paged_keys(database:, page_size: 3)) == in_order
+    as "a boundary at the end of a world's third row loses no row"
+}
+
+pub fn a_table_of_exactly_one_page_and_an_empty_table_both_load_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  plant_spawns(database:, keys: [])
+  assert paged_keys(database:, page_size: 4) == []
+    as "an empty table gives no page"
+  plant_spawns(database:, keys: [#(1, 1), #(1, 2), #(2, 3), #(2, 4)])
+  assert list.map(paged_keys(database:, page_size: 4), list.length) == [4]
+    as "a table of exactly one page gives one page and no empty one"
+  plant_spawns(database:, keys: [#(1, 1), #(1, 2), #(2, 3), #(2, 4), #(2, 5)])
+  assert list.map(paged_keys(database:, page_size: 4), list.length) == [4, 1]
+    as "a table of one page and a row gives two pages"
 }

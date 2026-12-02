@@ -166,7 +166,7 @@ type Stop {
 
 /// The Quest2 flag of a quest that needs a mention (the communicator's), so that a
 /// player without a state of 4 to 7 cannot accept it.
-const needs_mention_flag = 0x400
+pub const needs_mention_flag = 0x400
 
 /// The Quest2 flag of a quest that may not be abandoned unless it is Botched
 /// (`0x140552930`).

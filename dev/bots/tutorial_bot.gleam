@@ -389,8 +389,12 @@ pub opaque type Bot {
     own: Int,
     /// What the fights press, chosen from the entry's loadout by `preflight`.
     plan: Option(fight_plan.Plan),
-    /// How long the last activation press holds the next press back (its own spell's global
-    /// cooldown), until a fight waits it out.
+    /// How long the previous press holds the next press back, until a wait ends it: one rule
+    /// for both presses. `pressed` sets it to the cooldown of its own activation spell (the
+    /// global cooldown, 1500 ms), and `slay` waits the larger of that and the plan's killer
+    /// wait (1250 ms for the Medic, `fight_plan_test`): a press within the previous press's
+    /// cooldown is held and answers nothing, so a slay after an activation press needs the
+    /// longer of the two.
     held_ms: Int,
     /// What the server told of the quests: every frame read since the entry, in reads.
     log: quest_plan.Log,
@@ -559,7 +563,9 @@ fn creatures_named(creatures creatures: List(Int)) -> String {
 /// server wrote into the log once, and keeps reading, at most `awaiting_reads` further times,
 /// until the change the action was for is told. An action that changed nothing is never sent
 /// again: the step is blocked. A wait for the next quest that runs out is no block: the plan
-/// then takes the quest the tables name.
+/// then takes the quest the tables name. An `AwaitUpdate` sends nothing, so the first read it
+/// folds into the log holds no frame (`heard_since` of no new chunk); the bound counts that
+/// empty read and the `settle` reads after it.
 fn carry_out(
   bot bot: Bot,
   action action: quest_plan.Action,
@@ -958,6 +964,16 @@ pub fn nearest(
   }
 }
 
+/// Finds the nearest unit of one of the creatures (`find`, from the stored spawns) and walks
+/// to it: the bot and the unit's id.
+fn approach_one_of(
+  bot bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int), Halt) {
+  use #(bot, unit_id, at) <- result.map(find(bot, creatures, StoredSpawn))
+  #(approach(bot:, at:), unit_id)
+}
+
 // Quests
 
 /// Opens the quest giver's dialog and accepts the quest at it, mentioning it first
@@ -968,8 +984,7 @@ fn accept_from(
   quest_id quest_id: Int,
   mention mention: Bool,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, givers, StoredSpawn))
-  let bot = approach(bot:, at:)
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, givers))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -1020,8 +1035,7 @@ fn talk_for_objective(
   quest_id quest_id: Int,
   objective_index objective_index: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
-  let bot = approach(bot:, at:)
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, creatures))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -1058,8 +1072,7 @@ fn turn_in(
   quest_id quest_id: Int,
   receivers receivers: List(Int),
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, receivers, StoredSpawn))
-  let bot = approach(bot:, at:)
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, receivers))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -1076,8 +1089,7 @@ fn turn_in(
 /// Uses the nearest unit of the creature, which has no activate spell, as the client's own
 /// use of a unit (0xB3).
 fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
-  let bot = approach(bot:, at:)
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, [creature]))
   let #(answer, have) =
     quest_bot.use_unit(
       game: bot.game,
@@ -1107,8 +1119,7 @@ fn press(
 /// Presses the activate spell of the nearest unit of the creature, and gives what the
 /// server confirmed of the cast.
 fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
-  let bot = approach(bot:, at:)
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, [creature]))
   use cooldown_ms <- result.try(
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
     |> result.map_error(fn(error) {

@@ -16,6 +16,7 @@ import gleam/string
 import shared/player/departures_support
 import support/character_tables
 import support/place_support
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 import unit/movement/projector_support
@@ -417,22 +418,24 @@ pub fn the_cryo_projector_is_closed_without_its_objective_or_quest_test() -> Nil
 
 pub fn projector_for_returns_each_migration_row_and_nothing_else_test() -> Nil {
   use <- owned_test.run(5000)
-  // Migration 0032's eight rows, by the objective each asks for; the place is the one
-  // `landing` gives the same creature for the row's faction (Faction2 167 Exile, 166
-  // Dominion).
+  // Migration 0032's eight rows, by the objective each asks for, with the WorldLocation2 row
+  // each lands at, named here (`table_rows -- WorldLocation2 51615 51616 51617 51657 51658`)
+  // so that a wrong fill of either index fails: the place is the row's own, not the one
+  // `landing` answers.
+  let landings = [
+    #(21_325, 51_615),
+    #(21_356, 51_615),
+    #(21_344, 51_617),
+    #(21_377, 51_617),
+    #(21_373, 51_616),
+    #(21_376, 51_616),
+    #(21_298, 51_658),
+    #(21_311, 51_657),
+  ]
   list.each(projector_support.rows(), fn(row) {
-    let faction = case row.faction_enum {
-      0 -> exile
-      _ -> dominion
-    }
-    let assert Ok(place) =
-      projector.landing(
-        landings: projector_support.landings(),
-        creature_id: Creature2Id(row.creature_id),
-        faction_id: faction,
-        link: OpenLink,
-      )
-      as "the row's creature lands the row's faction"
+    let assert Ok(#(_, location_id)) =
+      list.find(landings, fn(entry) { entry.0 == row.objective_id })
+      as "the row's objective is one of the eight"
     assert projector.projector_for(
         landings: projector_support.landings(),
         objective_id: row.objective_id,
@@ -440,7 +443,7 @@ pub fn projector_for_returns_each_migration_row_and_nothing_else_test() -> Nil {
       == Ok(projector.Projection(
         creature_id: row.creature_id,
         faction_enum: row.faction_enum,
-        place:,
+        place: quest_plan_support.place_of(location_id:),
       ))
       as { "objective " <> int.to_string(row.objective_id) }
   })

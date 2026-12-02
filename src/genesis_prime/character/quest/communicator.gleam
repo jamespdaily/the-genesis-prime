@@ -115,9 +115,7 @@ fn build(tables tables: table_store.Tables) -> Communicator {
       |> in_order,
     receivers: creatures
       |> list.flat_map(fn(creature) {
-        creature_quest.received_quest_ids(creature)
-        |> list.filter(fn(quest_id) { quest_id != 0 })
-        |> list.unique
+        creature_quest.distinct_received_quest_ids(creature)
         |> list.map(fn(quest_id) {
           #(quest_id, #(creature.id, creature.faction_id))
         })
