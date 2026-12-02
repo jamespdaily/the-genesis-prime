@@ -464,6 +464,8 @@ fn read(
         click_rows: [],
         click_skipped: [],
         unread_links: [],
+        stand_rows: [],
+        stand_skipped: [],
       )
   }
   let selection = case kinds_for_spawns {

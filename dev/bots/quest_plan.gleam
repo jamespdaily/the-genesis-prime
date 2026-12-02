@@ -71,13 +71,16 @@ import gleam/result
 /// of the server's quest rule).
 const mention_flag = 0x400
 
-/// What the planner reads besides the log: the client's tables, the projectors' landings
-/// and the creature kinds the server chose (turrets are the kinds with a guard).
+/// What the planner reads besides the log: the client's tables, the projectors' landings,
+/// the creature kinds the server chose (turrets are the kinds with a guard) and the Veteran
+/// landing of the bot's faction and race, the place the bot's departure takes it to
+/// (`departure`).
 pub type Sources {
   Sources(
     tables: table_store.Tables,
     landings: projector.Landings,
     kinds: creature_kind.Kinds,
+    veteran_landing: Place,
   )
 }
 

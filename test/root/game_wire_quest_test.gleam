@@ -28,6 +28,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
+import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/float
@@ -69,9 +70,6 @@ const world_folder = "test/fixture/world_data_tutorial_path"
 
 /// The committed baseline the measure is held to.
 const baseline_file = "test/fixture/bot_measure/baseline.tsv"
-
-/// The Exile Medic's row (CharacterCreation 477), the one that reaches the landing.
-const exile_medic_creation_id = 477
 
 /// The skin label of the row's faction (CharacterCustomizationLabel 21, faction2Id 166, the
 /// Dominion; 22, 167, the Exile), which a look of race 1, sex 1 holds at value 1 beside
@@ -187,9 +185,13 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         sources: game_wire_support.quest_sources(
           tables:,
           settings: started.settings,
+          veteran_landing: tutorial_bot_support.veteran_landing_of(
+            tables:,
+            creation_id: row.creation_id,
+          ),
         ),
       ),
-      route_start: 10_513,
+      route_start: first_quest_of(row.faction_id),
       start_zone: tutorial_bot_support.start_zone_of(
         tables:,
         creation_id: row.creation_id,
@@ -205,9 +207,11 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         <> tutorial_bot.describe_stuck(stuck:)
       }
   }
-  let reached = bot_measure.reached(played.frames)
+  let reached =
+    bot_measure.reached(faction_id: row.faction_id, frames: played.frames)
   let assert Ok(ended) =
     bot_measure.ended(
+      faction_id: row.faction_id,
       reached:,
       stopped: option.map(played.stopped, tutorial_bot.describe),
     )
@@ -215,28 +219,18 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   let measured =
     bot_measure.Measured(
       key: row.key,
-      route: bot_measure.route_name,
+      route: bot_measure.route_name(faction_id: row.faction_id),
       reached:,
       ended:,
     )
-  case row.creation_id == exile_medic_creation_id {
+  case row.key == "Medic Exile" || row.key == "Medic Dominion" {
     True -> {
-      the_medic_reached_the_landing(entry:, played:)
+      let ending = ending_of(faction_id: row.faction_id)
+      the_medic_reached_the_landing(entry:, played:, ending:)
       // The quest log is saved with the player when the save timer fires.
       driven_time.advance(time:, ms: place_save.save_period_ms)
       event_wait.until("the store holds the quest log the bot played", fn() {
-        quest_rows(pool:, character_id: created.character_id)
-        == [
-          #(10_513, 3),
-          #(10_518, 3),
-          #(10_519, 3),
-          #(10_520, 3),
-          #(10_525, 3),
-          #(10_527, 3),
-          #(10_528, 2),
-          #(10_529, 3),
-          #(10_540, 3),
-        ]
+        quest_rows(pool:, character_id: created.character_id) == ending.saved
       })
     }
     False -> Nil
@@ -246,19 +240,101 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   measured
 }
 
+/// Where a Medic's run ends, by faction: the chain it completes in order, the departure's
+/// quest and terminal, the landing's world and place, and the quest rows the save holds.
+type Ending {
+  Ending(
+    first_quest: Int,
+    completed: List(Int),
+    departure_quest: Int,
+    terminal: String,
+    landing: String,
+    world_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    saved: List(#(Int, Int)),
+  )
+}
+
+/// The quest a faction's entry grants, which the caller expects the route to start with
+/// (Quest2 10513 the Exile's, 10521 the Dominion's: `preq_quest` 0).
+fn first_quest_of(faction_id: Int) -> Int {
+  ending_of(faction_id:).first_quest
+}
+
+fn ending_of(faction_id faction_id: Int) -> Ending {
+  use <- bool.guard(
+    when: faction_id == bot_measure.dominion_faction,
+    return: dominion_ending(),
+  )
+  exile_ending()
+}
+
+fn dominion_ending() -> Ending {
+  Ending(
+    first_quest: 10_521,
+    completed: [10_521, 10_532, 10_524, 10_533, 10_526, 10_541, 10_522, 10_523],
+    departure_quest: 10_530,
+    terminal: "Levian Bay Terminal 74773",
+    landing: "WorldLocation2 42148, the Veteran start of a Dominion Cassian and the landing of Terminal 74773",
+    world_id: 1387,
+    x: -3835.7451171875,
+    y: -980.21728515625,
+    z: -6053.263671875,
+    saved: [
+      #(10_521, 3),
+      #(10_522, 3),
+      #(10_523, 3),
+      #(10_524, 3),
+      #(10_526, 3),
+      #(10_530, 2),
+      #(10_532, 3),
+      #(10_533, 3),
+      #(10_541, 3),
+    ],
+  )
+}
+
+fn exile_ending() -> Ending {
+  Ending(
+    first_quest: 10_513,
+    completed: [10_513, 10_527, 10_518, 10_529, 10_525, 10_540, 10_519, 10_520],
+    departure_quest: 10_528,
+    terminal: "Departures Terminal 73606",
+    landing: "WorldLocation2 42074, the landing of Departures Terminal 73606",
+    world_id: 426,
+    x: 4098.16015625,
+    y: -665.9780883789062,
+    z: -5165.10009765625,
+    saved: [
+      #(10_513, 3),
+      #(10_518, 3),
+      #(10_519, 3),
+      #(10_520, 3),
+      #(10_525, 3),
+      #(10_527, 3),
+      #(10_528, 2),
+      #(10_529, 3),
+      #(10_540, 3),
+    ],
+  )
+}
+
 /// The checks of the Medic's run: the entry's order and grant, the chain's completions,
-/// 10528's objectives and Achieved state, and the landing's world and place.
+/// the departure quest's objectives and Achieved state, and the landing's world and place.
 fn the_medic_reached_the_landing(
   entry entry: List(Frame),
   played played: tutorial_bot.Played,
+  ending ending: Ending,
 ) -> Nil {
   let entry_ids = list.map(entry, fn(frame) { frame.message_id })
   assert list.filter(entry_ids, fn(id) { id == 0x035F || id == 0x035C })
     == [0x035F, 0x035C]
     as "opcode.0x35f.entry_order: the log, then the one grant after it"
   assert bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
-    == [QuestState(quest_id: 10_513, state: 1, objective_id: 0)]
-    as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives 10513 in state 1"
+    == [QuestState(quest_id: ending.first_quest, state: 1, objective_id: 0)]
+    as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives the faction's first quest in state 1"
   assert played.stopped == None as "the Medic's script ends at the landing"
   let states =
     bot_frames.decoded(
@@ -272,27 +348,40 @@ fn the_medic_reached_the_landing(
         _ -> Error(Nil)
       }
     })
-    == [10_513, 10_527, 10_518, 10_529, 10_525, 10_540, 10_519, 10_520]
-    as "Quest2's chain from 10513: each quest is Completed in the order the path gives it, the chain's by the server and the turn-ins at 73421, Dorian 73491 and 74812"
+    == ending.completed
+    as "Quest2's chain from the first quest: each quest is Completed in the order the path gives it, the chain's by the server and the turn-ins at the receivers"
   let progress =
     bot_frames.decoded(
       played.frames,
       quest_objective_progress.message_id,
       quest_objective_progress.decode,
     )
+  let departure = ending.departure_quest
   assert list.contains(
       progress,
-      QuestObjectiveProgress(quest_id: 10_528, objective_index: 1, progress: 1),
+      QuestObjectiveProgress(
+        quest_id: departure,
+        objective_index: 1,
+        progress: 1,
+      ),
     )
     && list.contains(
       progress,
-      QuestObjectiveProgress(quest_id: 10_528, objective_index: 2, progress: 1),
+      QuestObjectiveProgress(
+        quest_id: departure,
+        objective_index: 2,
+        progress: 1,
+      ),
     )
     && list.contains(
       states,
-      QuestState(quest_id: 10_528, state: 2, objective_id: 0),
+      QuestState(quest_id: departure, state: 2, objective_id: 0),
     )
-    as "Quest2 10528: the yes at Departures Terminal 73606 counts the travel (index 1) and the Northern Wilds choice (index 2), and the quest is Achieved"
+    as {
+      "the yes at "
+      <> ending.terminal
+      <> " counts the travel (index 1) and the choice (index 2) of the departure quest, and the quest is Achieved"
+    }
   let assert [entered, ..] =
     list.reverse(bot_frames.decoded(
       played.frames,
@@ -300,11 +389,11 @@ fn the_medic_reached_the_landing(
       enter_world.decode,
     ))
     as "the landing's 0xAD"
-  assert entered.world_id == 426
-    && entered.position_x == float32.to_bits(4098.16015625)
-    && entered.position_y == float32.to_bits(-665.9780883789062)
-    && entered.position_z == float32.to_bits(-5165.10009765625)
-    as "WorldLocation2 42074, the landing of Departures Terminal 73606: world 426 at (4098.16015625, -665.9780883789062, -5165.10009765625)"
+  assert entered.world_id == ending.world_id
+    && entered.position_x == float32.to_bits(ending.x)
+    && entered.position_y == float32.to_bits(ending.y)
+    && entered.position_z == float32.to_bits(ending.z)
+    as { ending.landing <> ": its world and place" }
 }
 
 pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
@@ -337,8 +426,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     as "the committed baseline parses"
   let failures = bot_measure.compare(baseline:, measured:, rows:)
   assert failures == [] as { string.join(failures, "\n") }
-  assert list.any(measured, fn(row) {
-    row.key == "Medic Exile" && row.ended == bot_measure.Finished
+  list.each(["Medic Exile", "Medic Dominion"], fn(key) {
+    assert list.any(measured, fn(row) {
+      row.key == key && row.ended == bot_measure.Finished
+    })
+      as { key <> " reaches the landing" }
   })
-    as "the Exile Medic reaches the landing"
 }

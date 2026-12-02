@@ -73,6 +73,8 @@ pub type Placed {
     click_rows: List(Row),
     click_skipped: List(Skipped),
     unread_links: List(UnreadLink),
+    stand_rows: List(Row),
+    stand_skipped: List(Skipped),
   )
 }
 
@@ -223,7 +225,15 @@ pub fn place(
         )
       })
     })
-  Placed(rows:, skipped:, click_rows:, click_skipped:, unread_links:)
+  Placed(
+    rows:,
+    skipped:,
+    click_rows:,
+    click_skipped:,
+    unread_links:,
+    stand_rows: [],
+    stand_skipped: [],
+  )
 }
 
 /// What each kill objective asks for, with what is wrong with it (`plan`): the objectives

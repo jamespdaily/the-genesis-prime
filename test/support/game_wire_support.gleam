@@ -1497,11 +1497,13 @@ pub fn on_rows_with_turrets_that_never_deflect(
 pub fn quest_sources(
   tables tables: table_store.Tables,
   settings settings: server.Settings,
+  veteran_landing veteran_landing: Place,
 ) -> quest_plan.Sources {
   quest_plan.Sources(
     tables:,
     landings: settings.game.settings.projector_landings,
     kinds: content_creature_kind.kinds(settings.world.spawns),
+    veteran_landing:,
   )
 }
 

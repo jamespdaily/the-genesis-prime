@@ -157,6 +157,10 @@ fn play(
         sources: game_wire_support.quest_sources(
           tables: client_tables.shared(),
           settings:,
+          veteran_landing: tutorial_bot_support.veteran_landing_of(
+            tables: client_tables.shared(),
+            creation_id: 477,
+          ),
         ),
       ),
       route_start: 10_513,
