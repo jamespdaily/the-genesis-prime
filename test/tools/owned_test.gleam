@@ -484,7 +484,7 @@ fn wait_until_dead(pid: process.Pid) -> Nil
 
 /// Milliseconds on the VM's monotonic clock, for the time a body used.
 @external(erlang, "owned_test_ffi", "monotonic_milliseconds")
-fn monotonic_milliseconds() -> Int
+pub fn monotonic_milliseconds() -> Int
 
 /// The module and function a body closure was written in, as `module:function`.
 @external(erlang, "owned_test_ffi", "body_name")

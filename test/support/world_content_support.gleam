@@ -11,6 +11,7 @@
 //// A test that reads it carries `unitest.tag("world_data")` and a guard on both
 //// variables; the load refuses on any row the live server's start would refuse.
 
+import data/world/terrain_support
 import envoy
 import genesis_prime
 import genesis_prime/data/content/manifest.{type Manifest}
@@ -19,14 +20,16 @@ import genesis_prime/platform/digest
 import genesis_prime/root/content/content
 import genesis_prime/root/content/terrain as content_terrain
 import gleam/erlang/process
+import gleam/int
+import gleam/io
 import gleam/option.{Some}
 import simplifile
-import data/world/terrain_support
 import support/client_tables
 import support/content_support
 import support/database_support
 import support/owned_key
 import tools/import_world_data
+import tools/owned_test
 
 /// The SHA-256 of the `spawn.tsv` the tests that pin the real world database's terms
 /// were written against.
@@ -64,6 +67,7 @@ fn load() -> WorldContent {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
   let terrain = terrain_support.real_folder()
+  let started = owned_test.monotonic_milliseconds()
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
@@ -71,6 +75,7 @@ fn load() -> WorldContent {
       folder: world_data,
     )
     as "the world database imports"
+  let imported = owned_test.monotonic_milliseconds()
   let key = owned_key.new_shared_key()
   let pool =
     database_support.config(
@@ -89,6 +94,14 @@ fn load() -> WorldContent {
       terrain: content_terrain.folder_reader(terrain),
       key:,
     )
+  let loaded_at = owned_test.monotonic_milliseconds()
+  io.println(
+    "world content: the import took "
+    <> int.to_string(imported - started)
+    <> " ms, the load "
+    <> int.to_string(loaded_at - imported)
+    <> " ms",
+  )
   let assert Ok(Nil) = loaded
     as "the real world database loads over the client's whole tables and the real ground"
   let assert Some(manifest) = manifest.of(key)

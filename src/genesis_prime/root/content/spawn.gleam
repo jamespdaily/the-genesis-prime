@@ -32,7 +32,7 @@
 ////   or a cast at one, whose creatures have fewer spawn rows than the objective's count
 ////   (genesis_prime/character/quest/objective_units `reused`), so the connection counts each other
 ////   objective's unit once with no table read during play.
-//// - **The query** is `sql/load_spawns.sql`, run by the load's own pool before
+//// - **The query** is `sql/load_spawn_page.sql`, run page by page (`page_size` rows, after the key of the last row) by the load's own pool before
 ////   the tree starts; nothing queries the table during play.
 
 import genesis_prime/data/table/loader/store.{type Key}
@@ -59,32 +59,73 @@ pub const table = "spawn"
 
 /// Every row of the spawn table, in world and id order, or why the query failed.
 pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
-  sql.load_spawns(db)
-  |> result.map(fn(returned) {
-    list.map(returned.rows, fn(row) {
-      Row(
-        id: SpawnId(row.id),
-        entity_type: row.entity_type,
-        creature_id: row.creature_id,
-        world_id: row.world_id,
-        area_id: row.area_id,
-        x: row.x,
-        y: row.y,
-        z: row.z,
-        rotation_x: row.rotation_x,
-        rotation_y: row.rotation_y,
-        rotation_z: row.rotation_z,
-        display_info_id: row.display_info_id,
-        outfit_info_id: row.outfit_info_id,
-        faction_id: row.faction_id,
-        base_faction_id: row.base_faction_id,
-        world_object_id: row.active_prop_id,
-        world_socket_id: row.world_socket_id,
-        health: row.health,
-        level: row.level,
-      )
-    })
-  })
+  pages(db:, page_size:) |> result.map(list.flatten)
+}
+
+/// The most rows one query of the spawn table returns.
+pub const page_size = 5000
+
+/// The rows of the spawn table in world and id order, in pages of at most `page_size`
+/// rows; an empty table gives no page.
+pub fn pages(
+  db db: pog.Connection,
+  page_size page_size: Int,
+) -> Result(List(List(Row)), pog.QueryError) {
+  next_pages(db:, page_size:, after: #(0, 0), read: [])
+}
+
+/// The pages after the key `after` (world id, id), each one query of at most `page_size` rows; `read` is the pages so far, last first.
+fn next_pages(
+  db db: pog.Connection,
+  page_size page_size: Int,
+  after after: #(Int, Int),
+  read read: List(List(Row)),
+) -> Result(List(List(Row)), pog.QueryError) {
+  use returned <- result.try(sql.load_spawn_page(
+    db,
+    after.0,
+    after.1,
+    page_size,
+  ))
+  let page = list.map(returned.rows, row_of)
+  case list.last(page) {
+    Error(Nil) -> Ok(list.reverse(read))
+    Ok(last) -> {
+      let SpawnId(id) = last.id
+      case list.length(page) < page_size {
+        True -> Ok(list.reverse([page, ..read]))
+        False ->
+          next_pages(db:, page_size:, after: #(last.world_id, id), read: [
+            page,
+            ..read
+          ])
+      }
+    }
+  }
+}
+
+fn row_of(row: sql.LoadSpawnPageRow) -> Row {
+  Row(
+    id: SpawnId(row.id),
+    entity_type: row.entity_type,
+    creature_id: row.creature_id,
+    world_id: row.world_id,
+    area_id: row.area_id,
+    x: row.x,
+    y: row.y,
+    z: row.z,
+    rotation_x: row.rotation_x,
+    rotation_y: row.rotation_y,
+    rotation_z: row.rotation_z,
+    display_info_id: row.display_info_id,
+    outfit_info_id: row.outfit_info_id,
+    faction_id: row.faction_id,
+    base_faction_id: row.base_faction_id,
+    world_object_id: row.active_prop_id,
+    world_socket_id: row.world_socket_id,
+    health: row.health,
+    level: row.level,
+  )
 }
 
 /// The spawn file's import record: the SHA-256 and row count of the file the import
