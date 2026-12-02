@@ -471,12 +471,7 @@ fn read(
   let selection = case kinds_for_spawns {
     Ok(kinds) ->
       spawn.select(
-        rows: list.flatten([
-          rows,
-          placed.rows,
-          placed.click_rows,
-          placed.stand_rows,
-        ]),
+        rows: list.append(rows, objective_spawn.rows_of(placed)),
         tables:,
         formulas: rating.formulas(tables:),
         kinds:,
@@ -529,14 +524,10 @@ fn read(
       }
       content_spawn.put_loaded_spawns(
         key:,
-        loaded: spawn.loaded_spawns(
-          rows: list.flatten([
-            rows,
-            placed.rows,
-            placed.click_rows,
-            placed.stand_rows,
-          ]),
-        ),
+        loaded: spawn.loaded_spawns(rows: list.append(
+          rows,
+          objective_spawn.rows_of(placed),
+        )),
       )
       content_spawn.put_reused_unit_objectives(
         key:,

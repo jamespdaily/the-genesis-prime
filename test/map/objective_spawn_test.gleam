@@ -3210,7 +3210,7 @@ pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_
       factions: spawn_support.the_boss_is_given_233(tables:),
     )
   let standing =
-    list.flatten([stored, placed.rows, placed.click_rows, placed.stand_rows])
+    list.append(stored, objective_spawn.rows_of(placed))
     |> list.filter(fn(row: Row) { row.world_id == world })
     |> list.map(fn(row: Row) { row.creature_id })
     |> set.from_list

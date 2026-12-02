@@ -92,6 +92,11 @@ pub type Placed {
   )
 }
 
+/// Every row placed, whatever its kind: the kill rows, then the click rows, then the stands.
+pub fn rows_of(placed: Placed) -> List(Row) {
+  list.flatten([placed.rows, placed.click_rows, placed.stand_rows])
+}
+
 /// A click link of a creature that names no objective the tables hold, and why.
 pub type UnreadLink {
   UnreadLink(creature_id: Int, quest_id: Int, index: Int, why: LinkWhy)
@@ -538,7 +543,9 @@ fn slot_counts(stands stands: List(#(Marker, Int))) -> Dict(Int, Int) {
 }
 
 /// How many creatures each marker stands in all, kill, click, talk, use, choice and
-/// receiver, by the marker's id: the slots of its ring.
+/// receiver, by the marker's id: the slots of its ring. Only placed creatures count: a
+/// stored row at the marker takes no slot, so a stand at the centre can overlap it (Artemis
+/// Zin 74861 and the stored Dorian Walker 73491 at receiver row 51743, a stated gap in `gaps`).
 fn ring_sizes(
   stands stands: List(Stand),
   click_stands click_stands: List(ClickStand),
@@ -769,9 +776,7 @@ fn receivers_by_quest(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(Creature2)) {
   list.fold(creature2.all(tables), dict.new(), fn(by_quest, creature) {
-    creature_quest.received_quest_ids(creature)
-    |> list.filter(fn(quest_id) { quest_id != 0 })
-    |> list.unique
+    creature_quest.distinct_received_quest_ids(creature)
     |> list.fold(by_quest, fn(by_quest, quest_id) {
       dict.upsert(by_quest, quest_id, fn(held) {
         [creature, ..option.unwrap(held, [])]
@@ -785,10 +790,7 @@ fn receiving_fewest(
   candidates candidates: List(Creature2),
 ) -> Result(Creature2, Nil) {
   let received = fn(creature) {
-    creature_quest.received_quest_ids(creature)
-    |> list.filter(fn(quest_id) { quest_id != 0 })
-    |> list.unique
-    |> list.length
+    list.length(creature_quest.distinct_received_quest_ids(creature))
   }
   candidates
   |> list.sort(fn(a, b) {
@@ -1431,6 +1433,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Objective creature placement",
       missing: "which of the creatures that receive one quest at one receiver row stands there when no stored row of any of them is in the world: the client names them all and has no rule, so the one that receives the fewest quests stands (a guess, Quest2 10523's 74863 over 74861)",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
+      missing: "Artemis Zin 74861 stands at the centre of receiver row 51743 (WorldLocation2), where the client's tables put the receivers of Quest2 10540 and 10541, at the same point as the stored Dorian Walker 73491; both factions see both creatures, and whether retail put them at one point is unknown",
     ),
     gap.Entry(
       area: "Objective creature placement",

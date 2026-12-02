@@ -47,19 +47,42 @@ pub const exile_faction = 167
 /// The Dominion's Faction2 id.
 pub const dominion_faction = 166
 
-/// The name of the route the script plays for a faction: a Dominion run is not comparable
-/// with an Exile's, so its baseline lines name another route.
-pub fn route_name(faction_id faction_id: Int) -> String {
-  use <- bool.guard(
-    when: faction_id == dominion_faction,
-    return: dominion_route_name,
-  )
-  exile_route_name
+/// What the script plays for one faction: the name its baseline lines carry (a Dominion run is
+/// not comparable with an Exile's), the quest its entry grants (`preq_quest` 0: Quest2 10513 the
+/// Exile's, 10521 the Dominion's) and the checkpoints in the order it reaches them.
+pub type Route {
+  Route(name: String, first_quest: Int, checkpoints: List(Checkpoint))
 }
 
-const exile_route_name = "tutorial_script"
+/// The route of a faction: the Dominion's, or for any other faction the Exile's.
+pub fn route_of(faction_id faction_id: Int) -> Route {
+  use <- bool.guard(
+    when: faction_id == dominion_faction,
+    return: dominion_route_record(),
+  )
+  exile_route_record()
+}
 
-const dominion_route_name = "dominion_tutorial_script"
+fn exile_route_record() -> Route {
+  Route(
+    name: "tutorial_script",
+    first_quest: 10_513,
+    checkpoints: exile_route(),
+  )
+}
+
+fn dominion_route_record() -> Route {
+  Route(
+    name: "dominion_tutorial_script",
+    first_quest: 10_521,
+    checkpoints: dominion_route(),
+  )
+}
+
+/// The name of the route the script plays for a faction.
+pub fn route_name(faction_id faction_id: Int) -> String {
+  route_of(faction_id:).name
+}
 
 /// The state a 0x35C tells of a quest the player holds and may work on.
 const accepted = 1
@@ -78,11 +101,7 @@ const completed = 3
 /// Exile's first quest 10513 opens by `preq_quest`; quest 10528 ends Achieved, since the
 /// landing's own quest is the next.
 pub fn route(faction_id faction_id: Int) -> List(Checkpoint) {
-  use <- bool.guard(
-    when: faction_id == dominion_faction,
-    return: dominion_route(),
-  )
-  exile_route()
+  route_of(faction_id:).checkpoints
 }
 
 /// The Dominion's training chain, which its first quest 10521 opens by `preq_quest`, and the
@@ -269,11 +288,10 @@ pub fn rows(creations creations: List(CharacterCreation)) -> List(Row) {
 
 /// The checkpoints of the route of this name; none for a name no faction's route has.
 fn route_named(name name: String) -> List(Checkpoint) {
-  case name == dominion_route_name, name == exile_route_name {
-    True, _ -> route(faction_id: dominion_faction)
-    _, True -> route(faction_id: exile_faction)
-    False, False -> []
-  }
+  [exile_route_record(), dominion_route_record()]
+  |> list.find(fn(route) { route.name == name })
+  |> result.map(fn(route) { route.checkpoints })
+  |> result.unwrap([])
 }
 
 /// The baseline line of a run: its key, route, checkpoints reached and way of ending, each

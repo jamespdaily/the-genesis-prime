@@ -191,7 +191,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
           ),
         ),
       ),
-      route_start: first_quest_of(row.faction_id),
+      route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: tutorial_bot_support.start_zone_of(
         tables:,
         creation_id: row.creation_id,
@@ -244,7 +244,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
 /// quest and terminal, the landing's world and place, and the quest rows the save holds.
 type Ending {
   Ending(
-    first_quest: Int,
+    faction_id: Int,
     completed: List(Int),
     departure_quest: Int,
     terminal: String,
@@ -257,12 +257,6 @@ type Ending {
   )
 }
 
-/// The quest a faction's entry grants, which the caller expects the route to start with
-/// (Quest2 10513 the Exile's, 10521 the Dominion's: `preq_quest` 0).
-fn first_quest_of(faction_id: Int) -> Int {
-  ending_of(faction_id:).first_quest
-}
-
 fn ending_of(faction_id faction_id: Int) -> Ending {
   use <- bool.guard(
     when: faction_id == bot_measure.dominion_faction,
@@ -273,7 +267,7 @@ fn ending_of(faction_id faction_id: Int) -> Ending {
 
 fn dominion_ending() -> Ending {
   Ending(
-    first_quest: 10_521,
+    faction_id: bot_measure.dominion_faction,
     completed: [10_521, 10_532, 10_524, 10_533, 10_526, 10_541, 10_522, 10_523],
     departure_quest: 10_530,
     terminal: "Levian Bay Terminal 74773",
@@ -298,7 +292,7 @@ fn dominion_ending() -> Ending {
 
 fn exile_ending() -> Ending {
   Ending(
-    first_quest: 10_513,
+    faction_id: bot_measure.exile_faction,
     completed: [10_513, 10_527, 10_518, 10_529, 10_525, 10_540, 10_519, 10_520],
     departure_quest: 10_528,
     terminal: "Departures Terminal 73606",
@@ -333,7 +327,13 @@ fn the_medic_reached_the_landing(
     == [0x035F, 0x035C]
     as "opcode.0x35f.entry_order: the log, then the one grant after it"
   assert bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
-    == [QuestState(quest_id: ending.first_quest, state: 1, objective_id: 0)]
+    == [
+      QuestState(
+        quest_id: bot_measure.route_of(ending.faction_id).first_quest,
+        state: 1,
+        objective_id: 0,
+      ),
+    ]
     as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives the faction's first quest in state 1"
   assert played.stopped == None as "the Medic's script ends at the landing"
   let states =
