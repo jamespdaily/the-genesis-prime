@@ -546,6 +546,36 @@ pub fn a_session_whose_game_header_holds_14_slots_is_replayed_with_14_slots_test
     as "the replay's game settings hold the 14 slots the game header records, and no other setting changes"
 }
 
+pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_replayed_with_both_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  let servers = game_settings.defaults()
+  // A header without either key means the servers' own value.
+  assert support.recorded_game_settings(
+      session: support.load(support.committed_session),
+      servers:,
+    )
+    == servers
+    as "a session whose header holds neither replays with the server's own countdown and dev-commands setting"
+  with_header(game, fn(header) {
+    Header(..header, camp_countdown_ms: Some(20_000), dev_commands: Some(True))
+  })
+  assert support.recorded_game_settings(session: support.load(copy), servers:)
+    == game_settings.GameSettings(
+      ..servers,
+      camp_countdown_ms: 20_000,
+      dev_commands: True,
+    )
+    as "the replay's game settings hold the countdown and the dev-commands setting the game header records, and no other setting changes"
+}
+
 pub fn a_session_whose_header_holds_a_manifest_is_replayed_over_the_real_content_key_and_every_content_derived_setting_comes_from_that_key_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
