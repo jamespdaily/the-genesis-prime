@@ -420,6 +420,35 @@ pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
   }
 }
 
+/// The schematic a craft objective names: type 33 (`QuestObjective.type.33`).
+pub fn crafted_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
+  case kind {
+    CraftItem(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | CollectItem(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CollectVirtualItem(_)
+    | KillByDifficulty(_)
+    | ObtainSchematic(_)
+    | Unread(_) -> Error(Nil)
+  }
+}
+
 /// The schematic whose output item an objective counts: a craft objective (type 33,
 /// `QuestObjective.type.33`) or a work-order objective (type 38, `QuestObjective.type.38`).
 pub fn output_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {

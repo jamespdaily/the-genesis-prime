@@ -789,13 +789,15 @@ pub fn settle_on(
 /// a visit names one of; empty when the player is nowhere yet, as at login; `shown` is
 /// the units they are shown, none at login).
 ///
-/// The client counts nothing for objective types 4, 33, 38 and 17: it stores the value the
+/// The client counts nothing for objective types 4, 33 and 17: it stores the value the
 /// server sends and the objective is done once the value reaches its count
-/// (`0x140575a80`, `0x14079d700`, `0x1406115a0`). So the server sets each type 4
+/// (`0x140575a80`, `0x14079d700`, `0x1406115a0`); a type 38 objective is done the same
+/// way, once the server's 0x361 value reaches its count, but nothing in the client says
+/// what raises it. So the server sets each type 4
 /// objective to the number of its Item2 held in the locations the accept check counts
 /// (`quest.held_count`), a type 33 or 38 objective to that of its schematic's output item
-/// (the client says nothing of what raises a type 38 objective: the held output item is the
-/// server's guess; one whose schematic has no row is left alone),
+/// (for type 38 the held output item is the server's guess; one whose schematic has no row
+/// is left alone),
 /// and a type 17 objective to done while its zone is among `zones`. A count that falls
 /// takes the done bit away, and an Achieved quest with an objective not done is Accepted
 /// again. A held count is set whether or not its objective is reachable; a visit counts
@@ -1430,8 +1432,10 @@ type Settling {
 }
 
 /// The Item2 whose held count a type 4, 33 or 38 objective takes as its progress, or
-/// `Error(Nil)` for an objective of another type or a schematic with no row (972 type 38
-/// rows name none).
+/// `Error(Nil)` for an objective of another type. A type 33 objective's schematic is a
+/// row of the table (the tables test checks every one a quest names), so a missing row
+/// ends the process; a type 38 objective's schematic may have no row (972 rows name none),
+/// and then `Error(Nil)`.
 fn held_item(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
@@ -1441,9 +1445,18 @@ fn held_item(
     objective_kind.output_schematic(objective.kind)
   {
     Ok(item2_id), _ -> Ok(item2_id)
-    Error(Nil), Ok(schematic_id) ->
-      tradeskill_schematic2.get(tables:, id: schematic_id)
-      |> result.map(tradeskill_schematic2.item2_id_output)
+    Error(Nil), Ok(schematic_id) -> {
+      let schematic = tradeskill_schematic2.get(tables:, id: schematic_id)
+      case objective_kind.crafted_schematic(objective.kind) {
+        Ok(_) -> {
+          let assert Ok(schematic) = schematic
+            as "a type 33 objective names a TradeskillSchematic2 row"
+          Ok(tradeskill_schematic2.item2_id_output(schematic))
+        }
+        Error(Nil) ->
+          result.map(schematic, tradeskill_schematic2.item2_id_output)
+      }
+    }
     Error(Nil), Error(Nil) -> Error(Nil)
   }
 }
