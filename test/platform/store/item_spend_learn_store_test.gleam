@@ -356,9 +356,10 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
   account_store_support.stop(stored.store)
 }
 
-/// A request that waits on the character's row lock and is ended there committed nothing: the
-/// next entry loads the item unspent and no recipe.
-pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
+/// A request that waits on the character's row lock and is ended there, before either statement
+/// ran, committed nothing: the next entry loads the item unspent and no recipe. That the spend and
+/// the recipes are one transaction is the id 0 row of `every_spend_kind_commits_item_and_recipe_together_test`.
+pub fn an_interrupt_while_waiting_for_the_character_lock_commits_neither_test() -> Nil {
   use <- owned_test.run(120_000)
   let pool_size = 5
   let stored =
