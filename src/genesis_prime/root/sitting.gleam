@@ -20,7 +20,11 @@
 //// - A header holds only what its rule reads or writes: the game rule reads the
 ////   game tables, so its header holds the digest of the client's table files,
 ////   and the auth rule writes the realm it hands the client to, so its header
-////   holds the realm; the STS rule reads and writes neither.
+////   holds the realm; the STS rule reads and writes neither. The game rule also
+////   writes the camp countdown and the dev commands setting, and over the content
+////   the load put, so its header holds both settings and the load's manifest
+////   (genesis_prime/data/content/manifest), read from the key the load put it under
+////   and never from the database as it stands when the sitting begins.
 
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/login/recorded_realm
@@ -125,36 +129,54 @@ pub fn recorded(
   folder folder: String,
   client_build client_build: Int,
   tables_digest tables_digest: String,
-  content _content: Option(Manifest),
+  content content: Option(Manifest),
 ) -> server.Settings {
   let login = settings.login
-  let recorder_of = fn(tables_digest, realm) {
-    Some(recorder.new(
-      folder:,
-      client_build:,
-      tables_digest:,
-      realm:,
-      character_slots: settings.game.settings.game.character_slots,
-      camp_countdown_ms: None,
-      dev_commands: None,
-      content: None,
-    ))
+  let game = settings.game.settings.game
+  // The settings and the content show in the game connection's bytes only; the
+  // STS and auth rules write neither, so their headers hold none of them.
+  let recorder_of = fn(tables_digest, realm, is_game) {
+    Some(
+      recorder.new(
+        folder:,
+        client_build:,
+        tables_digest:,
+        realm:,
+        character_slots: game.character_slots,
+        camp_countdown_ms: case is_game {
+          True -> Some(game.camp_countdown_ms)
+          False -> None
+        },
+        dev_commands: case is_game {
+          True -> Some(game.dev_commands)
+          False -> None
+        },
+        content: case is_game {
+          True -> content
+          False -> None
+        },
+      ),
+    )
   }
   server.Settings(
     ..settings,
     login: server.Login(
-      sts: server.Served(..login.sts, wire_recorder: recorder_of(None, None)),
+      sts: server.Served(
+        ..login.sts,
+        wire_recorder: recorder_of(None, None, False),
+      ),
       auth: server.Served(
         ..login.auth,
         wire_recorder: recorder_of(
           None,
           Some(recorded_realm.to_header(login.auth.settings.realm)),
+          False,
         ),
       ),
     ),
     game: server.Served(
       ..settings.game,
-      wire_recorder: recorder_of(Some(tables_digest), None),
+      wire_recorder: recorder_of(Some(tables_digest), None, True),
     ),
   )
 }

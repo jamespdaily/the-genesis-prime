@@ -37,16 +37,21 @@
 
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
+import genesis_prime/platform/digest
 import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, type SummonChecks, type WorldSpawns, Row,
 }
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import gleam/bit_array
 import gleam/dict.{type Dict}
+import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 import pog
 
 /// The table's name in the log and in a term.
@@ -90,14 +95,60 @@ pub type Import {
 
 /// The import record of `spawn.tsv`, or `None` when the database holds none.
 pub fn import_row(
-  db _db: pog.Connection,
+  db db: pog.Connection,
 ) -> Result(option.Option(Import), pog.QueryError) {
-  Ok(option.None)
+  sql.load_spawn_import(db)
+  |> result.map(fn(returned) {
+    case returned.rows {
+      [row] -> option.Some(Import(sha256: row.sha256, rows: row.rows))
+      _ -> option.None
+    }
+  })
 }
 
-/// The SHA-256 of the rows as the query returned them, in order.
-pub fn rows_digest(rows _rows: List(Row)) -> String {
-  ""
+/// The SHA-256 of the rows as the query returned them, in order: each row's fields
+/// as text, in the record's order, one row to a line, so a row changed, added or
+/// dropped changes it.
+pub fn rows_digest(rows rows: List(Row)) -> String {
+  rows
+  |> list.map(row_text)
+  |> string.join("\n")
+  |> bit_array.from_string
+  |> digest.sha256
+}
+
+fn row_text(row: Row) -> String {
+  let SpawnId(id) = row.id
+  let optional = fn(value) {
+    case value {
+      option.Some(number) -> float.to_string(number)
+      option.None -> "-"
+    }
+  }
+  string.join(
+    [
+      int.to_string(id),
+      int.to_string(row.entity_type),
+      int.to_string(row.creature_id),
+      int.to_string(row.world_id),
+      int.to_string(row.area_id),
+      float.to_string(row.x),
+      float.to_string(row.y),
+      float.to_string(row.z),
+      float.to_string(row.rotation_x),
+      float.to_string(row.rotation_y),
+      float.to_string(row.rotation_z),
+      int.to_string(row.display_info_id),
+      int.to_string(row.outfit_info_id),
+      int.to_string(row.faction_id),
+      int.to_string(row.base_faction_id),
+      int.to_string(row.world_object_id),
+      int.to_string(row.world_socket_id),
+      optional(row.health),
+      optional(row.level),
+    ],
+    ",",
+  )
 }
 
 /// The table name of the visibility prerequisites in a term.

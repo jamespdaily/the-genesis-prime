@@ -981,9 +981,11 @@ pub fn a_changed_byte_in_a_table_file_the_server_does_not_load_refuses_the_repla
     as "the read names only LocalizedText, and the Class file beside it differs in one byte: the replay is of other client files, so it is told to record again"
 }
 
-const recorded_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const recorded_sha =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-const other_sha = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+const other_sha =
+  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
 fn recorded_manifest() -> Manifest {
   Manifest(
@@ -1029,7 +1031,8 @@ fn written_session(folder: String) -> wire_replay.Session {
 pub fn a_manifest_session_is_refused_when_the_world_data_folder_is_not_set_naming_the_variable_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.refuse_unset_content(
       session,
       world_data: None,
@@ -1049,7 +1052,8 @@ pub fn a_manifest_session_is_refused_when_the_world_data_folder_is_not_set_namin
 pub fn a_manifest_session_is_refused_when_the_ground_folder_is_not_set_naming_the_variable_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.refuse_unset_content(
       session,
       world_data: Some("/world"),
@@ -1062,7 +1066,8 @@ pub fn a_manifest_session_is_refused_when_the_ground_folder_is_not_set_naming_th
 pub fn a_manifest_session_is_refused_when_the_spawn_file_digest_differs_from_the_headers_naming_both_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.refuse_other_content(
       session,
       loaded: Manifest(..recorded_manifest(), spawn_sha256: other_sha),
@@ -1090,7 +1095,8 @@ pub fn a_manifest_session_is_refused_when_the_spawn_file_digest_differs_from_the
 pub fn a_manifest_session_is_refused_when_the_spawn_row_count_differs_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.refuse_other_content(
       session,
       loaded: Manifest(..recorded_manifest(), spawn_rows: 77_795),
@@ -1106,7 +1112,8 @@ pub fn a_manifest_session_is_refused_when_the_spawn_row_count_differs_test() -> 
 pub fn a_manifest_session_is_refused_when_the_ground_digest_differs_naming_both_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.refuse_other_content(
       session,
       loaded: Manifest(..recorded_manifest(), ground_sha256: other_sha),
@@ -1126,7 +1133,11 @@ pub fn a_session_without_a_manifest_is_not_refused_for_content_and_replays_as_be
   let session = written_session(folder)
   assert wire_replay.recorded_content(session) == None
     as "a header with no manifest holds none"
-  assert wire_replay.refuse_unset_content(session, world_data: None, terrain: None)
+  assert wire_replay.refuse_unset_content(
+      session,
+      world_data: None,
+      terrain: None,
+    )
     == Ok(Nil)
     as "no folder is needed to replay a session recorded before the manifest"
   assert wire_replay.refuse_other_content(session, loaded: recorded_manifest())
@@ -1145,7 +1156,8 @@ pub fn a_session_without_a_manifest_is_not_refused_for_content_and_replays_as_be
 pub fn a_manifest_the_replay_loaded_equal_to_the_headers_is_accepted_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let session = recorded_with_content(written_session(folder), recorded_manifest())
+  let session =
+    recorded_with_content(written_session(folder), recorded_manifest())
   assert wire_replay.recorded_content(session) == Some(recorded_manifest())
   assert wire_replay.refuse_other_content(session, loaded: recorded_manifest())
     == Ok(Nil)

@@ -424,7 +424,8 @@ pub fn a_game_recording_header_holds_the_character_slots_the_server_ran_with_tes
   })
 }
 
-const good_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const good_sha =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 fn manifest_of(sha256 sha256: String) -> Manifest {
   Manifest(
@@ -440,7 +441,8 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
   let closing = Closing(sequence: 2, by: Client)
   let read = fn(header: wire_recording.Header) {
     wire_recording.read(
-      wire_recording.encode_header(header) <> wire_recording.encode_closing(closing),
+      wire_recording.encode_header(header)
+      <> wire_recording.encode_closing(closing),
     )
   }
   // A header of the committed sessions holds none of the three new keys.
@@ -455,7 +457,10 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
     && legacy.camp_countdown_ms == None
     && legacy.dev_commands == None
     as "and holds no manifest and the settings' defaults (10,000 ms, off)"
-  assert !string.contains(wire_recording.encode_header(header()), "camp_countdown_ms")
+  assert !string.contains(
+      wire_recording.encode_header(header()),
+      "camp_countdown_ms",
+    )
     && !string.contains(wire_recording.encode_header(header()), "dev_commands")
     && !string.contains(wire_recording.encode_header(header()), "content")
     as "a header that holds none writes none of the keys"
@@ -512,7 +517,9 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
       "",
     )
   let assert Error(NotALine(line: 0, ..)) =
-    wire_recording.read(without_ground <> wire_recording.encode_closing(closing))
+    wire_recording.read(
+      without_ground <> wire_recording.encode_closing(closing),
+    )
     as "a manifest holds all its digests or none"
   let dev_other =
     string.replace(
@@ -523,8 +530,7 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
   let assert Error(NotALine(line: 0, reason:)) =
     wire_recording.read(dev_other <> wire_recording.encode_closing(closing))
     as "a dev commands value other than 0 or 1 is refused"
-  assert string.contains(reason, "0 or 1")
-    as "the reason names the values"
+  assert string.contains(reason, "0 or 1") as "the reason names the values"
   list.each(committed_recordings(), fn(path) {
     let assert Ok(text) = simplifile.read(path) as "a committed recording reads"
     let assert Ok(_) = wire_recording.read(text)

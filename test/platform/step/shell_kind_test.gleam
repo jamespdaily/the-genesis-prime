@@ -43,6 +43,7 @@ const sources = [
   "genesis_prime/data/table/world_location2.gleam",
   "genesis_prime/data/table/loader/genesis_prime_tbl_file_ffi.erl",
   "genesis_prime/platform/game_settings.gleam",
+  "genesis_prime/data/content/manifest.gleam",
   "genesis_prime/platform/recording/wire_recording.gleam",
   "genesis_prime/platform/recording/recorder.gleam",
   "genesis_prime/platform/recording/writer.gleam",

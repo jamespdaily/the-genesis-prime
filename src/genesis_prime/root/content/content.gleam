@@ -50,6 +50,11 @@
 ////   the first player can arrive when the listeners open, so the term must exist
 ////   by then. The tree's own pool starts inside the tree, so the load has a pool
 ////   of its own and the tree starts clean after it.
+//// - **The manifest** of what the load read (genesis_prime/data/content/manifest) is put with
+////   the terms: the spawn file's import record (`content_import`, read before and after the
+////   spawn rows, and an import that ran between the two stops the start), the digest of the
+////   spawn rows the query returned and the digest of the ground files the load read. A
+////   sitting records it in its game header and a replay loads the same content or refuses.
 //// - **The wait is readiness's** (genesis_prime/platform/readiness), with no tree to watch:
 ////   attempts of 2 s with 250 ms between them, a warning each 30 s, and then the
 ////   same again, so a database that comes up late works. With the database down
@@ -121,6 +126,7 @@
 //// | a row is refused | the start stops with the reason |
 //// | several rows are refused | every refusal is logged, then the start stops |
 //// | a query fails | the start stops with the database's reason |
+//// | the spawn file's import record changes during the load | the start stops with both records |
 
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
@@ -128,6 +134,7 @@ import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/vendor/vendor
+import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
@@ -163,6 +170,7 @@ import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/sight
 import genesis_prime/unit/movement/projector
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/int
@@ -236,14 +244,26 @@ fn read(
   use _ready <- result.try(
     wait(db:, migrations:, ask:, probe:) |> result.map_error(MigrationsDiffer),
   )
+  let spawn_failed = fn(error) {
+    QueryFailed(
+      table: content_spawn.table,
+      reason: worker.describe_query_error(error),
+    )
+  }
+  // The spawn file's import record is read before and after the rows, and an import that
+  // ran between the two is refused: the manifest holds one import's digest with its rows.
+  use import_before <- result.try(
+    content_spawn.import_row(db) |> result.map_error(spawn_failed),
+  )
   use rows <- result.try(
-    content_spawn.rows(db)
-    |> result.map_error(fn(error) {
-      QueryFailed(
-        table: content_spawn.table,
-        reason: worker.describe_query_error(error),
-      )
-    }),
+    content_spawn.rows(db) |> result.map_error(spawn_failed),
+  )
+  use import_after <- result.try(
+    content_spawn.import_row(db) |> result.map_error(spawn_failed),
+  )
+  use <- bool.guard(
+    when: import_before != import_after,
+    return: Error(SpawnImportChanged(before: import_before, after: import_after)),
   )
   use kind_rows <- result.try(
     content_creature_kind.rows(db)
@@ -522,6 +542,20 @@ fn read(
       log_levels_out_of_range(selection)
       log_place_objectives(tables:, selection:)
       content_spawn.put(key:, selection:)
+      manifest.put(
+        key:,
+        manifest: option.map(import_before, fn(held) {
+          Manifest(
+            spawn_sha256: held.sha256,
+            spawn_rows: held.rows,
+            rows_sha256: content_spawn.rows_digest(rows:),
+            ground_sha256: content_terrain.digest(
+              tables:,
+              grounds: result.unwrap(grounds, or: dict.new()),
+            ),
+          )
+        }),
+      )
       case grounds {
         Ok(grounds) -> content_terrain.put(key:, grounds:)
         Error(..) -> Nil

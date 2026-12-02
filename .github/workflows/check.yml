@@ -213,7 +213,7 @@ jobs:
           path: client-data
           persist-credentials: false
       # Fails, naming the publishing command, when the data was packed from other versions
-      # of the files it is made with. Variables name the client's exe and the world data, as
+      # of the files it is made with. Variables name the client's exe, the world data and the ground, as
       # env.sh does on a development machine; there is no Ghidra here.
       - name: Unpack the client's data
         if: ${{ env.GENESIS_NO_CLIENT != '1' && (matrix.fast || needs.scope.outputs.light != 'true') }}
@@ -223,6 +223,7 @@ jobs:
           {
             echo "WILDSTAR_CLIENT_EXE=$HOME/.genesis-prime/client/Client64/WildStar64.exe"
             echo "GENESIS_WORLD_DATA=$HOME/.genesis-prime/world-data"
+            echo "GENESIS_TERRAIN_DIR=$HOME/.genesis-prime/terrain"
             echo "GENESIS_NO_QUERY_PROCESS=1"
           } >> "$GITHUB_ENV"
       # The client scripts' tests and the fact checker's name rule disassemble WildStar64.exe.

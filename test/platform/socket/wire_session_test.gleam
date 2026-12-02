@@ -31,11 +31,11 @@ import bots/login_client
 import bots/socket_read
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/character_list
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/game_server_handoff
 import genesis_prime/data/message/server_message
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
-import genesis_prime/data/message/create_result
-import genesis_prime/data/message/game_server_handoff
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
@@ -254,8 +254,8 @@ pub fn every_recorded_session_replays_to_its_recorded_bytes_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   assert list.any(support.recorded_sessions(), fn(folder) {
-      wire_replay.recorded_content(support.load(folder)) != None
-    })
+    wire_replay.recorded_content(support.load(folder)) != None
+  })
     as "a committed session is of a sitting whose header holds a manifest of its content, so it is replayed over the content the sitting ran over (it needs GENESIS_WORLD_DATA and GENESIS_TERRAIN_DIR)"
   list.each(support.recorded_sessions(), fn(folder) {
     let #(result, _logged) = support.replay_tree(folder:)
@@ -318,8 +318,8 @@ pub fn every_message_a_recorded_session_replays_is_handled_or_logged_as_unhandle
   use <- unitest.guard(client_tables.present())
   let sessions = support.recorded_sessions()
   assert list.any(sessions, fn(folder) {
-      wire_replay.recorded_content(support.load(folder)) != None
-    })
+    wire_replay.recorded_content(support.load(folder)) != None
+  })
     as "a committed session holds a manifest, so the messages of a replay over the content its sitting ran over are checked"
   list.each(sessions, fn(folder) {
     let #(result, logged) = support.replay_tree(folder:)
@@ -659,7 +659,12 @@ pub fn a_replay_over_world_content_missing_a_creature_row_writes_other_bytes_tes
           <> int.to_string(first.creature_id),
       )
     })
-  let #(result, _logged) = support.replay_over(session:, content: Some(content))
+  let #(result, _logged) =
+    support.replay_over(
+      session:,
+      content: Some(content),
+      wait_ms: support.give_up_wait_ms,
+    )
   let assert Error(Differs(connection:, ..)) = result
     as "a world with a creature row fewer writes other bytes than the sitting did"
   assert string.contains(connection, "game.connection")

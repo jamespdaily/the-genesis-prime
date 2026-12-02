@@ -207,8 +207,7 @@ pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_
   let digest = digest_of([own])
   assert manifest.is_sha256(digest)
     as "the digest is a SHA-256 in lower-case hex"
-  assert digest_of([own]) == digest
-    as "the same files give the same digest"
+  assert digest_of([own]) == digest as "the same files give the same digest"
   let assert Ok(shorter) = bit_array.slice(flat, 0, 100)
   let other_byte =
     bit_array.concat([shorter, <<255>>, bit_array_after(flat, 101)])
@@ -217,14 +216,15 @@ pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_
     as "one byte changed gives another digest"
   assert digest_of([own, #("Unnamed/3447.heights", other_byte)]) == digest
     as "a file of an asset no World row names is not read, so it does not count"
-  assert digest_of([own, #("NewPlayerExperience/3448.heights", flat)])
-    != digest
+  assert digest_of([own, #("NewPlayerExperience/3448.heights", flat)]) != digest
     as "a file of the named asset that the load reads counts, a neighbour's too"
   // The same two areas inserted in either order: the digest is over the areas in order.
   let first = #(52, 71, flat)
   let second = #(52, 72, other_byte)
-  let in_order = dict.from_list([#(3460, terrain_support.ground_of([first, second]))])
-  let reversed = dict.from_list([#(3460, terrain_support.ground_of([second, first]))])
+  let in_order =
+    dict.from_list([#(3460, terrain_support.ground_of([first, second]))])
+  let reversed =
+    dict.from_list([#(3460, terrain_support.ground_of([second, first]))])
   assert content_terrain.digest(tables:, grounds: in_order)
     == content_terrain.digest(tables:, grounds: reversed)
     as "the order the areas were read or listed in does not change the digest"

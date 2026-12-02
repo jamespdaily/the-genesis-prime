@@ -29,7 +29,8 @@ import tools/import_world_data
 
 /// The SHA-256 of the `spawn.tsv` the tests that pin the real world database's terms
 /// were written against.
-pub const pinned_spawn_sha256 = "e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002"
+pub const pinned_spawn_sha256 =
+  "e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002"
 
 /// The content a load put under `key`, with the manifest it recorded.
 pub type WorldContent {
@@ -54,7 +55,9 @@ pub fn spawn_file_sha256() -> String {
 /// The world content: loaded on the first call of the run, and the same one for every
 /// later call, in any test process.
 pub fn world_content() -> WorldContent {
-  database_support.once("world_content", fn() { loaded_after(change: fn(_) { Nil }) })
+  database_support.once("world_content", fn() {
+    loaded_after(change: fn(_) { Nil })
+  })
 }
 
 /// The world content loaded again, not shared, after `change` has changed the database

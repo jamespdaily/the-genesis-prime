@@ -13,15 +13,18 @@
 #   client-files  en-US.bin of the client-files folder (client_files.py extract fills it)
 #   client        Client64/WildStar64.exe and Patch/*.index of the client $WILDSTAR_CLIENT_EXE names
 #   world-data    every file of $GENESIS_WORLD_DATA
+#   terrain       every file of $GENESIS_TERRAIN_DIR, the ground files scripts/data/terrain_extract.py
+#                 writes (about 150 MB, 53 MB packed): the content load reads them at start, and a
+#                 replay of a sitting that recorded a manifest of its content reads them again
 # Each is a gzip tar split into files of 45 MiB (GitHub warns at 50 MB), named
 # <part>.tgz.aa, .ab and so on. STAMP holds the SHA-256 of each Patch/*.index packed: the
 # tables and en-US.bin are the client's own bytes, each checked against the SHA-1 its index
 # holds, so the indexes decide the data and the extractors' code does not. pack refuses a
 # client-files folder that client_files.py check does not call current.
 #
-# unpack puts the parts at $HOME/.genesis-prime/{tables,client-files,client,world-data}, where
-# ./check finds the tables and the client files by default; CI names the client's exe
-# ($HOME/.genesis-prime/client/Client64/WildStar64.exe) and the world data. It refuses, naming
+# unpack puts the parts at $HOME/.genesis-prime/{tables,client-files,client,world-data,terrain},
+# where ./check finds the tables, the client files and the ground by default; CI names the
+# client's exe ($HOME/.genesis-prime/client/Client64/WildStar64.exe) and the world data. It refuses, naming
 # `scripts/data/client_data.sh publish`, when the unpacked Patch/*.index files are not the ones STAMP
 # lists, or one is of another build than scripts/setup/extract_tables.py's TARGET_BUILD, the
 # build the server is written for (the setup check holds the same pin, and CI's check also
@@ -63,6 +66,7 @@ pack() {
   [ -n "${GENESIS_TABLE_DIR:-}" ] || fail "GENESIS_TABLE_DIR is not set (GENESIS_NO_CLIENT=1 is)"
   [ -f "${WILDSTAR_CLIENT_EXE:-}" ] || fail "WILDSTAR_CLIENT_EXE names no file"
   [ -d "${GENESIS_WORLD_DATA:-}" ] || fail "GENESIS_WORLD_DATA names no folder"
+  [ -d "${GENESIS_TERRAIN_DIR:-}" ] || fail "GENESIS_TERRAIN_DIR names no folder: run scripts/data/terrain_extract.py"
   local files=${GENESIS_CLIENT_FILES_DIR:-${GENESIS_HOME:-$HOME/.genesis-prime}/client-files}
   python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py check ||
     fail "the client-files folder is not current: run client_files.py extract"
@@ -75,6 +79,7 @@ pack() {
   archive "$out" client-files "$files" en-US.bin
   archive "$out" client "$root" Client64/WildStar64.exe "${indexes[@]}"
   archive "$out" world-data "$GENESIS_WORLD_DATA" .
+  archive "$out" terrain "$GENESIS_TERRAIN_DIR" .
   local path
   for path in "${indexes[@]}"; do
     echo "$(sha256 "$root/$path")  $path"
@@ -108,7 +113,9 @@ sys.exit(0 if build == extract_tables.TARGET_BUILD else 1)' "$2/$path" 2>/dev/nu
 unpack() {
   local from=${1:-} dest=${2:-$HOME}/.genesis-prime part
   [ -n "$from" ] || fail "unpack needs the packed folder: scripts/data/client_data.sh unpack DIR [HOME]"
-  for part in client tables client-files world-data; do
+  for part in client tables client-files world-data terrain; do
+    compgen -G "$from/$part.tgz.*" >/dev/null ||
+      fail "the client data holds no $part part: Jim runs 'scripts/data/client_data.sh publish' at his terminal to pack it again"
     rm -rf "${dest:?}/$part"
     mkdir -p "$dest/$part"
     cat "$from/$part".tgz.* | tar -xzf - -C "$dest/$part"

@@ -16,6 +16,7 @@
 //// The waits are the load's own settings, shortened here, so no test waits 30 s.
 
 import character/quest/tutorial_support
+import data/world/terrain_support
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -59,26 +60,25 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
+import pog
+import root/ask_support
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
-import support/event_wait
-import support/world_content_support
 import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/event_wait
 import support/fixture_tables
 import support/login_support
 import support/place_support
 import support/planted_table
 import support/spell_tables
-import tools/log_capture
+import support/world_content_support
 import tools/dev_database
+import tools/log_capture
 import tools/owned_test
-import data/world/terrain_support
-import root/ask_support
-import pog
 import unitest
 
 /// A spawn row of a creature the client has no row for, as the world database's
@@ -891,9 +891,11 @@ pub fn a_server_proxy_row_that_cannot_be_planned_stops_the_load_naming_each_test
   )
 }
 
-const planted_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const planted_sha =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-const changed_sha = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+const changed_sha =
+  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
 /// Records the import of the spawn file in the database's `content_import`.
 fn plant_import(database database: String, sha256 sha256: String) -> Nil {
@@ -932,12 +934,14 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
     )
     as "the flat ground the load read"
   assert found.ground_sha256
-    == content_terrain.digest(tables: character_tables.content_tables(), grounds:)
+    == content_terrain.digest(
+      tables: character_tables.content_tables(),
+      grounds:,
+    )
     && manifest.is_sha256(found.ground_sha256)
     as "the ground digest is of the files the load read"
   let changed = content_spawn.rows_digest(rows: list.drop(stored, 1))
-  assert changed != found.rows_sha256
-    as "a row fewer is another digest"
+  assert changed != found.rows_sha256 as "a row fewer is another digest"
 }
 
 pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_import_row_is_refused_test() -> Nil {
@@ -966,15 +970,18 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
               )
               |> pog.execute(db)
             process.send(locked, Nil)
-            event_wait.until("the load waits for the lock on the spawn table", fn() {
-              content_support.count(
-                database:,
-                sql: "select count(*) from pg_stat_activity where datname = '"
-                  <> database
-                  <> "' and wait_event_type = 'Lock'",
-              )
-              > 0
-            })
+            event_wait.until(
+              "the load waits for the lock on the spawn table",
+              fn() {
+                content_support.count(
+                  database:,
+                  sql: "select count(*) from pg_stat_activity where datname = '"
+                    <> database
+                    <> "' and wait_event_type = 'Lock'",
+                )
+                > 0
+              },
+            )
             Ok(Nil)
           },
         )
@@ -993,8 +1000,7 @@ pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_im
   assert string.contains(sentence, planted_sha)
     && string.contains(sentence, changed_sha)
     as "the start stops with both digests"
-  assert content_support.terms(key) == []
-    as "a refused load puts no term"
+  assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {

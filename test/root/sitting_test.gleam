@@ -516,16 +516,20 @@ fn header_written_by(
     )
     as "the recording opens"
   let assert Ok(text) =
-    simplifile.read(folder <> "/" <> recorder.file_name(rule_name:, connection: 1))
+    simplifile.read(
+      folder <> "/" <> recorder.file_name(rule_name:, connection: 1),
+    )
     as "the recording's file reads"
-  let assert Ok(Recording(header:, ..)) = wire_recording.read(text)
-    as "the recording reads"
+  let assert Ok(Recording(header:, ..)) = wire_recording.read_so_far(text)
+    as "the recording reads as far as its writer got"
   header
 }
 
-const planted_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const planted_sha =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-const changed_sha = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+const changed_sha =
+  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
 fn plant_import(database database: String, sha256 sha256: String) -> Nil {
   content_support.change(

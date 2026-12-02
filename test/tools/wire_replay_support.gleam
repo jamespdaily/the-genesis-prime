@@ -476,17 +476,24 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
 }
 
 /// The game settings a replay of the session runs with: `servers`, with the
-/// character slots the session's game connection recorded in its header. The
-/// server settings that show in the bytes the game server wrote are the
-/// recording's, so a replay of a session recorded with 14 slots writes the
-/// entitlement count the live server did.
+/// character slots, the camp countdown and the dev commands setting the session's game
+/// connection recorded in its header (a header that holds one of the last two is of a
+/// server that ran with the default of it, which is `servers`' own). The server
+/// settings that show in the bytes the game server wrote are the recording's, so a
+/// replay of a session recorded with 14 slots writes the entitlement count the live
+/// server did.
 pub fn recorded_game_settings(
   session session: Session,
   servers servers: game_settings.GameSettings,
 ) -> game_settings.GameSettings {
+  let header = recorded_header(session, game_connection.rule_name)
   game_settings.GameSettings(
-    ..servers,
-    character_slots: recorded_header(session, game_connection.rule_name).character_slots,
+    camp_countdown_ms: option.unwrap(
+      header.camp_countdown_ms,
+      servers.camp_countdown_ms,
+    ),
+    character_slots: header.character_slots,
+    dev_commands: option.unwrap(header.dev_commands, servers.dev_commands),
   )
 }
 
@@ -504,10 +511,27 @@ pub fn session_settings(
   replay replay: wire_replay.Replay,
   realm realm: auth_connection.Realm,
   game game: game_settings.GameSettings,
-  content _content: Option(Key),
+  content content: Option(Key),
 ) -> server.Settings {
+  let game_settings = case content {
+    Some(_) ->
+      connection_state.Settings(
+        ..servers.game.settings,
+        tables: client_tables.shared(),
+        game:,
+      )
+    None ->
+      connection_state.Settings(
+        ..on_the_clients_tables(servers.game.settings),
+        game:,
+      )
+  }
   server.Settings(
     ..settings,
+    world: case content {
+      Some(spawns) -> server.World(..settings.world, spawns:)
+      None -> settings.world
+    },
     login: server.Login(
       sts: wire_replay.serve_from(
         server.Served(
@@ -528,13 +552,7 @@ pub fn session_settings(
       ),
     ),
     game: wire_replay.serve_from(
-      server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(
-          ..on_the_clients_tables(servers.game.settings),
-          game:,
-        ),
-      ),
+      server.Served(..settings.game, settings: game_settings),
       replay,
     ),
   )
@@ -581,12 +599,24 @@ pub fn replay_tree(
     Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
     Ok(Nil) ->
       case wire_replay.recorded_content(session) {
-        None -> replay_over(session:, content: None)
+        None ->
+          replay_over(
+            session:,
+            content: None,
+            wait_ms: ask_support.beyond_the_test_ms,
+          )
         Some(_) -> {
           let content = world_content_support.world_content()
-          case wire_replay.refuse_other_content(session, loaded: content.manifest) {
+          case
+            wire_replay.refuse_other_content(session, loaded: content.manifest)
+          {
             Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
-            Ok(Nil) -> replay_over(session:, content: Some(content))
+            Ok(Nil) ->
+              replay_over(
+                session:,
+                content: Some(content),
+                wait_ms: ask_support.beyond_the_test_ms,
+              )
           }
         }
       }
@@ -595,15 +625,17 @@ pub fn replay_tree(
 
 /// Replays the session against the real server tree on a database of its own, over
 /// the content given (none: no spawns and the recorded welcomes), with no check of the
-/// session against it.
+/// session against it. Every wait of the replay ends after `wait_ms` of real time.
 pub fn replay_over(
   session session: Session,
   content content: Option(world_content_support.WorldContent),
+  wait_ms wait_ms: Int,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
-  let replay = start_replay(session)
+  let replay = start_replay_waiting(session:, wait_ms:)
   let time = driven_time.new()
   let servers = case content {
-    Some(content) -> login_support.servers_settings_on_over(time:, spawns: content.key)
+    Some(content) ->
+      login_support.servers_settings_on_over(time:, spawns: content.key)
     None -> login_support.servers_settings_on(time:)
   }
   let started =

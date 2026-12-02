@@ -7,6 +7,7 @@
 
 import character/quest/tutorial_support
 import genesis_prime/character/vendor/vendor
+import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -889,6 +890,7 @@ fn put_worlds(
   respawn_ms respawn_ms: Int,
 ) -> Nil {
   content_game_number.put(key:, numbers:)
+  manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())
   content_spawn.put_visibility(key:, visibility: dict.new())
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
