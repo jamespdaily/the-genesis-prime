@@ -8,8 +8,9 @@
 ////   gain to record, fewer is a regression, and the same count with another way of ending
 ////   is a change; a route of another name is not comparable.
 
-import bots/bot_measure.{Finished, Measured, Row, Stopped}
+import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -17,6 +18,7 @@ import gleam/string
 import simplifile
 import support/fixture_tables
 import support/game_wire_support
+import support/quest_plan_support
 import tools/owned_test
 
 fn medic(reached reached: Int) -> bot_measure.Measured {
@@ -221,7 +223,8 @@ pub fn the_twelve_rows_are_the_enabled_start_4_race_1_sex_1_creation_rows_test()
 
 pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint_test() -> Nil {
   use <- owned_test.run(5000)
-  let last = list.length(bot_measure.route())
+  let last =
+    list.length(bot_measure.route(faction_id: bot_measure.exile_faction))
   let cases = [
     #(last, None, Ok(Finished), "the last checkpoint reached and no stop"),
     #(
@@ -239,7 +242,13 @@ pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint
   ]
   list.each(cases, fn(row) {
     let #(reached, stopped, expected, why) = row
-    assert bot_measure.ended(reached:, stopped:) == expected as why
+    assert bot_measure.ended(
+        faction_id: bot_measure.exile_faction,
+        reached:,
+        stopped:,
+      )
+      == expected
+      as why
   })
 }
 
@@ -259,4 +268,49 @@ pub fn the_measures_conditions_line_names_every_planted_recharge_test() -> Nil {
     assert string.contains(conditions, int.to_string(spell4_id))
       as { "the conditions name Spell4 " <> int.to_string(spell4_id) }
   })
+}
+
+pub fn the_dominion_route_is_the_literal_list_of_its_quests_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The nine quests of the Dominion's training chain, which the entry's grant of 10521
+  // opens (Quest2 10521, preq_quest 0; each next quest names the one before it), with the
+  // required slots of each as its Quest2 row and its objectives' flags give them (the
+  // Exile route's rule), 10530 ending Achieved since the landing's own quest is the next,
+  // then the landing at Levian Bay (WorldLocation2 42148, world 1387: the Veteran start of a
+  // Dominion Cassian, a retail record in `start_place`).
+  assert bot_measure.route(faction_id: bot_measure.dominion_faction)
+    == list.flatten([
+      [Entered],
+      bot_measure.chain_quest(10_521, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_532, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_524, objectives: [0, 1, 2, 3, 4, 5], ends: 3),
+      bot_measure.chain_quest(10_533, objectives: [0], ends: 3),
+      bot_measure.chain_quest(10_526, objectives: [0, 1, 2, 3, 4, 5], ends: 3),
+      bot_measure.chain_quest(10_541, objectives: [1, 2], ends: 3),
+      bot_measure.chain_quest(10_522, objectives: [0, 1, 2], ends: 3),
+      bot_measure.chain_quest(10_523, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_530, objectives: [0, 1, 2], ends: 2),
+      [Landed(1387)],
+    ])
+}
+
+pub fn a_row_is_measured_against_its_factions_route_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Quest 10521 is the first of the Dominion's route and no quest of the Exile's.
+  let frames = [
+    Frame(message_id: 0x01BC, body: <<>>),
+    quest_plan_support.told(quest: 10_521, state: 1),
+  ]
+  assert bot_measure.reached(faction_id: bot_measure.dominion_faction, frames:)
+    == 2
+    as "the entry and the grant of 10521 are two checkpoints of the Dominion's route"
+  assert bot_measure.reached(faction_id: bot_measure.exile_faction, frames:)
+    == 1
+    as "the Exile's route has only the entry among them"
+  assert bot_measure.route_name(faction_id: bot_measure.exile_faction)
+    == "tutorial_script"
+    as "the Exile's baseline lines name the route they always did"
+  assert bot_measure.route_name(faction_id: bot_measure.dominion_faction)
+    != bot_measure.route_name(faction_id: bot_measure.exile_faction)
+    as "a Dominion line is not comparable with an Exile's"
 }

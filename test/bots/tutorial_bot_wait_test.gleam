@@ -25,6 +25,8 @@ fn silent_game() -> Game {
 
 pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> Nil {
   use <- owned_test.run(20_000)
+  // The run crashes in `entered`'s `settle`, the first read after the answer to the entry's
+  // 0x636 and before any visit of the script.
   let entry =
     tutorial_bot_support.entry_with(
       quest_id: 10_513,

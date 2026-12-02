@@ -2,7 +2,7 @@
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
 import bots/quest_plan.{type Log, type Sources, Sources}
-import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/id.{RaceId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
@@ -71,7 +71,41 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
   let assert Ok(landings) =
     projector.select(rows: projector_support.rows(), tables:)
     as "each landing row names a creature, a place in world 3460 and an objective the tables hold"
-  Sources(tables:, landings:, kinds: kinds_over(tables:, interval_ms: 3000))
+  let assert Ok(veteran_landing) =
+    start_place.of(
+      tables:,
+      faction_id: exile,
+      race_id: RaceId(1),
+      start: start_place.Veteran,
+    )
+    as "the tables hold the Exile Human's Veteran start"
+  Sources(
+    tables:,
+    landings:,
+    kinds: kinds_over(tables:, interval_ms: 3000),
+    veteran_landing:,
+  )
+}
+
+/// The Exile's Faction2 id, as the CharacterCreation rows hold it.
+pub const exile = 167
+
+/// The Dominion's Faction2 id.
+pub const dominion = 166
+
+/// The planner's sources of a Dominion Cassian: the fixture's, with the Veteran landing of
+/// that faction and race (WorldLocation2 42148, the Levian Bay start).
+pub fn dominion_sources() -> Sources {
+  let tables = fixture_tables.shared()
+  let assert Ok(veteran_landing) =
+    start_place.of(
+      tables:,
+      faction_id: dominion,
+      race_id: RaceId(1),
+      start: start_place.Veteran,
+    )
+    as "the tables hold the Dominion Cassian's Veteran start"
+  Sources(..sources_over(tables:), veteran_landing:)
 }
 
 /// The planner's sources over the client's fixture tables.

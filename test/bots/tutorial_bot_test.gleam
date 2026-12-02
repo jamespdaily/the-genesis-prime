@@ -170,7 +170,11 @@ pub fn an_entry_that_grants_another_factions_first_quest_stops_with_the_quest_gr
     as "a stop is a played run"
   assert played.stopped == Some(tutorial_bot.QuestGranted(quest_id: 10_521))
     as "the entry granted 10521, the Dominion's first quest, and the script is the Exile's"
-  assert bot_measure.reached(played.frames) == 1
+  assert bot_measure.reached(
+      faction_id: bot_measure.exile_faction,
+      frames: played.frames,
+    )
+    == 1
     as "the entry's frames show the character entered and nothing beyond"
 }
 
@@ -332,7 +336,11 @@ pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test
     as "the press was refused with its result"
   assert list.contains(played.frames, refusal)
     as "the refusal's 0x7fc is among the frames the run holds"
-  assert bot_measure.reached(played.frames) == 3
+  assert bot_measure.reached(
+      faction_id: bot_measure.exile_faction,
+      frames: played.frames,
+    )
+    == 3
     as "the entered zone, the grant of 10513 and the credit the fight read"
   // The press waits the plan's own wait of the killer, which holds the next press back (the
   // global cooldown at the least), before it is made.
@@ -880,34 +888,55 @@ pub fn a_stop_from_an_unhandled_kind_is_played_not_stuck_test() -> Nil {
 }
 
 pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Nil {
-  use <- owned_test.run(30_000)
+  use <- owned_test.run(60_000)
+  // Each faction's departure: Quest2 10528 and Terminal 73606 (Spell4 34680) for the Exile,
+  // 10530 and Terminal 74773 (Spell4 50279) for the Dominion Cassian, whose Veteran start
+  // WorldLocation2 42148 is the terminal's landing.
+  list.each(
+    [
+      #(10_528, 73_606, 34_680, quest_plan_support.sources()),
+      #(10_530, 74_773, 50_279, quest_plan_support.dominion_sources()),
+    ],
+    fn(row) {
+      let #(quest, terminal, spell4_id, sources) = row
+      the_ending_of(quest:, terminal:, spell4_id:, sources:)
+    },
+  )
+}
+
+fn the_ending_of(
+  quest quest: Int,
+  terminal terminal: Int,
+  spell4_id spell4_id: Int,
+  sources sources: quest_plan.Sources,
+) -> Nil {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  // Departures Terminal 73606 stands beside the player (the landing of its group is
-  // WorldLocation2 42074, the receiver of 10528).
+  // The departures terminal stands beside the player (its landing is the bot's Veteran
+  // landing).
   tutorial_bot_support.write_frames(
     peer:,
     frames: tutorial_bot_support.standing_beside_the_player(
       unit_id: 0x2002,
-      creature_id: 73_606,
+      creature_id: terminal,
     ),
   )
   let entry =
     list.append(
       tutorial_bot_support.entry_with(
-        quest_id: 10_528,
+        quest_id: quest,
         bag: tutorial_bot_support.medic_bag,
       ),
-      [quest_plan_support.credited(quest: 10_528, slot: 0, progress: 1)],
+      [quest_plan_support.credited(quest:, slot: 0, progress: 1)],
     )
-  // A regressed order would turn 10528 in at its receivers (Creature2 53532, 53533); no
+  // A regressed order would turn the quest in at its receivers (Creature2 53532 and 53533 for 10528, 53619 and 53620 for 10530); no
   // spawn holds them, so the run would stop with a missing creature rather than wait.
   let run =
     run_over_peer_knowing(
-      spawns: Some(set.from_list([73_606])),
+      spawns: Some(set.from_list([terminal])),
       peer:,
       entry:,
-      sources: quest_plan_support.sources(),
-      route_start: 10_528,
+      sources:,
+      route_start: quest,
       answer: fn(sent) {
         let sent_ids = list.map(sent, fn(frame) { frame.message_id })
         case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
@@ -916,8 +945,8 @@ pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Ni
               client_cast_id: 1,
               start: started(
                 cast_id: 70,
-                spell4_id: 34_680,
-                root: 34_680,
+                spell4_id:,
+                root: spell4_id,
                 caster: 0x2002,
               ),
             ),
@@ -926,9 +955,9 @@ pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Ni
             // The yes counts the travel and the choice, Achieves the quest, and enters the
             // destination.
             tutorial_bot_support.write_frames(peer:, frames: [
-              quest_plan_support.credited(quest: 10_528, slot: 1, progress: 1),
-              quest_plan_support.credited(quest: 10_528, slot: 2, progress: 1),
-              quest_plan_support.told(quest: 10_528, state: 2),
+              quest_plan_support.credited(quest:, slot: 1, progress: 1),
+              quest_plan_support.credited(quest:, slot: 2, progress: 1),
+              quest_plan_support.told(quest:, state: 2),
               quest_plan_support.entered_world(),
               message_support.encoded_frame(
                 0x01BC,
@@ -954,7 +983,7 @@ pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Ni
   assert !list.any(run.sent, fn(frame) {
     frame.message_id == quest_turn_in.message_id
   })
-    as "10528 is Achieved after the landing and is never turned in"
+    as "the departure quest is Achieved after the landing and is never turned in"
 }
 
 pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {

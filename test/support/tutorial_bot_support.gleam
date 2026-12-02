@@ -111,6 +111,26 @@ pub fn start_zone_of(
   tables tables: table_store.Tables,
   creation_id creation_id: Int,
 ) -> Int {
+  start_place.world_zone_id(start_of(tables:, creation_id:, start: None))
+}
+
+/// The Veteran landing of the character the CharacterCreation row makes: the place its
+/// faction and race start at in Nexus (`start_place`), which the tutorial's departure takes
+/// it to.
+pub fn veteran_landing_of(
+  tables tables: table_store.Tables,
+  creation_id creation_id: Int,
+) -> start_place.Place {
+  start_of(tables:, creation_id:, start: Some(start_place.Veteran))
+}
+
+/// The place the character of the CharacterCreation row starts at: for `start`, or for the
+/// row's own start when none is given.
+fn start_of(
+  tables tables: table_store.Tables,
+  creation_id creation_id: Int,
+  start start: Option(start_place.Start),
+) -> start_place.Place {
   let assert Ok(row) =
     creation_table.get(tables:, id: CharacterCreationId(creation_id))
     as "the tables hold the CharacterCreation row"
@@ -119,10 +139,13 @@ pub fn start_zone_of(
       tables:,
       faction_id: row.faction_id,
       race_id: creation_table.race_id(row),
-      start: start_place.start(enum_value: row.character_creation_start_enum),
+      start: option.unwrap(
+        start,
+        start_place.start(enum_value: row.character_creation_start_enum),
+      ),
     )
     as "the row has a start place"
-  start_place.world_zone_id(place)
+  place
 }
 
 /// The zone the Exile Medic (CharacterCreation 477) starts in, over the fixture.

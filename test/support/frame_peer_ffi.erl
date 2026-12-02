@@ -63,6 +63,6 @@ received(Connection, Client) ->
         0 ->
             <<>>;
         Want ->
-            {ok, Bytes} = gen_tcp:recv(Connection, Want, 10000),
+            {ok, Bytes} = gen_tcp:recv(Connection, Want, infinity),
             Bytes
     end.

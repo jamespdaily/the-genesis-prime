@@ -124,11 +124,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
     |> list.filter_map(fn(marker_id) {
       world_location2.get(tables:, id: id.WorldLocation2Id(marker_id))
     })
-  RealPlacement(
-    rows: list.append(placed.rows, placed.click_rows),
-    markers:,
-    grounds:,
-  )
+  RealPlacement(rows: objective_spawn.rows_of(placed), markers:, grounds:)
 }
 
 /// The creatures a kill or click objective's marker places on the marker's ring, over

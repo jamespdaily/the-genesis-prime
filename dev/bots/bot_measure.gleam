@@ -41,8 +41,48 @@ pub type Checkpoint {
   Landed(world_id: Int)
 }
 
-/// The name of the route the script plays.
-pub const route_name = "tutorial_script"
+/// The Exile's Faction2 id, as the CharacterCreation rows hold it.
+pub const exile_faction = 167
+
+/// The Dominion's Faction2 id.
+pub const dominion_faction = 166
+
+/// What the script plays for one faction: the name its baseline lines carry (a Dominion run is
+/// not comparable with an Exile's), the quest its entry grants (`preq_quest` 0: Quest2 10513 the
+/// Exile's, 10521 the Dominion's) and the checkpoints in the order it reaches them.
+pub type Route {
+  Route(name: String, first_quest: Int, checkpoints: List(Checkpoint))
+}
+
+/// The route of a faction: the Dominion's, or for any other faction the Exile's.
+pub fn route_of(faction_id faction_id: Int) -> Route {
+  use <- bool.guard(
+    when: faction_id == dominion_faction,
+    return: dominion_route_record(),
+  )
+  exile_route_record()
+}
+
+fn exile_route_record() -> Route {
+  Route(
+    name: "tutorial_script",
+    first_quest: 10_513,
+    checkpoints: exile_route(),
+  )
+}
+
+fn dominion_route_record() -> Route {
+  Route(
+    name: "dominion_tutorial_script",
+    first_quest: 10_521,
+    checkpoints: dominion_route(),
+  )
+}
+
+/// The name of the route the script plays for a faction.
+pub fn route_name(faction_id faction_id: Int) -> String {
+  route_of(faction_id:).name
+}
 
 /// The state a 0x35C tells of a quest the player holds and may work on.
 const accepted = 1
@@ -53,13 +93,39 @@ const achieved = 2
 /// The state of a quest handed in.
 const completed = 3
 
-/// The route's checkpoints in the order the script reaches them: the entry, then each
-/// quest of the Exile's training chain as it is accepted, each objective slot the script
+/// The route's checkpoints of a faction in the order the script reaches them: the Dominion's
+/// (`dominion_route`) or, for any other faction, the Exile's. The Exile's are the entry, then
+/// each quest of its training chain as it is accepted, each objective slot the script
 /// credits (`Quest2.objective0` to `objective05`) and the quest handed in, up to the
 /// Northern Wilds landing (WorldLocation2 42074, world 426). The chain is the one the
 /// Exile's first quest 10513 opens by `preq_quest`; quest 10528 ends Achieved, since the
 /// landing's own quest is the next.
-pub fn route() -> List(Checkpoint) {
+pub fn route(faction_id faction_id: Int) -> List(Checkpoint) {
+  route_of(faction_id:).checkpoints
+}
+
+/// The Dominion's training chain, which its first quest 10521 opens by `preq_quest`, and the
+/// landing at Levian Bay (WorldLocation2 42148, world 1387: the Veteran start of a Dominion
+/// Cassian, a retail record in `start_place`, and the landing of Terminal 74773, which the bot
+/// takes, `quest_plan`). The slots are the Exile route's rule over the nine Quest2 rows: each
+/// slot the script credits, quest 10530 ending Achieved.
+fn dominion_route() -> List(Checkpoint) {
+  list.flatten([
+    [Entered],
+    chain_quest(10_521, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_532, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_524, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_533, objectives: [0], ends: completed),
+    chain_quest(10_526, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_541, objectives: [1, 2], ends: completed),
+    chain_quest(10_522, objectives: [0, 1, 2], ends: completed),
+    chain_quest(10_523, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_530, objectives: [0, 1, 2], ends: achieved),
+    [Landed(1387)],
+  ])
+}
+
+fn exile_route() -> List(Checkpoint) {
   list.flatten([
     [Entered],
     chain_quest(10_513, objectives: [0, 1, 2, 3, 4], ends: completed),
@@ -75,7 +141,8 @@ pub fn route() -> List(Checkpoint) {
   ])
 }
 
-fn chain_quest(
+/// One quest of a route: told Accepted, each slot credited, then told in the state it ends in.
+pub fn chain_quest(
   quest_id: Int,
   objectives objectives: List(Int),
   ends ends: Int,
@@ -127,8 +194,10 @@ fn shows(
 }
 
 /// How many leading checkpoints of the route the frames show.
-pub fn reached(frames frames: List(Frame)) -> Int {
-  list.take_while(route(), fn(checkpoint) { shows(frames:, checkpoint:) })
+pub fn reached(faction_id faction_id: Int, frames frames: List(Frame)) -> Int {
+  list.take_while(route(faction_id:), fn(checkpoint) {
+    shows(frames:, checkpoint:)
+  })
   |> list.length
 }
 
@@ -146,15 +215,16 @@ pub type NotLanded {
 /// How a run ended: stopped for the reason the bot gave, or finished when it reached the
 /// route's last checkpoint.
 pub fn ended(
+  faction_id faction_id: Int,
   reached reached: Int,
   stopped stopped: Option(String),
 ) -> Result(Ended, NotLanded) {
   case stopped {
     Some(reason) -> Ok(Stopped(reason:))
     None ->
-      case reached == list.length(route()) {
+      case reached == list.length(route(faction_id:)) {
         True -> Ok(Finished)
-        False -> Error(NotLanded(reached:, of: list.length(route())))
+        False -> Error(NotLanded(reached:, of: list.length(route(faction_id:))))
       }
   }
 }
@@ -214,6 +284,14 @@ pub fn rows(creations creations: List(CharacterCreation)) -> List(Row) {
   |> list.sort(fn(left, right) {
     int.compare(left.creation_id, right.creation_id)
   })
+}
+
+/// The checkpoints of the route of this name; none for a name no faction's route has.
+fn route_named(name name: String) -> List(Checkpoint) {
+  [exile_route_record(), dominion_route_record()]
+  |> list.find(fn(route) { route.name == name })
+  |> result.map(fn(route) { route.checkpoints })
+  |> result.unwrap([])
 }
 
 /// The baseline line of a run: its key, route, checkpoints reached and way of ending, each
@@ -276,7 +354,6 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
 /// The table printed for a set of runs: a line for each, with the checkpoints of the route.
 pub fn table(measured measured: List(Measured)) -> String {
   let header = "row\troute\treached\tof\tending"
-  let total = int.to_string(list.length(route()))
   let lines =
     list.map(measured, fn(run) {
       string.join(
@@ -284,7 +361,7 @@ pub fn table(measured measured: List(Measured)) -> String {
           run.key,
           run.route,
           int.to_string(run.reached),
-          total,
+          int.to_string(list.length(route_named(run.route))),
           describe_ending(run.ended),
         ],
         "\t",
