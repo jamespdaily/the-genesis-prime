@@ -1112,6 +1112,139 @@ pub fn settle_counts_type_38_through_the_schematic_output_item_test() -> Nil {
     as "the Achieved quest is Accepted again"
 }
 
+/// Objective 13485 made a work order of schematic `schematic_id` and count `count`, with
+/// the schematics `added` (id, output Item2, parent, each a copy of the fixture's
+/// schematic 374) and the Item2 rows `items_added` (copies of Item2 21484), neither of which
+/// the fixture holds.
+fn work_order_with_schematics(
+  schematic_id schematic_id: Int,
+  count count: Int,
+  added schematics: List(#(Int, Int, Int)),
+  items_added item_ids: List(Int),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  let with_items =
+    list.fold(item_ids, fixture_tables.rows(), fn(rows, item_id) {
+      let assert Ok(rows) =
+        fixture_tables.add(
+          rows:,
+          table: "Item2",
+          copy_of: 21_484,
+          id: item_id,
+          with: [],
+        )
+        as "Item2 21484 is a fixture row and the new id is free"
+      rows
+    })
+  let with_schematics =
+    list.fold(schematics, with_items, fn(rows, schematic) {
+      let #(id, output, parent) = schematic
+      let assert Ok(rows) =
+        fixture_tables.add(
+          rows:,
+          table: "TradeskillSchematic2",
+          copy_of: 374,
+          id:,
+          with: [
+            #("item2IdOutput", Integer(output)),
+            #("tradeskillSchematic2IdParent", Integer(parent)),
+          ],
+        )
+        as "schematic 374 is a fixture row and the new id is free"
+      rows
+    })
+  let assert Ok(rows) =
+    list.try_fold(
+      [#("type", 38), #("count", count), #("data", schematic_id)],
+      with_schematics,
+      fn(rows, edit) {
+        fixture_tables.change(rows:, table: "QuestObjective", id: 13_485, with: [
+          #(edit.0, Integer(edit.1)),
+        ])
+      },
+    )
+    as "objective 13485 is a fixture row"
+  fixture_tables.on_rows(
+    rows:,
+    reaching: [#("TradeskillSchematic2", schematic_id)],
+    body:,
+  )
+}
+
+/// TradeskillSchematic2 rows 272 and 273 (parent 272) make different items, 14840 and
+/// 14841; Jabbithole names the variant's own item for 27 of 27 variant schematics (the
+/// marked retail source). The fixture holds neither schematic, so two are added with the
+/// fixture's Item2 rows 21484 (the variant's output) and 3993 (the parent's).
+pub fn settle_counts_a_variant_schematic_by_its_own_output_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- work_order_with_schematics(
+    schematic_id: 273,
+    count: 3,
+    added: [#(272, 3993, 0), #(273, 21_484, 272)],
+    items_added: [],
+  )
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 7415, progress: [0]),
+    ])
+  assert settled(
+      log:,
+      tables:,
+      items: [held(item: 3993, at: 1, slot: 0, stack: 3)],
+      zones: [],
+    )
+    == Advanced(log:, effects: [])
+    as "the parent's output counts nothing for the variant's objective"
+  assert settled(
+      log:,
+      tables:,
+      items: [held(item: 21_484, at: 1, slot: 0, stack: 3)],
+      zones: [],
+    ).effects
+    == [
+      SendProgress(quest_id: 7415, objective_index: 0, progress: 3),
+      SendState(quest_id: 7415, state: 2),
+    ]
+    as "the variant's own output counts"
+}
+
+/// QuestObjective 19381 (schematic 5707, output Item2 81494 with stack size 1, count 6),
+/// one of the 1,440 armor work orders: six single items held in different places add up.
+/// The count is the server's own guess (the held count of the output), and the rows hold
+/// no quest. The fixture holds neither the schematic nor the item, so both are added.
+pub fn settle_counts_six_single_items_for_a_stack_one_output_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- work_order_with_schematics(
+    schematic_id: 5707,
+    count: 6,
+    added: [#(5707, 81_494, 0)],
+    items_added: [81_494],
+  )
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 7415, progress: [0]),
+    ])
+  let singles = fn(in_bag, equipped) {
+    list.append(
+      list.index_map(list.repeat(Nil, in_bag), fn(_, slot) {
+        held(item: 81_494, at: 0, slot:, stack: 1)
+      }),
+      list.index_map(list.repeat(Nil, equipped), fn(_, slot) {
+        held(item: 81_494, at: 1, slot:, stack: 1)
+      }),
+    )
+  }
+  assert settled(log:, tables:, items: singles(3, 3), zones: []).effects
+    == [
+      SendProgress(quest_id: 7415, objective_index: 0, progress: 6),
+      SendState(quest_id: 7415, state: 2),
+    ]
+    as "six single items across locations 0 and 1: progress 6 and state 2"
+  assert settled(log:, tables:, items: singles(3, 2), zones: []).effects
+    == [SendProgress(quest_id: 7415, objective_index: 0, progress: 5)]
+    as "five: progress 5 and no state"
+}
+
 pub fn settle_leaves_a_type_38_objective_with_no_schematic_row_alone_test() -> Nil {
   use <- owned_test.run(60_000)
   // Row 10999 has data 40, which no TradeskillSchematic2 row has (972 type 38 rows are so).
