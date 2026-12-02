@@ -162,6 +162,7 @@ pub fn loaded_seeing(
     saved_experience:,
     quests:,
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
     visibility:,
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
   )
@@ -187,6 +188,7 @@ pub fn loaded_with_spawns(
     saved_experience: None,
     quests:,
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
     visibility: dict.new(),
     spawns:,
   )
@@ -268,6 +270,30 @@ pub fn loaded_with_unset(
     saved_experience: None,
     quests: [],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+  )
+}
+
+/// What the store's answer to a play of the character leads to when its stored recipes are
+/// these TradeskillSchematic2 ids.
+pub fn loaded_with_schematics(
+  tables tables: table_store.Tables,
+  character character: Character,
+  schematics schematics: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_answer(
+    tables:,
+    character:,
+    items: novice_items(character:),
+    currencies: [],
+    unset: [],
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics:,
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
   )
@@ -291,6 +317,7 @@ pub fn loaded_with_action_sets(
     saved_experience: None,
     quests: [],
     action_sets:,
+    schematics: [],
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
   )
@@ -306,6 +333,7 @@ fn loaded_answer(
   saved_experience saved_experience: Option(Int),
   quests quests: List(QuestRow),
   action_sets action_sets: store.ActionSets,
+  schematics schematics: List(Int),
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -328,6 +356,7 @@ fn loaded_answer(
         currencies:,
         unset:,
         action_sets:,
+        schematics:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -623,6 +652,7 @@ fn answered_holding(
       saved_experience: None,
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
       visibility: dict.new(),
       spawns: spawn_id.LoadedSpawns(ids: set.new()),
     )

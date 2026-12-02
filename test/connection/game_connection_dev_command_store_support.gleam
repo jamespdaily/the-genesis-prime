@@ -3,7 +3,8 @@
 
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/store/store.{
-  CharacterLoaded, ForWorld, Items, LoadCharacter, Move, SavePlace, World,
+  CharacterLoaded, ForWorld, Items, LoadCharacter, Move, SavePlace, Schematics,
+  World,
 }
 import genesis_prime/unit/exchange
 import gleam/int
@@ -15,7 +16,7 @@ import platform/store/account_store_support.{type Stored}
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask and a place save are covered; any other ask is a mistake of the test.
+/// ask, a recipe learn and a place save are covered; any other ask is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
   request request: store.Request,
@@ -36,8 +37,21 @@ pub fn through_the_store(
         ),
       )
     }
+    Schematics(store.LearnSchematic(..) as learn) -> {
+      let #(epoch, _) = account_store_support.loaded(stored:)
+      let assert Ok(session_epoch) = store.session_epoch(epoch)
+        as "a login's epoch is 1 or more"
+      Schematics(
+        store.LearnSchematic(
+          ..learn,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Login(..) | store.Select(..) | store.World(..) ->
-      panic as "through_the_store makes an items ask and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }
@@ -53,6 +67,17 @@ pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
   list.sort(currencies, fn(a, b) {
     int.compare(a.currency_type_id, b.currency_type_id)
   })
+}
+
+/// The recipe ids the stored character's next login finds, in id order.
+pub fn schematics_found(stored stored: Stored) -> List(Int) {
+  let assert ForWorld(CharacterLoaded(schematics:, ..)) =
+    account_store_support.ask(
+      store: stored.store,
+      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
+    )
+    as "the account's character loads"
+  schematics
 }
 
 /// The store request of an ask of the store.

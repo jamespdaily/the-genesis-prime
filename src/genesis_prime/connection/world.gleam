@@ -124,6 +124,7 @@ fn outside_the_world(
         | option.Some(character_ask.Selling(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.Spending(..))
+        | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
@@ -760,6 +761,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForSelect(..)))
     | step.Answer(FromStore(store.ForMove(..)))
     | step.Answer(FromStore(store.ForItems(..)))
+    | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.NotRunning

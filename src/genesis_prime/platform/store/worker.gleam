@@ -54,21 +54,23 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
   type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
   type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SelectAnswer, type SelectRequest, type UnsetItem,
-  type UsedSpawn, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
-  AccountFound, AccountId, ActionSetRefused, ActionSlotRow, ActiveQuest, AmpRow,
-  Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
-  CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
-  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
-  Deleted, ExperienceRefused, FillCharges, FindAccount, ForItems, ForLogin,
-  ForMove, ForSelect, ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
+  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
+  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
+  ActionSetRefused, ActionSlotRow, ActiveQuest, AmpRow, Bought, BuyFromVendor,
+  Character, CharacterCreated, CharacterDeleted, CharacterLoaded,
+  CharacterRenamed, ChargesFilled, CreateCharacter, CreateForNoSuchAccount,
+  Created, CurrencySet, DeleteCharacter, DeleteItem, Deleted, ExperienceRefused,
+  FillCharges, FindAccount, ForItems, ForLogin, ForMove, ForSchematics,
+  ForSelect, ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
   NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotTheAccounts,
-  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused, RenameCharacter,
-  Renamed, SavePlace, SaveRefused, Select, SellToVendor, SetCurrency, SpendItem,
-  SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
+  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
+  RenameCharacter, Renamed, SavePlace, SaveRefused, Schematics, Select,
+  SellToVendor, SetCurrency, SpendItem, SplitItem, TurnInQuest, TurnedIn,
+  Unavailable, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -310,8 +312,22 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Items(request:) ->
       items(pool, request)
       |> result.map(ForItems)
+    Schematics(request:) ->
+      schematics(pool, request)
+      |> result.map(ForSchematics)
   }
   result.unwrap(answer, Unavailable)
+}
+
+/// Runs one of the player's learned recipes' requests. A stub: nothing is stored, and every
+/// learn is answered `NotHeld`.
+fn schematics(
+  _pool: pog.Connection,
+  request: SchematicsRequest,
+) -> Result(SchematicsAnswer, Nil) {
+  case request {
+    LearnSchematic(..) -> Ok(NotHeld)
+  }
 }
 
 /// Runs one of the player's items' requests: each is one transaction, the
@@ -1364,6 +1380,7 @@ fn load_character(
           tiers: ability_tier_rows,
           amps: action_amp_rows,
         ),
+        schematics: [],
       )
     }
     [] -> NotTheAccounts

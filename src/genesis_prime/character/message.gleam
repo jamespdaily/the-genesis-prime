@@ -12,6 +12,7 @@
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
+//// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
@@ -93,6 +94,12 @@ pub type Message {
   /// leaves the charge. While another ask of the character is out the message waits in the
   /// connection's mailbox until its answer.
   Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: unit_facts.Facts)
+  /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
+  /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's
+  /// answer adds it to what it holds and writes 0x085F once
+  /// (genesis_prime/character/tradeskill/schematic_book). A recipe held already, or with no
+  /// table row, writes nothing. A learn of a unit that is not the attached one is dropped.
+  Learn(from: UnitAddress, tradeskill_schematic2_id: Int)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)

@@ -16,6 +16,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the charge stays, no copy is sent)
+//// Learning    an answer of the schematics ─▶ Read   (Added, AlreadyStored, NotHeld, SchematicRefused)
+////             not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the set stays)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -41,6 +45,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -105,6 +110,9 @@ pub type Kind {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
   )
+  /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
+  /// `message`): the frame and the set change wait for the store's answer.
+  Learning(message: SchematicLearned)
   /// The player's map is asked to start the creature of a `!summon` (`map_message.Summon`):
   /// the player stays in the world, and the answer is told as one system line.
   Summoning(creature2_id: Creature2Id, level: Option(Int))
@@ -177,6 +185,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Selling(..)
     | Granting(..)
     | Spending(..)
+    | Learning(..)
     | Summoning(..)
     | LeavingMap(..)
     | Loading
@@ -196,6 +205,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Selling(..)
     | Granting(..)
     | Spending(..)
+    | Learning(..)
     | Summoning(..) -> True
   }
 }
@@ -213,7 +223,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Granting(..)
-    | Spending(..) -> next_of_the_store(kind:, outcome:)
+    | Spending(..)
+    | Learning(..) -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -234,9 +245,24 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.Unavailable ->
           without_answer(kind:, why: "the store is unavailable")
         store.ForItems(..) ->
-          case saved_then(kind:) {
-            Some(_) -> not_asked(kind:)
-            None -> Read(answer:)
+          case saved_then(kind:), kind {
+            Some(_), _ | None, Learning(..) -> not_asked(kind:)
+            None, _ -> Read(answer:)
+          }
+        store.ForSchematics(..) ->
+          case kind {
+            Learning(..) -> Read(answer:)
+            TurningIn(..)
+            | SavingPlace(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..)
+            | Spending(..)
+            | Summoning(..)
+            | LeavingMap(..)
+            | Loading
+            | Joining -> not_asked(kind:)
           }
         store.ForMove(..) ->
           case saved_then(kind:) {
@@ -322,6 +348,9 @@ fn what(kind kind: Kind) -> String {
       "dev command !currency " <> int.to_string(grant.currency_type_id)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
+    Learning(message:) ->
+      "the learn of the recipe "
+      <> int.to_string(message.tradeskill_schematic2_id)
     Summoning(creature2_id:, ..) ->
       "dev command !summon " <> int.to_string(creature2_id.value)
     LeavingMap(..) -> "the map's leave"
@@ -358,6 +387,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
+    Learning(..) -> asked_for(kind:, asked: "a learn")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

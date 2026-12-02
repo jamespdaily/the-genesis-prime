@@ -50,7 +50,7 @@ import gleam/set.{type Set}
 /// stacks), what it holds of each currency, the vendor window it has open (which a
 /// purchase is made from, and a join of a world has none), what it has sold since it
 /// entered (the list the vendor window offers to buy back), its experience, its quest
-/// log, the bars it saved in the ability builder, the spell buttons its client holds for
+/// log, the bars it saved in the ability builder, the crafting recipes it has learned, the spell buttons its client holds for
 /// the open cast objectives of the log (what the connection last told it with 0x176),
 /// the quests the server completes for it once the connection is back in the world, what
 /// its worn items give, its chat, and the numbering of its saves.
@@ -65,6 +65,9 @@ pub type State {
     experience: Int,
     quests: QuestLog,
     action_sets: limited_action_set.Saved,
+    /// The crafting recipes the character has learned, TradeskillSchematic2 ids
+    /// (genesis_prime/character/tradeskill/schematic_book).
+    schematics: Set(Int),
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,

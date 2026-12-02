@@ -1083,17 +1083,20 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       store:,
       request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
-    == ForWorld(CharacterLoaded(
-      character,
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-    ))
+    == ForWorld(
+      CharacterLoaded(
+        character,
+        character_support.epoch(1),
+        None,
+        None,
+        [],
+        [],
+        [],
+        [],
+        limited_action_set.rows(saved: limited_action_set.none()),
+        [],
+      ),
+    )
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
 }
@@ -1166,36 +1169,39 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       store:,
       request: World(LoadCharacter(account, store.character_id(mine), 0)),
     )
-    == ForWorld(CharacterLoaded(
-      Character(
-        character_id: store.character_id(mine),
-        name: "Zed Qu",
-        gender: 1,
-        race_id: RaceId(3),
-        class_id: ClassId(12),
-        faction_id: 166,
-        level: 9,
-        path: 2,
-        place: Some(place_support.at(
-          world_id: 1387,
-          world_zone_id: 1100,
-          x: 1.5,
-          y: 2.5,
-          z: 3.5,
-        )),
-        look: [],
-        bones: [],
-        naming: NameStands,
+    == ForWorld(
+      CharacterLoaded(
+        Character(
+          character_id: store.character_id(mine),
+          name: "Zed Qu",
+          gender: 1,
+          race_id: RaceId(3),
+          class_id: ClassId(12),
+          faction_id: 166,
+          level: 9,
+          path: 2,
+          place: Some(place_support.at(
+            world_id: 1387,
+            world_zone_id: 1100,
+            x: 1.5,
+            y: 2.5,
+            z: 3.5,
+          )),
+          look: [],
+          bones: [],
+          naming: NameStands,
+        ),
+        character_support.epoch(1),
+        None,
+        None,
+        [],
+        [],
+        [],
+        [],
+        limited_action_set.rows(saved: limited_action_set.none()),
+        [],
       ),
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-    ))
+    )
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
       store:,

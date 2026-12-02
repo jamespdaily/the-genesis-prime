@@ -73,6 +73,7 @@ import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
@@ -258,6 +259,7 @@ fn sent_by(
   case message {
     character_message.Event(from:, ..)
     | character_message.Spend(from:, ..)
+    | character_message.Learn(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -314,6 +316,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
         True -> spend_taken(state:, rules:, ref:, item_guid:, facts:)
+      }
+    character_message.Learn(from:, tradeskill_schematic2_id:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a learn")
+        True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -669,6 +676,8 @@ fn read(
         facts:,
         answer: items_answer(answer:),
       )
+    character_ask.Learning(message:) ->
+      learn_answered(state:, message:, answer: schematics_answer(answer:))
     character_ask.SavingPlace(then:) ->
       case answer {
         store.ForMove(answer:) ->
@@ -683,6 +692,7 @@ fn read(
             }),
           )
         store.ForItems(..)
+        | store.ForSchematics(..)
         | store.ForLogin(..)
         | store.ForSelect(..)
         | store.ForWorld(..)
@@ -757,6 +767,7 @@ fn read_map(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.Spending(..)
+    | character_ask.Learning(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -767,11 +778,26 @@ fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
   case answer {
     store.ForItems(answer:) -> answer
     store.ForMove(..)
+    | store.ForSchematics(..)
     | store.ForLogin(..)
     | store.ForSelect(..)
     | store.ForWorld(..)
     | store.Unavailable ->
       panic as "the table reads only an answer of the items for a kind that asks for them"
+  }
+}
+
+/// The store's answer of the recipes, which the table read for a learn.
+fn schematics_answer(answer answer: store.Answer) -> store.SchematicsAnswer {
+  case answer {
+    store.ForSchematics(answer:) -> answer
+    store.ForItems(..)
+    | store.ForMove(..)
+    | store.ForLogin(..)
+    | store.ForSelect(..)
+    | store.ForWorld(..)
+    | store.Unavailable ->
+      panic as "the table reads only an answer of the recipes for a learn"
   }
 }
 
@@ -2529,6 +2555,24 @@ fn sold(
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
   }
+}
+
+/// The unit teaches the character a recipe. A stub: nothing is asked and nothing is learned.
+fn learn_taken(
+  state state: State,
+  rules _rules: Rules,
+  tradeskill_schematic2_id _tradeskill_schematic2_id: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store answered a learn. A stub: nothing changes.
+fn learn_answered(
+  state state: State,
+  message _message: schematic_learned.SchematicLearned,
+  answer _answer: store.SchematicsAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// A development command's `!currency`: the info line, then the store is asked to set the

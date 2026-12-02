@@ -210,21 +210,24 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            game_connection_support.world_character(),
-            character_support.epoch(1),
-            None,
-            None,
-            world_entry_support.novice_items(
-              character: game_connection_support.world_character(),
+          ForWorld(
+            CharacterLoaded(
+              game_connection_support.world_character(),
+              character_support.epoch(1),
+              None,
+              None,
+              world_entry_support.novice_items(
+                character: game_connection_support.world_character(),
+              ),
+              [],
+              [],
+              [],
+              action_sets: limited_action_set.rows(
+                saved: limited_action_set.none(),
+              ),
+              schematics: [],
             ),
-            [],
-            [],
-            [],
-            action_sets: limited_action_set.rows(
-              saved: limited_action_set.none(),
-            ),
-          )),
+          ),
         ),
       ),
     )
