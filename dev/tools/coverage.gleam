@@ -46,7 +46,7 @@
 ////
 //// It then counts the items' uses (tools/coverage/item_use): the Item2 rows whose spell
 //// is played when the item is used and, for the rest, the reason with the row's id left
-//// out, and the spells the passed-in value (parameter type 18) opened to the plan.
+//// out, apart from the proxy items (Item2.flags 0x4000), which the client never sends a use for, and the spells the passed-in value (parameter type 18) opened to the plan.
 ////
 //// It then lists the spells the reached spells' tooltips name that no row reaches, with the
 //// server's Proxies (the play database's server_proxy table) planted into the trees, and a

@@ -3,11 +3,14 @@
 //// (`shortcut_spell.item_spell_of`, `activate.planned_of`), so it cannot disagree with them.
 ////
 //// ```
-//// Item2 ─▶ ItemSpecial.spell4IdOnActivate ─▶ no Spell4 row      ─▶ refused: the client sends nothing
+//// Item2 ─▶ ItemSpecial.spell4IdOnActivate ─▶ a proxy row (flags 0x4000): the client never sends a use
+////                                           ─▶ no Spell4 row      ─▶ refused: the client sends nothing
 ////                                           ─▶ cast on the user ─▶ played, or refused with its reason
 ////                                           ─▶ cast at a unit   ─▶ played by the activate cast, or refused
 //// ```
 ////
+//// - A proxy item is its own line: the client builds it from Item2 74201, which has no spell, so it
+////   never sends a use for it (`item_use.spell_of`); it is neither played nor refused.
 //// - A refusal is counted by its reason with the row's id left out, so one line is one kind of
 ////   row (`reason_of`).
 //// - The type 18 line counts the spells whose Heal, HealShields or Absorption row holds a
@@ -21,6 +24,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/unit/spell/item_use
@@ -37,11 +41,11 @@ import gleam/string
 /// What the measure found.
 pub type Report {
   Report(
-    /// The Item2 rows whose ItemSpecial names a spell.
+    /// The Item2 rows whose own ItemSpecial names a spell.
     items_with_a_spell: Int,
-    /// How many of them are proxy items.
+    /// How many of them are proxy items, which the client never sends a use for.
     proxy_items: Int,
-    /// How many of them the server plays.
+    /// How many of the others the server plays.
     played: Int,
     /// How many are refused, by reason, most first.
     refused: List(#(String, Int)),
@@ -61,6 +65,11 @@ pub fn measure(tables tables: store.Tables) -> Report {
       item_use.spell_of(tables:, row:)
       |> result.map(fn(spell4_id) { spell4_id.value })
       |> result.replace_error(Nil)
+    })
+  let proxy_items =
+    list.count(item2.all(tables), fn(row) {
+      item_property.is_proxy(row)
+      && result.is_ok(item_use.own_spell_of(tables:, row:))
     })
   let outcomes =
     list.map(spell_ids, fn(spell4_id) {
@@ -82,8 +91,8 @@ pub fn measure(tables tables: store.Tables) -> Report {
     })
   let passed_in = passed_in_spells(tables:)
   Report(
-    items_with_a_spell: list.length(spell_ids),
-    proxy_items: 0,
+    items_with_a_spell: list.length(spell_ids) + proxy_items,
+    proxy_items:,
     played: list.length(spell_ids)
       - list.fold(refused, 0, fn(sum, entry) { sum + entry.1 }),
     refused:,
@@ -176,6 +185,10 @@ pub fn render(report report: Report) -> String {
         "Item use: "
         <> int.to_string(report.items_with_a_spell)
         <> " Item2 rows cast a spell when used; "
+        <> int.to_string(report.proxy_items)
+        <> " are proxy items (Item2.flags 0x4000, built by the client from Item2 74201, which has no spell): the client never sends a use for it; of the other "
+        <> int.to_string(report.played + refused)
+        <> ", "
         <> int.to_string(report.played)
         <> " are played and "
         <> int.to_string(refused)
