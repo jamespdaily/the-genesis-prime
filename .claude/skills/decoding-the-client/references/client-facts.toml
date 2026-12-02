@@ -12033,10 +12033,10 @@ grade = "fairly sure"
 gap = "How the server grants virtual items (loot, activation) is not in the client."
 
 ["QuestObjective.type.38"]
-statement = "QuestObjective type 38: deliver a work order (a tradeskill schematic to be delivered, flag 0x400). Locating it raises WorkOrderLocate. 2520 rows, 6 in the start zones."
-proof = "Saved C 0x140551d40.c (schematic delivery text) and 0x140553890.c (type 0x26 raises WorkOrderLocate); QuestObjective.tbl."
+statement = "QuestObjective type 38: a work-order objective. Its data is a TradeskillSchematic2 id (the Lua handler passes it to CraftingLib.GetSchematicInfo), its flags are 0x400 in all 2520 rows, and locating it raises WorkOrderLocate with it. The needed count is the row's count and the progress is a plain integer. Nothing in the client says what raises its progress. The row carries its own texts."
+proof = "Saved C 0x140553890.c (type 0x26 raises WorkOrderLocate with the data); TradeskillContainer.lua OnLocateAchievement(idSchematic) lines 108-133; 0x140551840 (needed count) and 0x1405517a0 (checklist types) leave type 38 as a plain count; QuestObjective.tbl (`gleam run -m tools/table_rows -- QuestObjective type=38`); no case 0x26 in 0x140551d40.c, and a grep of the decompiled client for a type 0x26 test found no other reader."
 grade = "fairly sure"
-gap = "Not needed in the start zones beyond 6 rows; the delivery rule is not decoded."
+gap = "What raises the progress is not in the client: the grep covered the decompiled files, not a complete list of readers."
 
 ["QuestObjective.type.5"]
 statement = "QuestObjective type 5: a scripted objective. The client gives it no rule of its own. Its data has no single meaning: 1267 of the 1556 rows have 0, and in the training simulation the data is a Creature2 id (73463, 73494), a WorldZone id (5968, 4965) or an id with no row (73468). QuestObjectiveCountsUnit counts no unit for it, and its only type-specific client code is the progress floater's sound (0x1b for type 5, else 0x7a or 0x1a). The client sends nothing for it; it shows progress and completion only from the server's 0x361 (progress at the needed count sets the done bit). In the training simulation it stands for detonating a mine (21287, 21340, 21318 and the Dominion 21313 to 21315; Creature2.73463.detonate) and for the In-Game Store (21267, 21371, 21372, 21374, 21375: a purchase for 21267, 21371 and 21375, opening the store for 21372 and 21374). 99 rows in the start zones."

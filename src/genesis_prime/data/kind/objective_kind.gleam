@@ -143,6 +143,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     31 -> Placeholder
     32 -> CollectVirtualItem(VirtualItemId(data))
     33 -> CraftItem(TradeskillSchematic2Id(data))
+    38 -> ObtainSchematic(TradeskillSchematic2Id(data))
     46 -> KillByDifficulty(Creature2DifficultyId(data))
     other -> Unread(type_number: other)
   }
@@ -641,7 +642,8 @@ pub fn is_checklist(
 /// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15, 31 and
 /// 46 differ from the decode: 10, 13, 15, 31 and 46 decode but advance no objective
 /// (progress of 10 and 13 comes only from the server, no kill advances 15 or 46, 31 is
-/// not shown). Types 27 and 28 both count a use of the creature of their
+/// not shown). Type 38 counts the held count of its schematic's output item, a guess of the server.
+/// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {
   case kind_of(type_number:, data: 0) {

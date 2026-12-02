@@ -178,7 +178,7 @@ fn quest_objectives() -> EngineDeclaration {
     // one, and kill objectives count a kill: type 2 by the creature, types 8 and 16 by a
     // TargetGroup (genesis_prime/character/quest/objective). Types 15 and 46 need a unit's cluster
     // and rank the server does not hold, so no kill advances them. Collect
-    // (types 4 and 33) objectives take the held count and visit (type 17) objectives the
+    // (types 4, 33 and 38) objectives take the held count and visit (type 17) objectives the
     // player's zone chain, both after every change of either. A use of a creature whose
     // row names the objective counts a scripted objective (type 5) or a collectible
     // (type 32), which the partial list states the reasons of. Checklist objectives (types
@@ -215,6 +215,11 @@ fn quest_objectives() -> EngineDeclaration {
         type_number: 32,
         reason: "a use of a creature linked to the objective by its row (a finished activate cast, or a use with no activate spell) counts one, which is a guess; 293 of the 709 rows have a linked creature, and the 416 others have no source; the 12 linked creatures whose Collect click sends 0x14f are not counted, and a linked creature with no stored spawn is not placed",
         fact_key: "QuestObjective.type.32.sources",
+      ),
+      Missing(
+        type_number: 38,
+        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess; 1548 rows have a TradeskillSchematic2 row and count that way, and the 972 rows with no TradeskillSchematic2 row count nothing",
+        fact_key: "QuestObjective.type.38",
       ),
     ],
     unread_rows: no_unread_rows,

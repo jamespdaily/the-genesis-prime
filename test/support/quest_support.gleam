@@ -358,6 +358,17 @@ pub fn with_objectives(
   edits edits: List(#(Int, String, Int)),
   body body: fn(table_store.Tables) -> a,
 ) -> a {
+  with_objectives_reaching(edits:, reaching: [], body:)
+}
+
+/// `with_objectives`, also keeping the rows these `reaching` roots (a table and a row id)
+/// name and what they reach: an edit that changes the type of an objective can cut the
+/// row the old type reached from the closure.
+pub fn with_objectives_reaching(
+  edits edits: List(#(Int, String, Int)),
+  reaching roots: List(#(String, Int)),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
   let rows =
     list.fold(edits, fixture_tables.rows(), fn(rows, edit) {
       case
@@ -369,7 +380,7 @@ pub fn with_objectives(
         Error(refusal) -> panic as fixture_tables.describe(refusal)
       }
     })
-  fixture_tables.on_rows(rows:, reaching: [], body:)
+  fixture_tables.on_rows(rows:, reaching: roots, body:)
 }
 
 /// A log of the quest, accepted, with these objectives (by index) done: each at its count

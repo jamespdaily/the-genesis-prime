@@ -1061,7 +1061,10 @@ fn work_order_edits(data data: Int) -> List(#(Int, String, Int)) {
 
 pub fn settle_counts_type_38_through_the_schematic_output_item_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- quest_support.with_objectives(edits: work_order_edits(data: 374))
+  use tables <- quest_support.with_objectives_reaching(
+    edits: work_order_edits(data: 374),
+    reaching: [#("TradeskillSchematic2", 374)],
+  )
   let log =
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: 7415, progress: [0]),
@@ -1112,7 +1115,10 @@ pub fn settle_counts_type_38_through_the_schematic_output_item_test() -> Nil {
 pub fn settle_leaves_a_type_38_objective_with_no_schematic_row_alone_test() -> Nil {
   use <- owned_test.run(60_000)
   // Row 10999 has data 40, which no TradeskillSchematic2 row has (972 type 38 rows are so).
-  use tables <- quest_support.with_objectives(edits: work_order_edits(data: 40))
+  use tables <- quest_support.with_objectives_reaching(
+    edits: work_order_edits(data: 40),
+    reaching: [#("TradeskillSchematic2", 374)],
+  )
   let log =
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: 7415, progress: [0]),

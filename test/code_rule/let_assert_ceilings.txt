@@ -42,7 +42,7 @@ genesis_prime/character/item/currency 1
 genesis_prime/character/item/random_stat 4
 genesis_prime/character/quest/click_objective 1
 genesis_prime/character/quest/communicator 1
-genesis_prime/character/quest/objective 3
+genesis_prime/character/quest/objective 2
 genesis_prime/character/quest/quest 1
 genesis_prime/character/quest/quest_advance 1
 genesis_prime/character/quest/quest_log 6
