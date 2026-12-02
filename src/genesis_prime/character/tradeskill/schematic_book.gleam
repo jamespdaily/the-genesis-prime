@@ -10,8 +10,9 @@
 ////
 //// - **The set** is the TradeskillSchematic2 ids the character learned, kept as the store holds them
 ////   (character_schematic) and added to once the store's answer is `Added` or `AlreadyStored`.
-//// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and two floats written 0.0,
-////   which stay open in the schema (`opcode.0x85f`, 0x1403b6760).
+//// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and two floats written 0.0, the server's guess
+////   (bezgelor's value; the client's table has vectorX and vectorY, and no reader of the floats was
+////   traced). They stay open in the schema (`opcode.0x85f`, 0x1403b6760).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream

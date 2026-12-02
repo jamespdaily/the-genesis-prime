@@ -3645,6 +3645,6 @@ summary = "a crafting recipe the character has learned: the client looks the rec
 fields = [
   { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What are the two floats for a recipe an item taught? The client stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced.", safe_by = "opcode.0x85f" },
-  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What is the second float for a recipe an item taught? Stored with the first (see field_3); no reader of it was traced.", safe_by = "opcode.0x85f" },
+  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What are the two floats for a recipe an item taught? The client stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced. The server writes 0.0, bezgelor's value (a guess, marked as such here); TradeskillSchematic2 has vectorX and vectorY, non-zero on 507 variant rows (all with tradeskillSchematic2IdParent not 0) and 0.0 on every base row, which may be the point a taught variant is placed at." },
+  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What is the second float for a recipe an item taught? Stored with the first (see field_3), which holds the source of the 0.0 and the table's vectorY; no reader of it was traced." },
 ]

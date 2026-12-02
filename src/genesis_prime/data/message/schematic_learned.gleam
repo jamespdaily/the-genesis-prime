@@ -26,14 +26,15 @@ pub type SchematicLearned {
     tradeskill_schematic2_id: Int,
     /// Open: What are the two floats for a recipe an item taught? The client
     /// stores them beside the recipe in the tradeskill's discovered list
-    /// (0x1403b6760 at +0x58) and no reader of them was traced.
-    /// Safe by `opcode.0x85f`: the client's code gives this field no use the
-    /// server needs, and that fact shows its value is safe.
+    /// (0x1403b6760 at +0x58) and no reader of them was traced. The server
+    /// writes 0.0, bezgelor's value (a guess, marked as such here);
+    /// TradeskillSchematic2 has vectorX and vectorY, non-zero on 507 variant
+    /// rows (all with tradeskillSchematic2IdParent not 0) and 0.0 on every base
+    /// row, which may be the point a taught variant is placed at.
     field_3: Int,
     /// Open: What is the second float for a recipe an item taught? Stored with
-    /// the first (see field_3); no reader of it was traced.
-    /// Safe by `opcode.0x85f`: the client's code gives this field no use the
-    /// server needs, and that fact shows its value is safe.
+    /// the first (see field_3), which holds the source of the 0.0 and the
+    /// table's vectorY; no reader of it was traced.
     field_4: Int,
   )
 }
