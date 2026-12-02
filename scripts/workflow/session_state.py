@@ -187,6 +187,11 @@ def milestone_comment(number):
     return (newest["createdAt"], number, newest["body"])
 
 
+def milestone_parents(milestones):
+    """The parent issue numbers named by 'Parent issue: #N' in the descriptions of the open milestones."""
+    return []
+
+
 def where_it_stands():
     issues = json.loads(
         run(["gh", "issue", "list", "--state", "open", "--search", "Milestone in:title",
