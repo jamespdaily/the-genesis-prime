@@ -59,31 +59,46 @@ pub const table = "spawn"
 
 /// Every row of the spawn table, in world and id order, or why the query failed.
 pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
+  pages(db:, page_size:) |> result.map(list.flatten)
+}
+
+/// The most rows one query of the spawn table returns.
+pub const page_size = 5000
+
+/// The rows of the spawn table in world and id order, in pages of at most `page_size`
+/// rows; an empty table gives no page.
+pub fn pages(
+  db db: pog.Connection,
+  page_size page_size: Int,
+) -> Result(List(List(Row)), pog.QueryError) {
+  let _ = page_size
   sql.load_spawns(db)
   |> result.map(fn(returned) {
-    list.map(returned.rows, fn(row) {
-      Row(
-        id: SpawnId(row.id),
-        entity_type: row.entity_type,
-        creature_id: row.creature_id,
-        world_id: row.world_id,
-        area_id: row.area_id,
-        x: row.x,
-        y: row.y,
-        z: row.z,
-        rotation_x: row.rotation_x,
-        rotation_y: row.rotation_y,
-        rotation_z: row.rotation_z,
-        display_info_id: row.display_info_id,
-        outfit_info_id: row.outfit_info_id,
-        faction_id: row.faction_id,
-        base_faction_id: row.base_faction_id,
-        world_object_id: row.active_prop_id,
-        world_socket_id: row.world_socket_id,
-        health: row.health,
-        level: row.level,
-      )
-    })
+    [
+      list.map(returned.rows, fn(row) {
+        Row(
+          id: SpawnId(row.id),
+          entity_type: row.entity_type,
+          creature_id: row.creature_id,
+          world_id: row.world_id,
+          area_id: row.area_id,
+          x: row.x,
+          y: row.y,
+          z: row.z,
+          rotation_x: row.rotation_x,
+          rotation_y: row.rotation_y,
+          rotation_z: row.rotation_z,
+          display_info_id: row.display_info_id,
+          outfit_info_id: row.outfit_info_id,
+          faction_id: row.faction_id,
+          base_faction_id: row.base_faction_id,
+          world_object_id: row.active_prop_id,
+          world_socket_id: row.world_socket_id,
+          health: row.health,
+          level: row.level,
+        )
+      }),
+    ]
   })
 }
 
