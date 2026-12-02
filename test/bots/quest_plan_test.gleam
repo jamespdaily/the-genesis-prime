@@ -10,7 +10,9 @@ import bots/quest_plan.{
   Press, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
   UnhandledObjective, UseUnit, Visit,
 }
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/character/quest/quest as quest_rule
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
@@ -374,7 +376,7 @@ pub fn a_kill_count_is_asked_one_kill_at_a_time_until_needed_test() -> Nil {
     as "5 of 5 moves on"
 }
 
-pub fn a_partial_checklist_never_revisits_a_counted_place_test() -> Nil {
+pub fn a_partial_checklist_visits_the_first_place_whose_bit_is_unset_in_the_directions_order_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   // 21294 counts 3 places (WorldLocation2 51698 to 51700), a bit each (`0x1406113b0`).
@@ -550,6 +552,17 @@ pub fn a_quest_that_needs_a_mention_mentions_it_test() -> Nil {
     assert quest_id == quest
     assert mentioned == mention
       as { "mention of quest " <> int.to_string(quest) }
+    // The planner reads the flag the server's quest rule does (`quest_rule.needs_mention_flag`),
+    // so the Quest2 flags above are the evidence of both.
+    let assert Ok(row) =
+      quest2.get(tables: fixture_tables.shared(), id: Quest2Id(quest))
+      as "the fixture holds the quest"
+    assert quest_row.has_flag(
+        flags: row.flags,
+        flag: quest_rule.needs_mention_flag,
+      )
+      == mention
+      as { "Quest2 flags of quest " <> int.to_string(quest) }
   })
 }
 
