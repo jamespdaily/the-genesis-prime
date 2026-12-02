@@ -2518,6 +2518,9 @@ pub fn the_report_counts_click_targets_test() -> Nil {
     list.drop_while(lines, fn(line) {
       !string.starts_with(line, "click objectives:")
     })
+    |> list.take_while(fn(line) {
+      !string.starts_with(line, "talk, use, choice and receiver stands:")
+    })
   let assert [click_line, skip_line] = from_click
     as "the click line, then the skip"
   assert click_line
@@ -2944,13 +2947,26 @@ fn stood(placed placed: Placed, creature creature: Int) -> List(Row) {
   list.filter(placed.stand_rows, fn(row: Row) { row.creature_id == creature })
 }
 
-/// The placement the load makes over the content tables with the world's one stored row.
+/// The Exile twins of the Dominion's talk, use, choice and receiver creatures, which the
+/// world database stores in World 3460: Dorian 73491, the turn-in 74812, the talk 73604, the
+/// terminals 73606 and 73605, and the projector 73419.
+const exile_twins = [73_491, 74_812, 73_604, 73_606, 73_605, 73_419]
+
+/// The placement the load makes over the content tables with the world's one stored row and
+/// the Exile twins' rows, as the world database holds them.
 fn placed_in_the_world(tables tables: store.Tables) -> Placed {
   placed_by_the_load(
     tables:,
-    stored: the_world_holds_spawns(tables:),
+    stored: stored_twins(tables:),
     factions: creature_faction.none(),
   )
+}
+
+/// The world's one stored row, then a row of each Exile twin.
+fn stored_twins(tables tables: store.Tables) -> List(Row) {
+  list.index_map([filler, ..exile_twins], fn(creature_id, index) {
+    stored(tables:, id: index + 1, creature_id:, world_id: world)
+  })
 }
 
 pub fn a_talked_to_creature_with_no_stored_spawn_stands_at_its_objectives_marker_test() -> Nil {
@@ -3074,38 +3090,24 @@ pub fn a_terminal_stands_at_its_own_choice_objectives_marker_test() -> Nil {
 pub fn a_creature_a_stored_row_serves_in_the_world_is_not_placed_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // The Exile twins stand in the world database: Dorian 73491, the turn-in 74812, the
-  // talk 73604, the terminals 73606 and 73605, and the projector 73419.
-  let exile = [73_491, 74_812, 73_604, 73_606, 73_605, 73_419]
-  let stored_rows =
-    list.index_map([filler, ..exile], fn(creature_id, index) {
-      stored(tables:, id: index + 1, creature_id:, world_id: world)
-    })
-  let placed =
-    placed_by_the_load(
-      tables:,
-      stored: stored_rows,
-      factions: creature_faction.none(),
-    )
+  let placed = placed_in_the_world(tables:)
+  // The Exile twins stand in the world database (their rows are `stored_twins`).
   assert stood(placed:, creature: juro) != []
     as "the Dominion's creatures, which no stored row serves, are placed"
-  assert list.all(exile, fn(creature_id) {
+  assert list.all(exile_twins, fn(creature_id) {
     stood(placed:, creature: creature_id) == []
   })
     as "a stored row of the creature in the marker's world serves it"
-  assert list.all(placed.stand_rows, fn(row: Row) {
-    list.contains(
-      [
-        juro,
-        artemis,
-        artemis_docking,
-        levian_bay_terminal,
-        crimson_isle_terminal,
-      ],
-      row.creature_id,
+  let unplaced =
+    placed_by_the_load(
+      tables:,
+      stored: the_world_holds_spawns(tables:),
+      factions: creature_faction.none(),
     )
+  assert list.any(exile_twins, fn(creature_id) {
+    stood(placed: unplaced, creature: creature_id) != []
   })
-    as "the Exile side stands as the stored rows hold it: only the Dominion's creatures are placed"
+    as "the same creatures are placed when no stored row serves them"
 }
 
 pub fn the_new_stands_leave_every_placed_id_where_it_was_test() -> Nil {
@@ -3212,6 +3214,14 @@ pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_
     |> list.filter(fn(row: Row) { row.world_id == world })
     |> list.map(fn(row: Row) { row.creature_id })
     |> set.from_list
+  let stored_here =
+    list.filter(stored, fn(row: Row) { row.world_id == world })
+    |> list.map(fn(row: Row) { row.creature_id })
+    |> set.from_list
+  assert list.all(placed.stand_rows, fn(row: Row) {
+    !set.contains(stored_here, row.creature_id)
+  })
+    as "no stand repeats a creature a stored row holds in the world: the Exile side stands as the world database holds it"
   let in_the_world = fn(marker_id) {
     case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
       Ok(marker) -> marker.world_id == world

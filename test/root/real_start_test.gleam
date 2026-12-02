@@ -33,6 +33,7 @@ import gleam/option
 import gleam/result
 import gleam/string
 import load/load_player.{Account}
+import pog
 import root/real_start_node
 import root/serving_node.{type Node}
 import support/client_tables
@@ -85,7 +86,14 @@ fn with_node(
         as "the spawn fixture imports"
       Nil
     }
-    False -> Nil
+    False -> {
+      // The migrations' 27 Daguns are the training world's one stored spawn; with it the
+      // world would hold spawns and the content load would place the quest creatures
+      // (`objective_spawn`), so the node's database holds none.
+      let assert Ok(_) = pog.query("delete from spawn") |> pog.execute(pool)
+        as "the migrations' spawns are removed"
+      Nil
+    }
   }
   use terrain <- with_terrain(
     tables:,

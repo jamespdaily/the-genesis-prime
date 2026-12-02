@@ -4,9 +4,9 @@ Spellslinger Exile	tutorial_script	56	finished
 Engineer Exile	tutorial_script	56	finished
 Stalker Exile	tutorial_script	56	finished
 Medic Exile	tutorial_script	56	finished
-Warrior Dominion	tutorial_script	1	stopped: the entry granted quest 10521
-Spellslinger Dominion	tutorial_script	1	stopped: the entry granted quest 10521
-Engineer Dominion	tutorial_script	1	stopped: the entry granted quest 10521
-Stalker Dominion	tutorial_script	1	stopped: the entry granted quest 10521
-ESPer Dominion	tutorial_script	1	stopped: the entry granted quest 10521
-Medic Dominion	tutorial_script	1	stopped: the entry granted quest 10521
+Warrior Dominion	dominion_tutorial_script	56	finished
+Spellslinger Dominion	dominion_tutorial_script	56	finished
+Engineer Dominion	dominion_tutorial_script	56	finished
+Stalker Dominion	dominion_tutorial_script	56	finished
+ESPer Dominion	dominion_tutorial_script	56	finished
+Medic Dominion	dominion_tutorial_script	56	finished

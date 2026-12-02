@@ -99,8 +99,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a migrated database loads"
   let world = content_spawn.world(key:, world_id: 3460)
-  assert dict.size(world.by_id) == 27 + 12 + 4
-    as "migration 0008's 27 Virtual Defense Daguns, and the 16 creatures that start of the ones the fixture's kill objectives with a marker in World 3460 place, the boss and the four Sim-Turrets included"
+  assert dict.size(world.by_id) == 27 + 12 + 4 + 6
+    as "migration 0008's 27 Virtual Defense Daguns, the 16 creatures that start of the ones the fixture's kill objectives with a marker in World 3460 place, the boss and the four Sim-Turrets included, and the 6 that start of the talk, use and receiver stands the fixture's rows hold (Creature2 74812, 73491, 74861 at two markers, 74863 and 73421)"
   assert count_of(spawns: world.by_id, creature: 73_465) == 27
     as "the 27 Virtual Defense Daguns are the stored spawns the template holds"
   assert list.map([73_492, 73_567, 73_473, 73_566], fn(creature) {
@@ -502,8 +502,8 @@ pub fn a_database_that_answers_late_is_waited_for_and_loaded_from_test() -> Nil 
     == Error(Nil)
     as "it was told five times that the database was away"
   assert dict.size(content_spawn.world(key:, world_id: 3460).by_id)
-    == 27 + 12 + 4
-    as "the 27 stored spawns and the 16 marker-placed ones that start"
+    == 27 + 12 + 4 + 6
+    as "the 27 stored spawns, the 16 kill-placed ones and the 6 talk, use and receiver stands that start"
 }
 
 pub fn a_database_whose_migrations_differ_stops_the_load_with_the_difference_test() -> Nil {

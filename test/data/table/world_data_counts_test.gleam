@@ -178,7 +178,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "the creature_faction table reads"
   let assert Ok(chosen) = creature_faction.select(rows: faction_rows, tables:)
     as "the chosen factions pass the load's own check"
-  let placed =
+  let placement =
     objective_spawn.place(
       tables:,
       stored: rows,
@@ -187,7 +187,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       kills: content_support.objective_ids(table: kill_objective.table),
       clicks: content_support.objective_ids(table: click_objective.table),
       grounds: dict.new(),
-    ).rows
+    )
+  let placed = placement.rows
   assert list.count(placed, fn(row) { row.creature_id == 74_862 }) == 2
     as "the Dominion Sim-Turret has no stored row, so its 2 are placed; the Exile Sim-Turret's 2 stored rows hold it"
   let stored_worlds = set.from_list(list.map(rows, fn(row) { row.world_id }))
@@ -210,6 +211,25 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     |> result.map(fn(world) { world.started })
     |> result.unwrap(0)
   }
+  // The talk, use, choice and receiver stands start beside them, in the training world only.
+  let stands_selection =
+    spawn.select(
+      rows: placement.stand_rows,
+      tables:,
+      formulas: rating.formulas(tables:),
+      kinds: spawn_support.turret_kinds(),
+      vendor_creatures: set.new(),
+      factions: chosen,
+    )
+  let stands_started_in = fn(world_id) {
+    list.find(stands_selection.coverage, fn(world) {
+      world.world_id == world_id
+    })
+    |> result.map(fn(world) { world.started })
+    |> result.unwrap(0)
+  }
+  assert list.all(placement.stand_rows, fn(row) { row.world_id == 3460 })
+    as "the stands are in the training world only"
   let clicked =
     objective_spawn.place(
       tables:,
@@ -241,7 +261,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       799 + placed_started_in(990),
       13_507 + 38 + placed_started_in(1061) + 39,
       851 + placed_started_in(1387),
-      66 + 27 + 2 + placed_started_in(3460),
+      66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
       0,
     ]
@@ -414,12 +434,21 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     list.count(objects, fn(object) { object.unit_type == unit_type })
   }
   assert list.map(spawn.object_types, of_type(objects, _))
-    == [171, 4380 + 135, 17_904 + 71, 491 + 4, 101, 239, 79 + 2, 1178 + 23]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32), by type"
+    == [
+      171,
+      4380 + 135,
+      17_904 + 71 + 1,
+      491 + 4,
+      101,
+      239,
+      79 + 2,
+      1178 + 23 + 2,
+    ]
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
-    == [0, 0, 302, 0, 0, 0, 0, 15 + 3]
-    as "world 3460's static objects, by type: the 3 Dominion mines placed at their markers (Creature2 73463, 73667 and 73668) are type 32 beside its 15 stored"
+    == [0, 0, 302 + 1, 0, 0, 0, 0, 15 + 3 + 2]
+    as "world 3460's static objects, by type: the 3 Dominion mines placed at their markers (Creature2 73463, 73667 and 73668) and the 2 Dominion terminals are type 32 beside its 15 stored, and Juro 74778 is type 10 beside its 302"
   assert list.all(objects, fn(object) {
     case object.unit_type {
       static_object.Turret | static_object.SimpleCollidable ->

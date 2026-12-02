@@ -21,7 +21,8 @@
 ////   order is the server's choice. Its giver is read from Creature2 `questIdGiven`.
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
-////   (`departures.landing`) is the quest's `WorldLocation2IdReceiver`: this bot's choice.
+////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
+////   choice, the terminal a character of its faction and race takes in retail.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
 ////   progress or its quest changed state, the departure came, or the awaited state or grant
 ////   came. A duplicate or another quest's update is no change; an unchanged action is read
@@ -33,6 +34,7 @@
 
 import bots/bot_frames
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
@@ -40,13 +42,12 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, WorldLocation2Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -66,10 +67,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
-
-/// The Quest2 flag of a quest that is mentioned before it is accepted (`needs_mention_flag`
-/// of the server's quest rule).
-const mention_flag = 0x400
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings,
 /// the creature kinds the server chose (turrets are the kinds with a guard) and the Veteran
@@ -126,7 +123,7 @@ pub type Reason {
   UnhandledObjective(quest_id: Int, slot: Int, type_number: Int)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
-  /// No terminal of the departure's group lands where the quest's receiver is.
+  /// No terminal of the departure's group lands at the bot's Veteran landing.
   NoTerminal(quest_id: Int)
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
@@ -514,7 +511,7 @@ fn candidate(
                 givers:,
                 mention: quest_row.has_flag(
                   flags: row.flags,
-                  flag: mention_flag,
+                  flag: quest_rule.needs_mention_flag,
                 ),
               )
           }
@@ -658,7 +655,7 @@ fn slot_action(
         unhandled:,
       )
     objective_kind.UseGroup(target_group_id:) ->
-      departure(tables:, quest_id:, slot:, group: target_group_id.value)
+      departure(sources:, quest_id:, slot:, group: target_group_id.value)
     objective_kind.Unconditional
     | objective_kind.CollectItem(..)
     | objective_kind.ServerChecklist
@@ -842,27 +839,24 @@ fn kill(
   }
 }
 
-/// The use of the terminal of the group whose landing is where the quest's receiver is (this
-/// bot's choice of terminal; `departures` knows each terminal's landing), with the base of
-/// the spell its window opens for.
+/// The use of the terminal of the group whose landing is the bot's Veteran landing
+/// (`Sources.veteran_landing`: the Veteran start of its faction and race, so it leaves by the
+/// terminal a character of its race takes in retail; `departures` knows each terminal's
+/// landing and the client offers every terminal to every race), with the base of the spell
+/// its window opens for.
 fn departure(
-  tables tables: table_store.Tables,
+  sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
   group group: Int,
 ) -> Action {
+  let tables = sources.tables
   let found = {
     use log <- result.try(
       quest_log.from_rows(rows: [store.CompletedRow(quest_id:, at: 0)], tables:)
       |> result.replace_error(Nil),
     )
     let view = quest_log.view(log:)
-    use quest <- result.try(quest2.get(tables:, id: Quest2Id(quest_id)))
-    use location <- result.try(world_location2.get(
-      tables:,
-      id: WorldLocation2Id(quest.world_location2_id_receiver),
-    ))
-    use receiver <- result.try(start_place.of_row(row: location))
     use terminal <- result.try(
       list.find(target_group.listed_creatures(tables:, group:), fn(creature) {
         departures.landing(
@@ -870,7 +864,7 @@ fn departure(
           quests: view,
           creature_id: Creature2Id(creature),
         )
-        == Ok(receiver)
+        == Ok(sources.veteran_landing)
       }),
     )
     use window_base <- result.map(window_base(tables:, terminal:))
@@ -885,13 +879,8 @@ fn window_base(
   tables tables: table_store.Tables,
   terminal terminal: Int,
 ) -> Result(Int, Nil) {
-  use row <- result.try(creature2.get(tables:, id: Creature2Id(terminal)))
-  use column <- result.try(
-    list.find(activate.creature_of(row:).columns, fn(column) {
-      column.spell4_id != 0
-    }),
-  )
-  spell4.get(tables:, id: Spell4Id(column.spell4_id))
+  use #(_, spell4_id) <- result.try(activation_of(tables:, creature: terminal))
+  spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
 }
 

@@ -29,6 +29,17 @@
 //// - Click skips and unread links are reported (`click_skipped`, `unread_links`).
 //// - A placed creature respawns at its place as a stored row's does.
 //// - A placed click target stays after it is used.
+//// - Talk, use, choice and receiver stands, in the training world (`start_place.training_world`)
+////   only: the creature of a QuestObjective type 3 or 12 (its data), the terminal of a type
+////   23 choice objective (`departures.choice_terminal`), and the creature that receives a
+////   quest at its Quest2 `WorldLocation2IdReceiver` (Creature2 `questIdReceive`) stands once
+////   at the row's centre unless a stored row of it, of any unit type, is in the world
+////   (`stored_creatures`: a terminal is stored as a static object). Of the
+////   creatures that receive one quest at one row the one that receives the fewest quests
+////   stands, the lowest id on a tie, and none when a stored row holds one of them: the
+////   client has no rule for which stands, so this is the server's marked guess (the Exile
+////   twin, Quest2 10520's row 51693, stands only 74812, which receives 1 quest where 73491
+////   receives 3). The Exile's stored rows win, so its side is unchanged.
 
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
@@ -40,6 +51,7 @@ import genesis_prime/data/table/id.{
   Creature2Id, QuestObjectiveId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
@@ -48,8 +60,10 @@ import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer, Turret}
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
@@ -170,7 +184,9 @@ pub fn place(
     |> combined
   let #(click_stands, click_skipped, unread_links) =
     click_stands(tables:, clicks:, worlds:, stored:)
-  let sizes = ring_sizes(stands:, click_stands:)
+  let #(talk_stands, stand_skipped) =
+    talk_stands(tables:, worlds:, stored: stored_creatures(stored:))
+  let sizes = ring_sizes(stands:, click_stands:, talk_stands:)
   let ranks = rank_space(tables:)
   let rows =
     list.flat_map(stands, fn(stand) {
@@ -225,14 +241,44 @@ pub fn place(
         )
       })
     })
+  let click_slots = click_slot_counts(click_stands:)
+  let stand_rows =
+    list.flat_map(talk_stands, fn(stand) {
+      let taken =
+        result.unwrap(dict.get(kill_slots, stand.marker.row.id), 0)
+        + result.unwrap(dict.get(click_slots, stand.marker.row.id), 0)
+      list.index_map(stand.wants, fn(want, index) {
+        spawn.Row(
+          ..spawn.creature_row(
+            looks:,
+            factions:,
+            id: placed_id(
+              blocks: ranks.stands,
+              marker: stand.marker,
+              creature: want.creature,
+              nth: 0,
+            ),
+            creature: want.creature,
+            place: slot_place(
+              marker: stand.marker,
+              slot: taken + index,
+              slots: ring_size(sizes:, marker: stand.marker),
+              grounds:,
+            ),
+            level: None,
+          ),
+          entity_type: paired_unit_type(creature: want.creature),
+        )
+      })
+    })
   Placed(
     rows:,
     skipped:,
     click_rows:,
     click_skipped:,
     unread_links:,
-    stand_rows: [],
-    stand_skipped: [],
+    stand_rows:,
+    stand_skipped:,
   )
 }
 
@@ -302,7 +348,11 @@ type Block {
 /// the kill rows' and the click rows' apart. A kill row of a creature at a marker takes
 /// the block's `start` plus its nth stand there; a click row stands once.
 type RankSpace {
-  RankSpace(kills: Dict(#(Int, Int), Block), clicks: Dict(#(Int, Int), Block))
+  RankSpace(
+    kills: Dict(#(Int, Int), Block),
+    clicks: Dict(#(Int, Int), Block),
+    stands: Dict(#(Int, Int), Block),
+  )
 }
 
 /// The ranks of the client's tables alone, so that no stored row, added or deleted, moves
@@ -342,9 +392,17 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
     })
     |> list.map(fn(key) { #(key, 1) })
     |> dict.from_list
+  // The talk, use, choice and receiver stands, as every pair the tables name in the training
+  // world with no stored row to hold its creature: a block of one each, after the clicks'.
+  let stand_sizes =
+    talk_pairs(tables:, stored: set.new()).0
+    |> list.map(fn(pair) { #(#(pair.marker_id, pair.creature.id), 1) })
+    |> dict.from_list
   let #(kills, kill_ranks) = blocks_from(sizes: kill_sizes, start: 0)
-  let #(clicks, _) = blocks_from(sizes: click_sizes, start: kill_ranks)
-  RankSpace(kills:, clicks:)
+  let #(clicks, click_ranks) =
+    blocks_from(sizes: click_sizes, start: kill_ranks)
+  let #(stands, _) = blocks_from(sizes: stand_sizes, start: click_ranks)
+  RankSpace(kills:, clicks:, stands:)
 }
 
 /// `sizes` with, for each creature of the job at each marker, the ranks the job deals it
@@ -409,8 +467,8 @@ type Stand {
   Stand(marker: Marker, creatures: List(Creature2))
 }
 
-/// The click targets one marker stands, in creature id order, after the creatures
-/// of its kill `Stand`.
+/// The click, talk, use, choice and receiver targets one marker stands, in creature id order,
+/// after the creatures of its kill `Stand`.
 type ClickStand {
   ClickStand(marker: Marker, wants: List(Want))
 }
@@ -470,11 +528,22 @@ fn kill_slot_counts(stands stands: List(Stand)) -> Dict(Int, Int) {
   |> dict.from_list
 }
 
-/// How many creatures each marker stands in all, kill and click, by the marker's id:
-/// the slots of its ring.
+/// How many click targets each marker stands, by the marker's id.
+fn click_slot_counts(
+  click_stands click_stands: List(ClickStand),
+) -> Dict(Int, Int) {
+  list.map(click_stands, fn(stand) {
+    #(stand.marker.row.id, list.length(stand.wants))
+  })
+  |> dict.from_list
+}
+
+/// How many creatures each marker stands in all, kill, click, talk, use, choice and
+/// receiver, by the marker's id: the slots of its ring.
 fn ring_sizes(
   stands stands: List(Stand),
   click_stands click_stands: List(ClickStand),
+  talk_stands talk_stands: List(ClickStand),
 ) -> Dict(Int, Int) {
   let add = fn(sizes: Dict(Int, Int), marker: Marker, more: Int) {
     dict.upsert(sizes, marker.row.id, fn(held) { option.unwrap(held, 0) + more })
@@ -483,9 +552,11 @@ fn ring_sizes(
     list.fold(stands, dict.new(), fn(sizes, stand) {
       add(sizes, stand.marker, list.length(stand.creatures))
     })
-  list.fold(click_stands, with_kills, fn(sizes, stand) {
-    add(sizes, stand.marker, list.length(stand.wants))
-  })
+  list.fold(
+    list.append(click_stands, talk_stands),
+    with_kills,
+    fn(sizes, stand) { add(sizes, stand.marker, list.length(stand.wants)) },
+  )
 }
 
 /// The slots of the marker's ring. Every marker that has a row to place is in
@@ -533,8 +604,18 @@ fn click_stands(
     list.filter(wants, fn(want) {
       !set.contains(served, #(want.creature.id, want.marker_id))
     })
+  let #(stands, not_started) = stands_of_wants(wants: unserved)
+  #(stands, list.unique(list.append(marker_skips, not_started)), unread_links)
+}
+
+/// The stands of these wants, marker by marker in marker id order, each creature once at a
+/// marker in creature-id order, and the wants whose unit type the server does not start
+/// (`NotStarted`).
+fn stands_of_wants(
+  wants wants: List(Want),
+) -> #(List(ClickStand), List(Skipped)) {
   let #(started, unstarted) =
-    list.partition(unserved, fn(want) {
+    list.partition(wants, fn(want) {
       spawn.starts_entity_type(entity_type: paired_unit_type(
         creature: want.creature,
       ))
@@ -562,7 +643,160 @@ fn click_stands(
         as "a chunk of a list holds at least one element"
       ClickStand(marker: first.marker, wants: group)
     })
-  #(stands, list.unique(list.append(marker_skips, not_started)), unread_links)
+  #(stands, not_started)
+}
+
+/// One creature that stands at one marker of the training world for a talk, use, choice or
+/// receiver: `source_id` is the QuestObjective's id, or the Quest2's for a receiver.
+type TalkPair {
+  TalkPair(source_id: Int, creature: Creature2, marker_id: Int)
+}
+
+/// The talk, use, choice and receiver stands: each creature of `talk_pairs` that no stored
+/// row of any unit type has in its marker's world (`stored`) stands once at the marker, as the unit type its
+/// CreationTypeEnum pairs with, and the pairs that were not placed (the marker's world holds
+/// no stored spawn, or the unit type is one the server does not start, or the objective's
+/// creature has no Creature2 row).
+fn talk_stands(
+  tables tables: table_store.Tables,
+  worlds worlds: Set(Int),
+  stored stored: Set(#(Int, Int)),
+) -> #(List(ClickStand), List(Skipped)) {
+  let #(pairs, no_rows) = talk_pairs(tables:, stored:)
+  let #(wants, marker_skips) =
+    list.map(pairs, fn(pair) {
+      case marker_of(tables:, worlds:, marker_id: pair.marker_id) {
+        Ok(marker) ->
+          Ok(Want(
+            objective_id: pair.source_id,
+            creature: pair.creature,
+            marker_id: pair.marker_id,
+            marker:,
+          ))
+        Error(why) -> Error(Skipped(pair.source_id, why))
+      }
+    })
+    |> partitioned
+  let unserved =
+    list.filter(wants, fn(want) {
+      !set.contains(stored, #(want.marker.row.world_id, want.creature.id))
+    })
+  let #(stands, not_started) = stands_of_wants(wants: unserved)
+  #(stands, list.unique(list.flatten([no_rows, marker_skips, not_started])))
+}
+
+/// Every creature the training world's QuestObjective types 3 and 12 (their data), type 23
+/// choices (`departures.choice_terminal`) and Quest2 receiver rows name, with the marker it
+/// stands at, and the objectives whose creature has no Creature2 row. A marker with no
+/// WorldLocation2 row, or in another world, is none: the stands are the training world's
+/// only. A receiver row is stood by one creature of those that receive its quest, the one
+/// that receives the fewest quests (the lowest id on a tie), and by none when a stored row
+/// of one of them is in the world (`stored`): the client names every receiver and has no rule
+/// for which stands, so the choice is the server's marked guess.
+fn talk_pairs(
+  tables tables: table_store.Tables,
+  stored stored: Set(#(Int, Int)),
+) -> #(List(TalkPair), List(Skipped)) {
+  let in_the_training_world = fn(marker_id: Int) {
+    case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
+      Ok(row) -> row.world_id == start_place.training_world
+      Error(Nil) -> False
+    }
+  }
+  let #(objective_pairs, no_rows) =
+    quest_objective.all(tables)
+    |> list.filter_map(fn(objective) {
+      case
+        list.filter(quest_row.marker_ids(objective:), in_the_training_world),
+        stood_creature_id(objective:)
+      {
+        [], _ | _, Error(Nil) -> Error(Nil)
+        markers, Ok(creature_id) -> Ok(#(objective, creature_id, markers))
+      }
+    })
+    |> list.map(fn(entry) {
+      let #(objective, creature_id, markers) = entry
+      case creature2.get(tables, Creature2Id(creature_id)) {
+        Ok(creature) ->
+          Ok(
+            list.map(markers, fn(marker_id) {
+              TalkPair(source_id: objective.id, creature:, marker_id:)
+            }),
+          )
+        Error(Nil) -> Error(Skipped(objective.id, NoCreatureRow(creature_id:)))
+      }
+    })
+    |> partitioned
+  let receivers = receivers_by_quest(tables:)
+  let receiver_pairs =
+    quest2.all(tables)
+    |> list.filter_map(fn(quest) {
+      let marker_id = quest.world_location2_id_receiver
+      use <- bool.guard(
+        when: !in_the_training_world(marker_id),
+        return: Error(Nil),
+      )
+      use candidates <- result.try(dict.get(receivers, quest.id))
+      use <- bool.guard(
+        when: list.any(candidates, fn(candidate) {
+          set.contains(stored, #(start_place.training_world, candidate.id))
+        }),
+        return: Error(Nil),
+      )
+      use fewest <- result.map(receiving_fewest(candidates:))
+      TalkPair(source_id: quest.id, creature: fewest, marker_id:)
+    })
+  #(list.append(list.flatten(objective_pairs), receiver_pairs), no_rows)
+}
+
+/// The creature a talk, use or choice objective stands: the data's creature of a type 3 or
+/// 12, a choice objective's terminal.
+fn stood_creature_id(objective objective: QuestObjective) -> Result(Int, Nil) {
+  let kind = objective_kind.of_row(objective)
+  case
+    objective_kind.talked_creature(kind),
+    objective_kind.used_creature(kind)
+  {
+    Ok(creature), _ | _, Ok(creature) -> Ok(creature.value)
+    Error(Nil), Error(Nil) ->
+      departures.choice_terminal(objective_id: objective.id)
+      |> option.map(fn(terminal) { terminal.value })
+      |> option.to_result(Nil)
+  }
+}
+
+/// The creatures that receive each quest (Creature2 `questIdReceive00` to 24), by quest id.
+fn receivers_by_quest(
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(Creature2)) {
+  list.fold(creature2.all(tables), dict.new(), fn(by_quest, creature) {
+    creature_quest.received_quest_ids(creature)
+    |> list.filter(fn(quest_id) { quest_id != 0 })
+    |> list.unique
+    |> list.fold(by_quest, fn(by_quest, quest_id) {
+      dict.upsert(by_quest, quest_id, fn(held) {
+        [creature, ..option.unwrap(held, [])]
+      })
+    })
+  })
+}
+
+/// The candidate that receives the fewest quests, the lowest id on a tie.
+fn receiving_fewest(
+  candidates candidates: List(Creature2),
+) -> Result(Creature2, Nil) {
+  let received = fn(creature) {
+    creature_quest.received_quest_ids(creature)
+    |> list.filter(fn(quest_id) { quest_id != 0 })
+    |> list.unique
+    |> list.length
+  }
+  candidates
+  |> list.sort(fn(a, b) {
+    int.compare(received(a), received(b))
+    |> order.break_tie(int.compare(a.id, b.id))
+  })
+  |> list.first
 }
 
 /// Every (objective, creature, marker) of the click table's objectives: each creature of
@@ -858,6 +1092,15 @@ pub fn held_by(
   |> set.from_list
 }
 
+/// The (world, creature) pairs any stored spawn has, of any unit type: a creature the world
+/// database stands as a static object (a departures terminal, unit type 32) is there as the
+/// client draws it, so `held_by`, which counts only the rows that start as creatures, is not
+/// the test of whether a talk, use, choice or receiver creature needs a stand.
+fn stored_creatures(stored stored: List(Row)) -> Set(#(Int, Int)) {
+  list.map(stored, fn(row) { #(row.world_id, row.creature_id) })
+  |> set.from_list
+}
+
 /// The markers of the job in each world they are in, worlds in the order their markers
 /// first show them and each world's markers in column order.
 fn markers_by_world(job job: Job) -> List(#(Int, List(Marker))) {
@@ -1109,6 +1352,19 @@ pub fn report(placed placed: Placed) -> List(String) {
       describe(noun: "click objective", skipped:)
     }),
     list.map(placed.unread_links, fn(link) { describe_link(link:) }),
+    [
+      "talk, use, choice and receiver stands: placed "
+      <> int.to_string(list.length(placed.stand_rows))
+      <> " creatures with no stored spawn in the training world, skipped "
+      <> int.to_string(list.length(placed.stand_skipped))
+      <> " pairs",
+    ],
+    list.map(placed.stand_skipped, fn(skipped) {
+      describe(
+        noun: "talk, use, choice or receiver stand of objective or quest",
+        skipped:,
+      )
+    }),
   ])
 }
 
@@ -1129,6 +1385,11 @@ pub fn labelled(
       }),
       list.map(placed.click_rows, fn(row) {
         #(number_of(row:), #("click target placement", row))
+      }),
+    )
+    |> list.append(
+      list.map(placed.stand_rows, fn(row) {
+        #(number_of(row:), #("talk, use, choice and receiver placement", row))
       }),
     )
     |> dict.from_list
@@ -1164,6 +1425,14 @@ fn number_of(row row: Row) -> Int {
 /// What the placement leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Objective creature placement",
+      missing: "the creatures of talk, use, choice and receiver objectives outside the training world (World 3460): they stand only where a stored row puts them, and no retail record checks the creatures the client's tables would place there",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
+      missing: "which of the creatures that receive one quest at one receiver row stands there when no stored row of any of them is in the world: the client names them all and has no rule, so the one that receives the fewest quests stands (a guess, Quest2 10523's 74863 over 74861)",
+    ),
     gap.Entry(
       area: "Objective creature placement",
       missing: "the ground under the ring of a marker whose centre is not on the ground (an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws",

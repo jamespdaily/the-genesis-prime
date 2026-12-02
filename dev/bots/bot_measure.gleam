@@ -70,8 +70,9 @@ const achieved = 2
 /// The state of a quest handed in.
 const completed = 3
 
-/// The route's checkpoints in the order the script reaches them: the entry, then each
-/// quest of the Exile's training chain as it is accepted, each objective slot the script
+/// The route's checkpoints of a faction in the order the script reaches them: the Dominion's
+/// (`dominion_route`) or, for any other faction, the Exile's. The Exile's are the entry, then
+/// each quest of its training chain as it is accepted, each objective slot the script
 /// credits (`Quest2.objective0` to `objective05`) and the quest handed in, up to the
 /// Northern Wilds landing (WorldLocation2 42074, world 426). The chain is the one the
 /// Exile's first quest 10513 opens by `preq_quest`; quest 10528 ends Achieved, since the
@@ -84,8 +85,25 @@ pub fn route(faction_id faction_id: Int) -> List(Checkpoint) {
   exile_route()
 }
 
+/// The Dominion's training chain, which its first quest 10521 opens by `preq_quest`, and the
+/// landing at Levian Bay (WorldLocation2 42148, world 1387: the Veteran start of a Dominion
+/// Cassian, a retail record in `start_place`, and the landing of Terminal 74773, which the bot
+/// takes, `quest_plan`). The slots are the Exile route's rule over the nine Quest2 rows: each
+/// slot the script credits, quest 10530 ending Achieved.
 fn dominion_route() -> List(Checkpoint) {
-  exile_route()
+  list.flatten([
+    [Entered],
+    chain_quest(10_521, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_532, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_524, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_533, objectives: [0], ends: completed),
+    chain_quest(10_526, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_541, objectives: [1, 2], ends: completed),
+    chain_quest(10_522, objectives: [0, 1, 2], ends: completed),
+    chain_quest(10_523, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_530, objectives: [0, 1, 2], ends: achieved),
+    [Landed(1387)],
+  ])
 }
 
 fn exile_route() -> List(Checkpoint) {
@@ -104,7 +122,8 @@ fn exile_route() -> List(Checkpoint) {
   ])
 }
 
-fn chain_quest(
+/// One quest of a route: told Accepted, each slot credited, then told in the state it ends in.
+pub fn chain_quest(
   quest_id: Int,
   objectives objectives: List(Int),
   ends ends: Int,

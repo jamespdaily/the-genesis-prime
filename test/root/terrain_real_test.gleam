@@ -125,7 +125,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
       world_location2.get(tables:, id: id.WorldLocation2Id(marker_id))
     })
   RealPlacement(
-    rows: list.append(placed.rows, placed.click_rows),
+    rows: list.flatten([placed.rows, placed.click_rows, placed.stand_rows]),
     markers:,
     grounds:,
   )

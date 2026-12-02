@@ -8,10 +8,7 @@
 ////   gain to record, fewer is a regression, and the same count with another way of ending
 ////   is a change; a route of another name is not comparable.
 
-import bots/bot_measure.{
-  type Checkpoint, Entered, Finished, Landed, Measured, ObjectiveCredited,
-  QuestTold, Row, Stopped,
-}
+import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
@@ -273,22 +270,6 @@ pub fn the_measures_conditions_line_names_every_planted_recharge_test() -> Nil {
   })
 }
 
-/// A quest of a route as the script reaches it: told Accepted, each slot credited, then told
-/// in the state it ends in (2 Achieved, 3 Completed).
-fn quest(
-  quest_id: Int,
-  slots slots: List(Int),
-  ends ends: Int,
-) -> List(Checkpoint) {
-  list.flatten([
-    [QuestTold(quest_id:, state: 1)],
-    list.map(slots, fn(objective_index) {
-      ObjectiveCredited(quest_id:, objective_index:)
-    }),
-    [QuestTold(quest_id:, state: ends)],
-  ])
-}
-
 pub fn the_dominion_route_is_the_literal_list_of_its_quests_test() -> Nil {
   use <- owned_test.run(5000)
   // The nine quests of the Dominion's training chain, which the entry's grant of 10521
@@ -300,15 +281,15 @@ pub fn the_dominion_route_is_the_literal_list_of_its_quests_test() -> Nil {
   assert bot_measure.route(faction_id: bot_measure.dominion_faction)
     == list.flatten([
       [Entered],
-      quest(10_521, slots: [0, 1, 2, 3, 4], ends: 3),
-      quest(10_532, slots: [0, 1, 2, 3, 4], ends: 3),
-      quest(10_524, slots: [0, 1, 2, 3, 4, 5], ends: 3),
-      quest(10_533, slots: [0], ends: 3),
-      quest(10_526, slots: [0, 1, 2, 3, 4, 5], ends: 3),
-      quest(10_541, slots: [1, 2], ends: 3),
-      quest(10_522, slots: [0, 1, 2], ends: 3),
-      quest(10_523, slots: [0, 1, 2, 3, 4], ends: 3),
-      quest(10_530, slots: [0, 1, 2], ends: 2),
+      bot_measure.chain_quest(10_521, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_532, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_524, objectives: [0, 1, 2, 3, 4, 5], ends: 3),
+      bot_measure.chain_quest(10_533, objectives: [0], ends: 3),
+      bot_measure.chain_quest(10_526, objectives: [0, 1, 2, 3, 4, 5], ends: 3),
+      bot_measure.chain_quest(10_541, objectives: [1, 2], ends: 3),
+      bot_measure.chain_quest(10_522, objectives: [0, 1, 2], ends: 3),
+      bot_measure.chain_quest(10_523, objectives: [0, 1, 2, 3, 4], ends: 3),
+      bot_measure.chain_quest(10_530, objectives: [0, 1, 2], ends: 2),
       [Landed(1387)],
     ])
 }
