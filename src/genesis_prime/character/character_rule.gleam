@@ -2571,30 +2571,14 @@ fn learn_taken(
   rules rules: Rules,
   tradeskill_schematic2_id tradeskill_schematic2_id: Int,
 ) -> #(State, List(Out)) {
-  case
-    schematic_book.learn(
+  let taught =
+    schematic_book.taught(
       known: state.schematics,
       tables: rules.tables,
-      schematic: tradeskill_schematic2_id,
+      recipes: [tradeskill_schematic2_id],
     )
-  {
-    schematic_book.NoRow -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "a learn of the recipe "
-          <> int.to_string(tradeskill_schematic2_id)
-          <> ", which the TradeskillSchematic2 table has no row for, was dropped",
-      ),
-    ])
-    schematic_book.AlreadyKnown -> #(state, [
-      Log(
-        level: LogDebug,
-        text: "a learn of the recipe "
-          <> int.to_string(tradeskill_schematic2_id)
-          <> ", which the character holds, was dropped",
-      ),
-    ])
-    schematic_book.Learned(message:) ->
+  case taught.told, taught.dropped {
+    [message, ..], _ ->
       asks_items(
         state:,
         request: store.Schematics(store.LearnSchematic(
@@ -2605,6 +2589,21 @@ fn learn_taken(
         )),
         kind: character_ask.Learning(message:),
       )
+    [], [_, ..] -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a learn of a recipe was dropped: "
+          <> schematic_book.dropped_text(dropped: taught.dropped),
+      ),
+    ])
+    [], [] -> #(state, [
+      Log(
+        level: LogDebug,
+        text: "a learn of the recipe "
+          <> int.to_string(tradeskill_schematic2_id)
+          <> ", which the character holds, was dropped",
+      ),
+    ])
   }
 }
 
@@ -3005,33 +3004,28 @@ fn recipes_taught(
   teaches teaches: List(Int),
   because because: String,
 ) -> #(State, List(Out), List(Frame)) {
-  let #(set, logs, frames) =
-    list.fold(teaches, #(state.schematics, [], []), fn(so_far, schematic) {
-      let #(known, logs, frames) = so_far
-      case schematic_book.learn(known:, tables: rules.tables, schematic:) {
-        schematic_book.Learned(message:) -> #(
-          set.insert(known, schematic),
-          logs,
-          [schematic_book.frame(message:), ..frames],
-        )
-        schematic_book.AlreadyKnown -> so_far
-        schematic_book.NoRow -> #(
-          known,
-          [
-            Log(
-              level: LogWarning,
-              text: because
-                <> " taught the recipe "
-                <> int.to_string(schematic)
-                <> ", which the TradeskillSchematic2 table has no row for: it was dropped",
-            ),
-            ..logs
-          ],
-          frames,
-        )
-      }
-    })
-  #(State(..state, schematics: set), list.reverse(logs), list.reverse(frames))
+  let taught =
+    schematic_book.taught(
+      known: state.schematics,
+      tables: rules.tables,
+      recipes: teaches,
+    )
+  let logs = case taught.dropped {
+    [] -> []
+    dropped -> [
+      Log(
+        level: LogWarning,
+        text: because
+          <> " taught recipes: "
+          <> schematic_book.dropped_text(dropped:),
+      ),
+    ]
+  }
+  #(
+    State(..state, schematics: taught.known),
+    logs,
+    list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
+  )
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the

@@ -54,7 +54,7 @@ pub type Release =
 /// this module's header): the unit's items lowered (`copies.predicted`), the inventory frame
 /// written, the cast made at the press's time (`cast.item_started`), adopted and its effects
 /// carried out, and `Spend(unit, ref, item_guid, facts)` told to the character. A use that
-/// spends nothing makes the cast and tells nothing.
+/// spends nothing but teaches recipes tells the character `Learn` for each instead.
 pub fn pressed(
   entered entered: unit_state.State,
   rules rules: UnitRules,

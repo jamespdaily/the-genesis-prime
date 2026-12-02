@@ -10,12 +10,11 @@
 //// - A request that waits on the character's row lock (`lock_character_for_save.sql`) and is
 ////   ended there has committed nothing.
 
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type HeldItem, type SessionEpoch, CharacterLoaded, DeleteItem, ForItems,
-  ForWorld, ItemsNotSaved, ItemsSaved, LoadCharacter, NewItem, SaveRefused,
-  SpendItem, World,
+  ForWorld, ItemsNotSaved, ItemsSaved, LoadCharacter, SaveRefused, SpendItem,
+  World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -24,6 +23,7 @@ import gleam/list
 import gleam/string
 import platform/store/account_store_support.{type Stored}
 import pog
+import shared/item/item_charge_support
 import support/already_there
 import support/event_wait
 import tools/open_wait
@@ -39,29 +39,19 @@ const stack_row = 1039
 
 const single_row = 12_444
 
-fn bag(
-  item2 item2: Int,
-  bag_index bag_index: Int,
-  count count: Int,
-  charges charges: Int,
-) -> store.NewItem {
-  NewItem(
-    item2_id: Item2Id(item2),
-    location: 1,
-    bag_index:,
-    stack_count: count,
-    charges:,
-  )
+/// The items of the bags and the epoch of a login that has just read them.
+fn login(stored stored: Stored) -> #(SessionEpoch, List(HeldItem)) {
+  login_with(stored:, ask: fn(stored, request) { answer(stored:, request:) })
 }
 
-/// The items of the bags and the epoch of a login that has just read them (asked again while the
-/// store is unavailable: `answer_when_available`).
-fn login(stored stored: Stored) -> #(SessionEpoch, List(HeldItem)) {
+/// `login` that asks the store by `ask` (`answer_after_termination` on a pool that holds a
+/// connection a test ended).
+fn login_with(
+  stored stored: Stored,
+  ask ask: fn(Stored, store.Request) -> store.Answer,
+) -> #(SessionEpoch, List(HeldItem)) {
   let assert ForWorld(CharacterLoaded(session_epoch:, items:, ..)) =
-    answer_when_available(
-      stored:,
-      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
-    )
+    ask(stored, World(LoadCharacter(stored.account, stored.character_id, 0)))
     as "the account's character loads"
   #(session_epoch, list.filter(items, fn(item) { item.location == 1 }))
 }
@@ -110,18 +100,24 @@ fn recipes(stored stored: Stored) -> List(Int) {
 
 /// The (count, charges) of the item row, none when it is gone.
 fn row_of(stored stored: Stored, item item: HeldItem) -> List(#(Int, Int)) {
-  account_store_support.read_until_answered(fn() {
-    pog.query(
-      "select stack_count, charges from character_item where item_guid = $1",
-    )
-    |> pog.parameter(pog.int(item.item_guid))
-    |> pog.returning({
-      use count <- decode.field(0, decode.int)
-      use charges <- decode.field(1, decode.int)
-      decode.success(#(count, charges))
-    })
-    |> pog.execute(stored.store.pool)
+  let assert Ok(returned) = row_read(stored:, item:) as "the item row was read"
+  returned.rows
+}
+
+fn row_read(
+  stored stored: Stored,
+  item item: HeldItem,
+) -> Result(pog.Returned(#(Int, Int)), pog.QueryError) {
+  pog.query(
+    "select stack_count, charges from character_item where item_guid = $1",
+  )
+  |> pog.parameter(pog.int(item.item_guid))
+  |> pog.returning({
+    use count <- decode.field(0, decode.int)
+    use charges <- decode.field(1, decode.int)
+    decode.success(#(count, charges))
   })
+  |> pog.execute(stored.store.pool)
 }
 
 fn answer(
@@ -158,25 +154,45 @@ fn rows() -> List(Row) {
   [
     Row(
       "a stack of 5 lowered to 4",
-      bag(stack_row, bag_index: 0, count: 5, charges: 1),
+      item_charge_support.bag_item(
+        item2: stack_row,
+        bag_index: 0,
+        count: 5,
+        charges: 1,
+      ),
       Lowered(stack_count: 4, charges: 1),
       [#(4, 1)],
     ),
     Row(
       "an item of 3 charges lowered to 2",
-      bag(single_row, bag_index: 0, count: 1, charges: 3),
+      item_charge_support.bag_item(
+        item2: single_row,
+        bag_index: 0,
+        count: 1,
+        charges: 3,
+      ),
       Lowered(stack_count: 1, charges: 2),
       [#(1, 2)],
     ),
     Row(
       "the last charge: the item is deleted",
-      bag(single_row, bag_index: 0, count: 1, charges: 1),
+      item_charge_support.bag_item(
+        item2: single_row,
+        bag_index: 0,
+        count: 1,
+        charges: 1,
+      ),
       Deleted,
       [],
     ),
     Row(
       "the last of a stack: the item is deleted",
-      bag(stack_row, bag_index: 0, count: 1, charges: 1),
+      item_charge_support.bag_item(
+        item2: stack_row,
+        bag_index: 0,
+        count: 1,
+        charges: 1,
+      ),
       Deleted,
       [],
     ),
@@ -226,7 +242,12 @@ pub fn a_spend_that_teaches_a_stored_recipe_saves_and_keeps_one_row_test() -> Ni
   use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding(worn: [], items: [
-      bag(single_row, bag_index: 0, count: 1, charges: 3),
+      item_charge_support.bag_item(
+        item2: single_row,
+        bag_index: 0,
+        count: 1,
+        charges: 3,
+      ),
     ])
   let #(epoch, items) = login(stored:)
   let assert [item] = items as "the character holds the item"
@@ -266,7 +287,12 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding(worn: [], items: [
-      bag(single_row, bag_index: 0, count: 1, charges: 3),
+      item_charge_support.bag_item(
+        item2: single_row,
+        bag_index: 0,
+        count: 1,
+        charges: 3,
+      ),
     ])
   let #(stale, items) = login(stored:)
   let assert [item] = items as "the character holds the item"
@@ -334,11 +360,19 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
 /// next entry loads the item unspent and no recipe.
 pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
   use <- owned_test.run(120_000)
+  let pool_size = 5
   let stored =
     account_store_support.stored_holding_pooled(
       worn: [],
-      items: [bag(single_row, bag_index: 0, count: 1, charges: 3)],
-      pool_size: 5,
+      items: [
+        item_charge_support.bag_item(
+          item2: single_row,
+          bag_index: 0,
+          count: 1,
+          charges: 3,
+        ),
+      ],
+      pool_size:,
     )
   let #(epoch, items) = login(stored:)
   let assert [item] = items as "the character holds the item"
@@ -392,13 +426,22 @@ pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
       what: "the spend's worker to end",
     )
   process.send(release, Nil)
-  assert recipes(stored:) == [] && row_of(stored:, item:) == [#(1, 3)]
+  assert account_store_support.recipes_after_termination(
+      pool:,
+      character_id: store.character_id_number(stored.character_id),
+    )
+    == []
+    && account_store_support.read_after_termination(fn() {
+      row_read(stored:, item:)
+    })
+    == [#(1, 3)]
     as "nothing was committed"
-  let #(next_epoch, reloaded) = login(stored:)
+  let #(next_epoch, reloaded) =
+    login_with(stored:, ask: answer_after_termination)
   assert list.map(reloaded, fn(held) { #(held.stack_count, held.words.charges) })
     == [#(1, 3)]
     as "the next entry loads the item unspent"
-  assert answer_when_available(
+  assert answer_after_termination(
       stored:,
       request: spend(
         stored:,
@@ -410,15 +453,20 @@ pub fn an_interrupt_before_commit_reloads_neither_test() -> Nil {
       ),
     )
     == ForItems(ItemsSaved)
-  assert recipes(stored:) == [recipe]
+  assert account_store_support.recipes_after_termination(
+      pool:,
+      character_id: store.character_id_number(stored.character_id),
+    )
+    == [recipe]
     as "the same spend with no lock held commits both: the interrupted one was the only reason nothing was saved"
   account_store_support.stop(stored.store)
 }
 
-/// The store's answer to `request`, asked again while the store is unavailable: a connection of the
-/// pool that a test ended fails the first request that meets it before running anything, and is
-/// replaced, so an unavailable answer committed nothing.
-fn answer_when_available(
+/// The store's answer to `request`, asked again while the store is unavailable: a connection of
+/// the pool that a test ended fails the request that meets it before running anything, and the
+/// pool replaces it after its one-second reconnect backoff, so an unavailable answer committed
+/// nothing.
+fn answer_after_termination(
   stored stored: Stored,
   request request: store.Request,
 ) -> store.Answer {

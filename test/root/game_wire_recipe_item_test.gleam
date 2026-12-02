@@ -14,13 +14,15 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/item_place.{ItemPlace}
-import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/item_use
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dynamic/decode
 import gleam/list
+import platform/store/account_store_support
 import pog
+import shared/item/item_charge_support
 import support/driven_time
 import support/game_wire_support.{
   await_settled, new_player_at_level, read_settled, send_play,
@@ -31,19 +33,6 @@ import tools/owned_test
 const recipe_item = 13_025
 
 const recipe = 982
-
-/// The rows of the character's recipes, in id order.
-fn recipes(pool pool: pog.Connection, character character: Int) -> List(Int) {
-  let assert Ok(returned) =
-    pog.query(
-      "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the recipe rows were read"
-  returned.rows
-}
 
 /// The bag slots that hold the recipe item, in order.
 fn copies(pool pool: pog.Connection, character character: Int) -> List(Int) {
@@ -63,18 +52,11 @@ fn press(
   client_cast_id client_cast_id: Int,
   bag_index bag_index: Int,
 ) -> BitArray {
-  let assert Ok(body) =
-    item_use.encode(ItemUse(
-      client_cast_id:,
-      item: ItemPlace(location: 1, bag_index:),
-      target_unit_id: 0,
-      second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
-      position_x: 0,
-      position_y: 0,
-      position_z: 0,
-    ))
-    as "the message fits"
-  body
+  item_charge_support.use_body(
+    client_cast_id:,
+    place: ItemPlace(location: 1, bag_index:),
+    target_unit_id: 0,
+  )
 }
 
 fn ids(frames frames: List(Frame)) -> List(Int) {
@@ -139,7 +121,8 @@ pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
     as "for the recipe, with the base row's vectors"
   assert copies(pool:, character:) == [1]
     as "the first copy is gone from the store"
-  assert recipes(pool:, character:) == [recipe]
+  assert account_store_support.recipes_of(pool:, character_id: character)
+    == [recipe]
     as "and the recipe is stored with it"
   // The second copy.
   game_client.send_world(
@@ -155,7 +138,8 @@ pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
     as "with SchematicAlreadyKnown"
   assert !list.contains(ids(frames: second), 0x085F) as "no second 0x085F"
   assert copies(pool:, character:) == [1]
-    && recipes(pool:, character:) == [recipe]
+    && account_store_support.recipes_of(pool:, character_id: character)
+    == [recipe]
     as "the second copy keeps its charge and nothing more is stored"
   login_support.stop(started)
 }

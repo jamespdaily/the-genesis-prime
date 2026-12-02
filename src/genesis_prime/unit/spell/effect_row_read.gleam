@@ -113,12 +113,12 @@ pub fn first_unplayed(
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   spell spell: spell_plan.Spell,
 ) -> Option(String) {
-  first_unplayed_beyond(tables:, sources:, place_of:, spell:, taught: set.new())
+  first_unplayed_leaving_out(tables:, sources:, place_of:, spell:, taught: set.new())
 }
 
 /// `first_unplayed` that leaves out the rows whose ids are `taught`: the type 38 rows of an item's
 /// own spell, whose recipes the item's press teaches (`shortcut_spell`), not a go.
-pub fn first_unplayed_beyond(
+pub fn first_unplayed_leaving_out(
   tables tables: store.Tables,
   sources sources: spell_plan.Sources,
   place_of place_of: fn(Int) -> spell_plan.RowPlace,

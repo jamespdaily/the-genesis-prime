@@ -322,7 +322,8 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
   assert result.is_error(refused)
     as "Spell4 28682's type 38 row 49524 names schematic 25, which has no TradeskillSchematic2 row: the client ignores the message, so the item stays refused"
   let assert Error(why) = refused
-  assert string.contains(why, "49524") && string.contains(why, "25")
+  assert string.contains(why, "49524")
+    && string.contains(why, "names the schematic 25,")
     as "the reason names the row and the schematic id it holds"
   // An edit: a second type 38 row on Spell4 36956 with a higher id and a lower orderIndex, so
   // the order is the orderIndex and not the row id.

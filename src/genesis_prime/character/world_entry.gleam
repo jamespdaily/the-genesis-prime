@@ -1281,8 +1281,8 @@ fn dropped_schematics_warned(
       Warn(
         text: "a play of character "
         <> int.to_string(character_number(character))
-        <> ", whose stored recipes include ones the TradeskillSchematic2 table has no row for, dropped: "
-        <> string.join(list.map(dropped, int.to_string), ", "),
+        <> " holds stored recipes: "
+        <> schematic_book.dropped_text(dropped:),
       ),
     ]
   }

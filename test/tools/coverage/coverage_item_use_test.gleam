@@ -19,8 +19,11 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict
+import gleam/int
 import gleam/list
+import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
@@ -113,10 +116,21 @@ pub fn item_use_coverage_plays_the_type_38_items_and_names_the_rest_test() -> Ni
     string.contains(entry.0, "TradeskillSchematic2")
   })
     as "the reason says why: the schematic has no TradeskillSchematic2 row, so the client ignores the message"
-  assert report.played >= resolving
-    as "the 285 items whose recipe has a row are played"
-  assert report.items_with_a_spell
-    == report.played
-    + list.fold(report.refused, 0, fn(sum, entry) { sum + entry.1 })
-    as "every item row is played or refused"
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  let resolving_spells = recipe_items |> list.filter(resolves) |> list.unique
+  assert list.all(resolving_spells, fn(spell4_id) {
+    let assert Ok(rows) = dict.get(recipe_spells, spell4_id)
+    let schematics =
+      rows
+      |> list.sort(fn(a, b) {
+        int.compare(a.order_index, b.order_index)
+        |> order.break_tie(int.compare(a.id, b.id))
+      })
+      |> list.map(fn(row) { row.data_bits00 })
+    case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
+      shortcut_spell.PlayedOnUser(teaches:, ..) -> teaches == schematics
+      shortcut_spell.NotBuilt(..) | shortcut_spell.OnAUnit -> False
+    }
+  })
+    as "each spell of the 285 items whose recipes all have a row is cast on the user and teaches the schematics its type 38 rows name, in orderIndex order"
 }

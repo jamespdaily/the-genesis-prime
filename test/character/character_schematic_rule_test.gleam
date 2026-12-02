@@ -243,22 +243,7 @@ fn holding(
 /// The schematic ids of the 0x085F frames the outs hand on, in order, whether the character
 /// writes them to the link or gives them to the unit to write first (an items copy's `before`).
 fn told(outs outs: List(Out)) -> List(Int) {
-  list.flat_map(outs, fn(out) {
-    let frames = case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == frame_0x85f {
-        True ->
-          schematic_learned.decode(frame.body)
-          |> result.map(fn(message) { message.tradeskill_schematic2_id })
-          |> result.replace_error(Nil)
-        False -> Error(Nil)
-      }
-    })
-  })
+  list.map(framed(outs:), fn(message) { message.tradeskill_schematic2_id })
 }
 
 fn spend_of(

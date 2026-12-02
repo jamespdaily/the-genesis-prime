@@ -19,7 +19,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
-import gleam/result
+import gleam/string
 import platform/readiness_support
 import pog
 import root/ask_support
@@ -318,18 +318,28 @@ pub fn own_request(
   }
 }
 
-/// The rows `run` reads. A connection of the pool that a test ended fails its first read and is
-/// replaced, so the read is tried until the pool answers it.
-pub fn read_until_answered(
+/// The rows `run` reads, read again while the pool answers with the error a connection that a test
+/// ended gives (a QueryTimeout, a ConnectionUnavailable or a 57P01 error until the pool has
+/// replaced it, after its one-second reconnect backoff). Any other error ends the test.
+pub fn read_after_termination(
   run run: fn() -> Result(pog.Returned(row), pog.QueryError),
 ) -> List(row) {
-  let rows = process.new_subject()
-  event_wait.until("the pool to answer a read", fn() {
-    run()
-    |> result.map(fn(returned) { process.send(rows, returned.rows) })
-    |> result.is_ok
+  let outcomes = process.new_subject()
+  event_wait.until("the pool to replace the connection the test ended", fn() {
+    case run() {
+      Error(pog.ConnectionUnavailable)
+      | Error(pog.QueryTimeout)
+      | Error(pog.PostgresqlError(code: "57P01", ..)) -> False
+      outcome -> {
+        process.send(outcomes, outcome)
+        True
+      }
+    }
   })
-  open_wait.received(from: rows, what: "the rows the read found")
+  case open_wait.received(from: outcomes, what: "the read's outcome") {
+    Ok(returned) -> returned.rows
+    Error(error) -> panic as { "the read failed: " <> string.inspect(error) }
+  }
 }
 
 /// The recipes (TradeskillSchematic2 ids) the character's rows hold, in id order.
@@ -337,12 +347,27 @@ pub fn recipes_of(
   pool pool: pog.Connection,
   character_id character_id: Int,
 ) -> List(Int) {
-  read_until_answered(fn() {
-    pog.query(
-      "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-  })
+  let assert Ok(returned) = recipes_read(pool:, character_id:)
+    as "the recipe rows were read"
+  returned.rows
+}
+
+/// `recipes_of` for a pool that holds a connection a test ended (`read_after_termination`).
+pub fn recipes_after_termination(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(Int) {
+  read_after_termination(fn() { recipes_read(pool:, character_id:) })
+}
+
+fn recipes_read(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> Result(pog.Returned(Int), pog.QueryError) {
+  pog.query(
+    "select tradeskill_schematic2_id from character_schematic where character_id = $1 order by 1",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decode.at([0], decode.int))
+  |> pog.execute(pool)
 }

@@ -95,14 +95,7 @@ pub fn a_learn_whose_answer_is_not_seen_tells_the_client_nothing_and_the_next_lo
     support.answer(
       state:,
       taken: answered,
-      outcome: step.Answer(
-        FromStore(store_support.through_the_store(
-          stored:,
-          request: store_support.store_request(request: support.ask_request(
-            answered,
-          )),
-        )),
-      ),
+      outcome: store_support.stored_answer(stored:, taken: answered),
     )
   assert support.disconnect(saved, support.keyed()) == LostUserServer
     as "the connection ends with reason 8 after the place is saved"

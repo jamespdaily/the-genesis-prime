@@ -267,7 +267,7 @@ fn item_refusal(
     CannotBePlanned(why:) -> Ok("cannot be planned: " <> why)
     Planned(spell:) ->
       case
-        effect_row_read.first_unplayed_beyond(
+        effect_row_read.first_unplayed_leaving_out(
           tables:,
           sources:,
           place_of:,
