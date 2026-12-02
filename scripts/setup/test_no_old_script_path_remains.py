@@ -11,7 +11,7 @@ Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_no_old_script_
 import re
 import subprocess
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
@@ -223,6 +223,15 @@ class NoOldScriptPathRemains(unittest.TestCase):
         planted = "read `test/" + "spell_tables` and test/" + "cast.\ntest/support/mailbox_support_ffi.erl\ntest/unit\n"
         found = moved_test_paths("planted", planted, tracked)
         self.assertEqual(["planted:1: test/spell_tables", "planted:1: test/cast"], found)
+
+    def test_the_exact_extensionless_module_name_of_a_moved_file_is_found_stale_test(self):
+        tracked = ["test/unit/cast_test.gleam"]
+        planted = "read test/" + "cast_test and test/" + "cast\n"
+        self.assertEqual(["planted:1: test/cast_test", "planted:1: test/cast"], moved_test_paths("planted", planted, tracked))
+
+    def test_a_folder_holding_only_subfolders_is_a_tracked_path_test(self):
+        tracked = ["test/unit/cast/cast_test.gleam", "test/other/unit_test.gleam"]
+        self.assertEqual([], moved_test_paths("kept", "see test/unit and test/other\n", tracked))
 
     def test_a_test_path_to_a_moved_file_in_a_subfolder_is_found_stale_test(self):
         tracked = ["test/scripts/workflow/play_service/play_service_fake_tool.sh", "test/support/driven_time_ffi.erl"]
