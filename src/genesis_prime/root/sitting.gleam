@@ -22,6 +22,7 @@
 ////   and the auth rule writes the realm it hands the client to, so its header
 ////   holds the realm; the STS rule reads and writes neither.
 
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/login/recorded_realm
 import genesis_prime/platform/recording/fixture
 import genesis_prime/platform/recording/recorder
@@ -124,6 +125,7 @@ pub fn recorded(
   folder folder: String,
   client_build client_build: Int,
   tables_digest tables_digest: String,
+  content _content: Option(Manifest),
 ) -> server.Settings {
   let login = settings.login
   let recorder_of = fn(tables_digest, realm) {
@@ -133,6 +135,9 @@ pub fn recorded(
       tables_digest:,
       realm:,
       character_slots: settings.game.settings.game.character_slots,
+      camp_countdown_ms: None,
+      dev_commands: None,
+      content: None,
     ))
   }
   server.Settings(

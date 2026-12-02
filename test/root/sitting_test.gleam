@@ -22,13 +22,16 @@ import bots/socket_read
 import genesis_prime
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/message/game_server_handoff
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/login/sts_xml
 import genesis_prime/platform/recording/fixture
-import genesis_prime/platform/recording/wire_recording.{Recording}
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{type Header, Recording}
+import genesis_prime/platform/seed
 import genesis_prime/root/server
 import genesis_prime/root/sitting
 import gleam/erlang/process
@@ -72,6 +75,7 @@ pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {
         folder:,
         client_build: 16_042,
         tables_digest: "C3D4",
+        content: None,
       )
     })
   let ports = login_support.ports(started)
@@ -173,6 +177,7 @@ pub fn the_servers_own_settings_record_nothing_and_a_sitting_turns_it_on_test() 
       folder: "unused",
       client_build: 16_042,
       tables_digest: "C3D4",
+      content: None,
     )
   assert option.is_some(recorded.login.sts.wire_recorder)
     && option.is_some(recorded.login.auth.wire_recorder)
@@ -301,6 +306,7 @@ pub fn the_servers_start_records_a_connection_when_the_record_directory_is_set_t
           ],
           _,
         ),
+        content: None,
       )
     })
   let client = login_client.sts_connect(login_support.ports(started))
@@ -354,6 +360,7 @@ pub fn the_servers_start_records_nothing_when_the_record_directory_is_not_set_te
       tables: character_tables.shared(),
       database: pool_config(shared, database),
       read: list.key_find([], _),
+      content: None,
     )
     == settings
     as "the settings are the server's own, with no recorder on any listener"
@@ -471,6 +478,7 @@ pub fn a_fixture_write_that_fails_stops_the_server_before_it_serves_test() -> Ni
       tables: character_tables.shared(),
       database: pool_config(shared, database),
       read: list.key_find(environment, _),
+      content: None,
     )
   let assert Error(reason) = refused
     as "a fixture file already there refuses the sitting, so the server is not started"
@@ -484,7 +492,134 @@ pub fn a_fixture_write_that_fails_stops_the_server_before_it_serves_test() -> Ni
       tables: character_tables.shared(),
       database: pool_config(shared, database),
       read: list.key_find([#("GENESIS_RECORD_DIR", folder <> "/b")], _),
+      content: None,
     )
   let assert Error(reason) = missing as "a sitting with no account is refused"
   assert reason == sitting.NoPlayAccount
+}
+
+/// The header the recorder writes for the connection of `rule_name`, read back from its file.
+fn header_written_by(
+  folder folder: String,
+  recorder recorder: option.Option(recorder.WireRecorder),
+  rule_name rule_name: String,
+) -> Header {
+  let assert Ok(seed) = seed.from_bytes(<<0:size(256)>>)
+    as "32 bytes are a seed"
+  let assert Ok(Some(_)) =
+    recorder.open_if(
+      recorder:,
+      rule_name:,
+      connection: 1,
+      accept_ordinal: 1,
+      seed:,
+    )
+    as "the recording opens"
+  let assert Ok(text) =
+    simplifile.read(folder <> "/" <> recorder.file_name(rule_name:, connection: 1))
+    as "the recording's file reads"
+  let assert Ok(Recording(header:, ..)) = wire_recording.read(text)
+    as "the recording reads"
+  header
+}
+
+const planted_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+const changed_sha = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+
+fn plant_import(database database: String, sha256 sha256: String) -> Nil {
+  content_support.change(
+    database:,
+    sql: "insert into content_import (file, sha256, rows, imported_at) values ('spawn.tsv', '"
+      <> sha256
+      <> "', 77794, now()) on conflict (file) do update set sha256 = excluded.sha256",
+  )
+}
+
+pub fn a_sitting_records_the_manifest_the_load_read_not_the_database_as_it_stands_when_the_sitting_begins_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let database = database_support.new_database(on: database_support.shared())
+  plant_import(database:, sha256: planted_sha)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+  let assert Some(read_by_the_load) = manifest.of(key)
+    as "the load recorded a manifest of the spawn file it read"
+  // The import changes after the load and before the sitting begins.
+  plant_import(database:, sha256: changed_sha)
+  let recorded =
+    sitting.recorded(
+      settings: login_support.servers_settings(),
+      folder:,
+      client_build: 16_042,
+      tables_digest: "C3D4",
+      content: manifest.of(key),
+    )
+  let header =
+    header_written_by(
+      folder:,
+      recorder: recorded.game.wire_recorder,
+      rule_name: game_connection.rule_name,
+    )
+  assert header.content == Some(read_by_the_load)
+    as "the game header holds what the load read"
+  let assert Some(Manifest(spawn_sha256:, ..)) = header.content
+  assert spawn_sha256 == planted_sha
+    as "the digest of the file the load read, not the one the database holds now"
+}
+
+pub fn a_sitting_records_the_camp_countdown_and_the_dev_commands_setting_it_ran_with_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let settings = login_support.servers_settings()
+  let recorded =
+    sitting.recorded(
+      settings: server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            game: game_settings.GameSettings(
+              camp_countdown_ms: 20_000,
+              character_slots: 14,
+              dev_commands: True,
+            ),
+          ),
+        ),
+      ),
+      folder:,
+      client_build: 16_042,
+      tables_digest: "C3D4",
+      content: None,
+    )
+  let game =
+    header_written_by(
+      folder:,
+      recorder: recorded.game.wire_recorder,
+      rule_name: game_connection.rule_name,
+    )
+  assert game.camp_countdown_ms == Some(20_000)
+    && game.dev_commands == Some(True)
+    && game.character_slots == 14
+    as "the game header holds the camp countdown and the dev commands setting beside the slots"
+  let sts =
+    header_written_by(
+      folder:,
+      recorder: recorded.login.sts.wire_recorder,
+      rule_name: sts_connection.rule_name,
+    )
+  let auth =
+    header_written_by(
+      folder:,
+      recorder: recorded.login.auth.wire_recorder,
+      rule_name: auth_connection.rule_name,
+    )
+  assert [sts, auth]
+    |> list.all(fn(header) {
+      header.camp_countdown_ms == None
+      && header.dev_commands == None
+      && header.content == None
+    })
+    as "the STS and auth rules write neither setting, so their headers hold none of the new fields"
 }

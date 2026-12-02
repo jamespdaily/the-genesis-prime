@@ -1566,8 +1566,8 @@ pub fn a_unit_that_dies_leaves_the_lines_it_wrote_and_the_recording_goes_on_test
 pub fn the_units_shell_name_is_a_fixed_string_declared_beside_its_rule_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  // On main this test does not build: `rule_name` is not declared there, and the literal inside
-  // `rule` already equals the string below, so only the constant is missing.
+  // The string below is the name recordings hold; the literal inside `rule` once held it and
+  // `rule_name` is the one declaration of it.
   assert unit_process.rule_name == "genesis_prime/unit/process"
     as "the name the recordings in ~/.genesis-prime/sittings and the committed ones hold in a unit's line (wire_recording.gleam's layout)"
   assert unit_process.rule(unit_process_settings()).name

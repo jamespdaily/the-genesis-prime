@@ -3,10 +3,11 @@
 //// it against a listener whose connections run a test rule, which stands in for
 //// the server's own so a session can be small and every byte of it known.
 
+import envoy
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/world_message.{WorldMessage}
-import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/loader/store.{type Key} as table_store
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
@@ -30,7 +31,7 @@ import gleam/bit_array
 import gleam/dict
 import gleam/erlang/process
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import pog
@@ -40,6 +41,7 @@ import simplifile
 import support/client_tables
 import support/driven_time
 import support/login_support
+import support/world_content_support
 import tools/recorded_message.{type Received, type Unread, FramesRead}
 import tools/wire_replay.{type Action, type Failure, type Session}
 
@@ -106,7 +108,10 @@ pub fn write(
         seed: planted.seed,
         accept_ordinal: planted.ordinal,
         realm: None,
-        character_slots: 2,
+        character_slots: game_settings.client_base_character_slots,
+        camp_countdown_ms: None,
+        dev_commands: None,
+        content: None,
       ))
     let lines =
       list.index_map(steps, fn(step, sequence) {
@@ -487,16 +492,19 @@ pub fn recorded_game_settings(
 
 /// What the committed session was recorded under, which the replay's tree is
 /// made with: the auth server's realm is the one the auth header records, the
-/// game server's character slots are the ones the game header records, the
-/// game server holds the welcomes of the zones the session lands in (the live
-/// server read them from the zone_welcome table), and every other setting is
-/// the server's own.
-fn session_settings(
+/// game server's settings are the ones the game header records, and every other
+/// setting is the server's own. A session whose header holds a manifest of its
+/// content (`content` is the key its load put) runs over that key: the maps' spawns
+/// and every content-derived setting of the game server, the zone welcomes
+/// included, come from it. A session without one has the welcomes the live
+/// server read from its zone_welcome table (`recorded_welcomes`) and no spawns.
+pub fn session_settings(
   settings settings: server.Settings,
   servers servers: server.Settings,
   replay replay: wire_replay.Replay,
   realm realm: auth_connection.Realm,
   game game: game_settings.GameSettings,
+  content _content: Option(Key),
 ) -> server.Settings {
   server.Settings(
     ..settings,
@@ -532,9 +540,23 @@ fn session_settings(
   )
 }
 
+/// The folder of the first recorded session whose game header holds a manifest of the
+/// content its server ran over, the sitting the world-aware replay tests read.
+pub fn world_session() -> String {
+  let assert Ok(folder) =
+    list.find(recorded_sessions(), fn(folder) {
+      wire_replay.recorded_content(load(folder)) != None
+    })
+    as "a committed session holds a manifest of its content"
+  folder
+}
+
 /// Replays the session in `folder` against the real server tree on a database
 /// of its own, with the fixture applied: the result, and the log lines each
-/// connection wrote.
+/// connection wrote. A session whose header holds a manifest is replayed over the
+/// content its sitting ran over, loaded once for the run (`world_content_support`) from
+/// the world database and the ground the environment names, and refused when that
+/// content differs from the manifest or a folder is not named.
 pub fn replay_tree(
   folder folder: String,
 ) -> #(Result(Nil, Failure), List(wire_replay.Logged)) {
@@ -546,43 +568,74 @@ pub fn replay_tree(
     Ok(Nil) -> wire_replay.refuse_unreproducible(session, 60_000)
     Error(refusal) -> Error(refusal)
   }
+  let refused = case refused {
+    Error(refusal) -> Error(refusal)
+    Ok(Nil) ->
+      wire_replay.refuse_unset_content(
+        session,
+        world_data: option.from_result(envoy.get("GENESIS_WORLD_DATA")),
+        terrain: option.from_result(envoy.get("GENESIS_TERRAIN_DIR")),
+      )
+  }
   case refused {
     Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
-    Ok(Nil) -> {
-      let replay = start_replay(session)
-      let time = driven_time.new()
-      let servers = login_support.servers_settings_on(time:)
-      let started =
-        login_support.start_with(time:, change: session_settings(
-          _,
-          servers,
-          replay,
-          recorded_auth_realm(session),
-          recorded_game_settings(session:, servers: servers.game.settings.game),
-        ))
-      let ports = login_support.ports(started)
-      let result = case
-        wire_replay.prepare(
-          session,
-          pog.named_connection(started.settings.pool.pool_name),
-        )
-      {
-        Error(failure) -> Error(failure)
-        Ok(Nil) ->
-          wire_replay.play(
-            session:,
-            replay:,
-            ports: dict.from_list([
-              #(sts_connection.rule_name, ports.sts_port),
-              #(auth_connection.rule_name, ports.auth_port),
-              #(game_connection.rule_name, ports.game_port),
-            ]),
-          )
+    Ok(Nil) ->
+      case wire_replay.recorded_content(session) {
+        None -> replay_over(session:, content: None)
+        Some(_) -> {
+          let content = world_content_support.world_content()
+          case wire_replay.refuse_other_content(session, loaded: content.manifest) {
+            Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
+            Ok(Nil) -> replay_over(session:, content: Some(content))
+          }
+        }
       }
-      login_support.stop(started)
-      #(result, wire_replay.finish(replay))
-    }
   }
+}
+
+/// Replays the session against the real server tree on a database of its own, over
+/// the content given (none: no spawns and the recorded welcomes), with no check of the
+/// session against it.
+pub fn replay_over(
+  session session: Session,
+  content content: Option(world_content_support.WorldContent),
+) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
+  let replay = start_replay(session)
+  let time = driven_time.new()
+  let servers = case content {
+    Some(content) -> login_support.servers_settings_on_over(time:, spawns: content.key)
+    None -> login_support.servers_settings_on(time:)
+  }
+  let started =
+    login_support.start_with(time:, change: session_settings(
+      _,
+      servers,
+      replay,
+      recorded_auth_realm(session),
+      recorded_game_settings(session:, servers: servers.game.settings.game),
+      option.map(content, fn(content) { content.key }),
+    ))
+  let ports = login_support.ports(started)
+  let result = case
+    wire_replay.prepare(
+      session,
+      pog.named_connection(started.settings.pool.pool_name),
+    )
+  {
+    Error(failure) -> Error(failure)
+    Ok(Nil) ->
+      wire_replay.play(
+        session:,
+        replay:,
+        ports: dict.from_list([
+          #(sts_connection.rule_name, ports.sts_port),
+          #(auth_connection.rule_name, ports.auth_port),
+          #(game_connection.rule_name, ports.game_port),
+        ]),
+      )
+  }
+  login_support.stop(started)
+  #(result, wire_replay.finish(replay))
 }
 
 /// A message the client sends in its wrapper, under the base key.

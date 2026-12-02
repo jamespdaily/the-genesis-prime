@@ -14,6 +14,7 @@
 ////   (`step.Accepted`).
 
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/content/manifest.{type Manifest, Manifest}
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
@@ -30,6 +31,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import simplifile
 import tools/owned_test
 
 /// The 32 bytes `00 01 FE FF` and 28 times `AB`.
@@ -53,6 +55,9 @@ fn header() -> wire_recording.Header {
     accept_ordinal: 3,
     realm: None,
     character_slots: 2,
+    camp_countdown_ms: None,
+    dev_commands: None,
+    content: None,
   )
 }
 
@@ -416,5 +421,131 @@ pub fn a_game_recording_header_holds_the_character_slots_the_server_ran_with_tes
       as { "a header of " <> int.to_string(slots) <> " slots is refused" }
     assert string.contains(reason, "2 to 14")
       as "the reason names the client's range"
+  })
+}
+
+const good_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+fn manifest_of(sha256 sha256: String) -> Manifest {
+  Manifest(
+    spawn_sha256: sha256,
+    spawn_rows: 77_794,
+    rows_sha256: good_sha,
+    ground_sha256: good_sha,
+  )
+}
+
+pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_and_a_malformed_one_is_refused_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let closing = Closing(sequence: 2, by: Client)
+  let read = fn(header: wire_recording.Header) {
+    wire_recording.read(
+      wire_recording.encode_header(header) <> wire_recording.encode_closing(closing),
+    )
+  }
+  // A header of the committed sessions holds none of the three new keys.
+  let old_header =
+    "{\"format\":1,\"rule\":\"x\",\"client_build\":16042,\"tables_digest\":null,\"seed\":\""
+    <> seed_hex()
+    <> "\",\"accept_ordinal\":1,\"realm\":null}\n"
+  let assert Ok(Recording(header: legacy, ..)) =
+    wire_recording.read(old_header <> wire_recording.encode_closing(closing))
+    as "a header without the keys is a header"
+  assert legacy.content == None
+    && legacy.camp_countdown_ms == None
+    && legacy.dev_commands == None
+    as "and holds no manifest and the settings' defaults (10,000 ms, off)"
+  assert !string.contains(wire_recording.encode_header(header()), "camp_countdown_ms")
+    && !string.contains(wire_recording.encode_header(header()), "dev_commands")
+    && !string.contains(wire_recording.encode_header(header()), "content")
+    as "a header that holds none writes none of the keys"
+  let whole =
+    Header(
+      ..header(),
+      camp_countdown_ms: Some(59_999),
+      dev_commands: Some(True),
+      content: Some(manifest_of(good_sha)),
+    )
+  assert read(whole) == Ok(Recording(whole, [], Some(closing)))
+    as "every field reads back as written"
+  let refused = [
+    #(
+      "a digest that is not 64 lower-case hex digits",
+      Header(..header(), content: Some(manifest_of("0123ABCD"))),
+      "SHA-256",
+    ),
+    #(
+      "a digest in upper case",
+      Header(..header(), content: Some(manifest_of(string.uppercase(good_sha)))),
+      "SHA-256",
+    ),
+    #(
+      "a row count below 0",
+      Header(
+        ..header(),
+        content: Some(Manifest(..manifest_of(good_sha), spawn_rows: -1)),
+      ),
+      "row count",
+    ),
+    #(
+      "a camp countdown of 60,000 ms",
+      Header(..header(), camp_countdown_ms: Some(60_000)),
+      "0 to 59999",
+    ),
+    #(
+      "a camp countdown of -1 ms",
+      Header(..header(), camp_countdown_ms: Some(-1)),
+      "0 to 59999",
+    ),
+  ]
+  list.each(refused, fn(row) {
+    let #(what, header, range) = row
+    let assert Error(NotALine(line: 0, reason:)) = read(header)
+      as { what <> " is refused" }
+    assert string.contains(reason, range)
+      as { what <> ": the reason names " <> range }
+  })
+  let without_ground =
+    string.replace(
+      wire_recording.encode_header(whole),
+      ",\"ground_sha256\":\"" <> good_sha <> "\"",
+      "",
+    )
+  let assert Error(NotALine(line: 0, ..)) =
+    wire_recording.read(without_ground <> wire_recording.encode_closing(closing))
+    as "a manifest holds all its digests or none"
+  let dev_other =
+    string.replace(
+      wire_recording.encode_header(whole),
+      "\"dev_commands\":1",
+      "\"dev_commands\":2",
+    )
+  let assert Error(NotALine(line: 0, reason:)) =
+    wire_recording.read(dev_other <> wire_recording.encode_closing(closing))
+    as "a dev commands value other than 0 or 1 is refused"
+  assert string.contains(reason, "0 or 1")
+    as "the reason names the values"
+  list.each(committed_recordings(), fn(path) {
+    let assert Ok(text) = simplifile.read(path) as "a committed recording reads"
+    let assert Ok(_) = wire_recording.read(text)
+      as { path <> ": every committed header still reads" }
+    Nil
+  })
+}
+
+/// The path of every recording of every committed session.
+fn committed_recordings() -> List(String) {
+  let assert Ok(sessions) = simplifile.read_directory("test/wire_recording")
+    as "the committed sessions' folder reads"
+  list.flat_map(sessions, fn(session) {
+    let folder = "test/wire_recording/" <> session
+    case simplifile.read_directory(folder) {
+      Ok(names) ->
+        list.filter(names, string.ends_with(_, ".jsonl"))
+        |> list.map(fn(name) { folder <> "/" <> name })
+      Error(simplifile.Enotdir) -> []
+      Error(error) ->
+        panic as { folder <> " reads: " <> simplifile.describe_error(error) }
+    }
   })
 }

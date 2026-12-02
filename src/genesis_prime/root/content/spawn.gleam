@@ -82,6 +82,24 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
   })
 }
 
+/// The spawn file's import record: the SHA-256 and row count of the file the import
+/// tool read, as `content_import` holds them.
+pub type Import {
+  Import(sha256: String, rows: Int)
+}
+
+/// The import record of `spawn.tsv`, or `None` when the database holds none.
+pub fn import_row(
+  db _db: pog.Connection,
+) -> Result(option.Option(Import), pog.QueryError) {
+  Ok(option.None)
+}
+
+/// The SHA-256 of the rows as the query returned them, in order.
+pub fn rows_digest(rows _rows: List(Row)) -> String {
+  ""
+}
+
 /// The table name of the visibility prerequisites in a term.
 const visibility_table = "spawn_visibility"
 

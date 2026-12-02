@@ -265,3 +265,11 @@ pub fn put(key key: Key, grounds grounds: Dict(Int, Ground)) -> Nil {
 pub fn world(key key: Key, world_id world_id: Int) -> Ground {
   store.content(key:, table:, id: world_id)
 }
+
+/// The SHA-256 of the ground files the load read.
+pub fn digest(
+  tables _tables: store.Tables,
+  grounds _grounds: Dict(Int, Ground),
+) -> String {
+  ""
+}

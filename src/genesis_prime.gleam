@@ -26,6 +26,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/bit_stream.{Endpoint}
 import genesis_prime/data/table/loader/store
 import genesis_prime/platform/client_archive
@@ -68,7 +69,7 @@ import gleam/function
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import pog
@@ -97,6 +98,7 @@ pub fn run(
       tables:,
       database: pool(),
       read: envoy.get,
+      content: manifest.of(spawns),
     )
   start(settings: change(settings), tables: count, say:)
 }
@@ -111,9 +113,10 @@ pub fn with_sitting(
   tables tables: store.Tables,
   database database: pog.Config,
   read read: fn(String) -> Result(String, Nil),
+  content content: Option(Manifest),
 ) -> server.Settings {
   let assert Ok(recorded) =
-    try_sitting(settings:, tables:, database:, read:)
+    try_sitting(settings:, tables:, database:, read:, content:)
     |> result.map_error(sitting.describe)
     as "the sitting could not begin"
   recorded
@@ -126,6 +129,7 @@ pub fn try_sitting(
   tables tables: store.Tables,
   database database: pog.Config,
   read read: fn(String) -> Result(String, Nil),
+  content content: Option(Manifest),
 ) -> Result(server.Settings, sitting.Failure) {
   case sitting.record_folder(read:) {
     None -> Ok(settings)
@@ -136,6 +140,7 @@ pub fn try_sitting(
         folder:,
         client_build: client_archive.target_build,
         tables_digest: store.digest(tables),
+        content:,
       )
     }
   }

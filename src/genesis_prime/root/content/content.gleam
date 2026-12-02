@@ -167,7 +167,7 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -181,6 +181,12 @@ pub type LoadError {
   QueryFailed(table: String, reason: String)
   /// These rows are refused, all of them from every table.
   Refused(refusals: List(Refusal))
+  /// The import record of the spawn file changed while the load read the spawn
+  /// rows, so the rows and the record may be of two imports.
+  SpawnImportChanged(
+    before: Option(content_spawn.Import),
+    after: Option(content_spawn.Import),
+  )
 }
 
 /// How the load asks its pool whether the database answers: the probe of the
@@ -696,5 +702,19 @@ pub fn describe(error error: LoadError) -> String {
       "the query of the table " <> table <> " failed: " <> reason
     Refused(refusals:) ->
       string.join(list.map(refusals, refusal.describe), "\n")
+    SpawnImportChanged(before:, after:) ->
+      "the spawn file's import record changed while the spawn rows were read: it was "
+      <> describe_import(before)
+      <> " before and "
+      <> describe_import(after)
+      <> " after, so another import ran during the load"
+  }
+}
+
+fn describe_import(held: Option(content_spawn.Import)) -> String {
+  case held {
+    Some(content_spawn.Import(sha256:, rows:)) ->
+      sha256 <> " with " <> int.to_string(rows) <> " rows"
+    None -> "absent"
   }
 }

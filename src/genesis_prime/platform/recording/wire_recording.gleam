@@ -52,6 +52,7 @@
 ////   line holds only the kind of input and, for an answer, how the ask ended.
 ////   A replay gets the same messages and answers by running the real services.
 
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now, Now}
@@ -86,8 +87,19 @@ pub type Header {
     /// it.
     realm: Option(Realm),
     /// The character slots the server ran with (genesis_prime/platform/game_settings):
-    /// the count the game connection writes in the account entitlements.
+    /// the game connection writes the slots less the client's base of 2 as the
+    /// entitlement count in the account entitlements.
     character_slots: Int,
+    /// The camp countdown in milliseconds the game server ran with
+    /// (genesis_prime/platform/game_settings), or `None` for a header that holds none:
+    /// the setting's default.
+    camp_countdown_ms: Option(Int),
+    /// Whether the game server ran with the development chat commands on, or
+    /// `None` for a header that holds none: the setting's default, off.
+    dev_commands: Option(Bool),
+    /// What the content load the game server ran over read, or `None` for a
+    /// header that holds none (a session recorded before the load was recorded).
+    content: Option(Manifest),
   )
 }
 
@@ -417,6 +429,9 @@ fn header_decoder() -> decode.Decoder(Header) {
     accept_ordinal:,
     realm:,
     character_slots:,
+    camp_countdown_ms: None,
+    dev_commands: None,
+    content: None,
   ))
 }
 

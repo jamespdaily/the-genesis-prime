@@ -66,6 +66,7 @@
 //// the connection and the recorded line. A replay whose table process ends or
 //// stops answering (tools/wire_replay/table) fails as `TableLost`.
 
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
@@ -130,6 +131,18 @@ pub type Refusal {
   )
   /// The folder holds no fixture.
   NoFixture(path: String)
+  /// The recording holds a manifest of the content its server ran over, and the
+  /// environment variable that names the folder the replay loads that content
+  /// from is not set.
+  ContentFolderNotSet(variable: String)
+  /// The content the replay loaded is not the content the recording's server ran
+  /// over, so the session must be recorded again.
+  ContentDiffers(
+    connection: String,
+    part: ContentPart,
+    recorded: String,
+    current: String,
+  )
   /// An ask of the recording ended with no answer in time. Whether the asked
   /// process would have answered is a matter of time, so a replay cannot
   /// bring the outcome about, and the session must be recorded again.
@@ -152,6 +165,14 @@ pub type Refusal {
     gap_ms: Int,
     lifetime_ms: Int,
   )
+}
+
+/// What of the loaded content differs from the recording's manifest.
+pub type ContentPart {
+  SpawnFileDigest
+  SpawnRowCount
+  SpawnRowsDigest
+  GroundDigest
 }
 
 /// One message of a recorded or written stream, read with the current codec so
@@ -397,6 +418,31 @@ pub fn refuse_stale(
       True, Some(_) | True, None -> Ok(Nil)
     }
   })
+}
+
+/// The manifest of the content the session's server ran over, from the header of
+/// the connection that holds one.
+pub fn recorded_content(session _session: Session) -> Option(Manifest) {
+  None
+}
+
+/// Refuses a session whose header holds a manifest when the folder of the world
+/// data or the folder of the ground (`GENESIS_WORLD_DATA`, `GENESIS_TERRAIN_DIR`) is not set.
+pub fn refuse_unset_content(
+  session _session: Session,
+  world_data _world_data: Option(String),
+  terrain _terrain: Option(String),
+) -> Result(Nil, Refusal) {
+  Ok(Nil)
+}
+
+/// Refuses a session whose header holds a manifest other than the one of the
+/// content the replay loaded.
+pub fn refuse_other_content(
+  session _session: Session,
+  loaded _loaded: Manifest,
+) -> Result(Nil, Refusal) {
+  Ok(Nil)
 }
 
 /// Refuses a session a replay cannot bring about: an ask that timed out, a

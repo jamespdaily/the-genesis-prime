@@ -5,6 +5,7 @@
 //// the load's refusal that puts no term when a file is missing.
 
 import data/world/terrain_support
+import genesis_prime/data/content/manifest
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/world/terrain
 import genesis_prime/root/content/content
@@ -184,4 +185,62 @@ pub fn a_load_with_a_spawn_square_missing_puts_no_terrain_term_test() -> Nil {
     as "the refusals include the terrain one, naming the missing file"
   assert content_support.terms(key) == []
     as "a refused load puts no term under the key (the terms are put only when no row is refused)"
+}
+
+pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_byte_changes_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let row = spawn_at(x: 3600.0, z: -6100.0)
+  let flat = terrain_support.flat_file()
+  let digest_of = fn(files) {
+    use folder <- terrain_support.planted_folder(files)
+    let assert Ok(grounds) =
+      content_terrain.grounds(
+        tables:,
+        rows: [row],
+        read: content_terrain.folder_reader(folder),
+      )
+      as "the planted ground reads"
+    content_terrain.digest(tables:, grounds:)
+  }
+  let own = #("NewPlayerExperience/3447.heights", flat)
+  let digest = digest_of([own])
+  assert manifest.is_sha256(digest)
+    as "the digest is a SHA-256 in lower-case hex"
+  assert digest_of([own]) == digest
+    as "the same files give the same digest"
+  let assert Ok(shorter) = bit_array.slice(flat, 0, 100)
+  let other_byte =
+    bit_array.concat([shorter, <<255>>, bit_array_after(flat, 101)])
+  assert digest_of([#("NewPlayerExperience/3447.heights", other_byte)])
+    != digest
+    as "one byte changed gives another digest"
+  assert digest_of([own, #("Unnamed/3447.heights", other_byte)]) == digest
+    as "a file of an asset no World row names is not read, so it does not count"
+  assert digest_of([own, #("NewPlayerExperience/3448.heights", flat)])
+    != digest
+    as "a file of the named asset that the load reads counts, a neighbour's too"
+  // The same two areas inserted in either order: the digest is over the areas in order.
+  let first = #(52, 71, flat)
+  let second = #(52, 72, other_byte)
+  let in_order = dict.from_list([#(3460, terrain_support.ground_of([first, second]))])
+  let reversed = dict.from_list([#(3460, terrain_support.ground_of([second, first]))])
+  assert content_terrain.digest(tables:, grounds: in_order)
+    == content_terrain.digest(tables:, grounds: reversed)
+    as "the order the areas were read or listed in does not change the digest"
+  assert content_terrain.digest(tables:, grounds: in_order)
+    != content_terrain.digest(
+      tables:,
+      grounds: dict.from_list([
+        #(3460, terrain_support.ground_of([first, #(52, 72, flat)])),
+      ]),
+    )
+    as "a change in any one area changes it"
+}
+
+fn bit_array_after(bytes: BitArray, from: Int) -> BitArray {
+  let assert Ok(rest) =
+    bit_array.slice(bytes, from, bit_array.byte_size(bytes) - from)
+    as "the file is longer"
+  rest
 }

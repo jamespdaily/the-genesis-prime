@@ -65,7 +65,10 @@ import gleam/string
 /// replay row: a recording a bot made is not client evidence and its bytes would drift with every
 /// change to login or the character list, and a row replays only, while this test also proves
 /// that a live sitting writes the fixture of two accounts that its own replay accepts.
-pub const ceiling = 196
+/// 197 with the replay over world content missing a creature row, which shows that a replay
+/// of a sitting over loaded content can fail on a byte: only a listener under the replay's
+/// tree writes the bytes that differ.
+pub const ceiling = 197
 
 /// A function that starts the server's listener or application.
 pub type Starter {
