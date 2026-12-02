@@ -3,6 +3,7 @@
 //// it against a listener whose connections run a test rule, which stands in for
 //// the server's own so a session can be small and every byte of it known.
 
+import data/world/terrain_support
 import envoy
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -35,7 +36,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import pog
-import data/world/terrain_support
 import root/ask_support
 import shared/player/zone_welcome_support
 import simplifile

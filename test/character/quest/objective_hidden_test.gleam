@@ -644,10 +644,10 @@ fn held_for(
   list.filter_map(quest.objectives, fn(objective) {
     let item2_id = case
       objective_kind.collected_item(objective.kind),
-      objective_kind.crafted_schematic(objective.kind)
+      objective_kind.output_schematic(objective.kind)
     {
       Ok(item2_id), _ -> Ok(item2_id)
-      Error(Nil), Ok(schematic_id) ->
+      Error(Nil), Ok(#(schematic_id, _)) ->
         tradeskill_schematic2.get(tables:, id: schematic_id)
         |> result.map(tradeskill_schematic2.item2_id_output)
       Error(Nil), Error(Nil) -> Error(Nil)

@@ -14,9 +14,10 @@
 import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
-  KillByCluster, KillByDifficulty, KillCreature, KillGroup, OneCreature,
-  Placeholder, ReachPlace, Scripted, ServerChecklist, TalkTo, Unconditional,
-  UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
+  KillByCluster, KillByDifficulty, KillCreature, KillGroup, ObtainSchematic,
+  OneCreature, Placeholder, ReachPlace, Scripted, ServerChecklist, TalkTo,
+  Unconditional, UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup,
+  VisitZone,
 }
 import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
@@ -24,6 +25,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest_objective
+import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import support/client_tables
@@ -64,6 +66,8 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
     #(31, Placeholder),
     #(32, CollectVirtualItem(VirtualItemId(data))),
     #(33, CraftItem(TradeskillSchematic2Id(data))),
+    // QuestObjective row 9305: type 38, data 272 (a work order for a schematic).
+    #(38, ObtainSchematic(TradeskillSchematic2Id(data))),
     #(46, KillByDifficulty(Creature2DifficultyId(data))),
   ]
   list.each(expected, fn(entry) {
@@ -81,8 +85,8 @@ pub fn objective_kind_gives_unread_the_number_for_a_type_it_does_not_handle_test
   use <- owned_test.run(10_000)
   assert objective_kind.kind_of(type_number: 25, data:) == Unread(25)
     as "QuestObjective.type.25 (win a Soldier event) is a type no rule reads"
-  assert objective_kind.kind_of(type_number: 38, data:) == Unread(38)
-    as "QuestObjective.type.38 (deliver a work order) is a type no rule reads"
+  assert objective_kind.kind_of(type_number: 39, data:) == Unread(39)
+    as "QuestObjective.type.39 is a type no rule reads"
 }
 
 pub fn objective_kind_eight_and_sixteen_decode_alike_test() -> Nil {
@@ -184,7 +188,7 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
 /// The types of the client's QuestObjective table no rule reads (the table holds 40
 /// types; the other 23 have a variant).
 const unread_types = [
-  9, 19, 20, 21, 25, 29, 35, 36, 37, 38, 39, 40, 41, 42, 44, 47, 48,
+  9, 19, 20, 21, 25, 29, 35, 36, 37, 39, 40, 41, 42, 44, 47, 48,
 ]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
@@ -303,4 +307,31 @@ pub fn objective_kind_checklist_target_is_a_group_for_14_and_18_and_a_soldier_fo
     ],
     evidence: "0x1405517a0 counts 14 and 18 by the units of the TargetGroup in the data (QuestObjective.type.14, QuestObjective.type.18) and 27 and 28 by the unit of the PathSoldierActivate row in the data (QuestObjective.type.28); 10 and 13 take their progress from the server only",
   )
+}
+
+pub fn type_38_rows_decode_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("registry")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows =
+    list.filter(quest_objective.all(tables), fn(row) { row.type_ == 38 })
+  assert rows != [] as "QuestObjective.tbl holds type 38 rows (2520 of them)"
+  list.each(rows, fn(row) {
+    let objective = quest_row.objective_of(tables:, row:)
+    assert objective.kind == ObtainSchematic(TradeskillSchematic2Id(row.data))
+      as {
+        "QuestObjective row "
+        <> int.to_string(row.id)
+        <> ": the data of a type 38 row is a schematic id (TradeskillContainer.lua OnLocateAchievement)"
+      }
+    assert quest_row.needed(objective:) == row.count
+      as {
+        "0x140551840: row "
+        <> int.to_string(row.id)
+        <> " needs its count (the percent rule covers only types 2, 8, 15, 16, 46)"
+      }
+    assert !objective.checklist
+      as { "0x1405517a0: row " <> int.to_string(row.id) <> " is no checklist" }
+  })
 }

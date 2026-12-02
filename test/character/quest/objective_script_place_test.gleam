@@ -1204,7 +1204,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
         list.take(quest.objectives, index)
         |> list.any(fn(before) {
           result.is_ok(objective_kind.collected_item(before.kind))
-          || result.is_ok(objective_kind.crafted_schematic(before.kind))
+          || result.is_ok(objective_kind.output_schematic(before.kind))
         })
       case class {
         objective.StandInOnAccept ->

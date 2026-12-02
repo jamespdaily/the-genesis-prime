@@ -791,9 +791,12 @@ pub fn settle_on(
 ///
 /// The client counts nothing for objective types 4, 33 and 17: it stores the value the
 /// server sends and the objective is done once the value reaches its count
-/// (`0x140575a80`, `0x14079d700`, `0x1406115a0`). So the server sets each type 4
+/// (`0x140575a80`, `0x14079d700`, `0x1406115a0`); a type 38 objective is done the same
+/// way, once the server's 0x361 value reaches its count, but nothing in the client says
+/// what raises it. So the server sets each type 4
 /// objective to the number of its Item2 held in the locations the accept check counts
-/// (`quest.held_count`), a type 33 objective to that of its schematic's output item,
+/// (`quest.held_count`), a type 33 or 38 objective to that of its schematic's output item
+/// (`held_item`),
 /// and a type 17 objective to done while its zone is among `zones`. A count that falls
 /// takes the done bit away, and an Achieved quest with an objective not done is Accepted
 /// again. A held count is set whether or not its objective is reachable; a visit counts
@@ -1427,24 +1430,31 @@ type Settling {
   Settling(log: QuestLog, progress: List(Effect))
 }
 
-/// The Item2 whose held count a type 4 or type 33 objective takes as its progress, or
+/// The Item2 whose held count a type 4, 33 or 38 objective takes as its progress, or
 /// `Error(Nil)` for an objective of another type. A type 33 objective's schematic is a
 /// row of the table (the tables test checks every one a quest names), so a missing row
-/// ends the process.
+/// ends the process; a type 38 objective's schematic may have no row (972 rows name none),
+/// and then `Error(Nil)`.
 fn held_item(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
 ) -> Result(Item2Id, Nil) {
   case
     objective_kind.collected_item(objective.kind),
-    objective_kind.crafted_schematic(objective.kind)
+    objective_kind.output_schematic(objective.kind)
   {
     Ok(item2_id), _ -> Ok(item2_id)
-    Error(Nil), Ok(schematic_id) -> {
-      let assert Ok(schematic) =
-        tradeskill_schematic2.get(tables:, id: schematic_id)
-        as "a type 33 objective names a TradeskillSchematic2 row"
-      Ok(tradeskill_schematic2.item2_id_output(schematic))
+    Error(Nil), Ok(#(schematic_id, row)) -> {
+      let schematic = tradeskill_schematic2.get(tables:, id: schematic_id)
+      case row {
+        objective_kind.RowRequired -> {
+          let assert Ok(schematic) = schematic
+            as "a type 33 objective names a TradeskillSchematic2 row"
+          Ok(tradeskill_schematic2.item2_id_output(schematic))
+        }
+        objective_kind.RowMayBeMissing ->
+          result.map(schematic, tradeskill_schematic2.item2_id_output)
+      }
     }
     Error(Nil), Error(Nil) -> Error(Nil)
   }
@@ -1583,6 +1593,10 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
 /// What the objectives count differently from the client, or by a guess.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "what raises a type 38 (work order) objective: the client does not say, so the count of the schematic's output item the player carries is the server's guess, and the 972 rows with no TradeskillSchematic2 row count nothing",
+    ),
     gap.Entry(
       area: "Quest objectives",
       missing: "a kill that counts for a type 15 or 46 objective by a unit's cluster and rank, for which the server has no unit data: only a kill by the objective's reward pane counts",

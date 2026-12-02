@@ -93,6 +93,10 @@ pub type Kind {
   /// Type 33: collect a crafted item (`QuestObjective.type.33`); the data is a
   /// TradeskillSchematic2 id.
   CraftItem(tradeskill_schematic2_id: TradeskillSchematic2Id)
+  /// Type 38: a work-order objective (`QuestObjective.type.38`, `0x140553890`); the data
+  /// is a TradeskillSchematic2 id, and the client counts nothing for it. The server's own
+  /// guess: the held count of the schematic's output item is the progress.
+  ObtainSchematic(tradeskill_schematic2_id: TradeskillSchematic2Id)
   /// Type 46: kill a hostile unit whose Creature2Difficulty id is at least the data
   /// (`QuestObjective.type.46`).
   KillByDifficulty(creature2_difficulty_id: Creature2DifficultyId)
@@ -139,6 +143,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     31 -> Placeholder
     32 -> CollectVirtualItem(VirtualItemId(data))
     33 -> CraftItem(TradeskillSchematic2Id(data))
+    38 -> ObtainSchematic(TradeskillSchematic2Id(data))
     46 -> KillByDifficulty(Creature2DifficultyId(data))
     other -> Unread(type_number: other)
   }
@@ -172,6 +177,7 @@ pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -200,6 +206,7 @@ pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -228,6 +235,7 @@ pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -257,6 +265,7 @@ pub fn used_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -286,6 +295,7 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -316,6 +326,7 @@ pub fn placed_target(kind: Kind) -> Result(PlacedTarget, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -344,6 +355,7 @@ pub fn talked_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -373,6 +385,7 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -401,15 +414,29 @@ pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
 }
 
-/// The schematic a craft objective names: type 33 (`QuestObjective.type.33`).
-pub fn crafted_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
+/// Whether the schematic an objective names must be a row of the table: every type 33 one is
+/// (the tables test checks it), while 972 type 38 rows name none.
+pub type SchematicRow {
+  RowRequired
+  RowMayBeMissing
+}
+
+/// The schematic whose output item an objective counts: a craft objective (type 33,
+/// `QuestObjective.type.33`) or a work-order objective (type 38, `QuestObjective.type.38`).
+pub fn output_schematic(
+  kind: Kind,
+) -> Result(#(TradeskillSchematic2Id, SchematicRow), Nil) {
   case kind {
-    CraftItem(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    CraftItem(tradeskill_schematic2_id:) ->
+      Ok(#(tradeskill_schematic2_id, RowRequired))
+    ObtainSchematic(tradeskill_schematic2_id:) ->
+      Ok(#(tradeskill_schematic2_id, RowMayBeMissing))
     Unconditional
     | KillCreature(_)
     | TalkTo(_)
@@ -457,6 +484,7 @@ pub fn finished_quest(kind: Kind) -> Result(Quest2Id, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -486,6 +514,7 @@ pub fn is_linked_use(kind: Kind) -> Bool {
     | ChecklistActivate(_)
     | Placeholder
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> False
   }
@@ -515,6 +544,7 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> False
   }
@@ -547,6 +577,7 @@ pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -575,6 +606,7 @@ pub fn is_kill(kind: Kind) -> Bool {
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | Unread(_) -> False
   }
 }
@@ -611,6 +643,7 @@ pub fn is_checklist(
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | KillByDifficulty(_)
     | Unread(_) -> False
   }
@@ -620,7 +653,8 @@ pub fn is_checklist(
 /// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15, 31 and
 /// 46 differ from the decode: 10, 13, 15, 31 and 46 decode but advance no objective
 /// (progress of 10 and 13 comes only from the server, no kill advances 15 or 46, 31 is
-/// not shown). Types 27 and 28 both count a use of the creature of their
+/// not shown).
+/// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {
   case kind_of(type_number:, data: 0) {
@@ -639,6 +673,7 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | FinishQuest(_)
     | CollectVirtualItem(_)
     | CraftItem(_)
+    | ObtainSchematic(_)
     | ChecklistActivate(_) -> True
     Unconditional
     | ServerChecklist
