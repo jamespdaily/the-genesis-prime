@@ -479,14 +479,14 @@ where file = 'spawn.tsv';
   |> pog.execute(db)
 }
 
-/// A row you get from running the `load_spawns` query
-/// defined in `./src/genesis_prime/root/content/sql/load_spawns.sql`.
+/// A row you get from running the `load_spawn_page` query
+/// defined in `./src/genesis_prime/root/content/sql/load_spawn_page.sql`.
 ///
 /// > 🐿️ This type definition was generated automatically using v4.7.0 of the
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub type LoadSpawnsRow {
-  LoadSpawnsRow(
+pub type LoadSpawnPageRow {
+  LoadSpawnPageRow(
     id: Int,
     entity_type: Int,
     creature_id: Int,
@@ -509,17 +509,21 @@ pub type LoadSpawnsRow {
   )
 }
 
-/// Every row of the spawn table with its health (stat 0) and level (stat 10)
-/// when the row has them, in world and id order: the one query the load makes of
-/// the table at start (genesis_prime/root/content/spawn). The selection of which
-/// rows start runs on these rows, not in SQL.
+/// One page of the spawn table, with each row's health (stat 0) and level (stat 10)
+/// when the row has them: at most $3 rows, in world and id order, that follow the key
+/// ($1 world id, $2 id) in that order (0 and 0 for the first page, as no row has either).
+/// The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
+/// time grows with the table. The selection of which rows start runs on the rows, not in SQL.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub fn load_spawns(
+pub fn load_spawn_page(
   db: pog.Connection,
-) -> Result(pog.Returned(LoadSpawnsRow), pog.QueryError) {
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(LoadSpawnPageRow), pog.QueryError) {
   let decoder = {
     use id <- decode.field(0, decode.int)
     use entity_type <- decode.field(1, decode.int)
@@ -540,7 +544,7 @@ pub fn load_spawns(
     use world_socket_id <- decode.field(16, decode.int)
     use health <- decode.field(17, decode.optional(decode.float))
     use level <- decode.field(18, decode.optional(decode.float))
-    decode.success(LoadSpawnsRow(
+    decode.success(LoadSpawnPageRow(
       id:,
       entity_type:,
       creature_id:,
@@ -563,10 +567,11 @@ pub fn load_spawns(
     ))
   }
 
-  "-- Every row of the spawn table with its health (stat 0) and level (stat 10)
--- when the row has them, in world and id order: the one query the load makes of
--- the table at start (genesis_prime/root/content/spawn). The selection of which
--- rows start runs on these rows, not in SQL.
+  "-- One page of the spawn table, with each row's health (stat 0) and level (stat 10)
+-- when the row has them: at most $3 rows, in world and id order, that follow the key
+-- ($1 world id, $2 id) in that order (0 and 0 for the first page, as no row has either).
+-- The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
+-- time grows with the table. The selection of which rows start runs on the rows, not in SQL.
 select
   spawn.id,
   spawn.entity_type,
@@ -592,9 +597,14 @@ left join spawn_stat as health
   on health.spawn_id = spawn.id and health.stat = 0
 left join spawn_stat as level
   on level.spawn_id = spawn.id and level.stat = 10
-order by spawn.world_id, spawn.id;
+where (spawn.world_id, spawn.id) > ($1::int, $2::int)
+order by spawn.world_id, spawn.id
+limit $3::int;
 "
   |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
