@@ -180,3 +180,22 @@ pub fn objective_ids(table table: String) -> Set(Int) {
     as "the query ran"
   set.from_list(objective_set.ids(rows:, table:))
 }
+
+/// A SHA-256 for a planted import record of the spawn file.
+pub const planted_sha =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+/// Another SHA-256, for an import that changed.
+pub const changed_sha =
+  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+
+/// Records an import of the spawn file of 77,794 rows with this digest in the database's
+/// `content_import`, replacing the record that is there.
+pub fn plant_import(database database: String, sha256 sha256: String) -> Nil {
+  change(
+    database:,
+    sql: "insert into content_import (file, sha256, rows, imported_at) values ('spawn.tsv', '"
+      <> sha256
+      <> "', 77794, now()) on conflict (file) do update set sha256 = excluded.sha256",
+  )
+}

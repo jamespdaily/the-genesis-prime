@@ -25,9 +25,11 @@
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/world.{type World}
-import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/data/world/terrain.{type Ground, Ground}
 import genesis_prime/shared/creature/spawn.{type Row}
+import gleam/bit_array
 import gleam/bool
+import gleam/crypto
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -264,4 +266,47 @@ pub fn put(key key: Key, grounds grounds: Dict(Int, Ground)) -> Nil {
 /// bug and crashes the reader.
 pub fn world(key key: Key, world_id world_id: Int) -> Ground {
   store.content(key:, table:, id: world_id)
+}
+
+/// The SHA-256 of the ground files the load read: for each asset a World row
+/// with ground names, in name order, each file's area and bytes in area order.
+pub fn digest(
+  tables tables: store.Tables,
+  grounds grounds: Dict(Int, Ground),
+) -> String {
+  let by_asset =
+    list.fold(world.all(tables), dict.new(), fn(by_asset, world) {
+      case dict.get(grounds, world.id) {
+        Ok(Ground(areas:) as ground) ->
+          case dict.is_empty(areas) {
+            True -> by_asset
+            False -> dict.insert(by_asset, asset(world:), ground)
+          }
+        Error(Nil) -> by_asset
+      }
+    })
+  dict.to_list(by_asset)
+  |> list.sort(fn(first, second) { string.compare(first.0, second.0) })
+  |> list.fold(crypto.new_hasher(crypto.Sha256), fn(hasher, held) {
+    let #(name, ground) = held
+    let hasher =
+      crypto.hash_chunk(hasher, <<
+        name:utf8,
+        0,
+        dict.size(ground.areas):size(32),
+      >>)
+    dict.to_list(ground.areas)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.fold(hasher, fn(hasher, area) {
+      let file = { area.1 }.file
+      crypto.hash_chunk(hasher, <<
+        area.0:size(32),
+        bit_array.byte_size(file):size(32),
+        file:bits,
+      >>)
+    })
+  })
+  |> crypto.digest
+  |> bit_array.base16_encode
+  |> string.lowercase
 }

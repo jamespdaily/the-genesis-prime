@@ -35,6 +35,13 @@
 ////                        input line; a server close is awaited
 //// ```
 ////
+//// A session whose header holds a manifest of the content its server ran over
+//// (genesis_prime/data/content/manifest) is replayed over that content: the replay loads
+//// the world database and the ground the environment names (`GENESIS_WORLD_DATA`,
+//// `GENESIS_TERRAIN_DIR`) with the server's own content load, and refuses the session
+//// (`refuse_unset_content`, `refuse_other_content`) when a folder is not named or the
+//// manifest of what it loaded differs. A session with none is replayed as it was recorded.
+////
 //// What is compared is the byte stream the server writes, not how the socket
 //// cut it into writes, so a replay gives the same result when the server cuts
 //// its writes differently. A write line that holds whole frames is compared as
@@ -66,6 +73,7 @@
 //// the connection and the recorded line. A replay whose table process ends or
 //// stops answering (tools/wire_replay/table) fails as `TableLost`.
 
+import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
@@ -130,6 +138,18 @@ pub type Refusal {
   )
   /// The folder holds no fixture.
   NoFixture(path: String)
+  /// The recording holds a manifest of the content its server ran over, and the
+  /// environment variable that names the folder the replay loads that content
+  /// from is not set.
+  ContentFolderNotSet(variable: String)
+  /// The content the replay loaded is not the content the recording's server ran
+  /// over, so the session must be recorded again.
+  ContentDiffers(
+    connection: String,
+    part: ContentPart,
+    recorded: String,
+    current: String,
+  )
   /// An ask of the recording ended with no answer in time. Whether the asked
   /// process would have answered is a matter of time, so a replay cannot
   /// bring the outcome about, and the session must be recorded again.
@@ -152,6 +172,14 @@ pub type Refusal {
     gap_ms: Int,
     lifetime_ms: Int,
   )
+}
+
+/// What of the loaded content differs from the recording's manifest.
+pub type ContentPart {
+  SpawnFileDigest
+  SpawnRowCount
+  SpawnRowsDigest
+  GroundDigest
 }
 
 /// One message of a recorded or written stream, read with the current codec so
@@ -397,6 +425,72 @@ pub fn refuse_stale(
       True, Some(_) | True, None -> Ok(Nil)
     }
   })
+}
+
+/// The manifest of the content the session's server ran over, from the header of
+/// the connection that holds one, and the name of that connection's file.
+fn content_of(session: Session) -> Option(#(String, Manifest)) {
+  list.find_map(session.connections, fn(connection) {
+    case connection.recording.header.content {
+      Some(manifest) -> Ok(#(connection.name, manifest))
+      None -> Error(Nil)
+    }
+  })
+  |> option.from_result
+}
+
+/// The manifest of the content the session's server ran over, from the header of
+/// the connection that holds one: `None` for a session recorded before the load was
+/// recorded, which is replayed over no spawns.
+pub fn recorded_content(session session: Session) -> Option(Manifest) {
+  option.map(content_of(session), fn(held) { held.1 })
+}
+
+/// Refuses a session whose header holds a manifest when the folder of the world
+/// data or the folder of the ground (`GENESIS_WORLD_DATA`, `GENESIS_TERRAIN_DIR`)
+/// is not set: the replay loads that content from them. A session with no manifest
+/// needs neither.
+pub fn refuse_unset_content(
+  session session: Session,
+  world_data world_data: Option(String),
+  terrain terrain: Option(String),
+) -> Result(Nil, Refusal) {
+  case content_of(session), world_data, terrain {
+    None, _, _ -> Ok(Nil)
+    Some(_), None, _ -> Error(ContentFolderNotSet("GENESIS_WORLD_DATA"))
+    Some(_), Some(_), None -> Error(ContentFolderNotSet("GENESIS_TERRAIN_DIR"))
+    Some(_), Some(_), Some(_) -> Ok(Nil)
+  }
+}
+
+/// Refuses a session whose header holds a manifest other than the one of the
+/// content the replay loaded, naming the first part that differs and both values:
+/// the spawn file's digest, its row count, the digest of the spawn rows, then the
+/// ground's digest. A session with no manifest is not compared.
+pub fn refuse_other_content(
+  session session: Session,
+  loaded loaded: Manifest,
+) -> Result(Nil, Refusal) {
+  case content_of(session) {
+    None -> Ok(Nil)
+    Some(#(connection, recorded)) -> {
+      let parts = [
+        #(SpawnFileDigest, recorded.spawn_sha256, loaded.spawn_sha256),
+        #(
+          SpawnRowCount,
+          int.to_string(recorded.spawn_rows),
+          int.to_string(loaded.spawn_rows),
+        ),
+        #(SpawnRowsDigest, recorded.rows_sha256, loaded.rows_sha256),
+        #(GroundDigest, recorded.ground_sha256, loaded.ground_sha256),
+      ]
+      case list.find(parts, fn(part) { part.1 != part.2 }) {
+        Ok(#(part, recorded, current)) ->
+          Error(ContentDiffers(connection:, part:, recorded:, current:))
+        Error(Nil) -> Ok(Nil)
+      }
+    }
+  }
 }
 
 /// Refuses a session a replay cannot bring about: an ask that timed out, a

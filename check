@@ -169,7 +169,7 @@
 #                                                       (after gleam-build)
 #   world-data     the tests tagged world_data, the whole world database's
 #                  spawn counts, in a VM of its own beside gleam-test (about a
-#                  minute alone); skipped where the test cannot run:
+#                  minute alone, and the content load over the real ground); skipped where the test cannot run:
 #                  GENESIS_NO_CLIENT=1 or GENESIS_WORLD_DATA unset
 #                                                       (after gleam-build)
 #   literal-area   the test run's room for persistent terms: the highest carriers
@@ -420,6 +420,7 @@ light_set=(
 # The paths the light set's globs would take that are not light, as "glob|reason".
 light_set_except=(
   "scripts/data/apply_migrations.sh|the migrations part runs it"
+  "scripts/data/client_data.sh|the tools job runs its test, scripts/data/test_client_data.py"
   "scripts/data/test_*.py|the tools job runs it"
   "scripts/workflow/test_*.py|the tools job runs it"
 )
@@ -1083,8 +1084,9 @@ tagged_part_needs() {
 }
 
 # tagged_part_wanted PART: succeeds where the part's tests can run: they need the client's
-# tables, as their own guards say, and the world-data test also Jim's world database
-# (GENESIS_WORLD_DATA).
+# tables, as their own guards say, and the world-data tests also Jim's world database
+# (GENESIS_WORLD_DATA); the tests that load the content also read the ground (the folder
+# GENESIS_TERRAIN_DIR names, else ~/.genesis-prime/terrain) and skip where it is missing.
 tagged_part_wanted() {
   [ "${GENESIS_NO_CLIENT:-}" != 1 ] || return 1
   [ "$1" != world-data ] || [ -n "${GENESIS_WORLD_DATA:-}" ]

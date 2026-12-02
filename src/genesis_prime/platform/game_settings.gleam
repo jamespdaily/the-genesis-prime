@@ -37,6 +37,21 @@ pub fn allowed_character_slots(slots slots: Int) -> Bool {
   slots >= client_base_character_slots && slots <= client_most_character_slots
 }
 
+/// The most a camp's countdown may be: the exit window shows only seconds, as `00:SS`.
+pub const most_camp_countdown_ms = 59_999
+
+/// Whether a camp countdown is allowed: 0 to 59,999 ms. The settings reader and
+/// the recording's header reader both ask it.
+pub fn allowed_camp_countdown_ms(ms ms: Int) -> Bool {
+  ms >= 0 && ms <= most_camp_countdown_ms
+}
+
+/// Whether the dev commands value is allowed: 0 (off) or 1 (on). The settings
+/// reader and the recording's header reader both ask it.
+pub fn allowed_dev_commands(value value: Int) -> Bool {
+  value == 0 || value == 1
+}
+
 /// The game's settings. `camp_countdown_ms` is the countdown the server gives
 /// a camp, in milliseconds; `character_slots` is the number of characters an
 /// account may have; `dev_commands` is whether a Say line that starts with `!`
@@ -76,8 +91,8 @@ pub fn from_environment(
     variable: "GENESIS_CAMP_COUNTDOWN_MS",
     default: defaults.camp_countdown_ms,
     least: 0,
-    most: 59_999,
-    allowed: within(0, 59_999),
+    most: most_camp_countdown_ms,
+    allowed: allowed_camp_countdown_ms,
   ))
   use character_slots <- result.try(whole_number(
     read:,
@@ -96,7 +111,7 @@ pub fn from_environment(
     },
     least: 0,
     most: 1,
-    allowed: within(0, 1),
+    allowed: allowed_dev_commands,
   ))
   GameSettings(
     camp_countdown_ms:,
@@ -128,10 +143,6 @@ fn whole_number(
           }
       }
   }
-}
-
-fn within(least: Int, most: Int) -> fn(Int) -> Bool {
-  fn(value) { value >= least && value <= most }
 }
 
 /// A sentence that says which variable was refused, its value and what it may

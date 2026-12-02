@@ -48,6 +48,8 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{Now}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/root/sitting
 import gleam/erlang/process
@@ -66,6 +68,7 @@ import support/event_wait
 import support/game_wire_support
 import support/login_support
 import support/recording_support
+import support/world_content_support
 import tools/add_account
 import tools/open_wait
 import tools/owned_test
@@ -416,6 +419,7 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
           folder: sitting_folder,
           client_build: client_archive.target_build,
           tables_digest: table_store.digest(client_tables.shared()),
+          content: None,
         )
       // The live server reads the tables the replay reads, so the character
       // list carries the same visuals in both.
@@ -540,4 +544,65 @@ pub fn a_session_whose_game_header_holds_14_slots_is_replayed_with_14_slots_test
   assert support.recorded_game_settings(session: support.load(copy), servers:)
     == game_settings.GameSettings(..servers, character_slots: 14)
     as "the replay's game settings hold the 14 slots the game header records, and no other setting changes"
+}
+
+pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_replayed_with_both_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  let servers = game_settings.defaults()
+  // A header without either key means the servers' own value.
+  assert support.recorded_game_settings(
+      session: support.load(support.committed_session),
+      servers:,
+    )
+    == servers
+    as "a session whose header holds neither replays with the server's own countdown and dev-commands setting"
+  with_header(game, fn(header) {
+    Header(..header, camp_countdown_ms: Some(20_000), dev_commands: Some(True))
+  })
+  assert support.recorded_game_settings(session: support.load(copy), servers:)
+    == game_settings.GameSettings(
+      ..servers,
+      camp_countdown_ms: 20_000,
+      dev_commands: True,
+    )
+    as "the replay's game settings hold the countdown and the dev-commands setting the game header records, and no other setting changes"
+}
+
+pub fn a_session_whose_header_holds_a_manifest_is_replayed_over_the_real_content_key_and_every_content_derived_setting_comes_from_that_key_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  let session = support.load(support.committed_session)
+  let content = world_content_support.world_content()
+  let time = driven_time.new()
+  let servers =
+    login_support.servers_settings_on_over(time:, spawns: content.key)
+  let replay = support.start_replay(session)
+  let realm = servers.login.auth.settings.realm
+  let settings =
+    support.session_settings(
+      settings: login_support.servers_settings_on(time:),
+      servers:,
+      replay:,
+      realm:,
+      game: servers.game.settings.game,
+      content: Some(content.key),
+    )
+  assert settings.game.settings.zone_welcomes
+    == content_zone_welcome.zone_welcomes(key: content.key)
+    as "the zone welcomes are the load's zone_welcome term, not the recorded stand-in"
+  assert settings.world.spawns == content.key
+    as "the maps start from the spawns the replay's load put"
+  assert settings.game.settings.loaded_spawns
+    == content_spawn.loaded_spawns(key: content.key)
+    as "the spawns a saved quest is checked against are the load's"
 }

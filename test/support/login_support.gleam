@@ -257,6 +257,19 @@ pub fn servers_settings_on(time time: driven_time.Time) -> server.Settings {
   ))
 }
 
+/// The settings the server's own start makes, on the driven clock `time`, over the
+/// content terms under `spawns` (a key a content load wrote), with every deadline beyond
+/// the test: for a replay of a recording whose server ran over a loaded content.
+pub fn servers_settings_on_over(
+  time time: driven_time.Time,
+  spawns spawns: Key,
+) -> server.Settings {
+  with_deadlines_beyond_the_tests(on_the_clock(
+    settings: servers_settings_over(spawns:),
+    time:,
+  ))
+}
+
 /// The settings the server's own start makes, over the content terms the test
 /// helpers put by hand (`spawn_support.key_without_spawns`). They read two
 /// variables that a started server sets for real; this gives them values.
