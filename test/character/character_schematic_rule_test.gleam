@@ -1,8 +1,8 @@
 //// How the character's learn of a crafting recipe ends, by what the store or the shell answers
 //// (`character_ask` `Learning`, `character_rule`). Expected values come from these places.
-//// - The client's learned list appends with no check for a duplicate (0x140003460), so a recipe
-////   the store already holds is added to the set and told nothing, and 0x085F is written once, on
-////   `Added` (`opcode.0x85f`).
+//// - 0x085F is written once, on `Added` (`opcode.0x85f`). A recipe the store already holds is added
+////   to the set and told nothing; a frame would be right there, which the step that combines the
+////   spend and the learn decides.
 //// - An unanswered write may or may not have committed, so the set and the client are not told:
 ////   the connection ends with reason 8 and the next entry reads the rows (the death table of the
 ////   learn's design); a stopping server ends the wait with no frame.

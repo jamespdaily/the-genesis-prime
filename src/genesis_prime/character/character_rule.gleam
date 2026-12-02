@@ -2584,8 +2584,10 @@ fn learn_taken(
 }
 
 /// The store answered a learn: a recipe stored is added to the set and told in 0x085F; one
-/// already stored is added and told nothing (the client's list appends with no check); a
-/// character another login holds, or an id the database refused, changes nothing and tells
+/// already stored is added and told nothing, though a frame would be right there (the client can
+/// hold only a recipe this login told it, so one the set lacked it lacks too); the step that
+/// combines the spend and the learn decides it; no learn reaches such an answer on its own.
+/// A character another login holds, or an id the database refused, changes nothing and tells
 /// nothing, and play goes on.
 fn learn_answered(
   state state: State,
