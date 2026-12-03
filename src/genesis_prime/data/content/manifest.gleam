@@ -4,6 +4,7 @@
 //// ```
 //// content.load ─▶ the spawn file's import record (read before and after the rows)
 ////              ─▶ the rows it read ─▶ their digest
+////              ─▶ the route rows it read ─▶ their digest
 ////              ─▶ the ground it read ─▶ its digest
 ////              ─▶ put(key, manifest)
 //// the sitting ─▶ of(key) ─▶ the game header's content
@@ -16,6 +17,9 @@
 //// - **The rows** are every row of the spawn table as the load's query returned
 ////   it (the file's rows and the server's own), so a row edited after the import
 ////   shows.
+//// - **The routes** are every row of the `spawn_route` table as the load's query
+////   returned it, so a replay over other routes (another speed, mode or spline for
+////   a creature) is refused.
 //// - **The ground** is the files of the terrain folder the load read.
 
 import genesis_prime/data/table/loader/store.{type Key}
@@ -24,12 +28,13 @@ import gleam/option.{type Option}
 import gleam/string
 
 /// What the load read: the spawn file's digest and row count, the digest of
-/// the spawn rows, the digest of the ground files.
+/// the spawn rows, the digest of the route rows, the digest of the ground files.
 pub type Manifest {
   Manifest(
     spawn_sha256: String,
     spawn_rows: Int,
     rows_sha256: String,
+    routes_sha256: String,
     ground_sha256: String,
   )
 }
@@ -71,6 +76,7 @@ pub fn check(manifest manifest: Manifest) -> Result(Nil, Invalid) {
   let digests = [
     #("spawn_sha256", manifest.spawn_sha256),
     #("rows_sha256", manifest.rows_sha256),
+    #("routes_sha256", manifest.routes_sha256),
     #("ground_sha256", manifest.ground_sha256),
   ]
   case list.find(digests, fn(digest) { !is_sha256(digest.1) }) {

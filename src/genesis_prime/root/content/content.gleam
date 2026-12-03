@@ -53,7 +53,7 @@
 //// - **The manifest** of what the load read (genesis_prime/data/content/manifest) is put with
 ////   the terms: the spawn file's import record (`content_import`, read before and after the
 ////   spawn rows, and an import that ran between the two stops the start), the digest of the
-////   spawn rows the query returned and the digest of the ground files the load read. A
+////   spawn rows the query returned, the digest of the route rows the query returned and the digest of the ground files the load read. A
 ////   sitting records it in its game header and a replay loads the same content or refuses.
 //// - **The wait is readiness's** (genesis_prime/platform/readiness), with no tree to watch:
 ////   attempts of 2 s with 250 ms between them, a warning each 30 s, and then the
@@ -592,6 +592,7 @@ fn read(
             spawn_sha256: held.sha256,
             spawn_rows: held.rows,
             rows_sha256: content_spawn.rows_digest(rows:),
+            routes_sha256: content_spawn_route.rows_digest(rows: route_rows),
             ground_sha256: content_terrain.digest(
               tables:,
               grounds: result.unwrap(grounds, or: dict.new()),

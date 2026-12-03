@@ -179,6 +179,7 @@ pub type ContentPart {
   SpawnFileDigest
   SpawnRowCount
   SpawnRowsDigest
+  RouteRowsDigest
   GroundDigest
 }
 
@@ -465,7 +466,7 @@ pub fn refuse_unset_content(
 
 /// Refuses a session whose header holds a manifest other than the one of the
 /// content the replay loaded, naming the first part that differs and both values:
-/// the spawn file's digest, its row count, the digest of the spawn rows, then the
+/// the spawn file's digest, its row count, the digest of the spawn rows, the digest of the route rows, then the
 /// ground's digest. A session with no manifest is not compared.
 pub fn refuse_other_content(
   session session: Session,
@@ -482,6 +483,7 @@ pub fn refuse_other_content(
           int.to_string(loaded.spawn_rows),
         ),
         #(SpawnRowsDigest, recorded.rows_sha256, loaded.rows_sha256),
+        #(RouteRowsDigest, recorded.routes_sha256, loaded.routes_sha256),
         #(GroundDigest, recorded.ground_sha256, loaded.ground_sha256),
       ]
       case list.find(parts, fn(part) { part.1 != part.2 }) {

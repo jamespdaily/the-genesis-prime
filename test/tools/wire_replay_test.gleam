@@ -999,6 +999,7 @@ fn recorded_manifest() -> Manifest {
     spawn_sha256: recorded_sha,
     spawn_rows: 77_794,
     rows_sha256: recorded_sha,
+    routes_sha256: recorded_sha,
     ground_sha256: recorded_sha,
   )
 }
@@ -1084,6 +1085,17 @@ pub fn a_manifest_session_is_refused_when_the_spawn_file_digest_differs_from_the
       current: other_sha,
     ))
     as "the spawn rows the replay's load read are not the rows the sitting's did"
+  assert wire_replay.refuse_other_content(
+      session,
+      loaded: Manifest(..recorded_manifest(), routes_sha256: other_sha),
+    )
+    == Error(wire_replay.ContentDiffers(
+      connection: support.rule_recording_file(),
+      part: wire_replay.RouteRowsDigest,
+      recorded: recorded_sha,
+      current: other_sha,
+    ))
+    as "the route rows the replay's load read are not the routes the sitting's creatures walked"
 }
 
 pub fn a_manifest_session_is_refused_when_the_spawn_row_count_differs_test() -> Nil {

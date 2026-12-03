@@ -432,6 +432,7 @@ fn manifest_of(sha256 sha256: String) -> Manifest {
     spawn_sha256: sha256,
     spawn_rows: 77_794,
     rows_sha256: good_sha,
+    routes_sha256: good_sha,
     ground_sha256: good_sha,
   )
 }
@@ -521,6 +522,17 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
       without_ground <> wire_recording.encode_closing(closing),
     )
     as "a manifest holds all its digests or none"
+  let without_routes =
+    string.replace(
+      wire_recording.encode_header(whole),
+      ",\"routes_sha256\":\"" <> good_sha <> "\"",
+      "",
+    )
+  let assert Error(NotALine(line: 0, ..)) =
+    wire_recording.read(
+      without_routes <> wire_recording.encode_closing(closing),
+    )
+    as "a header recorded before the route rows were digested holds no manifest the replay could compare, so it is refused"
   let dev_other =
     string.replace(
       wire_recording.encode_header(whole),
