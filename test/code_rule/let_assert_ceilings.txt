@@ -1,6 +1,6 @@
 dev/bots/bot_frames 1
 dev/bots/frame_reader 2
-dev/bots/game_client 73
+dev/bots/game_client 72
 dev/bots/item_bot 8
 dev/bots/login_client 16
 dev/bots/quest_bot 7

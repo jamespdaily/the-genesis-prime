@@ -1268,14 +1268,17 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
   }
 }
 
+/// The units after a 0x262. A 0x262 of a unit type the client has no reader here for (the
+/// static object types 4, 12 and 14, which take no checklist index) places no unit the bot
+/// can use: the bot does not know of it.
 fn created(others others: Others, body body: BitArray) -> Others {
-  let assert Ok(unit) = created_unit(body:)
-    as "0x0262 decodes as a player's, a creature's or a static object's"
-  case unit {
-    PlayerCreated(unit:) -> dict.insert(others, unit.unit_id, placed_at(unit:))
-    CreatureCreated(unit:) ->
+  case created_unit(body:) {
+    Error(Nil) -> others
+    Ok(PlayerCreated(unit:)) ->
+      dict.insert(others, unit.unit_id, placed_at(unit:))
+    Ok(CreatureCreated(unit:)) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
-    ObjectCreated(unit_id:, tail:, ..) ->
+    Ok(ObjectCreated(unit_id:, tail:, ..)) ->
       dict.insert(others, unit_id, placed_by_tail(tail:))
   }
 }

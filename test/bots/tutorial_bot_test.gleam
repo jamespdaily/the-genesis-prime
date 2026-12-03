@@ -1397,3 +1397,18 @@ fn unit_target_frame(
     as "0x908 encodes"
   Frame(message_id: 0x0908, body:)
 }
+
+pub fn a_0x262_the_bot_has_no_reader_for_is_a_unit_it_does_not_know_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The landing worlds hold units of static types the bot's reader takes no layout for
+  // (`game_client.created_unit`); such a 0x262 neither ends the run nor hides the units
+  // around it.
+  let units =
+    heard([
+      Frame(message_id: 0x0262, body: <<0>>),
+      tutorial_bot_support.created_beast(unit_id: 0x1001),
+    ])
+  assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
+    == Ok(#(0x1001, beast_at))
+    as "the beast after the unreadable 0x262 is known"
+}
