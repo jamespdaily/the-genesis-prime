@@ -5,3 +5,5 @@ they are, under that repository's licence, the GNU Affero General Public License
 (the same as this project's). The tests import it as the world database's own rows: four
 Bramble Traps (Creature2 27768, the creature that quest 6296's objective 9659 counts four
 uses of), each with the Trapped Mordesh (Creature2 28112) that stands at the trap's x and z.
+
+test/fixture/world_data_nature/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

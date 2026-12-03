@@ -9,3 +9,5 @@ terminal, the 27 Virtual Battle Beasts, the three mines, the two Sim-Turrets, th
 projectors, Dorian Walker at both of his places in the simulation and at the docking bay, the
 objects and creatures of the quests that ask for them, and Rhoda and the terminal in the
 docking bay.
+
+test/fixture/world_data_tutorial_path/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

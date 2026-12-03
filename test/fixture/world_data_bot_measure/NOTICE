@@ -6,3 +6,5 @@ the Exile) or 1387 (1,586 rows, the Levian Bay landing world of the Dominion), c
 are, in the file's order, under that repository's licence, the GNU Affero General Public License,
 version 3 (the same as this project's). The bot measure's server loads them so that the bots
 that play on past the landing meet the world's own creatures.
+
+test/fixture/world_data_bot_measure/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

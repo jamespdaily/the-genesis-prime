@@ -5,3 +5,5 @@ are, under that repository's licence, the GNU Affero General Public License, ver
 as this project's). The tests import it as the world database's own rows: the units of the five
 checklist objectives whose places the client names (Creature2 52989, 73500, 51952 to 51957 and
 52632), which have a spawn in the world database. Creature2 67630, the unit of two more, has none.
+
+test/fixture/world_data_places/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.
