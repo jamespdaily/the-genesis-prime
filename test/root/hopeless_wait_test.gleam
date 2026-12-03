@@ -15,6 +15,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
+import gleam/result
 import gleam/string
 import mug
 import root/ask_support
@@ -23,25 +24,76 @@ import support/frame_peer
 import tools/open_wait
 import tools/owned_test
 
+/// What a participant is sent: an input that is taken at once, or one whose handler
+/// blocks after its first read until `release` comes, as a save to the database does,
+/// and reads the clock again when it ends, as a connection does when an answer returns.
+type Work {
+  Quick(reply: Subject(Nil))
+  Slow(reply: Subject(Nil), release: Subject(Nil))
+  Stop
+}
+
 /// A server process of the driven clock: each message makes it read the clock,
 /// as a connection does for an input, and answer on the subject it came with.
-fn start_participant(service_time: ServiceTime) -> Subject(Subject(Nil)) {
+fn start_participant(service_time: ServiceTime) -> Subject(Work) {
   let assert Ok(started) =
     actor.new(Nil)
-    |> actor.on_message(fn(state, reply: Subject(Nil)) {
-      let _read = service_time.clock(Woken)
-      process.send(reply, Nil)
-      actor.continue(state)
+    |> actor.on_message(fn(state, work: Work) {
+      case work {
+        Quick(reply:) -> {
+          let _read = service_time.clock(Woken)
+          process.send(reply, Nil)
+          actor.continue(state)
+        }
+        Slow(reply:, release:) -> {
+          let _read = service_time.clock(Woken)
+          process.send(reply, Nil)
+          process.receive_forever(release)
+          let _read = service_time.clock(Woken)
+          actor.continue(state)
+        }
+        Stop -> actor.stop()
+      }
     })
     |> actor.start
     as "the participant started"
   started.data
 }
 
-fn read_by(participant: Subject(Subject(Nil))) -> Nil {
+fn read_by(participant: Subject(Work)) -> Nil {
   let reply = process.new_subject()
-  process.send(participant, reply)
+  process.send(participant, Quick(reply))
   open_wait.received(from: reply, what: "the participant's read of the clock")
+}
+
+/// The participant takes an input and blocks in its handler; another process
+/// releases it after 200 ms, so the wait's looks pass while it is busy.
+fn busy_for_a_while(participant: Subject(Work)) -> Nil {
+  let reply = process.new_subject()
+  let release = process.new_subject()
+  process.send(participant, Slow(reply:, release:))
+  open_wait.received(from: reply, what: "the participant's first read")
+  let _releaser =
+    process.spawn(fn() {
+      process.sleep(200)
+      process.send(release, Nil)
+    })
+  Nil
+}
+
+/// The participant ends, and the test waits for its end.
+fn ended(participant: Subject(Work)) -> Nil {
+  let monitor =
+    process.monitor(
+      process.subject_owner(participant) |> result.unwrap(process.self()),
+    )
+  process.send(participant, Stop)
+  let _down =
+    process.selector_receive_forever(
+      process.new_selector()
+      |> process.select_specific_monitor(monitor, fn(down) { down }),
+    )
+  Nil
 }
 
 type Step {
@@ -49,6 +101,10 @@ type Step {
   Input
   /// The read looks at its socket and finds nothing.
   EmptyLook
+  /// The server takes an input whose handler stays busy for a while.
+  Busy
+  /// The participant ends.
+  End
 }
 
 const waiting_for = "a frame the server never writes"
@@ -83,6 +139,8 @@ fn failure_after(steps: List(Step)) -> Option(String) {
       list.each(steps, fn(step) {
         case step {
           Input -> read_by(participant)
+          Busy -> busy_for_a_while(participant)
+          End -> ended(participant)
           EmptyLook -> open_wait.looked_and_found_nothing()
         }
       })
@@ -116,6 +174,16 @@ pub fn a_wait_cannot_end_when_no_input_was_taken_since_the_last_empty_look_after
       "the second look after the last input finds the server quiet",
     ),
     #(
+      [Busy, EmptyLook, EmptyLook, EmptyLook],
+      False,
+      "an input still being worked on is not an idle server",
+    ),
+    #(
+      [Input, EmptyLook, End, EmptyLook],
+      False,
+      "a participant that ended is a change",
+    ),
+    #(
       [EmptyLook, EmptyLook, EmptyLook],
       False,
       "no participant has taken an input yet: the server may not have begun",
@@ -134,6 +202,23 @@ pub fn a_wait_cannot_end_when_no_input_was_taken_since_the_last_empty_look_after
       None -> Nil
     }
   })
+}
+
+pub fn a_participant_busy_in_one_input_for_more_than_two_looks_does_not_make_the_wait_hopeless_test() -> Nil {
+  use <- owned_test.run(30_000)
+  assert failure_after([Busy, EmptyLook, EmptyLook, EmptyLook]) == None
+}
+
+pub fn a_participant_that_ended_during_the_looks_counts_as_a_change_test() -> Nil {
+  use <- owned_test.run(30_000)
+  assert failure_after([Input, EmptyLook, End, EmptyLook]) == None
+}
+
+pub fn the_hopeless_judgement_never_stops_the_server_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // After a look that judged the server quiet and not hopeless, a participant
+  // still takes an input: the judgement did not leave it suspended.
+  assert failure_after([Input, EmptyLook, Input, EmptyLook, Input]) == None
 }
 
 pub fn the_hopeless_warning_names_the_test_and_the_wait_test() -> Nil {
