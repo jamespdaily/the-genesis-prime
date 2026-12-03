@@ -12,15 +12,18 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{Join, Moved} as map_message
+import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEvent, Started, Told,
+  WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/spawn_cell
+import genesis_prime/shared/unit/unit_news
 import gleam/dict
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
 import shared/creature/spawn_support
@@ -246,4 +249,120 @@ pub fn a_routed_spawn_is_left_out_of_every_aggro_ring_test() -> Nil {
   assert approached(False) == ["Approached by 1"]
     as "a point spawn's ring holds the player beside it"
   assert approached(True) == [] as "a routed spawn is in no ring"
+}
+
+/// The snapshot of the creature `unit_id` of this `life` for the player of connection 1, under `generation`.
+fn snapshot(
+  unit_id unit_id: Int,
+  life life: Int,
+  generation generation: Generation,
+) -> map_message.Message {
+  map_message.Snapshot(
+    unit_id:,
+    life:,
+    by: map_support.address(number: 1),
+    generation:,
+    burst: [
+      unit_news.PeerNews(
+        unit_id:,
+        news: unit_news.Health(health: 52, dead: False),
+      ),
+    ],
+  )
+}
+
+/// How many deliveries the map relays when the creature tells it this, at this time after the start.
+fn relays(
+  state state: State,
+  message message: map_message.Message,
+  elapsed_ms elapsed_ms: Int,
+) -> #(State, Int) {
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms: started_at_ms + elapsed_ms,
+      event: OwnEvent(Told(message:)),
+    )
+  #(state, spawns.relays_sent(taken))
+}
+
+pub fn a_routed_spawns_snapshot_of_an_earlier_sight_or_life_is_dropped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The existing family of rules (`map_relay_test`, `map_respawn_test`) on a routed spawn: the viewer's relation
+  // holds the generation of its sight and the creature's life, and a snapshot of another is dropped.
+  let #(state, _) =
+    join(
+      state: started(routed: True),
+      connection: 1,
+      place: at(x: 150.0, y: 0.0, z: 0.0),
+      elapsed_ms: 1000,
+    )
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let first = spawns.generation_of(state:, spawn: 1, connection: 1)
+  // Leave the sphere's sight and come back before the first snapshot arrived.
+  let #(state, _) =
+    move(
+      state:,
+      connection: 1,
+      place: at(x: 3000.0, y: 0.0, z: 0.0),
+      elapsed_ms: 2000,
+    )
+  let #(state, _) =
+    move(
+      state:,
+      connection: 1,
+      place: at(x: -1200.0, y: 0.0, z: 0.0),
+      elapsed_ms: 3000,
+    )
+  let second = spawns.generation_of(state:, spawn: 1, connection: 1)
+  assert first != second
+    as "the sight that came back holds a generation of its own"
+  let #(state, relayed) =
+    relays(
+      state:,
+      message: snapshot(unit_id:, life:, generation: first),
+      elapsed_ms: 3100,
+    )
+  assert relayed == 0 as "the snapshot of the sight that ended is dropped"
+  let #(state, relayed) =
+    relays(
+      state:,
+      message: snapshot(unit_id:, life: life + 1, generation: second),
+      elapsed_ms: 3200,
+    )
+  assert relayed == 0 as "a snapshot of another life is dropped"
+  assert spawns.relation_of(state:, spawn: 1, connection: 1)
+    == Some(map.Relation(generation: second, state: map.AwaitingSnapshot))
+    as "the relation still awaits the snapshot of its own generation and life"
+  // The creature dies and its spawn starts the next life under a new generation: the old life's snapshot is dropped.
+  let #(state, _) =
+    spawns.expired(state:, at_ms: started_at_ms + 4000, unit_id:, life:)
+  let #(state, ended) =
+    spawns.creature_ended(
+      state:,
+      at_ms: started_at_ms + 4100,
+      watch: WatchId(life),
+    )
+  assert list.length(spawns.starts(ended)) == 1
+    as "the next life starts for the viewer who still sees the route"
+  let third = spawns.generation_of(state:, spawn: 1, connection: 1)
+  let #(state, relayed) =
+    relays(
+      state:,
+      message: snapshot(unit_id:, life:, generation: second),
+      elapsed_ms: 4200,
+    )
+  assert relayed == 0 && third != second
+    as "the snapshot of the life that ended is dropped under its old generation"
+  assert spawns.relation_of(state:, spawn: 1, connection: 1)
+    == Some(map.Relation(generation: third, state: map.AwaitingSnapshot))
+    as "and the relation awaits the next life's snapshot"
+  let #(next_unit, next_life) = spawns.creature_of(state:, spawn: 1)
+  let #(_, relayed) =
+    relays(
+      state:,
+      message: snapshot(unit_id: next_unit, life: next_life, generation: third),
+      elapsed_ms: 4300,
+    )
+  assert relayed == 1 as "the next life's own snapshot is relayed"
 }
