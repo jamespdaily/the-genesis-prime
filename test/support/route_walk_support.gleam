@@ -15,11 +15,11 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
 }
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
 import gleam/int
@@ -29,18 +29,21 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/map_spawn_support
-import support/place_support
 import support/owned_key
+import support/place_support
 
 /// The world of the Battle Beast tests (`spawn_support.battle_beast`).
 pub const world_id = 3460
 
-/// One planted route: the spawn it belongs to, the walk mode, the speed (-1 for the spline's own timing),
+/// One planted route: the spawn it belongs to, the world it is in (`world_id` unless a test says another) and the
+/// place of its first travelled node (the origin unless a test says another), the walk mode, the speed (-1 for the spline's own timing),
 /// the offset, the length along x of the one leg (nodes at -10, 0, `length` and `length + 10`: the walk
 /// runs from x = 0 to `length`), and the pauses at the first and last travelled node in seconds.
 pub type Planted {
   Planted(
     spawn: Int,
+    world: Int,
+    base: #(Float, Float, Float),
     mode: Int,
     speed: Float,
     offset: #(Float, Float, Float),
@@ -55,6 +58,8 @@ pub type Planted {
 pub fn plain(spawn spawn: Int, mode mode: Int, speed speed: Float) -> Planted {
   Planted(
     spawn:,
+    world: world_id,
+    base: #(0.0, 0.0, 0.0),
     mode:,
     speed:,
     offset: #(0.0, 0.0, 0.0),
@@ -65,22 +70,33 @@ pub fn plain(spawn spawn: Int, mode mode: Int, speed speed: Float) -> Planted {
   )
 }
 
-/// The key of the first planted route's spawn, with every planted route in a book stored under a new key.
+/// Every planted route in a book stored under a new key.
 pub fn installed(planted planted: List(Planted)) -> store.Key {
   let key = owned_key.new_fixture_key()
+  creature_route_book.put(key:, book: book_of(planted:))
+  key
+}
+
+/// The book of the planted routes: each a spline of its own along x from its base, a spawn's row beside it.
+pub fn book_of(
+  planted planted: List(Planted),
+) -> creature_route_book.RouteBook {
   // The travelled nodes are at x = 0, the interior ones and `length`; the first and last nodes of the spline
   // only shape it. A frame time is the arrival time at an even pace of 10 units a second with the pauses before
   // the node counted in, so a positive speed gives every leg its length's share.
+  let at = fn(route: Planted, x: Float) {
+    #(route.base.0 +. x, route.base.1, route.base.2)
+  }
   let nodes_of = fn(spline: Int, route: Planted) -> List(Spline2Node) {
     let travelled = [0.0, ..list.append(route.interior, [route.length])]
     let last = list.length(travelled) - 1
     list.flatten([
-      [node(spline, 0, #(-10.0, 0.0, 0.0), 0.0, 0.0)],
+      [node(spline, 0, at(route, -10.0), 0.0, 0.0)],
       list.index_map(travelled, fn(x, index) {
         node(
           spline,
           index + 1,
-          #(x, 0.0, 0.0),
+          at(route, x),
           case index {
             0 -> 0.0
             _ -> x /. 10.0 +. route.first_pause
@@ -92,21 +108,21 @@ pub fn installed(planted planted: List(Planted)) -> store.Key {
           },
         )
       }),
-      [node(spline, last + 2, #(route.length +. 10.0, 0.0, 0.0), 1.0, 0.0)],
+      [node(spline, last + 2, at(route, route.length +. 10.0), 1.0, 0.0)],
     ])
   }
   let numbered =
     list.index_map(planted, fn(route, index) { #(index + 1, route) })
   let splines =
     list.map(numbered, fn(entry) {
-      Spline2(id: entry.0, world_id:, spline_type: 0)
+      Spline2(id: entry.0, world_id: { entry.1 }.world, spline_type: 0)
     })
   let nodes = list.flat_map(numbered, fn(entry) { nodes_of(entry.0, entry.1) })
   let rows =
     list.map(numbered, fn(entry) {
       SpawnRoute(
         spawn_id: { entry.1 }.spawn,
-        world_id:,
+        world_id: { entry.1 }.world,
         spline_id: entry.0,
         mode: { entry.1 }.mode,
         speed: { entry.1 }.speed,
@@ -116,8 +132,7 @@ pub fn installed(planted planted: List(Planted)) -> store.Key {
   let assert Ok(book) =
     creature_route_book.build(routes: rows, splines:, nodes:)
     as "the planted routes are usable"
-  creature_route_book.put(key:, book:)
-  key
+  book
 }
 
 /// The key of the route of `spawn` in the book under `key`.

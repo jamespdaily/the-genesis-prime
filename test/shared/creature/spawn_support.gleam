@@ -24,6 +24,7 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -867,7 +868,27 @@ pub fn key_in_with_objects(
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
   let key = owned_key.new_fixture_key()
-  put_worlds(key:, spawns_world:, spawns:, objects:, respawn_ms:)
+  put_worlds(
+    key:,
+    spawns_world:,
+    spawns:,
+    objects:,
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
+  key
+}
+
+/// The same with the routes of a book: the world's spawns that have a route are found by the sphere of their
+/// route (`content_spawn_route.applied`), as the load makes them, and the book is put under the key.
+pub fn key_in_routed(
+  world_id spawns_world: Int,
+  spawns spawns: List(Spawn),
+  book book: creature_route_book.RouteBook,
+  respawn_ms respawn_ms: Int,
+) -> table_store.Key {
+  let key = owned_key.new_fixture_key()
+  put_worlds(key:, spawns_world:, spawns:, objects: [], respawn_ms:, book:)
   key
 }
 
@@ -882,6 +903,7 @@ pub fn key_without_spawns() -> table_store.Key {
       spawns: [],
       objects: [],
       respawn_ms: 60_000,
+      book: creature_route_book.empty(),
     )
     key
   })
@@ -893,12 +915,13 @@ fn put_worlds(
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
   respawn_ms respawn_ms: Int,
+  book book: creature_route_book.RouteBook,
 ) -> Nil {
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())
   content_spawn.put_visibility(key:, visibility: dict.new())
-  creature_route_book.put(key:, book: creature_route_book.empty())
+  creature_route_book.put(key:, book:)
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
   content_spawn.put_loaded_spawns(
     key:,
@@ -931,15 +954,20 @@ fn put_worlds(
       }),
     ),
   )
-  list.each(character_tables.content_worlds(), fn(world_id) {
-    content_spawn.put_world(
-      key:,
-      world_id:,
-      spawns: case world_id == spawns_world {
-        True -> spawn.world_spawns(spawns:, objects:)
-        False -> spawn.no_spawns()
-      },
+  let worlds =
+    content_spawn_route.applied(
+      worlds: dict.from_list(
+        list.map(character_tables.content_worlds(), fn(world_id) {
+          #(world_id, case world_id == spawns_world {
+            True -> spawn.world_spawns(spawns:, objects:)
+            False -> spawn.no_spawns()
+          })
+        }),
+      ),
+      book:,
     )
+  list.each(dict.to_list(worlds), fn(entry) {
+    content_spawn.put_world(key:, world_id: entry.0, spawns: entry.1)
   })
 }
 

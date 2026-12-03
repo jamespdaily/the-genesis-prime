@@ -71,8 +71,10 @@ import gleam/string
 /// world content (the one `session.sh` records), the case the replay's legacy path stands on:
 /// it replays through the server tree, which only a replay of a whole copy can show. 199 with
 /// the loot drop of a kill, a new item flow: the character's pick, its store request and the
-/// 0x111 with the loot reason over a real connection and a real database.
-pub const ceiling = 199
+/// 0x111 with the loot reason over a real connection and a real database. 200 with a creature that walks a
+/// route, a new unit flow: the 0x638 with the route's kind 5 to two viewers of one clock, the stop of a strike and
+/// a late viewer's picture, which need the map, the creature and the connections together under a listener.
+pub const ceiling = 200
 
 /// A function that starts the server's listener or application.
 pub type Starter {
