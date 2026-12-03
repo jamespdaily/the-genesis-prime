@@ -27,31 +27,72 @@ import support/planted_table.{Integer}
 import tools/owned_test
 import unitest
 
-pub fn loadable_reads_the_stat_kinds_a_creatures_formula_sums_and_names_a_vital_kind_test() -> Nil {
+pub fn a_creatures_formula_reads_every_stat_the_client_reads_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 4)
-    == Ok(Nil)
-    as "difficulty 4 takes damage row 185278 (types 1 and 12)"
-  assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 7)
-    == Ok(Nil)
-    as "difficulty 7 takes row 185298 (types 2 and 12): Dexterity is summed for a creature"
-  assert creature_attack.loadable(tables:, spell4_id: 6651, difficulty: 2)
-    == Ok(Nil)
-    as "Spell4 6651 reads types 2 and 12 in both its rows"
   assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
     == Ok(Nil)
-    as "Spell4 2764, the rifle attack of Creature2 24691"
+    as "Spell4 2764 at difficulty 4 (row 185022, Technology) is read"
+  assert creature_attack.loadable(tables:, spell4_id: 2605, difficulty: 3)
+    == Ok(Nil)
+    as "Spell4 2605 at difficulty 3 (row 185020, Dexterity) is read"
+  assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 7)
+    == Ok(Nil)
+    as "Spell4 34361 at difficulty 7 (row 185298, type 2) is read"
+  assert creature_attack.loadable(tables:, spell4_id: 6651, difficulty: 2)
+    == Ok(Nil)
+    as "Spell4 6651 at difficulty 2 (row 185104, type 2) is read"
+  let effect_ids = fn(spell4_id, difficulty) {
+    let assert Ok(rows) =
+      creature_attack.formulas(tables:, spell4_id:, difficulty:)
+      as "the spell's damage rows are read"
+    list.map(rows, fn(row) { { row.0 }.id })
+  }
+  assert effect_ids(34_361, 4) == [185_278]
+    && effect_ids(34_361, 7) == [185_298]
+    as "34361 takes row 185278 at difficulty 4 and 185298 at difficulty 7"
+  // Synthetic: Spell4Effects 185022's first parameter moved to Magic (4), Wisdom (5) and
+  // Stamina (11), which 0x140566d40 sums for a creature caster as for a player.
+  list.each([4, 5, 11], fn(kind) {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 185_022,
+      with: [#("parameterType00", Integer(kind))],
+    )
+    assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
+      == Ok(Nil)
+      as {
+        "a row reading parameter type " <> int.to_string(kind) <> " is read"
+      }
+  })
   // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
   // not read (0x140566ad0 reads a vital from the unit's state).
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
-    id: 185_278,
+    id: 185_022,
+    with: [#("parameterType00", Integer(7))],
+  )
+  assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
+    == Error(FormulaNotRead(spell4_effects_id: 185_022, parameter_kind: 7))
+    as "a vital kind is still refused, with its row"
+}
+
+pub fn loadable_names_an_unread_formula_for_the_creatures_difficulty_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 34361's rows read types 1 and 12 (difficulty at most 6) and 2 and 12 (at least 7):
+  // both are read now, so the refusal is a planted vital kind in one row, and the other
+  // difficulty's row is unchanged.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 185_298,
     with: [#("parameterType00", Integer(7))],
   )
   assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 4)
-    == Error(FormulaNotRead(spell4_effects_id: 185_278, parameter_kind: 7))
-    as "a vital kind is still refused, with its row"
+    == Ok(Nil)
+    as "difficulty 4 takes row 185278, which is unchanged"
+  assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 7)
+    == Error(FormulaNotRead(spell4_effects_id: 185_298, parameter_kind: 7))
+    as "difficulty 7 takes row 185298, which now reads a vital kind: the same spell, another difficulty"
 }
 
 pub fn loadable_names_a_multiplier_that_is_not_finite_test() -> Nil {

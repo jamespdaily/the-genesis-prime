@@ -1643,11 +1643,11 @@ fn strike_of_go(
 }
 
 /// One effect's damage, worked out here, from the creature's properties: the creature formula
-/// (`0x140565600`) from its Strength (0) and Assault Rating (35), times its
-/// DamageDealtMultiplier of the effect's damage type (140 + type) for the types
-/// physical, tech and magic. Any other type has no multiplier, which is a choice: the
-/// client's tooltip takes the larger of the property and a floor of 1 or 0
-/// (`UnitProperty2.damage_heal_multipliers`).
+/// (`0x140565600`) from its six attributes (0 to 4, 40) and its Assault Rating (35) and
+/// Support Rating (36), times its DamageDealtMultiplier of the effect's damage type
+/// (140 + type) for the types physical, tech and magic. Any other type has no multiplier,
+/// which is a choice: the client's tooltip takes the larger of the property and a floor of 1
+/// or 0 (`UnitProperty2.damage_heal_multipliers`).
 fn blow_damage(
   formula formula: damage.Formula,
   damage_type damage_type: Int,

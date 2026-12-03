@@ -848,7 +848,7 @@ fn rifleman() -> #(State, creature_combat.Attack) {
   )
 }
 
-pub fn a_creature_with_a_rifle_attack_chases_beyond_its_reach_and_strikes_with_its_weapon_spell_within_it_test() -> Nil {
+pub fn a_creature_with_a_rifle_attack_strikes_from_the_spells_own_reach_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, attack) = rifleman()
   assert attack.spell4_id == Spell4Id(2764)
@@ -881,8 +881,8 @@ pub fn a_creature_with_a_rifle_attack_chases_beyond_its_reach_and_strikes_with_i
     as "the creature casts its weapon spell, not 5649"
   let assert [#(2, Attacks(tell: Strike(offence:, ..)))] = fights_told(ticked)
   let assert [blow] = offence.blows
-  assert blow.spell4_effects_id == 185_022 || blow.spell4_effects_id == 185_030
-    as "the strike's blow is a damage row of Spell4 2764"
+  assert blow.spell4_effects_id == 185_022 && blow.damage_type == 2
+    as "the strike's blow is row 185022 of Spell4 2764 (difficulty 4), damage type 2, not the punch's 184741"
   let assert Worked(damage) = blow.damage
   assert damage > 0 as "and it deals damage"
 }

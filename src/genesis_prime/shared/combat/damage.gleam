@@ -53,7 +53,7 @@
 ////   the client names (`0x140566ad0`), and the amount is the value rounded half away
 ////   from zero (a HealShields effect aimed at the caster, genesis_prime/unit/cast/cast).
 //// - **A creature caster** has its own formula (`creature_value`): the stat part
-////   reads Strength and Assault Power and is held under a cap that grows with the
+////   reads the same stats as a player's (`0x140566d40`) and is held under a cap that grows with the
 ////   level by GameFormula 712, and the stat part and the row part (the same R as a
 ////   player's) are each divided by its fourth value, added and multiplied, every step a
 ////   32-bit float (`0x140565600`, `0x1405659f5`).
@@ -748,19 +748,17 @@ pub type CreatureScaling {
   )
 }
 
-/// The first parameter type the creature formula does not read, or `None`: it reads
-/// Strength (type 1), Assault Power (12) and the level (10).
+/// The first parameter type the creature formula does not read, or `None`: it reads the
+/// stats (types 1 to 5, 11, 12 and 13) and the level (10), as the player's formula does,
+/// and no vital or weapon kind.
 pub fn creature_unread(formula formula: Formula) -> Option(Unread) {
   first_unread(parameters: formula.parameters, is_read: is_read_for_a_creature)
 }
 
-/// Whether the creature formula reads the parameter type: none, Strength, the level and
-/// Assault Power.
+/// Whether the creature formula reads the parameter type: none, a stat (the client's stat
+/// part `0x140566d40` sums the same kinds for a creature caster as for a player) and the level.
 pub fn is_read_for_a_creature(kind: ParameterKind) -> Bool {
-  kind == NoParameter
-  || kind == Stat(Strength)
-  || kind == CasterLevel
-  || kind == Stat(AssaultPower)
+  kind == NoParameter || is_stat(kind) || kind == CasterLevel
 }
 
 /// The effect's value for a creature caster, before any rounding to a whole number
@@ -781,14 +779,14 @@ pub fn creature_value(
     stat_part_of(parameters: formula.parameters, stat_of: fn(kind) {
       case stat_named_by(parameter_kind(kind)) {
         Some(Strength) -> creature.attributes.strength
+        Some(Dexterity) -> creature.attributes.dexterity
+        Some(Technology) -> creature.attributes.technology
+        Some(Magic) -> creature.attributes.magic
+        Some(Wisdom) -> creature.attributes.wisdom
+        Some(Stamina) -> creature.attributes.stamina
         Some(AssaultPower) -> creature.assault_power
-        Some(Dexterity)
-        | Some(Technology)
-        | Some(Magic)
-        | Some(Wisdom)
-        | Some(Stamina)
-        | Some(SupportPower)
-        | None -> 0.0
+        Some(SupportPower) -> creature.support_power
+        None -> 0.0
       }
     })
     |> whole_stat_part

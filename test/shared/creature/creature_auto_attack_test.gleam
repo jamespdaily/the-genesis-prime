@@ -243,19 +243,63 @@ pub fn an_auto_attack_the_attack_rule_does_not_evaluate_is_refused_with_its_reas
     as "the refusal names the effect and the tick"
 }
 
-pub fn an_auto_attack_naming_a_stat_the_client_sums_is_taken_and_a_vital_kind_is_refused_at_the_kind_load_test() -> Nil {
+pub fn an_auto_attack_reading_dexterity_technology_or_magic_is_taken_at_the_kind_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client sums Dexterity (type 2) and Technology (type 3) with Assault Power for a creature
+  // as for a player (`0x140566d40`): Pinch 6651 reads 2 (row 185104, Venombite Hatchling,
+  // Creature2 24051, difficulty 2), Plasma Shot 2764 reads 3 (row 185022, Creature2 24691,
+  // difficulty 4), Slice 2605 and Dice 2607 read 2 (rows 185020 and 185021, Creature2 24176,
+  // difficulty 3).
+  let kinds =
+    kinds_of(rows: [
+      Row(creature_id: 24_051, spell4_id: 6651, order_index: 0),
+      Row(creature_id: 24_691, spell4_id: 2764, order_index: 0),
+      Row(creature_id: 24_176, spell4_id: 2607, order_index: 1),
+      Row(creature_id: 24_176, spell4_id: 2605, order_index: 0),
+    ])
+  let lead_and_alternates = fn(creature2_id) {
+    let kind = creature_kind.kind_of(kinds:, creature2_id:)
+    #(kind.attack_spell4_id, kind.alternate_spell4_ids)
+  }
+  assert lead_and_alternates(24_051) == #(Spell4Id(6651), [])
+    as "the Hatchling strikes with Pinch, not the punch 5649"
+  assert lead_and_alternates(24_691) == #(Spell4Id(2764), [])
+    as "the rifleman strikes with Plasma Shot"
+  assert lead_and_alternates(24_176) == #(Spell4Id(2605), [Spell4Id(2607)])
+    as "the Reaper strikes with Slice then Dice, in the order of the rows' places"
+  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
+  // not read (0x140566d40 and 0x140566ad0).
+  let refused_rule = {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 185_020,
+      with: [#("parameterType01", Integer(7))],
+    )
+    let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
+      creature_kind.select(
+        rows: [default_row],
+        special_rows: [],
+        auto_attack_rows: [
+          Row(creature_id: 24_176, spell4_id: 2605, order_index: 0),
+        ],
+        tables:,
+      )
+      as "a row whose formula names a vital kind is refused"
+    rule
+  }
+  assert string.contains(refused_rule, "185020")
+    && string.contains(refused_rule, "parameter type 7")
+    as "the refusal names the effect and the kind"
+}
+
+pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_test() -> Nil {
   use <- owned_test.run(60_000)
   // Venombite Hatchling (Creature2 24051, difficulty 2) strikes with Pinch (6651) on the
-  // retail page; its damage row 185104, for difficulties up to 6, reads parameter types 2
-  // and 12: the client sums Dexterity and Assault Power for a creature as for a player.
+  // retail page; its damage row 185104, for difficulties up to 6, reads parameter types 2 and
+  // 12, both summed for a creature, so the refusal is a planted vital kind (7, the target's
+  // maximum health), which the creature formula does not read.
   let hatchling = Row(creature_id: 24_051, spell4_id: 6651, order_index: 0)
-  let kinds = kinds_of(rows: [hatchling])
-  assert creature_kind.kind_of(kinds:, creature2_id: 24_051).attack_spell4_id
-    == Spell4Id(6651)
-    as "the creature strikes with its own weapon attack, not the default punch 5649"
-  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
-  // not read (0x140566ad0).
-  let refused_rule = {
+  let rule = {
     use tables <- fixture_tables.changed(
       table: "Spell4Effects",
       id: 185_104,
@@ -271,11 +315,22 @@ pub fn an_auto_attack_naming_a_stat_the_client_sums_is_taken_and_a_vital_kind_is
       as "a row whose formula names a vital kind is refused"
     rule
   }
-  assert string.contains(refused_rule, "6651")
-    && string.contains(refused_rule, "185104")
-    && string.contains(refused_rule, "parameter type 7")
-    && string.contains(refused_rule, "difficulty 2")
+  assert string.contains(rule, "6651")
+    && string.contains(rule, "185104")
+    && string.contains(rule, "parameter type 7")
+    && string.contains(rule, "difficulty 2")
     as "the refusal names the spell, the effect, the parameter the creature formula does not read and the difficulty"
+  let assert Ok(kinds) =
+    creature_kind.taken(
+      rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: [hatchling],
+      tables: fixture_tables.shared(),
+    )
+    as "the default row is taken"
+  assert creature_kind.kind_of(kinds:, creature2_id: 24_051).attack_spell4_id
+    == Spell4Id(6651)
+    as "the unplanted row is taken: Pinch is read"
 }
 
 pub fn a_creature_with_a_kind_row_and_auto_attack_rows_is_refused_test() -> Nil {
@@ -360,7 +415,6 @@ pub fn the_rows_of_the_acceptance_creatures_load_on_the_clients_tables_test() ->
       #(24_058, 32_761, [32_762], [55_308]),
       #(24_054, 25_870, [25_871], []),
       #(26_026, 6616, [6617], [55_283]),
-      #(24_051, 6651, [6652], [55_327]),
       #(12_212, 33_247, [33_248], [55_317]),
       #(13_118, 33_247, [33_248], [55_317]),
       #(13_549, 33_247, [33_248], [55_317]),
@@ -374,6 +428,12 @@ pub fn the_rows_of_the_acceptance_creatures_load_on_the_clients_tables_test() ->
         as { "the autos and specials of Creature2 " <> string.inspect(row.0) }
     },
   )
+  let hatchling = creature_kind.kind_of(kinds:, creature2_id: 24_051)
+  assert hatchling.attack_spell4_id == Spell4Id(5649)
+    && hatchling.alternate_spell4_ids == []
+    && list.map(hatchling.specials, fn(special) { special.spell4_id })
+    == [55_327]
+    as "Venombite Hatchling's Pinch and Slice are in no migrated row (the import refused them while the formula did not read Dexterity; the next import loads them), so it keeps 5649 and its Venomous Mandible"
   assert content_support.psql(
       database:,
       sql: "select count(*) from creature_auto_attack where source <> 'retail_record'",

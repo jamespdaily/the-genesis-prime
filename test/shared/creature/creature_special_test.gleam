@@ -471,7 +471,7 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     as "Ice Breath's delay row moved to go 2 names a go before its last, go 3"
 }
 
-pub fn a_special_whose_damage_formula_sums_any_stat_the_client_reads_for_a_creature_is_taken_test() -> Nil {
+pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_load_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
   // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
@@ -710,7 +710,7 @@ fn lifted_over(
   })
 }
 
-pub fn the_target_row_lift_loads_the_named_specials_and_two_of_the_three_it_held_back_test() -> Nil {
+pub fn the_target_row_lift_loads_the_named_specials_and_the_three_it_held_back_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
@@ -769,15 +769,11 @@ pub fn the_target_row_lift_loads_the_named_specials_and_two_of_the_three_it_held
         <> " has its shape"
       }
   })
-  // Laser Barrage 41187 strikes at several gos, but its damage row 92235 reads a parameter
-  // (type 3, `table_rows -- Spell4Effects spellId=41187`) the creature formula does not read:
-  // it is refused, for its own row.
-  let assert [rule] =
-    refused_over(tables:, creature_id: 12_212, spell4_ids: [41_187])
-    as "Laser Barrage is refused"
-  assert string.contains(rule, "92235")
-    && string.contains(rule, "parameter type 3")
-    as "the refusal names the row and the parameter"
+  // Laser Barrage 41187 strikes at several gos; its damage row 92235 reads parameter type 3
+  // (Technology, `table_rows -- Spell4Effects spellId=41187`), which the client sums for a
+  // creature caster (`0x140566d40`), so it loads.
+  assert refused_over(tables:, creature_id: 12_212, spell4_ids: [41_187]) == []
+    as "Laser Barrage loads: a creature's formula reads Technology"
 }
 
 pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_by_name_test() -> Nil {
