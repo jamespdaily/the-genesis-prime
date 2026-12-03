@@ -11,6 +11,8 @@
 ////   function 0x1407a3fa0 only resamples a height).
 
 import genesis_prime/data/kind/spline_kind
+import genesis_prime/data/world/start_place
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import genesis_prime/shared/creature/creature_route_phase.{Rejoin}
 import gleam/float
@@ -20,6 +22,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import qcheck
 import support/route_notice_support as notice
+import support/route_walk_support as walk
 import tools/owned_test
 
 const origin = #(0.0, 0.0, 0.0)
@@ -444,4 +447,73 @@ pub fn the_cycle_count_of_a_one_way_route_is_taken_at_the_arrival_time_test() ->
     as { "the catch is in the second pass: " <> int.to_string(at_ms) <> " ms" }
   assert place.0 <. 20.0 && place.0 >. 10.0
     as "the aimed place is early in the second pass, not by the end of the first"
+}
+
+pub fn a_run_that_would_arrive_just_before_the_aimed_time_is_slowed_to_arrive_on_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The runner is 30 units to the side of the start of a plain route of 100 at 10 a second (a pass of 10,000 ms),
+  // 3,000 ms from it at run speed 10. Rows: the route's mode (2 loops forward and jumps from its end to its start,
+  // 0 restarts one way), the slack in ms between the clock's jump at 10,000 and a run that sets out at
+  // 10,000 - 3,000 - slack, and the first ms the walker is back at the start. A run that arrives before the jump
+  // would place the walker at the end of the old pass, 100 units from the aimed place (review of the route-return
+  // pull request, finding 1).
+  let rows = [
+    #(2, 2, 10_001),
+    #(2, 3, 10_001),
+    #(2, 4, 10_001),
+    #(0, 2, 10_000),
+    #(0, 3, 10_000),
+    #(0, 5, 10_000),
+  ]
+  let content = walk.installed([walk.plain(spawn: 1, mode: 2, speed: 10.0)])
+  let zero = walk.installed([walk.plain(spawn: 1, mode: 0, speed: 10.0)])
+  list.each(rows, fn(row) {
+    let #(mode, slack, aimed_ms) = row
+    let key =
+      walk.key_of(
+        content: case mode {
+          2 -> content
+          _ -> zero
+        },
+        spawn: 1,
+      )
+    let from = start_place.moved(walk.at(0.0), 0.0, 0.0, 30.0)
+    let now_ms = 10_000 - 3000 - slack
+    let assert Some(creature_path.Rejoining(place:, at_ms:, speed:)) =
+      creature_path.rejoining(
+        key:,
+        home: walk.at(0.0),
+        base_ms: 0,
+        from:,
+        speed: run,
+        now_ms:,
+      )
+      as { "row " <> string.inspect(row) <> " is caught" }
+    assert at_ms == aimed_ms
+      as {
+        "row "
+        <> string.inspect(row)
+        <> " is aimed at "
+        <> int.to_string(aimed_ms)
+      }
+    let run_ms =
+      float.ceiling(
+        notice.spaced(#(0.0, 0.0, 30.0), #(
+          start_place.x(place),
+          start_place.y(place),
+          start_place.z(place),
+        ))
+        /. speed
+        *. 1000.0,
+      )
+    assert now_ms + float.round(run_ms) >= at_ms
+      as {
+        "row "
+        <> string.inspect(row)
+        <> " arrives at "
+        <> int.to_string(now_ms + float.round(run_ms))
+        <> " ms, before the aimed time "
+        <> int.to_string(at_ms)
+      }
+  })
 }

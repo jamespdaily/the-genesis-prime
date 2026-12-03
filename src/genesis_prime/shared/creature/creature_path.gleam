@@ -176,7 +176,9 @@ pub fn rejoining(
     let place = place_at(path:, now_ms: found.at_ms)
     let wait_ms = found.at_ms - now_ms
     let runs_ms = distance(from:, to: place) /. speed *. 1000.0
-    let slowed = int.to_float(wait_ms) -. runs_ms >. 5.0
+    // The arrival is rounded up to the millisecond (`arrives_ms`), so a run whose rounded arrival falls before the
+    // aimed time is slowed to arrive on it: arriving before a jump would place the creature at the old pass's end.
+    let slowed = float.ceiling(runs_ms) <. int.to_float(wait_ms)
     Rejoining(place:, at_ms: found.at_ms, speed: case slowed {
       True -> distance(from:, to: place) /. { int.to_float(wait_ms) /. 1000.0 }
       False -> speed
