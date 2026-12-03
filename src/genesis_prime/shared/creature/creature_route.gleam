@@ -1087,7 +1087,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creature routes",
-      missing: "a creature that walks a route is not drawn into a fight by an aggro ring while it walks: it fights only after a player strikes it, and walks home to its spawn point, standing there",
+      missing: "a patroller does not notice a player who sends no movement while its route brings it within range, because the map decides only on a player's own event; it fights that player only after a strike",
     ),
     gap.Entry(
       area: "Creature routes",
@@ -1104,6 +1104,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature routes",
       missing: "a creature thrown further than the sphere that holds its route is related to the players who see its spawn's route, not to those who see where it landed",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a player who stands near a patroller that has been thrown (once, or again and again while it rested) beyond its route's sphere padded by the aggro and leash ranges is not told of it, so it does not notice that player: the gate stays on the spawn's route and does not move with the creature",
     ),
     gap.Entry(
       area: "Creature routes",

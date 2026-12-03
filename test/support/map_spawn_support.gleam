@@ -146,8 +146,28 @@ pub fn join_hiding(
   alive alive: Bool,
   hidden hidden: Set(PrerequisiteId),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  join_hiding_at(state:, at_ms:, connection:, place: at(x), alive:, hidden:)
+}
+
+/// As `join_hiding`, at a place of any height and depth in the test map's world instead of at `x`.
+pub fn join_hiding_at(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  place place: Place,
+  alive alive: Bool,
+  hidden hidden: Set(PrerequisiteId),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(state, first) =
-    join_unstarted(state:, at_ms:, connection:, x:, alive:, hidden:)
+    join_unstarted_at(
+      state:,
+      at_ms:,
+      connection:,
+      place:,
+      alive:,
+      hidden:,
+      writer: None,
+    )
   with_unit_started(state:, first:, take: fn(state, event) {
     feed(state:, at_ms:, event:)
   })
@@ -228,6 +248,27 @@ pub fn join_unstarted_recorded(
   hidden hidden: Set(PrerequisiteId),
   writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  join_unstarted_at(
+    state:,
+    at_ms:,
+    connection:,
+    place: at(x),
+    alive:,
+    hidden:,
+    writer:,
+  )
+}
+
+/// As `join_unstarted_recorded`, at a place of any height and depth in the test map's world instead of at `x`.
+pub fn join_unstarted_at(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  place place: Place,
+  alive alive: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  writer writer: Option(Writer),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -236,7 +277,7 @@ pub fn join_unstarted_recorded(
       message: Join(
         joiner: ConnectionId(connection),
         character: map_support.character(100 + connection),
-        place: at(x),
+        place:,
         alive:,
         hidden:,
         start: join_support.start(),
