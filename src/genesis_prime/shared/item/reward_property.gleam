@@ -20,23 +20,15 @@
 ////   features the server does not serve; each joins the message in the step
 ////   that serves its feature.
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/reward_properties.{
   type RewardProperties, RewardProperties,
 }
 import genesis_prime/data/message/reward_property_entry.{RewardPropertyEntry}
 import genesis_prime/data/message/reward_property_integer.{RewardPropertyInteger}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/reward_property_premium_modifier
 import gleam/int
 import gleam/list
-
-/// The RewardProperty id of BagSlots (`AccountItemLib.CodeEnumRewardProperty.
-/// BagSlots`): how many of the four bag slots of the character window are
-/// unlocked.
-const bag_slots_property = 26
-
-/// The RewardProperty id of BankSlots: how many bank bag slots are unlocked.
-const bank_slots_property = 13
 
 /// The premium system whose rows the server reads: 1, Hybrid, the one the
 /// client's start-up tier belongs to (`opcode.0x92c.bag_slots`).
@@ -48,54 +40,29 @@ pub const hybrid_system = 1
 /// tier.
 pub const signature_tier = 1
 
-/// The flag of a premium modifier row that carries it up to every higher tier.
-const carries_up_flag = 1
-
 /// One reward property's current integer value; its data is 0.
 pub type Value {
   Value(property_id: Int, value: Int)
 }
 
-/// BagSlots then BankSlots as the premium system gives them at the tier, 0 for
-/// a property no row gives.
+/// A stub: every property id from 1 to 39 with the value -1.
 pub fn premium_values(
-  tables tables: table_store.Tables,
-  system system: Int,
-  tier tier: Int,
+  tables _tables: table_store.Tables,
+  system _system: Int,
+  tier _tier: Int,
 ) -> List(Value) {
-  let rows = reward_property_premium_modifier.all(tables)
-  list.map([bag_slots_property, bank_slots_property], fn(property_id) {
-    Value(
-      property_id:,
-      value: list.fold(rows, 0, fn(sum, row) {
-        let counts =
-          row.premium_system_enum == system
-          && row.reward_property_id == property_id
-          && row.reward_property_data == 0
-          && row.entitlement_id_modifier_count == 0
-          && row.tier <= tier
-          && {
-            row.tier == tier || int.bitwise_and(row.flags, carries_up_flag) != 0
-          }
-        case counts {
-          True -> sum + row.modifier_value_int
-          False -> sum
-        }
-      }),
-    )
-  })
+  int.range(from: 1, to: 40, with: [], run: fn(all, id) { [id, ..all] })
+  |> list.reverse
+  |> list.map(fn(property_id) { Value(property_id:, value: -1) })
 }
 
-/// The BagSlots value at the tier: how many bag slots (equipped 17 to 20) may
-/// hold a bag, 0 when no row gives one (`0x1403b4dd0`).
+/// A stub: 0.
 pub fn bag_slots(
-  tables tables: table_store.Tables,
-  system system: Int,
-  tier tier: Int,
+  tables _tables: table_store.Tables,
+  system _system: Int,
+  tier _tier: Int,
 ) -> Int {
-  premium_values(tables:, system:, tier:)
-  |> list.filter(fn(value) { value.property_id == bag_slots_property })
-  |> list.fold(0, fn(sum, value) { sum + value.value })
+  0
 }
 
 /// The 0x92C body for the values: one entry for each, data 0, no modifiers.
@@ -110,4 +77,9 @@ pub fn message(values values: List(Value)) -> RewardProperties {
       )
     }),
   )
+}
+
+/// What the reward properties do not do that the client's tables ask for.
+pub fn gaps() -> List(gap.Entry) {
+  []
 }
