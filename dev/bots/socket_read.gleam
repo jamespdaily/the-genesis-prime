@@ -34,13 +34,21 @@ pub fn receive(
 }
 
 /// Receives the next bytes the server writes, looking at the socket again after
-/// each `look_ms` until it writes or the connection ends. Each empty look is
-/// told to `open_wait.looked_and_found_nothing`.
+/// each `look_ms` until it writes or the connection ends.
 pub fn looking(socket: mug.Socket) -> Result(BitArray, mug.Error) {
+  looking_told(socket, on_empty: fn() { Nil })
+}
+
+/// `looking`, which calls `on_empty` after each look that found nothing, so a
+/// test can see the looks it waits through.
+pub fn looking_told(
+  socket: mug.Socket,
+  on_empty on_empty: fn() -> Nil,
+) -> Result(BitArray, mug.Error) {
   case mug.receive(socket, timeout_milliseconds: look_ms) {
     Error(mug.Timeout) -> {
-      open_wait.looked_and_found_nothing()
-      looking(socket)
+      on_empty()
+      looking_told(socket, on_empty:)
     }
     received -> received
   }
@@ -64,10 +72,7 @@ fn looking_for(
   byte_size: Int,
 ) -> Result(BitArray, mug.Error) {
   case mug.receive_exact(socket, byte_size:, timeout_milliseconds: look_ms) {
-    Error(mug.Timeout) -> {
-      open_wait.looked_and_found_nothing()
-      looking_for(socket, byte_size)
-    }
+    Error(mug.Timeout) -> looking_for(socket, byte_size)
     received -> received
   }
 }

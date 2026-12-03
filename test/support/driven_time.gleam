@@ -169,9 +169,7 @@ pub fn new() -> Time {
     |> actor.on_message(handle)
     |> actor.start
     as "the driven clock started"
-  let time = Time(driver: started.data)
-  open_wait.judging(fn() { taken_inputs(time) })
-  time
+  Time(driver: started.data)
 }
 
 fn handle(state: State, message: Message) -> actor.Next(State, Message) {
@@ -565,15 +563,6 @@ pub fn wait_for(
     <> what
     <> " never held"
   panic as message
-}
-
-/// How many inputs the participants have taken so far, which the test's open
-/// reads look at after each empty look (`open_wait.looked_and_found_nothing`):
-/// the counter of reads of the clock, which each input moves when it starts. It
-/// is a look at the counter, so it neither waits for a participant nor holds one
-/// back.
-fn taken_inputs(time: Time) -> Int {
-  asked(time:, make: Observe).changes
 }
 
 /// Returns when the participant has taken what was in its mailbox when this was
