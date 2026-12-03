@@ -1,12 +1,12 @@
-//// The reward properties the player holds: the integer values the client
-//// reads for the bag slots it unlocks, which the server sends in 0x92C at
-//// world entry (`opcode.0x92c`) and checks a worn bag's slot against
-//// (`inventory`). The values are the client's own rule over the loaded
-//// RewardPropertyPremiumModifier rows, so the message and the check cannot
-//// differ.
+//// The reward properties the player holds: the integer allowances the client
+//// reads (trading, bag and bank slots, contract slots and more), which the
+//// server sends in 0x92C at world entry (`opcode.0x92c`) and checks a worn
+//// bag's slot against (`inventory`). The values are the client's own rule over
+//// the loaded RewardPropertyPremiumModifier and RewardProperty rows, so the
+//// message and the check cannot differ.
 ////
 //// ```
-//// tables, premium system, tier ─▶ premium_values ─▶ BagSlots, then BankSlots
+//// tables, premium system, tier ─▶ premium_values ─▶ each integer property the tier gives, ascending id
 //// tables, premium system, tier ─▶ bag_slots      ─▶ the BagSlots value, 0 when no row gives one
 //// ```
 ////
@@ -15,10 +15,11 @@
 ////   below the tier that carry up (flags bit 1) or sit at the tier add up, and
 ////   a row that names an entitlement adds to the most values only, so it adds
 ////   nothing to a current value.
-//// - **Two properties** are sent: BagSlots (26) and BankSlots (13), both
-////   integers with data 0. The other properties of the tier turn on client
-////   features the server does not serve; each joins the message in the step
-////   that serves its feature.
+//// - **The properties** are those with a counted row whose RewardProperty row
+////   is an integer (type 1); each is sent with data 0 and no modifiers.
+//// - **Gaps** for the coverage measure: the float-form properties (types 0 and
+////   2) are not sent; rows with data other than 0 and modifiers are not read;
+////   the premium systems and tiers other than Hybrid tier 1 are not played.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/reward_properties.{
@@ -26,9 +27,17 @@ import genesis_prime/data/message/reward_properties.{
 }
 import genesis_prime/data/message/reward_property_entry.{RewardPropertyEntry}
 import genesis_prime/data/message/reward_property_integer.{RewardPropertyInteger}
+import genesis_prime/data/table/id.{RewardPropertyId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/reward_property as reward_property_table
+import genesis_prime/data/table/reward_property_premium_modifier
 import gleam/int
 import gleam/list
+
+/// The RewardProperty id of BagSlots (`AccountItemLib.CodeEnumRewardProperty.
+/// BagSlots`): how many of the four bag slots of the character window are
+/// unlocked.
+const bag_slots_property = 26
 
 /// The premium system whose rows the server reads: 1, Hybrid, the one the
 /// client's start-up tier belongs to (`opcode.0x92c.bag_slots`).
@@ -40,29 +49,103 @@ pub const hybrid_system = 1
 /// tier.
 pub const signature_tier = 1
 
+/// The form of a property's value, decoded from RewardProperty's
+/// rewardModifierValueTypeEnum: type 1 is the integer form the message writes;
+/// 0 and 2 are float forms (`opcode.0x92c`, `RewardProperty.
+/// rewardModifierValueTypeEnum`).
+type ValueForm {
+  IntegerForm
+  FloatForm
+  OtherForm(type_number: Int)
+}
+
+fn value_form(type_number: Int) -> ValueForm {
+  case type_number {
+    1 -> IntegerForm
+    0 | 2 -> FloatForm
+    other -> OtherForm(type_number: other)
+  }
+}
+
+/// The flag of a premium modifier row that carries it up to every higher tier.
+const carries_up_flag = 1
+
 /// One reward property's current integer value; its data is 0.
 pub type Value {
   Value(property_id: Int, value: Int)
 }
 
-/// A stub: every property id from 1 to 39 with the value -1.
+/// The integer properties the premium system gives at the tier, in ascending
+/// property id, each with its summed value: a property is given when at least
+/// one of its rows counts, and it is an integer when its RewardProperty row has
+/// the integer value type. A property with no counted row (an entitlement-only
+/// row, or no row of the system) is left out.
 pub fn premium_values(
-  tables _tables: table_store.Tables,
-  system _system: Int,
-  tier _tier: Int,
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
 ) -> List(Value) {
-  int.range(from: 1, to: 40, with: [], run: fn(all, id) { [id, ..all] })
-  |> list.reverse
-  |> list.map(fn(property_id) { Value(property_id:, value: -1) })
+  let counted =
+    reward_property_premium_modifier.all(tables)
+    |> list.filter(fn(row) { counts(row:, system:, tier:) })
+  counted
+  |> list.map(fn(row) { row.reward_property_id })
+  |> list.unique
+  |> list.sort(int.compare)
+  |> list.filter(fn(property_id) { is_integer(tables:, property_id:) })
+  |> list.map(fn(property_id) {
+    Value(
+      property_id:,
+      value: list.fold(counted, 0, fn(sum, row) {
+        case row.reward_property_id == property_id {
+          True -> sum + row.modifier_value_int
+          False -> sum
+        }
+      }),
+    )
+  })
 }
 
-/// A stub: 0.
+/// Whether the row adds to a current value of its system at the tier: data 0, no
+/// entitlement, and at the tier or carried up from below.
+fn counts(
+  row row: reward_property_premium_modifier.RewardPropertyPremiumModifier,
+  system system: Int,
+  tier tier: Int,
+) -> Bool {
+  row.premium_system_enum == system
+  && row.reward_property_data == 0
+  && row.entitlement_id_modifier_count == 0
+  && row.tier <= tier
+  && { row.tier == tier || int.bitwise_and(row.flags, carries_up_flag) != 0 }
+}
+
+/// Whether the RewardProperty row of the property has the integer value type,
+/// the only form the message writes (`opcode.0x92c.bag_slots`).
+fn is_integer(
+  tables tables: table_store.Tables,
+  property_id property_id: Int,
+) -> Bool {
+  case reward_property_table.get(tables:, id: RewardPropertyId(property_id)) {
+    Ok(row) ->
+      case value_form(row.reward_modifier_value_type_enum) {
+        IntegerForm -> True
+        FloatForm | OtherForm(..) -> False
+      }
+    Error(Nil) -> False
+  }
+}
+
+/// The BagSlots value at the tier: how many bag slots (equipped 17 to 20) may
+/// hold a bag, 0 when no row gives one (`0x1403b4dd0`).
 pub fn bag_slots(
-  tables _tables: table_store.Tables,
-  system _system: Int,
-  tier _tier: Int,
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
 ) -> Int {
-  0
+  premium_values(tables:, system:, tier:)
+  |> list.filter(fn(value) { value.property_id == bag_slots_property })
+  |> list.fold(0, fn(sum, value) { sum + value.value })
 }
 
 /// The 0x92C body for the values: one entry for each, data 0, no modifiers.
@@ -81,5 +164,54 @@ pub fn message(values values: List(Value)) -> RewardProperties {
 
 /// What the reward properties do not do that the client's tables ask for.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  let area = "Reward properties"
+  let float_form = fn(name) {
+    gap.Entry(
+      area:,
+      missing: name
+        <> " has a float value in the client's table, which the message does not write; no client code reads it from the player's map at the Hybrid tiers",
+    )
+  }
+  let unread = fn(name) {
+    gap.Entry(
+      area:,
+      missing: name
+        <> " is sent with its table value, but no client code that reads the player's map for it was found",
+    )
+  }
+  list.flatten([
+    list.map(
+      [
+        "CurrencyType", "RewardTrackType", "OmniBits", "Reputation",
+        "RestXpAccrual", "RestXpCap", "WakeHereCooldown", "OmnibitCap",
+        "WorldPvpPrestigeBonus", "AccountCurrency",
+      ],
+      float_form,
+    ),
+    list.map(
+      [
+        "CircleMembershipUnlimited", "TradeskillMatStackLimit", "CharacterSlots",
+        "WorldPvpPrestigeCap",
+      ],
+      unread,
+    ),
+    [
+      gap.Entry(
+        area:,
+        missing: "a premium tier other than Hybrid tier 1 is never sent: there is no per-account tier, and the VIP systems and tiers 2 and 3 are not played",
+      ),
+      gap.Entry(
+        area:,
+        missing: "modifiers on a property, which the client reads with a kind and data whose use was not traced, are not sent, and rows with data other than 0 are not read",
+      ),
+      gap.Entry(
+        area:,
+        missing: "MoneyTradeLimit, which the client reads for the money a trade may hold, has no Hybrid row and so is not sent",
+      ),
+      gap.Entry(
+        area:,
+        missing: "the premium tier of the 0x262 player block is 0 while 0x097F sends 1, and what the client reads from the 0x262 field was not traced",
+      ),
+    ],
+  ])
 }

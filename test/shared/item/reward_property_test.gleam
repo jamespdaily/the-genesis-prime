@@ -22,6 +22,7 @@ import gleam/string
 import support/fixture_tables
 import tools/coverage/gaps
 import tools/owned_test
+import unitest
 
 fn values(system system: Int, tier tier: Int) -> List(reward_property.Value) {
   reward_property.premium_values(
@@ -238,6 +239,7 @@ pub fn bag_slots_is_the_bag_slots_value_of_the_message_test() -> Nil {
 
 pub fn coverage_lists_the_reward_property_gaps_test() -> Nil {
   use <- owned_test.run(10_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   let printed =
     list.filter(gaps.registry(), fn(entry) { entry.area == "Reward properties" })
     |> list.map(fn(entry) { entry.missing })

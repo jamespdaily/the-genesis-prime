@@ -12,7 +12,7 @@
 ////   of entries, and for each the property in 6 bits, the data in 32, the value as
 ////   a 2-bit type 1 and 32 bits, and an 8-bit count of modifiers, each value
 ////   starting at the next bit, least significant bit first. 17 entries are
-////   8 + 17 x (6 + 32 + 2 + 32 + 8) = 1,336 bits, 167 bytes.
+////   8 + 17 x (6 + 32 + 2 + 32 + 8) = 1,368 bits, 171 bytes.
 //// - The message comes once per play, after 0x19B (the unit that is the player).
 ////   Where in the entry burst the client wants it is not proven by the client; the
 ////   server's place is the one `world_entry` states.
@@ -87,8 +87,8 @@ pub fn entry_sends_every_reward_property_the_tier_gives_test() -> Nil {
       ]),
     )
     as "the 17 integer properties of Hybrid tier 1 in ascending id order, each with data 0 and no modifiers"
-  assert bit_array.byte_size(frame.body) == 167
-    as "8 + 17 x 78 bits by the schema's layout"
+  assert bit_array.byte_size(frame.body) == 171
+    as "8 + 17 x 80 bits by the schema's layout"
   let ids = cast_support.ids(frames:)
   let after_the_player_unit = list.drop_while(ids, fn(id) { id != 0x019B })
   assert list.contains(after_the_player_unit, 0x092C)
