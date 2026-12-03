@@ -24,6 +24,7 @@ import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
@@ -910,6 +911,36 @@ fn the_ending_of(
   spell4_id spell4_id: Int,
   sources sources: quest_plan.Sources,
 ) -> Nil {
+  let run =
+    departure_run(
+      quest:,
+      terminal:,
+      spell4_id:,
+      sources:,
+      landing: [],
+      spawned: [terminal],
+    )
+  let assert Ok(played) = run.ended
+    as "the run ends at the destination, not stuck"
+  assert played.stopped == None as "the run reached its landing"
+  assert !list.any(run.sent, fn(frame) {
+    frame.message_id == quest_turn_in.message_id
+  })
+    as "the departure quest is Achieved after the landing and is never turned in"
+}
+
+/// The departure of the quest at the terminal over a scripted peer: the yes counts the travel
+/// and the choice, Achieves the quest, and enters the destination, whose own frames are
+/// `landing` (written after its 0xAD and before its 0x1BC). `spawned` are the creatures the
+/// bot knows a spawn of.
+fn departure_run(
+  quest quest: Int,
+  terminal terminal: Int,
+  spell4_id spell4_id: Int,
+  sources sources: quest_plan.Sources,
+  landing landing: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   // The departures terminal stands beside the player (its landing is the bot's Veteran
   // landing).
@@ -930,60 +961,165 @@ fn the_ending_of(
     )
   // A regressed order would turn the quest in at its receivers (Creature2 53532 and 53533 for 10528, 53619 and 53620 for 10530); no
   // spawn holds them, so the run would stop with a missing creature rather than wait.
-  let run =
-    run_over_peer_knowing(
-      spawns: Some(set.from_list([terminal])),
-      peer:,
-      entry:,
-      sources:,
-      route_start: quest,
-      answer: fn(sent) {
-        let sent_ids = list.map(sent, fn(frame) { frame.message_id })
-        case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
-          True, _ -> [
-            cast_frame.confirmed_frame(
-              client_cast_id: 1,
-              start: started(
-                cast_id: 70,
-                spell4_id:,
-                root: spell4_id,
-                caster: 0x2002,
-              ),
+  run_over_peer_knowing(
+    spawns: Some(set.from_list(spawned)),
+    peer:,
+    entry:,
+    sources:,
+    route_start: quest,
+    answer: fn(sent) {
+      let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+      case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
+        True, _ -> [
+          cast_frame.confirmed_frame(
+            client_cast_id: 1,
+            start: started(
+              cast_id: 70,
+              spell4_id:,
+              root: spell4_id,
+              caster: 0x2002,
             ),
-          ]
-          False, True -> {
-            // The yes counts the travel and the choice, Achieves the quest, and enters the
-            // destination.
-            tutorial_bot_support.write_frames(peer:, frames: [
-              quest_plan_support.credited(quest:, slot: 1, progress: 1),
-              quest_plan_support.credited(quest:, slot: 2, progress: 1),
-              quest_plan_support.told(quest:, state: 2),
-              quest_plan_support.entered_world(),
-              message_support.encoded_frame(
-                0x01BC,
-                chat_channel_joined.encode(ChatChannelJoined(
-                  channel_type: 9,
-                  channel_id: 1,
-                  name: "",
-                  unread_4: 0,
-                  custom_channel_slot: 0,
-                  unread_6: 0,
-                )),
-              ),
-            ])
-            []
-          }
-          False, False -> []
+          ),
+        ]
+        False, True -> {
+          // The yes counts the travel and the choice, Achieves the quest, and enters the
+          // destination.
+          tutorial_bot_support.write_frames(
+            peer:,
+            frames: list.flatten([
+              [
+                quest_plan_support.credited(quest:, slot: 1, progress: 1),
+                quest_plan_support.credited(quest:, slot: 2, progress: 1),
+                quest_plan_support.told(quest:, state: 2),
+                quest_plan_support.entered_world(),
+              ],
+              landing,
+              [
+                message_support.encoded_frame(
+                  0x01BC,
+                  chat_channel_joined.encode(ChatChannelJoined(
+                    channel_type: 9,
+                    channel_id: 1,
+                    name: "",
+                    unread_4: 0,
+                    custom_channel_slot: 0,
+                    unread_6: 0,
+                  )),
+                ),
+              ],
+            ]),
+          )
+          []
         }
-      },
+        False, False -> []
+      }
+    },
+  )
+}
+
+/// The frames the landing of the Exile's departure writes that the bot answers: the control
+/// grant (0x636, echo 9) and the receiver of 10528 (Creature2 53532) standing beside the player.
+fn exile_landing() -> List(Frame) {
+  [
+    message_support.encoded_frame(
+      0x0636,
+      client_control_granted.encode(ClientControlGranted(
+        echo_value: 9,
+        reset_movement: 0,
+        unit_id: 1,
+      )),
+    ),
+    ..tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2200,
+      creature_id: 53_532,
     )
+  ]
+}
+
+/// The run of the Exile's departure with a zone family, over the landing's frames, in which
+/// nothing answers the turn-in.
+fn run_past_the_exile_landing() -> PeerRun {
+  let tables = fixture_tables.shared()
+  departure_run(
+    quest: 10_528,
+    terminal: 73_606,
+    spell4_id: 34_680,
+    sources: quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    ),
+    landing: exile_landing(),
+    spawned: [73_606, 53_532],
+  )
+}
+
+/// The messages of an id the client sent, in order.
+fn sent_of(run run: PeerRun, id id: Int) -> List(Frame) {
+  list.filter(run.sent, fn(frame) { frame.message_id == id })
+}
+
+pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The entry's answer is 0x635 for the 0x636 and the first 0xF2 of the zone
+  // (`entered`); the landing's frames are answered the same way, once the departure's
+  // 0x01BC is read, and the bot goes on in the landing zone, WorldZone 648 of the
+  // Exile's Northern Wilds (`quest_plan.zone_family`).
+  let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
-    as "the run ends at the destination, not stuck"
-  assert played.stopped == None as "the run reached its landing"
-  assert !list.any(run.sent, fn(frame) {
-    frame.message_id == quest_turn_in.message_id
-  })
-    as "the departure quest is Achieved after the landing and is never turned in"
+    as "the run goes on to a stop, not a failure"
+  let echoes =
+    list.map(sent_of(run:, id: 0x0635), fn(frame) {
+      let assert Ok(echoed) = client_control_echoed.decode(frame.body)
+        as "0x635 decodes"
+      echoed.echo_value
+    })
+  assert echoes == [5, 9]
+    as "the entry's 0x636 is answered with 5, the landing's with 9"
+  let zones =
+    list.map(sent_of(run:, id: 0x00F2), fn(frame) {
+      let assert Ok(loaded) = terrain_loaded.decode(frame.body)
+        as "0xF2 decodes"
+      loaded.world_zone_id
+    })
+  assert list.last(zones) == Ok(648)
+    as "the landing's terrain is the landing zone's"
+  assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+    as "the bot turned the departure quest in at the receiver standing in the landing"
+  assert option.is_some(played.stopped)
+  // With no zone family the run ends at the departure and sends none of it.
+  let ended = {
+    let run =
+      departure_run(
+        quest: 10_528,
+        terminal: 73_606,
+        spell4_id: 34_680,
+        sources: quest_plan_support.sources(),
+        landing: exile_landing(),
+        spawned: [73_606],
+      )
+    #(sent_of(run:, id: 0x0635), sent_of(run:, id: 0x00F2))
+  }
+  assert list.length(ended.0) == 1 && list.length(ended.1) == 1
+    as "a run that ends at the departure answers only the entry's 0x636 and loads only the entry's terrain"
+}
+
+pub fn a_stuck_step_past_the_landing_is_a_recorded_stop_and_one_before_it_fails_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Before the landing a step that changes nothing is a failed run (`Stuck`).
+  let assert Error(stuck) = first_visit_run().ended
+    as "a blocked step before the landing fails the run"
+  assert string.contains(stuck.reason, "brought no relevant change")
+  // Past it the same kind of step, the turn-in of 10528 that nothing answers, is a stop of
+  // the run, with the step and its reason.
+  let run = run_past_the_exile_landing()
+  let assert Ok(played) = run.ended
+    as "a blocked step past the landing ends the run played, not failed"
+  let assert Some(stop) = played.stopped as "and records a stop"
+  let words = tutorial_bot.describe(stop:)
+  assert string.starts_with(words, "stuck at 10528: turn in at ")
+    as { "the stop names the step: " <> words }
+  assert string.contains(words, "brought no relevant change")
+    as { "and the reason: " <> words }
 }
 
 pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {

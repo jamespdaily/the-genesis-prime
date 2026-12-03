@@ -101,6 +101,8 @@ pub type Stop {
   ChargeNotBroken(client_cast_id: Int, struck: List(Int))
   /// The plan ends in a stop: a quest or slot the tables give no action for.
   Unplayable(reason: quest_plan.Reason)
+  /// After the landing, the step could not go on and names no evidence: the step and why.
+  StuckAfterTheLanding(step: String, reason: String)
 }
 
 /// The words a stop is recorded and printed in.
@@ -123,6 +125,7 @@ pub fn describe(stop stop: Stop) -> String {
       <> string.join(list.map(struck, int.to_string), " ")
       <> "] and the turret's charge was not broken"
     Unplayable(reason:) -> describe_unplayable(reason:)
+    StuckAfterTheLanding(step:, reason:) -> "stuck at " <> step <> ": " <> reason
   }
 }
 

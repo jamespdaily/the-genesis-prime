@@ -67,6 +67,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set.{type Set}
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings,
 /// the creature kinds the server chose (turrets are the kinds with a guard) and the Veteran
@@ -78,7 +79,64 @@ pub type Sources {
     landings: projector.Landings,
     kinds: creature_kind.Kinds,
     veteran_landing: Place,
+    /// The starting zone's quests the plan goes on to after the departure, none for the
+    /// plan that ends at the departure.
+    zone_family: Option(Family),
   )
+}
+
+/// The starting zone the plan goes on in: the WorldZone ids of the landing zone and its
+/// parents (`zone_family`), and the Creature2 ids that have a spawn in the landing world.
+pub type Family {
+  Family(zones: List(Int), spawned: Set(Int))
+}
+
+/// The WorldZone ids of a zone and its parents, the zone first (`parentZoneId`).
+pub fn zone_family(
+  tables _tables: table_store.Tables,
+  zone _zone: Int,
+) -> List(Int) {
+  []
+}
+
+/// Why a quest is not offered to the bot past the landing.
+pub type Refusal {
+  /// The quest's zone is outside the starting zone's family.
+  OutsideFamily(quest_id: Int)
+  /// The log holds the quest.
+  AlreadyHeld(quest_id: Int)
+  /// The quest's faction is not the bot's.
+  OtherFaction(quest_id: Int)
+  /// These named prerequisites are not completed (all of them, or one when the any flag is set).
+  PrerequisitesMissing(quest_id: Int, missing: List(Int))
+  /// The quest needs a higher level than the bot has.
+  LevelTooLow(quest_id: Int, needs: Int, has: Int)
+  /// The log holds this quest that the quest excludes.
+  Excluded(quest_id: Int, by: Int)
+  /// The quest needs an item the bot does not hold.
+  ItemMissing(quest_id: Int, item: Int)
+  /// No creature that gives the quest has a spawn in the landing world.
+  GiverNotSpawned(quest_id: Int, givers: List(Int))
+}
+
+/// Whether the plan past the landing may take the quest, by the server's own checks
+/// (`quest.level_and_quests`, `quest.exclusions`, the prerequisite item) and the family.
+pub fn offered(
+  sources _sources: Sources,
+  log _log: Log,
+  quest_id _quest_id: Int,
+) -> Result(Nil, Refusal) {
+  Ok(Nil)
+}
+
+/// The log of a bot at this level.
+pub fn with_level(log log: Log, level _level: Int) -> Log {
+  log
+}
+
+/// The log of a bot that holds these items.
+pub fn holding_items(log log: Log, items _items: List(Int)) -> Log {
+  log
 }
 
 /// The state of a quest in the log (0x35C).

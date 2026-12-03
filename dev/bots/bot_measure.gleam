@@ -231,7 +231,33 @@ pub fn ended(
 
 /// One row's run: its key, the route it played, the checkpoints it reached and how it ended.
 pub type Measured {
-  Measured(key: String, route: String, reached: Int, ended: Ended)
+  Measured(
+    key: String,
+    route: String,
+    reached: Int,
+    ended: Ended,
+    /// The level the bot's own unit was last told (0x938 stat 10).
+    level: Int,
+    /// The last quest told Completed, 0 for none.
+    last_quest: Int,
+    /// The quests told Completed after the landing.
+    after_landing: Int,
+  )
+}
+
+/// The level the bot's own unit was last told.
+pub fn level_reached(frames _frames: List(Frame)) -> Int {
+  0
+}
+
+/// The last quest told Completed (0x35C state 3), 0 for none.
+pub fn last_quest(frames _frames: List(Frame)) -> Int {
+  0
+}
+
+/// How many quests were told Completed after the landing.
+pub fn finished_after_landing(frames _frames: List(Frame)) -> Int {
+  0
 }
 
 /// One class-and-faction row of the measure and the CharacterCreation row it creates.
@@ -345,7 +371,15 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         "stopped: " <> reason -> Ok(Stopped(reason:))
         _ -> Error(UnknownEnding(key:))
       })
-      Ok(Measured(key:, route:, reached:, ended:))
+      Ok(Measured(
+        key:,
+        route:,
+        reached:,
+        ended:,
+        level: 0,
+        last_quest: 0,
+        after_landing: 0,
+      ))
     }
     _ -> Error(BadLine(line:))
   }

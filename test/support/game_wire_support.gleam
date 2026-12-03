@@ -1504,6 +1504,7 @@ pub fn quest_sources(
     landings: settings.game.settings.projector_landings,
     kinds: content_creature_kind.kinds(settings.world.spawns),
     veteran_landing:,
+    zone_family: None,
   )
 }
 
