@@ -27,12 +27,12 @@
 ////   reading of those texts and pages, not a column of a client table.
 
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
-import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -138,30 +138,23 @@ fn rewarded_by_another(
 
 /// The measure over the loaded tables.
 pub fn measure(tables tables: store.Tables) -> Report {
+  // An objective several quests list keeps its first place, so it has one class.
   let placed =
-    quest2.all(tables)
-    |> list.flat_map(fn(row) {
-      quest_row.quest_of(tables:, id: quest2.id(row).value)
-      |> result.map(fn(read) {
-        list.index_map(read.objectives, fn(objective, index) {
-          #(read.id, index, objective)
-        })
-      })
-      |> result.unwrap([])
-    })
+    quest_log.listed_objectives(tables)
+    |> dict.values
+    |> list.filter_map(list.last)
     |> list.filter(fn(found) {
       result.is_ok(objective_kind.collected_item({ found.2 }.kind))
     })
-    |> list.map(fn(found) { #({ found.2 }.objective_id, found) })
-    |> dict.from_list
-    |> dict.values
   Report(
     classes: list.map(order, fn(class) {
       #(
         class,
         list.filter_map(placed, fn(found) {
-          let #(quest_id, index, objective) = found
-          case class_of(tables:, quest_id:, index:, objective:) == class {
+          let #(quest, index, objective) = found
+          case
+            class_of(tables:, quest_id: quest.id, index:, objective:) == class
+          {
             True -> Ok(objective.objective_id)
             False -> Error(Nil)
           }

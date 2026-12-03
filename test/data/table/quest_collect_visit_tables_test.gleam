@@ -30,7 +30,7 @@ import genesis_prime/data/table/virtual_item
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/target_group as target_group_rule
 import genesis_prime/shared/quest/objective_event
-import genesis_prime/shared/quest/quest_row
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
@@ -288,14 +288,10 @@ pub fn a_type_4_objective_with_no_item_row_gives_nothing_and_is_listed_test() ->
     as "the gaps list a collect objective whose item has no Item2 row"
   // A use of a linked creature of such an objective owes nothing: no item can be held for it.
   let found =
-    quest2.all(tables)
-    |> list.flat_map(fn(quest) {
-      let assert Ok(read) =
-        quest_row.quest_of(tables:, id: quest2.id(quest).value)
-      list.index_map(read.objectives, fn(objective, index) {
-        #(read.id, index, objective)
-      })
-    })
+    quest_log.listed_objectives(tables)
+    |> dict.values
+    |> list.flatten
+    |> list.map(fn(place) { #({ place.0 }.id, place.1, place.2) })
     |> list.filter(fn(entry) {
       list.contains(type_4_without_an_item, { entry.2 }.objective_id)
     })

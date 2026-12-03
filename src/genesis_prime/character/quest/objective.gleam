@@ -224,7 +224,7 @@ pub fn use_targets(
   let offered = counted_by(view:, tables:, scripts:)
   fn(unit, checklist_index, ref) {
     offered(Used(target: unit, checklist_index:, unit: ref, by_item: False))
-    || collect_source.offered_use(view:, tables:, unit:)
+    || collect_source.offered_use(view:, tables:, unit:, spawn: ref.spawn_id)
   }
 }
 
@@ -321,6 +321,13 @@ pub fn advance(
         #(advanced, credited_before || credited)
       },
     )
+  let #(advanced, credited_a_new_unit) =
+    collect_uses_remembered(
+      advanced:,
+      tables:,
+      event:,
+      credited: credited_a_new_unit,
+    )
   case event, credited_a_new_unit {
     Used(target:, unit:, ..), True ->
       case
@@ -342,6 +349,44 @@ pub fn advance(
           )
       }
     Used(..), _ | TalkedTo(..), _ | Killed(..), _ | Cast(..), _ -> advanced
+  }
+}
+
+/// The log after a use of a creature linked to open collect objectives remembered the object
+/// for each (`collect_source.linked_uses`), and whether it did for any: the use gives the
+/// item once for each object, as a type 5 use counts once, and the object is released after
+/// it. A collect objective takes no progress from a use, so it sends none (`quest_log.use_remembered`).
+fn collect_uses_remembered(
+  advanced advanced: Advanced,
+  tables tables: table_store.Tables,
+  event event: Event,
+  credited credited: Bool,
+) -> #(Advanced, Bool) {
+  case event {
+    Used(target:, unit:, by_item: False, ..) -> {
+      let linked =
+        collect_source.linked_uses(
+          view: quest_log.view(log: advanced.log),
+          tables:,
+          target:,
+          spawn: unit.spawn_id,
+        )
+      let log =
+        list.fold(linked, advanced.log, fn(log, found) {
+          let #(quest_id, index, _, _) = found
+          quest_log.use_remembered(
+            log:,
+            quest: quest_view.quest_of(tables:, quest_id:),
+            index:,
+            unit: unit.spawn_id,
+          )
+        })
+      #(Advanced(..advanced, log:), credited || linked != [])
+    }
+    Used(by_item: True, ..)
+    | TalkedTo(..)
+    | Killed(..)
+    | Cast(..) -> #(advanced, credited)
   }
 }
 

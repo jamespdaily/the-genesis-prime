@@ -305,8 +305,9 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
     as "the drop the kill gave before is held: the timeout loses only the ask it hit"
   assert list.all(loot.ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
     as "no item frame: the item is neither shown nor lost to the client"
-  // The drop's own ask gives no answer while the collect item is owed: the connection ends,
-  // and the rule still holds the item the kill owed.
+  // The drop's own ask gives no answer while the collect item is owed: the connection ends.
+  // The owed list is not saved, so the item is lost with the process; the objective stays open
+  // and the next kill owes it again.
   let #(waiting, _) =
     driver.steps(state: entered.character, rules: listed, messages: [
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
@@ -324,7 +325,7 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
   })
     as "the drop's ask timing out ends the connection"
   assert list.length(after.loot_owed) == 1
-    as "the collect item the kill owed is still owed: the state is not made to forget it"
+    as "the step that ended the connection leaves the collect item in the queue unchanged: the rule does not drop it on the error"
 }
 
 /// Quest 7422 accepted with its one objective (13917, item 20785, count 2) at 0.

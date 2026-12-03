@@ -5,8 +5,9 @@
 ////   player (Map of issue 1718, section 1: no Quest2 push, no Spell4Effects give or loot
 ////   effect, no type 42 row on a type 4 objective). So a source is the server's rule, which
 ////   Jim approved on 2026-12-03: a kill of a creature of an open type 4 objective's reward pane
-////   (`0x140550c50`: a unit of the pane counts for an objective of any type), or a use of a
-////   creature the objective is linked to (`Creature2.objective_link`), owes 1 of the item while
+////   (the pane the client reads for a kill objective, `0x140550c50`, which counts nothing for a
+////   type 4 objective), or a use of a creature the objective is linked to
+////   (`Creature2.objective_link`) that the objective has not used yet, owes 1 of the item while
 ////   the held count is short of the objective's count.
 //// - Quest 3777: objective 4859 (type 4, flags 3, item 6998, count 8) has the type 1 reward pane
 ////   7534 (Creature2 13120), after objectives 5075 and 5076, which must be done first (flags 3).

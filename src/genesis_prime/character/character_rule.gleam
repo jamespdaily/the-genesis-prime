@@ -1373,21 +1373,11 @@ fn event_taken(
 ) -> #(State, List(Out)) {
   case event {
     character_message.Killed(credit:) -> {
-      let #(state, told) =
-        counted_by(
-          state:,
-          rules:,
-          now:,
-          facts:,
-          event: objective_event.Killed(killed_unit(rules:, credit:)),
-        )
+      let event = objective_event.Killed(killed_unit(rules:, credit:))
+      let before = state.quests
+      let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
-      let state =
-        collect_owed_by(
-          state:,
-          rules:,
-          event: objective_event.Killed(killed_unit(rules:, credit:)),
-        )
+      let state = collect_owed_by(state:, rules:, log: before, event:)
       gained(
         state:,
         rules:,
@@ -1404,9 +1394,10 @@ fn event_taken(
       )
     }
     character_message.Counted(event: counted) -> {
+      let before = state.quests
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
-      let state = collect_owed_by(state:, rules:, event: counted)
+      let state = collect_owed_by(state:, rules:, log: before, event: counted)
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -2040,15 +2031,18 @@ fn loot_owed_by(
 }
 
 /// The collect items an event owes the player (`collect_source.owed`), queued behind what
-/// is owed already: each is a grant of 1 with no roll, started at the end of the input.
+/// is owed already: each is a grant of 1 with no roll, started at the end of the input. They
+/// are read from the log `log` as it was before the event, because the use that owes an item
+/// is the one that remembers its object.
 fn collect_owed_by(
   state state: State,
   rules rules: Rules,
+  log log: quest_log.QuestLog,
   event event: objective_event.Event,
 ) -> State {
   let owed =
     collect_source.owed(
-      view: quest_log.view(log: state.quests),
+      view: quest_log.view(log:),
       tables: rules.tables,
       items: state.items,
       event:,

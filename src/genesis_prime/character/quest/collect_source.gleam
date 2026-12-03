@@ -10,10 +10,13 @@
 //// - **No client table gives the item.** The client counts nothing for a type 4 objective, it
 ////   shows the count of the item held (`quest.held_count`), and no client table gives the
 ////   item to a player: no Quest2 push, no Spell4Effects give or loot effect, no type 42 row
-////   on a type 4 objective. The source is the server's rule: a unit of the pane counts for an
-////   objective of any type (`0x140550c50`, as `objective.counts` reads it for a kill), and
-////   the creature a row links to the objective is the one the client offers for use
-////   (`objective_link`).
+////   on a type 4 objective. The source is the server's rule, approved by Jim on 2026-12-03:
+////   the creatures of the objective's reward pane hold the item, as the pane names the
+////   creatures a kill objective counts (`objective.counts` reads the pane for a kill objective
+////   or a kill script only, `0x140550c50`, and counts nothing for a type 4 objective), and the
+////   creature a row links to the objective is the one the client offers for use
+////   (`objective_link`). Each object of a linked creature gives its item once
+////   (`linked_uses`).
 //// - **Only the pane's creatures.** A pane that lists no creature (a faction or race test)
 ////   names no holder, so it gives nothing.
 //// - **One item for each event and item.** Two open objectives for one item take the
@@ -23,13 +26,14 @@
 //// - **An item with no Item2 row** cannot be held, so it is owed nothing (`gaps`).
 
 import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, type Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
+import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/quest/objective_event.{type Event, Killed, Used}
@@ -37,6 +41,7 @@ import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import gleam/bool
+import gleam/dict
 import gleam/list
 import gleam/result
 
@@ -90,14 +95,10 @@ pub fn owed(
         )
       })
       |> items_of
-    Used(target:, by_item: False, ..) ->
-      shortages(view:, tables:, items:)
+    Used(target:, unit:, by_item: False, ..) ->
+      linked_uses(view:, tables:, target:, spawn: unit.spawn_id)
       |> list.filter(fn(found) {
-        let #(quest_id, index, _, _) = found
-        list.contains(
-          objective_link.creatures_linked(tables:, quest_id:, index:),
-          target.creature_id,
-        )
+        quest.held_count(items:, item2_id: found.3) < { found.2 }.count
       })
       |> items_of
     Used(by_item: True, ..)
@@ -118,17 +119,40 @@ pub fn short(
 }
 
 /// Whether the unit is one a use of gives an open collect objective its item: a creature a
-/// row links to an open collect objective of an Accepted quest, whose item has a row.
+/// row links to an open collect objective of an Accepted quest, whose item has a row, and
+/// whose object the objective has not used yet (`linked_uses`).
 pub fn offered_use(
   view view: QuestView,
   tables tables: table_store.Tables,
   unit unit: target_group.Unit,
+  spawn spawn: SpawnId,
 ) -> Bool {
-  list.any(open_collects(view:, tables:), fn(found) {
+  linked_uses(view:, tables:, target: unit, spawn:) != []
+}
+
+/// The open collect objectives a use of the object of the spawn `spawn` gives its item to:
+/// those the creature is linked to (`open_collects`) that have not remembered this object
+/// (`quest_log.is_used`; the objective's `used` set is saved with the quest). The use that
+/// gives the item is the one that remembers the spawn (`objective.advance`), so each object
+/// gives its item once, as each object of a type 5 objective counts once.
+pub fn linked_uses(
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  target target: target_group.Unit,
+  spawn spawn: SpawnId,
+) -> List(#(Int, Int, quest_row.Objective, Item2Id)) {
+  open_collects(view:, tables:)
+  |> list.filter(fn(found) {
     let #(quest_id, index, _, _) = found
     list.contains(
       objective_link.creatures_linked(tables:, quest_id:, index:),
-      unit.creature_id,
+      target.creature_id,
+    )
+    && !quest_view.is_used(
+      view:,
+      quest: quest_view.quest_of(tables:, quest_id:),
+      index:,
+      unit: spawn,
     )
   })
 }
@@ -142,11 +166,10 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "targetGroupIdRewardPane",
       to_table: "Creature2",
       missing: fn(tables) {
-        quest2.all(tables)
-        |> list.flat_map(fn(row) {
-          quest_row.quest_of(tables:, id: quest2.id(row).value)
-          |> result.map(fn(read) { read.objectives })
-          |> result.unwrap([])
+        quest_log.listed_objectives(tables)
+        |> dict.values
+        |> list.filter_map(fn(places) {
+          list.first(places) |> result.map(fn(place) { place.2 })
         })
         |> list.filter(fn(objective) {
           result.is_ok(objective_kind.collected_item(objective.kind))
