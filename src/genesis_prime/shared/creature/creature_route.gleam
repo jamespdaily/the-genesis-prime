@@ -292,7 +292,8 @@ fn size(a: Vector) -> Float {
   result.unwrap(float.square_root(dot(a, a)), 0.0)
 }
 
-fn distance(a: Vector, b: Vector) -> Float {
+/// The straight distance between two places.
+pub fn distance(a: Vector, b: Vector) -> Float {
   size(minus(a, b))
 }
 

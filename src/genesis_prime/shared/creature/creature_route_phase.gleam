@@ -25,6 +25,7 @@
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import gleam/float
 import gleam/int
+import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The shortest pass of a one-way route that restarts: a pass under a second restarts once a second.
@@ -205,15 +206,140 @@ pub type Rejoin {
   Rejoin(at_ms: Int, place: Vector)
 }
 
+/// How far ahead of the strike a catch is looked for, in milliseconds: a route not caught in a minute is given up.
+const rejoin_horizon_ms = 60_000
+
+/// The step of the catch search in milliseconds. A catch is a crossing of the runner's reach over its distance to
+/// the walker; one millisecond is found by bisecting inside the step that holds the crossing. The walker and the
+/// runner each move under 60 units a second, so a window of reach above distance shorter than a step (3 units of
+/// either one's move) only arises at a grazing pass, which the next step finds or the fallback covers.
+const rejoin_step_ms = 50
+
 /// The first monotonic time from `now_ms` at which a runner starting at `from` and running `speed` units a second
 /// has run as far as the route's drawn place (with the offset, at the route's clock: `base_ms` and the passes
 /// `cycles_at` counts) is from `from`, with that place, or none when the route is not caught within the horizon.
+/// The search looks at every restart of a one-way route and wrap of a loop (where the place jumps back) and steps
+/// between them.
 pub fn rejoin(
-  route _route: Route,
-  base_ms _base_ms: Int,
-  now_ms _now_ms: Int,
-  from _from: Vector,
-  speed _speed: Float,
+  route route: Route,
+  base_ms base_ms: Int,
+  now_ms now_ms: Int,
+  from from: Vector,
+  speed speed: Float,
 ) -> Option(Rejoin) {
-  None
+  let place_at = fn(at_ms) {
+    let cycles = cycles_at(route:, base_ms:, now_ms: at_ms)
+    creature_route.drawn_at(
+      route:,
+      elapsed_ms: elapsed_ms(route:, base_ms:, cycles:, now_ms: at_ms),
+    )
+  }
+  let caught = fn(at_ms) {
+    creature_route.distance(from, place_at(at_ms))
+    <=. speed *. int.to_float(at_ms - now_ms) /. 1000.0
+  }
+  let end_ms = now_ms + rejoin_horizon_ms
+  let starts = [now_ms, ..restarts_between(route:, base_ms:, now_ms:, end_ms:)]
+  let lasts =
+    list.append(list.map(list.drop(starts, 1), int.subtract(_, 1)), [end_ms])
+  list.zip(starts, lasts)
+  |> list.find_map(fn(segment) {
+    case first_caught(caught:, from_ms: segment.0, last_ms: segment.1) {
+      Some(at_ms) -> Ok(Rejoin(at_ms:, place: place_at(at_ms)))
+      None -> Error(Nil)
+    }
+  })
+  |> option.from_result
+}
+
+/// The first monotonic times after `now_ms` and up to `end_ms` at which the route's walk begins another pass (a
+/// one-way route restarts, a loop wraps: the place jumps there), in order: every `pass_ms` (the first
+/// millisecond `cycles_at` counts a new pass) or `period_ms` from `base_ms`; none for a route with neither.
+fn restarts_between(
+  route route: Route,
+  base_ms base_ms: Int,
+  now_ms now_ms: Int,
+  end_ms end_ms: Int,
+) -> List(Int) {
+  let length = case pass_ms(route:) {
+    Some(pass) -> Some(pass)
+    None -> creature_route.period_ms(route:)
+  }
+  case length {
+    Some(pass) if pass >. 0.0 ->
+      restarts_from(
+        base_ms:,
+        pass:,
+        cycles: float.truncate(float.floor(
+          int.to_float(int.max(0, now_ms - base_ms)) /. pass,
+        ))
+          + 1,
+        end_ms:,
+      )
+    Some(_) | None -> []
+  }
+}
+
+fn restarts_from(
+  base_ms base_ms: Int,
+  pass pass: Float,
+  cycles cycles: Int,
+  end_ms end_ms: Int,
+) -> List(Int) {
+  let at_ms =
+    base_ms + float.truncate(float.ceiling(int.to_float(cycles) *. pass))
+  case at_ms <= end_ms {
+    True -> [
+      at_ms,
+      ..restarts_from(base_ms:, pass:, cycles: cycles + 1, end_ms:)
+    ]
+    False -> []
+  }
+}
+
+/// The first millisecond from `from_ms` to `last_ms` that `caught` holds at, by steps and a bisection of the step.
+fn first_caught(
+  caught caught: fn(Int) -> Bool,
+  from_ms from_ms: Int,
+  last_ms last_ms: Int,
+) -> Option(Int) {
+  case caught(from_ms) {
+    True -> Some(from_ms)
+    False -> step_to_catch(caught:, missed_ms: from_ms, last_ms:)
+  }
+}
+
+fn step_to_catch(
+  caught caught: fn(Int) -> Bool,
+  missed_ms missed_ms: Int,
+  last_ms last_ms: Int,
+) -> Option(Int) {
+  case missed_ms >= last_ms {
+    True -> None
+    False -> {
+      let next = int.min(missed_ms + rejoin_step_ms, last_ms)
+      case caught(next) {
+        True -> Some(bisect(caught:, missed_ms:, caught_ms: next))
+        False -> step_to_catch(caught:, missed_ms: next, last_ms:)
+      }
+    }
+  }
+}
+
+/// The millisecond after `missed_ms` and up to `caught_ms` at which `caught` first holds, assuming one crossing.
+fn bisect(
+  caught caught: fn(Int) -> Bool,
+  missed_ms missed_ms: Int,
+  caught_ms caught_ms: Int,
+) -> Int {
+  case caught_ms - missed_ms <= 1 {
+    True -> caught_ms
+    False -> {
+      let middle = missed_ms + { caught_ms - missed_ms } / 2
+      case caught(middle) {
+        True -> bisect(caught:, missed_ms:, caught_ms: middle)
+        False -> bisect(caught:, missed_ms: middle, caught_ms:)
+      }
+    }
+  }
 }

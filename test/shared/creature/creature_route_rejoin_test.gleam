@@ -383,35 +383,37 @@ pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
         *. 1000.0
       assert arrival <=. int.to_float(at_ms) +. 0.001
         as { "the runner is there by the catch time: " <> described(drawn) }
-      assert arrival >. int.to_float(at_ms - 1) || at_ms == drawn.now_ms
+      // The first millisecond: the millisecond before, the runner's reach is short of its distance to the walker's
+      // place then (not to the aimed place, which is the walker's a millisecond later).
+      assert at_ms == drawn.now_ms
+        || notice.spaced(
+          from,
+          notice.walker(route:, base_ms: drawn.base_ms, at_ms: at_ms - 1),
+        )
+        >. drawn.run *. int.to_float(at_ms - 1 - drawn.now_ms) /. 1000.0
         as {
           "the catch is the first millisecond the runner has got there: "
           <> described(drawn)
         }
+      // The route's place at the arrival is the aimed place to the metres of a millisecond's walk. A restart of a
+      // one-way route and the wrap of a loop jump the walker back in that millisecond: the catch is then the jump
+      // and has no neighbour to compare to (the places a millisecond apart are far apart, over 0.05).
       let before = int.max(drawn.now_ms, at_ms - 1)
-      let same_pass =
-        creature_route_phase.cycles_at(
-          route:,
-          base_ms: drawn.base_ms,
-          now_ms: before,
-        )
-        == creature_route_phase.cycles_at(
-          route:,
-          base_ms: drawn.base_ms,
-          now_ms: at_ms,
-        )
-      case same_pass {
-        False -> Nil
-        True -> {
-          let then =
-            notice.walker(route:, base_ms: drawn.base_ms, at_ms: before)
-          assert notice.spaced(then, place) <=. 0.05
-            as {
-              "the route's place at the arrival is within 0.05 of the aimed place: "
-              <> described(drawn)
-            }
-        }
+      let then = notice.walker(route:, base_ms: drawn.base_ms, at_ms: before)
+      let length = case creature_route_phase.pass_ms(route:) {
+        Some(pass) -> pass
+        None -> option.unwrap(creature_route.period_ms(route:), 1.0e12)
       }
+      let passes = fn(at_ms) {
+        float.floor(int.to_float(int.max(0, at_ms - drawn.base_ms)) /. length)
+      }
+      assert notice.spaced(then, place) <=. 0.05
+        || passes(before) != passes(at_ms)
+        as {
+          "a place that jumps in the millisecond is the start of a new pass or loop: "
+          <> described(drawn)
+        }
+      Nil
     }
   }
 }
@@ -427,18 +429,23 @@ pub fn the_offset_of_the_spawn_is_kept_in_the_aimed_place_test() -> Nil {
     as "a runner behind the offset walker catches it"
   assert place == creature_route.drawn_at(route:, elapsed_ms: at_ms)
     as "the aimed place is the drawn place"
+  // The offset is drawn in the route's own frame (turned with its heading, `creature_route.drawn`): along a route of x
+  // it lies in z, so the walker is at (3 t, 0, 4) or (3 t, 0, -4) and the catch is the root of
+  // (10 tau)^2 = (14 + 6 + 3 tau)^2 + 4^2 for the runner at x = -14 after the 2 s: 91 tau^2 - 120 tau - 416 = 0,
+  // tau = 2.897 s, so 4,897 ms.
   assert near(
     a: place.0,
-    b: 4.0 +. 3.0 *. int.to_float(at_ms) /. 1000.0,
+    b: 3.0 *. int.to_float(at_ms) /. 1000.0,
     within: 0.001,
   )
-    as "the offset is in the place"
-  // The runner 24 behind the offset walker at 2 s (x = 10): 10 t = 24 + 3 t, so 3.4286 s later: 5,429 ms.
-  assert at_ms == 5429
-    as { "caught 3.43 s after the start, not at " <> int.to_string(at_ms) }
+    as "the walker is on the line of the route"
+  assert near(a: float.absolute_value(place.2), b: 4.0, within: 0.001)
+    as "the offset of 4 is in the place, beside the line"
+  assert at_ms == 4897
+    as { "caught 2.9 s after the start, not at " <> int.to_string(at_ms) }
   let here = notice.walker(route:, base_ms: 0, at_ms: 2000)
-  assert near(a: here.0, b: 10.0, within: 0.001)
-    as "the offset walker is at x = 4 + 6 at 2 s"
+  assert near(a: here.0, b: 6.0, within: 0.001)
+    as "the walker is at x = 6 at 2 s"
   assert caught(route:, base_ms: 0, now_ms: 2000, from: here)
     == Some(Rejoin(at_ms: 2000, place: here))
     as "a runner on the offset place is caught at once"
