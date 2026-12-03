@@ -518,6 +518,50 @@ pub fn a_list_of_only_quest_items_drops_nothing_and_is_not_an_error_test() -> Ni
     as "nothing is left waiting"
 }
 
+pub fn a_refused_list_lets_the_next_owed_drop_start_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The first kill's list holds only the scrap, which this player may not be given; the second
+  // kill's list holds an ordinary item. When the first draw is answered and nothing is left to
+  // pick, the second owed drop asks for its own entropy at once, not at some later input.
+  let rows = fn(creature, list_id, item) {
+    Row(
+      creature_id: creature,
+      list_id:,
+      kills: 20,
+      rank_guess: False,
+      item2_id: Some(item),
+      drops: Some(3),
+    )
+  }
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [rows(union_creature, 1, scrap), rows(beast, 2, 14_838)],
+      tables: character_tables.shared(),
+    )
+    as "the two lists' rows are the tables'"
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let listed = Rules(..rules, drops: lists)
+  let #(waiting, first) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: union_creature, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert first == [Draw(count: 4)] as "the first owed drop asks for its entropy"
+  // The second kill comes before the first draw is answered: its decision waits its turn.
+  let #(both, _) =
+    driver.steps(state: waiting, rules: listed, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert both.loot_owed != [] as "the second waits its turn"
+  let #(_, outs) =
+    driver.steps(state: both, rules: listed, messages: [
+      loot.drawn(<<0:size(32)>>),
+    ])
+  assert outs == [Draw(count: 4)]
+    as "the first is refused, so the second starts at once"
+}
+
 pub fn the_need_is_judged_when_the_entropy_arrives_not_when_the_kill_happened_test() -> Nil {
   use <- owned_test.run(10_000)
   let list = [#(scrap, 3), #(14_838, 1)]
