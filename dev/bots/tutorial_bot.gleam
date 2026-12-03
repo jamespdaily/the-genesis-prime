@@ -423,8 +423,10 @@ pub opaque type Bot {
 
 /// Plays the path from the world entry (`entry`, the frames up to its 0x1BC and the
 /// 0x35C after it, with the bytes beyond them in `have`) by the plan until it finishes at the
-/// landing in the Northern Wilds or `until` holds of what the server told, and gives every
-/// frame the server wrote, or the step it stopped at. `route_start` is the quest the caller
+/// landing in the Northern Wilds (or, with a zone family in the plan's sources, at the end of
+/// the starting zone's quests, after entering the landing as the first world was entered) or
+/// `until` holds of what the server told, and gives every frame the server wrote, or the step
+/// it stopped at. Past the landing a step that cannot go on is a stop of the run. `route_start` is the quest the caller
 /// expects the entry to grant, and `start_zone` the zone the character enters in.
 pub fn play(
   game game: Game,

@@ -1,12 +1,12 @@
-Warrior Exile	tutorial_script	56	finished
-ESPer Exile	tutorial_script	56	finished
-Spellslinger Exile	tutorial_script	56	finished
-Engineer Exile	tutorial_script	56	finished
-Stalker Exile	tutorial_script	56	finished
-Medic Exile	tutorial_script	56	finished
-Warrior Dominion	dominion_tutorial_script	56	finished
-Spellslinger Dominion	dominion_tutorial_script	56	finished
-Engineer Dominion	dominion_tutorial_script	56	finished
-Stalker Dominion	dominion_tutorial_script	56	finished
-ESPer Dominion	dominion_tutorial_script	56	finished
-Medic Dominion	dominion_tutorial_script	56	finished
+Warrior Exile	tutorial_script	56	stopped: press 1353 refused with result 57	3	10528	1
+ESPer Exile	tutorial_script	56	stopped: press 1541 refused with result 57	3	10528	1
+Spellslinger Exile	tutorial_script	56	stopped: press 1545 refused with result 57	3	10528	1
+Engineer Exile	tutorial_script	56	stopped: stuck at 3480: turn in at 11063 or 12959 or 16622: brought no relevant change	3	10528	1
+Stalker Exile	tutorial_script	56	stopped: press 1249 refused with result 57	3	10528	1
+Medic Exile	tutorial_script	56	stopped: press 1050 refused with result 57	3	10528	1
+Warrior Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2
+Spellslinger Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2
+Engineer Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2
+Stalker Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2
+ESPer Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2
+Medic Dominion	dominion_tutorial_script	56	stopped: no spawn row of Creature2 26072	3	5858	2

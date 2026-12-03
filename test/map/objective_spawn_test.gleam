@@ -909,8 +909,9 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// as many ranks as the most slots any objective gives that creature at that marker (a count
 /// dealt over the objective's markers in one world). The numbers were worked out apart from the
 /// server's code, by a scratch Python script over the committed rows of QuestObjective,
-/// TargetGroup, WorldLocation2, Creature2, Quest2 and Prerequisite, which finds 106 triples
-/// holding 415 ranks.
+/// TargetGroup, WorldLocation2, Creature2, Quest2 and Prerequisite. When the fixture grew
+/// for the bot measure (the Exile and Dominion starting zones' quests), 74 more kill ranks
+/// came before the ones below, so each of those moved up by 74.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }
@@ -925,27 +926,27 @@ pub fn a_placed_id_is_the_first_placed_id_plus_the_rank_of_its_kind_marker_creat
       factions: creature_faction.none(),
     )
   // Objective 21286 counts 5 of Creature2 73464 at marker 51739: the triple (kill, 51739,
-  // 73464) starts at rank 372 and holds five.
+  // 73464) starts at rank 446 and holds five.
   assert numbers_of(of_creatures(placed:, creatures: [73_464]))
-    == ranked(ranks: [372, 373, 374, 375, 376])
+    == ranked(ranks: [446, 447, 448, 449, 450])
     as "the five rows of the boss take the five ranks of its triple, nth 0 to 4"
   // Objective 21290 counts 3 of TargetGroup 14356 (73492, 73567) at marker 51740: the two
-  // triples hold three each, from 377 and 380, and the cycle stands 73492, 73567, 73492.
+  // triples hold three each, from 451 and 454, and the cycle stands 73492, 73567, 73492.
   assert numbers_of(of_creatures(placed:, creatures: [73_492, 73_567]))
-    == ranked(ranks: [377, 380, 378])
+    == ranked(ranks: [451, 454, 452])
     as "a creature of the group stood twice takes nth 0 and 1 of its own triple"
   assert numbers_of(of_creatures(placed:, creatures: [boss]))
-    == ranked(ranks: [383])
+    == ranked(ranks: [457])
     as "objectives 21296 and 21310 name the boss at marker 51744 and place it once"
   assert numbers_of(of_creatures(placed:, creatures: [turret]))
-    == ranked(ranks: [390, 391])
+    == ranked(ranks: [464, 465])
     as "one turret at each of markers 52902 and 52903, a triple of their own each"
   let mines = click_of(placed:, creatures: [mine, mine_medium, mine_hard])
   assert list.map(mines, fn(row: Row) { row.creature_id })
     == [mine, mine_medium, mine_hard, mine, mine_medium, mine_hard]
     as "the click rows are the mines at the Exile markers 51662 to 51664, then the Dominion markers 52899 to 52901"
-  assert numbers_of(mines) == ranked(ranks: [409, 410, 411, 412, 413, 414])
-    as "the click triples come after every kill triple (415 ranks less the click ones)"
+  assert numbers_of(mines) == ranked(ranks: [485, 486, 487, 488, 489, 490])
+    as "the click triples come after every kill triple"
 }
 
 /// The (Creature2 id, rank) of the rows placed of these creatures, sorted.
@@ -971,14 +972,14 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
   // the boss 73464 (objective 21286) and of the group 14356's 73492 and 73567 (objective 21290),
   // the ranks of `a_placed_id_is_the_first_placed_id_plus_the_rank_...`.
   let whole = [
-    #(73_464, 372),
-    #(73_464, 373),
-    #(73_464, 374),
-    #(73_464, 375),
-    #(73_464, 376),
-    #(73_492, 377),
-    #(73_492, 378),
-    #(73_567, 380),
+    #(73_464, 446),
+    #(73_464, 447),
+    #(73_464, 448),
+    #(73_464, 449),
+    #(73_464, 450),
+    #(73_492, 451),
+    #(73_492, 452),
+    #(73_567, 454),
   ]
   let one_row = #(1, filler, world)
   let cases = [
@@ -1000,20 +1001,20 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
     Kept(
       why: "a stored row of the boss: its five placed rows go, the group's stay",
       stored: [one_row, #(5, 73_464, world)],
-      placed: [#(73_492, 377), #(73_492, 378), #(73_567, 380)],
+      placed: [#(73_492, 451), #(73_492, 452), #(73_567, 454)],
     ),
     Kept(
       why: "a stored row of 73567: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
       stored: [one_row, #(5, 73_567, world)],
       placed: [
-        #(73_464, 372),
-        #(73_464, 373),
-        #(73_464, 374),
-        #(73_464, 375),
-        #(73_464, 376),
-        #(73_492, 377),
-        #(73_492, 378),
-        #(73_492, 379),
+        #(73_464, 446),
+        #(73_464, 447),
+        #(73_464, 448),
+        #(73_464, 449),
+        #(73_464, 450),
+        #(73_492, 451),
+        #(73_492, 452),
+        #(73_492, 453),
       ],
     ),
   ]
@@ -1110,7 +1111,7 @@ pub fn a_creature_a_kill_and_a_click_objective_both_stand_at_one_marker_gets_two
   // Objective 10256 (quest 6591) is a type 2 kill of Creature2 51440 and objective 16170 a
   // type 5 click of it, both at marker 40836 in World 22 (`table_rows -- QuestObjective
   // 10256 16170`): the creature stands as a kill row and as a click row. The triples (kill,
-  // 40836, 51440) and (click, 40836, 51440) are ranks 364 and 408.
+  // 40836, 51440) and (click, 40836, 51440) are ranks 438 and 484.
   let placed =
     placed_with_tables(
       tables:,
@@ -1120,10 +1121,10 @@ pub fn a_creature_a_kill_and_a_click_objective_both_stand_at_one_marker_gets_two
       clicks: set.from_list([16_170]),
     )
   assert numbers_of(of_creatures(placed:, creatures: [51_440]))
-    == ranked(ranks: [364])
+    == ranked(ranks: [438])
     as "the kill row takes the rank of the kill triple"
   assert numbers_of(click_of(placed:, creatures: [51_440]))
-    == ranked(ranks: [408])
+    == ranked(ranks: [484])
     as "the click row takes the rank of the click triple, above the kill row's"
 }
 
