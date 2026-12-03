@@ -59,8 +59,10 @@ import shared/player/zone_welcome_support
 import shared/spell/server_proxy_support
 import support/character_tables
 import support/database_support
+import support/literal_area
 import support/owned_key
 import support/place_support
+import support/planted_table
 import unit/cast/class_resource_support
 import unit/movement/projector_support
 
@@ -1162,4 +1164,23 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
     ),
     cooldown_ms: 10_000,
   )
+}
+
+/// The words the tables of these entries take copied whole (`literal_area.flat_size`), read from the
+/// committed rows on the caller's heap with nothing else in the value, over a read of no table as
+/// the zero: the size of what a drop of them frees (`spawn.without_tables`).
+pub fn size_of_read(entries entries: List(table_store.Entry)) -> Int {
+  use folder <- planted_table.in_folder(character_tables.content_files())
+  let read = fn(entries) {
+    let assert Ok(tables) =
+      table_store.read(
+        from: folder,
+        entries:,
+        requirements: [],
+        derivations: [],
+      )
+      as "the committed rows read"
+    literal_area.flat_size(tables)
+  }
+  read(entries) - read([])
 }

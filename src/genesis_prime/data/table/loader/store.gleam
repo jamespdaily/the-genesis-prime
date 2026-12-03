@@ -22,6 +22,9 @@
 ////   others are still read from the stored value, and the derived values are
 ////   built again into the edits from the edited tables, or are missing when none
 ////   are asked for, so a stale derived value cannot be read.
+//// - **A drop** (`without`) takes tables out of the edits and leaves the stored ones: a value kept
+////   for the life of the VM in a persistent term holds each table of its edits, so what only a
+////   load reads is dropped from what the load keeps.
 //// - **A read** takes a table or a derived value from the edits when they hold
 ////   it, then from the stored value.
 //// - **A derived value** is built once from the loaded tables, after the
@@ -498,6 +501,21 @@ pub fn edit(
   )
 }
 
+/// The tables without the tables of these entries that their edits hold, so that tables kept
+/// beyond the load that read them (the checks of a summon) do not hold the ones only the load
+/// reads. A table in a stored value is left, since the term holds it whatever this value does.
+/// A read of a dropped table stops the caller, never gives an empty one, unless a stored value
+/// also holds a table of that name: the read then finds the stored one (no caller makes such a table).
+pub fn without(tables tables: Tables, entries entries: List(Entry)) -> Tables {
+  Tables(
+    ..tables,
+    edits: drop_tables_of(
+      list.map(entries, fn(entry) { entry.table }),
+      tables.edits,
+    ),
+  )
+}
+
 /// Checks the requirements of the tables and then builds each derivation, in
 /// the order given: a derivation that reads another's value comes after it.
 fn check_and_derive(
@@ -707,6 +725,9 @@ fn merge_tables_of(value: Value, more: Value) -> Value
 fn merge_tables(value value: Value, more more: Value) -> Value {
   merge_tables_of(value, more)
 }
+
+@external(erlang, "genesis_prime_store_ffi", "drop_tables")
+fn drop_tables_of(names: List(String), value: Value) -> Value
 
 /// Stores the value under the key, once.
 @external(erlang, "genesis_prime_store_ffi", "keep")

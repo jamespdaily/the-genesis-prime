@@ -115,7 +115,9 @@
 ////   reads are read beside the server's own tables on the caller's heap
 ////   (`server_table.load_content_tables`: the creature tables are read where they
 ////   already are, so nothing loads twice), and stored nowhere: they are not in the
-////   server's tables, whose digest a recording's header holds.
+////   server's tables, whose digest a recording's header holds. The summon checks the load
+////   keeps are made without them (`spawn.without_tables`), since a persistent term holds
+////   every table its value holds, and the route tables alone take 111 MiB.
 ////
 //// What happens at each failure point of the load:
 ////
@@ -162,6 +164,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
+import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
@@ -634,7 +637,8 @@ fn read(
           kinds: kinds_of_summons,
           factions: factions_for_spawns,
           vendor_creatures:,
-        ),
+        )
+          |> spawn.without_tables(of: server_table.content_entries()),
       )
       case kinds {
         Ok(kinds) -> content_creature_kind.put(key:, kinds:)

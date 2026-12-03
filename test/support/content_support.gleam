@@ -117,7 +117,13 @@ pub fn load_asking(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
-  load_with(database:, ask:, probe:, terrain: terrain_support.flat_reader())
+  load_with(
+    database:,
+    ask:,
+    probe:,
+    terrain: terrain_support.flat_reader(),
+    tables: character_tables.content_tables(),
+  )
 }
 
 /// The load with the ground read by the test's own reader.
@@ -125,7 +131,29 @@ pub fn load_terrain(
   database database: String,
   terrain terrain: content_terrain.Reader,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
-  load_with(database:, ask: asking(), probe: content.pool_probe, terrain:)
+  load_with(
+    database:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain:,
+    tables: character_tables.content_tables(),
+  )
+}
+
+/// The load over these tables of the test's own, which a caller built on its heap and never stored
+/// (`character_tables.content_over`), as the server's start loads over the content tables it
+/// read: the load over the shared, stored content tables cannot show what the load holds of them.
+pub fn load_over(
+  database database: String,
+  tables tables: table_store.Tables,
+) -> #(Result(Nil, content.LoadError), table_store.Key) {
+  load_with(
+    database:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain: terrain_support.flat_reader(),
+    tables:,
+  )
 }
 
 fn load_with(
@@ -133,6 +161,7 @@ fn load_with(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
+  tables tables: table_store.Tables,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   let key = owned_key.new_fixture_key()
   let pool =
@@ -144,7 +173,7 @@ fn load_with(
     )
   #(
     content.load(
-      tables: character_tables.content_tables(),
+      tables:,
       migrations: genesis_prime.load_migrations(),
       pool:,
       ask:,

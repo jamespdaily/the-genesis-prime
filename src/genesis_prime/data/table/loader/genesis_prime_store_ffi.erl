@@ -1,6 +1,6 @@
 -module(genesis_prime_store_ffi).
 -export([empty/0, put_table/3, put_derived/3, find_table/3, find_derived/3,
-         forget_derived/1, merge_tables/2, keep/2]).
+         forget_derived/1, merge_tables/2, drop_tables/2, keep/2]).
 
 %% The tables of one load as one value: {Tables, Derived}, a map of each table
 %% by its name and a map of each derived value by its name. A table is the
@@ -51,6 +51,11 @@ forget_derived({Tables, _Derived}) -> {Tables, #{}}.
 %% derived values are the first's.
 -spec merge_tables({map(), map()}, {map(), map()}) -> {map(), map()}.
 merge_tables({Tables, Derived}, {More, _}) -> {maps:merge(Tables, More), Derived}.
+
+%% The edits without the tables of these names; a table a stored value holds is not
+%% in the edits, so it is left, and the derived values are the edits' own.
+-spec drop_tables([binary()], {map(), map()}) -> {map(), map()}.
+drop_tables(Names, {Tables, Derived}) -> {maps:without(Names, Tables), Derived}.
 
 %% Stores the value under the key, once. A key that holds a value stops the
 %% caller: replacing or erasing a held value copies the whole of it into every
