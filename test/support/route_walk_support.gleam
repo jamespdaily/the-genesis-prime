@@ -459,3 +459,81 @@ pub fn strike_from_no_unit(
     as "strike gives a strike"
   creature.Strike(tell: Strike(..tell, from: step.Maps))
 }
+
+/// A patroller that was struck, left, and walks home: the state, the steps from the strike on, the timer of the
+/// arrival of its walk and when it fires.
+pub type Leashed {
+  Leashed(
+    state: State,
+    steps: List(QuietServiceStep(creature.Outgoing)),
+    arrival: step.TimerId,
+    arrives_at_ms: Int,
+  )
+}
+
+/// The state of a patroller of a route of 100 along x at 10 units a second, at x = 50 (5 s), struck by a player at
+/// x = 52 whose player has gone to x = 200 (5.1 s): its first tick at 20 s finds it at the circle's edge, 105, with
+/// its target out of reach, and it leashes and walks back.
+pub fn leashed_from(state state: State) -> Leashed {
+  leashed_at(state:, strike_ms: 5000, from_x: 52.0, away_x: 200.0)
+}
+
+/// The same for a patroller struck at `strike_ms` by a player at `from_x` (in reach of where the creature stands)
+/// who goes to `away_x` 100 ms later: the first tick, 1.5 s after the strike, is fired 15 s after it, when the
+/// creature has run to the circle's edge and leashes.
+pub fn leashed_at(
+  state state: State,
+  strike_ms strike_ms: Int,
+  from_x from_x: Float,
+  away_x away_x: Float,
+) -> Leashed {
+  let #(state, struck) =
+    tell(
+      state:,
+      at_ms: strike_ms,
+      message: strike(from_x:, damage: 3, controls: []),
+    )
+  let #(state, gone) =
+    tell(
+      state:,
+      at_ms: strike_ms + 100,
+      message: moved(number: 1, x: away_x, seq: 2),
+    )
+  let #(state, leashed) =
+    fire(state:, at_ms: strike_ms + 15_000, timer: first_tick(taken: struck))
+  assert list.contains(said(taken: leashed), "0x89a(0)")
+    as "the leash fires at the circle"
+  let assert [#(arrival, after_ms)] = arrivals_started(taken: leashed)
+    as "the leash starts the arrival of its walk back"
+  Leashed(
+    state:,
+    steps: [struck, gone, leashed],
+    arrival:,
+    arrives_at_ms: strike_ms + 15_000 + after_ms,
+  )
+}
+
+/// The timers of a walk's arrival the step starts (the id of a generation's arrival is 7g + 1), with their lengths.
+pub fn arrivals_started(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(step.TimerId, Int)) {
+  list.filter(support.service_timers_started(taken), fn(started) {
+    let step.TimerId(id) = started.0
+    id >= 7 && id % 7 == 1
+  })
+}
+
+/// The timer of the fight's first attack tick, 1.5 s after the strike.
+pub fn first_tick(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> step.TimerId {
+  let assert [tick] =
+    list.filter_map(support.service_timers_started(taken), fn(started) {
+      case started.1 == 1500 {
+        True -> Ok(started.0)
+        False -> Error(Nil)
+      }
+    })
+    as "the fight starts its attack tick"
+  tick
+}

@@ -143,6 +143,66 @@ fn routed_place(
   })
 }
 
+/// Where a creature that left the route of `key` meets it again: the place the route is at when the creature gets
+/// there (facing the way the route walks), the monotonic time it does, and the speed it runs to get there at.
+pub type Rejoining {
+  Rejoining(place: Place, at_ms: Int, speed: Float)
+}
+
+/// The meeting of a creature at `from` with the route of `key` (`home` is the spawn's place, `base_ms` the route's
+/// clock), running at `speed` from `now_ms`: the first place and time at which the creature, having run so far,
+/// is where the route's walker is (`creature_route_phase.rejoin`). The run's speed is `speed`, or less where the
+/// walker's place jumps back (a one-way route restarts, a loop wraps) after the creature could have got there: it
+/// runs so as to arrive at the jump, the first moment the walker is there. None when no catch is found.
+pub fn rejoining(
+  key key: RouteKey,
+  home home: Place,
+  base_ms base_ms: Int,
+  from from: Place,
+  speed speed: Float,
+  now_ms now_ms: Int,
+) -> Option(Rejoining) {
+  let #(route, _) = creature_route_book.found(key:)
+  use <- bool.guard(when: !runs(speed:), return: option.None)
+  creature_route_phase.rejoin(
+    route:,
+    base_ms:,
+    now_ms:,
+    from: #(start_place.x(from), start_place.y(from), start_place.z(from)),
+    speed:,
+  )
+  |> option.map(fn(found) {
+    let path = routed_at(key:, home:, base_ms:, now_ms: found.at_ms)
+    let place = place_at(path:, now_ms: found.at_ms)
+    let wait_ms = found.at_ms - now_ms
+    let runs_ms = distance(from:, to: place) /. speed *. 1000.0
+    // The arrival is rounded up to the millisecond (`arrives_ms`), so a run whose rounded arrival falls before the
+    // aimed time is slowed to arrive on it: arriving before a jump would place the creature at the old pass's end.
+    let slowed = float.ceiling(runs_ms) <. int.to_float(wait_ms)
+    Rejoining(place:, at_ms: found.at_ms, speed: case slowed {
+      True -> distance(from:, to: place) /. { int.to_float(wait_ms) /. 1000.0 }
+      False -> speed
+    })
+  })
+}
+
+/// The path of a creature that walks the route of `key` at `now_ms`, which has the passes of a one-way route
+/// done by then counted (`creature_route_phase.cycles_at`).
+pub fn routed_at(
+  key key: RouteKey,
+  home home: Place,
+  base_ms base_ms: Int,
+  now_ms now_ms: Int,
+) -> Path {
+  let #(route, _) = creature_route_book.found(key:)
+  Routed(
+    key:,
+    home:,
+    base_ms:,
+    cycles: creature_route_phase.cycles_at(route:, base_ms:, now_ms:),
+  )
+}
+
 /// The place `into` units along the leg of a run that starts at `from`.
 fn along_leg(
   from from: Place,

@@ -23,11 +23,6 @@ import tools/owned_test
 
 const origin = #(0.0, 0.0, 0.0)
 
-/// A straight leg of 100 along x from the origin, no pause.
-fn line() -> List(#(Vector, Float)) {
-  [#(origin, 0.0), #(#(100.0, 0.0, 0.0), 0.0)]
-}
-
 fn straight(
   stops stops: List(#(Vector, Float)),
   mode mode: Int,
@@ -72,7 +67,7 @@ fn entry(
 pub fn the_next_entry_of_a_still_player_on_a_loop_is_the_first_millisecond_in_range_test() -> Nil {
   use <- owned_test.run(60_000)
   // A loop of 10 s: x = 0.01 t. The player at x = 50.255 is reached when x >= 40.255: 4,026 ms (4,025 is 40.25).
-  let route = straight(stops: line(), mode: 2, speed: 10.0)
+  let route = straight(stops: notice.leg(), mode: 2, speed: 10.0)
   assert entry(
       route:,
       from_ms: 1,
@@ -140,19 +135,7 @@ type Drawn {
 }
 
 fn drawn_cases() -> qcheck.Generator(Drawn) {
-  let step =
-    qcheck.tuple4(
-      qcheck.bounded_int(from: 5, to: 30),
-      qcheck.bounded_int(from: -10, to: 10),
-      qcheck.bounded_int(from: -20, to: 20),
-      qcheck.bounded_int(from: 0, to: 20),
-    )
-  let shape =
-    qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 20),
-      qcheck.generic_list(step, qcheck.bounded_int(from: 1, to: 3)),
-      qcheck.bounded_int(from: 0, to: 1),
-    )
+  let shape = notice.shapes()
   let motion =
     qcheck.tuple4(
       qcheck.bounded_int(from: 0, to: 8),
@@ -176,20 +159,7 @@ fn drawn_cases() -> qcheck.Generator(Drawn) {
       aim,
     ) = parts
     let #(sample_ms, away_x, away_y, away_z, range, from_ms) = aim
-    let #(_, stops) =
-      list.fold(
-        steps,
-        #(origin, [#(origin, int.to_float(first_pause) /. 10.0)]),
-        fn(held, step) {
-          let #(at, stops) = held
-          let next = #(
-            at.0 +. int.to_float(step.0),
-            at.1 +. int.to_float(step.1),
-            at.2 +. int.to_float(step.2),
-          )
-          #(next, list.append(stops, [#(next, int.to_float(step.3) /. 10.0)]))
-        },
-      )
+    let stops = notice.stops_of(first_pause:, steps:)
     Drawn(
       stops:,
       curved: curved == 1,
@@ -384,7 +354,7 @@ pub fn a_pause_inside_the_range_enters_at_its_start_and_one_outside_never_test()
 pub fn back_and_forth_and_an_open_loop_enter_on_the_return_leg_and_at_the_wrap_jump_test() -> Nil {
   use <- owned_test.run(60_000)
   // Back and forth over 100 at 10 a second: x = 0.01 t out to 10,000 ms, then x = 0.01 (20,000 - t).
-  let there_and_back = straight(stops: line(), mode: 1, speed: 10.0)
+  let there_and_back = straight(stops: notice.leg(), mode: 1, speed: 10.0)
   let target = #(80.255, 0.0, 0.0)
   assert entry(
       route: there_and_back,
@@ -406,7 +376,7 @@ pub fn back_and_forth_and_an_open_loop_enter_on_the_return_leg_and_at_the_wrap_j
     as "coming back it is entered again at x = 90.25, when the walk drops under 90.255"
   // An open loop (mode 2) jumps from its last node to its first: a player at the start is entered at the jump, which the
   // client's loop makes at 10,001 ms (at 10,000 its `p == 1.0` is still the last node).
-  let open_loop = straight(stops: line(), mode: 2, speed: 10.0)
+  let open_loop = straight(stops: notice.leg(), mode: 2, speed: 10.0)
   assert entry(
       route: open_loop,
       from_ms: 1,
@@ -422,7 +392,7 @@ pub fn a_one_way_end_hold_in_range_is_no_entry_and_a_pass_under_one_second_uses_
   use <- owned_test.run(60_000)
   // A one-way pass of 10 s over 100: the walk holds the last node from 10,000 ms, and the pass ends there
   // (`restart_due_ms`, exclusive). A player 10 beyond the end is within range only from the last node.
-  let pass = straight(stops: line(), mode: 0, speed: 10.0)
+  let pass = straight(stops: notice.leg(), mode: 0, speed: 10.0)
   let beyond = #(110.0, 0.0, 0.0)
   assert entry(
       route: pass,
@@ -492,7 +462,7 @@ pub fn a_one_way_end_hold_in_range_is_no_entry_and_a_pass_under_one_second_uses_
     == None
     as "after the entry the rest of the pass has none, and a one-way route looks no further than its pass"
   // A pass under a second restarts once a second (`creature_route_phase.pass_ms`): the 0.5 s walk's grid is 1,000 ms.
-  let quick = straight(stops: line(), mode: 0, speed: 200.0)
+  let quick = straight(stops: notice.leg(), mode: 0, speed: 200.0)
   assert creature_route_phase.entry_after(
       route: quick,
       base_ms: 0,
@@ -514,7 +484,7 @@ pub fn a_one_way_end_hold_in_range_is_no_entry_and_a_pass_under_one_second_uses_
     == Some(500)
     as "the grid reaches the arrival at 500 ms, which the walk's own length (500 ms, exclusive) would not"
   // A loop looks one period ahead from the time asked: after its first entry the next is a period on.
-  let loop = straight(stops: line(), mode: 2, speed: 10.0)
+  let loop = straight(stops: notice.leg(), mode: 2, speed: 10.0)
   assert creature_route_phase.entry_after(
       route: loop,
       base_ms: 1000,
@@ -529,7 +499,7 @@ pub fn a_one_way_end_hold_in_range_is_no_entry_and_a_pass_under_one_second_uses_
 
 pub fn a_player_already_in_range_at_the_search_start_is_not_returned_but_the_next_entry_is_test() -> Nil {
   use <- owned_test.run(60_000)
-  let route = straight(stops: line(), mode: 2, speed: 10.0)
+  let route = straight(stops: notice.leg(), mode: 2, speed: 10.0)
   let target = #(50.255, 0.0, 0.0)
   assert entry(route:, from_ms: 4026, until_ms: 24_000, target:, range: 10.0)
     == Some(4026)
