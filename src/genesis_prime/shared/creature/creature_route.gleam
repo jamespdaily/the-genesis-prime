@@ -147,7 +147,13 @@ pub opaque type Route {
     last_pause: Float,
     offset: Vector,
     offset_bits: #(Int, Int, Int),
+    holds: Dict(Int, Sphere),
   )
+}
+
+/// A sphere: a centre and a radius.
+type Sphere {
+  Sphere(centre: Vector, radius: Float)
 }
 
 /// A sample point of the route: the length from its start, the pause there in seconds, the node
@@ -223,6 +229,7 @@ pub fn build(
     last_pause: rate *. dict_float(delays, count - 2),
     offset:,
     offset_bits:,
+    holds: holds_of(curve:, points:, tangents:, samples:, sample_count:),
   ))
 }
 
@@ -840,6 +847,714 @@ pub fn drawn_at(route route: Route, elapsed_ms elapsed_ms: Int) -> Vector {
   drawn(route:, located:)
 }
 
+/// The first whole millisecond of the route's own elapsed time from `from_ms` and before `until_ms` at which
+/// the unit is drawn (`drawn_at`) within `range` of `target`, in three dimensions and inclusive, and was not
+/// within it the millisecond before (at the first millisecond of the route it has no millisecond before, so
+/// it is not an entry). None when there is none.
+///
+/// The search is exact: it returns what a scan of `drawn_at` one millisecond at a time returns, and it asks
+/// `drawn_at`'s own numbers at every millisecond it decides. It skips only what it can show is out of range:
+/// the walk mode cuts the time into stretches in which the walk is a straight run along the samples (or holds
+/// still), a tree of spheres over the sample pieces skips the pieces far from the target, and a piece's curve
+/// is halved in time, each half held by the four control points of its Bezier form (and the offset, which turns
+/// with the route's direction, by the hull of that piece's derivative control points), until a few
+/// milliseconds are left to scan.
+pub fn next_entry(
+  route route: Route,
+  from_ms from_ms: Int,
+  until_ms until_ms: Int,
+  target target: Vector,
+  range range: Float,
+) -> Option(Int) {
+  let first = int.max(1, from_ms)
+  let last = until_ms - 1
+  use <- bool.guard(when: first > last, return: None)
+  let hunt =
+    Hunt(
+      route:,
+      target:,
+      range:,
+      spread: hypot(route.offset.0, route.offset.2) +. position_slack,
+      first:,
+      last:,
+    )
+  let breaks =
+    breakpoints(
+      route:,
+      from: raw_position(route:, elapsed_ms: first - 1),
+      to: raw_position(route:, elapsed_ms: until_ms),
+    )
+  list.window(breaks, 2)
+  |> list.find_map(fn(pair) {
+    case pair {
+      [from, to] -> stretch(hunt:, from:, to:)
+      _ -> Error(Nil)
+    }
+  })
+  |> option.from_result
+}
+
+/// What one search holds: the route, the target and range, how far the drawn place may lie from the curve (the
+/// offset's horizontal length and a slack for the float error of the time to curve conversion) and the first
+/// and last millisecond asked.
+type Hunt {
+  Hunt(
+    route: Route,
+    target: Vector,
+    range: Float,
+    spread: Float,
+    first: Int,
+    last: Int,
+  )
+}
+
+/// A stretch of the raw position in which the walk mode is one straight run: the raw position `at` has the
+/// parameter `q_at`, and the parameter changes by `slope` (1, -1 or 0) for each unit of raw position.
+type Run {
+  Run(
+    at: Float,
+    q_at: Float,
+    slope: Float,
+    rate: Float,
+    from_ms: Float,
+    to_ms: Float,
+    first: Int,
+    last: Int,
+  )
+}
+
+/// The slack, in units, between the place a curve parameter gives and the place the search's float
+/// arithmetic gives for it.
+const position_slack = 0.001
+
+/// The slack, in milliseconds, with which a stretch of the walk owns the whole milliseconds at its ends.
+const time_slack = 0.000001
+
+/// The milliseconds a search scans one at a time, without a sphere test.
+const scan_span = 6
+
+/// The raw positions at which the walk mode's runs begin and end, from `from` to `to` (both included).
+fn breakpoints(
+  route route: Route,
+  from from: Float,
+  to to: Float,
+) -> List(Float) {
+  let inner = case route.mode.course {
+    BackAndForthPausedOnce -> paused_once_breaks(route:, from:, to:)
+    OnceForward
+    | OnceBackward
+    | BackAndForth
+    | BackAndForthFromEnd
+    | LoopForward
+    | LoopBackward
+    | OnceForwardUnflagged -> whole_numbers_between(from:, to:)
+  }
+  [from, ..list.append(inner, [to])]
+}
+
+fn whole_numbers_between(from from: Float, to to: Float) -> List(Float) {
+  span(
+    float.truncate(float.floor(from)) + 1,
+    float.truncate(float.ceiling(to)) - 1,
+  )
+  |> list.map(int.to_float)
+}
+
+/// The mode 8 walk's runs (`walk_mode`): the pauses shift the raw position by a count of whole cycles, so
+/// the runs end where a count changes, and where the shifted position crosses a whole number (the fold).
+fn paused_once_breaks(
+  route route: Route,
+  from from: Float,
+  to to: Float,
+) -> List(Float) {
+  let cycle = { 1.0 -. route.last_pause } +. { 1.0 -. route.first_pause }
+  use <- bool.guard(
+    when: cycle <=. 0.0,
+    return: whole_numbers_between(from:, to:),
+  )
+  let counts =
+    span(
+      float.truncate(float.floor(from /. cycle)),
+      float.truncate(float.ceiling(to /. cycle)) + 1,
+    )
+  let changes =
+    list.flat_map(counts, fn(count) {
+      let whole = int.to_float(count) *. cycle
+      [whole, whole -. 1.0 +. route.last_pause]
+    })
+    |> list.filter(fn(place) { place >. from && place <. to })
+    |> list.sort(float.compare)
+  let edges = list.append([from, ..changes], [to])
+  let folds =
+    list.window(edges, 2)
+    |> list.flat_map(fn(pair) {
+      case pair {
+        [low, high] -> {
+          let middle = { low +. high } *. 0.5
+          let shift =
+            int.to_float(float.truncate(
+              { middle +. 1.0 -. route.last_pause } /. cycle,
+            ))
+            *. route.last_pause
+            +. int.to_float(float.truncate(middle /. cycle) + 1)
+            *. route.first_pause
+          span(
+            float.truncate(float.floor(low +. shift)) + 1,
+            float.truncate(float.ceiling(high +. shift)) - 1,
+          )
+          |> list.map(fn(whole) { int.to_float(whole) -. shift })
+        }
+        _ -> []
+      }
+    })
+  list.sort(list.append(changes, folds), float.compare)
+}
+
+/// The first entry in the walk between the raw positions `from` and `to`, which hold one run of the walk mode.
+fn stretch(
+  hunt hunt: Hunt,
+  from from: Float,
+  to to: Float,
+) -> Result(Int, Nil) {
+  let route = hunt.route
+  use <- bool.guard(when: to <=. from, return: Error(Nil))
+  let rate = 0.001 *. route.rate
+  let from_ms = from /. rate
+  let to_ms = to /. rate
+  let first = int.max(hunt.first, ceil_int(from_ms -. time_slack))
+  let last = int.min(hunt.last, floor_int(to_ms +. time_slack))
+  use <- bool.guard(when: first > last, return: Error(Nil))
+  let low_at = from +. 0.25 *. { to -. from }
+  let high_at = from +. 0.75 *. { to -. from }
+  let q_low = parameter(route:, at: low_at)
+  let q_high = parameter(route:, at: high_at)
+  let slope = case q_high == q_low, q_high >. q_low {
+    True, _ -> 0.0
+    False, True -> 1.0
+    False, False -> -1.0
+  }
+  let middle = { q_low +. q_high } *. 0.5
+  case slope == 0.0 || middle <. 0.0 || middle >. 1.0 {
+    True -> held(hunt:, first:, last:)
+    False -> {
+      let run =
+        Run(
+          at: low_at,
+          q_at: q_low,
+          slope:,
+          rate:,
+          from_ms:,
+          to_ms:,
+          first:,
+          last:,
+        )
+      let end_q = parameter_of(run:, ms: from_ms)
+      let start_q = parameter_of(run:, ms: to_ms)
+      let low = clamp(float.min(end_q, start_q), 0.0, 1.0)
+      let high = clamp(float.max(end_q, start_q), 0.0, 1.0)
+      let last_piece = route.sample_count - 1
+      let first_piece = search(route.arrivals, low, 0, last_piece)
+      let last_piece_of_run = search(route.arrivals, high, 0, last_piece)
+      pieces(hunt:, run:, key: 1, lo: 0, hi: route.sample_count - 2, wanted: #(
+        first_piece,
+        last_piece_of_run,
+      ))
+    }
+  }
+}
+
+fn ceil_int(value: Float) -> Int {
+  float.truncate(float.ceiling(value))
+}
+
+fn floor_int(value: Float) -> Int {
+  float.truncate(float.floor(value))
+}
+
+/// The walk mode's parameter q at a raw position.
+fn parameter(route route: Route, at at: Float) -> Float {
+  walk_mode(
+    mode: route.mode,
+    p: at,
+    first_pause: route.first_pause,
+    last_pause: route.last_pause,
+  ).q
+}
+
+/// The parameter q of the run at the millisecond `ms` (a float).
+fn parameter_of(run run: Run, ms ms: Float) -> Float {
+  run.q_at +. run.slope *. { ms *. run.rate -. run.at }
+}
+
+/// The millisecond (a float) at which the run has parameter `q`.
+fn moment_of(run run: Run, q q: Float) -> Float {
+  { run.at +. { q -. run.q_at } /. run.slope } /. run.rate
+}
+
+/// The entry of a walk that holds still on whole milliseconds `first` to `last`: the place is the same from the
+/// second of them on, so only the first two can be an entry.
+fn held(hunt hunt: Hunt, first first: Int, last last: Int) -> Result(Int, Nil) {
+  case entered(hunt:, at: first) {
+    True -> Ok(first)
+    False ->
+      case first < last && entered(hunt:, at: first + 1) {
+        True -> Ok(first + 1)
+        False -> Error(Nil)
+      }
+  }
+}
+
+/// Whether the place the route draws at the millisecond is within range of the target (the creature's own
+/// test: squared distance, inclusive).
+fn within(hunt hunt: Hunt, at at: Int) -> Bool {
+  let place = drawn_at(route: hunt.route, elapsed_ms: at)
+  let dx = place.0 -. hunt.target.0
+  let dy = place.1 -. hunt.target.1
+  let dz = place.2 -. hunt.target.2
+  dx *. dx +. dy *. dy +. dz *. dz <=. hunt.range *. hunt.range
+}
+
+/// Whether the millisecond is an entry: within range, and not the millisecond before.
+fn entered(hunt hunt: Hunt, at at: Int) -> Bool {
+  at >= 1 && within(hunt:, at:) && !within(hunt:, at: at - 1)
+}
+
+/// The squared distance between the sphere's centre and the target.
+fn squared_from(hunt hunt: Hunt, sphere sphere: Sphere) -> Float {
+  let delta = minus(sphere.centre, hunt.target)
+  dot(delta, delta)
+}
+
+/// Whether no place the sphere holds, drawn with the offset, can be within range.
+fn out_of_reach(hunt hunt: Hunt, sphere sphere: Sphere) -> Bool {
+  let reach = sphere.radius +. hunt.spread +. hunt.range
+  squared_from(hunt:, sphere:) >. reach *. reach
+}
+
+/// Whether every place the sphere holds, drawn with the offset, is within range.
+fn all_in_reach(hunt hunt: Hunt, sphere sphere: Sphere) -> Bool {
+  let margin = hunt.range -. sphere.radius -. hunt.spread
+  margin >=. 0.0 && squared_from(hunt:, sphere:) <=. margin *. margin
+}
+
+/// The first entry in the run among the sample pieces `wanted` (first and last), found in the tree of spheres
+/// (node `key` holds pieces `lo` to `hi`) in the order the run walks them.
+fn pieces(
+  hunt hunt: Hunt,
+  run run: Run,
+  key key: Int,
+  lo lo: Int,
+  hi hi: Int,
+  wanted wanted: #(Int, Int),
+) -> Result(Int, Nil) {
+  use <- bool.guard(when: hi < wanted.0 || lo > wanted.1, return: Error(Nil))
+  let sphere =
+    result.unwrap(
+      dict.get(hunt.route.holds, key),
+      Sphere(#(0.0, 0.0, 0.0), 0.0),
+    )
+  use <- bool.guard(when: out_of_reach(hunt:, sphere:), return: Error(Nil))
+  case lo >= hi {
+    True -> piece(hunt:, run:, index: lo)
+    False -> {
+      let middle = { lo + hi } / 2
+      let left = fn() {
+        pieces(hunt:, run:, key: key * 2, lo:, hi: middle, wanted:)
+      }
+      let right = fn() {
+        pieces(hunt:, run:, key: key * 2 + 1, lo: middle + 1, hi:, wanted:)
+      }
+      case run.slope >. 0.0 {
+        True -> result.lazy_or(left(), right)
+        False -> result.lazy_or(right(), left)
+      }
+    }
+  }
+}
+
+/// A part of a sample piece the walk spends with one rule: the parameters q it covers and the curve
+/// parameters at its two ends (equal for a pause).
+type Phase {
+  Phase(from_q: Float, to_q: Float, from_t: Float, to_t: Float)
+}
+
+/// The phases of sample piece `index`, in the order of q (`locate`: a pause at the piece's start node, a
+/// run to its end, a pause there; a piece that does not run, or the end pause of the last piece, is only pauses).
+fn phases(route route: Route, index index: Int) -> List(Phase) {
+  let from = sample_at(route.samples, index)
+  let to = sample_at(route.samples, index + 1)
+  let to_t = case to.node == from.node {
+    True -> to.t
+    False -> 1.0
+  }
+  let arrival = dict_float(route.arrivals, index)
+  let next = dict_float(route.arrivals, index + 1)
+  let start = route.rate *. from.delay +. arrival
+  let stop =
+    next
+    -. case index + 1 == route.sample_count - 1 {
+      True -> route.rate *. to.delay
+      False -> 0.0
+    }
+  case stop -. start >. 0.0 {
+    True -> [
+      Phase(from_q: arrival, to_q: start, from_t: from.t, to_t: from.t),
+      Phase(from_q: start, to_q: stop, from_t: from.t, to_t:),
+      Phase(from_q: stop, to_q: next, from_t: to_t, to_t:),
+    ]
+    False -> {
+      let cut = float.max(arrival, float.min(stop, next))
+      [
+        Phase(from_q: arrival, to_q: cut, from_t: from.t, to_t: from.t),
+        Phase(from_q: cut, to_q: next, from_t: to_t, to_t:),
+      ]
+    }
+  }
+}
+
+/// The first entry in one sample piece of the run.
+fn piece(hunt hunt: Hunt, run run: Run, index index: Int) -> Result(Int, Nil) {
+  let all = phases(route: hunt.route, index:)
+  let ordered = case run.slope >. 0.0 {
+    True -> all
+    False -> list.reverse(all)
+  }
+  list.find_map(ordered, fn(phase) { phase_entry(hunt:, run:, index:, phase:) })
+}
+
+/// The first entry in a phase of a piece, within the run.
+fn phase_entry(
+  hunt hunt: Hunt,
+  run run: Run,
+  index index: Int,
+  phase phase: Phase,
+) -> Result(Int, Nil) {
+  use <- bool.guard(when: phase.to_q <=. phase.from_q, return: Error(Nil))
+  let one = moment_of(run:, q: phase.from_q)
+  let other = moment_of(run:, q: phase.to_q)
+  let from_ms = float.max(float.min(one, other), run.from_ms)
+  let to_ms = float.min(float.max(one, other), run.to_ms)
+  let first = int.max(run.first, ceil_int(from_ms -. time_slack))
+  let last = int.min(run.last, floor_int(to_ms +. time_slack))
+  use <- bool.guard(when: first > last, return: Error(Nil))
+  case phase.from_t == phase.to_t {
+    True -> held(hunt:, first:, last:)
+    False -> {
+      let route = hunt.route
+      let curve =
+        control_points(
+          curve: route.curve,
+          points: route.points,
+          tangents: route.tangents,
+          node: sample_at(route.samples, index).node,
+        )
+      let curve_at = fn(ms) {
+        let q =
+          clamp(
+            parameter_of(run:, ms: int.to_float(ms)),
+            phase.from_q,
+            phase.to_q,
+          )
+        phase.from_t
+        +. { phase.to_t -. phase.from_t }
+        *. { q -. phase.from_q }
+        /. { phase.to_q -. phase.from_q }
+      }
+      running(hunt:, curve:, curve_at:, first:, last:)
+    }
+  }
+}
+
+/// The first entry among whole milliseconds `first` to `last` of a moving piece whose place is the Bezier
+/// `curve` at the parameter `curve_at` gives: a few milliseconds are scanned; more are held by the curve
+/// between their parameters and skipped when it lies out of reach, or only the first two checked when it lies
+/// all within range (the first of them may belong to the walk before); otherwise halved in time, the earlier
+/// half first.
+fn running(
+  hunt hunt: Hunt,
+  curve curve: Bezier,
+  curve_at curve_at: fn(Int) -> Float,
+  first first: Int,
+  last last: Int,
+) -> Result(Int, Nil) {
+  case last - first < scan_span {
+    True -> scanned(hunt:, first:, last:)
+    False -> {
+      let one = curve_at(first)
+      let other = curve_at(last)
+      let part =
+        bezier_between(
+          curve:,
+          from: clamp(float.min(one, other), 0.0, 1.0),
+          to: clamp(float.max(one, other), 0.0, 1.0),
+        )
+      let #(shift, stray) = offset_over(hunt:, curve:, part:)
+      let sphere = sphere_of(part)
+      let sphere = Sphere(..sphere, centre: plus(sphere.centre, shift))
+      let hunt = Hunt(..hunt, spread: stray)
+      case out_of_reach(hunt:, sphere:), all_in_reach(hunt:, sphere:) {
+        True, _ -> Error(Nil)
+        _, True -> held(hunt:, first:, last:)
+        _, _ -> {
+          let middle = first + { last - first } / 2
+          result.lazy_or(
+            running(hunt:, curve:, curve_at:, first:, last: middle),
+            fn() { running(hunt:, curve:, curve_at:, first: middle + 1, last:) },
+          )
+        }
+      }
+    }
+  }
+}
+
+/// Where the drawn offset lies while the walk is on `part`, a piece of the leg `curve` (a moving walk): a shift,
+/// and how far the offset may stray from it. The offset turns with the route's horizontal direction, which is
+/// held by the hull of the piece's derivative control points: when those three directions lie within a quarter
+/// turn the direction is between the two farthest apart, and the offset (a turn of it, of the offset's length)
+/// strays from its value at their mean by no more than the distance between those two. Otherwise (a leg too
+/// short to give a direction, or a direction that turns further) the offset may be anywhere on its circle.
+fn offset_over(
+  hunt hunt: Hunt,
+  curve curve: Bezier,
+  part part: Bezier,
+) -> #(Vector, Float) {
+  let #(offset_x, _, offset_z) = hunt.route.offset
+  let length = hypot(offset_x, offset_z)
+  use <- bool.guard(when: length == 0.0, return: #(
+    #(0.0, 0.0, 0.0),
+    hunt.spread,
+  ))
+  let chord = minus(curve.3, curve.0)
+  let #(a, b, c, d) = part
+  let directions =
+    list.filter_map([minus(b, a), minus(c, b), minus(d, c)], fn(slope) {
+      let horizontal = hypot(slope.0, slope.2)
+      case horizontal >. 0.000001 {
+        True -> Ok(#(slope.0 /. horizontal, slope.2 /. horizontal))
+        False -> Error(Nil)
+      }
+    })
+  case dot(chord, chord) >=. smallest_chord_squared, directions {
+    True, [first, second, third] -> {
+      let pairs = [#(first, second), #(first, third), #(second, third)]
+      let quarter_turn =
+        list.all(pairs, fn(pair) {
+          pair.0.0 *. pair.1.0 +. pair.0.1 *. pair.1.1 >. 0.0
+        })
+      case quarter_turn {
+        False -> #(#(0.0, 0.0, 0.0), hunt.spread)
+        True -> {
+          let widest =
+            list.fold(pairs, 0.0, fn(widest, pair) {
+              float.max(
+                widest,
+                hypot(pair.0.0 -. pair.1.0, pair.0.1 -. pair.1.1),
+              )
+            })
+          let sum_x = first.0 +. second.0 +. third.0
+          let sum_z = first.1 +. second.1 +. third.1
+          let mean = hypot(sum_x, sum_z)
+          let forward_x = sum_x /. mean
+          let forward_z = sum_z /. mean
+          #(
+            #(
+              offset_x
+                *. { 0.0 -. forward_z }
+                +. offset_z
+                *. { 0.0 -. forward_x },
+              0.0,
+              offset_x *. forward_x +. offset_z *. { 0.0 -. forward_z },
+            ),
+            length *. widest +. position_slack,
+          )
+        }
+      }
+    }
+    _, _ -> #(#(0.0, 0.0, 0.0), hunt.spread)
+  }
+}
+
+fn scanned(
+  hunt hunt: Hunt,
+  first first: Int,
+  last last: Int,
+) -> Result(Int, Nil) {
+  case first > last {
+    True -> Error(Nil)
+    False ->
+      case entered(hunt:, at: first) {
+        True -> Ok(first)
+        False -> scanned(hunt:, first: first + 1, last:)
+      }
+  }
+}
+
+// ---------------------------------------------------------------- the spheres that hold the curve
+
+/// The four control points of a cubic Bezier curve.
+type Bezier =
+  #(Vector, Vector, Vector, Vector)
+
+/// The Bezier form of the leg that starts at node `node`: the Hermite curve of `leg_point` (a straight
+/// leg is the line through its ends).
+fn control_points(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  node node: Int,
+) -> Bezier {
+  let from = point_of(points, node)
+  let to = point_of(points, node + 1)
+  case curve {
+    Straight -> {
+      let chord = minus(to, from)
+      #(
+        from,
+        plus(from, times(chord, 1.0 /. 3.0)),
+        plus(from, times(chord, 2.0 /. 3.0)),
+        to,
+      )
+    }
+    Curved -> #(
+      from,
+      plus(from, times(tangent_out(tangents, node), 1.0 /. 3.0)),
+      minus(to, times(tangent_in(tangents, node + 1), 1.0 /. 3.0)),
+      to,
+    )
+  }
+}
+
+fn between(a: Vector, b: Vector, u: Float) -> Vector {
+  plus(a, times(minus(b, a), u))
+}
+
+/// A Bezier curve cut at parameter `u`: the part before it and the part after it.
+fn bezier_cut(curve curve: Bezier, at u: Float) -> #(Bezier, Bezier) {
+  let #(a, b, c, d) = curve
+  let ab = between(a, b, u)
+  let bc = between(b, c, u)
+  let cd = between(c, d, u)
+  let abc = between(ab, bc, u)
+  let bcd = between(bc, cd, u)
+  let abcd = between(abc, bcd, u)
+  #(#(a, ab, abc, abcd), #(abcd, bcd, cd, d))
+}
+
+/// The part of a Bezier curve between parameters `from` and `to` (from at most to).
+fn bezier_between(
+  curve curve: Bezier,
+  from from: Float,
+  to to: Float,
+) -> Bezier {
+  use <- bool.guard(when: to <=. 0.0, return: {
+    #(curve.0, curve.0, curve.0, curve.0)
+  })
+  let #(before, _) = bezier_cut(curve:, at: to)
+  let #(_, part) = bezier_cut(curve: before, at: from /. to)
+  part
+}
+
+/// A sphere that holds the four control points (and so the curve, which lies in their hull).
+fn sphere_of(curve: Bezier) -> Sphere {
+  let #(a, b, c, d) = curve
+  let centre = times(plus(plus(a, b), plus(c, d)), 0.25)
+  let radius =
+    float.max(
+      float.max(distance(a, centre), distance(b, centre)),
+      float.max(distance(c, centre), distance(d, centre)),
+    )
+  Sphere(centre:, radius:)
+}
+
+/// The sphere that holds two spheres.
+fn enclosing(first: Sphere, second: Sphere) -> Sphere {
+  let centre = times(plus(first.centre, second.centre), 0.5)
+  Sphere(
+    centre:,
+    radius: float.max(
+      distance(centre, first.centre) +. first.radius,
+      distance(centre, second.centre) +. second.radius,
+    ),
+  )
+}
+
+/// The tree of spheres over the sample pieces (a piece runs from one sample to the next): node 1 holds them
+/// all, node k holds a range and nodes 2k and 2k+1 its first and second half.
+fn holds_of(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  samples samples: Dict(Int, Sample),
+  sample_count sample_count: Int,
+) -> Dict(Int, Sphere) {
+  grow(
+    curve:,
+    points:,
+    tangents:,
+    samples:,
+    key: 1,
+    lo: 0,
+    hi: sample_count - 2,
+    held: dict.new(),
+  ).0
+}
+
+fn grow(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  samples samples: Dict(Int, Sample),
+  key key: Int,
+  lo lo: Int,
+  hi hi: Int,
+  held held: Dict(Int, Sphere),
+) -> #(Dict(Int, Sphere), Sphere) {
+  case lo >= hi {
+    True -> {
+      let from = sample_at(samples, lo)
+      let to = sample_at(samples, lo + 1)
+      let to_t = case to.node == from.node {
+        True -> to.t
+        False -> 1.0
+      }
+      let sphere =
+        sphere_of(bezier_between(
+          curve: control_points(curve:, points:, tangents:, node: from.node),
+          from: float.min(from.t, to_t),
+          to: float.max(from.t, to_t),
+        ))
+      #(dict.insert(held, key, sphere), sphere)
+    }
+    False -> {
+      let middle = { lo + hi } / 2
+      let #(held, first) =
+        grow(
+          curve:,
+          points:,
+          tangents:,
+          samples:,
+          key: key * 2,
+          lo:,
+          hi: middle,
+          held:,
+        )
+      let #(held, second) =
+        grow(
+          curve:,
+          points:,
+          tangents:,
+          samples:,
+          key: key * 2 + 1,
+          lo: middle + 1,
+          hi:,
+          held:,
+        )
+      let sphere = enclosing(first, second)
+      #(dict.insert(held, key, sphere), sphere)
+    }
+  }
+}
+
 /// The place a located unit is drawn at: the point and the offset applied in the frame of the route's
 /// horizontal direction (`movement_command.kind_5.offset_axes`): x along (-F.z, 0, F.x) and z along
 /// -F, F being the route's horizontal direction at the point; the height is the point's.
@@ -1085,10 +1800,6 @@ pub fn node_at(
 /// What the walking of routes leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Creature routes",
-      missing: "a patroller does not notice a player who sends no movement while its route brings it within range, because the map decides only on a player's own event; it fights that player only after a strike",
-    ),
     gap.Entry(
       area: "Creature routes",
       missing: "a patroller that fought does not return to its route, and creatures that share a route are not spaced apart as a group",

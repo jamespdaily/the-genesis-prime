@@ -20,6 +20,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/result
 import gleam/string
+import support/route_notice_support as notice
 import support/route_world_data
 import tools/owned_test
 import unitest
@@ -28,20 +29,6 @@ fn horizontal_length(a: Vector, b: Vector) -> Float {
   result.unwrap(
     float.square_root(
       { a.0 -. b.0 } *. { a.0 -. b.0 } +. { a.2 -. b.2 } *. { a.2 -. b.2 },
-    ),
-    0.0,
-  )
-}
-
-fn spaced(a: Vector, b: Vector) -> Float {
-  result.unwrap(
-    float.square_root(
-      { a.0 -. b.0 }
-      *. { a.0 -. b.0 }
-      +. { a.1 -. b.1 }
-      *. { a.1 -. b.1 }
-      +. { a.2 -. b.2 }
-      *. { a.2 -. b.2 },
     ),
     0.0,
   )
@@ -190,7 +177,8 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
     // Splines 14060 and 14061 repeat an ordinal whose frame times then fall (22.0 s, then 8.6 s), so the
     // client's own arrival parameters are not in order there and the walk does not pass the spawn's node
     // at the time its arrival gives: they are the only splines allowed to miss.
-    assert spaced(at, creature_route.node_place(route: unmoved, node:)) <=. 0.1
+    assert notice.spaced(at, creature_route.node_place(route: unmoved, node:))
+      <=. 0.1
       || list.contains([14_060, 14_061], spawn_route.spline_id)
       as {
         key
@@ -258,7 +246,7 @@ pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
       let bound = creature_route.bound(route:)
       let walk = sampled_walk(route:)
       list.each(walk, fn(place) {
-        assert spaced(place, bound.centre) <=. bound.radius +. 0.001
+        assert notice.spaced(place, bound.centre) <=. bound.radius +. 0.001
           as {
             "spawn "
             <> int.to_string(spawn_id)
@@ -269,10 +257,11 @@ pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
       })
       let node_sphere =
         list.fold(creature_route.travelled(route:), 0.0, fn(most, node) {
-          float.max(most, spaced(node, bound_centre_of_nodes(route:)))
+          float.max(most, notice.spaced(node, bound_centre_of_nodes(route:)))
         })
       list.any(walk, fn(place) {
-        spaced(place, bound_centre_of_nodes(route:)) >. node_sphere +. 0.001
+        notice.spaced(place, bound_centre_of_nodes(route:))
+        >. node_sphere +. 0.001
       })
     })
   assert outside_the_node_sphere != []

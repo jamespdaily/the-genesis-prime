@@ -13,6 +13,7 @@ import genesis_prime/platform/socket/registry.{type Registry}
 import genesis_prime/platform/socket/script
 import genesis_prime/platform/step/step.{type Address, Connection, ConnectionId}
 import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
@@ -77,6 +78,7 @@ pub fn start_gated(
     idle_stop_ms:,
     sweep_ms:,
     gate: Some(send_gate.start()),
+    book: creature_route_book.empty(),
   )
 }
 
@@ -93,7 +95,35 @@ pub fn start(
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
 ) -> World {
-  started(time:, spawns:, respawn_ms:, idle_stop_ms:, sweep_ms:, gate: None)
+  started(
+    time:,
+    spawns:,
+    respawn_ms:,
+    idle_stop_ms:,
+    sweep_ms:,
+    gate: None,
+    book: creature_route_book.empty(),
+  )
+}
+
+/// The same for spawns that walk the routes of `book`: a spawn with a route is found by the sphere of its route.
+pub fn start_routed(
+  time time: driven_time.Time,
+  spawns spawns: List(Spawn),
+  book book: creature_route_book.RouteBook,
+  respawn_ms respawn_ms: Int,
+  idle_stop_ms idle_stop_ms: Int,
+  sweep_ms sweep_ms: Int,
+) -> World {
+  started(
+    time:,
+    spawns:,
+    respawn_ms:,
+    idle_stop_ms:,
+    sweep_ms:,
+    gate: None,
+    book:,
+  )
 }
 
 fn started(
@@ -103,12 +133,14 @@ fn started(
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
   gate gate: Option(Gate),
+  book book: creature_route_book.RouteBook,
 ) -> World {
   let maps = process.new_name("maps")
   let connections = registry.new()
   let creatures = creature_registry.new()
   let creature_supervisor = process.new_name("creature_supervisor")
-  let key = spawn_support.key_with(spawns:, respawn_ms:)
+  let key =
+    spawn_support.key_in_routed(world_id: 3460, spawns:, book:, respawn_ms:)
   let units = unit_registry.new()
   let world =
     server.World(

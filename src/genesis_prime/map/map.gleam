@@ -295,8 +295,9 @@
 //// - **A passed deadline**: the map adds no timer. The creature's route timer and its `HomeArrival` are its
 ////   own, and a gate `Approached` that starts a fight cancels the route timer in the same effects as its news,
 ////   after it (genesis_prime/unit/creature/creature `fought_breaking`).
-//// - **A player who sends nothing** is not noticed by a patroller that walks up to it: the map decides only
-////   on a player's event. Missing, not a bug: the walk-up deadline is its own step.
+//// - **A player who sends nothing** is still noticed by a patroller that walks up to it: the map decides only
+////   on a player's event, and the creature's own `notice_timer` (genesis_prime/unit/creature/creature) fires at
+////   the millisecond its route brings it within the aggro range of each player it holds an entry for.
 ////
 //// Where a stealthed player's rings are decided, in order (the connection tells
 //// `Moved`, `Ready` and `StealthChanged` from one process, so the map takes them in
