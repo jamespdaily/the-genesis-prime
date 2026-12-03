@@ -539,6 +539,10 @@ fn short_deadline(
 pub fn genuine_real_time() -> List(Exception) {
   [
     Exception(
+      "test/root/open_wait_test.gleam",
+      "checks that a read goes on through three empty looks, which the read's own 1 s look (`socket_read.look_ms`) makes: its gate opens by `process.send_after` after the third look, since a look is not an event the test can see",
+    ),
+    Exception(
       "test/bots/tutorial_bot_wait_test.gleam",
       "checks that the bot's read of a server that writes nothing ends the run in a crash, never in a stop: the read's bound, `socket_read.Within`, is what it plants",
     ),
