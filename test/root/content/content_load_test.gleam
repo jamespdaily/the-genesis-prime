@@ -47,6 +47,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
 import genesis_prime/shared/creature/creature_spawn
@@ -1632,4 +1633,146 @@ pub fn a_stored_row_of_another_source_does_not_feed_the_look_share_test() -> Nil
   assert loaded == Ok(Nil) as "a database with both sources loads"
   assert spells_of_load(key:, creature: 11_710) == [2605]
     as "the retail creature's set is the group's: the world database row does not make it two sets"
+}
+
+/// The load over these tables, with the lines it logs.
+fn load_logging(
+  database database: String,
+  tables tables: table_store.Tables,
+) -> #(Result(Nil, content.LoadError), table_store.Key, List(String)) {
+  let lines = process.new_subject()
+  let capture = log_capture.start_all(into: lines)
+  let #(loaded, key) = content_support.load_over(database:, tables:)
+  log_capture.stop(capture)
+  let logged =
+    already_there.drained(
+      lines,
+      because: "content.load logged in this process, and it has returned",
+    )
+    |> list.map(fn(line) { line.1 })
+  #(loaded, key, logged)
+}
+
+/// How many creatures the load's lines count as punching for this reason with no stored
+/// spawn: 0 when no line does.
+fn punching_with_no_spawn(
+  lines lines: List(String),
+  reason reason: creature_attack_guess.Reason,
+) -> Int {
+  let wanted =
+    "attack guess, still punching, "
+    <> creature_attack_guess.describe_reason(reason:)
+    <> ", with no stored spawn: "
+  case list.find(lines, string.starts_with(_, wanted)) {
+    Ok(line) -> {
+      let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
+      let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
+        as "the line counts creatures, then spawns"
+      let assert Ok(count) = int.parse(creatures)
+      count
+    }
+    Error(Nil) -> 0
+  }
+}
+
+/// A stored spawn in world 22, the world of the kill objective 10256 whose marker is 40836
+/// and whose creature is Creature2 51440 (a staff holder of faction 170, no stored spawn, no
+/// row of any kind in a migrated database), so the world holds a spawn and the kill places it.
+fn the_world_of_the_kill() -> String {
+  row_in(world: 22, row: 1, creature: 73_464)
+}
+
+pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("serial")
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: the_world_of_the_kill())
+  let #(loaded, key, lines) =
+    load_logging(database:, tables: character_tables.content_tables())
+  assert loaded == Ok(Nil) as "the database loads"
+  let kind =
+    creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 51_440,
+    )
+  assert kind.attack_spell4_id == Spell4Id(34_062)
+    && kind.alternate_spell4_ids == []
+    as "Creature2 51440 holds a staff and no stored spawn stands it, but the kill objective 10256 places it, so it strikes with the staff's shared attack"
+  assert creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 73_465,
+    ).attack_spell4_id
+    == Spell4Id(5649)
+    as "a creature no objective names keeps the default punch"
+  assert list.any(lines, string.contains(_, "guessed from the held weapon"))
+    as "the load reports the guesses"
+}
+
+pub fn a_creature_with_a_retail_page_keeps_its_retail_attack_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("serial")
+  let tables = character_tables.content_tables()
+  let before = {
+    let database = database_support.new_database(on: database_support.shared())
+    content_support.change(database:, sql: the_world_of_the_kill())
+    let #(_, _, lines) = load_logging(database:, tables:)
+    punching_with_no_spawn(lines:, reason: creature_attack_guess.HasRow)
+  }
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: the_world_of_the_kill())
+  list.each([#(5649, 0), #(5652, 1)], fn(row) {
+    content_support.change(
+      database:,
+      sql: "insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id) values (51440, "
+        <> int.to_string(row.0)
+        <> ", "
+        <> int.to_string(row.1)
+        <> ", 'retail_record', (select max(id) from retail_record_import))",
+    )
+  })
+  let #(loaded, key, lines) = load_logging(database:, tables:)
+  assert loaded == Ok(Nil) as "a database with the creature's retail rows loads"
+  let kept =
+    creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 51_440,
+    )
+  assert kept.attack_spell4_id == Spell4Id(5649)
+    && kept.alternate_spell4_ids == [Spell4Id(5652)]
+    as "a named creature with no stored spawn keeps its retail rows, not the staff's guess"
+  assert punching_with_no_spawn(lines:, reason: creature_attack_guess.HasRow)
+    == before + 1
+    as "the load counts it as a creature with an attack row of its own and no stored spawn"
+}
+
+pub fn a_summoned_creature_stays_punching_and_is_counted_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("serial")
+  let counted = fn(tables) {
+    let database = database_support.new_database(on: database_support.shared())
+    let #(loaded, key, lines) = load_logging(database:, tables:)
+    assert loaded == Ok(Nil) as "the database loads"
+    #(
+      creature_kind.kind_of(
+        kinds: content_creature_kind.kinds(key:),
+        creature2_id: 27_669,
+      ).attack_spell4_id,
+      punching_with_no_spawn(lines:, reason: creature_attack_guess.Summoned),
+    )
+  }
+  let #(_, before) = counted(character_tables.content_tables())
+  // Spell4Effects 84518 is a SummonPet effect (effectType 98) of Creature2 35141; it now
+  // summons the staff holder 27669, which no objective names and no stored spawn stands.
+  let #(attack, summoned) = {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 84_518,
+      with: [#("dataBits00", planted_table.Integer(27_669))],
+    )
+    counted(character_tables.content_over(tables:))
+  }
+  assert attack == Spell4Id(5649)
+    as "a summoned pet keeps the punch: its real attack is a class spell, not a weapon guess"
+  assert summoned == before + 1
+    as "and the load counts it by its reason, summoned with no stored spawn"
 }

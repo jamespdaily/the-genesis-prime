@@ -3679,3 +3679,85 @@ pub fn a_collect_marker_with_no_worldlocation2_row_is_skipped_and_reported_test(
     == 1
     as "control: with its own marker the creature stands"
 }
+
+/// The creatures the tests below name by objective kind, over the content tables
+/// (`table_rows -- QuestObjective 21296 21290 1892 4202 4570 21347 4511`): the type 2
+/// objective 21296 names the boss 73499; the type 8 objective 21290 the group 14356's 73492 and
+/// 73567; the type 16 objective 1892 the group 307's 5006 and 5007; the type 5 objective 4202,
+/// when the kill table holds it, its reward pane's group 7873 (9612); the type 3 talk 21347
+/// Creature2 74778; Creature2 73463 links the click objective 4813 and Creature2 11277 the
+/// collect objective 4511; the type 15 objective 4570 names 10709 and 1890 names 4976.
+fn named_over(
+  tables tables: store.Tables,
+  kills kills: Set(Int),
+  clicks clicks: Set(Int),
+) -> Set(Int) {
+  objective_spawn.named_creatures(tables:, kills:, clicks:)
+}
+
+pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let named =
+    named_over(
+      tables:,
+      kills: set.from_list([4202]),
+      clicks: set.from_list([16_170]),
+    )
+  let missing = fn(creatures) {
+    list.filter(creatures, fn(creature) { !set.contains(named, creature) })
+  }
+  assert missing([boss, 73_492, 73_567]) == []
+    as "a type 2 objective names its creature and a type 8 objective its group's"
+  assert missing([5006, 5007]) == []
+    as "a type 16 objective names its group's creatures"
+  assert missing([9612]) == []
+    as "a type 5 objective of the kill table names its reward pane group's creatures"
+  assert missing([juro]) == [] as "a talk objective names its creature"
+  assert missing([mine]) == []
+    as "a creature linked to a click objective is named"
+  assert missing([11_277]) == []
+    as "a creature linked to a collect objective is named"
+  assert missing([51_440]) == []
+    as "the creature of the click objective 16170 and of the kill 10256 is named"
+  let without_the_table =
+    named_over(tables:, kills: set.new(), clicks: set.new())
+  assert !set.contains(without_the_table, 9612)
+    as "the kill table's objective names its pane's group only when the table holds it"
+  assert !set.contains(named, 4976) && !set.contains(named, 10_709)
+    as "types 15 and 46 set the kill result in the client, but placement reads neither, so neither names a creature here"
+}
+
+pub fn placement_and_the_guess_read_the_same_named_creatures_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let kills = set.from_list([4202])
+  let clicks = set.from_list([16_170])
+  let placed =
+    placed_with_tables(
+      tables:,
+      stored: [
+        stored(tables:, id: 1, creature_id: filler, world_id: world),
+        stored(tables:, id: 2, creature_id: filler, world_id: 22),
+        stored(tables:, id: 3, creature_id: filler, world_id: 426),
+      ],
+      factions: creature_faction.none(),
+      kills:,
+      clicks:,
+    )
+  let named = named_over(tables:, kills:, clicks:)
+  let creatures = fn(rows: List(Row)) {
+    list.map(rows, fn(row) { row.creature_id })
+  }
+  assert placed.rows != [] && placed.click_rows != [] && placed.stand_rows != []
+    as "the placement places kill, click and stand rows here"
+  assert list.all(
+    list.flatten([
+      creatures(placed.rows),
+      creatures(placed.click_rows),
+      creatures(placed.stand_rows),
+    ]),
+    fn(creature) { set.contains(named, creature) },
+  )
+    as "every creature the placement places is one the guess reads: both call named_creatures' reading of the objectives"
+}

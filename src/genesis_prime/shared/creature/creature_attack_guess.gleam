@@ -102,6 +102,8 @@ pub type Candidate {
     fights: Bool,
     has_own_attack_row: Bool,
     spawn_factions: List(Int),
+    own_faction: Int,
+    summoned_only: Bool,
     look: Look,
     apart: Option(Apart),
   )
@@ -133,6 +135,7 @@ pub type Guess {
 /// Why a creature keeps the punch.
 pub type Reason {
   HasRow
+  Summoned
   TakesNoPartInCombat
   NoPlayerCanAttack
   NoDisplayRowFor(display_id: Int)
@@ -258,6 +261,8 @@ pub fn candidate_of(
   creature creature: Creature2,
   tables tables: table_store.Tables,
   kill_named kill_named: Set(Int),
+  named named: Set(Int),
+  summoned summoned: Set(Int),
   with_attack_row with_attack_row: Set(Int),
   with_any_row with_any_row: Set(Int),
   spawn_factions spawn_factions: Dict(Int, List(Int)),
@@ -282,6 +287,14 @@ pub fn candidate_of(
     spawn_factions: list.map(own_factions, fn(own) {
       creature_faction.faction_for(factions:, creature2_id: creature.id, own:)
     }),
+    own_faction: creature_faction.faction_for(
+      factions:,
+      creature2_id: creature.id,
+      own: creature.faction_id,
+    ),
+    summoned_only: set.contains(summoned, creature.id)
+      && !set.contains(named, creature.id)
+      && own_factions == [],
     look: Look(
       group_id: creature.creature2_display_group_id,
       mates: dict.get(retail_by_group, creature.creature2_display_group_id)
@@ -424,6 +437,12 @@ pub fn judge(
   )
 }
 
+/// The Creature2 ids a SummonPet effect (Spell4Effects `effectType` 98) of the tables names in
+/// `dataBits00`, which have a Creature2 row.
+pub fn summoned_creatures(tables _tables: table_store.Tables) -> Set(Int) {
+  set.new()
+}
+
 /// The derived guesses as in-memory auto-attack rows for `creature_kind.select`.
 pub fn guess_rows(derived derived: Derived) -> List(creature_auto_attack.Row) {
   list.flat_map(derived.guesses, fn(guess) {
@@ -436,6 +455,8 @@ pub fn guess_rows(derived derived: Derived) -> List(creature_auto_attack.Row) {
 pub fn plan(
   tables tables: table_store.Tables,
   kill_named kill_named: Set(Int),
+  named named: Set(Int),
+  summoned summoned: Set(Int),
   kind_rows kind_rows: List(creature_kind.Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
@@ -443,6 +464,10 @@ pub fn plan(
   spawns spawns: List(#(Int, Int)),
   factions factions: Factions,
 ) -> Derived {
+  case set.is_empty(named) && set.is_empty(summoned) {
+    True -> Nil
+    False -> panic as "a creature with no stored spawn is not judged yet"
+  }
   let retail_by_group = retail_look_sets(tables:, retail_rows:)
   let with_attack_row =
     set.union(
@@ -471,6 +496,8 @@ pub fn plan(
         creature:,
         tables:,
         kill_named:,
+        named:,
+        summoned:,
         with_attack_row:,
         with_any_row:,
         spawn_factions:,
@@ -502,11 +529,14 @@ pub fn plan_of_rows(
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
   retail_rows retail_rows: List(creature_auto_attack.Row),
   spawn_rows spawn_rows: List(Row),
+  named named: Set(Int),
   factions factions: Factions,
 ) -> Derived {
   plan(
     tables:,
     kill_named: combatant.kill_named(tables:),
+    named:,
+    summoned: set.new(),
     kind_rows:,
     special_rows:,
     auto_attack_rows:,
@@ -520,6 +550,8 @@ pub fn plan_of_rows(
 pub fn describe_reason(reason reason: Reason) -> String {
   case reason {
     HasRow -> "has an attack row of its own"
+    Summoned ->
+      "is summoned by a SummonPet effect, whose real attack is a class spell"
     TakesNoPartInCombat -> "takes no part in combat"
     NoPlayerCanAttack -> "no player faction can attack it"
     NoDisplayRowFor(display_id:) ->

@@ -609,6 +609,8 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
     creature_attack_guess.plan(
       tables: fixture_tables.shared(),
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows: [],
       special_rows: [],
       auto_attack_rows: [],
@@ -796,6 +798,8 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     creature_attack_guess.plan(
       tables:,
       kill_named: set.from_list([27_669]),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows: [],
       special_rows: [
         creature_special.Row(
@@ -833,6 +837,8 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
       fights: True,
       has_own_attack_row: has_row,
       spawn_factions: [218],
+      own_faction: 218,
+      summoned_only: False,
       look: creature_attack_guess.Look(group_id: 28_300, mates:),
       apart:,
     )
@@ -983,4 +989,47 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
   )
   assert !string.contains(text, "#") && !string.contains(text, "issue")
     as "the gap names no issue"
+}
+
+pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_spawn_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let punches = [
+    Punch(creature_id: 1, reason: NoRetailGroupMate, spawns: 3),
+    Punch(creature_id: 2, reason: NoRetailGroupMate, spawns: 0),
+    Punch(creature_id: 3, reason: NoRetailGroupMate, spawns: 0),
+    Punch(creature_id: 4, reason: creature_attack_guess.Summoned, spawns: 0),
+    Punch(creature_id: 5, reason: creature_attack_guess.HasRow, spawns: 0),
+    Punch(creature_id: 6, reason: creature_attack_guess.HasRow, spawns: 2),
+  ]
+  let lines =
+    creature_attack_guess.report(derived: creature_attack_guess.Derived(
+      guesses: [],
+      punching: punches,
+    ))
+  let line_of = fn(reason, suffix, creatures, spawns) {
+    "attack guess, still punching, "
+    <> creature_attack_guess.describe_reason(reason:)
+    <> suffix
+    <> ": creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  let none = ", with no stored spawn"
+  assert list.contains(lines, line_of(NoRetailGroupMate, "", 1, 3))
+    as "the creature with spawns stays on its reason line with its spawns"
+  assert list.contains(lines, line_of(NoRetailGroupMate, none, 2, 0))
+    as "the two with no stored spawn have a line of their own for the same reason"
+  assert list.contains(
+    lines,
+    line_of(creature_attack_guess.Summoned, none, 1, 0),
+  )
+    as "a summoned creature is counted by its reason, with no stored spawn"
+  assert list.contains(lines, line_of(creature_attack_guess.HasRow, "", 1, 2))
+    && list.contains(lines, line_of(creature_attack_guess.HasRow, none, 1, 0))
+    as "a creature with an attack row of its own is counted on both lines"
+  assert list.length(list.filter(lines, string.contains(_, "still punching")))
+    == 5
+    as "each reason has a line with spawns and a line with none, and no line is empty"
 }

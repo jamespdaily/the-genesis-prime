@@ -383,6 +383,18 @@ fn slots_taken(
   })
 }
 
+/// The Creature2 ids the kill, click, collect and talk objectives name, whether or not a
+/// stored spawn or a marker lets the server place them: the creatures `planned_jobs`,
+/// `click_pairs`, `pane_pairs` and `talk_pairs` read, which the attack guess judges when no
+/// stored spawn stands them.
+pub fn named_creatures(
+  tables _tables: table_store.Tables,
+  kills _kills: Set(Int),
+  clicks _clicks: Set(Int),
+) -> Set(Int) {
+  set.new()
+}
+
 /// What each kill objective asks for, with what is wrong with it (`plan`): the objectives
 /// of the kill table (`kills`, whose reward pane is the group), and types 2, 8 and 16.
 fn planned_jobs(
