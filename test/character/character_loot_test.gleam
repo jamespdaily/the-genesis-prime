@@ -448,8 +448,8 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
   // asks nothing more.
   let #(_, outs) =
     driver.steps(state: done, rules: listed, messages: [loot.end_of_input()])
-  assert !list.any(outs, loot.is_ask) && !list.any(outs, loot.is_draw)
-    as "the objective is full: the collect item is not given again"
+  assert loot.asked_item(outs:) == Error(Nil) && !list.any(outs, loot.is_draw)
+    as "the objective is full: the collect item is not given again (the quest's own turn-in is asked)"
 }
 
 pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
@@ -560,11 +560,12 @@ pub fn a_chompy_list_gives_the_tooth_only_to_quest_5474_test() -> Nil {
   // Creature 23428 (Chompy), pane 6364 of quest 5474's objective 8080: its tooth, item 13391.
   let list = [#(13_391, 3), #(14_838, 1)]
   let chompy = 23_428
-  let tooth = fn(quests) {
+  let tooth_held = fn(quests, held) {
     let #(_, _, outs) =
-      dropped(creature: chompy, items: list, quests:, held: [], word: 0)
+      dropped(creature: chompy, items: list, quests:, held:, word: 0)
     loot.asked_item(outs:)
   }
+  let tooth = fn(quests) { tooth_held(quests, []) }
   assert tooth([quest_support.accepted(quest_id: 5474, progress: [0])])
     == Ok(13_391)
     as "quest 5474 open: the tooth drops"
@@ -580,6 +581,8 @@ pub fn a_chompy_list_gives_the_tooth_only_to_quest_5474_test() -> Nil {
       done_mask: 1,
       progress: [1],
     )
-  assert tooth([achieved]) == Ok(14_838)
+  // An Achieved quest whose item is not held falls back to Accepted (`objective` sets each count
+  // from the bags), so the Achieved state is read with the tooth held.
+  assert tooth_held([achieved], holding(item2: 13_391, count: 1)) == Ok(14_838)
     as "quest 5474 Achieved: its count is full"
 }

@@ -32,7 +32,9 @@ import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, type Item2Id}
 import genesis_prime/data/table/item2
+import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -42,8 +44,10 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import gleam/bool
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 
 /// What gives a collect objective its item: the creatures a row links to it (the first
 /// source when it has both), or the reward pane's group when it lists creatures.
@@ -118,23 +122,73 @@ pub fn short(
   list.any(shortages(view:, tables:, items:), fn(found) { found.3 == item })
 }
 
-/// Whether the item is one of the client's "Quest Item" family that a collect objective names.
+/// The Item2Family of the client's "Quest Item" items (localized text 190358).
+const quest_item_family = 24
+
+const quest_items_key: table_store.DerivedKey(Set(Int)) =
+  table_store.DerivedKey("QuestItems")
+
+/// The quest items, as a value the tables' load builds once under the tables' key: each item
+/// of Item2Family 24 that a type 4 objective names. A load whose Item2Family table lacks row
+/// 24 fails.
+pub fn derivation() -> table_store.Derivation {
+  table_store.derivation(key: quest_items_key, build: fn(tables) {
+    use _ <- result.try(
+      item2_family.get(tables:, id: id.Item2FamilyId(quest_item_family))
+      |> result.replace_error(
+        "the table Item2Family has no row "
+        <> int.to_string(quest_item_family)
+        <> ", the client's Quest Item family",
+      ),
+    )
+    let named =
+      quest_objective.all(tables)
+      |> list.filter_map(fn(row) {
+        objective_kind.collected_item(objective_kind.of_row(row))
+      })
+      |> list.map(fn(item) { item.value })
+      |> set.from_list
+    Ok(
+      item2.all(tables)
+      |> list.filter(fn(row) {
+        row.item2_family_id == quest_item_family
+        && set.contains(named, item2.id(row).value)
+      })
+      |> list.map(fn(row) { item2.id(row).value })
+      |> set.from_list,
+    )
+  })
+}
+
+/// Whether the item is one of the client's "Quest Item" family that a type 4 objective names:
+/// a drop gives it only to a player an open collect objective still needs it of (`rollable`).
 pub fn quest_item(
-  tables _tables: table_store.Tables,
-  item _item: Item2Id,
+  tables tables: table_store.Tables,
+  item item: Item2Id,
 ) -> Bool {
-  False
+  set.contains(table_store.derived(tables:, key: quest_items_key), item.value)
+}
+
+/// Whether the item is of the client's "Quest Item" family, whether or not an objective names
+/// it: the coverage measure counts those a drop still gives to any player.
+pub fn of_quest_family(
+  tables tables: table_store.Tables,
+  item item: Item2Id,
+) -> Bool {
+  item2.get(tables:, id: item)
+  |> result.map(fn(row) { row.item2_family_id == quest_item_family })
+  |> result.unwrap(or: False)
 }
 
 /// Whether a drop may give the item to this player: any item but a quest item, and a quest
 /// item only while an open collect objective still needs it (`short`).
 pub fn rollable(
-  view _view: QuestView,
-  tables _tables: table_store.Tables,
-  items _items: List(HeldItem),
-  item _item: Item2Id,
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  item item: Item2Id,
 ) -> Bool {
-  True
+  !quest_item(tables:, item:) || short(view:, tables:, items:, item:)
 }
 
 /// Whether the unit is one a use of gives an open collect objective its item: a creature a

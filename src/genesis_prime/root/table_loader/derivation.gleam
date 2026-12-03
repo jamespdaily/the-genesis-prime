@@ -2,6 +2,7 @@
 //// tables a rule reads, and stores under the tables' key.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
@@ -55,6 +56,9 @@ import gleam/set.{type Set}
 ///   the activations whose prerequisites its links read (genesis_prime/shared/quest/objective_link).
 /// - The named objectives: the quest objectives a spell effect advances and an item needs
 ///   open (genesis_prime/character/quest/objective_action).
+/// - The quest items: each item of Item2Family 24 that a type 4 objective names, which a drop gives
+///   only to a player whose open objective needs it, whose missing Item2Family 24 row fails the load
+///   (genesis_prime/character/quest/collect_source).
 /// - The passed-in value: the family-33 budget curve at each level 0 to 150, whose missing
 ///   GameFormula rows fail the load (genesis_prime/unit/spell/passed_in_value).
 /// - The shortcut spells: the plan of each spell a cast-a-spell objective names or an item
@@ -101,6 +105,7 @@ pub fn all() -> List(store.Derivation) {
     activate.derivation(),
     objective_link.derivation(),
     objective_action.derivation(),
+    collect_source.derivation(),
     passed_in_value.derivation(),
     shortcut_spell.derivation(),
     level_up.derivation(),

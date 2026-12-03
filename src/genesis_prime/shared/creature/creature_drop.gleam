@@ -29,7 +29,7 @@ import genesis_prime/data/table/loader/store as table_store
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The table's name in a refusal.
@@ -98,12 +98,25 @@ pub fn pick(list list: DropList, entropy entropy: BitArray) -> Int {
   }
 }
 
-/// The list with the items `keep` refuses removed, and `None` when no item is left.
+/// The list with the items `keep` refuses removed, and `None` when no item is left (`pick`
+/// panics on a list with none). The rest keep their order and their recorded weights, and
+/// `total_weight` is their sum, so the words that picked a left-out item spread over the rest
+/// by those weights.
 pub fn only(
-  list list: DropList,
-  keep _keep: fn(Int) -> Bool,
+  list whole: DropList,
+  keep keep: fn(Int) -> Bool,
 ) -> Option(DropList) {
-  Some(list)
+  case list.filter(whole.drops, fn(drop) { keep(drop.item2_id) }) {
+    [] -> None
+    drops ->
+      Some(
+        DropList(
+          ..whole,
+          drops:,
+          total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
+        ),
+      )
+  }
 }
 
 /// The number of values a 32-bit word takes.
@@ -244,7 +257,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Loot drops",
       missing: "a creature the record's pages give no list drops nothing: creatures with no list are counted apart by the import, class by class",
     ),
-    gap.Entry(area: "Loot drops", missing: "quest items are not part of a list"),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; the items of that family that a quest's start or gate needs (a preq_item or an activation), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage",
+    ),
     gap.Entry(
       area: "Loot drops",
       missing: "groups and tagging: no drop is shared with a group and no creature is tagged to its first attacker",
