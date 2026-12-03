@@ -219,11 +219,10 @@ pub fn route_restart_runs_beside_despawn_and_held_state_expiry_test() -> Nil {
   let #(routed, restart) = fired(state: routed, at_ms: 10_000, timer: 0)
   assert creature_news_support.said_to_the_map(restart) == ["0x638 to all"]
     as "the restart sends one 0x638"
-  let #(routed, despawn) = fired(state: routed, at_ms: 12_000, timer: 3)
+  let #(_, despawn) = fired(state: routed, at_ms: 12_000, timer: 3)
   let #(_, plain_despawn) = fired(state: plain, at_ms: 12_000, timer: 3)
   assert outcome(taken: despawn) == outcome(taken: plain_despawn)
     as "the despawn is the same with a route"
-  let _ = routed
   // At the same millisecond, in every order: 10,000 for all three.
   list.each(
     [[0, 3, 4], [0, 4, 3], [3, 0, 4], [3, 4, 0], [4, 0, 3], [4, 3, 0]],

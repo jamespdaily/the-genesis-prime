@@ -20,6 +20,7 @@ import gleam/option.{type Option}
 import map/map_support
 import shared/creature/spawn_support
 import support/map_spawn_support
+import support/owned_key
 
 /// The world of the Battle Beast tests (`spawn_support.battle_beast`).
 pub const world_id = 3460
@@ -56,7 +57,7 @@ pub fn plain(spawn spawn: Int, mode mode: Int, speed speed: Float) -> Planted {
 
 /// The key of the first planted route's spawn, with every planted route in a book stored under a new key.
 pub fn installed(planted planted: List(Planted)) -> store.Key {
-  let key = store.new_key()
+  let key = owned_key.new_fixture_key()
   // The travelled nodes are at x = 0, the interior ones and `length`; the first and last nodes of the spline
   // only shape it. A frame time is the arrival time at an even pace of 10 units a second with the pauses before
   // the node counted in, so a positive speed gives every leg its length's share.

@@ -38,6 +38,7 @@ import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_guard_spells
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
@@ -895,6 +896,7 @@ fn put_worlds(
   manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())
   content_spawn.put_visibility(key:, visibility: dict.new())
+  creature_route_book.put(key:, book: creature_route_book.empty())
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
   content_spawn.put_loaded_spawns(
     key:,

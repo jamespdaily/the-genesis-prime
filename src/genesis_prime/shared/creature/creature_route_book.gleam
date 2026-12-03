@@ -55,6 +55,11 @@ pub opaque type RouteBook {
   RouteBook(routes: Dict(Int, #(Route, SpawnRoute)))
 }
 
+/// A book of no route, for a world whose spawns walk none.
+pub fn empty() -> RouteBook {
+  RouteBook(routes: dict.new())
+}
+
 /// The route of a spawn, or none when it walks none.
 pub fn route(
   book book: RouteBook,
@@ -107,9 +112,10 @@ pub fn key_of(
 /// The route and its row of the spawn a key names. A key of a spawn with no route is a bug and
 /// crashes: the creature holds a key only for a spawn the book has.
 pub fn found(key key: RouteKey) -> #(Route, SpawnRoute) {
-  let assert Ok(held) = dict.get(stored(key: key.content).routes, key.spawn_id)
-    as "a route key names a spawn the book holds"
-  held
+  case dict.get(stored(key: key.content).routes, key.spawn_id) {
+    Ok(held) -> held
+    Error(Nil) -> panic as "a route key names a spawn the book holds"
+  }
 }
 
 /// How many spawns have a route.

@@ -20,9 +20,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/result
 import gleam/string
-import support/route_world_data.{
-  route_book_of, spawn_routes, spawns, tables, world_data_present,
-}
+import support/route_world_data
 import tools/owned_test
 import unitest
 
@@ -87,7 +85,7 @@ fn along(
 pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(world_data_present())
+  use <- unitest.guard(route_world_data.world_data_present())
   // M: along +x, F = (1, 0, 0): r = (0, 0, 1), b = (-1, 0, 0), so offset (4, 0, -2) shifts by 4 r - 2 b.
   list.each(
     [
@@ -152,12 +150,12 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
         }
     },
   )
-  let spawns = spawns()
-  let routes = spawn_routes(spawns:)
-  let tables = tables()
-  let book = route_book_of(tables:, routes:)
+  let spawns = route_world_data.spawns()
+  let routes = route_world_data.spawn_routes(spawns:)
+  let tables = route_world_data.tables()
+  let book = route_world_data.route_book_of(tables:, routes:)
   let unmoved_book =
-    route_book_of(
+    route_world_data.route_book_of(
       tables:,
       routes: list.map(routes, fn(route) {
         SpawnRoute(..route, offset: #(0.0, 0.0, 0.0))
@@ -243,9 +241,10 @@ fn sampled_walk(route route: Route) -> List(Vector) {
 pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(world_data_present())
-  let routes = spawn_routes(spawns: spawns())
-  let book = route_book_of(tables: tables(), routes:)
+  use <- unitest.guard(route_world_data.world_data_present())
+  let routes = route_world_data.spawn_routes(spawns: route_world_data.spawns())
+  let book =
+    route_world_data.route_book_of(tables: route_world_data.tables(), routes:)
   let outside_the_node_sphere =
     list.filter(creature_route_book.spawn_ids(book:), fn(spawn_id) {
       let assert Ok(route) = creature_route_book.route(book:, spawn_id:)

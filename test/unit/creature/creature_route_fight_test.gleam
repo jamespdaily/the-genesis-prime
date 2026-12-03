@@ -25,6 +25,7 @@ import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/shared/unit/unit_properties.{Change}
 import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -179,9 +180,7 @@ fn x_of(place place: start_place.Place) -> Float {
 }
 
 fn near(first: Float, second: Float) -> Bool {
-  case first -. second {
-    difference -> difference <=. 0.001 && difference >=. -0.001
-  }
+  float.absolute_value(first -. second) <=. 0.001
 }
 
 /// The news sent to the viewer, in order, by the frame each becomes.
@@ -341,7 +340,7 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
     int.range(from: 1, to: 41, with: [], run: fn(all, n) { [n, ..all] }),
     fn(seed) {
       let #(state, _) = #(patrolling(book: book_of(mode: 0, length: 100.0)), 0)
-      let final =
+      let _final =
         list.fold(
           int.range(from: 1, to: 13, with: [], run: fn(all, n) { [n, ..all] }),
           #(state, seed * 7919, 1000),
@@ -386,7 +385,6 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
             #(state, random, at_ms)
           },
         )
-      let _ = final
       Nil
     },
   )
@@ -415,13 +413,12 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
   assert !is_routed(state:)
     as "a later strike does not put it back on its route"
   // Thrown during a fight: the circle is the first-hit place's; it lands and stands.
-  let #(state, fought) =
+  let #(state, _) =
     tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
       message: strike(from_x: 52.0, damage: 1, controls: []),
     )
-  let _ = fought
   let #(state, thrown) =
     tell(state:, at_ms: 6000, message: knockback(from_x: 40.0))
   let assert creature_path.Timed(..) = path_of(state:)

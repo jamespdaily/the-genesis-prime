@@ -20,6 +20,7 @@ import genesis_prime/shared/unit/sight
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/sight/frames
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -27,9 +28,7 @@ import gleam/option.{None, Some}
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/route_walk_support as route_support
-import support/route_world_data.{
-  route_book_of, spawn_routes, spawns, tables, world_data_present,
-}
+import support/route_world_data
 import tools/owned_test
 import unitest
 
@@ -38,11 +37,14 @@ const world = 51
 pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(world_data_present())
-  let all = spawns()
+  use <- unitest.guard(route_world_data.world_data_present())
+  let all = route_world_data.spawns()
   let routes =
-    list.filter(spawn_routes(spawns: all), fn(route) { route.world_id == world })
-  let book = route_book_of(tables: tables(), routes:)
+    list.filter(route_world_data.spawn_routes(spawns: all), fn(route) {
+      route.world_id == world
+    })
+  let book =
+    route_world_data.route_book_of(tables: route_world_data.tables(), routes:)
   let routed_ids = creature_route_book.spawn_ids(book:)
   // Every spawn of world 51, as a point; the routed ones also by the circle of their route's sphere.
   let points =
@@ -114,7 +116,7 @@ pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() 
     }
 }
 
-fn entered() {
+fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 0)
 }
 

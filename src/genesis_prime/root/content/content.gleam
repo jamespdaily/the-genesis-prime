@@ -157,6 +157,7 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -266,6 +267,15 @@ fn read(
   use <- bool.guard(
     when: import_before != import_after,
     return: Error(SpawnImportChanged(before: import_before, after: import_after)),
+  )
+  use route_rows <- result.try(
+    content_spawn_route.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_spawn_route.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
   )
   use kind_rows <- result.try(
     content_creature_kind.rows(db)
@@ -465,6 +475,10 @@ fn read(
         tables:,
       )
   }
+  // The routes are built against the client's splines before the spawns are selected: a creature that walks a
+  // route is found by the sphere that holds its route, which the worlds' cell index is built with.
+  let routes = content_spawn_route.select(rows: route_rows, tables:)
+  let route_refusals = result.unwrap_error(routes, or: [])
   let factions = creature_faction.select(rows: faction_rows, tables:)
   let faction_refusals = result.unwrap_error(factions, or: [])
   // With a faction row refused, the spawns are checked with the factions the load
@@ -526,8 +540,17 @@ fn read(
         visibility: dict.new(),
       )
   }
+  let selection = case routes {
+    Ok(book) ->
+      spawn.Selection(
+        ..selection,
+        worlds: content_spawn_route.applied(worlds: selection.worlds, book:),
+      )
+    Error(..) -> selection
+  }
   case
     list.flatten([
+      route_refusals,
       objective_spawn.refusals(stored: rows),
       objective_spawn.labelled(refusals: selection.refusals, placed:),
       result.unwrap_error(grounds, or: []),
@@ -558,6 +581,10 @@ fn read(
       log_levels_out_of_range(selection)
       log_place_objectives(tables:, selection:)
       content_spawn.put(key:, selection:)
+      case routes {
+        Ok(book) -> content_spawn_route.put(key:, book:)
+        Error(..) -> Nil
+      }
       manifest.put(
         key:,
         manifest: option.map(import_before, fn(held) {

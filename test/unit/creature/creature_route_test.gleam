@@ -30,6 +30,7 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/sight/frames
+import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int
 import gleam/list
@@ -45,7 +46,7 @@ import tools/owned_test
 const ship = MapId(world_id: 3460, instance: 0)
 
 /// A connection whose clock starts at 0: its kind 0 is the monotonic time itself.
-fn entered() {
+fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 0)
 }
 
@@ -107,7 +108,7 @@ fn server_x(state state: State, now_ms now_ms: Int) -> Float {
   |> start_x
 }
 
-fn start_x(place place) -> Float {
+fn start_x(place place: start_place.Place) -> Float {
   start_place.x(place)
 }
 
