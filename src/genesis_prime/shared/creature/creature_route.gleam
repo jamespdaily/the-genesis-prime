@@ -1107,6 +1107,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
+      missing: "a player who stands near a patroller that has been thrown (once, or again and again while it rested) beyond its route's sphere padded by the aggro and leash ranges is not told of it, so it does not notice that player: the gate stays on the spawn's route and does not move with the creature",
+    ),
+    gap.Entry(
+      area: "Creature routes",
       missing: "the height of a place shifted by a route's offset is the height the route's curve has there; the client takes the height of the nearest route point",
     ),
     gap.Entry(

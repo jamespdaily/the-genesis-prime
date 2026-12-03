@@ -601,38 +601,36 @@ pub fn ready_stealth_and_life_changes_follow_the_gate_test() -> Nil {
 /// A map of the routed Dagun with four players that see it: 1 at x = 160 and 2 at x = -100, ready and inside the
 /// gate; 3 at x = -1000, ready and outside it; 4 at x = 100, inside it and still loading. The creature is Live.
 fn four_players() -> State {
-  let state =
-    list.fold(
-      [
-        #(1, 160.0, True),
-        #(2, -100.0, True),
-        #(3, -1000.0, True),
-        #(4, 100.0, False),
-      ],
-      started_all(spawns_all: [dagun()], routed: True),
-      fn(state, player) {
-        let #(state, _) =
-          join(
-            state:,
-            connection: player.0,
-            place: at(x: player.1, y: 0.0, z: 0.0),
-            elapsed_ms: 1000 + player.0 * 10,
-          )
-        case player.2 {
-          True -> {
-            let #(state, _) =
-              spawns.ready(
-                state:,
-                at_ms: started_at_ms + 1005 + player.0 * 10,
-                connection: player.0,
-              )
-            state
-          }
-          False -> state
+  list.fold(
+    [
+      #(1, 160.0, True),
+      #(2, -100.0, True),
+      #(3, -1000.0, True),
+      #(4, 100.0, False),
+    ],
+    started_all(spawns_all: [dagun()], routed: True),
+    fn(state, player) {
+      let #(state, _) =
+        join(
+          state:,
+          connection: player.0,
+          place: at(x: player.1, y: 0.0, z: 0.0),
+          elapsed_ms: 1000 + player.0 * 10,
+        )
+      case player.2 {
+        True -> {
+          let #(state, _) =
+            spawns.ready(
+              state:,
+              at_ms: started_at_ms + 1005 + player.0 * 10,
+              connection: player.0,
+            )
+          state
         }
-      },
-    )
-  state
+        False -> state
+      }
+    },
+  )
 }
 
 fn connections(start start: step.CreatureStart) -> List(Int) {
