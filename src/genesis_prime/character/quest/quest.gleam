@@ -206,13 +206,13 @@ const level_bit = 0x2
 const prerequisite_quests_bit = 0x40
 
 /// The prerequisite-quest flag that needs only one of the quests, not all.
-const any_quest_flag = 0x1
+pub const any_quest_flag = 0x1
 
 /// The prerequisite-quest flag that joins the level and the quests in one check.
 const joined_flag = 0x2
 
 /// The prerequisite flag that refuses an exclusion only when every one is taken.
-const all_excluded_flag = 0x20
+pub const all_excluded_flag = 0x20
 
 /// The GameFormula row of the most active quests a player may hold.
 const quest_limit_formula = 655

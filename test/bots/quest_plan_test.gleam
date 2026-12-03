@@ -11,17 +11,20 @@ import bots/quest_plan.{
   UnhandledObjective, UseUnit, Visit,
 }
 import genesis_prime/character/quest/quest as quest_rule
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -973,4 +976,296 @@ pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Ni
     )
   assert plan_for(elsewhere, 10_530) == Stop(NoTerminal(10_530))
     as "no terminal lands there"
+}
+
+// The plan past the landing: the starting zone's quests, offered by the server's own checks.
+
+/// The log of a bot of the Exile that completed these quests, after its first quest 10513.
+fn completed_after_the_first(quests quests: List(Int)) -> quest_plan.Log {
+  quest_plan_support.heard_one_by_one(
+    list.map([10_513, ..quests], fn(quest) {
+      quest_plan_support.told(quest:, state: 3)
+    }),
+  )
+}
+
+/// Whether the zone family's plan offers the quest, over the fixture tables with every creature
+/// spawned.
+fn offered(
+  log log: quest_plan.Log,
+  quest quest: Int,
+) -> Result(Nil, quest_plan.Refusal) {
+  let tables = fixture_tables.shared()
+  quest_plan.offered(
+    sources: quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    ),
+    log:,
+    quest_id: quest,
+  )
+}
+
+pub fn a_quest_with_the_any_flag_is_taken_when_one_prerequisite_is_completed_test() -> Nil {
+  // deadline: 5 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9112 and 3667 hold preq_flags 1 (`table_rows -- Quest2 9112 3667`): 9112 names
+  // 10528 and 6760, 3667 names 3479 and 3480. The server's own check reads the same bit
+  // (`quest.gleam` `any_quest_flag`, the client's reader named there).
+  assert offered(log: completed_after_the_first(quests: [10_528]), quest: 9112)
+    == Ok(Nil)
+    as "9112 with 10528 completed and 6760 not"
+  assert offered(log: completed_after_the_first(quests: [3480]), quest: 3667)
+    == Ok(Nil)
+    as "3667 with only 3480 completed"
+  assert offered(log: completed_after_the_first(quests: []), quest: 3667)
+    == Error(quest_plan.Declined(3667, 8))
+    as "3667 with neither is refused with client code 8, the missing prerequisite quests"
+  // With the flag clear, the same quest needs both prerequisites.
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 3667,
+    with: [#("preq_flags", Integer(0))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      assert quest_plan.offered(
+          sources:,
+          log: completed_after_the_first(quests: [3480]),
+          quest_id: 3667,
+        )
+        == Error(quest_plan.Declined(3667, 8))
+        as "with the flag clear one prerequisite is not enough"
+      assert quest_plan.offered(
+          sources:,
+          log: completed_after_the_first(quests: [3479, 3480]),
+          quest_id: 3667,
+        )
+        == Ok(Nil)
+        as "with the flag clear both are enough"
+    },
+  )
+}
+
+pub fn a_quest_with_no_prerequisite_is_a_candidate_only_when_its_giver_stands_in_the_world_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3741 and 3886 name no preq_quest, and Creature2 11066 (Commander Durek, Northern
+  // Wilds) gives both (`table_rows -- Creature2 11066`, questIdGiven00 to 02), a creature
+  // with a spawn row in world 426.
+  let tables = fixture_tables.shared()
+  let log = completed_after_the_first(quests: [])
+  let stands = fn(spawned) {
+    fn(quest) {
+      quest_plan.offered(
+        sources: quest_plan_support.zone_sources_over(tables:, spawned:),
+        log:,
+        quest_id: quest,
+      )
+    }
+  }
+  let with_giver = stands(set.from_list([11_066]))
+  assert with_giver(3741) == Ok(Nil) as "3741 is taken, its giver stands in 426"
+  assert with_giver(3886) == Ok(Nil) as "3886 is taken, its giver stands in 426"
+  let without_giver = stands(set.new())
+  let assert Error(quest_plan.GiverNotSpawned(quest_id: 3741, givers:)) =
+    without_giver(3741)
+    as "the quest whose giver has no spawn is refused"
+  assert list.contains(givers, 11_066)
+    as "the refusal names the giver, Creature2 11066"
+}
+
+pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3487 holds preq_level 2; 3479 and 3480 name each other in questIdExclusionPreq0;
+  // 3783 holds preq_item 6954 (`table_rows -- Quest2 3487 3479 3480 3783`).
+  let first = completed_after_the_first(quests: [])
+  assert offered(log: first, quest: 3487) == Error(quest_plan.Declined(3487, 3))
+    as "a level 2 quest is not taken at level 1"
+  assert offered(log: quest_plan.with_level(log: first, level: 2), quest: 3487)
+    == Ok(Nil)
+    as "it is taken at level 2"
+  let held =
+    quest_plan.hear(log: first, frames: [
+      quest_plan_support.told(quest: 3480, state: 1),
+    ])
+  assert offered(log: held, quest: 3479) == Error(quest_plan.Declined(3479, 9))
+    as "3479 is not taken while 3480 is held"
+  let held_the_other =
+    quest_plan.hear(log: first, frames: [
+      quest_plan_support.told(quest: 3479, state: 1),
+    ])
+  assert offered(log: held_the_other, quest: 3480)
+    == Error(quest_plan.Declined(3480, 9))
+    as "3480 is not taken while 3479 is held"
+  assert offered(log: first, quest: 3480) == Ok(Nil)
+    as "3480 is taken when 3479 is not held"
+  assert offered(log: first, quest: 3783)
+    == Error(quest_plan.NotRead(3783, quest_rule.PrerequisiteItemCounter))
+    as "3783 is not taken without item 6954"
+  // The item starts the quest, so no creature gives it (Creature2 11066 only receives it):
+  // with the item held the one refusal left is the missing giver.
+  assert offered(
+      log: quest_plan.holding_items(log: first, items: [6954]),
+      quest: 3783,
+    )
+    == Error(quest_plan.GiverNotSpawned(3783, []))
+    as "with item 6954 the item check passes"
+}
+
+/// The creature a use or press action of the quest and slot is on.
+fn used_creature(action action: Action) -> Result(#(Int, Int, Int), Nil) {
+  case action {
+    UseUnit(quest_id:, slot:, creature:)
+    | Press(quest_id:, slot:, creature:, ..) -> Ok(#(quest_id, slot, creature))
+    _ -> Error(Nil)
+  }
+}
+
+pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
+  // deadline: 5 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // QuestObjective 4813 (slot 0 of 3741) and 8784 (slot 1 of 5857) are of type 32; the
+  // creatures that link them are Creature2 12919 (questAnimStateId 3741, index 0) and
+  // 26132 (questAnimStateId 5857, index 1) (`table_rows -- Creature2 questAnimStateId=3741`).
+  // The coverage line of type 32: a use of a linked creature counts.
+  assert used_creature(action: plan(frames: holding(quest: 3741, credits: [])))
+    == Ok(#(3741, 0, 12_919))
+    as "3741's slot 0 is a use of Creature2 12919"
+  assert used_creature(
+      action: plan(frames: holding(quest: 5857, credits: [#(0, 1)])),
+    )
+    == Ok(#(5857, 1, 26_132))
+    as "5857's slot 1 is a use of Creature2 26132"
+  // With no creature linked, the slot has no action and the stop names the type.
+  fixture_tables.changed(
+    table: "Creature2",
+    id: 12_919,
+    with: [#("questAnimStateId", Integer(0))],
+    body: fn(tables) {
+      assert quest_plan.next(
+          sources: quest_plan_support.sources_over(tables:),
+          log: quest_plan_support.heard(
+            frames: holding(quest: 3741, credits: []),
+          ),
+        )
+        == Stop(UnhandledObjective(3741, 0, 32))
+        as "a type 32 slot no creature links is a stop with its type number"
+    },
+  )
+}
+
+/// The log of the Exile that departed from 10528 and came to the landing.
+fn departed_from_10528() -> quest_plan.Log {
+  quest_plan_support.heard(frames: [
+    quest_plan_support.told(quest: 10_513, state: 3),
+    quest_plan_support.told(quest: 10_528, state: 2),
+  ])
+  |> quest_plan.sent(action: Depart(10_528, 1, 73_606, 20_650))
+  |> quest_plan.hear(frames: [quest_plan_support.entered_world()])
+}
+
+pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let everyone = quest_plan_support.everyone_spawned(tables:)
+  let log = departed_from_10528()
+  assert quest_plan.next(sources: quest_plan_support.sources(), log:)
+    == Finished
+    as "with no zone family the departure ends the plan"
+  // With one, the Achieved 10528 is turned in at its receivers (Creature2 53532 and 53533).
+  let family = quest_plan_support.zone_sources_over(tables:, spawned: everyone)
+  let assert TurnIn(quest_id: 10_528, receivers:) =
+    quest_plan.next(sources: family, log:)
+    as "the departure quest is turned in after the landing"
+  assert list.contains(receivers, 53_532)
+  // Completed, it takes the zone's first quest (the lowest level, then id) once the wait for
+  // the grant is out.
+  let done =
+    quest_plan.hear(log:, frames: [
+      quest_plan_support.told(quest: 10_528, state: 3),
+    ])
+    |> after_quiet_reads(
+      action: AwaitUpdate(Grant),
+      reads: quest_plan.awaiting_reads + 1,
+    )
+  let assert Accept(quest_id: 3480, ..) =
+    quest_plan.next(sources: family, log: done)
+    as "the zone's lowest quest that is level 1 with a giver is next (3479 has a Prerequisite that never holds)"
+  // A zone whose quests have no giver in the world has nothing left: the plan finishes, and
+  // with no family the same log is a stop.
+  let nobody = quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  assert quest_plan.next(sources: nobody, log: done) == Finished
+    as "no quest of the family is left: finished, no stop"
+  assert quest_plan.next(
+      sources: quest_plan_support.sources(),
+      log: history(quests: [10_513, 10_528]),
+    )
+    == Stop(NoNextQuest)
+    as "with no zone family the same quests, no departure heard, are a stop"
+}
+
+pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // 3480's first choice row is Quest2Reward 1676 (Item2 30459, ItemProficiency 3, mask 4); the
+  // Engineer's Class.startingItemProficiencies is 0x42, which has no bit 4, so the server
+  // offers it only the rows its mask allows and refuses a turn-in that names 1676.
+  let tables = fixture_tables.shared()
+  let choices = quest_turn_in.choices_of(tables:, quest_id: 3480)
+  let assert [first, ..] = choices
+  assert first.id == 1676
+  let sources =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let assert Some(family) = sources.zone_family
+  let engineer =
+    quest_plan.Sources(
+      ..sources,
+      zone_family: Some(quest_plan.Family(..family, item_proficiencies: 0x42)),
+    )
+  let log = quest_plan_support.heard(frames: [])
+  let offered = quest_plan.offered_choices(sources: engineer, log:, choices:)
+  assert !list.contains(list.map(offered, fn(reward) { reward.id }), 1676)
+    as "the Engineer's mask 0x42 lacks bit 4, so 30459 is not offered"
+  assert offered != []
+  let medic = quest_plan.offered_choices(sources:, log:, choices:)
+  assert list.contains(list.map(medic, fn(reward) { reward.id }), 1676)
+    as "the Medic (bit 4) is offered the first row"
+}
+
+pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // WorldZone 648 has parentZoneId 35, 1411 has 1305, and 1305 has 1304; 35 and 1304 have none
+  // (`table_rows -- WorldZone 648 1411 1305 1304 35`). The family is the chain the client's own
+  // zone check walks (`top_zone.chain_or_zone`), and the sources of the Exile hold it.
+  let tables = fixture_tables.shared()
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 648) == [648, 35]
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 1411)
+    == [1411, 1305, 1304]
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 35) == [35]
+  let assert Some(family) =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
+    as "the sources hold a zone family"
+  assert family.zones == [648, 35]
+}
+
+pub fn a_quest_whose_prerequisite_row_fails_is_not_offered_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3479 names prerequisiteId 4106: Prerequisite 4106 holds one condition, type 1 (the
+  // unit's level) compared with relation 5 (less) to 1, which no player passes
+  // (`table_rows -- Quest2 3479` and `-- Prerequisite 4106`); the server refuses the accept
+  // with code 12 (`quest.prerequisite_met`).
+  assert offered(log: completed_after_the_first(quests: []), quest: 3479)
+    == Error(quest_plan.Declined(3479, 12))
+    as "3479 is not offered: its Prerequisite row never holds"
+  assert offered(log: completed_after_the_first(quests: []), quest: 3480)
+    == Ok(Nil)
+    as "3480, its alternative with no prerequisite row, is offered"
 }

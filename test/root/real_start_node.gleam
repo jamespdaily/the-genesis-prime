@@ -29,6 +29,7 @@ import genesis_prime/data/message/quest_state
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/listener
 import genesis_prime/root/server
+import gleam/dict
 import gleam/erlang/process
 import gleam/int
 import gleam/io
@@ -154,6 +155,7 @@ fn play(
           game_wire_support.read_settled(time:, game:, have:)
         },
         spawns: None,
+        places: dict.new(),
         sources: game_wire_support.quest_sources(
           tables: client_tables.shared(),
           settings:,

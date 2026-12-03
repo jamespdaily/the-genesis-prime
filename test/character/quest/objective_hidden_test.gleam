@@ -1227,10 +1227,12 @@ pub fn a_store_purchase_objective_completes_as_a_stand_in_unless_it_is_held_test
     as "a visible required unmarked unlinked scripted objective is the stand-in's"
   let log =
     quest_support.log_of(rows: [quest_support.untouched(quest_id: 10_510)])
+  // Creature2 73334 (the Protostar Store Consultant of the In-Game Store, which stands in worlds 426 and 1387 and is in
+  // the fixture for the bot measure) gives and receives 10510 (`table_rows -- Creature2
+  // 73334`), so the server leaves its turn-in to the player: no `CompleteByServer`.
   let completed = [
     SendProgress(quest_id: 10_510, objective_index: 0, progress: 1),
     SendState(quest_id: 10_510, state: 2),
-    CompleteByServer(quest_id: 10_510),
   ]
   // Each case: the held ids, and the effects of two settles in a row.
   let cases = [

@@ -24,10 +24,12 @@ import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/quest_turn_in
@@ -52,6 +54,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import support/already_there
@@ -910,6 +913,36 @@ fn the_ending_of(
   spell4_id spell4_id: Int,
   sources sources: quest_plan.Sources,
 ) -> Nil {
+  let run =
+    departure_run(
+      quest:,
+      terminal:,
+      spell4_id:,
+      sources:,
+      landing: [],
+      spawned: [terminal],
+    )
+  let assert Ok(played) = run.ended
+    as "the run ends at the destination, not stuck"
+  assert played.stopped == None as "the run reached its landing"
+  assert !list.any(run.sent, fn(frame) {
+    frame.message_id == quest_turn_in.message_id
+  })
+    as "the departure quest is Achieved after the landing and is never turned in"
+}
+
+/// The departure of the quest at the terminal over a scripted peer: the yes counts the travel
+/// and the choice, Achieves the quest, and enters the destination, whose own frames are
+/// `landing` (written after its 0xAD and before its 0x1BC). `spawned` are the creatures the
+/// bot knows a spawn of.
+fn departure_run(
+  quest quest: Int,
+  terminal terminal: Int,
+  spell4_id spell4_id: Int,
+  sources sources: quest_plan.Sources,
+  landing landing: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   // The departures terminal stands beside the player (its landing is the bot's Veteran
   // landing).
@@ -930,60 +963,195 @@ fn the_ending_of(
     )
   // A regressed order would turn the quest in at its receivers (Creature2 53532 and 53533 for 10528, 53619 and 53620 for 10530); no
   // spawn holds them, so the run would stop with a missing creature rather than wait.
-  let run =
-    run_over_peer_knowing(
-      spawns: Some(set.from_list([terminal])),
-      peer:,
-      entry:,
-      sources:,
-      route_start: quest,
-      answer: fn(sent) {
-        let sent_ids = list.map(sent, fn(frame) { frame.message_id })
-        case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
-          True, _ -> [
-            cast_frame.confirmed_frame(
-              client_cast_id: 1,
-              start: started(
-                cast_id: 70,
-                spell4_id:,
-                root: spell4_id,
-                caster: 0x2002,
-              ),
+  run_over_peer_knowing(
+    spawns: Some(set.from_list(spawned)),
+    peer:,
+    entry:,
+    sources:,
+    route_start: quest,
+    answer: fn(sent) {
+      let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+      case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
+        True, _ -> [
+          cast_frame.confirmed_frame(
+            client_cast_id: 1,
+            start: started(
+              cast_id: 70,
+              spell4_id:,
+              root: spell4_id,
+              caster: 0x2002,
             ),
-          ]
-          False, True -> {
-            // The yes counts the travel and the choice, Achieves the quest, and enters the
-            // destination.
-            tutorial_bot_support.write_frames(peer:, frames: [
-              quest_plan_support.credited(quest:, slot: 1, progress: 1),
-              quest_plan_support.credited(quest:, slot: 2, progress: 1),
-              quest_plan_support.told(quest:, state: 2),
-              quest_plan_support.entered_world(),
-              message_support.encoded_frame(
-                0x01BC,
-                chat_channel_joined.encode(ChatChannelJoined(
-                  channel_type: 9,
-                  channel_id: 1,
-                  name: "",
-                  unread_4: 0,
-                  custom_channel_slot: 0,
-                  unread_6: 0,
-                )),
-              ),
-            ])
-            []
-          }
-          False, False -> []
+          ),
+        ]
+        False, True -> {
+          // The yes counts the travel and the choice, Achieves the quest, and enters the
+          // destination.
+          tutorial_bot_support.write_frames(
+            peer:,
+            frames: list.flatten([
+              [
+                quest_plan_support.credited(quest:, slot: 1, progress: 1),
+                quest_plan_support.credited(quest:, slot: 2, progress: 1),
+                quest_plan_support.told(quest:, state: 2),
+                quest_plan_support.entered_world(),
+              ],
+              landing,
+              [
+                message_support.encoded_frame(
+                  0x01BC,
+                  chat_channel_joined.encode(ChatChannelJoined(
+                    channel_type: 9,
+                    channel_id: 1,
+                    name: "",
+                    unread_4: 0,
+                    custom_channel_slot: 0,
+                    unread_6: 0,
+                  )),
+                ),
+              ],
+            ]),
+          )
+          []
         }
-      },
+        False, False -> {
+          // The talk to the receiver in the landing (unit 0x2200) is answered with the
+          // completion that its turn-in then reads.
+          let talked_to_the_receiver =
+            list.any(sent, fn(frame) {
+              case interaction_request.decode(frame.body) {
+                Ok(request) if frame.message_id == 0x07EA ->
+                  request.unit_id == 0x2200
+                _ -> False
+              }
+            })
+          case talked_to_the_receiver {
+            True -> [quest_plan_support.told(quest:, state: 3)]
+            False -> []
+          }
+        }
+      }
+    },
+  )
+}
+
+/// The frames the landing of the Exile's departure writes that the bot answers: the player's
+/// 0x262, the control grant (0x636, echo 9), the receiver of 10528 (Creature2 53532, unit
+/// 0x2200) and the giver of 3480 (Creature2 11061, unit 0x2300) standing beside the player.
+fn exile_landing() -> List(Frame) {
+  let assert [player, ..] =
+    tutorial_bot_support.entry_with(
+      quest_id: 10_528,
+      bag: tutorial_bot_support.medic_bag,
     )
+    as "the entry starts with the player's 0x262"
+  [
+    player,
+    message_support.encoded_frame(
+      0x0636,
+      client_control_granted.encode(ClientControlGranted(
+        echo_value: 9,
+        reset_movement: 0,
+        unit_id: 1,
+      )),
+    ),
+    ..list.append(
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2200,
+        creature_id: 53_532,
+      ),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2300,
+        creature_id: 11_061,
+      ),
+    )
+  ]
+}
+
+/// The run of the Exile's departure with a zone family, over the landing's frames, in which
+/// nothing answers the turn-in.
+fn run_past_the_exile_landing() -> PeerRun {
+  let tables = fixture_tables.shared()
+  departure_run(
+    quest: 10_528,
+    terminal: 73_606,
+    spell4_id: 34_680,
+    sources: quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    ),
+    landing: exile_landing(),
+    spawned: [73_606, 53_532, 11_061],
+  )
+}
+
+/// The messages of an id the client sent, in order.
+fn sent_of(run run: PeerRun, id id: Int) -> List(Frame) {
+  list.filter(run.sent, fn(frame) { frame.message_id == id })
+}
+
+pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The entry's answer is 0x635 for the 0x636 and the first 0xF2 of the zone
+  // (`entered`); the landing's frames are answered the same way, once the departure's
+  // 0x01BC is read, and the bot goes on in the landing zone, WorldZone 648 of the
+  // Exile's Northern Wilds (`quest_plan.zone_family`).
+  let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
-    as "the run ends at the destination, not stuck"
-  assert played.stopped == None as "the run reached its landing"
-  assert !list.any(run.sent, fn(frame) {
-    frame.message_id == quest_turn_in.message_id
-  })
-    as "the departure quest is Achieved after the landing and is never turned in"
+    as "the run goes on to a stop, not a failure"
+  let echoes =
+    list.map(sent_of(run:, id: 0x0635), fn(frame) {
+      let assert Ok(echoed) = client_control_echoed.decode(frame.body)
+        as "0x635 decodes"
+      echoed.echo_value
+    })
+  assert echoes == [5, 9]
+    as "the entry's 0x636 is answered with 5, the landing's with 9"
+  let zones =
+    list.map(sent_of(run:, id: 0x00F2), fn(frame) {
+      let assert Ok(loaded) = terrain_loaded.decode(frame.body)
+        as "0xF2 decodes"
+      loaded.world_zone_id
+    })
+  assert list.last(zones) == Ok(648)
+    as "the landing's terrain is the landing zone's"
+  assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+    as "the bot turned the departure quest in at the receiver standing in the landing"
+  assert option.is_some(played.stopped)
+  // With no zone family the run ends at the departure and sends none of it.
+  let ended = {
+    let run =
+      departure_run(
+        quest: 10_528,
+        terminal: 73_606,
+        spell4_id: 34_680,
+        sources: quest_plan_support.sources(),
+        landing: exile_landing(),
+        spawned: [73_606],
+      )
+    #(sent_of(run:, id: 0x0635), sent_of(run:, id: 0x00F2))
+  }
+  assert list.length(ended.0) == 1 && list.length(ended.1) == 1
+    as "a run that ends at the departure answers only the entry's 0x636 and loads only the entry's terrain"
+}
+
+pub fn a_stuck_step_past_the_landing_is_a_recorded_stop_and_one_before_it_fails_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Before the landing a step that changes nothing is a failed run (`Stuck`).
+  let assert Error(stuck) = first_visit_run().ended
+    as "a blocked step before the landing fails the run"
+  assert string.contains(stuck.reason, "brought no relevant change")
+  // Past it the same kind of step, the accept of 3480 (the lowest quest the zone offers) at
+  // its giver that nothing answers with a quest state, is a stop of the run, with the step and
+  // its reason.
+  let run = run_past_the_exile_landing()
+  let assert Ok(played) = run.ended
+    as "a blocked step past the landing ends the run played, not failed"
+  let assert Some(stop) = played.stopped as "and records a stop"
+  let words = tutorial_bot.describe(stop:)
+  assert string.starts_with(words, "stuck at 3480: accept from 11061")
+    as { "the stop names the step: " <> words }
+  assert string.contains(words, "gave no quest state")
+    as { "and the reason: " <> words }
 }
 
 pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
@@ -1229,4 +1397,551 @@ fn unit_target_frame(
     unit_target.encode(UnitTarget(unit_id:, target_unit_id:, threat: 1))
     as "0x908 encodes"
   Frame(message_id: 0x0908, body:)
+}
+
+/// The body of the 0x262 the server sent the bot for its own ghost after the bot died: unit
+/// 0x100001, type 23 (`unit_id_range.ghost_unit_id`), as the bot measure's Exile runs read it.
+const ghost_body = <<
+  1,
+  0,
+  16,
+  0,
+  87,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  64,
+  0,
+  192,
+  160,
+  5,
+  80,
+  6,
+  64,
+  6,
+  0,
+  2,
+  16,
+  5,
+  80,
+  7,
+  16,
+  66,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  220,
+  0,
+  0,
+  192,
+  31,
+  1,
+  0,
+  192,
+  159,
+  1,
+  0,
+  192,
+  31,
+  2,
+  0,
+  192,
+  159,
+  2,
+  0,
+  192,
+  31,
+  3,
+  0,
+  192,
+  159,
+  3,
+  0,
+  192,
+  31,
+  4,
+  0,
+  192,
+  159,
+  4,
+  0,
+  192,
+  31,
+  5,
+  0,
+  192,
+  159,
+  5,
+  0,
+  192,
+  31,
+  6,
+  0,
+  192,
+  159,
+  6,
+  0,
+  192,
+  31,
+  7,
+  0,
+  192,
+  159,
+  7,
+  0,
+  192,
+  31,
+  8,
+  0,
+  192,
+  159,
+  8,
+  0,
+  192,
+  31,
+  9,
+  0,
+  192,
+  159,
+  9,
+  0,
+  192,
+  31,
+  10,
+  0,
+  192,
+  159,
+  10,
+  0,
+  192,
+  31,
+  11,
+  0,
+  192,
+  159,
+  11,
+  0,
+  192,
+  31,
+  12,
+  0,
+  192,
+  159,
+  12,
+  0,
+  192,
+  31,
+  13,
+  0,
+  192,
+  159,
+  13,
+  0,
+  192,
+  31,
+  14,
+  0,
+  192,
+  159,
+  14,
+  0,
+  192,
+  31,
+  15,
+  0,
+  192,
+  159,
+  15,
+  0,
+  192,
+  31,
+  16,
+  0,
+  192,
+  159,
+  16,
+  0,
+  192,
+  31,
+  17,
+  0,
+  192,
+  159,
+  17,
+  0,
+  192,
+  31,
+  18,
+  0,
+  192,
+  159,
+  18,
+  0,
+  192,
+  31,
+  19,
+  0,
+  192,
+  159,
+  19,
+  0,
+  192,
+  31,
+  20,
+  0,
+  192,
+  159,
+  20,
+  0,
+  192,
+  31,
+  21,
+  0,
+  192,
+  159,
+  21,
+  0,
+  192,
+  31,
+  22,
+  0,
+  192,
+  159,
+  22,
+  0,
+  192,
+  31,
+  23,
+  0,
+  192,
+  31,
+  0,
+  0,
+  32,
+  60,
+  2,
+  0,
+  0,
+  0,
+  212,
+  36,
+  2,
+  0,
+  132,
+  208,
+  58,
+  23,
+  44,
+  42,
+  154,
+  133,
+  33,
+  54,
+  160,
+  50,
+  45,
+  230,
+  182,
+  31,
+  146,
+  127,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  64,
+  28,
+  0,
+  0,
+  174,
+  17,
+  1,
+  0,
+  174,
+  17,
+  41,
+  0,
+  0,
+  232,
+  17,
+  1,
+  0,
+  232,
+  17,
+  141,
+  0,
+  64,
+  44,
+  13,
+  1,
+  64,
+  44,
+  13,
+  145,
+  0,
+  0,
+  123,
+  9,
+  1,
+  0,
+  123,
+  9,
+  153,
+  0,
+  0,
+  32,
+  13,
+  1,
+  0,
+  32,
+  13,
+  157,
+  0,
+  0,
+  0,
+  254,
+  0,
+  0,
+  0,
+  254,
+  164,
+  0,
+  0,
+  132,
+  15,
+  1,
+  0,
+  132,
+  15,
+  169,
+  0,
+  0,
+  232,
+  13,
+  1,
+  0,
+  232,
+  13,
+  149,
+  53,
+  51,
+  51,
+  245,
+  52,
+  51,
+  51,
+  245,
+  152,
+  53,
+  51,
+  51,
+  245,
+  52,
+  51,
+  51,
+  245,
+  52,
+  2,
+  0,
+  0,
+  254,
+  0,
+  0,
+  0,
+  254,
+  56,
+  2,
+  0,
+  0,
+  254,
+  0,
+  0,
+  0,
+  254,
+  60,
+  2,
+  0,
+  0,
+  254,
+  0,
+  0,
+  0,
+  254,
+  188,
+  2,
+  0,
+  128,
+  252,
+  0,
+  0,
+  128,
+  252,
+  192,
+  106,
+  102,
+  102,
+  248,
+  104,
+  102,
+  102,
+  248,
+  200,
+  2,
+  160,
+  128,
+  22,
+  1,
+  160,
+  128,
+  22,
+  29,
+  50,
+  55,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  32,
+  224,
+  239,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  4,
+  0,
+  15,
+  0,
+  0,
+  0,
+  0,
+  0,
+  128,
+  32,
+  33,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  10,
+  1,
+  15,
+  0,
+  0,
+  0,
+  0,
+  0,
+  192,
+  240,
+  239,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  40,
+  119,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  192,
+  41,
+  112,
+  10,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  32,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  32,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+>>
+
+pub fn the_ghost_the_server_sends_after_the_bots_death_is_a_unit_the_bot_knows_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reader the client has for type 23 is `unit_create_ghost`; the bot reads the body,
+  // and the unit stands where the ghost's own first position command puts it.
+  let frame = Frame(message_id: 0x0262, body: ghost_body)
+  let others = game_client.observe(others: dict.new(), frame:)
+  assert dict.keys(others) == [0x100001]
+    as "the ghost's unit is among the units the bot knows"
+  assert game_client.created_unit(body: ghost_body)
+    |> result.is_ok
+    as "the body is a created unit"
+}
+
+pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert tutorial_bot.describe(stop: tutorial_bot.PressRefusedDead(
+      client_cast_id: 3,
+      results: [57],
+      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    ))
+    == "press 3 refused with result 57, the bot's unit was dead (the bot does not handle its death), last struck by unit 584 of Creature2 51126"
+  assert string.ends_with(
+    tutorial_bot.describe(stop: tutorial_bot.PressRefusedDead(
+      client_cast_id: 3,
+      results: [57],
+      killer: None,
+    )),
+    "with no strike on it in the frames",
+  )
 }

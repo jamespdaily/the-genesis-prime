@@ -89,7 +89,7 @@
 import genesis_prime/character/experience
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
-import genesis_prime/character/item/equip_requirement.{Wearer}
+import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
@@ -182,6 +182,19 @@ fn rewards_of(
 ) -> List(Quest2Reward) {
   let Rewards(by_quest:) = table_store.derived(tables:, key: rewards_key)
   result.unwrap(dict.get(by_quest, quest_id), [])
+}
+
+/// The Quest2Reward rows of a quest the player chooses among (the choice flag), in record
+/// order: a turn-in names one of them by its id.
+pub fn choices_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Quest2Reward) {
+  list.filter(rewards_of(tables:, quest_id:), is_choice)
+}
+
+fn is_choice(reward reward: Quest2Reward) -> Bool {
+  int.bitwise_and(reward.flags, choice_flag) != 0
 }
 
 /// What the tables must hold at load for the credits: GameFormula 530.
@@ -547,10 +560,7 @@ fn rewarded(
 ) -> Result(#(TurnIn, List(#(String, String))), Stop) {
   let quest_id = row.id
   let rows = rewards_of(tables:, quest_id:)
-  let #(choices, fixed) =
-    list.partition(rows, fn(reward) {
-      int.bitwise_and(reward.flags, choice_flag) != 0
-    })
+  let #(choices, fixed) = list.partition(rows, is_choice)
   use chosen <- result.try(case choosing {
     FixedRewardsOnly -> Ok(None)
     Chosen(reward_id:) ->
@@ -740,6 +750,27 @@ fn by_communicator_allows(
   }
 }
 
+/// The choice rows the player is offered: the rows the wearer may equip, or the first row
+/// when no row is offered (as the client's dialog shows it); none for no choice rows.
+pub fn offered_choices(
+  tables tables: table_store.Tables,
+  choices choices: List(Quest2Reward),
+  wearer wearer: Wearer,
+) -> List(Quest2Reward) {
+  case choices {
+    [] -> []
+    [first, ..] ->
+      case
+        list.filter(choices, fn(reward) {
+          equip_requirement.offered(tables:, reward:, wearer:)
+        })
+      {
+        [] -> [first]
+        offered -> offered
+      }
+  }
+}
+
 /// The choice row the reward id names: none when the quest has no choice rows (and the id
 /// is 0), else one of the rows the player is offered, which are the rows the wearer may
 /// equip, or the first row when no row is offered (as the client's dialog shows it).
@@ -762,29 +793,22 @@ fn chosen_reward(
         <> why,
     ))
   }
+  let wearer =
+    Wearer(
+      faction_id: asker.factions.current,
+      level: progress.level,
+      player: asker.player,
+      item_proficiencies:,
+      checker: asker.checker,
+    )
   case choices {
     [] ->
       case reward_id {
         0 -> Ok(None)
         _ -> refused("which the quest has no choice for")
       }
-    [first, ..] -> {
-      let wearer =
-        Wearer(
-          faction_id: asker.factions.current,
-          level: progress.level,
-          player: asker.player,
-          item_proficiencies:,
-          checker: asker.checker,
-        )
-      let offered = case
-        list.filter(choices, fn(reward) {
-          equip_requirement.offered(tables:, reward:, wearer:)
-        })
-      {
-        [] -> [first]
-        offered -> offered
-      }
+    _ -> {
+      let offered = offered_choices(tables:, choices:, wearer:)
       case list.find(offered, fn(reward) { reward.id == reward_id }) {
         Ok(reward) -> Ok(Some(reward))
         Error(Nil) -> refused("which is not a choice the player is offered")
