@@ -24,14 +24,17 @@ import genesis_prime/character/character_rule.{type Out, Ask, Draw, Ends, Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/facts_support
 import support/message_support
 import support/quest_support
 import tools/owned_test
@@ -322,4 +325,67 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
     as "the drop's ask timing out ends the connection"
   assert list.length(after.loot_owed) == 1
     as "the collect item the kill owed is still owed: the state is not made to forget it"
+}
+
+/// Quest 7422 accepted with its one objective (13917, item 20785, count 2) at 0.
+fn two_wanted() -> store.QuestRow {
+  quest_support.accepted(quest_id: 7422, progress: [0])
+}
+
+/// The player's use of the creature 37589 that quest 7422's objective is linked to, the
+/// object of the spawn `spawn`.
+fn use_of_the_linked(
+  from from: unit_address.UnitAddress,
+  spawn spawn: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.Counted(event: objective_event.Used(
+      target: quest_support.unit_of(creature: 37_589),
+      checklist_index: 0,
+      unit: quest_support.unit_ref(unit_id: spawn),
+      by_item: False,
+    )),
+  )
+}
+
+pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_second_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [two_wanted()])
+  // The use of spawn 11 owes the item, and the end of the input asks the store for it.
+  let #(used, _) =
+    driver.steps(state: entered.character, rules:, messages: [
+      use_of_the_linked(from: entered.unit.address, spawn: 11),
+    ])
+  let #(asked, outs) =
+    driver.steps(state: used, rules:, messages: [loot.end_of_input()])
+  assert asked_item(outs:) == Ok(20_785)
+    as "the first use of spawn 11 asks the store for item 20785"
+  let #(held, _) =
+    driver.steps(state: asked, rules:, messages: [
+      loot.answered(
+        store.Bought(amount: 0, made: [loot.made(item2: 20_785, guid: 900)]),
+      ),
+    ])
+  // The same object again: 1 held of 2, but the object gave its item already.
+  let #(again, _) =
+    driver.steps(state: held, rules:, messages: [
+      use_of_the_linked(from: entered.unit.address, spawn: 11),
+    ])
+  let #(_, outs) =
+    driver.steps(state: again, rules:, messages: [loot.end_of_input()])
+  assert !list.any(outs, loot.is_ask) && !list.any(outs, loot.is_draw)
+    as "a second use of spawn 11 asks nothing"
+  // Another object of the same creature gives the second item.
+  let #(other, _) =
+    driver.steps(state: again, rules:, messages: [
+      use_of_the_linked(from: entered.unit.address, spawn: 12),
+    ])
+  let #(_, outs) =
+    driver.steps(state: other, rules:, messages: [loot.end_of_input()])
+  assert asked_item(outs:) == Ok(20_785)
+    as "spawn 12 asks the store for the second item"
+  assert quest_support.used_of(log: held.quests, quest_id: 7422) == [#(0, 11)]
+    as "spawn 11 is remembered for objective 0, as a type 5 use's is, and saved with the log"
 }
