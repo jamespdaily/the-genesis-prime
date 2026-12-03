@@ -2387,6 +2387,45 @@ fn guard_timer_fired(
   #(state, Effects(list.append(effects, resumed)))
 }
 
+/// What a creature's timer id is for: each id has exactly one meaning, so no two features of a creature arm the
+/// same timer (the shell ends a process that starts a timer whose id runs). The fixed ids are 0 to 6; every id from 7
+/// is a fight timer (a multiple of 7 and 1, 2, 3 or 6 above it), a control's (4 above a multiple of 7, from 11) or a
+/// guard's (5 above one, from 12). For a test.
+pub type TimerKind {
+  RouteRestart
+  Corpse
+  ArmorRefill
+  DelayedDespawn
+  UnitStateEnds
+  ChaseArrives
+  ShieldRecovers
+  Fight(timer: creature_fight.Timer)
+  Control(number: Int)
+  Guard(timer: creature_guard.Timer)
+}
+
+/// The meaning of a timer id (`TimerKind`).
+pub fn timer_kind(timer timer: step.TimerId) -> TimerKind {
+  let TimerId(number) = timer
+  case number {
+    0 -> RouteRestart
+    1 -> Corpse
+    2 -> ArmorRefill
+    3 -> DelayedDespawn
+    4 -> UnitStateEnds
+    5 -> ChaseArrives
+    6 -> ShieldRecovers
+    _ ->
+      case control_of(timer:), guard_timer(timer:), fight_timer(timer:) {
+        Ok(number), _, _ -> Control(number:)
+        Error(Nil), Ok(timer), _ -> Guard(timer:)
+        Error(Nil), Error(Nil), Ok(timer) -> Fight(timer:)
+        Error(Nil), Error(Nil), Error(Nil) ->
+          panic as "every timer id from 7 is a fight timer, a control's or a guard's"
+      }
+  }
+}
+
 /// The timer id of a fight timer: a multiple of 7 and 1, 2, 3 and 6 above it for the attack
 /// tick, the walk home, the strike deadline, the cast end and the flight's end, by
 /// generation (from 1), so none is the corpse timer's 1 or the refill timer's 2 and a timer of
@@ -2394,7 +2433,7 @@ fn guard_timer_fired(
 /// (11, 18, 25 ...: `control_timer`) and 5 above it the guard's (12, 19, 26 ...:
 /// `guard_timer_id`), so no two timers of a creature share an id. The chase's arrival, which has
 /// no generation, is `chase_arrival_timer`.
-fn timer_id(timer timer: creature_fight.Timer) -> step.TimerId {
+pub fn timer_id(timer timer: creature_fight.Timer) -> step.TimerId {
   case timer {
     AttackTick(generation:) -> TimerId(7 * generation)
     HomeArrival(generation:) -> TimerId(7 * generation + 1)
@@ -2407,12 +2446,12 @@ fn timer_id(timer timer: creature_fight.Timer) -> step.TimerId {
 
 /// The timer id of the control numbered `control`: 4 above 7 times it, from 11 (11, 18, 25
 /// ...), so none is the corpse timer's 1, the refill timer's 2, a fight timer's or a guard's.
-fn control_timer(control control: Int) -> step.TimerId {
+pub fn control_timer(control control: Int) -> step.TimerId {
   TimerId(7 * control + 4)
 }
 
 /// The timer id of a guard timer: 5 above 7 times its generation, from 12 (12, 19, 26 ...).
-fn guard_timer_id(timer timer: creature_guard.Timer) -> step.TimerId {
+pub fn guard_timer_id(timer timer: creature_guard.Timer) -> step.TimerId {
   let creature_guard.OpeningEnds(generation:) = timer
   TimerId(7 * generation + 5)
 }

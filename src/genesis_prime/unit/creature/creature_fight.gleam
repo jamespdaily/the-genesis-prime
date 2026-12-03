@@ -3122,6 +3122,8 @@ fn killed(
   fighter fighter: Fighter,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  // A creature that walked its route keeps the facing the walk showed: no turn news undoes it.
+  let state = facing_kept_off_route(state:, now_ms:)
   let frozen = case cannot_move(fighter:), state.turn {
     True, _ | False, Fixed(..) | False, creature_turn.Home(..) -> state.turn
     False, creature_turn.Unit(..) | False, creature_turn.Point(..) ->
