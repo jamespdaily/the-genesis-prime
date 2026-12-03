@@ -170,7 +170,10 @@ pub fn new() -> Time {
     |> actor.start
     as "the driven clock started"
   let time = Time(driver: started.data)
-  open_wait.judging(fn() { taken_inputs(time) })
+  open_wait.judging(
+    taken_inputs: fn() { taken_inputs(time) },
+    until_quiet: fn() { wait_until_quiet(time) },
+  )
   time
 }
 
@@ -572,7 +575,7 @@ pub fn wait_for(
 /// the counter of reads of the clock, which each input moves when it starts. It
 /// is a look at the counter, so it neither waits for a participant nor holds one
 /// back.
-fn taken_inputs(time: Time) -> Int {
+pub fn taken_inputs(time: Time) -> Int {
   asked(time:, make: Observe).changes
 }
 

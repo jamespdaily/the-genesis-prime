@@ -25,11 +25,11 @@ import tools/open_wait
 import tools/owned_test
 
 /// What a participant is sent: an input that is taken at once, or one whose handler
-/// blocks after its first read until `release` comes, as a save to the database does,
+/// blocks after its first read until its gate opens, as a save to the database does,
 /// and reads the clock again when it ends, as a connection does when an answer returns.
 type Work {
   Quick(reply: Subject(Nil))
-  Slow(reply: Subject(Nil), release: Subject(Nil))
+  Slow(reply: Subject(Subject(Nil)))
   Stop
 }
 
@@ -45,10 +45,11 @@ fn start_participant(service_time: ServiceTime) -> Subject(Work) {
           process.send(reply, Nil)
           actor.continue(state)
         }
-        Slow(reply:, release:) -> {
+        Slow(reply:) -> {
           let _read = service_time.clock(Woken)
-          process.send(reply, Nil)
-          process.receive_forever(release)
+          let gate = process.new_subject()
+          process.send(reply, gate)
+          process.receive_forever(gate)
           let _read = service_time.clock(Woken)
           actor.continue(state)
         }
@@ -66,19 +67,24 @@ fn read_by(participant: Subject(Work)) -> Nil {
   open_wait.received(from: reply, what: "the participant's read of the clock")
 }
 
-/// The participant takes an input and blocks in its handler; another process
-/// releases it after 200 ms, so the wait's looks pass while it is busy.
-fn busy_for_a_while(participant: Subject(Work)) -> Nil {
+/// The participant takes an input and stays busy in its handler. The gate opens when
+/// the judgement of the second empty look starts to wait for quiet, so the look has
+/// work in progress to wait for and no real time passes.
+fn busy_until_the_judgement_waits(
+  participant: Subject(Work),
+  time: driven_time.Time,
+) -> Nil {
   let reply = process.new_subject()
-  let release = process.new_subject()
-  process.send(participant, Slow(reply:, release:))
-  open_wait.received(from: reply, what: "the participant's first read")
-  let _releaser =
-    process.spawn(fn() {
-      process.sleep(200)
-      process.send(release, Nil)
-    })
-  Nil
+  process.send(participant, Slow(reply:))
+  let gate =
+    open_wait.received(from: reply, what: "the participant's first read")
+  open_wait.judging(
+    taken_inputs: fn() { driven_time.taken_inputs(time) },
+    until_quiet: fn() {
+      process.send(gate, Nil)
+      driven_time.wait_until_quiet(time)
+    },
+  )
 }
 
 /// The participant ends, and the test waits for its end.
@@ -139,7 +145,7 @@ fn failure_after(steps: List(Step)) -> Option(String) {
       list.each(steps, fn(step) {
         case step {
           Input -> read_by(participant)
-          Busy -> busy_for_a_while(participant)
+          Busy -> busy_until_the_judgement_waits(participant, time)
           End -> ended(participant)
           EmptyLook -> open_wait.looked_and_found_nothing()
         }
@@ -174,7 +180,7 @@ pub fn a_wait_cannot_end_when_no_input_was_taken_since_the_last_empty_look_after
       "the second look after the last input finds the server quiet",
     ),
     #(
-      [Busy, EmptyLook, EmptyLook, EmptyLook],
+      [Busy, EmptyLook, EmptyLook],
       False,
       "an input still being worked on is not an idle server",
     ),
@@ -206,7 +212,7 @@ pub fn a_wait_cannot_end_when_no_input_was_taken_since_the_last_empty_look_after
 
 pub fn a_participant_busy_in_one_input_for_more_than_two_looks_does_not_make_the_wait_hopeless_test() -> Nil {
   use <- owned_test.run(30_000)
-  assert failure_after([Busy, EmptyLook, EmptyLook, EmptyLook]) == None
+  assert failure_after([Busy, EmptyLook, EmptyLook]) == None
 }
 
 pub fn a_participant_that_ended_during_the_looks_counts_as_a_change_test() -> Nil {

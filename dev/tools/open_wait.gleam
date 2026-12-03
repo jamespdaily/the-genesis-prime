@@ -52,15 +52,20 @@ pub fn selected(selector selector: Selector(a), what what: String) -> a {
 
 /// Makes the calling process a test body that can tell whether anything can
 /// still end a wait it is in: `taken_inputs` counts the inputs the server has
-/// taken so far, 0 while it has taken none.
-pub fn judging(taken_inputs taken_inputs: fn() -> Int) -> Nil {
-  judge_with(taken_inputs)
+/// taken so far, 0 while it has taken none; `until_quiet` returns when no work
+/// is in progress (the driven clock's barrier), and only reads and waits.
+pub fn judging(
+  taken_inputs taken_inputs: fn() -> Int,
+  until_quiet until_quiet: fn() -> Nil,
+) -> Nil {
+  judge_with(taken_inputs, until_quiet)
 }
 
 /// Tells the calling process that a look at the socket found nothing, which
 /// the innermost wait it is in was waiting for. When the process judges
 /// (`judging`) and the server has taken inputs, but none since this wait's last
-/// empty look, nothing can still end the wait and the test's owner is told once
+/// empty look, and the work in progress has ended (`until_quiet`) with still no
+/// input taken, nothing can still end the wait and the test's owner is told once
 /// for that wait (the `Hopeless` slot of `reporting`). A wait's first empty look
 /// has none to compare with. A process that does not judge, or is in no wait, is
 /// not told anything.
@@ -83,7 +88,7 @@ pub fn reporting(
 fn named_in_process(what: String, wait: fn() -> a) -> a
 
 @external(erlang, "open_wait_ffi", "judge_with")
-fn judge_with(taken_inputs: fn() -> Int) -> Nil
+fn judge_with(taken_inputs: fn() -> Int, until_quiet: fn() -> Nil) -> Nil
 
 @external(erlang, "open_wait_ffi", "looked_without_finding")
 fn looked_without_finding() -> Nil
