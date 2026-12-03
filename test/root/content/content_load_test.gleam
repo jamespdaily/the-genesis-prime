@@ -25,6 +25,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -1341,10 +1342,7 @@ pub fn the_load_gives_a_creature_with_a_weapon_and_no_row_its_shared_attack_test
   // any kind in the migrated database; `row_in` stands it at faction 1441, Hostile to Exile
   // (Faction2Relationship 2943). Spell4 34062 is the staff's shared attack.
   let database = database_support.new_database(on: database_support.shared())
-  content_support.change(
-    database:,
-    sql: staff_holder_row(),
-  )
+  content_support.change(database:, sql: staff_holder_row())
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a database with the staff holder's spawn loads"
   let kind =
@@ -1363,10 +1361,7 @@ pub fn the_load_gives_a_creature_with_a_weapon_and_no_row_its_shared_attack_test
     as "a creature with no weapon keeps the default punch"
   // The same creature with a retail row keeps the row's set.
   let with_rows = database_support.new_database(on: database_support.shared())
-  content_support.change(
-    database: with_rows,
-    sql: staff_holder_row(),
-  )
+  content_support.change(database: with_rows, sql: staff_holder_row())
   list.each([#(5649, 0), #(5652, 1)], fn(row) {
     content_support.change(
       database: with_rows,
@@ -1392,10 +1387,7 @@ pub fn the_load_gives_a_creature_with_a_weapon_and_no_row_its_shared_attack_test
 pub fn the_load_writes_no_guess_to_the_database_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  content_support.change(
-    database:,
-    sql: staff_holder_row(),
-  )
+  content_support.change(database:, sql: staff_holder_row())
   let rows = fn() {
     #(
       content_support.count(
@@ -1419,4 +1411,225 @@ pub fn the_load_writes_no_guess_to_the_database_test() -> Nil {
     as "the guess is in the kinds the load put"
   assert rows() == before
     as "and no row of creature_auto_attack or creature_kind was written for it"
+}
+
+/// A stored spawn of Creature2 11710, which holds nothing, at faction 1441 (Hostile to Exile),
+/// showing a display of its look group 28300 (Creature2DisplayGroupEntry 26392: display 25987).
+/// The fixture's Creature2 12487, 12537 and 13277 hold the same group; no row of any kind
+/// names any of them in a migrated database.
+fn look_candidate_row() -> String {
+  row_showing(world: 3460, row: 901, creature: 11_710, display: 25_987)
+}
+
+/// One stored retail record row of the creature_auto_attack table for a creature: a live
+/// one, or one a run of the import wrote and retired.
+fn insert_retail_row(
+  database database: String,
+  creature creature: Int,
+  spell4 spell4: Int,
+  order order: Int,
+  retired retired: Bool,
+) -> Nil {
+  let values =
+    int.to_string(creature)
+    <> ", "
+    <> int.to_string(spell4)
+    <> ", "
+    <> int.to_string(order)
+    <> ", 'retail_record'"
+  content_support.change(database:, sql: case retired {
+    False ->
+      "insert into creature_auto_attack (creature_id, spell4_id, order_index, source) values ("
+      <> values
+      <> ")"
+    True ->
+      "with run as (insert into retail_record_import (input_sha256, auto_attacks_added, auto_attacks_retired, auto_attacks_kept, specials_added, specials_retired, specials_kept) values (repeat('a', 64), 0, 1, 0, 0, 0, 0) returning id) "
+      <> "insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id, retired_by_import) select "
+      <> values
+      <> ", run.id, run.id from run"
+  })
+}
+
+/// The spells the kind of a creature loads with, the first and then the alternates.
+fn spells_of_load(
+  key key: table_store.Key,
+  creature creature: Int,
+) -> List(Int) {
+  let kind =
+    creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: creature,
+    )
+  [
+    kind.attack_spell4_id.value,
+    ..list.map(kind.alternate_spell4_ids, fn(spell) { spell.value })
+  ]
+}
+
+pub fn the_load_gives_a_creature_the_set_its_look_mates_hold_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 12487, 12537 and 13277 hold look group 28300 and the claws' pair in three
+  // stored retail rows each; 11710 of the group holds nothing and has no row.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: look_candidate_row())
+  list.each([12_487, 12_537, 13_277], fn(creature) {
+    insert_retail_row(
+      database:,
+      creature:,
+      spell4: 2605,
+      order: 0,
+      retired: False,
+    )
+    insert_retail_row(
+      database:,
+      creature:,
+      spell4: 2607,
+      order: 1,
+      retired: False,
+    )
+  })
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with the group's retail rows loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605, 2607]
+    as "the creature strikes with the claws' pair its look-mates hold, in order"
+  // The same creature with a row of its own keeps that row.
+  let with_row = database_support.new_database(on: database_support.shared())
+  content_support.change(database: with_row, sql: look_candidate_row())
+  list.each([12_487, 12_537, 13_277], fn(creature) {
+    insert_retail_row(
+      database: with_row,
+      creature:,
+      spell4: 2605,
+      order: 0,
+      retired: False,
+    )
+  })
+  insert_retail_row(
+    database: with_row,
+    creature: 11_710,
+    spell4: 5649,
+    order: 0,
+    retired: False,
+  )
+  insert_retail_row(
+    database: with_row,
+    creature: 11_710,
+    spell4: 5652,
+    order: 1,
+    retired: False,
+  )
+  let #(loaded, key) = content_support.load(database: with_row)
+  assert loaded == Ok(Nil) as "a database with the creature's own rows loads"
+  assert spells_of_load(key:, creature: 11_710) == [5649, 5652]
+    as "a creature with a row of its own keeps it, not the look-mates' set"
+}
+
+pub fn the_load_writes_no_look_share_guess_to_the_database_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: look_candidate_row())
+  insert_retail_row(
+    database:,
+    creature: 12_487,
+    spell4: 2605,
+    order: 0,
+    retired: False,
+  )
+  let rows = fn() {
+    #(
+      content_support.count(
+        database:,
+        sql: "select count(*) from creature_auto_attack",
+      ),
+      content_support.count(
+        database:,
+        sql: "select count(*) from creature_kind",
+      ),
+    )
+  }
+  let before = rows()
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605]
+    as "the guess is in the kinds the load put"
+  assert rows() == before
+    as "and no row of creature_auto_attack or creature_kind was written for it"
+}
+
+pub fn a_retail_row_retired_by_an_import_does_not_feed_the_look_share_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `load_creature_auto_attacks.sql` leaves out the rows an import retired, so a retired row
+  // is never one a creature's look-mates hold (the real databases hold none, so only a test
+  // shows the path).
+  let all_retired = database_support.new_database(on: database_support.shared())
+  content_support.change(database: all_retired, sql: look_candidate_row())
+  list.each([12_487, 12_537], fn(creature) {
+    insert_retail_row(
+      database: all_retired,
+      creature:,
+      spell4: 2605,
+      order: 0,
+      retired: True,
+    )
+  })
+  let #(loaded, key) = content_support.load(database: all_retired)
+  assert loaded == Ok(Nil)
+    as "a database whose group rows are all retired loads"
+  assert spells_of_load(key:, creature: 11_710) == [5649]
+    as "with every row of the group retired the creature keeps the punch"
+  let one_live = database_support.new_database(on: database_support.shared())
+  content_support.change(database: one_live, sql: look_candidate_row())
+  insert_retail_row(
+    database: one_live,
+    creature: 12_487,
+    spell4: 2605,
+    order: 0,
+    retired: False,
+  )
+  insert_retail_row(
+    database: one_live,
+    creature: 12_537,
+    spell4: 5649,
+    order: 0,
+    retired: True,
+  )
+  let #(loaded, key) = content_support.load(database: one_live)
+  assert loaded == Ok(Nil) as "a database with a live and a retired row loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605]
+    as "the live row's set is the group's: the retired row of another set is no mate's"
+}
+
+pub fn a_stored_row_of_another_source_does_not_feed_the_look_share_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A `world_database` row is a stored row the creature it names keeps, but the look share
+  // is a guess from the retail record: only `retail_record` rows feed it.
+  let world_row = fn(database) {
+    content_support.change(
+      database:,
+      sql: "insert into creature_auto_attack (creature_id, spell4_id, order_index, source, source_row) values (12487, 5649, 0, 'world_database', 1)",
+    )
+  }
+  let alone = database_support.new_database(on: database_support.shared())
+  content_support.change(database: alone, sql: look_candidate_row())
+  world_row(alone)
+  let #(loaded, key) = content_support.load(database: alone)
+  assert loaded == Ok(Nil) as "a database with a world database row loads"
+  assert spells_of_load(key:, creature: 12_487) == [5649]
+    as "the creature the row names keeps it"
+  assert spells_of_load(key:, creature: 11_710) == [5649]
+    as "its look-mate takes nothing from it: the punch"
+  let with_retail = database_support.new_database(on: database_support.shared())
+  content_support.change(database: with_retail, sql: look_candidate_row())
+  world_row(with_retail)
+  insert_retail_row(
+    database: with_retail,
+    creature: 12_537,
+    spell4: 2605,
+    order: 0,
+    retired: False,
+  )
+  let #(loaded, key) = content_support.load(database: with_retail)
+  assert loaded == Ok(Nil) as "a database with both sources loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605]
+    as "the retail creature's set is the group's: the world database row does not make it two sets"
 }

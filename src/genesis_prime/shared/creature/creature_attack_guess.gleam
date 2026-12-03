@@ -78,26 +78,46 @@ pub type Held {
   Held(item_slot_id: Int, model: String)
 }
 
+/// The look a creature shares: its `creature2DisplayGroupId` and the spell sets, in turn, of
+/// the retail creatures of that group (one set for each creature with stored retail rows).
+pub type Look {
+  Look(group_id: Int, mates: List(List(Int)))
+}
+
 /// What the rule needs to know of one creature.
 pub type Candidate {
   Candidate(
     creature_id: Int,
-    own_faction: Int,
     held: Held,
     fights: Bool,
     has_own_attack_row: Bool,
     spawn_factions: List(Int),
+    look: Look,
+    apart: Option(Apart),
   )
+}
+
+/// A creature the coverage measure counts on a line of its own.
+pub type Apart {
+  SpecialsOnly
+  KillNamedUntargetable
 }
 
 /// The signal a guess comes from.
 pub type Basis {
   HeldWeapon(Family)
+  LookShare(group_id: Int, mates: Int)
 }
 
 /// A creature's guessed attacks, in turn.
 pub type Guess {
-  Guess(creature_id: Int, spells: List(Int), basis: Basis, spawns: Int)
+  Guess(
+    creature_id: Int,
+    spells: List(Int),
+    basis: Basis,
+    spawns: Int,
+    apart: Option(Apart),
+  )
 }
 
 /// Why a creature keeps the punch.
@@ -110,12 +130,14 @@ pub type Reason {
   NotAWeapon
   HammerScytheSpear(folder: String)
   NoSharedAttack(folder: Option(String))
+  NoRetailGroupMate
+  GroupHoldsSeveralSets
   GuessRefused(spell4_id: Int, rule: String)
 }
 
 /// A creature that keeps the punch.
 pub type Punch {
-  Punch(creature_id: Int, reason: Reason, spawns: Int)
+  Punch(creature_id: Int, reason: Reason, spawns: Int, apart: Option(Apart))
 }
 
 /// The rule's result.
@@ -191,9 +213,19 @@ fn held_of(
   }
 }
 
+/// The spell sets of the retail creatures of each look group, by group id: the creature and its
+/// spells in turn. Group 0 shares with no one.
+pub fn retail_look_sets(
+  tables _tables: table_store.Tables,
+  retail_rows _retail_rows: List(creature_auto_attack.Row),
+) -> Dict(Int, List(#(Int, List(Int)))) {
+  dict.new()
+}
+
 /// The candidate of one Creature2 row. `with_attack_row` holds the creatures with a kind or
 /// auto-attack row, `with_any_row` those and the ones with a special row (the rows
-/// `combatant.fights` reads); `spawn_factions` the faction of each stored spawn by creature.
+/// `combatant.fights` reads); `spawn_factions` the faction of each stored spawn by creature;
+/// `retail_by_group` the retail creatures of each look group (`retail_look_sets`).
 pub fn candidate_of(
   creature creature: Creature2,
   tables tables: table_store.Tables,
@@ -201,13 +233,13 @@ pub fn candidate_of(
   with_attack_row with_attack_row: Set(Int),
   with_any_row with_any_row: Set(Int),
   spawn_factions spawn_factions: Dict(Int, List(Int)),
+  retail_by_group _retail_by_group: Dict(Int, List(#(Int, List(Int)))),
   factions factions: Factions,
 ) -> Candidate {
   let chosen = creature_faction.chosen_of(factions:, creature2_id: creature.id)
   let rows_factions = dict.get(spawn_factions, creature.id) |> result.unwrap([])
   Candidate(
     creature_id: creature.id,
-    own_faction: result.unwrap(chosen, or: creature.faction_id),
     held: held_of(creature:, tables:),
     fights: combatant.fights(
       kill_named:,
@@ -219,6 +251,8 @@ pub fn candidate_of(
       Ok(faction) -> list.repeat(faction, list.length(rows_factions))
       Error(Nil) -> rows_factions
     },
+    look: Look(group_id: creature.creature2_display_group_id, mates: []),
+    apart: None,
   )
 }
 
@@ -292,7 +326,7 @@ fn judge_one(
 ) -> Result(Guess, Punch) {
   let spawns = list.length(candidate.spawn_factions)
   let punch = fn(reason) {
-    Punch(creature_id: candidate.creature_id, reason:, spawns:)
+    Punch(creature_id: candidate.creature_id, reason:, spawns:, apart: candidate.apart)
   }
   use <- bool.guard(candidate.has_own_attack_row, Error(punch(HasRow)))
   use <- bool.guard(!candidate.fights, Error(punch(TakesNoPartInCombat)))
@@ -314,6 +348,7 @@ fn judge_one(
         spells:,
         basis: HeldWeapon(family),
         spawns:,
+        apart: candidate.apart,
       ))
   }
 }
@@ -354,9 +389,11 @@ pub fn plan(
   kind_rows kind_rows: List(creature_kind.Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  retail_rows retail_rows: List(creature_auto_attack.Row),
   spawns spawns: List(#(Int, Int)),
   factions factions: Factions,
 ) -> Derived {
+  let retail_by_group = retail_look_sets(tables:, retail_rows:)
   let with_attack_row =
     set.union(
       set.from_list(list.map(kind_rows, fn(row) { row.creature_id })),
@@ -387,6 +424,7 @@ pub fn plan(
         with_attack_row:,
         with_any_row:,
         spawn_factions:,
+        retail_by_group:,
         factions:,
       )
     })
@@ -412,6 +450,7 @@ pub fn plan_of_rows(
   kind_rows kind_rows: List(creature_kind.Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  retail_rows retail_rows: List(creature_auto_attack.Row),
   spawn_rows spawn_rows: List(Row),
   factions factions: Factions,
 ) -> Derived {
@@ -421,6 +460,7 @@ pub fn plan_of_rows(
     kind_rows:,
     special_rows:,
     auto_attack_rows:,
+    retail_rows:,
     spawns: nonplayer_spawns(rows: spawn_rows),
     factions:,
   )
@@ -445,6 +485,9 @@ pub fn describe_reason(reason reason: Reason) -> String {
     NoSharedAttack(folder: Some(folder)) ->
       "holds a " <> folder <> ", which has no shared attack"
     NoSharedAttack(folder: None) -> "holds a weapon with no model folder"
+    NoRetailGroupMate -> "its look group holds no retail creature with attack rows"
+    GroupHoldsSeveralSets ->
+      "the retail creatures of its look group hold two or more spell sets"
     GuessRefused(spell4_id:, rule:) ->
       "its guessed Spell4 "
       <> int.to_string(spell4_id)

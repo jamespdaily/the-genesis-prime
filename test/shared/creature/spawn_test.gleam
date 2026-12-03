@@ -3168,6 +3168,7 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
       kind_rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
+      retail_rows: [],
       spawns: [#(24_691, 218), #(11_061, 218)],
       factions: creature_faction.none(),
     )

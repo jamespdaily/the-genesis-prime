@@ -475,6 +475,7 @@ fn read(
       kind_rows:,
       special_rows:,
       auto_attack_rows:,
+      retail_rows: [],
       spawn_rows: rows,
       factions: factions_for_spawns,
     )
