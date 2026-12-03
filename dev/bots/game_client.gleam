@@ -80,6 +80,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
 }
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/message/unit_tag
 import genesis_prime/data/message/unit_target
 import genesis_prime/data/message/unit_threat
 import genesis_prime/data/message/world_message.{WorldMessage}
@@ -748,6 +749,20 @@ pub fn removals_in(frames frames: List(Frame)) -> List(Int) {
         let assert Ok(gone) = unit_destroyed.decode(frame.body)
           as "0x355 decodes"
         Ok(gone.unit_id)
+      }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The unit, its tagger and the tagger's group each 0x93e among the frames names, in order
+/// (opcode.0x93e).
+pub fn tags_in(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x093E -> {
+        let assert Ok(tag) = unit_tag.decode(frame.body) as "0x93e decodes"
+        Ok(#(tag.unit_id, tag.tagger_unit_id, tag.group_id))
       }
       _ -> Error(Nil)
     }

@@ -12,9 +12,7 @@
 
 import bots/fight_bot
 import bots/game_client
-import genesis_prime/data/message/unit_tag
 import genesis_prime/data/table/id
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_spawn
 import gleam/list
 import shared/creature/spawn_support
@@ -26,20 +24,6 @@ import support/game_wire_support.{
 }
 import support/login_support
 import tools/owned_test
-
-/// The 0x93e frames among the frames, as the unit and the tagger and group each names, in order.
-fn tags_in(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == unit_tag.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(tag) = unit_tag.decode(frame.body)
-          as "a 0x93e the server wrote decodes"
-        Ok(#(tag.unit_id, tag.tagger_unit_id, tag.group_id))
-      }
-    }
-  })
-}
 
 pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_tagged_test() -> Nil {
   use <- owned_test.run(180_000)
@@ -92,7 +76,8 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
     as "the second player sees the one creature"
   assert created.tail.tagged_by_unit_id == 0
     as "an untouched creature is created with no tag"
-  assert tags_in(frames: seen) == [] as "and no 0x93e is written for it"
+  assert game_client.tags_in(frames: seen) == []
+    as "and no 0x93e is written for it"
   let unit = created.unit_id
   // The first player strikes it once: the second is told who tagged it, with no group.
   game_client.face(
@@ -113,7 +98,7 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
     as "the strike landed and the creature stands"
   let #(told, have_second) =
     read_settled(time:, game: second, have: have_second)
-  assert tags_in(frames: told) == [#(unit, first_unit, 0)]
+  assert game_client.tags_in(frames: told) == [#(unit, first_unit, 0)]
     as "the second player's client is told the first player tagged the creature, group 0"
   // A third player who comes after is created the creature with the tag in its tail and is sent no 0x93e.
   let #(third, third_character) =
@@ -140,7 +125,7 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
     == #(unit, first_unit)
     as "the create tail names the player who tagged it"
   assert late_created.tail.tagged_by_group_id == 0 as "with no group"
-  assert tags_in(frames: late) == []
+  assert game_client.tags_in(frames: late) == []
     as "and the arrival is sent no 0x93e: the tail carries the tag"
   // The first player runs 100 units away: the creature chases to its leash circle, leashes, and the second player is
   // told the tag is cleared.
@@ -150,7 +135,8 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
   driven_time.advance(time:, ms: 40_000)
   let #(later, _have_second) =
     read_settled(time:, game: second, have: have_second)
-  assert tags_in(frames: list.append(fled, later)) == [#(unit, 0, 0)]
+  assert game_client.tags_in(frames: list.append(fled, later))
+    == [#(unit, 0, 0)]
     as "after the leash the second player's client is told the creature has no tagger"
   game_client.close(game: first)
   game_client.close(game: second)

@@ -196,6 +196,7 @@ import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
 import genesis_prime/data/message/unit_stat.{type UnitStat}
+import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
@@ -898,7 +899,15 @@ pub fn viewer_takes(
         out.Write(Frame(message_id: unit_target.message_id, body:)),
       ])
     }
-    unit_news.Tagged(..) -> #(entered, [])
+    unit_news.Tagged(tagger_unit_id:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let body =
+        bit_stream.must(
+          UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+          unit_tag.encode,
+        )
+      #(entered, [out.Write(Frame(message_id: unit_tag.message_id, body:))])
+    }
     unit_news.Threat(other_unit_id:, threat:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let body =

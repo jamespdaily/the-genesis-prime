@@ -636,10 +636,12 @@ pub fn damage_adds_damage_times_each_effects_threat_multiplier_and_the_top_entry
       "0x908(50, 25) to 2",
       "0x908(50, 25) to 5",
       "Threatened(7, 3) to 5",
+      "0x93e(50) to 2",
+      "0x93e(50) to 5",
       "turn(kind 18, unit 50) to 2",
       "turn(kind 18, unit 50) to 5",
     ]
-    as "10 x 2.0 + 5 x 1.0 = 25 above the aggro threat 1: player 5 is the new target, and the creature turns to it"
+    as "10 x 2.0 + 5 x 1.0 = 25 above the aggro threat 1: player 5 is the new target, the first strike of the fight tags it (the aggro that began the fight tagged no one), and the creature turns to it"
   let #(state, second) =
     tell(
       state:,
