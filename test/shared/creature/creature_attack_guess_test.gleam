@@ -94,16 +94,6 @@ fn looking(mates mates: List(List(Int))) -> Candidate {
   )
 }
 
-/// The stored retail rows of one creature: each spell at its place in the turn.
-fn retail_rows_of(
-  creature_id creature_id: Int,
-  spells spells: List(Int),
-) -> List(creature_auto_attack.Row) {
-  list.index_map(spells, fn(spell4_id, order_index) {
-    creature_auto_attack.Row(creature_id:, spell4_id:, order_index:)
-  })
-}
-
 /// The plan over the fixture tables for creatures at one hostile spawn each, with these retail
 /// rows stored (the rows the load hands in as both the table's rows and the retail ones).
 fn planned_with(
@@ -450,7 +440,7 @@ pub fn a_creature_takes_the_set_its_retail_look_mates_all_hold_test() -> Nil {
   let tables = fixture_tables.shared()
   let rows =
     list.flat_map([12_487, 12_537, 13_277], fn(creature_id) {
-      retail_rows_of(creature_id:, spells: claws)
+      creature_attack_guess.rows_of(creature_id:, spells: claws)
     })
   assert planned_with(tables:, rows:, creatures: [look_candidate])
     == creature_attack_guess.Derived(
@@ -524,7 +514,10 @@ pub fn a_creature_with_no_retail_look_mate_keeps_the_punch_test() -> Nil {
     #("Creature2", look_candidate, [#("creature2DisplayGroupId", Integer(0))]),
     #("Creature2", 12_487, [#("creature2DisplayGroupId", Integer(0))]),
   ])
-  assert punched(tables, retail_rows_of(creature_id: 12_487, spells: claws))
+  assert punched(
+      tables,
+      creature_attack_guess.rows_of(creature_id: 12_487, spells: claws),
+    )
     == [NoRetailGroupMate]
     as "two creatures of group 0 are not look-mates"
 }
@@ -541,7 +534,7 @@ pub fn one_retail_look_mate_is_enough_and_is_counted_apart_test() -> Nil {
   assert list.map(
       planned_with(
         tables:,
-        rows: retail_rows_of(creature_id: 12_487, spells: claws),
+        rows: creature_attack_guess.rows_of(creature_id: 12_487, spells: claws),
         creatures: [look_candidate],
       ).guesses,
       fn(guess) { guess.basis },
@@ -624,7 +617,7 @@ pub fn only_stored_rows_feed_the_join_never_another_guess_test() -> Nil {
     as "its look-mate does not take that guess"
   // With a stored row for a third creature of the group, the same two creatures divide as
   // the rule says: the staff holder keeps its weapon's guess and the other takes the row's set.
-  let rows = retail_rows_of(creature_id: 12_487, spells: claws)
+  let rows = creature_attack_guess.rows_of(creature_id: 12_487, spells: claws)
   let with_row =
     planned_with(tables:, rows:, creatures: [staff_holder, look_candidate])
   assert list.map(with_row.guesses, fn(guess) {
@@ -694,10 +687,10 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   ]
   let rows =
     list.flatten([
-      retail_rows_of(creature_id: 12_487, spells: claws),
-      retail_rows_of(creature_id: 12_537, spells: claws),
-      retail_rows_of(creature_id: 12_518, spells: claws),
-      retail_rows_of(creature_id: 25_977, spells: [5649]),
+      creature_attack_guess.rows_of(creature_id: 12_487, spells: claws),
+      creature_attack_guess.rows_of(creature_id: 12_537, spells: claws),
+      creature_attack_guess.rows_of(creature_id: 12_518, spells: claws),
+      creature_attack_guess.rows_of(creature_id: 25_977, spells: [5649]),
     ])
   let derived =
     creature_attack_guess.plan(

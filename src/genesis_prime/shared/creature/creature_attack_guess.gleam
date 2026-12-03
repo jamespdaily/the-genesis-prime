@@ -324,7 +324,7 @@ fn family_held(held held: Held) -> Result(Family, Reason) {
 }
 
 /// The in-memory auto-attack rows of a creature's spells, in turn.
-fn rows_of(
+pub fn rows_of(
   creature_id creature_id: Int,
   spells spells: List(Int),
 ) -> List(creature_auto_attack.Row) {
