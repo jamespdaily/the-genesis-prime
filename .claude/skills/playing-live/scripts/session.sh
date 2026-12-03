@@ -15,7 +15,8 @@
 # a lock whose owner is gone is never taken over, and the refusal points at --recover. The lock's
 # owner record also holds what the run has started, so --recover can end it. The run works on its own
 # database, a copy of genesis_play made with that as its template (genesis_play is never written, and
-# the copy fails while another session is connected to genesis_play). The server and the verdict read
+# the copy fails while another session is connected to genesis_play) and given the migrations this
+# checkout has that genesis_play lacks. The server and the verdict read
 # the copy, and it is dropped after the verdict, a failed one too: the recordings and the report keep
 # the evidence, and the verdict's lines name the values it compared. --verdict reads genesis_play.
 # genesis_play is the play Postgres container's database (scripts/workflow/play_service), reached on 127.0.0.1
@@ -366,6 +367,13 @@ make_run_database() {
     esac
   fi
   step "run database: $name made from $dev_database"
+  # The play database holds the migrations the play server's build had at its last restart; this
+  # checkout may add more (a step's own), which the server refuses to start without. The run's copy
+  # takes them, and genesis_play is never written.
+  if ! err=$(scripts/data/apply_migrations.sh "$name" 2>&1); then
+    fail "could not apply this checkout's migrations to the run database $name: $err"
+  fi
+  step "run database: $name holds this checkout's migrations"
   # The committed recording replays with no spawns (the replay's settings stand none), so the run
   # stands none either: a recording made with the world database's spawns holds creatures' news the
   # replay can never take. empty_world_content.sql says what goes (the spawns and the import record
