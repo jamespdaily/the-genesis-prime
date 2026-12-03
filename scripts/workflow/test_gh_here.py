@@ -18,14 +18,17 @@ SCRIPT = HERE / "gh_here.sh"
 
 RUNNABLE = shutil.which("bash") is not None
 
+LOGIN = "jamespdaily"
+
 GH_STUB = """#!/bin/bash
 if [ "$1" = auth ] && [ "$2" = token ]; then
   echo "$*" >> "$PLANT_DIR/asked"
   if [ -n "${PLANT_TOKEN_FAILS:-}" ]; then echo "no token" >&2; exit 1; fi
-  echo "$PLANT_TOKEN"
+  if [ "$3" != --user ] || [ -z "$4" ]; then echo "no login named" >&2; exit 1; fi
+  echo "token-of-$4"
   exit 0
 fi
-{ echo "GH_TOKEN=${GH_TOKEN:-}"; echo "ARGS=$*"; } > "$PLANT_DIR/seen"
+{ echo "GH_TOKEN=${GH_TOKEN:-}"; printf 'ARG=%s\\n' "$@"; } > "$PLANT_DIR/seen"
 """
 
 
@@ -45,7 +48,6 @@ class GhHereTest(unittest.TestCase):
         environment = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
             "PLANT_DIR": str(self.dir),
-            "PLANT_TOKEN": "token-from-gh",
         }
         environment.update(env)
         return subprocess.run(
@@ -53,12 +55,21 @@ class GhHereTest(unittest.TestCase):
         )
 
     def test_gh_here_runs_gh_with_the_repositorys_own_login_token_test(self) -> None:
-        run = self.run_script("issue", "view", "5", "--json", "title")
+        arguments = ["issue", "create", "--title", "a title with spaces and a * wildcard", "--body", "", "--label", "x y"]
+        run = self.run_script(*arguments)
         self.assertEqual(run.returncode, 0, run.stderr)
-        seen = (self.dir / "seen").read_text()
-        self.assertIn("GH_TOKEN=token-from-gh", seen, "the token of the login gh holds is passed")
-        self.assertIn("ARGS=issue view 5 --json title", seen, "the arguments follow unchanged")
-        self.assertIn("auth token --user ", (self.dir / "asked").read_text(), "the login's token is asked for")
+        seen = (self.dir / "seen").read_text().split("\n")
+        self.assertEqual(seen[0], f"GH_TOKEN=token-of-{LOGIN}", "the token of this repository's own login is passed")
+        self.assertEqual(
+            seen[1:-1],
+            [f"ARG={argument}" for argument in arguments],
+            "every argument follows unchanged, one by one: spaces, an empty one and a wildcard kept",
+        )
+        self.assertEqual(
+            (self.dir / "asked").read_text().strip(),
+            f"auth token --user {LOGIN}",
+            "exactly the repository's own login's token is asked for",
+        )
 
     def test_gh_here_leaves_a_token_already_set_alone_test(self) -> None:
         run = self.run_script("repo", "view", GH_TOKEN="already-set")

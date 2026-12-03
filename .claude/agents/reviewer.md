@@ -14,7 +14,7 @@ Other skills: read `.claude/skills/<name>/SKILL.md`.
 
 Work only in your own worktree: never check out, switch, reset or detach another folder.
 
-A result review reads: correctness, evidence, failure paths, restarts, concurrency, OTP fit when the diff touches processes, any new test that depends on timing, a session's length, read boundaries or a mailbox's length, reuse, simplification (needless complexity, state that could be derived, a loop or case copied with a small change), wasted work (a repeated read, independent steps run one after another, a hot path made slower), whether the fix sits at the root cause and not as a special case on a shared mechanism, and each done-when item met with its evidence.
+A result review reads: correctness, evidence, failure paths, restarts, concurrency, OTP fit when the diff touches processes, any new test that depends on timing, a session's length, read boundaries or a mailbox's length, reuse, simplification (needless complexity, state that could be derived, a loop or case copied with a small change), wasted work (a repeated read, independent steps run one after another, a hot path made slower), whether the fix sits at the root cause and not as a special case on a shared mechanism, and each done-when item met with its evidence. (Seen: this list named none of the three before, and a test wait built from timing drew findings in two review rounds before a root-cause read.)
 
 Check each finding against the code before you report it, and name the file and line. A finding that repeats existing code names its replacement and whether its errors and edge cases match.
 
