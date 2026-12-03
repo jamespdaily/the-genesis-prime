@@ -170,6 +170,7 @@ class CitationsTest(unittest.TestCase):
                 ("CLAUDE.md", "`step_measure.py`", ["scripts/workflow/step_measure.py"], False),
                 ("CLAUDE.md", "`client.sh start`", [], True),
                 ("CLAUDE.md", "`client.sh start`", [".claude/skills/playing-live/scripts/client.sh"], False),
+                ("CLAUDE.md", "in `~/.genesis-prime/env.sh`, and reads env.sh", [], False),
                 ("CLAUDE.md", "run `./check fast`", [], True),
                 ("CLAUDE.md", "run `./check fast`", ["check"], False),
                 ("CLAUDE.md", "run `./setup-check`", [], True),
