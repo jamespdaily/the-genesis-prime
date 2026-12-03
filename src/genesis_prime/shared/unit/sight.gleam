@@ -31,6 +31,18 @@ pub fn sees(first first: Place, second second: Place) -> Bool {
   squared_distance(first:, second:) <=. range *. range
 }
 
+/// Whether the place is within sight of a sphere of `radius` around `centre`: the distance to its centre is at most
+/// `range` plus the radius, inclusive, in three dimensions. A player that sees a place of the sphere sees it, and
+/// the sphere holds every place a creature that walks a route can be at, so the map needs no place of the creature.
+pub fn sees_within(
+  place place: Place,
+  centre centre: Place,
+  radius radius: Float,
+) -> Bool {
+  squared_distance(first: place, second: centre)
+  <=. { range +. radius } *. { range +. radius }
+}
+
 /// The square of the distance between two places, in three dimensions: compared
 /// with a squared range, it needs no root.
 pub fn squared_distance(first first: Place, second second: Place) -> Float {

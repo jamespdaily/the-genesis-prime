@@ -52,22 +52,13 @@ fn entered() {
 /// A creature of the route planted for spawn 1 in `book`, standing at x = `x`, with the map clock starting at
 /// `origin` and one viewer; not started.
 fn routed(book book: store.Key, x x: Float, origin origin: Int) -> State {
-  creature.new(Settings(
-    creature: CreatureStart(
-      map: ship,
-      incarnation: 1,
-      unit_id: 7,
-      life: 3,
-      spawn: spawn_source.Stored(id: SpawnId(1)),
-      clock_origin_ms: origin,
-      viewers: [#(map_support.address(number: 1), generation.first())],
-      ring: [],
-    ),
-    spawn: spawn_support.battle_beast(number: 1, x:),
-    kind: map_spawn_support.default_kinds().default,
-    numbers: spawn_support.numbers,
-    route: Some(route_support.key_of(content: book, spawn: 1)),
-  ))
+  route_support.creature(
+    book: Some(book),
+    x:,
+    unit_id: 7,
+    origin_ms: origin,
+    viewers: [1],
+  )
 }
 
 /// The creature started at `at_ms`.

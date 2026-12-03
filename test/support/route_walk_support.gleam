@@ -5,11 +5,21 @@
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step.{CreatureStart}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
 }
+import genesis_prime/unit/creature/creature.{type State, Settings}
 import gleam/list
+import gleam/option.{type Option}
+import map/map_support
+import shared/creature/spawn_support
+import support/map_spawn_support
 
 /// The world of the Battle Beast tests (`spawn_support.battle_beast`).
 pub const world_id = 3460
@@ -135,4 +145,34 @@ fn node(
     delay:,
     fovy: 0.0,
   )
+}
+
+/// A Battle Beast of spawn 1 standing at x = `x` that walks the route of spawn 1 in the book under `book` (none
+/// for a creature of no route), unit `unit_id`, its clock starting at `origin_ms` and its first viewers the players
+/// of these connections; not started.
+pub fn creature(
+  book book: Option(store.Key),
+  x x: Float,
+  unit_id unit_id: Int,
+  origin_ms origin_ms: Int,
+  viewers viewers: List(Int),
+) -> State {
+  creature.new(Settings(
+    creature: CreatureStart(
+      map: MapId(world_id:, instance: 0),
+      incarnation: 1,
+      unit_id:,
+      life: 3,
+      spawn: spawn_source.Stored(id: SpawnId(1)),
+      clock_origin_ms: origin_ms,
+      viewers: list.map(viewers, fn(number) {
+        #(map_support.address(number:), generation.first())
+      }),
+      ring: [],
+    ),
+    spawn: spawn_support.battle_beast(number: 1, x:),
+    kind: map_spawn_support.default_kinds().default,
+    numbers: spawn_support.numbers,
+    route: option.map(book, fn(content) { key_of(content:, spawn: 1) }),
+  ))
 }

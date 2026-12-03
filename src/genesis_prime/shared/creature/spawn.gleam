@@ -290,7 +290,15 @@ pub type WorldSpawns {
     by_id: Dict(SpawnId, Spawn),
     objects: Dict(SpawnId, StaticObject),
     cells: Cells,
+    bounds: Dict(SpawnId, RouteBound),
   )
+}
+
+/// The sphere that holds every place a creature that walks a route can be at (`creature_route.bound`): a player
+/// sees the creature whenever the player is within sight of the sphere, with no tracking of where in it the
+/// creature is. The centre carries the world of the spawn.
+pub type RouteBound {
+  RouteBound(centre: Place, radius: Float)
 }
 
 /// The spawns as a world's term holds them: the creatures and the static objects
@@ -310,6 +318,43 @@ pub fn world_spawns(
       }),
       list.map(objects, fn(object) {
         #(object.id, start_place.x(object.place), start_place.z(object.place))
+      }),
+    )),
+    bounds: dict.new(),
+  )
+}
+
+/// The world's spawns with the creatures that walk a route found by the sphere of their route, as they must be in
+/// sight: each such spawn is in every cell its sphere touches, and `bounds` names it. A bound of a spawn the world
+/// does not start is left out.
+pub fn with_routes(
+  world world: WorldSpawns,
+  bounds bounds: Dict(SpawnId, RouteBound),
+) -> WorldSpawns {
+  let bounds = dict.filter(bounds, fn(id, _) { dict.has_key(world.by_id, id) })
+  WorldSpawns(
+    ..world,
+    bounds:,
+    cells: spawn_cell.index_spread(list.append(
+      list.map(dict.to_list(world.by_id), fn(entry) {
+        let #(id, spawn) = entry
+        let radius = case dict.get(bounds, id) {
+          Ok(bound) -> bound.radius
+          Error(Nil) -> 0.0
+        }
+        let centre = case dict.get(bounds, id) {
+          Ok(bound) -> bound.centre
+          Error(Nil) -> spawn.place
+        }
+        #(id, start_place.x(centre), start_place.z(centre), radius)
+      }),
+      list.map(dict.to_list(world.objects), fn(entry) {
+        #(
+          entry.0,
+          start_place.x({ entry.1 }.place),
+          start_place.z({ entry.1 }.place),
+          0.0,
+        )
       }),
     )),
   )
@@ -398,7 +443,12 @@ fn standing_of(
 
 /// A world with no spawn.
 pub fn no_spawns() -> WorldSpawns {
-  WorldSpawns(by_id: dict.new(), objects: dict.new(), cells: spawn_cell.empty())
+  WorldSpawns(
+    by_id: dict.new(),
+    objects: dict.new(),
+    cells: spawn_cell.empty(),
+    bounds: dict.new(),
+  )
 }
 
 /// What the selection found: the spawns that start, in a `WorldSpawns` for each

@@ -10,107 +10,21 @@
 ////   grown by a third of the longest leg for a curve and by the offset's length.
 //// These tests read the whole files, so they are tagged `world_data` and skipped where either is missing.
 
-import envoy
 import genesis_prime/data/kind/spline_kind
-import genesis_prime/data/table/loader/store
-import genesis_prime/data/table/spline2
-import genesis_prime/data/table/spline2_node
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
-import genesis_prime/shared/creature/creature_route_book.{
-  type SpawnRoute, SpawnRoute,
-}
-import gleam/dict.{type Dict}
+import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
 import gleam/string
-import simplifile
-import support/client_tables
+import support/route_world_data.{
+  route_book_of, spawn_routes, spawns, tables, world_data_present,
+}
 import tools/owned_test
 import unitest
-
-/// The spawn's world and place, by its row id in `spawn.tsv`.
-type Spawns =
-  Dict(Int, #(Int, Vector))
-
-fn world_data_present() -> Bool {
-  envoy.get("GENESIS_WORLD_DATA") != Error(Nil) && client_tables.present()
-}
-
-fn lines_of(file file: String) -> List(List(String)) {
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let assert Ok(text) = simplifile.read(folder <> "/" <> file)
-    as "the world database file reads"
-  let assert [_header, ..lines] = string.split(text, "\n")
-  list.filter(lines, fn(line) { line != "" })
-  |> list.map(fn(line) { string.split(line, "\t") })
-}
-
-fn number(text: String) -> Float {
-  let assert Ok(value) = case int.parse(text) {
-    Ok(whole) -> Ok(int.to_float(whole))
-    Error(Nil) -> float.parse(text)
-  }
-    as "the world database holds a number"
-  value
-}
-
-fn whole(text: String) -> Int {
-  let assert Ok(value) = int.parse(text)
-    as "the world database holds a whole number"
-  value
-}
-
-fn spawns() -> Spawns {
-  lines_of(file: "spawn.tsv")
-  |> list.map(fn(fields) {
-    let assert [id, _, _, world, _, x, y, z, ..] = fields
-      as "a spawn row has its columns"
-    #(whole(id), #(whole(world), #(number(x), number(y), number(z))))
-  })
-  |> dict.from_list
-}
-
-fn spawn_routes(spawns spawns: Spawns) -> List(SpawnRoute) {
-  lines_of(file: "spawn_spline.tsv")
-  |> list.map(fn(fields) {
-    let assert [id, spline, mode, speed, fx, fy, fz] = fields
-      as "a route row has its columns"
-    let assert Ok(#(world, _)) = dict.get(spawns, whole(id))
-      as "every route names a spawn"
-    SpawnRoute(
-      spawn_id: whole(id),
-      world_id: world,
-      spline_id: whole(spline),
-      mode: whole(mode),
-      speed: number(speed),
-      offset: #(number(fx), number(fy), number(fz)),
-    )
-  })
-}
-
-/// The client's tables, as the server's start reads them.
-fn tables() -> store.Tables {
-  client_tables.shared()
-}
-
-/// The route book of these routes over the client's real splines.
-fn route_book_of(
-  tables tables: store.Tables,
-  routes routes: List(SpawnRoute),
-) -> creature_route_book.RouteBook {
-  let assert Ok(book) =
-    creature_route_book.build(
-      routes:,
-      splines: spline2.all(tables),
-      nodes: spline2_node.all(tables),
-    )
-    as "every route of the world database is a route"
-  book
-}
 
 fn horizontal_length(a: Vector, b: Vector) -> Float {
   result.unwrap(

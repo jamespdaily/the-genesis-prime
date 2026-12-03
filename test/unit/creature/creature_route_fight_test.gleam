@@ -13,14 +13,9 @@
 
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/loader/store
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/address/generation
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent, ServiceTimerFired,
-  Started, Told,
+  type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started, Told,
 }
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
@@ -28,13 +23,12 @@ import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/shared/unit/unit_properties.{Change}
-import genesis_prime/unit/creature/creature.{type State, Settings}
+import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import map/map_support
-import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
@@ -43,8 +37,6 @@ import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
-
-const ship = MapId(world_id: 3460, instance: 0)
 
 /// A patroller of spawn 1 at x = 0 of the book's route, the clock starting at 0, one viewer (number 1), started at 0.
 fn patrolling(book book: store.Key) -> State {
@@ -55,24 +47,16 @@ fn patrolling(book book: store.Key) -> State {
 fn patrol_start(
   book book: store.Key,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  let state =
-    creature.new(Settings(
-      creature: CreatureStart(
-        map: ship,
-        incarnation: 1,
-        unit_id: 7,
-        life: 3,
-        spawn: spawn_source.Stored(id: SpawnId(1)),
-        clock_origin_ms: 0,
-        viewers: [#(map_support.address(number: 1), generation.first())],
-        ring: [],
-      ),
-      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
-      kind: map_spawn_support.default_kinds().default,
-      numbers: spawn_support.numbers,
-      route: Some(route_support.key_of(content: book, spawn: 1)),
-    ))
-  creature.step(state, support.input_at_ms(ms: 0, event: OwnEvent(Started)))
+  creature.step(
+    route_support.creature(
+      book: Some(book),
+      x: 0.0,
+      unit_id: 7,
+      origin_ms: 0,
+      viewers: [1],
+    ),
+    support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+  )
 }
 
 /// A route of this mode over a leg of `length`, 10 units a second.

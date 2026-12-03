@@ -8,32 +8,23 @@
 //// - The held unit state of the tests is state 6 for 8,500 ms (`inbound_support.rows`).
 
 import genesis_prime/data/table/loader/store
-import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/platform/address/generation
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent, ServiceTimerFired,
-  Started, TimerId, Told,
+  type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started,
+  TimerId, Told,
 }
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/unit/creature/creature.{type State, Settings}
+import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/creature/creature_guard
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import map/map_support
-import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/inbound_support
-import support/map_spawn_support
 import support/route_walk_support as route_support
 import tools/owned_test
-
-const ship = MapId(world_id: 3460, instance: 0)
 
 pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -129,26 +120,10 @@ fn numbers(from from: Int, to to: Int) -> List(Int) {
 fn started(
   book book: Option(store.Key),
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  let state =
-    creature.new(Settings(
-      creature: CreatureStart(
-        map: ship,
-        incarnation: 1,
-        unit_id: 7,
-        life: 3,
-        spawn: spawn_source.Stored(id: SpawnId(1)),
-        clock_origin_ms: 0,
-        viewers: [#(map_support.address(number: 1), generation.first())],
-        ring: [],
-      ),
-      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
-      kind: map_spawn_support.default_kinds().default,
-      numbers: spawn_support.numbers,
-      route: option.map(book, fn(content) {
-        route_support.key_of(content:, spawn: 1)
-      }),
-    ))
-  creature.step(state, support.input_at_ms(ms: 0, event: OwnEvent(Started)))
+  creature.step(
+    route_support.creature(book:, x: 0.0, unit_id: 7, origin_ms: 0, viewers: [1]),
+    support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+  )
 }
 
 fn told(
