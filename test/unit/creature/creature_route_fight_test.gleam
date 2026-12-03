@@ -173,8 +173,16 @@ fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
 fn struck_at_50(
   from_x from_x: Float,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  struck_on(mode: 0, from_x:)
+}
+
+/// The same for a route of this mode (2 goes there and back).
+fn struck_on(
+  mode mode: Int,
+  from_x from_x: Float,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
-    state: patrolling(book: book_of(mode: 0, length: 100.0)),
+    state: patrolling(book: book_of(mode:, length: 100.0)),
     at_ms: 5000,
     message: route_support.strike(from_x:, damage: 3, controls: []),
   )
@@ -1227,15 +1235,6 @@ pub fn a_held_patroller_in_range_fights_from_where_it_stands_test() -> Nil {
     as "no route timer runs from the stand on"
 }
 
-/// A patroller struck at 5 s from x = 52 (the fight starts at x = 50), with the steps of its start.
-fn struck_patroller() -> #(State, QuietServiceStep(creature.Outgoing)) {
-  tell(
-    state: patrolling(book: book_of(mode: 2, length: 100.0)),
-    at_ms: 5000,
-    message: route_support.strike(from_x: 52.0, damage: 3, controls: []),
-  )
-}
-
 fn killing_strike() -> creature.Message {
   route_support.strike(from_x: 52.0, damage: 1000, controls: [])
 }
@@ -1261,7 +1260,7 @@ pub fn kills_at_each_step_of_a_routed_fight_test() -> Nil {
     as "K1: a dead creature notices no one"
   // K2: killed before its first attack tick: the corpse stands where it fell, and the tick that fires late finds
   // it dead and does nothing (the death leaves the tick to its generation guard, with no cancel).
-  let #(state, struck) = struck_patroller()
+  let #(state, struck) = struck_on(mode: 2, from_x: 52.0)
   let tick = first_tick(struck)
   let #(state, _) = tell(state:, at_ms: 5500, message: killing_strike())
   assert near(started_at(state:), 50.0) && !fights(state:)
@@ -1309,7 +1308,7 @@ pub fn kills_at_each_step_of_a_routed_fight_test() -> Nil {
     as "K5: the arrival that fires late finds nothing and aggroes no one"
   // K6: the target killed after the notice, before the first tick: it leaves the list, the creature leashes
   // from the first-hit place and walks home, and at the arrival there is no one to aggro.
-  let #(state, _) = struck_patroller()
+  let #(state, _) = struck_on(mode: 2, from_x: 52.0)
   let #(state, fell) =
     tell(state:, at_ms: 5200, message: creature.PlayerDied(by: player))
   assert list.contains(said(taken: fell), "0x89a(0)")

@@ -12,11 +12,10 @@ import genesis_prime/data/table/id.{type PrerequisiteId, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
-import genesis_prime/map/message.{Join, Moved} as map_message
+import genesis_prime/map/message.{Moved} as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEvent, Started, Told,
-  WatchId,
+  type QuietServiceStep, OwnEvent, Started, Told, WatchId,
 }
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_route_book
@@ -32,7 +31,6 @@ import gleam/set.{type Set}
 import map/map_support
 import qcheck
 import shared/creature/spawn_support
-import support/join_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/route_walk_support as route_support
@@ -61,42 +59,13 @@ fn join(
   place place: Place,
   elapsed_ms elapsed_ms: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  joined(
-    state:,
-    connection:,
-    place:,
-    elapsed_ms:,
-    alive: True,
-    hidden: set.new(),
-  )
-}
-
-/// A join of a player alive or dead, for whom these visibility prerequisites fail.
-fn joined(
-  state state: State,
-  connection connection: Int,
-  place place: Place,
-  elapsed_ms elapsed_ms: Int,
-  alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  spawns.step_with_start(
+  spawns.join_hiding_at(
     state:,
     at_ms: started_at_ms + elapsed_ms,
-    event: OwnEvent(Asked(
-      caller: CallerId(connection),
-      message: Join(
-        joiner: ConnectionId(connection),
-        character: map_support.character(100 + connection),
-        place:,
-        alive:,
-        hidden:,
-        start: join_support.start(),
-        ordinal: 1,
-        stamp: step.Now(monotonic_ms: 0, filetime: 0),
-        writer: None,
-      ),
-    )),
+    connection:,
+    place:,
+    alive: True,
+    hidden: set.new(),
   )
 }
 
@@ -318,11 +287,11 @@ fn gate(name name: String, place place: Place, holds holds: Bool) -> Gate {
 /// What the creature is told when the player of the row joins and then sends ready (or, still loading, moves).
 fn told_of(row row: Gate) -> List(String) {
   let #(state, _) =
-    joined(
+    spawns.join_hiding_at(
       state: kept(spawns_all: [row.spawn]),
+      at_ms: started_at_ms + 1000,
       connection: 1,
       place: row.place,
-      elapsed_ms: 1000,
       alive: row.alive,
       hidden: row.hidden,
     )
