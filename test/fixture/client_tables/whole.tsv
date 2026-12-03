@@ -37,6 +37,7 @@ Quest2Difficulty
 QuestDirection
 QuestDirectionEntry
 Race
+RewardProperty
 RewardPropertyPremiumModifier
 Spell4AoeTargetConstraints
 Spell4CCConditions

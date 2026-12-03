@@ -19,6 +19,8 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import simplifile
+import tools/table_folder
 
 /// Where the header ends: the entries' and the text's places count from here.
 const header_end = 0x60
@@ -200,4 +202,24 @@ fn units(
     0 -> Ok(list.reverse(found))
     _ -> units(file:, text_id:, at: at + 2, end:, found: [unit, ..found])
   }
+}
+
+/// Why the client's language file could not be read.
+pub type ReadFailure {
+  /// The file could not be read from disk.
+  Unreadable(file: String, reason: String)
+  /// The file was read and refused.
+  Refused(refusal: Refusal)
+}
+
+/// Reads the client's `en-US.bin` from the folder of the client's other files.
+pub fn read_client_file() -> Result(LanguageFile, ReadFailure) {
+  let file = table_folder.client_files_path() <> "/en-US.bin"
+  use bytes <- result.try(
+    simplifile.read_bits(file)
+    |> result.map_error(fn(error) {
+      Unreadable(file:, reason: simplifile.describe_error(error))
+    }),
+  )
+  read(bytes:) |> result.map_error(Refused)
 }

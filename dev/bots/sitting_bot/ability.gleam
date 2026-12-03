@@ -42,7 +42,6 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import pog
-import simplifile
 import tools/dev_database
 import tools/language_file.{type LanguageFile}
 import tools/table_folder
@@ -80,17 +79,18 @@ pub fn load() -> Result(Known, LoadFailure) {
     server_table.read(from: table_folder.path())
     |> result.map_error(TablesUnreadable),
   )
-  let file = table_folder.client_files_path() <> "/en-US.bin"
-  use bytes <- result.try(
-    simplifile.read_bits(file)
-    |> result.map_error(fn(error) {
-      LanguageUnreadable(file:, reason: simplifile.describe_error(error))
-    }),
-  )
   use language <- result.map(
-    language_file.read(bytes:)
-    |> result.map_error(fn(refusal) {
-      LanguageUnreadable(file:, reason: language_file.describe(refusal:))
+    language_file.read_client_file()
+    |> result.map_error(fn(failure) {
+      case failure {
+        language_file.Unreadable(file:, reason:) ->
+          LanguageUnreadable(file:, reason:)
+        language_file.Refused(refusal:) ->
+          LanguageUnreadable(
+            file: table_folder.client_files_path() <> "/en-US.bin",
+            reason: language_file.describe(refusal:),
+          )
+      }
     }),
   )
   Known(tables:, language:)

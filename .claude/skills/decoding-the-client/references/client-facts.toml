@@ -17016,7 +17016,7 @@ gap = "Read from the saved C, not run. A negative value (the word is used as a s
 statement = "Kind 5's fields, as the client uses them: (1) the Spline2 id; (2) the speed in units a second (a float: above 0.00001 the spline's rate for that speed; exactly -1.0 the spline's own rate for the key -1; any other value, 0 included, a rate of 0, so the unit stays at the start position); (3) the start position along the spline, the sampler's parameter, where 1.0 is the end; (4-6) an offset of three half floats, applied in the path's own frame at each sampled point when any is non-zero, the height then taken from the spline again; (7) the 4-bit walk mode, passed to the spline sampler, where modes 0, 3, 9 and 10 end the segment once the position reaches 1.0; (8) a 32-bit time offset in ms added to the elapsed time; (9) the blend bit, kept at segment word 0xc as kinds 3 and 4 keep theirs; (10) and (11) two bits the client reads and never uses. Position = (now - command time + time offset) x 0.001 x rate + start position."
 proof = "Reader 0x1400adec0 (8eb22adb6de47956): ReadBits32 0x20 to +0, ReadFloat +4, ReadFloat +8, 0x1400a8b70 three ReadBits16 to +0xc/+0xe/+0x10, ReadBits32 4 to +0x14, 0x20 to +0x18, 1 to +0x1c, +0x20, +0x24. Init 0x140781780 (8eb22adb6de47956; disassembly via query.py): it reads data +0x1c (to segment +0xc), +0 (0x140633cb0 lookup, then +0x40), +4 (to +0x44), +8 (to +0x48), +0xc (0x1401adb90 half to float, to +0x50..+0x5c), +0x14 (to +0x60), +0x18 (to +0x64), and no other data word: +0x20 and +0x24 are never loaded. 0x140781818 ucomiss xmm1 ([rbx+0x44]) with 0x140b7a23c (bytes 000080bf, -1.0) / 0x140781824 comiss with 0x140b79cc4 (1e-05) / 0x140781839 call [rax+0x70] (spline vtable 0x140b784d0 slot 0x70 = 0x1407a2ed0, which keys 0x1407a4ce0's per-speed cache; 0x1407a4ce0 sets any speed <= 1e-05 to -1.0), else xorps -> +0x68 = 0. Sampler 0x140781860 (8eb22adb6de47956): (+0x64 - +8 + t) x 0x140b79e98 (bytes, 0.001) x +0x68 + +0x48, passed to slot 0x90 (0x1407a37c0) with mode +0x60, offset +0x50 and speed +0x44; modes in mask 0x609 at value >= 0x140b79f40 (1.0) call 0x14079ab20. 0x1407a37c0 passes the offset to 0x1407a5460 only when x, y or z is non-zero (movmskps & 7); 0x1407a5460 adds x, y, z along the normalised frame vectors, then slot 0x98 resamples and keeps its y. Segment +0xc: tested by StartDuePositionSegments 0x140714120 and UpdateUnitPositionClass 0x1407142a0 on the current segment of the position track (record movement_command.kind_4.blend_bit). ApplyMovementCommand 0x1405b4ab0 case 5 passes the data as read to 0x140713cf0; neither the 0x262 handler 0x1404586e0 nor the 0x638 handler 0x14057a830 tests a kind 5 or 6 (grep for '== 5', 'case 5:', data offsets)."
 grade = "fairly sure"
-gap = "Read from the saved C and the disassembly, not run. What the spline's rate for -1.0 is (likely the nodes' frameTime timing, in 0x1407a4ce0) and what each walk mode 1 to 15 does in 0x1407a3400 are not read. Which frame axis each offset component follows (0x1407a5460's three vectors) is not read; Eldan's lead calls it formation data."
+gap = "Read from the saved C and the disassembly, not run live. The rate, the walk modes and the place over time are in movement_command.kind_5.timing and 0x1407a3400 (emulated); the offset's axes in movement_command.kind_5.offset_axes (read, not run); Eldan's lead calls the offset formation data."
 
 ["movement_command.kind_6.fields"]
 statement = "Kind 6's fields, as the client uses them: (1) the Spline2 ids of the chain (each of 2 nodes or more); (2) the speed, a half float, given to the chain join as the speed key of the splines' per-speed timing; the chain itself always moves at its rate for the key -1.0; (3) the start position along the joined chain, the sampler's parameter; (4) the takeoff height and (5) the landing height: with chain flag 1 or 2 the client adds a takeoff point at the first node with its height replaced by (4), and with flag 4 a landing point at the last node with its height replaced by (5); (6-8) the offset of three half floats, as in kind 5; (9) the 4-bit walk mode, as in kind 5; (10) a 32-bit time offset in ms added to the elapsed time; (11) the chain flags (1 and 2: the takeoff point, 2 also changes its timing marks; 4: the landing point; 1 also holds the unit at the start, its start time following the clock, while the start position is 0.0 and the unit's word 0x16e8 is 0); (12) the blend bit, at segment word 0xc; (13) a bit the client reads and never uses. Position = (now - start time + time offset) x 0.001 x rate + start position."
@@ -17091,14 +17091,14 @@ name = "AddSplineChainTakeoffLanding"
 statement = "Gives a spline's point at a parameter, moved by an offset of three values along the path's own frame when an offset is given, with the height then resampled from the spline."
 proof = "Saved C 0x1407a5460.c (8eb22adb6de47956), lines 91-200: param_5 null returns the point; else x, y, z of param_5 times the normalised frame vectors added to the point, then vtable slot 0x98 and param_2[1] = its height."
 grade = "fairly sure"
-gap = "Which frame vector each component follows is not read."
+gap = "The axes are in movement_command.kind_5.offset_axes, read from the listing and not run (the emulator has no rsqrtss)."
 name = "SampleSplinePointWithOffset"
 
 ["0x1407a2ed0"]
 statement = "A spline's rate for a speed (slot 0x70 of the spline class 0x140b784d0): the per-speed entry made by 0x1407a4ce0, which takes any speed of 0.00001 or less as -1.0; 0 when the entry cannot be made."
 proof = "Saved C 0x1407a2ed0.c and 0x1407a4ce0.c (8eb22adb6de47956); vtable bytes at 0x140b784d0 read with query.py (slot 0x70 = 0x1407a2ed0, 0x90 = 0x1407a37c0); constructor 0x1407a2bb0 sets it."
 grade = "fairly sure"
-gap = "The entry's computation in 0x1407a4ce0 (from the nodes) is not read."
+gap = "This lookup itself is read from the saved C; the entry it returns is BuildSplineSpeedTiming 0x1407a4ce0 (emulated)."
 name = "SplineRateForSpeed"
 
 ["movement_command.kind_7.blend_bit"]
@@ -17715,10 +17715,10 @@ grade = "fairly sure"
 gap = "Result 177's text and whether the player sees any message on the refused dash are not read; the dash meter (SprintMeter addon) hides when current equals maximum, so 0 of 0 shows nothing."
 
 ["opcode.0x17e"]
-statement = "Message 0x17e (382), client to game server: the player starts (1) or stops (0) a sprint. Body: one bit. Sent when the sprint key goes down, after the press check of the sprint spell passes (or gives 0x13d), and when it is released while no sprint cast is the current one; a held sprint whose cast is current is ended with a cancel (0x801 with reason 6) instead. In combat the spell is GameFormula 415's (Spell4 1316 'Sprint - Tier 1', costing 25 of Resource0, resource slot 0, stat 2); out of combat it is GameFormula 1227's (Spell4 80529 'Sprint - Tier 2', no cost), and out of combat on foot the key does anything only while the player.moveSpeed setting is 1 (Run)."
+statement = "Message 0x17e (382), client to game server: the player starts (1) or stops (0) a sprint. Body: one bit. Sent when the SprintModifier input (InputAction 33) is held while a movement input is held (record 0x140398360), after the press check of the sprint spell passes (or gives 0x13d), and when it is released while no sprint cast is the current one; a held sprint whose cast is current is ended with a cancel (0x801 with reason 6) instead. In combat the spell is GameFormula 415's (Spell4 1316 'Sprint - Tier 1', costing 25 of Resource0, resource slot 0, stat 2); out of combat it is GameFormula 1227's (Spell4 80529 'Sprint - Tier 2', no cost), and out of combat on foot the key does anything only while the player.moveSpeed setting is 1 (Run)."
 proof = "Registered in 0x14006c290 (saved C c46bd29540ae9b90 line 357) with size 4, 0x14007e600 (one bit) and writer 0x14007e610. Start 0x1403980a0 (saved C 6ba38d868f75acff): 0x1403980b8 cmp [rax+0x2ac] (the in-combat flag); out of combat and game 0x7258 word 0x14 not 3 or 8: 0x1403980fd cmp dword [rcx+rax*4], 0x1 on the setting levels at 0x140c45df0 (player.moveSpeed, record 0x140c45dd0), return when not 1; then 0x1403982a0 (GameFormula 0x19f in combat, 0x4cb out of it; the dataint by mount state), FindSpell, the press check 0x1403986f0, then 0x140398192 mov edx, 0x17e with 1. Stop 0x1403981c0 (5c0332ef738ce6d5): the current cast's spell matches either sprint spell -> CancelCastWithResult 6; else 0x17e with 0. Both reached from 0x140398360, called by UpdatePlayerMovement 0x1403a25c0 at 0x1403a2878. `gleam run -m tools/table_rows -- GameFormula 415 1227`, `-- Spell4 80529 1316`."
 grade = "fairly sure"
-gap = "The key tests 0x1404daac0, 0x1404dab80, 0x1404dacf0 and 0x1404dad90 and game 0x7258 (taken as the mount state) are not read; not seen live."
+gap = "Game 0x7258 (taken as the mount state) is not read; not seen live: the 2026-12-02 214834 recording (connection 1290) holds no 0x17e (record sprint.in_combat_energy)."
 
 ["sprint.out_of_combat"]
 statement = "Out of combat with player.moveSpeed at 2 (Sprint, the default) the client sends no sprint message: its only sprint report is message 0x63b with the setting, at 0xf1 and on each change. Its own movement runs at run pace whenever the setting is not 0 (Walk) and the walk key is up, and its speed is the base run speed times MoveSpeedMultiplier (property 100). So a faster sprint out of combat comes only from the server raising property 100; the client's sprint spells do it with a UnitPropertyModifier on property 100 (80529 and 1316: +0.5)."
@@ -17846,3 +17846,648 @@ statement = "The items that unlock an AMP (an UnlockInlaidAugment effect, type 1
 proof = "Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=127` (281 rows, 281 spells), `-- ItemSpecial`, `-- Item2`, joined by scratch amp_items.py (spell4IdOnActivate, itemSpecialId00) and amp_join.py (with `-- Spell4 <the 235 ids>` and `-- Prerequisite <their 234 prerequisiteIdCasterCast ids>`: counted over the 468 items: every row a single type 231 comparison 2 condition (flags 0 for 466 items, 1 for 2), objectId0 = dataBits00 for all 468); `-- Item2 74201 30510 30462`; `-- Item2Family 32 16`, `-- Item2Category 130 54`, `-- Item2Type 394 395 396 397 398 399 143`; `-- GameFormula 1214` (dataint0 74201); `-- EldanAugmentation 136` (classId 1); `-- Spell4CastResult 23` (ItemNoSpellId); `client_files.py text 682023 682024 468085 466653`. FillItemInfo 0x1404445d0 listing: 0x140444681 test of the own row's flags for 0x4000; 0x140444765 the GameFormula 1214 row becomes the source; from it 0x14044485b..0x140444863 classRequired, 0x14044487b..0x14044487e prerequisiteId, 0x140444920..0x140444935 offsets 112, 116 and 120 to info 0x1d0, 0x1d4 and 0x1d8, and 0x14044493b..0x140444956 itemSpecialId00 to info 0x1bc only when not 0 (the info is cleared first, saved C 45db9ea8bc8ed260 line 120). UseItem 0x1403998e0 (saved C 62cf432bb170fc9e) line 60: the spell only from properties 0x114, which BuildItemProperties 0x14040c310 sets only with itemSpecialId00 set (ItemSpecial.prerequisiteIdGeneric00); lines 136-143: no quest2IdActivation, info 0x1d0 and 0x1d8 zero, 0x17. A proxy's joined flags are 0x10004 (0x1404445d0.proxy), so the auto-equip branch (line 47) is not taken. StartItemUseCast 0x140398cc0 refuses 25 ItemCharges when maxCharges is set and no charge is left."
 grade = "fairly sure"
 gap = "Not run. Which name and tooltip a proxy shows (the item info keeps the own Item2 id; the reader of the name is not read), and whether a caller of UseItem shows 23 to the player, are not read. The per-instance property block (held item word 10), which UseItem prefers to the info's, is assumed built from the same info; reading its builder would settle it."
+
+# Reward properties: the readers of the player's reward property map (0x92c)
+
+["0x1403a69b0"]
+statement = "Whether the value of reward property TradeskillMatTrading (12) is set: the integer value of that property, data 0, from the reward properties message 0x92c, is not 0; 0 when unset."
+proof = "0x1403a69b0 reads the map at the player object's offset 0x1c00; the map search for key 0xc, the same entry test as 0x1403a6930 (data 0, value type 1, value read, result value != 0). Its one caller is 0x14056a2b0."
+grade = "fairly sure"
+gap = "What the caller 0x14056a2b0 gates with the result is not read."
+
+["0x14075c2a0"]
+statement = "The Lua functions CanCreate and CanInvite of the guild library: they read the integer value of reward property GuildCreateOrInviteAccess (21), data 0, from the reward properties message 0x92c (0 when unset), plus the same property 21 at the data given by the Lua argument (what the argument means, probably the guild type, is not read); the result is that sum != 0."
+proof = "0x14075c2a0 loads the player's map and searches key 0x15 (cmp dword ptr [rax + 0x20], 0x15) with the same entry test as 0x1403a6930 (data 0, value type 1, value read); pointers to it at 0x140b75e38 and 0x140b75e48 sit in the Lua function registration table."
+grade = "fairly sure"
+name = "CanCreate"
+gap = "What the Lua argument means and what the result gates in the guild windows are not read. Review of 2026-12-03: the decompile reads property 21 at data 0 and again at the data given by the argument (FUN_1403abfe0 over the same reward map); no entitlement is read."
+
+["RewardProperty.rewardModifierValueTypeEnum"]
+statement = "The value form of a reward property: 1 is the integer form that message 0x92c writes as type 1; 0 and 2 are the float forms (types 0 and 2 of the value table at 0x140c1f178). Properties 11 to 21, 23, 25, 26, 28, 29, 30, 31, 35 and 37 are type 1; 1 to 5, 7 to 10, 27, 33, 34, 38 and 39 are 0 or 2."
+proof = "gleam run -m tools/table_rows -- RewardProperty: the rows' rewardModifierValueTypeEnum column; the types of the message's value are those of opcode.0x92c (0x140c1f178). The readers 0x1403a6930, 0x1403a69b0, 0x14075c2a0, 0x1403b4d60 and 0x1403b4dd0 each accept an entry only when its value type is 1."
+grade = "fairly sure"
+gap = "That the table column and the message's value type are the same number is read from the 20 properties the readers use (all type 1 in both); no reader of a type 0 or 2 property from the player map at Hybrid was found."
+
+["AccountItemLib.CodeEnumRewardProperty.names"]
+statement = "The ids of the client's reward property enum and their names: 2 CurrencyType, 4 RewardTrackType, 5 OmniBits, 7 Reputation, 9 RestXpAccrual, 10 RestXpCap, 11 CostumeSlots, 12 TradeskillMatTrading, 13 BankSlots, 14 Trading, 15 CommodityOrders, 16 AuctionBids, 17 AuctionListings, 18 AuctionAccess, 19 CommodityAccess, 20 MoneyTradeLimit, 21 GuildCreateOrInviteAccess, 23 CircleMembershipUnlimited, 25 TradeskillMatStackLimit, 26 BagSlots, 27 WakeHereCooldown, 28 GuildHolomarkUnlimited, 29 CharacterSlots, 31 ExtraDecorSlots, 33 OmnibitCap, 34 WorldPvpPrestigeBonus, 35 WorldPvpPrestigeCap, 37 ActiveContractSlots, 38 RotationEssences, 39 AccountCurrency."
+proof = "Bytes at 0x140c375f0 to 0x140c37800: each entry is a pointer to a UTF-16 name and the id; the ids 13, 26 and 29 are those the readers 0x1403b4d60, 0x1403b4dd0 and 0x140024fc0 compare; 14, 12 and 21 those of 0x1403a6930, 0x1403a69b0 and 0x14075c2a0."
+grade = "fairly sure"
+gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 names were re-read from the client program's bytes 0x140c375f0 to 0x140c37800 and match; ids 1 XP, 3 RewardTrackId, 8 OmnibitDropChance and 30 PurchaseDiscount are present and id 6 is absent."
+# Social: group, friends, neighbours and duel messages; the trade check; the mailbox; whisper input (2026-12-02)
+
+["opcode.0x3b4"]
+statement = "Message 0x3b4 (948), client to world server: add a character to the friendship lists by name. Body in wire order: the target's name (wide text), the target's realm name (wide text, empty for the player's own realm), the friendship type (4 bits, FriendshipLib.CharacterFriendshipType: 0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note (wide text). It is sent with the wrapper value 0x0b. The only sender is FriendshipLib.AddByName(type, name, realm, note), realm and note defaulting to empty texts; before sending it checks the note against text rule 12 and, when the note fails, raises FriendshipResult with result 10 and sends nothing. The player context menu's Add Friend, Add Rival and Ignore entries call AddByName with types Friend, Rival and Ignore and only the name; the Friends list's add dialog passes all four. The client has no reader for it: the answer is the server's FriendshipResult and friend-list messages."
+proof = "Registration in 0x14006c290 (saved C line 830): id 0x3b4, record 0x20, sizer 0x14009b210, writer 0x14009b2e0, no reader. Writer 0x14009b2e0 (saved C): WriteWideText of record words 0 and 1, 0x1400a73c0 (4 bits) of the 32-bit word at record 0x10, WriteWideText of record word 3. Sender 0x1405de4d0: instructions 0x1405de4ef mov edx, 0xc; 0x1405de4fd call CheckTextRule on the stack argument (the note); failure 0x1405de525 mov dword [rsp+local_38], 0xa then RaiseUiEvent 'FriendshipResult'; success 0x1405de554 to 0x1405de563 store name (rdx), realm (r8), note (stack) and type (r9d) into the record; 0x1405de53b mov edx, 0x3b4; 0x1405de567 call SendWorldMessageKind0B. Lua: 0x14070d1f0 is named 'AddByName' by the pair at 0x140b73600 (bytes at 0x140b735f8: name pointer 0x140b44d38 'AddByName') in FriendshipLib's table 0x140b735f0 (registration FUN_140057020 'FriendshipLib'); it reads argument 1 as a number into edi (0x14070d20a call 0x140056d60, 0x14070d219 mov edi, eax), arguments 2 to 4 as texts, then 0x14070d2fa mov r9d, edi and 0x14070d30d call 0x1405de4d0. Enum values from the saved C of 0x14070f700. UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 757-762 (Rival, Ignore, Friend) and UI/FriendsList/FriendsList.lua line 1363."
+grade = "fairly sure"
+gap = "The Friendship enum has other entries (2, 4 to 7) not read; the other caller 0x1405e3030 (a slash command, three call sites) is not read; what the server answers with is not read."
+
+["opcode.0x416"]
+statement = "Message 0x416 (1046), client to world server: invite a character to the player's group. Body in wire order: the invitee's name (wide text) and realm name (wide text, empty for the player's own realm). Sent with the wrapper value 3, and only when the name is not empty. Senders: GroupLib.Invite(name, realm) (the player context menu's Invite to Group, the arena team list); a unit's InviteToGroup method, which sends the unit's name and an empty realm; and the slash commands /invite and /i, which split the typed text as a whisper target ('First Last', realm after '@', '-' or '.') and, with no name typed, use the current target's name when the target is a player. The client has no reader for it."
+proof = "Registration in 0x14006c290 (saved C line 265): id 0x416, record 0x10, sizer 0x14007e420, writer 0x14007e4b0, no reader. Writer 0x14007e4b0 (saved C): WriteWideText of record word 0, then of word 1. Senders (saved C): 0x140742950 reads Lua argument 1 and argument 2 (default empty), sends only when the name's first character is not 0; it is named 'Invite' by the pair at 0x140b74e08 (bytes at 0x140b74e00: name pointer 0x1409f958c 'Invite') in GroupLib's table 0x140b74d50. 0x140660130 'InviteToGroup' (pair at 0x140c5b688, name 0x140b2b590): FindUnit of the Lua unit, copies the unit's name, an empty realm. 0x14063bbe0: SplitWhisperTarget, else FindUnit of the current target and unit type 20 (Player); it is registered twice in 0x14063ae00 under texts 0x26c45 and 0x26c46 ('invite', 'i': client_files.py text 158789 158790). UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 709-712."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on the emulator. Which Lua class holds the InviteToGroup method (the table around 0x140c5b688) is not read. The server's answers (group invite result, group join) are not traced here."
+
+["opcode.0x422"]
+statement = "Message 0x422 (1058), client to world server: ask to join a character's group. Body in wire order: the character's name (wide text) and realm name (wide text, empty for the player's own realm), the same layout as 0x416. Sent with the wrapper value 3, only when the name is not empty. Senders: GroupLib.Join(name, realm) (the player context menu's Join Group entry) and the slash command /join. The client has no reader for it."
+proof = "Registration in 0x14006c290 (saved C line 267): id 0x422, record 0x10, sizer 0x14007e420, writer 0x14007e4b0 (as 0x416). Sender 0x1407427b0 (saved C) reads Lua arguments 1 and 2 and sends when the name is not empty; it is named 'Join' by the pair at 0x140b74df8 (bytes at 0x140b74df0: name pointer 0x140b4924c 'Join') in GroupLib's table 0x140b74d50. 0x14063bdc0 is registered in 0x14063ae00 under text 0x73fce ('join': client_files.py text 475086). UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 714-720."
+grade = "fairly sure"
+gap = "The slash command's body 0x14063bdc0 is taken to match /invite's from its callees (SplitWhisperTarget pattern, FindUnit); its saved C was not read line by line."
+
+["opcode.0xec"]
+statement = "Message 0xec (236), client to world server: challenge to a duel. It has no body: the record is one byte and the writer writes nothing, so the message names no opponent. Senders: GameLib.InitiateDuel, which ignores its unit argument (the player context menu's Duel entry passes the target), and the slash command /duel. Both send with the wrapper value 3 and no check of their own. The client has no reader for it."
+proof = "Registration in 0x14006c290 (saved C line 366): id 0xec, record 1, SizeEmptyBody, WriteEmptyBody, no reader. 0x140701120 (saved C): one zeroed byte, SendWorldMessage(game, 0xec), returns 0, reads no Lua argument; named 'InitiateDuel' by the pair at 0x140b73048 (bytes at 0x140b73040: name pointer 0x140b43180). 0x14063e5e0 (saved C) is the same, registered in 0x14063ae00 under text 0x69562 ('duel': client_files.py text 431458). UI/ContextMenuPlayer/ContextMenuPlayer.lua line 733 GameLib.InitiateDuel(unitTarget)."
+grade = "fairly sure"
+gap = "That the server takes the opponent from the player's current target (message 0x185) is inferred from the empty body, not read; the duel answers (invite, accept, forfeit) are not traced."
+
+["opcode.0x168"]
+statement = "Message 0x168 (360), client to world server: send a mail. Body in wire order: the recipient's name, the recipient's realm name, the subject and the message (four wide texts); two 64-bit amounts (the first is sent by both paths, the second only with attachments); a 2-bit value (taken to be the delivery speed); the 32-bit unit id of the mailbox the player stands at (0 without attachments); then 80 raw bytes, ten 64-bit item ids (unused ones 0). The mail compose window's send sends it. Without attachments: a per-mail send limiter, then the recipient name must pass text rule 0, else MailResult 0x35. With attachments: the limiter, the player's Trading reward property (else MailResult 0x9e), MailSystemLib.AtMailbox, and the nearest mailbox within range (GameFormula 237, 20 m; else MailResult 0x41); each attached item is looked up in the inventory and checked, at most ten are sent. The client has no reader for it."
+proof = "Registration in 0x14006c290 (saved C line 379): id 0x168, record 0x88, sizer 0x140089a30, writer 0x140089b50, no reader. Writer (saved C): WriteWideText of record words 0 to 3, WriteUint64 of words 4 and 5, 2 bits of the 32-bit word at 0x30, WriteUintBits 32 of the word at 0x34, WriteBytesAsBits from record word 7 to word 0x11 (80 bytes). Senders (saved C): 0x14062a4c0 (no attachments) and 0x14062a5f0 (attachments: 0x1403a6930 check, FUN_140200220(0xed) range, up to 10 items, error codes 0x40, 0x42, 0x9e, 0x41 raised as MailResult). Both called by 0x1406cc110, the compose window's send, which raises EmailSent; it calls 0x1406b4cf0 (AtMailbox) first on the attachment path. gleam run -m tools/table_rows -- GameFormula 237: datafloat0 20.0."
+grade = "fairly sure"
+gap = "Which 64-bit amount is the gift and which the cash on delivery, and that the 2-bit value is MailSystemLib's delivery speed, are inferred (only the first amount is sent without attachments), not read from the window's setters. The generic error numbers 0x35, 0x40, 0x41, 0x42 and 0x9e are not matched to GameLib.CodeEnumGenericError names. The mail answers are not traced."
+
+["opcode.0x512"]
+statement = "Message 0x512 (1298), client to world server: invite a character to be the player's neighbour (housing). Body in wire order: the character's identity (realm id 14 bits, character id 64 bits) and a name (wide text); a sender fills one or the other. Sent with the wrapper value 0x0b. Senders: HousingLib.NeighborInviteByName(name) (the player context menu's Add Neighbor entry) sends identity 0 and the name; FriendshipLib.NeighborInvite(friendId) sends the friend's identity and an empty name, or raises FriendshipResult 0 and sends nothing when the id is not on the friend list; the slash command /neighbor sends the typed name, or with no name the current target's identity, or raises HousingResult 3 when there is no target. The client has no reader for it."
+proof = "Registration in 0x14006c290 (saved C line 894): id 0x512, record 0x18, sizer 0x140086800, writer 0x140086850, no reader. Writer (saved C): 0x140085170 (14 bits then 64 bits, the identity), then WriteWideText of record word 2. Senders (saved C): 0x140735eb0 named 'NeighborInviteByName' (pair at 0x140b749f8, bytes at 0x140b749f0: name pointer 0x140b47920) in HousingLib's table 0x140b747a0; 0x14070f530 named 'NeighborInvite' (pair at 0x140b73868, name pointer 0x140b451c0) in FriendshipLib's table; 0x1404b9db0 registered in 0x1404b49a0 under text 0x59d77 ('neighbor': client_files.py text 367991). UI/ContextMenuPlayer/ContextMenuPlayer.lua line 778."
+grade = "fairly sure"
+gap = "Read from the saved C; the server's housing answers are not traced."
+
+["0x140085170"]
+statement = "Writes a character identity: the realm id in 14 bits, then the character id in 64 bits."
+proof = "Saved C 0x140085170: the record's first 32-bit word masked 0x3fff and 14 bits written (WriteBitsSlow with 0xe on the slow path), then the 64-bit word at record word 1 in 64 bits."
+grade = "fairly sure"
+gap = "Read from the saved C only; the reader of the same pair is recorded as 14 then 64 bits."
+name = "WriteCharacterIdentity"
+
+["0x1400a73c0"]
+statement = "Writes a 32-bit value's low 4 bits."
+proof = "Saved C 0x1400a73c0: WriteBitsSlow(stream, value, 4) or WriteBits64 with 4."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "WriteBits4"
+
+["0x14007e4b0"]
+statement = "Writes two wide texts, a name and a realm name: the writer of messages 0x416 and 0x422."
+proof = "Saved C 0x14007e4b0: WriteWideText of record word 0, then word 1 when the first succeeded."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "WriteNameAndRealm"
+
+["0x140089b50"]
+statement = "The writer of message 0x168 (send mail); its layout is in opcode.0x168."
+proof = "Saved C 0x140089b50, as cited in opcode.0x168."
+grade = "fairly sure"
+gap = "WriteBytesAsBits is taken to take a start and an end pointer here (record words 7 and 0x11, 80 bytes); its signature is not read."
+name = "WriteMailSend"
+
+["0x14009b2e0"]
+statement = "The writer of message 0x3b4 (add friendship by name); its layout is in opcode.0x3b4."
+proof = "Saved C 0x14009b2e0, as cited in opcode.0x3b4."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "WriteFriendshipAddByName"
+
+["0x140086850"]
+statement = "The writer of message 0x512 (neighbour invite): identity then name."
+proof = "Saved C 0x140086850: 0x140085170 then WriteWideText of record word 2."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "WriteNeighborInvite"
+
+["0x1405de4d0"]
+statement = "Sends message 0x3b4 (opcode.0x3b4) after checking the note against text rule 12."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SendFriendshipAddByName"
+
+["0x14070d1f0"]
+statement = "The Lua function FriendshipLib.AddByName(type, name, realm, note): sends 0x3b4 (opcode.0x3b4)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaFriendshipAddByName"
+
+["0x140742950"]
+statement = "The Lua function GroupLib.Invite(name, realm): sends 0x416 when the name is not empty (opcode.0x416)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaGroupInvite"
+
+["0x1407427b0"]
+statement = "The Lua function GroupLib.Join(name, realm): sends 0x422 when the name is not empty (opcode.0x422)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaGroupJoin"
+
+["0x140660130"]
+statement = "The Lua method InviteToGroup of a unit: sends 0x416 with the unit's name and an empty realm (opcode.0x416)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaUnitInviteToGroup"
+
+["0x14063bbe0"]
+statement = "The slash commands /invite and /i: send 0x416 with the typed name, or the targeted player's name (opcode.0x416)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SlashInvite"
+
+["0x14063bdc0"]
+statement = "The slash command /join: sends 0x422 (opcode.0x422)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SlashJoin"
+
+["0x140701120"]
+statement = "The Lua function GameLib.InitiateDuel: sends the empty message 0xec; its argument is not read (opcode.0xec)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaInitiateDuel"
+
+["0x14063e5e0"]
+statement = "The slash command /duel: sends the empty message 0xec (opcode.0xec)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SlashDuel"
+
+["0x14062a4c0"]
+statement = "Sends a mail without attachments, message 0x168 (opcode.0x168)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SendMailPlain"
+
+["0x14062a5f0"]
+statement = "Sends a mail with attachments, message 0x168, after the Trading, mailbox range and item checks (opcode.0x168)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SendMailWithAttachments"
+
+["0x1406cc110"]
+statement = "The mail compose window's send: chooses the plain or attachment path, and raises EmailSent with the result (opcode.0x168)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "MailComposeSend"
+
+["0x140735eb0"]
+statement = "The Lua function HousingLib.NeighborInviteByName(name): sends 0x512 with the name (opcode.0x512)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaNeighborInviteByName"
+
+["0x14070f530"]
+statement = "The Lua function FriendshipLib.NeighborInvite(friendId): sends 0x512 with the friend's identity (opcode.0x512)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaFriendshipNeighborInvite"
+
+["0x1404b9db0"]
+statement = "The slash command /neighbor: sends 0x512 by name or by the target's identity (opcode.0x512)."
+proof = "See the opcode record named in the statement; the function's saved C is cited there."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "SlashNeighbor"
+
+["P2PTrading.P2PTradeError"]
+statement = "The Lua enum of trade errors, as P2PTrading.CanInitiateTrade returns them: 0 Ok, 1 Params, 2 MissingPlayer, 3 NoTarget, 4 AlreadyTrading, 5 PlayerHasNotAccepted, 6 PlayerNotOwnerOfItem, 7 InVehicle, 8 TargetRangeMax, 9 WaitingOnDbTransaction, 10 InCombat, 11 Dead, 12 TargetFaction, 13 ItemAlreadyInTradeSession, 14 ItemNotInTradeSession, 15 ItemNotFoundInInventory, 16 DifferentRealms, 17 BindUnique, 18 NotEnoughMoney, 19 MissingEntitlement, 20 PrivilegeRestricted, 21 TooManyItems (each name prefixed P2PTradeError_)."
+proof = "Saved C 0x14074be90 (P2PTrading's registration, FUN_140057020 'P2PTrading' with the table 0x140b753a0): each name is set after its number is pushed as a double; read by a scratch parse of that file pairing each pushed double with the following name."
+grade = "fairly sure"
+gap = "Read from the saved C only; not run."
+
+["0x14074acc0"]
+statement = "The Lua function P2PTrading.CanInitiateTrade(unit): returns a P2PTradeError number. 3 (NoTarget) when the unit is missing or is not a player; 19 (MissingEntitlement) when the player's Trading reward property (14) is missing, not an integer or 0; otherwise the result of the trade checks: 4 (AlreadyTrading) when a trade is open, 7 (InVehicle) when the player rides a Taxi or Vehicle unit or the target rides one, 8 (TargetRangeMax) when the gap between them, less both hit radii, is above 6 m, 10 (InCombat) when either is in combat, 11 (Dead) when either is dead, else 0 (Ok). It never sends a message."
+proof = "Saved C 0x14074acc0: FindUnit, unit type 0x14 test -> 3; 0x1403a6930 == 0 -> 0x13; else 0x1403ad990. Saved C 0x1403ad990: 2 without the player, 3 without the target, 4 when either is the world's player while the game's open trade is set, else 0x1403ada10. Saved C 0x1403ada10: 7 when either unit's ridden unit is type 9 (Taxi) or 3 (Vehicle) (0x14047bdc0 tests type 9), 8 when the distance less both race or scale radii is above the float at 0x140b7a00c (bytes at 0x140b7a00c: 0000c040, 6.0), 10 and 11 from two unit words. Named by the pair at 0x140b753a0 (string 0x140b4a2b8 'CanInitiateTrade'; bytes at 0x140b753a8: 0x14074acc0). Unit type names from the record of 0x140649e20."
+grade = "fairly sure"
+gap = "The unit words read as in combat and dead (the order 10 then 11 follows the enum's names), and what the game's open-trade field holds, are not read from their writers."
+name = "LuaCanInitiateTrade"
+
+["0x1403a6930"]
+statement = "Says whether the player may trade: true only when the client's reward property map holds Trading (14, data 0) as an integer (type 1) with a value other than 0. That map is filled only by message 0x92c, so a server that never sends Trading makes this false. P2PTrading.CanInitiateTrade then returns MissingEntitlement (19) and the mail send with attachments fails with MailResult 0x9e."
+proof = "Saved C 0x1403a6930: a search of the map at the game object's reward property root for key 14 (the 0xe compares), the node's type word == 1 and value word != 0. The same root is read by GetUnlockedBagSlots 0x1403b4dd0 and 0x1403b4d60 and filled by HandleMessage092C 0x1403ab820 (record 0x1403ab820). AccountItemLib.CodeEnumRewardProperty bytes at 0x140c376b0: name 0x140ab7650 'Trading', value 14. Rows: gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (Hybrid, tier 0, value 1, flags 1) and row 63 (VIP, tier 1, value 1, flags 1); RewardProperty 14: value type 1. Callers (six in all): 0x14056a2b0, 0x1403a6a40, the bag window's button handler 0x1406d34c0, 0x14062a5f0, 0x14074acc0 and 0x14074ae30."
+grade = "fairly sure"
+gap = "The data key's test (the node's data word) is taken as 0 from the search's shape, not read instruction by instruction. The Lua side (CanInitiateTrade, ContextMenuPlayer, trading.lua, Mail.lua) is read from the archive with a scratch extractor; the live check of the enabled Trade entry is not yet made."
+name = "HasTradingRewardProperty"
+
+["ContextMenuPlayer.BtnTrade"]
+statement = "The player context menu shows Trade for every other player and enables it only when P2PTrading.CanInitiateTrade(target) returns Ok (0) or TargetRangeMax (8); otherwise it is greyed. The tooltip names the trade requirements only under the VIP premium system when the Trading property is 0. Pressing the enabled entry fires P2PTradeWithTarget, or a floater for out of range or failure. So while the server's 0x92c leaves out Trading (14), Trade is greyed for every target. Under Hybrid the client's own rows give Trading 1 from tier 0 (row 60)."
+proof = "UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 362-371 (CanInitiateTrade, bEnabled = Ok or TargetRangeMax, HelperEnableDisableRegularButton), lines 937-948 (UpdatePlayerRewardProperties), lines 790-799 (BtnTrade press). The server's 0x92c sends BagSlots and BankSlots only: src/genesis_prime/shared/item/reward_property.gleam header ('Two properties are sent'). Rule: the record of 0x1403a6930."
+grade = "fairly sure"
+gap = "Not seen live: a sitting with Trading sent in 0x92c would show the entry enabled; whether the bot's sitting state rides a Vehicle or Taxi unit (InVehicle) was not checked."
+
+["0x1406b4cf0"]
+statement = "Says whether the player is at a mailbox: true when the nearest mailbox the client tracks still exists, is a Mailbox unit (type 12), and is within GameFormula 237's range (20 m) of the player. The Lua MailSystemLib.AtMailbox returns it. The tracker is fed each frame for every unit: a Mailbox unit within that range whose disposition to the player is above 0 and nearer than the one held replaces it. No click is needed; standing near a mailbox is enough."
+proof = "Saved C 0x1406b4cf0: FindUnit of the tracker's unit id, unit type 0xc, FUN_140200220(0xed) row word at 0x18 (default float at 0x140b7a0a4: bytes 00004842, 50.0), 0x14062b670 range test. Saved C 0x14062a160: the same type and range, GetUnitDispositionTo > 0, distance below the held one -> stores unit id and distance; called from 0x14045a640, the per-unit update UpdateGame runs. 0x1406b4da0 returns it as a Lua boolean; named by the pair at 0x140b701c0 (string 0x140b37068 'AtMailbox'; bytes at 0x140b701c8: 0x1406b4da0). gleam run -m tools/table_rows -- GameFormula 237: datafloat0 20.0. Unit type 12 Mailbox: the record of 0x140649e20."
+grade = "fairly sure"
+gap = "When the tracker is cleared (0x1406b33f0 and 0x1406b56f0 also use it) is not read; what disposition above 0 means (not hostile) is not read from GetUnitDispositionTo."
+name = "IsAtMailbox"
+
+["0x1406b4da0"]
+statement = "The Lua function MailSystemLib.AtMailbox(): the result of IsAtMailbox as a boolean."
+proof = "Saved C 0x1406b4da0; see the record of 0x1406b4cf0."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "LuaAtMailbox"
+
+["0x14062a160"]
+statement = "Feeds the nearest-mailbox tracker one unit: keeps a Mailbox unit within GameFormula 237's range, not hostile, and nearer than the one held."
+proof = "Saved C 0x14062a160; see the record of 0x1406b4cf0."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "TrackNearestMailbox"
+
+["Mail.OnMailBoxActivate"]
+statement = "How the player opens the mailbox. The Mail window opens from the interface menu's Mail entry or the ToggleMailWindow command at any time, and opens itself on MailBoxActivate, which the client raises when the player interacts with a mailbox unit (interaction kind 68, Mail; a click on a Mailbox unit chooses it and sends 0x7ea). Reading the inbox needs no mailbox; taking attachments or money, paying cash on delivery and sending with attachments need MailSystemLib.AtMailbox, a Mailbox unit (unit type 12, creation type 12) within 20 m. So a world with no Mailbox unit spawned lets the player read and send plain mail but never attach or take items."
+proof = "UI/Mail/Mail.lua lines 91-100 (ToggleMailWindow event and command, MailBoxActivate), 136 (InterfaceMenuList_NewAddOn 'Mail' with ToggleMailWindow), 202-204 (OnMailBoxActivate -> OpenMailWindow), 545, 1127-1134, 1610-1662 (AtMailbox gates). SetInteraction 0x1403a71f0 saved C line 301-302: case 0x44 raises MailBoxActivate. Kind 68 for a creation type 12 unit: the record opcode.0xb3.doors."
+grade = "fairly sure"
+gap = "Whether MailBoxActivate is raised before or without the server's answer to 0x7ea is not read (the raise sits in SetInteraction itself); a live click on a mailbox was not run."
+
+["ChatLog.OnChatInputReturn"]
+statement = "What can keep a typed '/whisper name text' in the chat box with nothing sent. The ChatLog addon decides it before the client's send, which itself refuses only an empty text: (1) the name-suggestion menu is open: Return picks the highlighted name and rewrites the box to '/w Name ', nothing sent. The menu is fed while the text after the command has at most two spaces and opens whenever a known name (friends, account friends, neighbours, group, the 10 recent whisper partners) starts with that text, so after one whisper the target is a recent name; (2) the whisper channel is not viewed by that chat window: a line 'message not sent, you are not viewing' is posted and the box is refilled; (3) the command is not valid: an unknown-command line is posted and the box is refilled. Path (1) posts nothing; (2) and (3) post a line. None reads server data except the recent list, which is filled from the server's 0x1c8 whisper lines (incoming and the player's own echo). The client keeps no whisper cooldown."
+proof = "UI/ChatLog/ChatLog.lua lines 1519-1574 (OnChatInputReturn: IsSuggestedMenuShown -> OnEditBoxReturn and return before SetText; bad command branch), 1582-1634 (VerifyChannelVisibility: tAllViewedChannels by unique id, else PostOnChannel and SetText), 1739-1760 (suggested menu fed when spaces <= knCountSpaces 2, line 22), 1424-1430 (whisper commands have empty filter rules), 1463-1490 (OnSuggestedMenuResult sets the box to '/' the whisper abbreviation, the name and a space), 2520-2530 and 1637-1655 (InsertIntoRecent on a whisper line). UI/SuggestedMenu/SuggestedMenu.lua lines 304-308 (OnInputReturn picks the entry), 345-370 (prefix match, shown when any matches). SendChatLine 0x140401e40 (record): the empty text return only."
+grade = "fairly sure"
+gap = "Which path fired in the reported sitting is not known: a screenshot or the chat log's lines would settle it ((1) leaves '/w Name ' in the box and posts nothing). ChatSystemLib.SplitInput's split of strMessage (trimmed or not) is not read, so whether '/whisper Name ' with a trailing space keeps the menu open is not settled."
+
+["Contracts.DrawRewards"]
+statement = "Why the Contracts window fails at Contracts.lua line 469 ('attempt to index local rtRewardTrack (a nil value)') when it opens: RedrawAll draws the PvP side first (line 327) with RewardTrackLib.RewardTrackType.Contract_Pvp (0), and DrawRewards calls RewardTrackLib.GetActiveRewardTrackByType(0) (line 468) and then rtRewardTrack:GetAllRewards() with no nil test. GetActiveRewardTrackByType answers nil until the server has given the player an active reward track of that type, by message 0x7cd or 0x7d3 with the active bit, or 0x7d5 with it for a track it already holds. So a server that sends none of them breaks the window on every open, from the dispenser (ContractBoardOpen, interaction kind 85) or the menu. The PvE side (line 330) needs the Contract_Pve (1) track the same way. The enum keys are right: RewardTrackType holds Contract_Pvp 0, Contract_Pve 1, Loyalty 2, Challenge 3, Zone 4."
+proof = "UI/Contracts/Contracts.lua (client_files extract): 70 ContractBoardOpen -> OpenContracts; 164 RedrawAll; 327 and 330 RedrawContract with RewardTrackType.Contract_Pvp and Contract_Pve; 338 DrawRewards; 468-469 GetActiveRewardTrackByType, GetAllRewards. SetInteraction 0x1403a71f0 saved C (cc54e920d5411539) case 0x55 raises ContractBoardOpen. RewardTrackLib registrar 0x1406f30a0: 0x1406f3337 lea 'RewardTrackType' and 0x1406f337e lea the five-entry table at 0x140c31850; bytes at 0x140c31850 read: (0x140ac9b00, 0), (0x140ac9b20, 1), (0x140ac9ad8, 2), (0x140ac9ae8, 3), (0x140ac9c70, 4), UTF-16 names Contract_Pvp, Contract_Pve, Loyalty, Challenge, Zone. Records 0x1406f2fd0, opcode.0x7cd, opcode.0x7d3, opcode.0x7d5."
+grade = "sure"
+
+["0x1406f2fd0"]
+statement = "The Lua function RewardTrackLib.GetActiveRewardTrackByType(type): for a type 0 to 4 it returns the player's active reward track of that type as a Game.RewardTrack, and nil when the type is out of range or the player has no active track of that type. The active track of each type is set only by the reward track messages 0x7cd, 0x7d3 and 0x7d5 (an entry with the active bit) and cleared by 0x7d3 (before its list), 0x7d0 with id 0, and the world teardown."
+proof = "Saved C 0x1406f2fd0 (8eb22adb6de47956): FUN_140056d60(L,1); iVar3 < 5 and DAT_140c65a38 + 0xb8 + type*8 not null -> FUN_1404338e0 (pushes Game.RewardTrack, nil for a null object) with the slot's track object; else pushes nil. Name from the method table at 0x140b725f0 (bytes read: 0x140b40c58 'GetActiveRewardTrackByType' -> 0x1406f2fd0). Slot writers: 0x1404d16d0 and 0x1404d18e0; cleared by 0x1404d1570 (callers 0x1404d1640, 0x1404d1a40, 0x1404d10c0, 0x1403e3350 by the callers request)."
+grade = "sure"
+name = "LuaGetActiveRewardTrackByType"
+
+["opcode.0x7cd"]
+statement = "Message 0x7cd, world server to client: one of the player's reward tracks. Body in wire order: RewardTrack id, 14 bits; points earned, 32 bits; claimed milestones, 32 bits (bit i set: milestone i claimed); a count, 32 bits; a value, 32 bits (open: read only by RewardTrack:IsUnlocked of a child track); then count reward ids of 32 bits each (RewardTrackRewards ID, one per milestone, in milestone order); then the active bit, 1 bit. The client looks the track up in RewardTrack (an unknown id, or a type of 6 or more, is ignored), makes or reuses the player's entry, and maps every reward id through RewardTrackRewards: one unknown id drops the whole entry. With the active bit it becomes the active track of its type and RewardTrackActive is raised (with the type, the track and the one it replaced). The reward id list sets which reward each milestone shows; GetAllRewards gives a milestone with no id an entry with no reward choices, which the Contracts window cannot draw."
+proof = "Registration in 0x14006c290 line 572: 0x7cd, record 40 bytes, reader 0x14008fcb0. Reader saved C (8eb22adb6de47956): ReadBits32 0xe to word 0, 0x20 to 4, 8, 0xc (count), 0x10; AllocateMessageSpace(count*4) to word 0x18; ReadBytesAsBits(count*4 bytes); ReadBits32 1 to word 0x20. Dispatch: HandleWorldMessage case 0x1403f1115 (scratch hwm_cases.py with jump_tables.read_function, table origin 97) -> 0x1404d16d0(manager, message, 0). Records 0x1404d16d0, 0x1404d1230."
+grade = "sure"
+
+["0x1404d16d0"]
+statement = "Stores one reward track entry for the player (0x7cd, and each entry of 0x7d3): finds the RewardTrack by id, refuses a type of 6 or more, finds or makes the player's entry, fills it from the message (0x1404d1230), and drops the entry when that fails. When the entry's active bit is set it becomes the active track of its type; from 0x7cd alone it also raises RewardTrackActive (type, track, previous track) and refreshes a pending reward track display."
+proof = "0x1404d1811 call 0x1404d1230; 0x1404d1836 call 0x1404d2cb0; 0x1404d184d cmp dword ptr [rsi+0x20],edi (active bit); 0x1404d185b mov qword ptr [r15+rcx*8+0xb8],rbx. Saved C 0x1404d16d0 (8eb22adb6de47956): tree lookup in manager +0x10 by message word 0; row word 4 < 6; tree +0x98/+0xa0 lookup, else AllocMemory(0x30) with word 1 = static track; FUN_1404d1230; on < 0 destroy and FUN_1404d2cb0 erase; param_2[8] != 0 -> manager + 0xb8 + type*8 = entry; param_3 == 0 -> FUN_1404318f0 (raises 'RewardTrackActive', saved C 0x1404318f0) and FUN_140435810."
+grade = "sure"
+name = "StorePlayerRewardTrack"
+
+["0x1404d1230"]
+statement = "Fills a player's reward track entry from a 0x7cd entry: each reward id of the list is looked up among the RewardTrackRewards rows the client loaded; one unknown id fails the whole entry. Then it stores the claimed milestones, the points earned and the third value."
+proof = "0x1404d128d mov r8,qword ptr [r9+0x30]; 0x1404d1356 mov dword ptr [rdi+0x20],eax; 0x1404d135d mov dword ptr [rdi+0x24],eax; 0x1404d1364 mov dword ptr [rdi+0x28],eax. Saved C 0x1404d1230 (8eb22adb6de47956): loop over message word 0xc entries of the array at word 0x18, tree lookup in DAT_140c65a38 + 0x30 (filled from RewardTrackRewards by 0x1404d25c0), missing -> 0x80004005; entry +0x20 = message +8, +0x24 = message +4, +0x28 = message +0x10."
+grade = "sure"
+name = "FillPlayerRewardTrack"
+
+["opcode.0x7d3"]
+statement = "Message 0x7d3, world server to client: all the player's reward tracks. Body: a count, 32 bits, then that many entries, each laid out as message 0x7cd. The client first drops every reward track the player held and clears every active track, then stores each entry as 0x7cd does (an entry with the active bit becomes its type's active track) but raises no RewardTrackActive; it raises RewardTracksLoaded at the end. A login 0x7d3 holding PvP track 4 and PvE track 5 with the active bit is enough for the Contracts window's reward bars."
+proof = "Registration in 0x14006c290 line 573: 0x7d3, record 16 bytes, reader 0x14008fdc0 (saved C: ReadBits32 0x20 count; AllocateMessageSpace(count*0x28); 0x14008fcb0 per entry). Dispatch: HandleWorldMessage case 0x1403f1106 -> 0x1404d1640 (saved C 2580df99bb1ce2aa: 0x1404d1570 clear, 0x1404d16d0(manager, entry, 1) per entry, RaiseUiEvent 'RewardTracksLoaded')."
+grade = "sure"
+
+["opcode.0x7d5"]
+statement = "Message 0x7d5, world server to client: progress on a reward track the player already holds. Body: RewardTrack id, 14 bits; points earned, 32 bits; claimed milestones, 32 bits; the third value, 32 bits; the active bit, 1 bit. A track the player does not hold is ignored (so 0x7cd or 0x7d3 must come first). It stores the three values and raises RewardTrackUpdated; when the points rose and the track is not a Loyalty track (type 2) it shows a points-gained floater with the gain. With the active bit, when the type has no active track or another one, this track becomes active and RewardTrackActive is raised."
+proof = "Registration in 0x14006c290 line 574: 0x7d5, record 20 bytes, reader 0x14008fe80 (saved C: ReadBits32 0xe, 0x20, 0x20, 0x20, 1 to words 0, 4, 8, 0xc, 0x10). Dispatch: HandleWorldMessage case 0x1403f112e -> 0x1404d18e0 (saved C 2580df99bb1ce2aa: lookup in manager +0xa0 by word 0; 0x1404d13a0(entry, word 2, word 1, word 3); type from row word 4; word 4 != 0 and slot empty or other id -> slot = entry, RaiseUiEvent 'RewardTrackActive'). 0x1404d13a0 saved C: +0x20 = claimed, +0x24 = points, +0x28 = third; RewardTrackUpdated; old points < new and row type != 2 -> FUN_1404283d0 with the difference."
+grade = "sure"
+
+["opcode.0x7d0"]
+statement = "Message 0x7d0, world server to client: remove a reward track from the player. Body: RewardTrack id, 14 bits. Id 0 drops every reward track and clears every active track."
+proof = "Registration in 0x14006c290: 0x7d0 (2000), record 4 bytes, reader 0x14007a530 (saved C: one ReadBits32 of 0xe bits). Dispatch: HandleWorldMessage case 0x1403f113d -> 0x1404d1a40 (saved C 8eb22adb6de47956: id 0 -> 0x1404d1570; else lookup in manager +0xa0)."
+grade = "fairly sure"
+gap = "The removal of a single non-zero id (rest of 0x1404d1a40: whether it also clears the active slot and raises an event) is not read."
+
+["opcode.0x7ce"]
+statement = "Message 0x7ce, client to world server: claim a reward track milestone. Body: RewardTrackRewards ID, 14 bits (the reward the player's track holds for that milestone), then the choice index, 32 bits: 0xffffffff when the reward has no choices, 0 when it has one, else the index the player picked. Sent by RewardTrack:ClaimRewardPoint(milestone, choice) only when the milestone can be claimed (RewardTrackCanClaim); otherwise the client shows error 0x8b, and a choice index past the reward's choices shows 0x8c."
+proof = "Registration in 0x14006c290 line 421: 0x7ce, 8 bytes, writer 0x14007ab80 (saved C: WriteBitsSlow word 0 of 0xe bits, word 1 of 0x20 bits). Sender 0x1404d1490 (saved C 8eb22adb6de47956): FUN_1404d2240 == 0 -> FUN_1403cc530(0x8b); choices count 0 -> 0xffffffff, 1 -> 0, count <= choice -> 0x8c; SendWorldMessage(0x7ce, {row id, choice}). Lua 0x1406bb960 (method table 0x140c5e160, 'ClaimRewardPoint') -> FUN_1404d1b20 -> 0x1404d1490."
+grade = "sure"
+
+["0x1404d2240"]
+statement = "Whether a milestone of the player's reward track can be claimed: the track holds a reward for that milestone, the milestone's claimed bit is clear, and the points earned reach the milestone's cost (RewardTrack.rewardPointCost of that index). This is GetAllRewards' bCanClaim and the gate before message 0x7ce."
+proof = "0x1404d2280 cmp qword ptr [rax+r10*8],rdx; 0x1404d229f bt eax,r10d; 0x1404d22b7 cmp dword ptr [r8+0x24],ecx. Saved C 0x1404d2240 (8eb22adb6de47956): index < entry count and entry array[index] != 0; (entry +0x20 >> index & 1) == 0; static track costs (+0x10, count +0x18) [index] <= entry +0x24; index past the costs -> true."
+grade = "sure"
+name = "RewardTrackCanClaim"
+
+["0x1404d2150"]
+statement = "Reads a RewardTrack row's milestones: the costs rewardPointCost00 to rewardPointCost09 in order up to the first 0. A cost lower than the one before fails the track, as does a row with no cost. Track 4 (PvP contracts) has 3 milestones (1000, 2000, 3000) and track 5 (PvE contracts) 5 (1000 to 5000)."
+proof = "0x1404d2198 mov edx,dword ptr [rax+rcx*4+0x28]; 0x1404d21a0 cmp edx,ebp; 0x1404d21fe cmp sil,0xa. Saved C 0x1404d2150 (8eb22adb6de47956): loop of at most 10 over row +0x28 + i*4, break on 0, uVar2 < previous -> 0x80004005, count 0 -> 0x80004005. Slot 1 of the class table 0x140b69010 (bytes read: 0x1404d20e0, 0x1404d2150), called from 0x1404d25c0. Rows: gleam run -m tools/table_rows -- RewardTrack rewardTrackTypeEnum=0 and rewardTrackTypeEnum=1 (column offset 40 rewardPointCost00 by --columns)."
+grade = "sure"
+name = "ReadRewardTrackMilestones"
+
+["RewardTrackRewards.rewardPointFlags"]
+statement = "RewardTrackRewards.rewardPointFlags: bit i offers the reward at milestone i. Rows with flags bit 0 clear join the candidates of each milestone but the last; the last milestone takes only rows whose flags bit 0 is set. The candidates are used only when the player holds no entry for the track (then the first whose prerequisiteId passes is shown); a held track shows the reward ids the server sent. Contract tracks: track 4 has 121 rows (60 for milestone 0, 60 for milestone 1, 1 final with flags 3), track 5 has 121 (30 each for milestones 0 to 3, 1 final); the 120 non-final rows of each are split by prerequisiteId (track 4: 12 prerequisites 23704 to 23715, 10 rows each; track 5: prerequisites 3, 4, 5, 6, 7 and 9, 20 rows each)."
+proof = "Saved C 0x1404d2ea0 (8eb22adb6de47956): for i < count-1, row +8 & (1 << i) and (row +0x10 & 1) == 0 -> candidates[i]; last index needs row +0x10 & 1. GetAllRewards 0x1406ba350 lines 171-192: with no player entry, candidates[i] filtered by the prerequisite evaluator on row +0xc. Rows: gleam run -m tools/table_rows -- RewardTrackRewards rewardTrackId=4 and rewardTrackId=5, tallied by awk (--columns: rewardPointFlags offset 8, prerequisiteId 12, flags 16)."
+grade = "fairly sure"
+gap = "Which prerequisite picks which row (level or faction) is not read from the Prerequisite rows 23704-23715 and 3-9; that decides which reward id the server should send per milestone."
+
+["0x1406ba350"]
+statement = "The Lua method RewardTrack:GetAllRewards(): one table per milestone, in order, with nRewardIdx (0-based), idReward, bIsValid, bIsStatic, monReward, nNumRewardChoices, bIsCasque, bIsClaimed, bCanClaim, nCost, bIsAutoSoulbind and tRewardChoices (each choice with itemReward or accountItemReward). The reward of a milestone is the RewardTrackRewards row the player's entry holds at that index. When the entry holds none for the index, the milestone's table has idReward 0, bIsValid false, an empty monReward and no claim, and has no tRewardChoices; Contracts.lua lines 613, 648, 673 and 705 then fail on it. With no player entry at all it shows the first candidate whose prerequisite passes."
+proof = "Saved C 0x1406ba350 (8eb22adb6de47956), strings nRewardIdx, idReward, bIsValid, bIsStatic, Game.Money, monReward, nNumRewardChoices, bIsCasque, bIsClaimed, bCanClaim, nCost, bIsAutoSoulbind, itemReward, accountItemReward, tRewardChoices; player entry from DAT_140c65a38 +0xa0; branch 'uVar6 <= uVar17 goto LAB_1406badd5' and LAB_1406badd5 block (lines 194-590 of the saved C) pushes idReward 0, bIsValid false, bIsStatic true, an empty Game.Money, without tRewardChoices; bCanClaim by 0x1404d2240. Method name from the table at 0x140c5e160 (bytes read). Contracts.lua 607-613, 648, 666-673, 705."
+grade = "fairly sure"
+gap = "The fallback block was read from Ghidra's restructured C, not the listing; a run of GetAllRewards by the emulate request with a short reward id list would settle that tRewardChoices is absent."
+name = "LuaRewardTrackGetAllRewards"
+
+["0x1406bb870"]
+statement = "The Lua method RewardTrack:GetRewardPointsEarned(): the points earned the server sent for that track in 0x7cd, 0x7d3 or 0x7d5; 0 when the player holds no entry for it."
+proof = "Saved C 0x1406bb870 (8eb22adb6de47956): lookup in DAT_140c65a38 +0xa0 by the row id, entry +0x24 (set from message word 4 by 0x1404d1230 and 0x1404d13a0). Method name from the table at 0x140c5e160 (bytes read)."
+grade = "fairly sure"
+gap = "The nil-entry result was read from the saved C only."
+name = "LuaRewardTrackGetRewardPointsEarned"
+
+["opcode.0x252"]
+statement = "Message 0x252, world server to client: the repeatable Good-quality contracts on offer. Body: three 32-bit values, read as 12 raw bytes: a first value (open: stored, read by no reader found), the PvP Good contract's quest id, the PvE Good contract's quest id. It raises ContractGoodQualityChanged (PvP id, PvE id), which redraws the Contracts window. ContractsLib.GetPeriodicContracts lists each id as that type's first contract; an id of 0 (or before this message) gives a contract with no quest, which the window skips."
+proof = "Registration in 0x14006c290 line 571: 0x252, 12 bytes, reader 0x14008fc90 (decoded: mov r8d,0xc; jmp 0x140337160 ReadBytesAsBits). Dispatch: HandleWorldMessage case 0x1403f10f7 -> 0x14048a460 (saved C 2580df99bb1ce2aa: DAT_140c65930 +0x120, +0x124, +0x128 = words 0, 1, 2; RaiseUiEvent 'ContractGoodQualityChanged' with +0x124 and +0x128). Readers of +0x124/+0x128: 0x140762620 (local_98 0x124 stepping by 4 for types 1 and 2). Contracts.lua 77 (event -> RedrawAll), 716-718 (GetQuest nil skipped). Quest2 groups 49 (PvP) and 52 (PvE) are quality 1, 3 and 11 quests."
+grade = "fairly sure"
+gap = "The first value's use is not found (no reader of DAT_140c65930 +0x120 was searched beyond this handler)."
+
+["0x140762620"]
+statement = "The Lua function ContractsLib.GetPeriodicContracts(): a table keyed by ContractType (1 Pvp, 2 Pve), each a list of Game.Contract: first the Good contract from message 0x252, then the quests the client's periodic roll offers in that type's Excellent (2) and Superb (3) groups (PvP groups 50 and 51, PvE groups 53 and 54). No message carries the Excellent and Superb lists: they come from the periodic reset time in 0x35f or 0x362. Legendary (4) is never listed."
+proof = "0x14076268e mov r14d,0x16; 0x140762694 mov r15d,0x124; 0x140762725 call 0x140433830; 0x140762787 call 0x14048ae40. Saved C 0x140762620 (cc54e920d5411539): outer loop uVar10 1..2 (local_a0 0x16 += 5, local_98 0x124 += 4); FUN_140433830 with DAT_140c65930 + local_98; inner uVar13 2..3 reads DAT_140c65930 + (uVar13 + local_a0)*8 (the group node filed under type*5+quality by 0x140488fa0) and PickPeriodicGroupQuests 0x14048ae40, each id -> FUN_140433830. Name from the table at 0x140b76120 (bytes read). gleam run -m tools/table_rows -- PeriodicQuestGroup: groups 49-54 with contractTypeEnum and contractQualityEnum. Records 0x1404895e0, 0x140488fa0."
+grade = "sure"
+name = "LuaGetPeriodicContracts"
+
+["0x140762ac0"]
+statement = "The Lua function ContractsLib.GetActiveContracts(): a table keyed by ContractType (1 Pvp, 2 Pve), each a list of Game.Contract for the quests in the player's quest log whose Quest2.flags has 0x80000 and whose periodicQuestGroupId names a PeriodicQuestGroup of that contractTypeEnum. So the active list comes from the quest log messages (0x35f, 0x35c)."
+proof = "0x140762bac call 0x1405fd1d0; 0x140762be6 call 0x140433830. Saved C 0x140762ac0 (8eb22adb6de47956): uVar13 1..2, FUN_1405fd1d0(quest log, list, type), FUN_140433830 per id. Saved C 0x1405fd1d0 (e9b6b6af37d00314): log entries, FindQuestById, row word 3 & 0x80000, lookup of row word 0x6b (offset 428, periodicQuestGroupId by `gleam run -m tools/table_rows -- Quest2 --columns`) in DAT_140c65930 +0x10, group row +0x14 (contractTypeEnum, offset 20) == type."
+grade = "sure"
+name = "LuaGetActiveContracts"
+
+["0x140762f10"]
+statement = "The Lua function ContractsLib.GetMaxActiveContracts(): the integer value of reward property ActiveContractSlots (37), data 0, from message 0x92c; 0 when that property is missing or not an integer. RewardPropertyPremiumModifier gives 3 at Hybrid tier 0 (row 225) and 4 at tier 1 (row 226). With 0 the window marks every available contract as over the limit when no contract is active (0 active equals the maximum 0)."
+proof = "0x140762f1a mov r8,qword ptr [rax+0x1c00]; 0x140762f30 cmp dword ptr [rax+0x20],0x25; 0x140762f76 mov edx,dword ptr [rax+0x30]; 0x140762f7d mov r10d,dword ptr [rax+0x34]. Saved C 0x140762f10 (8eb22adb6de47956): map DAT_140c65898 +0x1c00 lookup by key 0x25 with data word 0; node +0x30 == 1 -> node +0x34. Map filled by 0x1403ab820 (record opcode.0x92c). Name from the table at 0x140b76120 (bytes read). gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=37. Contracts.lua line 733 (nActiveContractCount == GetMaxActiveContracts())."
+grade = "sure"
+name = "LuaGetMaxActiveContracts"
+
+["0x1406a3340"]
+statement = "The Lua method Contract:GetRewardTrackValue(): the reward track points the contract gives, by its quality: GameFormula 1193 dataint0 for Good (50), dataint01 for Excellent (150), dataint02 for Superb (450), dataint03 for Legendary (500); 20, 100, 200 and 500 when the row is missing. nil when the quest, its periodic group, or the group's type or quality is missing or 0."
+proof = "0x1406a3392 mov edx,dword ptr [rax+0x1ac]; 0x1406a33b3 cmp dword ptr [rax+0x14],0x0; 0x1406a33bd cmp dword ptr [rax+0x18],0x0; 0x1406a33d8 mov ecx,0x4a9. Saved C 0x1406a3340 (e9b6b6af37d00314): FindQuestById, FUN_140489580(DAT_140c65930, row +0x1ac); group +0x14 and +0x18 non-zero; FUN_140200220(0x4a9) row words 4, 8, 0xc, 0x10 with defaults 0x14, 100, 200, 500; quality 1..4. gleam run -m tools/table_rows -- GameFormula 1193 (dataint0 50, dataint01 150, dataint02 450, dataint03 500; offsets 4 to 16 by --columns). Method table 0x140c5d5f0 (bytes read)."
+grade = "sure"
+name = "LuaContractGetRewardTrackValue"
+
+["0x1406a31e0"]
+statement = "The Lua method Contract:GetType(): the contractTypeEnum of the contract quest's PeriodicQuestGroup (1 Pvp, 2 Pve); nil when the quest or group is not found. Contract:GetQuality (0x1406a3140) returns the group's contractQualityEnum the same way, and Contract:GetRewardTrackType (0x1406a3280) maps type 1 to RewardTrackType 0 and type 2 to 1 (5 otherwise)."
+proof = "Saved C 0x1406a31e0, 0x1406a3140, 0x1406a3280 (e9b6b6af37d00314): FindQuestById, FUN_140489580 on row +0x1ac (periodicQuestGroupId), group +0x14 / +0x18. Enum values: ContractsLib registrar 0x140762fb0 tables at 0x140c2ef30 (None 0, Good 1, Excellent 2, Superb 3, Legendary 4) and 0x140c36fe0 (None 0, Pvp 1, Pve 2), bytes read with UTF-16 names. Method table 0x140c5d5f0 (bytes read)."
+grade = "sure"
+name = "LuaContractGetType"
+
+["0x140398360"]
+statement = "Each movement update, decides whether the player is sprinting. While a movement input is held (the forward, backward, left or right input tests) and the SprintModifier input action (InputAction 33) is held, or a sprint toggle that the handler 0x14077e990 sets is on, it starts the sprint once (StartSprint); when the movement input or the sprint input stops, it ends it once (StopSprint). StartSprint and StopSprint have no other caller, so the sprint is never started by a double tap: a double-tapped movement key is the dash (opcode.0xde)."
+proof = "Saved C 0x140398360.c (8eb22adb6de47956): 0x1404daac0, 0x1404dab80, 0x1404dacf0, 0x1404dad90 (any true, or game 0x70b8 set, or the global at 0x140c89aa0 set, counts as moving); then game 0x6824 zero and input action 0x21 not held -> StopSprint 0x1403981c0 when game 0x6820 (sprint sent) is set; else StartSprint 0x1403980a0 when 0x6820 is clear. Input action ids are InputAction rows: `gleam run -m tools/table_rows -- InputAction 24 25 26 27 28 29 32 33 36 47` (24 MoveForward ... 33 SprintModifier, 36 Jump, as JumpInputAction's 36). `grep -l -E 'FUN_1403980a0|FUN_1403981c0' ~/.genesis-prime/decompiled/*.c`: only 0x140398360.c and the two functions; `grep -l FUN_140398360`: only UpdatePlayerMovement 0x1403a25c0."
+grade = "fairly sure"
+gap = "What the global at 0x140c89aa0 and game 0x70b8 are (taken as autorun-like states) is not read; which key SprintModifier is bound to by default is not read."
+name = "UpdateSprintInput"
+
+["0x1404daac0"]
+statement = "The forward movement input for the sprint test: MoveForward (24) held, or in the alternate control state StrafeRight (27) or TurnRight (29); or MouseTurn (32) and MouseLook (47) both held (both mouse buttons) while mouse lock is off."
+proof = "Saved C 0x1404daac0.c (8eb22adb6de47956): the state test game 0x7918 zero and game 0x7198 word 0x50 zero picks 0x18, else 0x1b then 0x1d, through the input object's method at +200 (key held); then 0x20 and 0x2f and IsMouseLockOn false. Names: `gleam run -m tools/table_rows -- InputAction 24 27 29 32 47`."
+grade = "fairly sure"
+gap = "What the alternate control state (game 0x7918, game 0x7198 word 0x50) is, is not read."
+name = "IsForwardInputHeld"
+
+["0x1404dab80"]
+statement = "The backward movement input for the sprint test: MoveBackward (25) held, or in the alternate control state StrafeLeft (26) or TurnLeft (28)."
+proof = "Saved C 0x1404dab80.c (8eb22adb6de47956): the same state test as 0x1404daac0; 0x19, else 0x1a or 0x1c. `gleam run -m tools/table_rows -- InputAction 25 26 28`."
+grade = "fairly sure"
+gap = "As 0x1404daac0."
+name = "IsBackwardInputHeld"
+
+["0x1404dacf0"]
+statement = "The left movement input for the sprint test: StrafeLeft (26) held, or TurnLeft (28) while the turn keys strafe (0x1404dac20); in the alternate control state MoveForward (24)."
+proof = "Saved C 0x1404dacf0.c (8eb22adb6de47956): alternate state -> 0x18; else 0x1a, or 0x1404dac20 and 0x1c. `gleam run -m tools/table_rows -- InputAction 24 26 28`."
+grade = "fairly sure"
+gap = "As 0x1404daac0."
+name = "IsLeftInputHeld"
+
+["0x1404dad90"]
+statement = "The right movement input for the sprint test: StrafeRight (27) held, or TurnRight (29) while the turn keys strafe (0x1404dac20); in the alternate control state MoveBackward (25)."
+proof = "Saved C 0x1404dad90.c (8eb22adb6de47956): alternate state -> 0x19; else 0x1b, or 0x1404dac20 and 0x1d. `gleam run -m tools/table_rows -- InputAction 25 27 29`."
+grade = "fairly sure"
+gap = "As 0x1404daac0."
+name = "IsRightInputHeld"
+
+["0x1404dac20"]
+statement = "Whether the turn keys act as strafes: true with mouse lock on (when 0x14055a370 is false), with MouseTurn (32) or MouseLook (47) held in their mode 2, or in further player states; false otherwise."
+proof = "Saved C 0x1404dac20.c (8eb22adb6de47956) lines 8-30: 0x14039e1a0 false; IsMouseLockOn and not 0x14055a370 -> 1; input 0x20 with game 0x7230 == 2, input 0x2f with game 0x7234 == 2; game 0x70b0 with 0x1404daf50; the controlled unit word 0x1620, game 0x7918, game 0x7198 word 0x50."
+grade = "guess"
+gap = "Read only to line 30; the meaning of the modes at game 0x7230 and 0x7234, of 0x14055a370, 0x1404daf50 and the tail is not read. Reading the rest and the settings that write 0x7230 settles it."
+name = "TurnKeysActAsStrafes"
+
+["0x14077e990"]
+statement = "Sets (1) or clears (0) the sprint toggle the sprint input test reads, only when the player rides a unit that passes a test, or is on a mount or a hoverboard case, and has a controlled unit; any other argument changes nothing. It is reached only from two data tables, so it is a handler bound by table (likely a mounted key's)."
+proof = "Saved C 0x14077e990.c (8eb22adb6de47956): FindUnit of the player's word 0xc0 and its method +0x20, 0x14047be40, 0x14039e1a0, 0x14039e0a0 (the linked unit's type 7, as GetSprintSpellId's index 3); game 0x6824 = 0 or 1. `query.py ask '{\"kind\":\"refs_to\",\"address\":\"0x14077e990\"}'`: DATA refs from 0x140b77cb0 and 0x140e37518 only."
+grade = "guess"
+gap = "Which table, input or Lua binding reaches it is not read; reading the tables at 0x140b77cb0 and 0x140e37518 settles it."
+name = "SetSprintToggleWhenRiding"
+
+["0x1403986f0"]
+statement = "The press check of a spell by its Spell4 id for a caster and a target: 4 SpellUnknown when the id is 0 or no spell is found (the player's own spell copy for the player's unit, else the registry), otherwise CheckCastAndPrerequisites' result. StartSprint passes the sprint spell with the player as caster and target."
+proof = "Saved C 0x1403986f0.c (cabfc399c345589f): FindPlayerSpellCopy / FindRegistrySpell, return 4, then CheckCastAndPrerequisites 0x1403ace00. `call_paths.py 0x1403ace00 --to 0x1403b3320`: CheckCast 0x1403ae8c0 -> CheckCastCaster 0x1403afb10 (call 0x1403aec5b) -> CheckInnateCosts 0x1403b1de0 (call 0x1403b0656) -> CheckInnateCost."
+grade = "fairly sure"
+gap = "Not run."
+name = "CheckSpellPress"
+
+["sprint.in_combat_energy"]
+statement = "In combat the sprint key sends 0x17e only when the player holds at least 25 sprint energy (resource slot 0, stat 2): the in-combat sprint spell 1316 costs 25 of innate cost type 5, which reads slot 0. Below 25 the press check gives 50 and StartSprint returns at once: no message is sent, no text or sound is shown, and nothing changes. A player whose 0x262 has no float stat 2 holds 0 sprint energy and can never sprint in combat; the server's 0x262 for the player (2026-12-02 recording, unit 659) carries stats 0, 1, 3, 9, 10, 15 and 20 and no stat 2, and no property 9 (ResourceMax_0)."
+proof = "`gleam run -m tools/table_rows -- Spell4 1316`: innateCostType0 5, innateCost0 25. CheckInnateCost 0x1403b3320.c (1c1b132802264211) line 46: case 4 (type 5, cases are type - 1 as record opcode.0x15c's case 0xf for type 16) compares the float at unit 0x21c (slot 0) and returns 0x32. Slot 0 is stat 2: record opcode.0x262.resource_stats. StartSprint 0x1403980a0.c (6ba38d868f75acff): a result other than 0 or 0x13d returns before SendWorldMessage and with no report call. Recording: `gleam run -m tools/recording_dump -- ~/.genesis-prime/sittings/2026-12-02-214834-play-ebf30d2ff89a5d8561dcb93f50f6e8cdbf56f387/genesis_prime.game.connection-1290.jsonl`, line 1813 (0x262 of unit 659); unit 659 gets 0x89a in_combat 1 four times; no 0x17e is sent."
+grade = "fairly sure"
+gap = "That the player pressed SprintModifier while in combat in that recording is not known (the recording holds key presses only as messages). The base sprint maximum and its refill rate are in no client table (record UnitProperty2.ResourceMax_7.dash)."
+
+["sprint.spell_effects"]
+statement = "What a sprint spell does once the server applies it, by its Spell4Effects rows. In combat, Spell4 1316 'Sprint - Tier 1': 1921 MoveSpeedMultiplier (property 100) x1.0 + 0.5 when the caster is not under spell group 539, or 125583 x1.0 + 0.65 when it is (the Sprinter item special); 1922 drains vital 5 (resource slot 0, sprint energy) by 25 every 250 ms from 250 ms on; 1923 sets ResourceRegenMultiplier_0 (property 16) to x0 + 0, so sprint energy does not refill while sprinting; 73046 an effect of type 26 and 89378 one of type 14 every 250 ms; 136625 type 2. Out of combat, Spell4 80529 'Sprint - Tier 2' has only 213328 (+0.5) and 213333 (+0.65) on property 100, by the same choice, and no cost. All rows have durationTime 0 and flags 2 (they last while the cast lasts). The client applies none of these itself: the speed reaches it only as property 100 in 0x262 or 0x93a (GetUnitMoveSpeed), and the energy only as stat 2 in 0x935 or 0x938."
+proof = "`gleam run -m tools/table_rows -- Spell4Effects spellId=1316` and `spellId=80529` (dataBits03 0x3f000000 = 0.5, 0x3f266666 = 0.65); `-- Prerequisite 22421 22422` (type 129, objectId 539, comparison 2 and 1: record of prerequisite type 129); `-- Spell4 52950` ('Item Special - Sprinter'). Vital 5 is resource slot 0: the GetUnitVital record ('vital 5 to 11 are resource slots 0 to 6'). Speed: record 0x1405b45e0. Energy events: record 0x140429cb0."
+grade = "fairly sure"
+gap = "Effect types 26, 14 and 2 on 1316 are not read (likely visuals and a threat or tag effect). How a mode-3 modifier (1923) combines with others is record Spell4Effects.effectType.11.change's gap."
+
+["lua.SprintMeter.OnSprintEnergyUpdated"]
+statement = "The sprint bar (the SprintMeter addon's SprintBG) is drawn from the player's sprint energy (stat 2, Resources0) and its maximum (property 9, ResourceMax_0) and shows only while the energy differs from the maximum; at the maximum it flashes and hides 0.4 seconds later. It updates only on SprintEnergyUpdated, which only a 0x935 or 0x938 of stat 2 for the player raises, and at load. So with no stat 2 and no property 9 (0 of 0) the bar never shows; it shows only when the server sends a 0x935 of stat 2 below the maximum, such as while sprinting drains it."
+proof = "UI/SprintMeter/SprintMeter.lua (client_files extract) lines 205-230: bAtMaxSprint = nRunCurr == nRunMax or GetHealth() == 0; SprintBG:Show(bIsMoveable or not bAtMaxSprint or bJustFilledSprint); lines 232-235 the grace period; load reads Resources0 and GetMaxResource at lines 82 and 113. Event raising: record 0x140429cb0 (stat 2 with property 9's value)."
+grade = "fairly sure"
+gap = "Not seen live: no recording holds a 0x935 of stat 2."
+
+["lua.SprintMeter.OnSprintStateUpdated"]
+statement = "The sprint indicator icon shows the sprint sprite while SprintStateUpdated is true. The client raises it true when a cast of the in-combat sprint spell (GameFormula 415's, 1316 on foot) starts, or of the out-of-combat one (GameFormula 1227's, 80529) while player.moveSpeed is 1 (Run); and false when such a cast is destroyed. So the indicator follows a server cast of the sprint spell on the player: a 0x7ff with the player as caster and spell 1316 starts it, and its 0x7fe ends it. Out of combat at the default setting 2 the icon already shows the sprint sprite from PlayerMovementSpeedUpdate."
+proof = "StartCast 0x14053dd00.c (ad8f7cc3426fd648) lines 76-87: cast word 0x130 (the spell) against GetSprintSpellId 0x1403982a0 with 1, then with 0 and the setting at 0x140c45df0 == 1 -> RaiseUiEvent('SprintStateUpdated', 1). DestroyCast 0x140561ad0.c (2580df99bb1ce2aa) lines 17-30, the same tests, raises it with 0. UI/SprintMeter/SprintMeter.lua OnSprintStateUpdated and OnPlayerMovementSpeedUpdate (sprSprint for CodeEnumMoveSpeed.Sprint). StartCast is reached from 0x7ff and 0x7fd: records opcode.0x7ff, opcode.0x7fd."
+grade = "fairly sure"
+gap = "That CodeEnumMoveSpeed is Walk 0, Run 1, Sprint 2 is read from the setting's range and default, not from the enum's table. Whether retail answered 0x17e with a 0x7ff of 1316 is not in the client; a retail recording of a sprint in combat settles it."
+
+["0x1403a0980"]
+statement = "Makes the client's own Road March buff entry when a world loads: a buff of the spell GameFormula 1084 names (6648, 'Road March', Spell4Base 5917), showing the spell's tooltip text (86424 'Traveling on the road increases your movement speed.') or its name. The server sends nothing for it."
+proof = "Saved C 0x1403a0980.c (cabfc399c345589f): FUN_140200220(0x43c) (GameFormula 1084) dataint0, default 0x19f8 (6648); FindPlayerSpellCopy or FindRegistrySpell; a 0x60-byte object with the spell id at word 0x50, kind 9 at 0x14, text from the base record's 0x24 else 0x20. Called only from LoadWorld 0x1403e70d0 line 349. `gleam run -m tools/table_rows -- GameFormula 1084`, `-- Spell4 spell4BaseIdBaseSpell=5917` (6648), `-- Spell4Base 5917` (localizedTextIdName 86423); `client_files.py text 86423 86424`."
+grade = "fairly sure"
+gap = "How the buff bar draws an entry of kind 9 is not read."
+name = "MakeRoadMarchBuff"
+
+["0x1403a0b80"]
+statement = "Shows the client's Road March buff on the player's unit (adds the entry to the unit's buff list and tells the buff display), once until it is hidden."
+proof = "Saved C 0x1403a0b80.c (8eb22adb6de47956): links game 0x6828 into the unit's list at 0x15f0, 0x1405bbc70 with the unit id, game 0x6830 = 1. Called only from UpdatePlayerMovement 0x1403a25c0 at 0x1403a4593."
+grade = "fairly sure"
+gap = "0x1405bbc70 is taken as the buff display's add from its use."
+name = "ShowRoadMarchBuff"
+
+["0x1403a0c50"]
+statement = "Hides the client's Road March buff: unlinks it from the unit and tells the buff display."
+proof = "Saved C 0x1403a0c50.c (8eb22adb6de47956): unlinks game 0x6828, 0x1405bbef0, game 0x6830 = 0. Callers: UpdatePlayerMovement at 0x1403a459d, RemoveUnit 0x1403d9590, 0x1403e3350."
+grade = "fairly sure"
+gap = "0x1405bbef0 is taken as the buff display's remove from its use."
+name = "HideRoadMarchBuff"
+
+["road_march.client_movement"]
+statement = "Road March is the client's own: each movement update, when the controlled unit's road bit is set, the player is out of combat and three movement states are clear, the client multiplies the player's move by GameFormula 1072 (datafloat0 1.12, or datafloat01 1.07 when the controlled unit passes a unit test, likely a mount) on top of GetUnitMoveSpeed (base times property 100), and shows its own Road March buff; otherwise it hides the buff. The speed and the buff come in the same branch, so whenever the buff shows the move is 12% (or 7%) faster. The server neither casts 6648 nor sends a property for it; Spell4Effects 12058 (property 100 x1.0 + 0.3) is not what the client applies. Entering combat (0x89a with 1) ends it."
+proof = "UpdatePlayerMovement 0x1403a25c0.c (45db9ea8bc8ed260) lines 1185-1235; listing (llvm-objdump of WildStar64.exe, scratch listing.txt): 0x1403a44a9 call 0x140200220 with 0x430, datafloat at +0x18 and +0x1c; 0x1403a44e6..0x1403a450e the bits of datafloat01 against 0.0 within 84 ulps (so 1.07 is used as is); 0x1403a452d rbx = game 0x6490; 0x1403a453c test byte [rbx+0x1778], 1; 0x1403a4545..0x1403a4557 three locals zero; 0x1403a4559 cmp [rbx+0x2ac], 0 (in combat); 0x1403a4568 call [vtable+0x20] picks 0x140dc2204 or 0x140dc21fc; 0x1403a458c mulps [rsi+0x50] (the four move floats); 0x1403a4593 ShowRoadMarchBuff, else 0x1403a459d HideRoadMarchBuff. `gleam run -m tools/table_rows -- GameFormula 1072` (1.12, 1.07); `-- Spell4Effects spellId=6648` (12058). Live, 2026-12-02 214834 sitting, connection 1290 (recording_dump, then the kind 11 halves decoded as half floats, horizontal length): 1471 commands at 8.0 (run), 321 at 9.0 (8 x 1.12 = 8.96 in half precision), none at 12.0 (8 x 1.5)."
+grade = "fairly sure"
+gap = "That the 9.0 commands are the road ones is inferred from the factor, not tied to the buff's show and hide. What sets the unit's road bit (word 0x1778 bit 0) is not read: no instruction writes the word directly (listing: only reads at 0x1403a453c and 0x1403a45a2), and UpdateUnitWorldMatrix 0x1405b5070 passes unit+0x1740 to the world's query (game 0x7248, method +0x1b8, flags 0x400060f3), taken as the terrain query that fills it. The three movement states and the unit test (vtable +0x20) are not read."
+
+["movement_command.kind_5.timing"]
+statement = "Where a unit on a kind 5 spline is at a client time. The raw position p = start position + elapsed seconds x rate, where elapsed ms = (time offset + now - command time) taken as an unsigned 32-bit number. The walk mode turns p into a spline parameter q in 0..1 and a travel sign (0x1407a3400). The route runs through the spline's nodes in ordinal order from the second node to the second-last; the first and last nodes only shape the curve. Each travelled node k has an arrival parameter a_k: a_first = 0, a_last = 1 - rate x delay_last, and for the others a_k = rate x (s x m_k + the delays of the travelled nodes before k), where m_k = frameTime_k minus those delays (seconds), s = 1 for speed -1 and s = (route length / speed) / m_last for a positive speed. The unit stands at node k while q is between a_k and a_k + rate x delay_k (its pause), then moves to the next node, reaching it at the next arrival parameter; within a leg the curve's own parameter rises linearly with q between arc-length sample points (0x1407a4ce0). rate = 1 / (T + D) per second, with T = m_last for speed -1 or route length / speed for a positive speed, and D the sum of the delays of all travelled nodes. A leg's point is a straight line between its two nodes (Spline2 type 0) or a cubic Hermite curve with the nodes' tangents (type 1, 0x1407a4700). So one pass takes T + D seconds, and at a positive speed each leg's share of T follows the nodes' frameTime, not the leg's length."
+proof = "Emulator (scripts/query.py emulate; scratch scripts emu_sampler.py and emu_modes.py in the session scratch folder): the sampler 0x1407a37c0 run from its entry to 0x1407a3a69 movmskps (just before its point call) on a planted 6-node spline (frameTime 0, 0, 3, 20, 30, 30; delay 0, 2, 3, 0, 4, 0; the node table and segment table planted from the reading of 0x1407a4700 and 0x1407a5230), types 0 and 1, speeds -1 and 5, modes 0, 1, 2, 3 and 8, eight positions from 0.01 to 1.6: all 160 runs give the node and curve parameter of a Python model of this statement to within 3e-7 (0x1407a4ce0, 0x1407a3400, the binary search and the leg mapping all ran in the emulator; AllocMemory 0x14018b280 stood in by heap_alloc, memcpy 0x1407db590 by a return, it copies 0 bytes). Then SampleSplinePointWithOffset 0x1407a5460 with no offset at each of the 64 distinct node and parameter pairs gives the model's point to within 3e-6. At speed 5 the second node's arrival parameter is 0.1261 (frameTime share), not 0.21 (length share). Elapsed: 0x14078186b mov eax, [rcx+0x64]; 0x140781878 sub eax, [rcx+0x8]; 0x140781883 add eax, r8d; 0x1407818a1 cvtsi2sd xmm6, rax (a 32-bit sum, zero-extended)."
+grade = "sure"
+
+["0x1407a3400"]
+statement = "Turns a spline's raw position p into the parameter q (0 the first travelled node, 1 the last) and a travel sign, by the walk mode. Modes 0 and 9: q = p held in 0..1, forward, and an end flag once p is outside 0..1. Modes 3 and 10: q = 1 - p, backward, held at the first travelled node once p passes 1 (end flag). Modes 1 and 6: back and forth with period 2 (q = p mod 2 forward while at most 1, else 2 - that backward), never ending. Mode 2: a loop, q = p mod 1, forward (from the last travelled node it jumps back to the first). Modes 4 and 7: back and forth starting at the end and going backward (q = 1 - p, reflected with period 2). Mode 5: a loop backward (q = (1 - p) mod 1). Mode 8: back and forth where each end node's pause is spent once per visit: with d1 and dL the first and last travelled nodes' pauses as parameter (rate x delay) and C = 2 - d1 - dL, p is first moved to p + floor((p + 1 - dL) / C) x dL + (floor(p / C) + 1) x d1, then folded as mode 1; so at p = 0 the unit is leaving the first node, and below 0 it stands at the first node. In modes 1, 4, 6 and 7 an end node's pause is spent twice at each turn, once arriving and once leaving. Modes 11 to 15: q = p unchanged, so the unit walks forward as in mode 0 and is held at the end node past 1, but with no end flag and with the travel sign left unset (the facing and velocity then take whatever value was there). It also returns the two sample points of the speed's timing table around q."
+proof = "Listing (query.py disassemble 0x1407a3400): 0x1407a342e cmp r9d, 0xa / 0x1407a3432 ja (modes above 10 skip to 0x1407a36d6, which stores an unset stack word as the sign); jump table bytes at 0x1407a3788 (44 bytes, entries 0..10 = 0x1407a344e, 0x1407a34cf, 0x1407a3620, 0x1407a347a, 0x1407a35ae, 0x1407a3678, 0x1407a34cf, 0x1407a35ae, 0x1407a3532, 0x1407a344e, 0x1407a347a); 0x1407a355e divsd xmm2, [rsi+0x30] and 0x1407a3563 addsd xmm0, [rsi+0x28], 0x1407a3586 mulsd xmm1, [rsi+0x18], 0x1407a358f mulsd xmm0, [rsi+0x10] (mode 8 over the timing entry's d1 at 0x10, dL at 0x18, 1 - dL at 0x28, C at 0x30); fmod 0x1409357c8 with 2.0 (bytes at 0x140b79f60) or 1.0 (bytes at 0x140b79f40); sign +1.0 (bytes at 0x140b79ed0) or -1.0 (bytes at 0x140b7a23c). Emulator (scratch emu_modes.py): 144 runs, modes 0 to 15 at p = -0.25, 0, 0.3, 0.95, 1, 1.25, 1.75, 2.3, 3.6 with d1 0.1 and dL 0.2, each as stated (for example mode 8 at p 0.95 gives q 0.75 backward, at 1.75 gives 0.15 forward; mode 4 at 0 gives 1.0 backward)."
+grade = "sure"
+name = "SplineWalkModePosition"
+
+["0x1407a4ce0"]
+statement = "Builds (once per speed, cached by speed) a spline's timing for a speed: any speed of 0.00001 or less is taken as -1. Gives the rate (1 / (T + D) per second) and an arrival parameter for every arc-length sample point of the route, as movement_command.kind_5.timing states: the travelled nodes from their frameTime less the earlier pauses (scaled to route length / speed for a positive speed), the points inside a leg spread linearly by arc length between leaving one node and reaching the next, all held in 0..1, the last set to 1. It also keeps the first and last travelled nodes' pauses as parameter for walk mode 8. A spline with fewer than 4 nodes fails (0x1407a4700). The frameTime of the first travelled node is not read: it counts as 0."
+proof = "Run in the emulator inside the sampler (movement_command.kind_5.timing: 160 runs match). Saved C 0x1407a4ce0.c (8eb22adb6de47956): 0x1407a4cf1 call 0x1407a4700; first loop node+0x50 (frameTime) minus the summed node+0x68 (delay); speed == -1.0 (bytes at 0x140b7a23c) takes the last travelled node's value, else the last sample's length over the speed; rate stored at entry +0x38 (read by SplineRateForSpeed 0x1407a2ed0); entry[0] set to 0 before the second loop, so the first node's frameTime is overwritten; entry +0x10 d1, +0x18 dL, +0x20 1 - d1, +0x28 1 - dL, +0x30 their sum; 0x1407a51eb call 0x1407a7320 (cache insert by speed). Node layout from LoadWorldSplines 0x140633380 (frameTime to node 0x50, delay to node 0x68)."
+grade = "sure"
+name = "BuildSplineSpeedTiming"
+
+["0x1407a4700"]
+statement = "Prepares a spline once: fails with fewer than 4 nodes; for each node from the second to the second-last makes its tangents (type 0: the chords to its neighbours; type 1: one direction w = |in|^2 x out + |out|^2 x in, normalised, scaled by the outgoing chord's length for the leaving tangent and the incoming chord's for the arriving one, or the plain chords when either chord is shorter than 0.01) and a unit travel direction; then lists the route's arc-length sample points: one per travelled node (with its pause) and, on a type 1 curve, the midpoints that 0x1407a5230 adds, with the running length. The first and last nodes are not travelled."
+proof = "Saved C 0x1407a4700.c (8eb22adb6de47956): count < 4 returns 0x80004005; type 0 (spline word 0xc == 0) node+0x10 = next - this, node+0x20 = this - prev; type 1 the weighted sum with SQRT and rsqrtss, threshold DAT_140c4e988 (bytes at 0x140c4e988: 0.0001, squared lengths); node+0x30 the normalised leaving tangent (node 0 from node 1's arriving tangent, the last from the second-last); the sample loop for nodes 1 .. count-3 appends {running length, node delay (node+0x68), node index, 0.0} and adds the chord (type 0) or calls 0x1407a5230 (type 1); the last travelled node's entry after it; node+0x60 holds the node's sample index, nodes 0 and count-1 get -1. Its output, planted in the emulator, gives the client's points (movement_command.kind_5.timing)."
+grade = "fairly sure"
+gap = "Not run: the emulator has no rsqrtss, so the tangents and the type 1 sample list were planted from this reading, not produced by the client. A query-process run with rsqrtss supported settles it."
+name = "PrepareSplineNodes"
+
+["0x1407a5230"]
+statement = "Measures one curve leg and adds its sample points: when the two half-chords through the midpoint are longer than the chord by more than 0.1, it splits the leg at the midpoint, measures each half the same way and adds a sample point at the midpoint (pause 0, the leg's node, the curve parameter there) between them; otherwise it adds the chord's length."
+proof = "Saved C 0x1407a5230.c (8eb22adb6de47956): the midpoint (param_3 + param_5) x 0.5 (bytes at 0x140b79e48), the Hermite point, the two half-chords' sum against chord + 0.1 (bytes at 0x140b79da4); FUN_14063a590 appends {length, 0, node, t}; a chord below 0.00001 (bytes at 0x140b79cc4) is only added."
+grade = "fairly sure"
+gap = "The first recursive call's arguments are garbled in the decompile (read as the first half); not run, as 0x1407a4700."
+name = "AddSplineCurveLength"
+
+["0x1407a37c0"]
+statement = "Samples a spline at a raw position for a speed and walk mode (the slot kinds 5 and 16 call): finds the speed's timing, turns the position into the parameter and travel sign (0x1407a3400), finds the leg and the curve parameter within it (holding the unit at a node during its pause), and gives the point (with the offset, 0x1407a5460), the velocity, the facing direction, the rotation, the reached node index and the travel sign, each only when asked."
+proof = "Run in the emulator to its point call (movement_command.kind_5.timing). Saved C 0x1407a37c0.c (1c1b132802264211); listing 0x1407a37ed call 0x1407a4ce0, 0x1407a38b2 call 0x1407a3400, 0x1407a3a7d call 0x1407a5460, 0x1407a3c1e call 0x1401b1ee0 (rotation between the nodes' facing)."
+grade = "sure"
+name = "SampleSpline"
+
+["movement_command.kind_5.pace_and_facing"]
+statement = "A kind 5 spline gives the unit a velocity and a facing each update. The velocity is the curve's slope times its parameter's rate of change, in units per second along the route, and is 0 while the unit stands in a node's pause and once a one-way mode has ended. The facing is the route's direction at the point (on a type 1 curve its slope, on type 0 the leg's direction) times a sign: the travel sign in modes 0 to 5 and 8; always forward in modes 6 and 10; always backward in modes 7 and 9. So with move default (kind 13), state default (kind 26) and rotation default (kind 21) a route creature's requested move is that velocity, its pace follows the route's speed and drops to standing in pauses and at the end, and it faces its travel: modes 1, 2, 3, 4, 5 and 8 turn the creature round at each turn; mode 6 walks the way back facing forward; mode 9 walks forward facing backward."
+proof = "Saved C 0x1407a37c0.c (1c1b132802264211): velocity (param_4) = Hermite derivative or chord x fVar30, fVar30 = 1 / span x (t1 - t0) x travel sign x rate, set to 0 when the leg fraction is below 0 or above 1 or the end flag is set; facing (param_7) = the normalised derivative (when the chord's squared length is at least 0.0001) or node+0x30, times fVar25; listing 0x1407a3a27 sub edi, 0x6 / 0x1407a3a2c dec edi / 0x1407a3a34 sub edi, 0x2 / 0x1407a3a3d dec edi choose fVar25: 6 and 10 +1.0, 7 and 9 -1.0, else the travel sign. SampleSplineSegment 0x140781860 passes the point, velocity and facing outputs (arguments 3, 4 and 7). UpdateUnitPositionClass 0x1407142a0 (saved C lines 78-81, 293) stores the slot's sampled velocity at position class 0x40 (unit 0xfa0, which move default 0x140715270 copies) and the facing's yaw and pitch at 0x60 (unit 0xfc0, which rotation default copies: movement_command.defaults_with_kind_4_path); unit.pace.source turns the requested move into pace."
+grade = "fairly sure"
+gap = "Not run live, and the velocity and facing outputs were not run in the emulator (it stops before them). The facing keeps its height part, so the creature's pitch follows a sloped route; whether a creature's model shows pitch is not read. A live 0x262 with kind 5 and the three defaults settles the pace and turning."
+
+["movement_command.kind_5.offset_axes"]
+statement = "Kind 5's offset (x, y, z) is applied in a frame of the route's horizontal direction F at the sampled point: x along (-F.z, 0, F.x), z along -F (behind the travel direction of the spline, whatever the walk), y straight up; the height is then replaced by the height of the nearest point of the route itself (0x1407a3fa0), so y has no lasting effect and an offset unit keeps the route's height at its side."
+proof = "Listing of SampleSplinePointWithOffset (query.py disassemble 0x1407a5460): 0x1407a5604 / 0x1407a560f the direction (the Hermite slope for type 1 with chord squared at least 0.0001, else node+0x30); 0x1407a561b mov [rbp+local_98+4], 0 (height part zeroed); normalised and negated at 0x1407a5695 (b = -F); 0x1407a5674 movaps xmm2, [0x140c77870] (up, set to (0, 1, 0, 0) from the bytes at 0x140b7a4b0 by 0x1401a3470); 0x1407a56bd..0x1407a56cb the cross product up x b, normalised (r); 0x1407a5709..0x1407a5750 b x r (up); 0x1407a578c..0x1407a57b5 point + off.y x up + off.x x r + off.z x b; 0x1407a57d6 call [rax+0x98] (slot 0x98 = 0x1407a3fa0, bytes at 0x140b78568), then 0x1407a57ea stores its height."
+grade = "fairly sure"
+gap = "Not run: the emulator has no rsqrtss or movmskps. Which side (-F.z, 0, F.x) is on screen (left or right) depends on the world's handedness, not read. The 531 world-data rows with a non-zero offset settle it in a live check."
+
+["0x1407a3fa0"]
+statement = "Finds the point of a spline nearest a given place (each arc-length sample stretch checked as a straight piece, then the curve sampled at the projected parameter), returning the point and, when asked for a speed, that point's parameter, then turned by a switch on the walk mode toward a raw position."
+proof = "Saved C 0x1407a3fa0.c (1c1b132802264211): 0x1407a4700 or 0x1407a4ce0 first; the loop over the sample table with SampleSplinePointWithOffset at the stretch's two ends; projection clamped to 0..1; the mode switch at the end. Slot 0x98 of the spline class (bytes at 0x140b78568: 0x1407a3fa0)."
+grade = "fairly sure"
+gap = "Read only in outline: the mode switch's use of its time argument (fmod by 2 against 1) and mode 8's branch are not checked, and its callers other than 0x1407a5460 are not read. It is the client's own place-to-position rule, the one a server needs to put a creature back on its route at the nearest point."
+name = "FindNearestSplinePoint"
+
+["0x140633370"]
+statement = "Orders two Spline2Node rows by ordinal, smaller first: the sort that puts each spline's nodes in route order."
+proof = "Listing: 0x140633370 mov edx, [rdx+0x8]; 0x140633373 cmp [rcx+0x8], edx; 0x140633376 setc al; 0x140633379 ret (row word 2 is the ordinal; an unsigned compare)."
+grade = "sure"
+name = "SplineNodeOrdinalLess"
+
+["0x140633380"]
+statement = "Loads the world's splines: makes one spline per Spline2 row (its id and type), then reads every Spline2Node row with a non-zero splineId whose Spline2 row exists (other rows are dropped), groups them by spline, sorts each group by ordinal (0x140633370; a stable list sort, so equal ordinals keep table order) and adds the nodes in that order, keeping position, facing, eventId, frameTime, fovy and delay."
+proof = "Saved C 0x140633380.c (8eb22adb6de47956) lines 132-143 (0x1407a2bb0 with the row's words 1 and 2), 221-245 (the node row's word 1 looked up in the spline map, appended only when found), 263 (0x140634490, a list merge sort with comparator 0x140633370). Listing 0x1406338da mov esi, [rax+0x28] (eventId); 0x1406338dd..0x1406338e7 position words 0xc, 0x10, 0x14; 0x1406338f4 movss xmm9, [rax+0x30] (delay); 0x1406338fa movss xmm7, [rax+0x34] (fovy); 0x1406338ff movss xmm6, [rax+0x2c] (frameTime); 0x140633908 movups xmm8, [rax+0x18] (facing); stored at rbp-0x70, -0x6c, -0x58, -0x80, -0x68 with rbp = rsp+0x100 (0x14063338b lea rbp, [rsp-0x10]; 0x140633390 sub rsp, 0x110), so node 0x50 frameTime, 0x54 fovy, 0x58 eventId, 0x68 delay, 0x40 facing, 0 position, copied whole by 0x1407a7140."
+grade = "fairly sure"
+gap = "That the list sort is stable is inferred from its form (a 64-bin list merge sort); 3 route splines have equal ordinals, so their order rests on it. Not run."
+name = "LoadWorldSplines"
+
+["Spline2Node.frameTime"]
+statement = "The time in seconds at which the route reaches this node from its first travelled node, pauses of the earlier travelled nodes included. At speed -1 a route plays to these times; at a positive speed the whole is stretched to route length / speed with the legs keeping these proportions. The first travelled node's value is not read (counts as 0), nor are the first and last (control) nodes'."
+proof = "BuildSplineSpeedTiming 0x1407a4ce0 and movement_command.kind_5.timing (emulated); loader 0x1406338ff movss xmm6, [rax+0x2c] (the row's frameTime to node 0x50). Rows: `gleam run -m tools/table_rows -- Spline2Node` over the 3,303 splines the world's spawn routes use (scratch spline_measure.py): node 0 frameTime 0 in all 3,303; first travelled node 0 in 3,280; travelled values non-decreasing in 3,300; for the 139 speed -1 spawns route length / (last frameTime less pauses) is 0.83 to 160 units a second, median 10."
+grade = "sure"
+
+["Spline2Node.delay"]
+statement = "A pause in seconds at this node, spent after arriving, on every pass; a ping-pong walk spends an end node's pause twice per turn in modes 1, 4, 6 and 7 and once in mode 8. Delays on the first and last (control) nodes are not used."
+proof = "movement_command.kind_5.timing (emulated with delays 2, 3, 0, 4 on the travelled nodes); 0x1407a3400 for mode 8; loader 0x1406338f4 movss xmm9, [rax+0x30] (the row's delay to node 0x68). Rows (same command and scratch script): 3,362 non-zero delays on route nodes, 1 to 30,000 s, median 10; 1,624 route splines pause at the first travelled node and 1,620 at the last; 3 splines have a travelled node's pause of 600 s or more (13928: 30,000 s; 9649: 15,000 s; 13025: 5,000 s); 9 have a delay on a control node."
+grade = "sure"
+
+["Spline2Node.ordinal"]
+statement = "The node's place in its spline: the client sorts by ordinal, smallest first; gaps do not matter and the ids' order is not used. The second node in that order is where the route's parameter 0 is."
+proof = "0x140633373 cmp [rcx+0x8], edx (SplineNodeOrdinalLess) and LoadWorldSplines 0x140633380. Rows (scratch spline_measure.py): of the 3,303 route splines 3,258 start at ordinal 0 and 45 elsewhere, 137 have gaps, 3 repeat an ordinal, and in 135 the id order differs from the ordinal order."
+grade = "sure"
+
+["0x14079ab20"]
+statement = "Ends a position segment that has run out (a kind 5 in modes 0, 3, 9 or 10 once its raw position reaches 1): takes it off the track's running list and, when no other runs, marks the track ended and starts its end notice at once; the unit keeps the last sampled point."
+proof = "Saved C 0x14079ab20.c (8eb22adb6de47956): unlinks the segment's words 0x18 and 0x20; when track word 0x90 is 0 and word 4 is below 2, sets word 4 = 2 and calls 0x140195960 (timer start) with 0. Caller SampleSplineSegment 0x140781860 (mask 0x609, position at least 1.0)."
+grade = "fairly sure"
+gap = "What the end notice does (the timer's callback at track word 0x50) is not read; whether it tells the server or the UI anything is open."
+name = "EndPositionSegment"
+
+["0x1409357c8"]
+statement = "fmod: the remainder of its first double argument divided by its second, with the first's sign."
+proof = "Emulated through 0x1407a3400 (scratch emu_modes.py): mode 2 at 1.25 gives 0.25, at 3.6 gives 0.6; mode 1 at 3.6 gives 0.4 (3.6 mod 2 = 1.6, reflected) and at -0.25 gives 0.25 (2 - 0.25 mod 2, reflected); 0x1407a34ee call 0x1409357c8 with the divisor 2.0."
+grade = "fairly sure"
+gap = "Only positive arguments with divisors 1 and 2 were run."
+name = "fmod"
+
+["movement_command.kind_5.late_start"]
+statement = "A unit created or told its route mid-way needs nothing special: the client places it by the formula at once (without blend) from the command's time and the time offset. The elapsed time is the 32-bit sum time offset + now - command time read as unsigned, so a sum below 0 reads as about 49.7 days ahead; a one-way mode then shows the end, a cycling mode a wrong phase. Time offsets of 0 to 4,294,967,295 ms work; a cycling route's phase can also be given as the start position (raw position units, so up to 2 for back-and-forth modes)."
+proof = "SampleSplineSegment 0x140781860: 0x14078186b mov eax, [rcx+0x64] (time offset); 0x140781878 sub eax, [rcx+0x8] (command time); 0x140781883 add eax, r8d (now); 0x1407818a1 cvtsi2sd xmm6, rax (zero-extended 32-bit, so unsigned); the start position is added after the rate (0x14078188f cvtps2pd xmm1, xmm1 from [rcx+0x48]). Blend: movement_command.kind_5.fields (segment word 0xc) and 0x1407142a0."
+grade = "fairly sure"
+gap = "Not run live. A live 0x262 with kind 5 and a time offset of half a pass settles it."
+
+["opcode.0x3be"]
+statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value. The client keeps each entry that it does not hold already, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that. The server's one such message holds no entry."
+proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then 0x14009bd70 per entry: ReadUint64, ReadBits32 0xe, ReadUint64, ReadWideText, ReadBits32 0x4). The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
+grade = "fairly sure"
+gap = "The live client has not shown the list loaded after the message; a sitting that opens Social, Contacts settles it. What each entry's values mean was not traced: the server sends none."
+
+["vector.opcode.0x3be.body"]
+statement = "Message 0x3be's body read by the client: an empty friendship list, the count 0, is the 16 bits 00 00, which the reader takes back as a count of 0 with success (result 0, 136 instructions)."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009be30 run whole with calls followed, the first argument a planted received stream over the 2 bytes and 16 bytes of slack (the chunk's end, the read position and the bit offset set as the reader's fast path reads them), the second a planted record space (a limit of 0x1000 and an empty area), the third a zeroed 16-byte record; the record's count reads back 0 and the stream has moved 16 bits."
+grade = "sure"
+
+["opcode.0x3a6"]
+statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
+proof = "Registered in 0x14006c290 line 866 (saved C hash 8eb22adb6de47956): id 0x3a6, record 24 bytes, reader 0x14009c7a0 (ReadWideText into the record's first word, ReadWideText into its second, ReadBits32 3, ReadBits32 1). The jump table of HandleWorldMessage (0x1403f1344, index id minus 0x61) gives the case 0x1403f0aaf: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405e16c0. Handler 0x1405e16c0 (saved C hash 2580df99bb1ce2aa): copies the first text to the manager's word at +0x298 and the second to +0x2a0, stores the 3-bit value at +0x290 and +0x2f0 and the flag at +0x2a8, and raises 'FriendshipAccountPersonalStatusUpdate'. GetPersonalStatus 0x1405e2d90 (saved C): pushes nPresenceState from +0x2f0, strDisplayName from +0x2a0, then strPublicNote from +0x298, so the second text is the display name. Emulator: vector.opcode.0x3a6.body."
+grade = "fairly sure"
+gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for now. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
+
+["vector.opcode.0x3a6.body"]
+statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009c7a0 run whole with calls followed, the first argument a planted received stream over the 11 bytes and 16 bytes of slack, the second a planted record space (a limit of 0x1000, taking texts from an empty area), the third a zeroed 24-byte record. The record read back: the first text at the area's start as the 16-bit characters 0048 0069 then 0000, the second at the next 8 bytes as 004a 006f then 0000, the 3-bit value 2 and the flag 1; the stream had moved 84 bits (847 instructions)."
+grade = "sure"
+
+["lua.FriendshipLib.AccountPresenceState"]
+statement = "The constants FriendshipLib.AccountPresenceState_Available = 0, _Away = 1, _Busy = 2 and _Invisible = 3: the values of the presence state that message 0x3a6 carries in 3 bits and that FriendsList.lua colours (green, yellow, red, gray) and names."
+proof = "The registration function 0x14070f700 (saved C hash 8eb22adb6de47956) pushes each value and then registers the name after it: the value 0 before 'AccountPresenceState_Available', 1.0 before '_Away', 2.0 before '_Busy' and 3.0 before '_Invisible' (the doubles 0x3ff0000000000000, 0x4000000000000000 and 0x4008000000000000). FriendsList.lua lines 106 to 112 key karStatusColors on the four."
+grade = "fairly sure"
+gap = "Read from the decompile of the registration, not from the listing; a live sitting that sets another presence would settle it."
+
+["0x14009be30"]
+statement = "Reads message 0x3be's body in the order given in the opcode.0x3be record, taking space for the entries from the record space."
+proof = "Decompiled: 0x14006bf60 width 0x10 at record 0 (the count); AllocateMessageSpace of the count times 0x28 to the record's pointer at 8; 0x14009bd70 per entry. Emulator: vector.opcode.0x3be.body."
+grade = "sure"
+name = "ReadMessage03BEBody"
+
+["0x14009bd70"]
+statement = "Reads one entry of message 0x3be: a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value."
+proof = "Decompiled: 0x14006c120 at entry 0; 0x14006c090 width 0xe at 8; 0x14006c120 at 0x10; 0x140336a40 at 0x18; 0x14006c090 width 4 at 0x20. Only the empty list was run on the emulator (vector.opcode.0x3be.body)."
+grade = "fairly sure"
+gap = "What each value of an entry is was not traced: the list handler 0x1405dfab0 keys its entries on the first value, and no Lua name was found for the others. The server sends no entry."
+name = "ReadFriendshipEntry"
+
+["0x14009c7a0"]
+statement = "Reads message 0x3a6's body in the order given in the opcode.0x3a6 record, taking space for the two texts from the record space."
+proof = "Decompiled: 0x140336a40 at record 0, 0x140336a40 at 8, 0x14006c090 width 3 at 0x10, 0x14006c090 width 1 at 0x14. Emulator: vector.opcode.0x3a6.body."
+grade = "sure"
+name = "ReadMessage03A6Body"

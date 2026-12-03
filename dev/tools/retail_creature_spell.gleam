@@ -295,7 +295,9 @@ fn areas_of(
   })
 }
 
-fn inside(
+/// Every WorldZone an area is or sits inside, added to `areas`: the area, then its parents
+/// by `parents` (a WorldZone's parentZoneId), at most `steps` of them.
+pub fn inside(
   parents parents: Dict(Int, Int),
   area area: Int,
   areas areas: Set(Int),

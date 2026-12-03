@@ -1,4 +1,4 @@
-//// The committed session (`test/wire_recording/2026-11-28-select-gear-session`)
+//// The committed session (`test/wire_recording/2026-12-03-select-gear-session`)
 //// replayed through the real server tree on a database of its own, with the
 //// recorded seed, times and fixture, and compared byte for byte. Expected
 //// values come from these places.
@@ -72,6 +72,7 @@ import support/world_content_support
 import tools/add_account
 import tools/open_wait
 import tools/owned_test
+import tools/recorded_message.{Opened, ServerToClient}
 import tools/wire_replay.{Differs}
 import tools/wire_replay_support as support
 import unitest
@@ -250,6 +251,29 @@ pub fn every_recorded_session_replays_to_its_recorded_bytes_test() -> Nil {
     assert result == Ok(Nil)
       as { folder <> ": every connection wrote the bytes the live session did" }
   })
+}
+
+pub fn the_login_burst_ends_with_the_lists_in_the_recorded_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let exchange = support.committed_exchange(game_connection.rule_name)
+  assert exchange.stopped == None
+    as "the committed game connection's bytes all read"
+  let sent =
+    list.filter_map(exchange.opened, fn(opened) {
+      case opened {
+        Opened(direction: ServerToClient, message_id:, ..)
+          if message_id != 0x03DC
+        -> Ok(message_id)
+        _ -> Error(Nil)
+      }
+    })
+  let from_the_state =
+    list.drop_while(sent, fn(id) { id != 0x025E }) |> list.take(4)
+  assert from_the_state == [0x025E, 0x03BE, 0x03A6, 0x035F]
+    as "the live session's play sent the friends list and the status right after the character state and before the quest log, where the rule puts them"
+  assert list.count(sent, fn(id) { id == 0x03BE }) == 1
+    && list.count(sent, fn(id) { id == 0x03A6 }) == 1
+    as "once in the whole session: the one play"
 }
 
 pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_bytes_test() -> Nil {

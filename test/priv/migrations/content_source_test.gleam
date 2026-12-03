@@ -126,6 +126,14 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "creature_special",
       "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, source) values (1, 2, 0, 10000, 'retail_record')",
     ),
+    Row(
+      "creature_drop_list",
+      "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (1, 10, 'u', '20170902095552', 'server_choice')",
+    ),
+    Row(
+      "creature_drop",
+      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5, 3)",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")
