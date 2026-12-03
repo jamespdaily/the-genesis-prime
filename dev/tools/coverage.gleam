@@ -727,7 +727,7 @@ fn spawn_coverage_text(
       }),
       ["", "Creatures that fight on sight:"],
       list.map(
-        spawn.fights_on_sight_report(tables:, rows:, factions:),
+        creature_attack_guess.fights_on_sight_report(tables:, rows:, factions:),
         fn(line) { "- " <> line },
       ),
       ["", "Attack guesses, by creature:"],

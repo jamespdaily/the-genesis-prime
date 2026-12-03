@@ -234,6 +234,33 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
     == [26, 2, 0, 0, 0, 0, 0, 0, 0, 0]
     as "the 28 stored spawns of the 9 creatures that fight on sight and have a world database spawn"
+  let unspawned =
+    list.filter(set.to_list(class), fn(creature_id) {
+      !list.any(rows, fn(row) { row.creature_id == creature_id })
+    })
+    |> list.sort(int.compare)
+  let placed_class =
+    list.filter(set.to_list(class), fn(creature_id) {
+      list.any(placed, fn(row) { row.creature_id == creature_id })
+    })
+    |> list.sort(int.compare)
+  assert unspawned
+    == [
+      8123,
+      8124,
+      8125,
+      9799,
+      12_211,
+      13_714,
+      16_081,
+      19_378,
+      34_356,
+      38_019,
+      38_047,
+    ]
+    as "the 11 creatures that fight on sight with no stored spawn"
+  assert placed_class == [12_211, 13_714, 19_378]
+    as "objective_spawn places 3 of them; the objectives of the other 8 name no marker (4034, 5931, 7882) or a marker in a world with no stored spawn (13100 in 1229, 14018 in 1068)"
   // The talk, use, choice and receiver stands start beside them, in the training world only.
   let stands_selection =
     spawn.select(

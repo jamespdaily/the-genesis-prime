@@ -1015,30 +1015,6 @@ fn has_chosen_faction(
   result.is_ok(creature_faction.chosen_of(factions:, creature2_id:))
 }
 
-/// The coverage lines for the creatures that fight on sight (`combatant.class_report`) over the
-/// tables, the stored spawn rows and the chosen factions: the spawns counted are the stored
-/// NonPlayer rows of each creature.
-pub fn fights_on_sight_report(
-  tables tables: table_store.Tables,
-  rows rows: List(Row),
-  factions factions: Factions,
-) -> List(String) {
-  let spawned =
-    list.filter_map(rows, fn(row) {
-      case creature_unit_type.of_entity_type(entity_type: row.entity_type) {
-        Ok(creature_unit_type.NonPlayer) -> Ok(row.creature_id)
-        Ok(creature_unit_type.Turret) | Error(Nil) -> Error(Nil)
-      }
-    })
-    |> set.from_list
-  combatant.class_report(
-    class: combatant.class_of(tables:, has_override: fn(creature2_id) {
-      has_chosen_faction(factions:, creature2_id:)
-    }),
-    spawned:,
-  )
-}
-
 /// A sentence that says why a summon makes no spawn, which the player's system
 /// chat line carries.
 pub fn describe_refusal(refusal refusal: SummonRefusal) -> String {

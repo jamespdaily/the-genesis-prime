@@ -620,7 +620,7 @@ fn read(
         runtime.log(step.LogInfo, line, step.no_one)
       })
       list.each(
-        spawn.fights_on_sight_report(
+        creature_attack_guess.fights_on_sight_report(
           tables:,
           rows:,
           factions: factions_for_spawns,
