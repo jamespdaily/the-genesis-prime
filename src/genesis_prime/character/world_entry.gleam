@@ -1129,6 +1129,7 @@ pub fn joined(
               // no message, since the client's lists start empty (`0x140034330`).
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
+              login_lists_sent(entry:),
               quest_effects,
               items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
               loadout_sent(
@@ -1482,6 +1483,15 @@ fn told_after(entry entry: Entry) -> Option(String) {
 fn character_state_sent(entry entry: Entry) -> List(Effect) {
   case entry {
     PlayEntry(character_state:) -> [Send(frame: character_state)]
+    InWorldEntry(..) -> []
+  }
+}
+
+/// The friends list and the player's own status for a play, and nothing for a join from inside
+/// the world.
+fn login_lists_sent(entry entry: Entry) -> List(Effect) {
+  case entry {
+    PlayEntry(..) -> []
     InWorldEntry(..) -> []
   }
 }

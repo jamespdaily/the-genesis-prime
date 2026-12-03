@@ -3659,3 +3659,38 @@ fields = [
   { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the two floats of a recipe an item taught for? It stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced. The server writes the TradeskillSchematic2 row's vectorX: the client's Lua documentation of a schematic names vectorX and vectorY the schematic's position on the crafting map, only useful for a variant, and the table holds non-zero values on exactly the 507 rows with tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of the value by the client is not read." },
   { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the second float of a recipe an item taught for? Stored with the first (see field_3); the server writes the row's vectorY; no reader of it was traced." },
 ]
+
+[[message]]
+id = 0x03BE
+name = "friendship_list"
+direction = "server_to_client"
+evidence = "opcode.0x3be"
+summary = "the character's friendship list: the client stores each entry and, when the message is read, marks the list loaded and raises FriendshipLoaded, which the Social window's Contacts tab waits for (it shows \"Friends list is loading!\" until then); the server sends no entry"
+fields = [
+  { name = "entries", kind = "array", count_bits = 16, element = "friendship_entry", evidence = "opcode.0x3be", named_by = "opcode.0x3be" },
+]
+
+[[record]]
+name = "friendship_entry"
+evidence = "opcode.0x3be"
+summary = "one entry of the friendship list; the server sends none, so no value of it is written"
+fields = [
+  { name = "field_1", kind = "unsigned", bits = 64, evidence = "0x14009bd70", open = "What is the entry's first 64-bit value? The reader 0x14009bd70 reads it and the list handler 0x1405dfab0 keys the entry on it; no Lua name was traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+  { name = "field_2", kind = "unsigned", bits = 14, evidence = "0x14009bd70", open = "What is the entry's 14-bit value? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+  { name = "field_3", kind = "unsigned", bits = 64, evidence = "0x14009bd70", open = "What is the entry's second 64-bit value? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+  { name = "field_4", kind = "wide_text", evidence = "0x14009bd70", open = "What is the entry's text? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+  { name = "field_5", kind = "unsigned", bits = 4, evidence = "0x14009bd70", open = "What is the entry's 4-bit value (the friendship type of 0x3b4 is also 4 bits)? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+]
+
+[[message]]
+id = 0x03A6
+name = "friendship_status"
+direction = "server_to_client"
+evidence = "opcode.0x3a6"
+summary = "the player's own account status in the friendship lists: the public note, the display name, the presence state and whether stranger invites are ignored; the client keeps them for FriendshipLib.GetPersonalStatus, whose strDisplayName the Add Friend button formats (a status never sent leaves it nil and the button raises an add-on error)"
+fields = [
+  { name = "public_note", kind = "wide_text", evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
+  { name = "display_name", kind = "wide_text", evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
+  { name = "presence", kind = "unsigned", bits = 3, evidence = "0x14009c7a0", named_by = "lua.FriendshipLib.AccountPresenceState", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
+  { name = "ignore_stranger_invites", kind = "unsigned", bits = 1, evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
+]

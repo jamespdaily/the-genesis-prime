@@ -45,6 +45,8 @@ import genesis_prime/data/message/delete_character_result.{
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_status.{type FriendshipStatus}
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
@@ -259,6 +261,8 @@ pub type ServerMessage {
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
   SchematicLearned(message: SchematicLearned)
+  FriendshipList(message: FriendshipList)
+  FriendshipStatus(message: FriendshipStatus)
 }
 
 /// Why a body is not a message the server sends.
@@ -544,6 +548,9 @@ pub fn decode(
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
     0x085F ->
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
+    0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
+    0x03A6 ->
+      decoded(body, message_id, friendship_status.decode, FriendshipStatus)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -655,6 +662,8 @@ pub fn name(message: ServerMessage) -> String {
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
     SchematicLearned(..) -> "schematic_learned"
+    FriendshipList(..) -> "friendship_list"
+    FriendshipStatus(..) -> "friendship_status"
   }
 }
 
