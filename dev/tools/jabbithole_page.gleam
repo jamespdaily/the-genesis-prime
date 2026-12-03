@@ -66,7 +66,8 @@ pub fn read(text text: String) -> Result(List(Page), Refusal) {
   |> result.map(list.reverse)
 }
 
-fn why(error: json.DecodeError) -> String {
+/// The sentence for a line's JSON that did not parse or decode.
+pub fn why(error: json.DecodeError) -> String {
   case error {
     json.UnexpectedEndOfInput -> "the line ends inside its JSON"
     json.UnexpectedByte(byte) -> "the byte " <> byte <> " is not JSON here"

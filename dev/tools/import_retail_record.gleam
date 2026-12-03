@@ -21,7 +21,7 @@
 //// outcomes ─▶ writer, one transaction:
 ////                count against the table's active retail_record rows
 ////                print what it would add and retire
-////                refuse a read under `smallest_read_percent` of them
+////                refuse a read under `read_size.smallest_read_percent` of them
 ////                record the run in retail_record_import
 ////                retire the active retail_record rows the import no longer produces or has changed
 ////                insert the rows the table lacks, each carrying the run's id
@@ -36,7 +36,7 @@
 ////   and a row of another source that holds the same creature and spell, or the same place
 ////   in the creature's list, makes the table refuse the write, so nothing is written.
 //// - **It refuses a read that is empty or much smaller:** no spawn row of a fighting unit
-////   type, or fewer rows to write than `smallest_read_percent` of the table's active
+////   type, or fewer rows to write than `read_size.smallest_read_percent` of the table's active
 ////   `retail_record` rows. `--accept-smaller-read` lets a smaller one through.
 //// - **`--dry-run`** prints what it would add and retire and writes nothing.
 //// - **It writes only what the server's load accepts:** the rule runs the load's own
@@ -76,6 +76,7 @@ import tools/dev_database
 import tools/import_retail_record/sql
 import tools/jabbithole_page
 import tools/language_file
+import tools/read_size
 import tools/retail_creature_spell.{
   type Auto, type Outcome, type Special, Matched, Unmatched,
 }
@@ -102,7 +103,7 @@ type Failure {
   /// would retire every `retail_record` row; `groups_read` is how many creature, world
   /// and area groups the query returned, of any unit type.
   NoSpawns(groups_read: Int)
-  /// The import would write fewer rows of a table than `smallest_read_percent` of its
+  /// The import would write fewer rows of a table than `read_size.smallest_read_percent` of its
   /// active `retail_record` rows.
   ReadTooSmall(table: String, writing: Int, active: Int)
   /// The creature_kind table holds rows the load refuses; nothing was written.
@@ -127,16 +128,12 @@ type Done {
 
 /// What the run does with the rows it counted.
 type Mode {
-  /// Writes, but refuses a read under `smallest_read_percent` of the active rows unless
+  /// Writes, but refuses a read under `read_size.smallest_read_percent` of the active rows unless
   /// `accept_smaller` is true.
   Write(accept_smaller: Bool)
   /// Prints what it would add and retire and writes nothing.
   DryRun
 }
-
-/// A read that gives fewer rows of a table than this share of its active `retail_record`
-/// rows, in percent, is refused: a changed input or an unread record, not a changed page.
-const smallest_read_percent = 50
 
 pub fn main() -> Nil {
   dev_database.finish(result: run(), describe:)
@@ -224,14 +221,13 @@ fn read_pages(
 }
 
 fn read_language() -> Result(language_file.LanguageFile, Failure) {
-  let file = table_folder.client_files_path() <> "/en-US.bin"
-  use bytes <- result.try(
-    simplifile.read_bits(file)
-    |> result.map_error(fn(error) {
-      Unreadable(file:, reason: simplifile.describe_error(error))
-    }),
-  )
-  language_file.read(bytes:) |> result.map_error(LanguageRefused)
+  language_file.read_client_file()
+  |> result.map_error(fn(failure) {
+    case failure {
+      language_file.Unreadable(file:, reason:) -> Unreadable(file:, reason:)
+      language_file.Refused(refusal:) -> LanguageRefused(refusal:)
+    }
+  })
 }
 
 /// The spawn rows of the unit types the server fights with.
@@ -512,18 +508,19 @@ fn retired(counts: Counts) -> Int {
   counts.retired + counts.changed
 }
 
-/// Refuses a table the import would write under `smallest_read_percent` of its active
+/// Refuses a table the import would write under `read_size.smallest_read_percent` of its active
 /// rows; a table with no active row passes.
 fn read_is_large_enough(
   table table: String,
   counts counts: Counts,
 ) -> Result(Nil, Failure) {
-  let active = counts.changed + counts.retired + counts.unchanged
-  let writing = counts.inserted + counts.changed + counts.unchanged
-  case active > 0 && writing * 100 < active * smallest_read_percent {
-    True -> Error(ReadTooSmall(table:, writing:, active:))
-    False -> Ok(Nil)
-  }
+  read_size.check(
+    active: counts.changed + counts.retired + counts.unchanged,
+    writing: counts.inserted + counts.changed + counts.unchanged,
+  )
+  |> result.map_error(fn(sizes) {
+    ReadTooSmall(table:, writing: sizes.0, active: sizes.1)
+  })
 }
 
 /// The statements the transaction runs, for its deadline: seven, each allowed pog's own
@@ -579,7 +576,7 @@ fn describe(failure failure: Failure) -> String {
       <> " rows of "
       <> table
       <> ", under "
-      <> int.to_string(smallest_read_percent)
+      <> int.to_string(read_size.smallest_read_percent)
       <> "% of its "
       <> int.to_string(active)
       <> " active retail_record rows: nothing was written; pass --accept-smaller-read if the smaller read is right"

@@ -148,6 +148,7 @@ import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
+import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_special as content_creature_special
@@ -161,6 +162,7 @@ import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn
@@ -386,6 +388,15 @@ fn read(
       )
     }),
   )
+  use drop_rows <- result.try(
+    content_creature_drop.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: creature_drop.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -411,6 +422,8 @@ fn read(
   let objectives = objective_set.check(rows: objective_rows, tables:)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
+  let drops = creature_drop.select(rows: drop_rows, tables:)
+  let drop_refusals = result.unwrap_error(drops, or: [])
   let vendors =
     vendor.select(vendors: vendor_rows, items: vendor_item_rows, tables:)
   let vendor_refusals = case vendors {
@@ -528,6 +541,7 @@ fn read(
       objective_set.refusals(checked: objectives),
       projector_refusals,
       vendor_refusals,
+      drop_refusals,
     ])
   {
     [] -> {
@@ -619,6 +633,10 @@ fn read(
       }
       case vendors {
         Ok(vendors) -> content_vendor.put(key:, vendors:)
+        Error(..) -> Nil
+      }
+      case drops {
+        Ok(lists) -> content_creature_drop.put(key:, lists:)
         Error(..) -> Nil
       }
       Ok(Nil)
