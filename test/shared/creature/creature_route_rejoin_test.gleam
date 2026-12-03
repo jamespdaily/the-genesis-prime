@@ -26,11 +26,6 @@ const origin = #(0.0, 0.0, 0.0)
 
 const run = 10.0
 
-/// A straight leg of 100 along x from the origin, no pause.
-fn line() -> List(#(Vector, Float)) {
-  [#(origin, 0.0), #(#(100.0, 0.0, 0.0), 0.0)]
-}
-
 fn straight(
   mode mode: Int,
   speed speed: Float,
@@ -38,7 +33,7 @@ fn straight(
 ) -> Route {
   notice.route(
     curve: spline_kind.Straight,
-    stops: line(),
+    stops: notice.leg(),
     mode:,
     speed:,
     offset:,
@@ -259,19 +254,7 @@ fn described(drawn: Case) -> String {
 }
 
 fn cases() -> qcheck.Generator(Case) {
-  let step =
-    qcheck.tuple4(
-      qcheck.bounded_int(from: 5, to: 30),
-      qcheck.bounded_int(from: -10, to: 10),
-      qcheck.bounded_int(from: -20, to: 20),
-      qcheck.bounded_int(from: 0, to: 20),
-    )
-  let shape =
-    qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 20),
-      qcheck.generic_list(step, qcheck.bounded_int(from: 1, to: 3)),
-      qcheck.bounded_int(from: 0, to: 1),
-    )
+  let shape = notice.shapes()
   let motion =
     qcheck.tuple4(
       qcheck.bounded_int(from: 0, to: 8),
@@ -298,20 +281,7 @@ fn cases() -> qcheck.Generator(Case) {
       #(base_ms, now_ms, run),
       #(away_x, away_y, away_z),
     ) = parts
-    let #(_, stops) =
-      list.fold(
-        steps,
-        #(origin, [#(origin, int.to_float(first_pause) /. 10.0)]),
-        fn(held, step) {
-          let #(at, stops) = held
-          let next = #(
-            at.0 +. int.to_float(step.0),
-            at.1 +. int.to_float(step.1),
-            at.2 +. int.to_float(step.2),
-          )
-          #(next, list.append(stops, [#(next, int.to_float(step.3) /. 10.0)]))
-        },
-      )
+    let stops = notice.stops_of(first_pause:, steps:)
     Case(
       stops:,
       curved: curved == 1,

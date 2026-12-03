@@ -1834,11 +1834,7 @@ fn here(state state: State, at_ms at_ms: Int) -> Float {
 fn arrival_of(
   taken: QuietServiceStep(creature.Outgoing),
 ) -> #(step.TimerId, Int) {
-  let assert [started] =
-    list.filter(support.service_timers_started(taken), fn(started) {
-      let step.TimerId(id) = started.0
-      id >= 7 && id % 7 == 1
-    })
+  let assert [started] = route_support.arrivals_started(taken:)
     as "the leash starts the arrival of its walk home"
   started
 }
