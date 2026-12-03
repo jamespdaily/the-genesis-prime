@@ -1084,7 +1084,7 @@ Creature2	24058	Bloodstone Oxian of Crimson Isle	creature_auto_attack_test
 Creature2	24054	Scrab Striker of Crimson Isle	creature_auto_attack_test
 Creature2	26026	Malverine Stalker of Levian Bay	creature_auto_attack_test
 Creature2	36173	Elderoot Deathcap of Everstar Grove	creature_auto_attack_test
-Creature2	24051	Venombite Hatchling of Crimson Isle, whose auto-attacks 6651 and 6652 have an unread damage formula	creature_auto_attack_test
+Creature2	24051	Venombite Hatchling of Crimson Isle, whose auto-attacks 6651 and 6652 read a Dexterity or Technology damage formula the creature rule now reads	creature_auto_attack_test
 Spell4	5652	Humanoid Shared Unarmed auto-attack #2	creature_auto_attack_test
 Spell4	33252	Yeti auto-attack #2	creature_auto_attack_test
 Spell4	32761	Oxian auto-attack #1	creature_auto_attack_test
@@ -1095,11 +1095,16 @@ Spell4	6616	Malverine auto-attack #1	creature_auto_attack_test
 Spell4	6617	Malverine auto-attack #2	creature_auto_attack_test
 Spell4	33247	Rootbrute auto-attack #1	creature_auto_attack_test
 Spell4	33248	Rootbrute auto-attack #2	creature_auto_attack_test
-Spell4	6651	Spider auto-attack #1, whose damage formula reads a parameter the creature formula does not	creature_auto_attack_test
-Spell4	6652	Spider auto-attack #2, whose damage formula reads a parameter the creature formula does not	creature_auto_attack_test
+Spell4	6651	Spider auto-attack #1, whose damage formula reads a stat parameter the creature rule now reads	creature_auto_attack_test
+Spell4	6652	Spider auto-attack #2, whose damage formula reads a stat parameter the creature rule now reads	creature_auto_attack_test
 Spell4	55308	Reaching Bite, a cone special of 3000 ms	creature_auto_attack_test
 Spell4	55283	Whirl, a special of 3000 ms	creature_auto_attack_test
-Spell4	34361	Asura auto-attack #1 whose damage effect for difficulty 7 and above reads parameter type 2	creature_attack_test
+Spell4	34361	Asura auto-attack #1 whose damage effect for difficulty 7 and above reads parameter type 2, a stat the creature rule now reads	creature_attack_test
+Creature2	24691	Vandarin Executioner - Rifle (difficulty 4): its retail attack Plasma Shot 2764 reads Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
+Creature2	24176	Vandarin Reaper - Claws (difficulty 3): its retail attacks Slice 2605 and Dice 2607 read Dexterity	creature_attack_test, creature_auto_attack_test, spawn_test
+Spell4	2764	Humanoid Shared Rifle - Auto-Attack, targetMaxRange 25.0, damage rows read Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
+Spell4	2605	Humanoid Shared Claws - Auto-Attack #1, damage rows read Dexterity	creature_attack_test, creature_auto_attack_test, spawn_test
+Spell4	2607	Humanoid Shared Claws - Auto-Attack #2, damage rows read Dexterity	creature_auto_attack_test
 Spell4	34658	Engineer Particle Ejector, a channel costing 5 of vital 6	cast_channel_cost_test
 Spell4	39366	Stalker Frenzy, a channel costing 10 of vital 8 whose first go is at 0 ms	cast_channel_cost_test
 Quest2	3667	The Tower: one visible marked unlinked type 5 objective, marker on its receiver	objective_script_place_test

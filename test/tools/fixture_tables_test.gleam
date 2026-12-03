@@ -259,16 +259,16 @@ pub fn the_content_tables_are_committed_and_each_root_reaches_a_committed_row_te
     == [
       7475, 7480, 7491, 7594, 7799, 7800, 7801, 7803, 7804, 7805, 7806, 7807,
       7891, 7909, 7912, 7915, 7943, 7978, 7980, 8009, 8078, 8155, 8201, 8563,
-      8599, 8612, 8632, 8774, 8775, 8832, 8952, 8978, 8979, 8980, 8981, 8983,
-      8984, 8985, 8991, 8998, 9000, 9003, 9004, 9005, 9006, 9016, 9018, 9024,
-      9027, 9029, 9035, 9039, 9040, 9042, 9043, 9052, 9054, 9057, 9058, 9063,
-      9064, 9065, 9066, 9068, 9073, 9074, 9075, 9077, 9078, 9080, 9082, 9086,
-      9094, 9103, 9104, 9107, 9114, 9134, 9137, 9149, 9152, 9154, 9160, 9170,
-      9171, 9178, 9179, 9182, 9183, 9184, 9194, 9195, 9197, 9201, 9203, 9204,
-      9252, 9253, 9285, 9350, 9351, 9361, 9374, 9382, 9410, 9411, 9422, 9424,
-      9430, 9432, 9480, 9481, 9482, 9488, 9497, 9527, 9548, 9549, 9559, 9659,
-      9700, 9739, 9777, 9796, 9804, 9806, 9824, 9909, 10_101, 10_104, 10_329,
-      10_342, 10_372, 10_596,
+      8599, 8612, 8632, 8774, 8775, 8832, 8843, 8952, 8978, 8979, 8980, 8981,
+      8983, 8984, 8985, 8991, 8998, 9000, 9003, 9004, 9005, 9006, 9016, 9018,
+      9024, 9027, 9029, 9035, 9039, 9040, 9042, 9043, 9052, 9054, 9057, 9058,
+      9063, 9064, 9065, 9066, 9068, 9073, 9074, 9075, 9077, 9078, 9080, 9082,
+      9086, 9094, 9103, 9104, 9107, 9114, 9134, 9137, 9149, 9152, 9154, 9160,
+      9170, 9171, 9178, 9179, 9182, 9183, 9184, 9194, 9195, 9197, 9201, 9203,
+      9204, 9252, 9253, 9285, 9350, 9351, 9361, 9374, 9382, 9410, 9411, 9422,
+      9424, 9430, 9432, 9480, 9481, 9482, 9488, 9497, 9527, 9548, 9549, 9559,
+      9659, 9700, 9739, 9777, 9796, 9804, 9806, 9824, 9909, 10_101, 10_104,
+      10_231, 10_329, 10_342, 10_372, 10_596,
     ]
     as "Creature2OutfitInfo holds the rows the outfit group roots 8170, 10355 and 10359 point to, the one Creature2 74778's group points to (9057), the one Creature2 11467's group 9675 points to, the one Creature2 12909's group 8607 points to, the one Creature2 74812's group points to, the one Creature2 28739's group 9725 points to, the one the vendors 24491, 27039, 27230 and 50889's group 10505 points to, the one Creature2 57050's group 9766 points to, the one Creature2 11063, 12959 and 16622's group 9756 points to, the one Creature2 11066's group 9757 points to, the one Creature2 74861's group 9772 points to, the two Creature2 73492 and 73567's group 10539 points to (9739 and 9824), the one Creature2 73473 and 73566's group 10572 points to (9796), the one Creature2 53445's group 8704 points to (8009), and none for 8181's 7486, which the client lacks, and the one each creature of the type 23 objectives' groups points to: Creature2 52900 to 52905 (9258, 9470, 9307, 9327, 8896 and 9294, the captives of quest 9122's group 8374), 16645 to 16647 (9024, group 9720), 24310 (9003, group 9699), and 30826 and 30827 (9659, group 10408), and the one each creature of the cast objectives' groups points to: Creature2 34081 (9052, group 9747) and 41604 (9152, group 9839), and the one Creature2 17107's group 8604 points to (7909), and the one Creature2 73604's group 9809 points to (9114), and the one Creature2 32852's group 9770 points to (9078), and the four Creature2 28112's group 10250 points to (8983, 9480, 9481 and 9482), and the ones the groups of the creatures that receive the fixture's quests point to, and the ones the groups of the kill table's pane creatures and their quests' receivers point to, and the ones the groups of the click table's pane creatures and their quests' receivers point to, and 7800, 7804 and 7805 the ones the groups of the Crash Site bodies (Creature2 13277, 50716 and 50717) point to, and the ones the groups of the creatures that give, receive or animate the quests of the Exile and Dominion starting zones (quest_plan_test) and of the creatures with a spawn row in worlds 426 and 1387 (game_wire_quest_test) point to, and the ones the groups of the creatures the collect-source table's type 4 objectives name in a reward pane or link by an animation state point to (7594, 7978, 7980, 8774, 8832, 9042, 9043, 9134, 9137 and 9149, added with the collect_source_test roots)"
   list.each(

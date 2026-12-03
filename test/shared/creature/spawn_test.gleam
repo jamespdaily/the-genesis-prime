@@ -2266,24 +2266,37 @@ pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_t
 
 /// The properties of the spawn's creature with the multiplier of its Physical damage
 /// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
-fn doubling_physical_damage(
-  beast beast: creature_spawn.Spawn,
+/// The creature's properties with UnitProperty2 `property` multiplied by `multiplier`, as an
+/// effect on the creature would.
+fn with_property_times(
+  spawn spawn: creature_spawn.Spawn,
+  property property: Int,
+  multiplier multiplier: Float,
 ) -> unit_properties.Properties {
-  let properties =
-    unit_properties.of_creature(bases: beast.bases, level: beast.level)
-  let #(doubled, _) =
+  let #(changed, _) =
     unit_properties.apply(
-      properties:,
+      properties: unit_properties.of_creature(
+        bases: spawn.bases,
+        level: spawn.level,
+      ),
       source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
       modifier: unit_properties.Change(
-        property: UnitProperty2Id(141),
+        property: UnitProperty2Id(property),
         mode: 1,
-        multiplier: 2.0,
+        multiplier:,
         flat: 0.0,
         per_level: 0.0,
       ),
     )
-  doubled
+  changed
+}
+
+/// The properties of the spawn's creature with the multiplier of its Physical damage
+/// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
+fn doubling_physical_damage(
+  beast beast: creature_spawn.Spawn,
+) -> unit_properties.Properties {
+  with_property_times(spawn: beast, property: 141, multiplier: 2.0)
 }
 
 pub fn a_beast_without_deflect_keeps_no_deflect_after_its_properties_change_test() -> Nil {
@@ -2316,9 +2329,17 @@ pub fn a_beast_without_deflect_keeps_no_deflect_after_its_properties_change_test
 
 /// The selection of the Beast of spawn 1 with these auto-attacks in turn in its kind.
 fn autos_selection(spell4_ids spell4_ids: List(Int)) -> spawn.Selection {
+  autos_selection_in(content: character_tables.content_tables(), spell4_ids:)
+}
+
+/// The same over these content tables.
+fn autos_selection_in(
+  content content: store.Tables,
+  spell4_ids spell4_ids: List(Int),
+) -> spawn.Selection {
   spawn.select(
     rows: [spawn_support.beast_row(number: 1)],
-    tables: character_tables.content_tables(),
+    tables: content,
     formulas: rating_support.formulas(),
     kinds: spawn_support.kinds_with_beast_autos(spell4_ids:),
     vendor_creatures: set.new(),
@@ -2335,18 +2356,176 @@ fn autos_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   beast
 }
 
+/// The lead's one blow of the creature once its properties are worked out again from
+/// `properties`: the effect's row, its damage type and its worked damage.
+fn lead_blow(
+  spawn spawn: creature_spawn.Spawn,
+  properties properties: unit_properties.Properties,
+) -> #(Int, Int, Int) {
+  let assert [
+    Blow(spell4_effects_id:, damage_type:, damage: Worked(damage), ..),
+  ] = spawn.values_of(spawn:, properties:).combat.attack.offence.blows
+    as "the lead's one blow is worked out"
+  #(spell4_effects_id, damage_type, damage)
+}
+
+pub fn a_creature_strikes_with_the_stats_its_spawn_works_out_for_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24691 (difficulty 4) strikes with Plasma Shot 2764: row 185022 (Technology 0.3
+  // and Assault Power 0.3, damage type 2), and Creature2 24176 (difficulty 3) with Slice
+  // 2605: row 185020 (Dexterity and Assault Power 0.55, Physical). Each blow follows the
+  // creature's own stat the row names, and no other: the punch 5649 reads Strength.
+  let shooter =
+    spawn_support.autos_creature(number: 1, creature_id: 24_691, spell4_ids: [
+      2764,
+    ])
+  let #(effect, damage_type, plain) =
+    lead_blow(
+      spawn: shooter,
+      properties: unit_properties.of_creature(
+        bases: shooter.bases,
+        level: shooter.level,
+      ),
+    )
+  assert effect == 185_022 && damage_type == 2
+    as "Plasma Shot's blow is row 185022, of damage type 2, as the client's table has it"
+  assert plain > 0 as "and it strikes for something"
+  let #(_, _, with_technology) =
+    lead_blow(
+      spawn: shooter,
+      properties: with_property_times(
+        spawn: shooter,
+        property: 2,
+        multiplier: 100.0,
+      ),
+    )
+  assert with_technology > plain
+    as "a hundredfold Technology (UnitProperty2 2) raises the blow: the row's stat is summed"
+  let #(_, _, with_strength) =
+    lead_blow(
+      spawn: shooter,
+      properties: with_property_times(
+        spawn: shooter,
+        property: 0,
+        multiplier: 100.0,
+      ),
+    )
+  assert with_strength == plain
+    as "a hundredfold Strength does not: the row names no Strength"
+  let reaper =
+    spawn_support.autos_creature(number: 1, creature_id: 24_176, spell4_ids: [
+      2605,
+      2607,
+    ])
+  let #(slice, slice_type, slice_plain) =
+    lead_blow(
+      spawn: reaper,
+      properties: unit_properties.of_creature(
+        bases: reaper.bases,
+        level: reaper.level,
+      ),
+    )
+  assert slice == 185_020 && slice_type == 1
+    as "Slice's blow is row 185020, Physical"
+  let #(_, _, with_dexterity) =
+    lead_blow(
+      spawn: reaper,
+      properties: with_property_times(
+        spawn: reaper,
+        property: 1,
+        multiplier: 100.0,
+      ),
+    )
+  assert with_dexterity > slice_plain
+    as "a hundredfold Dexterity raises Slice's blow"
+  let puncher =
+    spawn_support.autos_creature(number: 1, creature_id: 24_691, spell4_ids: [
+      5649,
+    ])
+  let #(punch, _, punch_plain) =
+    lead_blow(
+      spawn: puncher,
+      properties: unit_properties.of_creature(
+        bases: puncher.bases,
+        level: puncher.level,
+      ),
+    )
+  assert punch == 184_741 as "the punch of the same creature is row 184741"
+  let #(_, _, punch_with_strength) =
+    lead_blow(
+      spawn: puncher,
+      properties: with_property_times(
+        spawn: puncher,
+        property: 0,
+        multiplier: 100.0,
+      ),
+    )
+  assert punch_with_strength > punch_plain
+    as "and it follows the creature's Strength, as before"
+  let difficulty_4 =
+    spawn_support.autos_creature(number: 1, creature_id: 24_691, spell4_ids: [
+      34_361,
+    ])
+  let #(difficulty_4_effect, _, _) =
+    lead_blow(
+      spawn: difficulty_4,
+      properties: unit_properties.of_creature(
+        bases: difficulty_4.bases,
+        level: difficulty_4.level,
+      ),
+    )
+  assert difficulty_4_effect == 185_278
+    as "Spell4 34361 takes row 185278 at difficulty 4 (185298 at difficulty 7: creature_attack_test)"
+}
+
+pub fn an_alternate_whose_damage_formula_follows_the_creatures_dexterity_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 6651's damage rows 185104 and 185116 read parameter types 2 (Dexterity) and 12
+  // (Assault Power), so the spawn is taken in either order of 5649 and 6651, and the
+  // alternate's blow is worked out again when the creature's Dexterity changes.
+  assert autos_selection(spell4_ids: [5649, 6651]).refusals == []
+    as "the spawn whose alternate reads Dexterity is taken"
+  assert autos_selection(spell4_ids: [6651, 5649]).refusals == []
+    as "and so is one whose lead reads it"
+  let beast = autos_beast(spell4_ids: [5649, 6651])
+  let blow_of = fn(spawn_values: creature_spawn.CreatureValues) {
+    let assert [alternate] = spawn_values.combat.alternates
+      as "the kind lists one alternate"
+    assert alternate.spell4_id == Spell4Id(6651)
+      as "the alternate is Spell4 6651"
+    let assert [Blow(spell4_effects_id: 185_104, damage: Worked(damage), ..)] =
+      alternate.offence.blows
+      as "its blow is effect 185104"
+    damage
+  }
+  let properties =
+    unit_properties.of_creature(bases: beast.bases, level: beast.level)
+  let before = blow_of(spawn.values_of(spawn: beast, properties:))
+  let boosted =
+    with_property_times(spawn: beast, property: 1, multiplier: 100.0)
+  assert blow_of(spawn.values_of(spawn: beast, properties: boosted)) > before
+    as "a hundredfold Dexterity (UnitProperty2 1) raises the blow: the sum reads it"
+}
+
 pub fn an_alternate_with_an_unread_damage_formula_refuses_the_spawn_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Spell4 6651's damage rows 185104 and 185116 read parameter type 2, which the creature
-  // formula does not (`damage.creature_unread`); the Beast, difficulty 1, takes 185104.
+  // Spell4 6651's damage row 185104 (the Beast, difficulty 1, takes it) reads types 2 and
+  // 12, both summed now; planted with type 7, the target's maximum health, a vital kind the
+  // creature formula does not read, it refuses the spawn.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 185_104,
+    with: [#("parameterType00", Integer(7))],
+  )
+  let content = character_tables.content_over(tables:)
   let assert [Refusal(rule:, ..)] =
-    autos_selection(spell4_ids: [5649, 6651]).refusals
+    autos_selection_in(content:, spell4_ids: [5649, 6651]).refusals
     as "the spawn whose alternate has an unread formula is refused"
   assert string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 2")
+    && string.contains(rule, "parameter type 7")
     as "the refusal names the effect and the parameter"
   let assert [Refusal(rule: lead_rule, ..)] =
-    autos_selection(spell4_ids: [6651, 5649]).refusals
+    autos_selection_in(content:, spell4_ids: [6651, 5649]).refusals
     as "and so is one whose lead has it"
   assert lead_rule == rule
     as "the lead and an alternate are refused by one rule"

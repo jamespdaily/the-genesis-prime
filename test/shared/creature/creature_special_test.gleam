@@ -471,6 +471,44 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     as "Ice Breath's delay row moved to go 2 names a go before its last, go 3"
 }
 
+pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
+  // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
+  // 5 (Wisdom) and 11 (Stamina) too, for a creature as for a player, so the special is
+  // taken with its first parameter moved to each; type 7, the target's maximum health, is a
+  // vital the creature's formula does not read, and the load refuses it with the row.
+  list.each([2, 3, 4, 5, 11], fn(kind) {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 131_967,
+      with: [#("parameterType00", Integer(kind))],
+    )
+    let assert Ok(kinds) =
+      creature_kind.taken(
+        rows: [default_row],
+        special_rows: [special(spell4_id: 55_317)],
+        auto_attack_rows: [],
+        tables:,
+      )
+      as "the default row is taken"
+    assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
+      == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+      as {
+        "Earthen Roar is taken with parameter type "
+        <> int.to_string(kind)
+        <> " in its damage row"
+      }
+  })
+  let rule =
+    roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
+      #("parameterType00", Integer(7)),
+    ])
+  assert string.contains(rule, "131967")
+    && string.contains(rule, "parameter type 7")
+    as "a vital kind is refused with its row and the parameter"
+}
+
 pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = [
@@ -672,7 +710,7 @@ fn lifted_over(
   })
 }
 
-pub fn the_target_row_lift_loads_the_named_specials_and_two_of_the_three_it_held_back_test() -> Nil {
+pub fn the_target_row_lift_loads_the_named_specials_and_the_three_it_held_back_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
@@ -731,15 +769,11 @@ pub fn the_target_row_lift_loads_the_named_specials_and_two_of_the_three_it_held
         <> " has its shape"
       }
   })
-  // Laser Barrage 41187 strikes at several gos, but its damage row 92235 reads a parameter
-  // (type 3, `table_rows -- Spell4Effects spellId=41187`) the creature formula does not read:
-  // it is refused, for its own row.
-  let assert [rule] =
-    refused_over(tables:, creature_id: 12_212, spell4_ids: [41_187])
-    as "Laser Barrage is refused"
-  assert string.contains(rule, "92235")
-    && string.contains(rule, "parameter type 3")
-    as "the refusal names the row and the parameter"
+  // Laser Barrage 41187 strikes at several gos; its damage row 92235 reads parameter type 3
+  // (Technology, `table_rows -- Spell4Effects spellId=41187`), which the client sums for a
+  // creature caster (`0x140566d40`), so it loads.
+  assert refused_over(tables:, creature_id: 12_212, spell4_ids: [41_187]) == []
+    as "Laser Barrage loads: a creature's formula reads Technology"
 }
 
 pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_by_name_test() -> Nil {
