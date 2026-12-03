@@ -2,13 +2,14 @@
 //// and finds nothing goes on looking, however long the server takes, and only
 //// the test's deadline warns (`open_wait`, `owned_test`). Each case is a read
 //// whose server answers after three empty looks (`socket_read.look_ms`), by
-//// a gate the test opens when its timer runs out; the test passes.
+//// a gate the test opens when it has seen the third empty look; the test passes.
 
 import bots/login_client
 import bots/socket_read
 import genesis_prime/platform/recording/wire_recording.{Woken}
 import genesis_prime/platform/service/shell.{type ServiceTime}
 import gleam/erlang/process.{type Subject}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import root/ask_support
@@ -19,8 +20,22 @@ import tools/owned_test
 
 const waiting_for = "a frame the server never writes yet"
 
-/// Three empty looks of the read, and a margin before the gate opens.
-const gate_opens_after_ms = 3500
+/// The empty looks of the read that the gate waits for.
+const looks_before_the_gate = 3
+
+/// Opens `gate` after `looks` empty looks have been told on the returned
+/// subject, however long they take.
+fn open_after_looks(gate: Subject(Nil), looks: Int) -> Subject(Nil) {
+  let started = process.new_subject()
+  let _counter =
+    process.spawn_unlinked(fn() {
+      let told = process.new_subject()
+      process.send(started, told)
+      list.each(list.repeat(Nil, looks), fn(_) { process.receive_forever(told) })
+      process.send(gate, Nil)
+    })
+  open_wait.received(from: started, what: "the look counter")
+}
 
 /// How a test body ended: `None` when it passed, else the text it failed with. The body
 /// runs under its own owner in a process of its own, so its failure does not fail the
@@ -79,13 +94,13 @@ fn read_answered_after_looks(
   failure_of(fn() {
     let time = driven_time.new()
     let gate = prepare(driven_time.service_time(time), peer)
-    let _timer = process.send_after(gate, gate_opens_after_ms, Nil)
+    let told = open_after_looks(gate, looks_before_the_gate)
     let assert Ok(_) =
-      socket_read.receive(
-        socket: client,
-        limit: socket_read.Open,
-        what: waiting_for,
-      )
+      open_wait.named(waiting_for, fn() {
+        socket_read.looking_told(client, on_empty: fn() {
+          process.send(told, Nil)
+        })
+      })
       as "the server wrote after the gate opened"
     Nil
   })
