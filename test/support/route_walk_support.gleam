@@ -12,7 +12,10 @@ import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, CreatureStart, OwnEffect,
 }
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
@@ -26,6 +29,7 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/map_spawn_support
+import support/place_support
 import support/owned_key
 
 /// The world of the Battle Beast tests (`spawn_support.battle_beast`).
@@ -164,6 +168,23 @@ pub fn creature(
   origin_ms origin_ms: Int,
   viewers viewers: List(Int),
 ) -> State {
+  creature_of(
+    spawn: spawn_support.battle_beast(number: 1, x:),
+    book:,
+    unit_id:,
+    origin_ms:,
+    viewers:,
+  )
+}
+
+/// The same for a spawn the test shapes (its armor, its shield).
+pub fn creature_of(
+  spawn spawn: Spawn,
+  book book: Option(store.Key),
+  unit_id unit_id: Int,
+  origin_ms origin_ms: Int,
+  viewers viewers: List(Int),
+) -> State {
   creature.new(Settings(
     creature: CreatureStart(
       map: MapId(world_id:, instance: 0),
@@ -177,7 +198,7 @@ pub fn creature(
       }),
       ring: [],
     ),
-    spawn: spawn_support.battle_beast(number: 1, x:),
+    spawn:,
     kind: map_spawn_support.default_kinds().default,
     numbers: spawn_support.numbers,
     route: option.map(book, fn(content) { key_of(content:, spawn: 1) }),
@@ -204,4 +225,41 @@ pub fn timer_lines(
 /// The path the creature holds now.
 pub fn path_of(state state: State) -> creature_path.Path {
   creature_fight.path_of(state: creature.fight(state))
+}
+
+/// A strike of the player of connection 1 standing at x = `from_x`, for `damage`, with these states.
+pub fn strike(
+  from_x from_x: Float,
+  damage damage: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> creature.Message {
+  creature.Strike(
+    tell: Strike(
+      key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
+      from: step.Unit(map_support.address(number: 1)),
+      striker: PlayerStriker(
+        unit_id: 10,
+        place: map_spawn_support.at(from_x),
+        seq: 1,
+        hit_radius: place_support.player_hit_radius,
+        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      ),
+      offence: Offence(
+        blows: [
+          Blow(
+            spell4_effects_id: 1,
+            damage_type: 3,
+            damage: Worked(damage),
+            delay_ms: 0,
+            threat_multiplier: 1.0,
+          ),
+        ],
+        crit_chance: 0.0,
+        crit_severity: 1.5,
+        strikethrough: 0.0,
+      ),
+      controls:,
+      gates: [],
+    ),
+  )
 }

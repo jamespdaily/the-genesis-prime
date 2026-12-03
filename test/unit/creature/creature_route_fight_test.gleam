@@ -18,8 +18,6 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started, Told,
 }
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/shared/unit/unit_properties.{Change}
@@ -96,43 +94,6 @@ fn fire(
   #(state, creature_news_support.at_each_player(state:, taken:))
 }
 
-/// A strike of the player of connection 1 standing at x = `from_x`, for `damage`, with these states.
-fn strike(
-  from_x from_x: Float,
-  damage damage: Int,
-  controls controls: List(strike_tell.ControlTell),
-) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
-      from: step.Unit(map_support.address(number: 1)),
-      striker: PlayerStriker(
-        unit_id: 10,
-        place: map_spawn_support.at(from_x),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 1,
-            damage_type: 3,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      controls:,
-      gates: [],
-    ),
-  )
-}
-
 fn moved(x x: Float, seq seq: Int) -> creature.Message {
   creature.TargetMoved(
     by: map_support.address(number: 1),
@@ -198,7 +159,7 @@ fn struck_at_50(
   tell(
     state: patrolling(book: book_of(mode: 0, length: 100.0)),
     at_ms: 5000,
-    message: strike(from_x:, damage: 3, controls: []),
+    message: route_support.strike(from_x:, damage: 3, controls: []),
   )
 }
 
@@ -244,7 +205,11 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
       tell(
         state: patrolling(book:),
         at_ms:,
-        message: strike(from_x: distance +. 1.0, damage: 3, controls: []),
+        message: route_support.strike(
+          from_x: distance +. 1.0,
+          damage: 3,
+          controls: [],
+        ),
       )
     assert creature_fight.in_combat(state: creature.fight(state))
       && !list.contains(said(taken:), "0x89a(0)")
@@ -266,7 +231,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
     tell(
       state: patrolling(book:),
       at_ms: 130_000,
-      message: strike(from_x: 1301.0, damage: 3, controls: []),
+      message: route_support.strike(from_x: 1301.0, damage: 3, controls: []),
     )
   let tick = first_tick(first)
   let #(state, _) =
@@ -284,7 +249,13 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
       support.input_at_ms(
         ms: 140_500,
         event: OwnEvent(
-          Told(message: strike(from_x: 1356.0, damage: 3, controls: [])),
+          Told(
+            message: route_support.strike(
+              from_x: 1356.0,
+              damage: 3,
+              controls: [],
+            ),
+          ),
         ),
       ),
     )
@@ -331,7 +302,7 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
             let at_ms = at_ms + 100 + random % 3000
             let message = case random / 7 % 5 {
               0 ->
-                strike(
+                route_support.strike(
                   from_x: int.to_float(random / 11 % 120),
                   damage: 1,
                   controls: [],
@@ -340,7 +311,7 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
                 moved(x: int.to_float(random / 13 % 200), seq: step_number + 1)
               2 -> knockback(from_x: int.to_float(random / 17 % 100))
               3 ->
-                strike(
+                route_support.strike(
                   from_x: int.to_float(random / 19 % 80),
                   damage: 1,
                   controls: [
@@ -349,7 +320,7 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
                     ),
                   ],
                 )
-              _ -> strike(from_x: 3.0, damage: 1, controls: [])
+              _ -> route_support.strike(from_x: 3.0, damage: 1, controls: [])
             }
             let #(state, _) = tell(state:, at_ms:, message:)
             assert !{
@@ -379,7 +350,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 1, controls: [
+      message: route_support.strike(from_x: 52.0, damage: 1, controls: [
         crowd_control_support.stagger_stun(instance_id: 28_673),
       ]),
     )
@@ -390,7 +361,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     tell(
       state:,
       at_ms: 9000,
-      message: strike(from_x: 52.0, damage: 1, controls: []),
+      message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
   assert !is_routed(state:)
     as "a later strike does not put it back on its route"
@@ -399,7 +370,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 1, controls: []),
+      message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
   let #(state, thrown) =
     tell(state:, at_ms: 6000, message: knockback(from_x: 40.0))
@@ -428,7 +399,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 1000, controls: []),
+      message: route_support.strike(from_x: 52.0, damage: 1000, controls: []),
     )
   let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "the corpse stands"
@@ -513,7 +484,7 @@ pub fn route_exit_standing_at_the_first_strike_leaves_no_route_timer_running_tes
     tell(
       state:,
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 3, controls: []),
+      message: route_support.strike(from_x: 52.0, damage: 3, controls: []),
     )
   assert !list.contains(running(steps: [started, struck]), 0)
     && !is_routed(state:)
@@ -527,7 +498,7 @@ pub fn route_exit_standing_at_death_leaves_the_corpse_where_it_fell_test() -> Ni
     tell(
       state:,
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 1000, controls: []),
+      message: route_support.strike(from_x: 52.0, damage: 1000, controls: []),
     )
   assert !list.contains(running(steps: [started, killed]), 0)
     as "no route timer runs for a corpse"
@@ -547,7 +518,7 @@ pub fn route_exit_standing_at_a_hold_keeps_the_viewers_placed_test() -> Nil {
     tell(
       state:,
       at_ms: 5000,
-      message: strike(from_x: 52.0, damage: 1, controls: [
+      message: route_support.strike(from_x: 52.0, damage: 1, controls: [
         crowd_control_support.stagger_stun(instance_id: 28_673),
       ]),
     )

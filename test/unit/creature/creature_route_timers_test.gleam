@@ -12,7 +12,9 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started,
   TimerId, Told,
 }
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/creature/creature_guard
@@ -20,6 +22,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import shared/creature/spawn_support
+import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/inbound_support
@@ -286,4 +290,93 @@ pub fn a_route_timer_firing_after_its_path_left_the_route_does_nothing_test() ->
     creature_fight.path_of(state: creature.fight(state))
     as "the creature stays where it is"
   Nil
+}
+
+/// The ids of the timers running after these steps: a start adds its id, a cancel removes it (the shell's timer
+/// book, which ends a process that starts an id that still runs).
+fn running(
+  steps steps: List(QuietServiceStep(creature.Outgoing)),
+) -> List(Int) {
+  list.fold(steps, [], fn(held, taken) {
+    list.fold(support.effects_of(taken), held, fn(held, effect) {
+      case effect {
+        OwnEffect(step.StartServiceTimer(timer: TimerId(id), ..)) -> [
+          id,
+          ..list.filter(held, fn(other) { other != id })
+        ]
+        OwnEffect(step.CancelServiceTimer(timer: TimerId(id))) ->
+          list.filter(held, fn(other) { other != id })
+        _ -> held
+      }
+    })
+  })
+  |> list.sort(int.compare)
+}
+
+pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_the_route_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+    ])
+  // A shielded creature (the level 3 Megatech Battlebot, at the route's first node) that wears 2 points of armor.
+  let shielded = spawn_support.megatech_battlebot()
+  let armored =
+    Spawn(
+      ..shielded,
+      combat: creature_combat.Combat(
+        ..shielded.combat,
+        interrupt_armor: creature_combat.Armor(points: 2),
+      ),
+    )
+  let #(state, started) =
+    creature.step(
+      route_support.creature_of(
+        spawn: armored,
+        book: Some(book),
+        unit_id: 7,
+        origin_ms: 0,
+        viewers: [1],
+      ),
+      support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+    )
+  assert running(steps: [started]) == [0]
+    as "walking: only the route's restart timer runs, no shield or armor timer"
+  let #(state, struck) =
+    creature.step(
+      state,
+      support.input_at_ms(
+        ms: 5000,
+        event: OwnEvent(
+          Told(
+            route_support.strike(from_x: 52.0, damage: 3, controls: [
+              crowd_control_support.stagger_stun(instance_id: 28_673),
+            ]),
+          ),
+        ),
+      ),
+    )
+  let after = running(steps: [started, struck])
+  assert !list.contains(after, 0) as "the strike cancelled the route timer"
+  assert list.contains(after, 2) && list.contains(after, 6)
+    as "and the armor refill (2) and the shield's reboot (6) run in its place, so the three never ran together"
+  assert list.contains(
+    route_support.timer_lines(taken: struck),
+    "start 2 after 10000",
+  )
+    as "the refill waits its 10 s from the strike"
+  let #(state, refilled) = fired(state:, at_ms: 15_000, timer: 2)
+  assert !list.any(route_support.timer_lines(taken: refilled), fn(line) {
+    string.starts_with(line, "start 0")
+  })
+    as "the refill's firing starts no route timer"
+  let assert creature_path.Standing(..) =
+    creature_fight.path_of(state: creature.fight(state))
+    as "a refill or a shield tick does not put the fighting creature back on its route"
+  let #(state, shield) = fired(state:, at_ms: 20_000, timer: 6)
+  let assert creature_path.Standing(..) =
+    creature_fight.path_of(state: creature.fight(state))
+    as "nor does the shield's"
+  assert !list.contains(running(steps: [started, struck, refilled, shield]), 0)
+    as "no route timer starts again"
 }
