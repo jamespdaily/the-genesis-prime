@@ -2316,3 +2316,14 @@ Spell4	33433	Humanoid Shared Shock Paddles - Auto-Attack #2	creature_attack_gues
 Creature2	27669	Blackheart Enchanter (faction 248, holds the staff of ItemDisplay 144)	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
 ItemDisplay	144	WPN_Staff_Generic_003, the staff of Creature2 27669 (Item2Type 50, slot 20)	creature_attack_guess_test, content_load_test, spawn_test
 ItemDisplay	149	WPN_Rifle2H_Generic_001, the rifle of Creature2 24691 (Item2Type 49, slot 20)	spawn_test
+Spell4	7504	[DEPR_AUTO-ATTACK] Granok_M Rifle - Ranged Auto-Attack #1 (Quick Shot)	retail_creature_spell_test
+Spell4	22659	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #1 (Slice)	retail_creature_spell_test
+Spell4	22660	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #2 (Dice)	retail_creature_spell_test
+Spell4	44262	[AUTO-ATTACK](ct) Guard Humanoid Shared Scythe - Auto Attack #1 (Savage Rip)	retail_creature_spell_test
+Spell4	44263	[AUTO-ATTACK](ct) Guard Humanoid Shared Scythe - Auto Attack #2 (Savage Tear)	retail_creature_spell_test
+Spell4	44267	[AUTO-ATTACK](ct) Guard Humanoid Shared Rifle - Auto Attack (Focused Plasma Shot)	retail_creature_spell_test
+Creature2	18917	Corporal Bridgewater	retail_creature_spell_test
+Creature2	23344	Hungry Thermock Citizen	retail_creature_spell_test
+Creature2	30280	Radiant Sharpshot	retail_creature_spell_test
+Creature2	38641	Wayward Guardian	retail_creature_spell_test
+Creature2	35608	Mistymurk Guard	retail_creature_spell_test

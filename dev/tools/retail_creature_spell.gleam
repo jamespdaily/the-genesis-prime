@@ -74,6 +74,9 @@ pub type Special {
 /// Why a listed spell is not written.
 pub type Refusal {
   NoSpellRow
+  /// A `[DEPR_AUTO-ATTACK]` spell of a creature that has another auto-attack row, which
+  /// the creature keeps alone.
+  OtherAutoAttackKept
   /// Another tier of the spell's Spell4Base is listed, and the lowest tier is the one kept.
   OtherTierKept
   /// The content load's own check of the row refuses the spell: its sentence.
@@ -505,10 +508,27 @@ fn number_of(row: spell4.Spell4) -> Int {
 
 const unnumbered = 1_000_000
 
+/// How a listed spell reads as an auto-attack.
+pub type AutoRole {
+  /// Its description starts `[AUTO-ATTACK]` and its cast time is 0.
+  AutoAttack
+  /// Its description starts `[DEPR_AUTO-ATTACK]` and its cast time is 0: taken only for a
+  /// creature with no other auto-attack row.
+  DeprecatedAutoAttack
+  NotAnAutoAttack
+}
+
+/// The role the spell's description and cast time give it.
+pub fn auto_role(row _row: spell4.Spell4) -> AutoRole {
+  NotAnAutoAttack
+}
+
 /// The sentence for a refusal.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoSpellRow -> "the client's Spell4 table has no such spell"
+    OtherAutoAttackKept ->
+      "the creature has another auto-attack row, which it keeps alone"
     OtherTierKept ->
       "another tier of its Spell4Base is listed, and the lowest tier is the one kept"
     Refused(sentence:) -> sentence
