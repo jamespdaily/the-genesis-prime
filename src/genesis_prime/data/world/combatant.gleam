@@ -142,7 +142,9 @@ fn friendly_kill_target(
 /// (no area pick reaches it) and no player could fight it. A creature with a chosen faction
 /// keeps that faction's reach. A creature with an activate spell stays out: a server guess,
 /// since the client's data does not say what such a creature does with the spell, so the
-/// creature may be a quest giver or an object (`class_of` counts them).
+/// creature may be a quest giver or an object (`class_of` counts them). That such a creature
+/// strikes a player unprovoked is a server choice (approved 2026-12-03): no recording shows a
+/// player attack on one, so the retail behaviour is not known.
 pub fn fights_on_sight(
   kill_named kill_named: Set(Int),
   has_override has_override: Bool,
@@ -217,6 +219,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creatures that fight on sight",
       missing: "a kill-named, targetable creature of Friendly To All with an activate spell (Creature2 33030, 38780, 42140 and 48517) does not fight on sight and is not attackable, a guess: the client's data does not say what such a creature does with its spell, so it may be a quest giver or an object; the coverage measure counts them",
+    ),
+    gap.Entry(
+      area: "Creatures that fight on sight",
+      missing: "that a creature of faction 219 that a kill objective names fights a player unprovoked is a server choice, a guess: no recording shows a player attack on one and the client's data holds no such rule",
+    ),
+    gap.Entry(
+      area: "Creatures that fight on sight",
+      missing: "a creature's death sends no 0x90a (its threat entry erased), so the killer's client keeps the dead creature Hostile until its 0x355 removes the unit; the client erases an entry only on 0x90a",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
