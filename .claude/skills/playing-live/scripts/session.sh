@@ -367,12 +367,13 @@ make_run_database() {
   fi
   step "run database: $name made from $dev_database"
   # The committed recording replays with no spawns (the replay's settings stand none), so the run
-  # stands none either: every spawn row goes, its stats with it (on delete cascade). A recording
-  # made with the world database's spawns holds creatures' news the replay can never take.
-  if ! err=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$name" -c "DELETE FROM spawn" 2>&1); then
-    fail "could not empty the spawns of the run database $name: $err"
+  # stands none either: a recording made with the world database's spawns holds creatures' news the
+  # replay can never take. empty_world_content.sql says what goes (the spawns and the import record
+  # of the spawn file, so the recording holds no content manifest).
+  if ! err=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$name" -f "$scripts/empty_world_content.sql" 2>&1); then
+    fail "could not empty the world content of the run database $name: $err"
   fi
-  step "run database: $name holds no spawns, as the replay stands none"
+  step "run database: $name holds no world content, as the replay stands none"
 }
 
 # Drops the run's database, forcing off the connections still open to it, once no CREATE DATABASE
