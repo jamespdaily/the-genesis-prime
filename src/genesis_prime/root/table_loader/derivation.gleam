@@ -2,9 +2,12 @@
 //// tables a rule reads, and stores under the tables' key.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/reward/contract_track
+import genesis_prime/character/reward/good_contract
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
@@ -55,6 +58,9 @@ import gleam/set.{type Set}
 ///   the activations whose prerequisites its links read (genesis_prime/shared/quest/objective_link).
 /// - The named objectives: the quest objectives a spell effect advances and an item needs
 ///   open (genesis_prime/character/quest/objective_action).
+/// - The quest items: each item of Item2Family 24 that a type 4 objective names, which a drop gives
+///   only to a player whose open objective needs it, whose missing Item2Family 24 row fails the load
+///   (genesis_prime/character/quest/collect_source).
 /// - The passed-in value: the family-33 budget curve at each level 0 to 150, whose missing
 ///   GameFormula rows fail the load (genesis_prime/unit/spell/passed_in_value).
 /// - The shortcut spells: the plan of each spell a cast-a-spell objective names or an item
@@ -88,6 +94,10 @@ import gleam/set.{type Set}
 /// - The creature damage effects: each spell's damage effects in the order they take effect,
 ///   which the content load asks for once for every spell of every creature
 ///   (genesis_prime/shared/creature/creature_attack).
+/// - The contract tracks: the costs and each class and faction's reward candidates of the two
+///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
+/// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
+///   hold one (genesis_prime/character/reward/good_contract).
 pub fn all() -> List(store.Derivation) {
   [
     spell_tier.derivation(),
@@ -101,6 +111,7 @@ pub fn all() -> List(store.Derivation) {
     activate.derivation(),
     objective_link.derivation(),
     objective_action.derivation(),
+    collect_source.derivation(),
     passed_in_value.derivation(),
     shortcut_spell.derivation(),
     level_up.derivation(),
@@ -115,6 +126,8 @@ pub fn all() -> List(store.Derivation) {
     top_zone.derivation(),
     unit_properties.derivation(),
     creature_attack.derivation(),
+    contract_track.derivation(),
+    good_contract.derivation(),
   ]
 }
 

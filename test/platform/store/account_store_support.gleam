@@ -23,6 +23,7 @@ import gleam/string
 import platform/readiness_support
 import pog
 import root/ask_support
+import support/character_support
 import support/database_support
 import support/event_wait
 import support/login_support
@@ -79,6 +80,24 @@ pub fn create_holding(
     )
     as "a create is answered with a create's answer"
   answer
+}
+
+/// An account holding two characters of the class: the first named Zed Qu, the second Abe Cd.
+pub fn two_characters(
+  store store: Store,
+  class_id class_id: Int,
+) -> #(AccountId, Int, Int) {
+  let account = insert_account(store:, login_name: "login-1")
+  let insert = fn(name) {
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name:,
+      class_id:,
+      path: 2,
+    )
+  }
+  #(account, insert("Zed Qu"), insert("Abe Cd"))
 }
 
 pub fn insert_account(

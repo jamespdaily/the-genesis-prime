@@ -64,6 +64,8 @@
 //// | a kill of a creature with no list | nothing is owed |
 //// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it, as a drop is: the same ask, reason 15, no roll |
 //// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
+//// | the roll is made, and the list holds a quest item (Item2Family 24 that a type 4 objective names) | the item is left out of the pick unless an open objective of an Accepted quest is still short of it, judged with the state when the entropy arrives, not when the kill happened; the rest are picked by their recorded weights (`creature_drop.only`) |
+//// | every item of the list is left out | nothing is picked, asked or logged as an error: the drop is over and the next owed item starts |
 //// | the bags have no room for the picked item | one info log line, nothing asked, nothing held, no 0x106 and no frame |
 //// | the store saved nothing (`ItemsNotSaved`) or refused the row (`SaveRefused`) | one warning or error log line, items as before, no frame |
 //// | the store is unavailable, gives no answer in time or ends | the connection ends as for every item ask; the store's one statement finished or rolled back, so the next login holds the item once or not at all |
@@ -97,6 +99,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
@@ -2091,8 +2094,9 @@ fn loot_started(
   }
 }
 
-/// The host drew the entropy of a drop's pick: the item is the list's pick, and the bags are
-/// asked to hold `GameNumbers.loot_stack_count` of it.
+/// The host drew the entropy of a drop's pick: the item is the pick of the list's items that
+/// this player may be given now (`collect_source.rollable`), and the bags are asked to hold
+/// `GameNumbers.loot_stack_count` of it. A list with none left drops nothing.
 fn loot_drawn(
   state state: State,
   rules rules: Rules,
@@ -2101,14 +2105,28 @@ fn loot_drawn(
   facts facts: unit_facts.Facts,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  loot_granted(
-    state: State(..state, rolling: None),
-    rules:,
-    now:,
-    item2_id: Item2Id(creature_drop.pick(list: drops, entropy:)),
-    count: rules.numbers.loot_stack_count,
-    facts:,
-  )
+  let state = State(..state, rolling: None)
+  let view = quest_log.view(log: state.quests)
+  let rollable = fn(item) {
+    collect_source.rollable(
+      view:,
+      tables: rules.tables,
+      items: state.items,
+      item: Item2Id(item),
+    )
+  }
+  case creature_drop.only(list: drops, keep: rollable) {
+    Some(rollable_drops) ->
+      loot_granted(
+        state:,
+        rules:,
+        now:,
+        item2_id: Item2Id(creature_drop.pick(list: rollable_drops, entropy:)),
+        count: rules.numbers.loot_stack_count,
+        facts:,
+      )
+    None -> loot_started(state:, rules:, now:, facts:)
+  }
 }
 
 /// The bags are asked to hold `count` of the item, as for a purchase of no cost. A bag with no
@@ -3524,7 +3542,15 @@ fn timer_fired(
         ])
         quest_log.Reset(log:, frame:, after_ms:) -> {
           let state = State(..state, quests: log)
-          let #(state, written) = writing(state:, frames: [frame])
+          // The reset time of the new day decides the day's Good contracts, which the client
+          // is told after the reset (`good_contract`).
+          let good =
+            good_contract.good_contracts(
+              tables: rules.tables,
+              reset_time: quest_log.told_reset(log:),
+            )
+          let #(state, written) =
+            writing(state:, frames: [frame, good_contract.frame(good:)])
           let #(state, tail, _) = tail_outs(state:, told: quiet)
           #(
             state,

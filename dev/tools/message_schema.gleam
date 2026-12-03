@@ -195,6 +195,10 @@ pub type Kind {
   /// Records of the named record, as many as the earlier array field
   /// `counted_by` holds, with no count of their own.
   ArrayOfRecordCountedBy(counted_by: String, record: String)
+  /// Unsigned values of `bits` bits each, as many as the earlier unsigned field
+  /// `count_field` says, with no count of their own. The count field is no field
+  /// of the type: the encoder writes the array's length there.
+  UnsignedArrayCountedByField(count_field: String, bits: Int)
   /// A value of `bits` bits that is always `value`. It is no field of the
   /// type: the encoder writes it, and the decoder refuses any other value.
   Constant(bits: Int, value: Int)
@@ -221,6 +225,10 @@ pub type SchemaError {
   /// A field is counted by a field that is not an array before it in the same
   /// message or record.
   UnknownCountField(field: String, counted_by: String)
+  /// An array field takes its count from a field that is no unsigned value.
+  CountFieldNotUnsigned(field: String, count_field: String)
+  /// Two array fields take their count from one number field.
+  CountFieldUsedTwice(count_field: String)
   /// Two of a union's variants, never tags and open tags have one kind.
   DuplicateTag(union: String, tag: Int)
   /// A variant, never tag or open tag of a union has a kind at or above the
@@ -626,6 +634,7 @@ fn parse_fields(
     list.try_map(field_tables, parse_field(table: _, owner_name:, record_names:)),
   )
   use Nil <- result.try(check_counted_by(fields))
+  use Nil <- result.try(check_count_fields(fields))
   Ok(fields)
 }
 
@@ -676,10 +685,69 @@ fn check_counted_by_loop(
         | Endpoint
         | RawBytes(..)
         | WholeFrame
+        | UnsignedArrayCountedByField(..)
         | Constant(..)
         | OneRecord(..) -> check_counted_by_loop(fields: rest, earlier_arrays:)
       }
   }
+}
+
+/// Every array that takes its count from a field has that field before it, as
+/// an unsigned value without named values, and no other array takes it too.
+fn check_count_fields(fields: List(Field)) -> Result(Nil, SchemaError) {
+  check_count_fields_loop(fields:, earlier: [], used: [])
+}
+
+fn check_count_fields_loop(
+  fields fields: List(Field),
+  earlier earlier: List(Field),
+  used used: List(String),
+) -> Result(Nil, SchemaError) {
+  case fields {
+    [] -> Ok(Nil)
+    [field, ..rest] ->
+      case field.kind {
+        UnsignedArrayCountedByField(count_field:, ..) ->
+          case list.find(earlier, fn(before) { before.name == count_field }) {
+            Error(Nil) ->
+              Error(UnknownCountField(
+                field: field.name,
+                counted_by: count_field,
+              ))
+            Ok(Field(kind: Unsigned(values: None, ..), ..)) ->
+              case list.contains(used, count_field) {
+                True -> Error(CountFieldUsedTwice(count_field:))
+                False ->
+                  check_count_fields_loop(
+                    fields: rest,
+                    earlier: [field, ..earlier],
+                    used: [count_field, ..used],
+                  )
+              }
+            Ok(_) ->
+              Error(CountFieldNotUnsigned(field: field.name, count_field:))
+          }
+        _ ->
+          check_count_fields_loop(
+            fields: rest,
+            earlier: [field, ..earlier],
+            used:,
+          )
+      }
+  }
+}
+
+/// The array field that takes its count from the field `name`, when one does.
+pub fn counted_array(
+  fields fields: List(Field),
+  name name: String,
+) -> Result(Field, Nil) {
+  list.find(fields, fn(field) {
+    case field.kind {
+      UnsignedArrayCountedByField(count_field:, ..) -> count_field == name
+      _ -> False
+    }
+  })
 }
 
 fn parse_field(
@@ -713,6 +781,7 @@ fn parse_field(
     | ArrayOfFloat32(..)
     | UnsignedArrayCountedBy(..)
     | ArrayOfRecordCountedBy(..)
+    | UnsignedArrayCountedByField(..)
     | Constant(..)
     | OneRecord(..) -> refuse_values(table:, field: name)
   })
@@ -747,6 +816,7 @@ pub fn named_values(field field: Field) -> Option(NamedValues) {
     | ArrayOfFloat32(..)
     | UnsignedArrayCountedBy(..)
     | ArrayOfRecordCountedBy(..)
+    | UnsignedArrayCountedByField(..)
     | Constant(..)
     | OneRecord(..) -> None
   }
@@ -966,8 +1036,22 @@ fn parse_array(
     owner: field,
     key: "counted_by",
   ))
-  case counted_by {
-    Some(counted_by) -> {
+  use count_field <- result.try(optional_text(
+    table:,
+    owner: field,
+    key: "count_field",
+  ))
+  case counted_by, count_field {
+    Some(_), Some(_) -> Error(WrongTypeOfKey(field, "count_field"))
+    None, Some(count_field) ->
+      case element {
+        "unsigned" -> {
+          use bits <- result.map(element_bits(table:, field:))
+          UnsignedArrayCountedByField(count_field:, bits:)
+        }
+        _ -> Error(WrongTypeOfKey(field, "element"))
+      }
+    Some(counted_by), None -> {
       case element, list.contains(record_names, element) {
         "unsigned", _ -> {
           use bits <- result.map(element_bits(table:, field:))
@@ -977,7 +1061,7 @@ fn parse_array(
         _, False -> Error(UnknownRecord(field:, record: element))
       }
     }
-    None -> {
+    None, None -> {
       use count_bits <- result.try(int_in(
         table:,
         owner: field,
@@ -1115,6 +1199,13 @@ pub fn describe(error: SchemaError) -> String {
       <> " is counted by "
       <> counted_by
       <> ", which is no array field before it"
+    CountFieldNotUnsigned(field:, count_field:) ->
+      field
+      <> " takes its count from "
+      <> count_field
+      <> ", which is no unsigned value"
+    CountFieldUsedTwice(count_field:) ->
+      count_field <> " is the count of two arrays"
     DuplicateTag(union:, tag:) ->
       union
       <> " gives the kind "
@@ -1168,12 +1259,13 @@ pub fn fields_of(
 }
 
 /// The fields the generated type of a message or record holds: every field but
-/// a constant, which the encoder writes and the decoder checks.
+/// a constant, which the encoder writes and the decoder checks, and a count
+/// field, which the encoder writes as the length of its array.
 pub fn held(fields: List(Field)) -> List(Field) {
   list.filter(fields, fn(field) {
     case field.kind {
       Constant(..) -> False
-      _ -> True
+      _ -> result.is_error(counted_array(fields:, name: field.name))
     }
   })
 }

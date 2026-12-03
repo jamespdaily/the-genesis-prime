@@ -77,8 +77,9 @@ import gleam/string
 /// with a player who walks up to a patroller: the map's gate, the creature's distance rule and the connection's frames
 /// in a new order (the notice at the walked place, the chase, the leash and the walk home), which need all three under a listener. 202
 /// with a creature a player strikes first, tagged for the other players: the 0x93e to a second connection, the tag in a
-/// third's create tail and the clear at the leash, which need the map, the creature and three connections under a listener.
-pub const ceiling = 202
+/// third's create tail and the clear at the leash, which need the map, the creature and three connections under a listener. 203
+/// with the Contracts window's reward tracks at a play: the 0x7D3 and 0x252 after the quest log, read from a character's stored rows, which need the store and the connection together under a listener.
+pub const ceiling = 203
 
 /// A function that starts the server's listener or application.
 pub type Starter {

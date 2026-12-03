@@ -16,6 +16,7 @@ import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
@@ -28,6 +29,7 @@ import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
+import gleam/set
 import support/character_intent_support
 import support/character_tables
 import support/facts_support
@@ -63,6 +65,31 @@ pub fn a_character_of(
 /// reading of the content, and the facts of its unit.
 pub fn a_player_with(quests quests: List(store.QuestRow)) -> #(Player, Rules) {
   a_player_in(tables: character_tables.shared(), level: 3, quests:)
+}
+
+/// `a_player_with` when the loaded world holds spawns with these ids: a quest's used object
+/// of a spawn the world does not hold is dropped at entry (`quest_log.without_lost_spawns`).
+pub fn a_player_holding(
+  spawns spawns: List(Int),
+  quests quests: List(store.QuestRow),
+) -> #(Player, Rules) {
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 3)
+  let #(_, _, played, unit) =
+    world_entry_support.entry_with_spawns_played(
+      tables:,
+      character:,
+      quests:,
+      spawns: spawn_id.LoadedSpawns(
+        ids: set.from_list(list.map(spawns, spawn_id.SpawnId)),
+      ),
+      unset: [],
+    )
+  #(
+    Player(character: played, unit:),
+    world_entry_support.character_rules(character: played, tables:),
+  )
 }
 
 pub fn a_player_in(

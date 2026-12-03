@@ -12,26 +12,39 @@
 ////   (`creature_drop_test`).
 //// - The shell takes no input during an ask, and answers a `Draw` at once, so a second kill
 ////   meets a decision that waits only in a rule test; the rule must not lose it.
+//// - Issue 1745: a drop gives an item of the client's "Quest Item" family (Item2Family 24, text
+////   190358) that a type 4 objective names only to a player with an open objective of an
+////   Accepted quest that is short of it, judged when the entropy arrives. Item2 16136 (Eldan
+////   Scrap) is quest 6571's objective 10224, item 20785 is quest 7422's objective 13917 (count
+////   2), item 13391 is quest 5474's objective 8080 (count 1); the creatures 27411 (a creature of
+////   the union 10427, quest 6571's reward pane) and 23428 (the pane 6364) are those the quests'
+////   panes list. The weights stay the record's: with an item left out the others share the
+////   total (`creature_drop_test`).
 //// - A kill is the unit's event, and an event may not ask (`connection/character` `written`):
 ////   the kill owes the drop and the end of the input, `Completing`, starts it, as it starts a
 ////   quest the server completes (`quest_turn_in_test`). The host sends it after each input of
 ////   a player with a drop owed.
 
 import character/character_loot_support as loot
-import genesis_prime/character/character.{type State}
+import character/quest/quest_turn_in_support
+import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask, Draw, Log, Rules}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, Draw, Ends, Log, Rules,
+}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/platform/step/step.{LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/fixture_tables
+import support/quest_support
 import tools/owned_test
 
 /// The Virtual Battle Beast, the creature the kill tests use.
@@ -50,10 +63,18 @@ const bracer_entropy = <<
 
 /// The list of the beast: each item with its weight, its page having recorded 20 kills.
 fn lists_of(items items: List(#(Int, Int))) -> DropLists {
+  lists_for(creature: beast, items:)
+}
+
+/// The list of this creature: each item with its weight, its page having recorded 20 kills.
+fn lists_for(
+  creature creature: Int,
+  items items: List(#(Int, Int)),
+) -> DropLists {
   let rows =
     list.map(items, fn(item) {
       Row(
-        creature_id: beast,
+        creature_id: creature,
         list_id: 1,
         kills: 20,
         rank_guess: False,
@@ -273,4 +294,339 @@ pub fn a_full_bag_or_a_refused_store_loses_the_drop_with_a_log_line_test() -> Ni
       the_loot_is_lost(before: asked, after:, outs:, why: row.0)
     },
   )
+}
+
+/// Eldan Scrap, a quest item (Item2Family 24) that quest 6571's objective 10224 names.
+const scrap = 16_136
+
+/// Quest 6571 accepted with its one objective at 0 of 1.
+fn scrap_quest() -> store.QuestRow {
+  quest_support.accepted(quest_id: 6571, progress: [0])
+}
+
+/// A creature of the union 10427, the reward pane of objective 10224.
+const union_creature = 27_411
+
+/// Words that fall in each part of a list of three weights of four (the first item's share
+/// is the first three quarters of the words): the first word, the last of the first item's
+/// share, the first of the second's, and the last.
+const words = [0, 3_221_225_471, 3_221_225_472, 4_294_967_295]
+
+/// What the store is asked for when a kill of the creature draws and the draw is answered
+/// with this word, as the player holds the quests and items.
+fn dropped(
+  creature creature: Int,
+  items items: List(#(Int, Int)),
+  quests quests: List(store.QuestRow),
+  held held: List(store.HeldItem),
+  word word: Int,
+) -> #(State, Rules, List(Out)) {
+  let #(entered, rules) = driver.a_player_with(quests:)
+  let listed = Rules(..rules, drops: lists_for(creature:, items:))
+  let player =
+    State(
+      ..entered.character,
+      items: list.append(held, entered.character.items),
+    )
+  let #(after, outs) =
+    driver.steps(state: player, rules: listed, messages: [
+      driver.a_kill_of(creature:, from: entered.unit.address),
+      loot.end_of_input(),
+      loot.drawn(<<word:size(32)>>),
+    ])
+  #(after, listed, outs)
+}
+
+/// Quest-item stacks the player holds already, in bag slots the novice set leaves free.
+fn holding(item2 item2: Int, count count: Int) -> List(store.HeldItem) {
+  [quest_turn_in_support.in_bag(guid: 800, item2_id: item2, index: 14, count:)]
+}
+
+pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The list holds the scrap at three quarters of the weight and a vendor item at one quarter.
+  let list = [#(scrap, 3), #(14_838, 1)]
+  // With no quest, no word gives the scrap: the first word, which gives it with the quest, gives
+  // the item left.
+  list.each(words, fn(word) {
+    let #(after, _, outs) =
+      dropped(
+        creature: union_creature,
+        items: list,
+        quests: [],
+        held: [],
+        word:,
+      )
+    assert loot.asked_item(outs:) == Ok(14_838)
+      as { "the word " <> int.to_string(word) <> " gives the one item left" }
+    assert after.rolling == None
+  })
+  // A quest that is not 6571 does not make the scrap needed.
+  let #(_, _, outs) =
+    dropped(
+      creature: union_creature,
+      items: list,
+      quests: [quest_support.accepted(quest_id: 5474, progress: [0])],
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Ok(14_838)
+    as "quest 5474 does not need the scrap"
+  // The kill owes the scrap to nobody either: with no quest the kill owes no collect item.
+  let #(_, _, outs) =
+    dropped(
+      creature: union_creature,
+      items: [#(scrap, 1)],
+      quests: [],
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Error(Nil) && loot.ids(outs:) == []
+    as "a list of the scrap alone gives a player with no quest nothing and no frame"
+}
+
+pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let list = [#(scrap, 3), #(14_838, 1)]
+  // Quest 6571 open, none held: the first word gives the scrap and the last the other item.
+  let #(_, _, outs) =
+    dropped(
+      creature: union_creature,
+      items: list,
+      quests: [scrap_quest()],
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Ok(scrap)
+    as "the open objective needs the scrap: the pick is the recorded one"
+  let #(_, _, without) =
+    dropped(
+      creature: union_creature,
+      items: list,
+      quests: [],
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs: without) != Ok(scrap)
+    as "the same word with no quest does not give it: the quest is what lets it through"
+  let #(_, _, outs) =
+    dropped(
+      creature: union_creature,
+      items: list,
+      quests: [scrap_quest()],
+      held: [],
+      word: 4_294_967_295,
+    )
+  assert loot.asked_item(outs:) == Ok(14_838)
+    as "the last word still gives the vendor item: the weights are the record's"
+  // The scrap's answer is one 0x111 with the loot reason, and the objective settles in the same
+  // step: 1 of 1 and the quest Achieved.
+  let #(asked, listed, outs) =
+    dropped(
+      creature: union_creature,
+      items: list,
+      quests: [scrap_quest()],
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Ok(scrap)
+  let #(done, outs) =
+    driver.steps(state: asked, rules: listed, messages: [
+      loot.answered(
+        store.Bought(amount: 0, made: [loot.made(item2: scrap, guid: 900)]),
+      ),
+    ])
+  let assert Ok(frame) =
+    list.find(loot.written(outs:), fn(frame) { frame.message_id == 0x0111 })
+    as "the scrap's 0x111"
+  let assert Ok(added) = item_added.decode(frame.body)
+  assert added.held_item.reason == loot_reason
+  assert list.contains(loot.ids(outs:), 0x0361)
+    && list.contains(loot.ids(outs:), 0x035C)
+    as "objective 10224 counts the item and the quest is Achieved, in the step of the answer"
+  // The kill owed the collect item too, but the scrap filled the objective: the end of the input
+  // asks nothing more.
+  let #(_, outs) =
+    driver.steps(state: done, rules: listed, messages: [loot.end_of_input()])
+  assert loot.asked_item(outs:) == Error(Nil) && !list.any(outs, loot.is_draw)
+    as "the objective is full: the collect item is not given again (the quest's own turn-in is asked)"
+}
+
+pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5474 wants 1 of item 13391: with one held, no word gives another.
+  let tooth = [#(13_391, 3), #(14_838, 1)]
+  let one_wanted = [quest_support.accepted(quest_id: 5474, progress: [0])]
+  list.each(words, fn(word) {
+    let #(_, _, outs) =
+      dropped(
+        creature: beast,
+        items: tooth,
+        quests: one_wanted,
+        held: holding(item2: 13_391, count: 1),
+        word:,
+      )
+    assert loot.asked_item(outs:) == Ok(14_838)
+      as { "1 of 1 held, the word " <> int.to_string(word) }
+  })
+  let #(_, _, outs) =
+    dropped(
+      creature: beast,
+      items: tooth,
+      quests: one_wanted,
+      held: [],
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Ok(13_391) as "0 of 1 held: it can drop"
+  // Quest 7422 wants 2 of item 20785: with one held, one more can drop. (With two held the
+  // quest is complete at the end of the input, before any drop: `collect_source_test` holds
+  // the boundary of 2 of 2.)
+  let #(_, _, outs) =
+    dropped(
+      creature: beast,
+      items: [#(20_785, 3), #(14_838, 1)],
+      quests: [quest_support.accepted(quest_id: 7422, progress: [0])],
+      held: holding(item2: 20_785, count: 1),
+      word: 0,
+    )
+  assert loot.asked_item(outs:) == Ok(20_785)
+    as "1 of 2 held: one more can drop"
+}
+
+pub fn a_list_of_only_quest_items_drops_nothing_and_is_not_an_error_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(after, _, outs) =
+    dropped(
+      creature: union_creature,
+      items: [#(scrap, 3)],
+      quests: [],
+      held: [],
+      word: 0,
+    )
+  assert !list.any(outs, loot.is_ask) && !list.any(outs, loot.is_draw)
+    as "no item is left to pick: nothing is asked of the store"
+  assert loot.ids(outs:) == [] as "no frame"
+  assert list.all(outs, fn(out) {
+    case out {
+      Log(level: LogError, ..) | Ends(..) -> False
+      Log(level: LogWarning, ..) -> False
+      _ -> True
+    }
+  })
+    as "a list the player may not draw from is not an error and not a warning"
+  assert after.rolling == None && after.loot_owed == []
+    as "nothing is left waiting"
+}
+
+pub fn a_refused_list_lets_the_next_owed_drop_start_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The first kill's list holds only the scrap, which this player may not be given; the second
+  // kill's list holds an ordinary item. When the first draw is answered and nothing is left to
+  // pick, the second owed drop asks for its own entropy at once, not at some later input.
+  let rows = fn(creature, list_id, item) {
+    Row(
+      creature_id: creature,
+      list_id:,
+      kills: 20,
+      rank_guess: False,
+      item2_id: Some(item),
+      drops: Some(3),
+    )
+  }
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [rows(union_creature, 1, scrap), rows(beast, 2, 14_838)],
+      tables: character_tables.shared(),
+    )
+    as "the two lists' rows are the tables'"
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let listed = Rules(..rules, drops: lists)
+  let #(waiting, first) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: union_creature, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert first == [Draw(count: 4)] as "the first owed drop asks for its entropy"
+  // The second kill comes before the first draw is answered: its decision waits its turn.
+  let #(both, _) =
+    driver.steps(state: waiting, rules: listed, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert both.loot_owed != [] as "the second waits its turn"
+  let #(_, outs) =
+    driver.steps(state: both, rules: listed, messages: [
+      loot.drawn(<<0:size(32)>>),
+    ])
+  assert outs == [Draw(count: 4)]
+    as "the first is refused, so the second starts at once"
+}
+
+pub fn the_need_is_judged_when_the_entropy_arrives_not_when_the_kill_happened_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let list = [#(scrap, 3), #(14_838, 1)]
+  let kill_and_draw = fn(quests: List(store.QuestRow)) {
+    let #(entered, rules) = driver.a_player_with(quests:)
+    let listed =
+      Rules(..rules, drops: lists_for(creature: union_creature, items: list))
+    let #(waiting, outs) =
+      driver.steps(state: entered.character, rules: listed, messages: [
+        driver.a_kill_of(creature: union_creature, from: entered.unit.address),
+        loot.end_of_input(),
+      ])
+    assert list.contains(outs, Draw(count: 4))
+      as "the kill draws whether or not the scrap is needed"
+    #(waiting, listed)
+  }
+  // The quest is abandoned after the kill and before the draw is answered: the scrap is not given.
+  let #(waiting, listed) = kill_and_draw([scrap_quest()])
+  let abandoned = State(..waiting, quests: quest_support.log_of(rows: []))
+  let #(_, outs) =
+    driver.steps(state: abandoned, rules: listed, messages: [
+      loot.drawn(<<0:32>>),
+    ])
+  assert loot.asked_item(outs:) == Ok(14_838)
+    as "the quest was abandoned before the word came: the scrap is left out"
+  // The quest is accepted after the kill: the scrap is let through.
+  let #(waiting, listed) = kill_and_draw([])
+  let accepted =
+    State(..waiting, quests: quest_support.log_of(rows: [scrap_quest()]))
+  let #(_, outs) =
+    driver.steps(state: accepted, rules: listed, messages: [
+      loot.drawn(<<0:32>>),
+    ])
+  assert loot.asked_item(outs:) == Ok(scrap)
+    as "the quest was accepted before the word came: the scrap is let through"
+}
+
+pub fn a_chompy_list_gives_the_tooth_only_to_quest_5474_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature 23428 (Chompy), pane 6364 of quest 5474's objective 8080: its tooth, item 13391.
+  let list = [#(13_391, 3), #(14_838, 1)]
+  let chompy = 23_428
+  let tooth_held = fn(quests, held) {
+    let #(_, _, outs) =
+      dropped(creature: chompy, items: list, quests:, held:, word: 0)
+    loot.asked_item(outs:)
+  }
+  let tooth = fn(quests) { tooth_held(quests, []) }
+  assert tooth([quest_support.accepted(quest_id: 5474, progress: [0])])
+    == Ok(13_391)
+    as "quest 5474 open: the tooth drops"
+  assert tooth([]) == Ok(14_838) as "no quest: the tooth is left out"
+  assert tooth([scrap_quest()]) == Ok(14_838)
+    as "another quest's objective does not need the tooth"
+  let achieved =
+    quest_support.active(
+      quest_id: 5474,
+      state: 2,
+      placeholder: 0,
+      tracked: False,
+      done_mask: 1,
+      progress: [1],
+    )
+  // An Achieved quest whose item is not held falls back to Accepted (`objective` sets each count
+  // from the bags), so the Achieved state is read with the tooth held.
+  assert tooth_held([achieved], holding(item2: 13_391, count: 1)) == Ok(14_838)
+    as "quest 5474 Achieved: its count is full"
 }

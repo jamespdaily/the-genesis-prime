@@ -240,14 +240,15 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       clicks: content_support.objective_ids(table: click_objective.table),
       grounds: dict.new(),
     ).click_rows
-  assert list.length(clicked) == 349 as "the click targets' rows placed in all"
+  assert list.length(clicked) == 364
+    as "the click targets' rows placed in all: 349 of the click objectives and the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426)"
   assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 114
     as "the click rows placed as units"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
       fn(world_id) { list.count(clicked, fn(row) { row.world_id == world_id }) },
     )
-    == [113, 117, 5, 0, 2, 106, 3, 3, 0, 0]
+    == [127, 117, 6, 0, 2, 106, 3, 3, 0, 0]
     as "the click rows placed in each world"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
@@ -436,15 +437,15 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
       171,
-      4380 + 135,
-      17_904 + 71 + 1,
+      4380 + 135 + 9,
+      17_904 + 71 + 1 + 6,
       491 + 4,
       101,
       239,
       79 + 2,
       1178 + 23 + 2,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 15 + 3 + 2]
