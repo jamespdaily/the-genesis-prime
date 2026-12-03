@@ -41,6 +41,7 @@ pub type Row {
     creature_id: Int,
     list_id: Int,
     kills: Int,
+    rank_guess: Bool,
     item2_id: Option(Int),
     drops: Option(Int),
   )
@@ -51,13 +52,15 @@ pub type Drop {
   Drop(item2_id: Int, weight: Int)
 }
 
-/// What a creature drops.
+/// What a creature drops. `rank_guess` is true when the list is a guess: the page it was
+/// read from is of another rank than the creature's.
 pub type DropList {
   DropList(
     creature_id: Int,
     observed_kills: Int,
     drops: List(Drop),
     total_weight: Int,
+    rank_guess: Bool,
   )
 }
 
@@ -79,7 +82,7 @@ pub fn get(
   dict.get(lists.by_creature, creature_id)
 }
 
-/// The creatures that have a list, in order.
+/// The creatures that have a list, in no set order.
 pub fn creatures(lists lists: DropLists) -> List(Int) {
   dict.keys(lists.by_creature)
 }
@@ -166,6 +169,7 @@ fn list_of_rows(
           observed_kills: first.kills,
           drops:,
           total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
+          rank_guess: first.rank_guess,
         ),
       ))
     }

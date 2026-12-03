@@ -14,11 +14,16 @@ import pog
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LootCreaturesRow {
-  LootCreaturesRow(creature_id: Int, entity_type: Int, has_list: Bool)
+  LootCreaturesRow(
+    creature_id: Int,
+    entity_type: Int,
+    has_list: Bool,
+    has_guess: Bool,
+  )
 }
 
 /// The creatures that have a spawn of a unit type, with whether an unretired drop list
-/// names them: one row for each creature and entity type. The measure keeps the types the
+/// names them and whether that list is a rank guess: one row for each creature and entity type. The measure keeps the types the
 /// server fights with in code (genesis_prime/shared/creature/creature_unit_type).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -31,11 +36,17 @@ pub fn loot_creatures(
     use creature_id <- decode.field(0, decode.int)
     use entity_type <- decode.field(1, decode.int)
     use has_list <- decode.field(2, decode.bool)
-    decode.success(LootCreaturesRow(creature_id:, entity_type:, has_list:))
+    use has_guess <- decode.field(3, decode.bool)
+    decode.success(LootCreaturesRow(
+      creature_id:,
+      entity_type:,
+      has_list:,
+      has_guess:,
+    ))
   }
 
   "-- The creatures that have a spawn of a unit type, with whether an unretired drop list
--- names them: one row for each creature and entity type. The measure keeps the types the
+-- names them and whether that list is a rank guess: one row for each creature and entity type. The measure keeps the types the
 -- server fights with in code (genesis_prime/shared/creature/creature_unit_type).
 select
   s.creature_id,
@@ -44,7 +55,12 @@ select
     select 1
     from creature_drop_list as l
     where l.creature_id = s.creature_id and l.retired_by_import is null
-  ) as has_list
+  ) as has_list,
+  exists (
+    select 1
+    from creature_drop_list as l
+    where l.creature_id = s.creature_id and l.retired_by_import is null and l.rank_guess
+  ) as has_guess
 from spawn as s
 group by s.creature_id, s.entity_type
 order by s.creature_id, s.entity_type;

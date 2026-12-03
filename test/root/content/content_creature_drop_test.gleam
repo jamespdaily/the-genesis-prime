@@ -44,8 +44,26 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
       observed_kills: 20,
       drops: [Drop(12_078, 5), Drop(14_838, 3)],
       total_weight: 8,
+      rank_guess: False,
     ))
     as "the creature's term holds its list in item order with the sum of its weights"
+  // a retail-record list marked as a rank guess is read back marked
+  let guessed = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database: guessed,
+    sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 1, 0, 0);
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, rank_guess) values (28739, 20, 'u', '20170902095552', 'retail_record', 1, true);
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'retail_record', 12078, 5);",
+  )
+  let #(guess_loaded, guess_key) = content_support.load(database: guessed)
+  assert guess_loaded == Ok(Nil) as "a database with a guessed list loads"
+  let assert Ok(guess_list) =
+    creature_drop.get(
+      lists: content_creature_drop.lists(key: guess_key),
+      creature_id: 28_739,
+    )
+  assert guess_list.rank_guess
+    as "the load reads the list's marker back as a rank guess"
   // a bad row stops the start with its sentence
   let bad = database_support.new_database(on: database_support.shared())
   content_support.change(
@@ -85,7 +103,8 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
     database: measured,
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (10125, 10, 'u', '20170902095552', 'server_choice'), (12737, 10, 'u', '20170902095552', 'server_choice'), (28739, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (16645, 10, 'u', '20170902095552', 'retail_record', 1, 1);",
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (16645, 10, 'u', '20170902095552', 'retail_record', 1, 1);
+update creature_drop_list set source = 'retail_record', import_id = 1, rank_guess = true where creature_id = 12737;",
   )
   let row =
     fixture_tables.changes(
@@ -104,6 +123,8 @@ insert into creature_drop_list (creature_id, kills, page_url, captured, source, 
     "Loot: 2 of 5 fighting creatures have a drop list, 3 have none",
   )
     as "included: a type 0 spawn of difficulty 1 and a Turret of difficulty 6, with and without a list, and a retired list counts as without; excluded: a type 5 spawn only, difficulty 7, and a list of a creature with no spawn"
+  assert string.contains(text, "Drop lists: agree 1, rank guess 1")
+    as "the row counts the guessed list apart from the agreeing one; the retired list counts as neither"
   list.each(
     [
       "cash",

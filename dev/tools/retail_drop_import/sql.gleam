@@ -21,12 +21,13 @@ pub type ActiveListsRow {
     captured: String,
     version: String,
     kills: Int,
+    rank_guess: Bool,
     rows_signature: String,
   )
 }
 
 /// The drop lists the import owns: every list of source `retail_record` that no run has
-/// retired, with the signature of its rows (each item and its drops, in item order, as
+/// retired, with the signature of its rows and whether it is a rank guess (each item and its drops, in item order, as
 /// `item:drops` joined by commas), so the import can tell a list it would write again from
 /// one it would change. Lists of any other source are not returned.
 ///
@@ -43,7 +44,8 @@ pub fn active_lists(
     use captured <- decode.field(3, decode.string)
     use version <- decode.field(4, decode.string)
     use kills <- decode.field(5, decode.int)
-    use rows_signature <- decode.field(6, decode.string)
+    use rank_guess <- decode.field(6, decode.bool)
+    use rows_signature <- decode.field(7, decode.string)
     decode.success(ActiveListsRow(
       id:,
       creature_id:,
@@ -51,12 +53,13 @@ pub fn active_lists(
       captured:,
       version:,
       kills:,
+      rank_guess:,
       rows_signature:,
     ))
   }
 
   "-- The drop lists the import owns: every list of source `retail_record` that no run has
--- retired, with the signature of its rows (each item and its drops, in item order, as
+-- retired, with the signature of its rows and whether it is a rank guess (each item and its drops, in item order, as
 -- `item:drops` joined by commas), so the import can tell a list it would write again from
 -- one it would change. Lists of any other source are not returned.
 select
@@ -66,6 +69,7 @@ select
   l.captured,
   coalesce(l.version, '') as version,
   l.kills,
+  l.rank_guess,
   coalesce((
     select string_agg(d.item2_id::text || ':' || d.drops::text, ',' order by d.item2_id)
     from creature_drop as d
@@ -116,7 +120,7 @@ join creature_drop_list as l
 
 /// Writes the lists the import wants (`$1` is the run that writes them; `$2` to the last
 /// parameter are the columns of the lists: creature, page address, capture stamp, version
-/// with an empty text for a list that names none, and kills) as retail-record lists. A
+/// with an empty text for a list that names none, kills and whether the list is a rank guess) as retail-record lists. A
 /// creature that another list holds, one no run has retired, is refused by the table's
 /// unique index on the creature.
 ///
@@ -131,18 +135,19 @@ pub fn insert_lists(
   arg_4: List(String),
   arg_5: List(String),
   arg_6: List(Int),
+  arg_7: List(Bool),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- Writes the lists the import wants (`$1` is the run that writes them; `$2` to the last
 -- parameter are the columns of the lists: creature, page address, capture stamp, version
--- with an empty text for a list that names none, and kills) as retail-record lists. A
+-- with an empty text for a list that names none, kills and whether the list is a rank guess) as retail-record lists. A
 -- creature that another list holds, one no run has retired, is refused by the table's
 -- unique index on the creature.
-insert into creature_drop_list (creature_id, kills, page_url, captured, version, source, import_id)
-select creature_id, kills, page_url, captured, nullif(version, ''), 'retail_record', $1
-from unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
-  as incoming (creature_id, page_url, captured, version, kills);
+insert into creature_drop_list (creature_id, kills, page_url, captured, version, rank_guess, source, import_id)
+select creature_id, kills, page_url, captured, nullif(version, ''), rank_guess, 'retail_record', $1
+from unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::int[], $7::bool[])
+  as incoming (creature_id, page_url, captured, version, kills, rank_guess);
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
@@ -151,6 +156,7 @@ from unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.bool(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

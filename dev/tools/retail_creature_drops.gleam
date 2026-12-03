@@ -385,7 +385,9 @@ fn rank_label(value: Int) -> Option(String) {
   }
 }
 
-/// The label of a Creature2Difficulty groupValue: the page's Eliteness.
+/// The label of a Creature2Difficulty groupValue: the page's Eliteness. The labels for 20 and
+/// 40 are the server's guess: no retail page was found that decides what Jabbithole calls
+/// these groups.
 fn group_label(value: Int) -> Option(String) {
   case value {
     0 -> Some("Solo")

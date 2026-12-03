@@ -12,6 +12,7 @@
 //// - A refused file or a failed write leaves the tables as they were: one transaction.
 
 import gleam/int
+import gleam/list
 import gleam/option.{None, Some}
 import support/content_support
 import support/database_support
@@ -191,7 +192,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   let runs_before = runs(database:)
   let assert Error(retail_drop_import.ReadTooSmall(writing: 1, active: 3)) =
     run(database:, pages: only_bee, mode: write)
-    as "one list written of the two retail lists active and the other source's list not counted"
+    as "one list written of the three retail lists active and the other source's list not counted"
   assert lists(database:) == before && runs(database:) == runs_before
     as "the refused read wrote nothing"
   // --accept-smaller-read lets it through and leaves the other source's list alone
@@ -224,6 +225,53 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
     as "no spawn row of a fighting type refuses the run"
   assert lists(database: bare) == 0 && runs(database: bare) == 0
     as "nothing was written"
+}
+
+pub fn the_import_marks_exactly_the_rank_guess_lists_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = planted()
+  // Ant's page names its creature's own rank (difficulty 1 is Fodder); Bee's and Cat's name
+  // another rank and no creature of the name fits better
+  let agreeing =
+    support.Page(
+      ..support.listed_page(name: "Ant", url: "page/ant", drops: 4),
+      rank: Some("Fodder"),
+    )
+  let pages = [
+    agreeing,
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
+  ]
+  let assert Ok(done) =
+    run(database:, pages:, mode: Write(accept_smaller: False))
+    as "the run finishes"
+  assert done.outcomes |> list.length == 3
+  let marked = fn(creature) {
+    number(
+      database:,
+      sql: "select count(*) from creature_drop_list where rank_guess and creature_id = "
+        <> int.to_string(creature),
+    )
+  }
+  assert marked(ant) == 0 as "the list of an agreeing page is not marked"
+  assert marked(bee) == 1 && marked(cat) == 1
+    as "the lists taken for a rank guess are marked"
+  // a page that changes only its rank label replaces the list: the marker is part of the list
+  let assert Ok(again) =
+    run(database:, pages:, mode: Write(accept_smaller: False))
+  assert counts_of(again)
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 3)
+    as "a second run keeps the marked lists"
+  let flipped = [
+    support.Page(..agreeing, rank: Some("Challenger")),
+    ..list.drop(pages, 1)
+  ]
+  let assert Ok(third) =
+    run(database:, pages: flipped, mode: Write(accept_smaller: False))
+  assert counts_of(third)
+    == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 2)
+    as "a list whose marker turns from false to true is a changed list"
+  assert marked(ant) == 1 as "the new list of Ant is marked"
 }
 
 pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() -> Nil {

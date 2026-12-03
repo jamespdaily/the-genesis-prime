@@ -173,6 +173,10 @@ pub fn the_drop_tables_refuse_what_their_checks_name_test() -> Nil {
       ),
     ),
     #(
+      "creature_drop_list_only_a_retail_record_is_a_rank_guess",
+      "insert into creature_drop_list (creature_id, kills, page_url, captured, source, rank_guess) values (102, 10, 'u', '20170902095552', 'server_choice', true)",
+    ),
+    #(
       "creature_drop_list_import_id_is_a_run",
       a_list(
         "102",
@@ -373,10 +377,10 @@ insert into creature_drop_list (creature_id, kills, page_url, captured, source) 
   )
   assert read()
     == [
-      creature_drop.Row(100, 3, 10, Some(6), Some(4)),
-      creature_drop.Row(100, 3, 10, Some(8), Some(2)),
-      creature_drop.Row(150, 4, 10, None, None),
-      creature_drop.Row(200, 2, 20, Some(9), Some(5)),
+      creature_drop.Row(100, 3, 10, False, Some(6), Some(4)),
+      creature_drop.Row(100, 3, 10, False, Some(8), Some(2)),
+      creature_drop.Row(150, 4, 10, False, None, None),
+      creature_drop.Row(200, 2, 20, False, Some(9), Some(5)),
     ]
     as "creature then item order; the retired list's row is not read; a list with no row comes back with no item"
 }

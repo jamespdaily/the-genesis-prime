@@ -27,6 +27,7 @@ create table creature_drop_list (
   captured text not null,
   version text,
   source text not null,
+  rank_guess boolean not null default false,
   import_id bigint,
   retired_by_import bigint,
   constraint creature_drop_list_pkey primary key (id),
@@ -44,7 +45,9 @@ create table creature_drop_list (
   constraint creature_drop_list_retired_by_import_is_a_run
     foreign key (retired_by_import) references retail_drop_import (id),
   constraint creature_drop_list_only_a_retail_record_has_a_run
-    check (source = 'retail_record' or (import_id is null and retired_by_import is null))
+    check (source = 'retail_record' or (import_id is null and retired_by_import is null)),
+  constraint creature_drop_list_only_a_retail_record_is_a_rank_guess
+    check (source = 'retail_record' or not rank_guess)
 );
 create unique index creature_drop_list_creature_id_is_unique
   on creature_drop_list (creature_id) where retired_by_import is null;
@@ -52,6 +55,7 @@ comment on table creature_drop_list is 'The items a creature drops, as one list 
 comment on column creature_drop_list.kills is 'How many kills the list was recorded over; the weights of its rows are counts out of these kills.';
 comment on column creature_drop_list.page_url is 'The address of the page the list was read from.';
 comment on column creature_drop_list.captured is 'When the page was captured, as 14 digits (year, month, day, hour, minute, second).';
+comment on column creature_drop_list.rank_guess is 'True when the list is a guess: the page it was read from is of another rank than the creature''s, and no creature of the page''s name fits it better.';
 comment on column creature_drop_list.version is 'The game version the list is of; none when the page names no version.';
 
 create table creature_drop (

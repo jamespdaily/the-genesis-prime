@@ -28,6 +28,7 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
         creature_id: row.creature_id,
         list_id: row.list_id,
         kills: row.kills,
+        rank_guess: row.rank_guess,
         item2_id: row.item2_id,
         drops: row.drops,
       )

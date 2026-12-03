@@ -2,7 +2,7 @@
 //// `creature_drop` (genesis_prime/root/content/creature_drop): for each spawned creature
 //// the record's page matches, the list of the page's Drops tab (`tools/retail_creature_drops`).
 ////
-//// `gleam run -m tools/import_retail_drops [-- --list] [--dry-run] [--accept-smaller-read]`
+//// `gleam run -m tools/import_retail_drops -- [--list] [--dry-run] [--accept-smaller-read]`
 ////
 //// It reads
 //// - `npcs.jsonl` in `$GENESIS_JABBITHOLE_DIR` (Jabbithole's local record, never
@@ -114,14 +114,13 @@ fn run() -> Result(String, Failure) {
 }
 
 fn read_language() -> Result(language_file.LanguageFile, Failure) {
-  let file = table_folder.client_files_path() <> "/en-US.bin"
-  use bytes <- result.try(
-    simplifile.read_bits(file)
-    |> result.map_error(fn(error) {
-      Unreadable(file:, reason: simplifile.describe_error(error))
-    }),
-  )
-  language_file.read(bytes:) |> result.map_error(LanguageRefused)
+  language_file.read_client_file()
+  |> result.map_error(fn(failure) {
+    case failure {
+      language_file.Unreadable(file:, reason:) -> Unreadable(file:, reason:)
+      language_file.Refused(refusal:) -> LanguageRefused(refusal:)
+    }
+  })
 }
 
 /// The name text of each creature the client's Creature2 table holds, by creature id: empty

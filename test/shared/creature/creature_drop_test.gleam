@@ -23,6 +23,7 @@ fn item_row(
     creature_id: creature,
     list_id: list,
     kills: 20,
+    rank_guess: False,
     item2_id: Some(item),
     drops: Some(drops),
   )
@@ -47,6 +48,7 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
       observed_kills: 20,
       drops: [Drop(12_078, 5), Drop(14_838, 3)],
       total_weight: 8,
+      rank_guess: False,
     ))
     as "the total is 5 + 3, not the 20 kills"
   assert creature_drop.get(lists:, creature_id: 12_078) == Error(Nil)
@@ -64,6 +66,7 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
           creature_id: 73_464,
           list_id: 9,
           kills: 20,
+          rank_guess: False,
           item2_id: None,
           drops: None,
         ),

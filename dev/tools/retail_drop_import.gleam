@@ -8,7 +8,7 @@
 //// pages, creatures, spawns ─▶ rule (tools/retail_creature_drops): an outcome per creature
 //// outcomes ─▶ writer, one transaction:
 ////                read the active retail_record lists and compare them with the incoming ones
-////                refuse a read under `smallest_read_percent` of them
+////                refuse a read under `read_size.smallest_read_percent` of them
 ////                record the run in retail_drop_import
 ////                retire the active lists the import no longer produces or has changed
 ////                insert the lists the table lacks, then their rows, each of source retail_record
@@ -18,12 +18,12 @@
 //// - **It owns every `retail_record` list, and deletes none.** A list the rule no longer
 ////   produces is retired: its `retired_by_import` is the run's id, and the content load
 ////   reads only lists no run has retired. A list is the same when its creature, page address,
-////   capture stamp, version, kills and its set of (item, drops) are; a changed list is
+////   capture stamp, version, kills, rank-guess marker and its set of (item, drops) are; a changed list is
 ////   retired and written again. Lists of any other source are never counted or touched, and
 ////   a list of another source that holds the creature makes the table refuse the write, so
 ////   nothing is written.
 //// - **It refuses a read that is empty or much smaller:** no spawn row of a fighting unit
-////   type, or fewer lists to write than `smallest_read_percent` of the active
+////   type, or fewer lists to write than `read_size.smallest_read_percent` of the active
 ////   `retail_record` lists. `accept_smaller` lets a smaller one through.
 //// - **A dry run** counts and writes nothing, and records no run.
 //// - **It is idempotent.** A second run of the same input retires and writes nothing; it
@@ -45,12 +45,13 @@ import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
 import tools/jabbithole_drops
 import tools/jabbithole_page
+import tools/read_size
 import tools/retail_creature_drops.{type Inputs, type Outcome, Gets}
 import tools/retail_drop_import/sql
 
 /// What the run does with the lists it counted.
 pub type Mode {
-  /// Writes, but refuses a read under `smallest_read_percent` of the active lists unless
+  /// Writes, but refuses a read under `read_size.smallest_read_percent` of the active lists unless
   /// `accept_smaller` is true.
   Write(accept_smaller: Bool)
   /// Counts and writes nothing.
@@ -81,17 +82,13 @@ pub type Failure {
   /// retire every `retail_record` list; `groups_read` is how many creature, world and area
   /// groups the query returned, of any unit type.
   NoSpawns(groups_read: Int)
-  /// The import would write fewer lists than `smallest_read_percent` of the active
+  /// The import would write fewer lists than `read_size.smallest_read_percent` of the active
   /// `retail_record` lists.
   ReadTooSmall(writing: Int, active: Int)
   /// The database refused a row, naming the constraint (`dev_database.Refused`), or failed
   /// in another way.
   Database(failure: dev_database.Failure)
 }
-
-/// A read that gives fewer lists than this share of the active `retail_record` lists, in
-/// percent, is refused: a changed input or an unread record, not a changed page.
-const smallest_read_percent = 50
 
 /// The statements the transaction runs, for its deadline: five, each allowed pog's own
 /// query timeout, and the transaction's own begin and commit.
@@ -105,6 +102,7 @@ type Incoming {
     captured: String,
     version: String,
     kills: Int,
+    rank_guess: Bool,
     rows: List(jabbithole_drops.Row),
   )
 }
@@ -168,13 +166,14 @@ fn read_spawned(
 
 fn incoming_of(outcome: Outcome) -> Result(Incoming, Nil) {
   case outcome {
-    Gets(creature_id:, page:, chosen:, ..) ->
+    Gets(creature_id:, page:, chosen:, kind:, ..) ->
       Ok(Incoming(
         creature_id:,
         page_url: page.url,
         captured: page.captured,
         version: option.unwrap(chosen.version, ""),
         kills: chosen.kills,
+        rank_guess: kind == retail_creature_drops.RankGuess,
         rows: chosen.rows,
       ))
     retail_creature_drops.LeftOut(..) -> Error(Nil)
@@ -206,6 +205,7 @@ fn compare(
     && row.captured == item.captured
     && row.version == item.version
     && row.kills == item.kills
+    && row.rank_guess == item.rank_guess
     && row.rows_signature == signature(item.rows)
   }
   let #(kept, changed, new) =
@@ -279,8 +279,7 @@ fn in_transaction(
   let #(retire_ids, to_write, counts) =
     compare(active: returned.rows, incoming:)
   use _checked <- result.try(case mode {
-    Write(accept_smaller: False) ->
-      read_is_large_enough(counts:) |> result.map_error(fn(failure) { failure })
+    Write(accept_smaller: False) -> read_is_large_enough(counts:)
     Write(accept_smaller: True) | DryRun -> Ok(Nil)
   })
   case mode {
@@ -337,6 +336,7 @@ fn write_lists(
       column(fn(item) { item.captured }),
       column(fn(item) { item.version }),
       column(fn(item) { item.kills }),
+      column(fn(item) { item.rank_guess }),
     )
     |> result.map_error(stopped),
   )
@@ -359,15 +359,16 @@ fn stopped(error: pog.QueryError) -> Failure {
   Database(dev_database.failure_of(error:))
 }
 
-/// Refuses a read that writes fewer lists than `smallest_read_percent` of the active
+/// Refuses a read that writes fewer lists than `read_size.smallest_read_percent` of the active
 /// lists; a table with no active list passes.
 fn read_is_large_enough(counts counts: Counts) -> Result(Nil, Failure) {
-  let active = counts.changed + counts.retired + counts.unchanged
-  let writing = counts.inserted + counts.changed + counts.unchanged
-  case active > 0 && writing * 100 < active * smallest_read_percent {
-    True -> Error(ReadTooSmall(writing:, active:))
-    False -> Ok(Nil)
-  }
+  read_size.check(
+    active: counts.changed + counts.retired + counts.unchanged,
+    writing: counts.inserted + counts.changed + counts.unchanged,
+  )
+  |> result.map_error(fn(sizes) {
+    ReadTooSmall(writing: sizes.0, active: sizes.1)
+  })
 }
 
 /// The sentence for a failure.
@@ -385,7 +386,7 @@ pub fn describe(failure failure: Failure) -> String {
       "the import would write "
       <> int.to_string(writing)
       <> " lists, under "
-      <> int.to_string(smallest_read_percent)
+      <> int.to_string(read_size.smallest_read_percent)
       <> "% of the "
       <> int.to_string(active)
       <> " active retail_record lists: nothing was written; pass --accept-smaller-read if the smaller read is right"
