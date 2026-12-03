@@ -56,6 +56,7 @@ import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/look
+import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
@@ -94,6 +95,7 @@ pub fn registry() -> List(Entry) {
     prerequisite.gaps(),
     item_property.gaps(),
     item_price.gaps(),
+    reward_property.gaps(),
     item_use.gaps(),
     random_stat.gaps(),
     target_group.gaps(),
