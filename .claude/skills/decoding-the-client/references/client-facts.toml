@@ -17851,7 +17851,7 @@ gap = "Not run. Which name and tooltip a proxy shows (the item info keeps the ow
 
 ["0x1403a6930"]
 statement = "Whether the player may trade: the integer value of reward property Trading (14), data 0, from the reward properties message 0x92c, is not 0; 0 when the message has not set it or set it in a float form."
-proof = "0x1403a6930 mov rdx, qword ptr [rcx + 0x1c00]; the search of the map for key 0xe (cmp dword ptr [rdx + 0x20], 0xe); the entry counts only when its data (the word at 0x24) is 0 and its value type (the word at 0x30) is 1, and the value is the word at 0x34; the result is value != 0. Callers 0x14056a2b0, 0x1403a6a40 and the bag window's button handler 0x1406d34c0. The Lua refusal of a trade (P2PTrading.CanInitiateTrade returning MissingEntitlement) rests on the sitting of 2026-12-02 and the Lua of the UI archive."
+proof = "0x1403a6930 mov rdx, qword ptr [rcx + 0x1c00]; the search of the map for key 0xe (cmp dword ptr [rdx + 0x20], 0xe); the entry counts only when its data (the word at 0x24) is 0 and its value type (the word at 0x30) is 1, and the value is the word at 0x34; the result is value != 0. Callers 0x14056a2b0, 0x1403a6a40 and the bag window's button handler 0x1406d34c0, and 0x14062a5f0, 0x14074acc0 and 0x14074ae30 (six in all). The Lua refusal of a trade (P2PTrading.CanInitiateTrade returning MissingEntitlement) rests on the sitting of 2026-12-02 and the Lua of the UI archive."
 grade = "fairly sure"
 gap = "The Lua side (CanInitiateTrade, ContextMenuPlayer, trading.lua, Mail.lua) is read from the archive with a scratch extractor; the live check of the enabled Trade entry is not yet made."
 
@@ -17862,11 +17862,11 @@ grade = "fairly sure"
 gap = "What the caller 0x14056a2b0 gates with the result is not read."
 
 ["0x14075c2a0"]
-statement = "The Lua functions CanCreate and CanInvite of the guild library: they read the integer value of reward property GuildCreateOrInviteAccess (21), data 0, from the reward properties message 0x92c (0 when unset) together with an entitlement."
+statement = "The Lua functions CanCreate and CanInvite of the guild library: they read the integer value of reward property GuildCreateOrInviteAccess (21), data 0, from the reward properties message 0x92c (0 when unset), plus the same property 21 at the data given by the Lua argument (what the argument means, probably the guild type, is not read); the result is that sum != 0."
 proof = "0x14075c2a0 loads the player's map and searches key 0x15 (cmp dword ptr [rax + 0x20], 0x15) with the same entry test as 0x1403a6930 (data 0, value type 1, value read); pointers to it at 0x140b75e38 and 0x140b75e48 sit in the Lua function registration table."
 grade = "fairly sure"
 name = "CanCreate"
-gap = "The entitlement half of the check and what the result gates in the guild windows are not read."
+gap = "What the Lua argument means and what the result gates in the guild windows are not read. Review of 2026-12-03: the decompile reads property 21 at data 0 and again at the data given by the argument (FUN_1403abfe0 over the same reward map); no entitlement is read."
 
 ["RewardProperty.rewardModifierValueTypeEnum"]
 statement = "The value form of a reward property: 1 is the integer form that message 0x92c writes as type 1; 0 and 2 are the float forms (types 0 and 2 of the value table at 0x140c1f178). Properties 11 to 21, 23, 25, 26, 28, 29, 30, 31, 35 and 37 are type 1; 1 to 5, 7 to 10, 27, 33, 34, 38 and 39 are 0 or 2."
@@ -17878,4 +17878,4 @@ gap = "That the table column and the message's value type are the same number is
 statement = "The ids of the client's reward property enum and their names: 2 CurrencyType, 4 RewardTrackType, 5 OmniBits, 7 Reputation, 9 RestXpAccrual, 10 RestXpCap, 11 CostumeSlots, 12 TradeskillMatTrading, 13 BankSlots, 14 Trading, 15 CommodityOrders, 16 AuctionBids, 17 AuctionListings, 18 AuctionAccess, 19 CommodityAccess, 20 MoneyTradeLimit, 21 GuildCreateOrInviteAccess, 23 CircleMembershipUnlimited, 25 TradeskillMatStackLimit, 26 BagSlots, 27 WakeHereCooldown, 28 GuildHolomarkUnlimited, 29 CharacterSlots, 31 ExtraDecorSlots, 33 OmnibitCap, 34 WorldPvpPrestigeBonus, 35 WorldPvpPrestigeCap, 37 ActiveContractSlots, 38 RotationEssences, 39 AccountCurrency."
 proof = "Bytes at 0x140c375f0 to 0x140c37800: each entry is a pointer to a UTF-16 name and the id; the ids 13, 26 and 29 are those the readers 0x1403b4d60, 0x1403b4dd0 and 0x140024fc0 compare; 14, 12 and 21 those of 0x1403a6930, 0x1403a69b0 and 0x14075c2a0."
 grade = "fairly sure"
-gap = "Ids 1, 3, 6, 8 and 30 and the enum's Lua registration were not read; the names above are from the table's text pointers, read for the sitting's map and not re-read here."
+gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 names were re-read from the client program's bytes 0x140c375f0 to 0x140c37800 and match; ids 1 XP, 3 RewardTrackId, 8 OmnibitDropChance and 30 PurchaseDiscount are present and id 6 is absent."

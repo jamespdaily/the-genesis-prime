@@ -210,7 +210,7 @@ pub fn gaps() -> List(gap.Entry) {
       ),
       gap.Entry(
         area:,
-        missing: "the premium tier of the 0x262 player block is 0 while 0x097F sends 1, and what the client reads from the 0x262 field was not traced",
+        missing: "the premium tier of the 0x262 player block is 0 while 0x097F sends 1; the client reads that 0x262 field in ChallengeLog and CraftingGrid (lua.AccountItemLib.GetPremiumTier.users), and what they do at tier 0 was not traced",
       ),
     ],
   ])
