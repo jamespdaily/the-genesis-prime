@@ -3,7 +3,8 @@
 //// Expected values come from these places.
 //// - The client's Spell4 `description` names each shared attack by weapon family and number
 ////   ("[AUTO-ATTACK](ct) Humanoid Shared 2H Staff - Auto-Attack - Tier 1" is Spell4 34062);
-////   a pair is "#1" and "#2", a family with one spell has no number. The client links no
+////   a pair is "#1" and "#2", the 1H Sword's one spell is "#1", and the rifle's and the
+////   staff's one spell has no number. The client links no
 ////   weapon to a spell, so the join is a marked guess (issue 1740).
 //// - A creature's weapon is the ItemDisplay `objectModel` of `Creature2.itemIdDisplayItemRight`
 ////   whose Item2Type `itemSlotId` is 20; the folder after `Weapon` in its path is the family.
@@ -35,7 +36,7 @@ import unitest
 
 /// Every family, the words of its Spell4 text and whether its spells are numbered.
 const families = [
-  #(OneHandSword, "1H Sword", False),
+  #(OneHandSword, "1H Sword", True),
   #(TwoHandSword, "2H Sword", True),
   #(Pistols, "Pistols", True),
   #(Rifle, "Rifle", False),
@@ -86,9 +87,9 @@ pub fn each_family_spell_is_a_client_spell_whose_text_names_its_family_test() ->
         spell4_id
       })
     })
-  assert list.length(spells) == 12
+  assert list.length(spells) == 11
     && list.length(list.unique(spells)) == list.length(spells)
-    as "the seven families hold 12 distinct spells"
+    as "the seven families hold 11 distinct spells: one each for the 1H sword, the rifle and the staff, two each for the others"
 }
 
 /// The folder of the weapon a creature holds in its right hand, or `Error(Nil)` for one that
