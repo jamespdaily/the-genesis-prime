@@ -27,6 +27,9 @@
 //// - A stored row serves its creature's nearest marker in its world (tie: lower marker id).
 //// - An unserved marker gets the creature at its centre, as its CreationTypeEnum's unit type.
 //// - Click skips and unread links are reported (`click_skipped`, `unread_links`).
+//// - Collect objectives: QuestObjective type 4 whose item has an Item2 row, and whose creature
+////   `objective_link.links` ties: its creature stands at each of its markers as a click target
+////   does, in rank blocks after every other kind's (`rank_space`), on the ring after theirs.
 //// - A placed creature respawns at its place as a stored row's does.
 //// - A placed click target stays after it is used.
 //// - Talk, use, choice and receiver stands, in the training world (`start_place.training_world`)
@@ -50,6 +53,7 @@ import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{
   Creature2Id, QuestObjectiveId, WorldLocation2Id,
 }
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
@@ -95,6 +99,84 @@ pub type Placed {
 /// Every row placed, whatever its kind: the kill rows, then the click rows, then the stands.
 pub fn rows_of(placed: Placed) -> List(Row) {
   list.flatten([placed.rows, placed.click_rows, placed.stand_rows])
+}
+
+/// What the placement does for a collect objective (QuestObjective type 4) a creature row links
+/// to, whose item has an Item2 row: the first group that fits, in this order.
+pub type CollectGroup {
+  /// A creature of it stands at one of its markers, placed.
+  CollectPlaced
+  /// A stored row of its creature serves one of its markers.
+  CollectServed
+  /// It has markers and none is placed or served: each is listed, not placed (in practice a
+  /// marker in a world with no stored spawn, `NoSpawnsInWorld`).
+  CollectInEmptyWorld
+  /// It has no marker, and a stored row of its creature stands somewhere.
+  CollectStoredWithoutMarker
+  /// It has no marker and no stored row of its creature: nothing stands for it.
+  CollectNoHolder
+}
+
+/// The group of each collect objective a creature row links, with its QuestObjective id, in id
+/// order, given the stored rows. It asks the stands the placement makes (`collect_stands`), so
+/// it cannot disagree with `place`.
+pub fn collect_outcomes(
+  tables tables: table_store.Tables,
+  stored stored: List(Row),
+) -> List(#(Int, CollectGroup)) {
+  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let #(linked, _) = linked_objectives(tables:, reading: Collecting)
+  let wanted = collect_stands(tables:, worlds:, stored:)
+  let standing =
+    list.flat_map(wanted.stands, fn(stand) { stand.wants })
+    |> list.map(fn(want) { #(want.creature.id, want.marker_id) })
+    |> set.from_list
+  let held = stored_creatures(stored:) |> set.map(fn(pair) { pair.1 })
+  list.group(linked, fn(pair) { { pair.1 }.id })
+  |> dict.to_list
+  |> list.map(fn(entry) {
+    let #(objective_id, pairs) = entry
+    let keys =
+      marked_pairs(linked: pairs)
+      |> list.map(fn(pair) { #(pair.1.id, pair.2) })
+    let group = case keys {
+      [] -> unmarked_group(pairs:, held:)
+      _ -> marked_group(keys:, standing:, served: wanted.served)
+    }
+    #(objective_id, group)
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+/// The group of a collect objective none of whose links has a marker row: a creature of its
+/// links has a stored row (`held`, the creatures of the stored rows) or none.
+fn unmarked_group(
+  pairs pairs: List(#(Creature2, QuestObjective)),
+  held held: Set(Int),
+) -> CollectGroup {
+  use <- bool.guard(
+    when: list.any(pairs, fn(pair) { set.contains(held, { pair.0 }.id) }),
+    return: CollectStoredWithoutMarker,
+  )
+  CollectNoHolder
+}
+
+/// The group of a collect objective with markers, by its (creature, marker) keys: one
+/// the placement stands, or a stored row serves, or neither, as the worlds hold no stored row.
+fn marked_group(
+  keys keys: List(#(Int, Int)),
+  standing standing: Set(#(Int, Int)),
+  served served: Set(#(Int, Int)),
+) -> CollectGroup {
+  use <- bool.guard(
+    when: list.any(keys, fn(key) { set.contains(standing, key) }),
+    return: CollectPlaced,
+  )
+  use <- bool.guard(
+    when: list.any(keys, fn(key) { set.contains(served, key) }),
+    return: CollectServed,
+  )
+  CollectInEmptyWorld
 }
 
 /// A click link of a creature that names no objective the tables hold, and why.
@@ -191,7 +273,13 @@ pub fn place(
     click_stands(tables:, clicks:, worlds:, stored:)
   let #(talk_stands, stand_skipped) =
     talk_stands(tables:, worlds:, stored: stored_creatures(stored:))
-  let sizes = ring_sizes(stands:, click_stands:, talk_stands:)
+  let collect = collect_stands(tables:, worlds:, stored:)
+  let sizes =
+    ring_sizes(stands:, later_stands: [
+      click_stands,
+      talk_stands,
+      collect.stands,
+    ])
   let ranks = rank_space(tables:)
   let rows =
     list.flat_map(stands, fn(stand) {
@@ -224,77 +312,75 @@ pub fn place(
         #(stand.marker, list.length(stand.creatures))
       }),
     )
-  let click_rows =
-    list.flat_map(click_stands, fn(stand) {
-      let taken = result.unwrap(dict.get(kill_slots, stand.marker.row.id), 0)
-      list.index_map(stand.wants, fn(want, index) {
-        spawn.Row(
-          ..spawn.creature_row(
-            looks:,
-            factions:,
-            id: placed_id(
-              blocks: ranks.clicks,
-              marker: stand.marker,
-              creature: want.creature,
-              nth: 0,
-            ),
-            creature: want.creature,
-            place: slot_place(
-              marker: stand.marker,
-              slot: taken + index,
-              slots: ring_size(sizes:, marker: stand.marker),
-              grounds:,
-            ),
-            level: None,
-          ),
-          entity_type: paired_unit_type(creature: want.creature),
-        )
-      })
-    })
-  let click_slots =
-    slot_counts(
-      stands: list.map(click_stands, fn(stand) {
-        #(stand.marker, list.length(stand.wants))
-      }),
-    )
-  let stand_rows =
-    list.flat_map(talk_stands, fn(stand) {
-      let taken =
-        result.unwrap(dict.get(kill_slots, stand.marker.row.id), 0)
-        + result.unwrap(dict.get(click_slots, stand.marker.row.id), 0)
-      list.index_map(stand.wants, fn(want, index) {
-        spawn.Row(
-          ..spawn.creature_row(
-            looks:,
-            factions:,
-            id: placed_id(
-              blocks: ranks.stands,
-              marker: stand.marker,
-              creature: want.creature,
-              nth: 0,
-            ),
-            creature: want.creature,
-            place: slot_place(
-              marker: stand.marker,
-              slot: taken + index,
-              slots: ring_size(sizes:, marker: stand.marker),
-              grounds:,
-            ),
-            level: None,
-          ),
-          entity_type: paired_unit_type(creature: want.creature),
-        )
-      })
-    })
+  let rows_for = fn(of: List(ClickStand), blocks, taken) {
+    want_rows(stands: of, blocks:, taken:, looks:, factions:, sizes:, grounds:)
+  }
+  let click_rows = rows_for(click_stands, ranks.clicks, kill_slots)
+  let after_clicks = slots_taken(taken: kill_slots, stands: click_stands)
+  let stand_rows = rows_for(talk_stands, ranks.stands, after_clicks)
+  let after_talks = slots_taken(taken: after_clicks, stands: talk_stands)
+  let collect_rows = rows_for(collect.stands, ranks.collects, after_talks)
   Placed(
     rows:,
     skipped:,
-    click_rows:,
-    click_skipped:,
+    click_rows: list.append(click_rows, collect_rows),
+    click_skipped: list.unique(list.append(click_skipped, collect.skipped)),
     unread_links:,
     stand_rows:,
     stand_skipped:,
   )
+}
+
+/// The rows of these stands, each want a row of its creature at the slot after those `taken`
+/// holds for its marker, as the unit type its CreationTypeEnum pairs with, with the id of its
+/// block in `blocks`.
+fn want_rows(
+  stands stands: List(ClickStand),
+  blocks blocks: Dict(#(Int, Int), Block),
+  taken taken: Dict(Int, Int),
+  looks looks: spawn.Looks,
+  factions factions: Factions,
+  sizes sizes: Dict(Int, Int),
+  grounds grounds: Dict(Int, Ground),
+) -> List(Row) {
+  list.flat_map(stands, fn(stand) {
+    let before = result.unwrap(dict.get(taken, stand.marker.row.id), 0)
+    list.index_map(stand.wants, fn(want, index) {
+      spawn.Row(
+        ..spawn.creature_row(
+          looks:,
+          factions:,
+          id: placed_id(
+            blocks:,
+            marker: stand.marker,
+            creature: want.creature,
+            nth: 0,
+          ),
+          creature: want.creature,
+          place: slot_place(
+            marker: stand.marker,
+            slot: before + index,
+            slots: ring_size(sizes:, marker: stand.marker),
+            grounds:,
+          ),
+          level: None,
+        ),
+        entity_type: paired_unit_type(creature: want.creature),
+      )
+    })
+  })
+}
+
+/// The slots each marker has taken once these stands are placed after the `taken` ones.
+fn slots_taken(
+  taken taken: Dict(Int, Int),
+  stands stands: List(ClickStand),
+) -> Dict(Int, Int) {
+  list.fold(stands, taken, fn(taken, stand) {
+    dict.upsert(taken, stand.marker.row.id, fn(held) {
+      option.unwrap(held, 0) + list.length(stand.wants)
+    })
+  })
 }
 
 /// What each kill objective asks for, with what is wrong with it (`plan`): the objectives
@@ -360,13 +446,14 @@ type Block {
 }
 
 /// The ranks of every (marker WorldLocation2 id, Creature2 id) a placement can ask for,
-/// the kill rows' and the click rows' apart. A kill row of a creature at a marker takes
+/// the kill rows', the click rows', the stands' and the collect rows' apart. A kill row of a creature at a marker takes
 /// the block's `start` plus its nth stand there; a click row stands once.
 type RankSpace {
   RankSpace(
     kills: Dict(#(Int, Int), Block),
     clicks: Dict(#(Int, Int), Block),
     stands: Dict(#(Int, Int), Block),
+    collects: Dict(#(Int, Int), Block),
   )
 }
 
@@ -381,7 +468,9 @@ type RankSpace {
 /// server table but the client's decides a rank. The kill triples come first, each kind in
 /// marker then creature order. A block holds as many ranks as the most any objective deals
 /// that creature at that marker (`slots_of`), which a marker's stand never exceeds: it
-/// takes the largest count of each creature over its objectives, not their sum.
+/// takes the largest count of each creature over its objectives, not their sum. The
+/// collect block (the creatures a type 4 objective links) follows every kill, click and stand
+/// block, so no id of an earlier block moves.
 fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   let every_type_5 =
     quest_objective.all(tables)
@@ -416,8 +505,21 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   let #(kills, kill_ranks) = blocks_from(sizes: kill_sizes, start: 0)
   let #(clicks, click_ranks) =
     blocks_from(sizes: click_sizes, start: kill_ranks)
-  let #(stands, _) = blocks_from(sizes: stand_sizes, start: click_ranks)
-  RankSpace(kills:, clicks:, stands:)
+  let #(stands, stand_ranks) =
+    blocks_from(sizes: stand_sizes, start: click_ranks)
+  // The collect objectives' creatures, as every pair the tables name with no stored row to
+  // serve a marker: a block of one each, after the stands', so that no id of an earlier kind
+  // moves.
+  let collect_sizes =
+    collect_stands(tables:, worlds:, stored: []).stands
+    |> list.flat_map(fn(stand) {
+      list.map(stand.wants, fn(want) {
+        #(#(stand.marker.row.id, want.creature.id), 1)
+      })
+    })
+    |> dict.from_list
+  let #(collects, _) = blocks_from(sizes: collect_sizes, start: stand_ranks)
+  RankSpace(kills:, clicks:, stands:, collects:)
 }
 
 /// `sizes` with, for each creature of the job at each marker, the ranks the job deals it
@@ -542,14 +644,13 @@ fn slot_counts(stands stands: List(#(Marker, Int))) -> Dict(Int, Int) {
   |> dict.from_list
 }
 
-/// How many creatures each marker stands in all, kill, click, talk, use, choice and
-/// receiver, by the marker's id: the slots of its ring. Only placed creatures count: a
+/// How many creatures each marker stands in all, kill, click, talk, use, choice, receiver and
+/// collect, by the marker's id: the slots of its ring. Only placed creatures count: a
 /// stored row at the marker takes no slot, so a stand at the centre can overlap it (Artemis
 /// Zin 74861 and the stored Dorian Walker 73491 at receiver row 51743, a stated gap in `gaps`).
 fn ring_sizes(
   stands stands: List(Stand),
-  click_stands click_stands: List(ClickStand),
-  talk_stands talk_stands: List(ClickStand),
+  later_stands later_stands: List(List(ClickStand)),
 ) -> Dict(Int, Int) {
   let add = fn(sizes: Dict(Int, Int), marker: Marker, more: Int) {
     dict.upsert(sizes, marker.row.id, fn(held) { option.unwrap(held, 0) + more })
@@ -558,11 +659,9 @@ fn ring_sizes(
     list.fold(stands, dict.new(), fn(sizes, stand) {
       add(sizes, stand.marker, list.length(stand.creatures))
     })
-  list.fold(
-    list.append(click_stands, talk_stands),
-    with_kills,
-    fn(sizes, stand) { add(sizes, stand.marker, list.length(stand.wants)) },
-  )
+  list.fold(list.flatten(later_stands), with_kills, fn(sizes, stand) {
+    add(sizes, stand.marker, list.length(stand.wants))
+  })
 }
 
 /// The slots of the marker's ring. Every marker that has a row to place is in
@@ -596,6 +695,31 @@ fn click_stands(
 ) -> #(List(ClickStand), List(Skipped), List(UnreadLink)) {
   let #(linked_pairs, unread_links) = click_pairs(tables:)
   let pairs = list.append(linked_pairs, pane_pairs(tables:, clicks:))
+  let wanted = wanted(tables:, pairs:, worlds:, stored:)
+  #(wanted.stands, wanted.skipped, unread_links)
+}
+
+/// What becomes of (objective, creature, marker) pairs: the wants whose marker can hold a
+/// creature, the (creature, marker) pairs a stored row serves, the stands of the rest, and
+/// the pairs left out.
+type Wanted {
+  Wanted(
+    wants: List(Want),
+    served: Set(#(Int, Int)),
+    stands: List(ClickStand),
+    skipped: List(Skipped),
+  )
+}
+
+/// The stands of the pairs, as `click_stands` describes for its own: a pair of a marker with
+/// no row or no stored spawn in its world is skipped, a stored row serves the one marker of
+/// its creature it stands nearest, and a creature of an unserved marker stands there.
+fn wanted(
+  tables tables: table_store.Tables,
+  pairs pairs: List(#(Int, Creature2, Int)),
+  worlds worlds: Set(Int),
+  stored stored: List(Row),
+) -> Wanted {
   let #(wants, marker_skips) =
     list.map(pairs, fn(pair) {
       let #(objective_id, creature, marker_id) = pair
@@ -611,7 +735,25 @@ fn click_stands(
       !set.contains(served, #(want.creature.id, want.marker_id))
     })
   let #(stands, not_started) = stands_of_wants(wants: unserved)
-  #(stands, list.unique(list.append(marker_skips, not_started)), unread_links)
+  Wanted(
+    wants:,
+    served:,
+    stands:,
+    skipped: list.unique(list.append(marker_skips, not_started)),
+  )
+}
+
+/// The stands of the creatures `objective_link.links` ties to a collect objective (type 4,
+/// whose item has an Item2 row), at each marker of the objective, made as the click stands
+/// are (`wanted`). Their links are read for the click objectives already, so their unread
+/// links are not reported again.
+fn collect_stands(
+  tables tables: table_store.Tables,
+  worlds worlds: Set(Int),
+  stored stored: List(Row),
+) -> Wanted {
+  let #(linked, _) = linked_objectives(tables:, reading: Collecting)
+  wanted(tables:, pairs: marked_pairs(linked:), worlds:, stored:)
 }
 
 /// The stands of these wants, marker by marker in marker id order, each creature once at a
@@ -831,21 +973,31 @@ fn pane_pairs(
   })
 }
 
-/// Every (objective, creature, marker) a creature's link and its objective's markers
-/// name, over the objectives of types 5 and 32, in creature order, and the links that
-/// name no objective the tables hold (the index counts the quest's filled slots, as
-/// `objective.counts` reads it). A link to an objective of another type is no pair and
-/// is not reported.
-fn click_pairs(
+/// Which objectives a creature's link is read for: the click objectives (types 5 and 32,
+/// whose use counts), or the collect objectives (type 4) whose item has an Item2 row, whose
+/// use gives the item (`collect_source`).
+type Reading {
+  Clicking
+  Collecting
+}
+
+/// Every (creature, objective) a creature's link names, over the objectives `reading` reads,
+/// in creature order, and the links that name no objective the tables hold (the index counts
+/// the quest's filled slots, as `objective.counts` reads it). A link to an objective of
+/// another type is no pair and is not reported.
+fn linked_objectives(
   tables tables: table_store.Tables,
-) -> #(List(#(Int, Creature2, Int)), List(UnreadLink)) {
+  reading reading: Reading,
+) -> #(List(#(Creature2, QuestObjective)), List(UnreadLink)) {
   let linked =
     creature2.all(tables)
     |> list.filter(fn(creature) { objective_link.has_link(row: creature) })
     |> list.map(fn(creature) {
       let links =
         objective_link.links(tables:, creature_id: Creature2Id(creature.id))
-        |> list.map(fn(link) { #(link, click_objective(tables:, link:)) })
+        |> list.map(fn(link) {
+          #(link, linked_objective(tables:, reading:, link:))
+        })
       let pairs =
         list.filter_map(links, fn(entry) {
           case entry.1 {
@@ -854,10 +1006,7 @@ fn click_pairs(
           }
         })
         |> list.unique
-        |> list.flat_map(fn(objective) {
-          quest_row.marker_ids(objective:)
-          |> list.map(fn(marker_id) { #(objective.id, creature, marker_id) })
-        })
+        |> list.map(fn(objective) { #(creature, objective) })
       let unread =
         list.filter_map(links, fn(entry) {
           let #(#(quest_id, index), read) = entry
@@ -875,10 +1024,32 @@ fn click_pairs(
   )
 }
 
-/// The objective at the index of the quest when a use counts for its type, `Error(Nil)`
-/// inside when the objective is of another type, and why the tables name none.
-fn click_objective(
+/// Every (objective, creature, marker) the links of `linked_objectives` and the objectives'
+/// markers name.
+fn marked_pairs(
+  linked linked: List(#(Creature2, QuestObjective)),
+) -> List(#(Int, Creature2, Int)) {
+  list.flat_map(linked, fn(pair) {
+    let #(creature, objective) = pair
+    quest_row.marker_ids(objective:)
+    |> list.map(fn(marker_id) { #(objective.id, creature, marker_id) })
+  })
+}
+
+/// Every (objective, creature, marker) a creature's link names over the click objectives, and
+/// the links that name no objective the tables hold.
+fn click_pairs(
   tables tables: table_store.Tables,
+) -> #(List(#(Int, Creature2, Int)), List(UnreadLink)) {
+  let #(linked, unread_links) = linked_objectives(tables:, reading: Clicking)
+  #(marked_pairs(linked:), unread_links)
+}
+
+/// The objective at the index of the quest when `reading` reads its type, `Error(Nil)`
+/// inside when the objective is of another type, and why the tables name none.
+fn linked_objective(
+  tables tables: table_store.Tables,
+  reading reading: Reading,
   link link: #(Int, Int),
 ) -> Result(Result(QuestObjective, Nil), LinkWhy) {
   let #(quest_id, index) = link
@@ -899,7 +1070,7 @@ fn click_objective(
     }
     |> result.replace_error(NoObjectiveAtIndex),
   )
-  case objective_kind.is_linked_use(objective.kind) {
+  case reads(tables:, reading:, kind: objective.kind) {
     False -> Ok(Error(Nil))
     True ->
       quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
@@ -907,6 +1078,23 @@ fn click_objective(
         objective_id: objective.objective_id,
       ))
       |> result.map(Ok)
+  }
+}
+
+/// Whether `reading` reads an objective of this kind: a click objective, or a collect
+/// objective whose item has an Item2 row (one without it gives nothing: `collect_source`).
+fn reads(
+  tables tables: table_store.Tables,
+  reading reading: Reading,
+  kind kind: objective_kind.Kind,
+) -> Bool {
+  case reading {
+    Clicking -> objective_kind.is_linked_use(kind)
+    Collecting ->
+      case objective_kind.collected_item(kind) {
+        Ok(item_id) -> result.is_ok(item2.get(tables:, id: item_id))
+        Error(Nil) -> False
+      }
   }
 }
 
