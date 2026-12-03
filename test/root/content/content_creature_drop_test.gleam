@@ -104,6 +104,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (10125, 10, 'u', '20170902095552', 'server_choice'), (12737, 10, 'u', '20170902095552', 'server_choice'), (28739, 10, 'u', '20170902095552', 'server_choice');
 insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (16645, 10, 'u', '20170902095552', 'retail_record', 1, 1);
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id) values (13823, 10, 'u', '20170902095552', 'retail_record', 1);
 update creature_drop_list set source = 'retail_record', import_id = 1, rank_guess = true where creature_id = 12737;",
   )
   let row =
@@ -124,7 +125,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
   )
     as "included: a type 0 spawn of difficulty 1 and a Turret of difficulty 6, with and without a list, and a retired list counts as without; excluded: a type 5 spawn only, difficulty 7, and a list of a creature with no spawn"
   assert string.contains(text, "Drop lists: agree 1, rank guess 1")
-    as "the row counts the guessed list apart from the agreeing one; the retired list counts as neither"
+    as "the row counts the guessed list apart from the agreeing one, over the same solo ranks as the Loot line (a group-rank creature with a list is in neither count); the retired list counts as neither"
   list.each(
     [
       "cash",

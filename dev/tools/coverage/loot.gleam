@@ -69,7 +69,7 @@ pub fn row(
     })
   let with_list = list.count(solo, fn(entry) { entry.1.0 })
   let without_list = list.length(solo) - with_list
-  let listed = list.filter(fighting, fn(entry) { entry.1.0 })
+  let listed = list.filter(solo, fn(entry) { entry.1.0 })
   let guessed = list.count(listed, fn(entry) { entry.1.1 })
   "Loot: "
   <> int.to_string(with_list)
