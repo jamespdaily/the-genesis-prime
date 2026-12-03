@@ -2239,6 +2239,9 @@ Item2	6891	the item of objective 4742 (quest 3663)	character_collect_test
 Item2	6875	the item of objective 4652 (quest 3626)	character_collect_test
 Item2	6752	the item of objective 4653 (quest 3626)	character_collect_test
 Item2	6753	the item of objective 4654 (quest 3626)	character_collect_test
+Item2	6053	the item of objective 4130 (quest 3185)	objective_spawn_test
+Item2	6217	the item of objective 4275 (quest 3292)	objective_spawn_test
+Item2	12406	the item of objective 6372 (quest 4645)	objective_spawn_test
 Item2	34058	the item of objectives 16431 and 16446 (quests 9083 and 9102)	character_collect_test
 Item2	17646	the item of objective 11552 (quest 6646)	character_collect_test
 Item2	12601	the item of objective 6985 (quest 4943)	character_collect_test

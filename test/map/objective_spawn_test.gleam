@@ -2531,8 +2531,8 @@ pub fn the_report_counts_click_targets_test() -> Nil {
 /// - 3 unplaced pairs of a unit type the server does not start;
 /// - 5 distinct (objective, marker) pairs whose marker the client has no
 ///   WorldLocation2 row of;
-/// - 176 distinct (objective, marker) pairs whose marker lies in a world holding no
-///   stored row (162 of the click objectives and 14 of the collect objectives; the script
+/// - 175 distinct (objective, marker) pairs whose marker lies in a world holding no
+///   stored row (162 of the click objectives and 13 of the collect objectives; the script
 ///   counts 236 of the click ones per linked creature, and the server reports each pair once);
 /// - of the 3296 links the script follows from every Creature2 (questAnim pair or
 ///   prerequisite), 392 name no objective, the very (creature, quest, index) triples
@@ -2591,7 +2591,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
     as "the pairs whose unit type the server does not start"
   assert skipped_as("NoMarkerRow") == 5
     as "the markers the client has no row of"
-  assert skipped_as("NoSpawnsInWorld") == 176
+  assert skipped_as("NoSpawnsInWorld") == 175
     as "the (objective, marker) pairs in a world with no stored spawn"
   let unread_as = fn(why) {
     list.count(placed.unread_links, fn(link) { link.why == why })
@@ -3559,15 +3559,21 @@ pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil 
   }
   let before = place([world])
   let after = place(worlds)
-  let collected_rows =
-    list.filter(after.click_rows, fn(row: Row) { row.world_id != world })
+  // The creatures of the collect objectives the fixture holds (the roots' Creature2 rows
+  // linked to a type 4 objective): every other click row is a type 5 or 32 objective's.
+  let collectors = [
+    9695, 10_218, 17_129, 11_277, 12_209, 12_328, 11_898, 11_899, 11_900, 12_392,
+    31_760, 18_854, 53_310, 53_449, 37_589,
+  ]
+  let is_collect = fn(row: Row) { list.contains(collectors, row.creature_id) }
+  let collected_rows = list.filter(after.click_rows, is_collect)
   assert collected_rows != [] as "the collect objectives place rows"
   let collect_ids = numbers_of(collected_rows)
   let others =
     list.flatten([
       numbers_of(after.rows),
       numbers_of(
-        list.filter(after.click_rows, fn(row: Row) { row.world_id == world }),
+        list.filter(after.click_rows, fn(row: Row) { !is_collect(row) }),
       ),
       numbers_of(after.stand_rows),
     ])
@@ -3581,12 +3587,15 @@ pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil 
   assert list.sort(collect_ids, int.compare) == collect_ids
     && list.unique(collect_ids) == collect_ids
     as "the collect rows come in id order, each id once"
-  assert numbers_of(before.rows) == numbers_of(after.rows)
+  let in_world = fn(rows: List(Row)) {
+    numbers_of(list.filter(rows, fn(row: Row) { row.world_id == world }))
+  }
+  assert numbers_of(before.rows) == in_world(after.rows)
     && numbers_of(before.click_rows)
-    == numbers_of(
-      list.filter(after.click_rows, fn(row: Row) { row.world_id == world }),
+    == in_world(
+      list.filter(after.click_rows, fn(row: Row) { !is_collect(row) }),
     )
-    && numbers_of(before.stand_rows) == numbers_of(after.stand_rows)
+    && numbers_of(before.stand_rows) == in_world(after.stand_rows)
     as "no kill, click or stand row of World 3460 takes another id for the collect rows"
 }
 

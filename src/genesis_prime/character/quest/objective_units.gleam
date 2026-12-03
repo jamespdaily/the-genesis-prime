@@ -124,14 +124,23 @@ fn only_the_terminals_choice(
 pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
-  placed_counts _placed_counts: Dict(Int, Int),
+  placed_counts placed_counts: Dict(Int, Int),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value
     case quest_row.quest_of(tables:, id: quest_id) {
       Ok(quest) ->
         list.index_fold(quest.objectives, reused, fn(reused, objective, index) {
-          case is_short(tables:, spawn_counts:, quest_id:, index:, objective:) {
+          case
+            is_short(
+              tables:,
+              spawn_counts:,
+              placed_counts:,
+              quest_id:,
+              index:,
+              objective:,
+            )
+          {
             True -> set.insert(reused, objective.objective_id)
             False -> reused
           }
@@ -142,18 +151,32 @@ pub fn reused(
 }
 
 /// Whether the objective takes more than one unit and the world holds fewer units of the
-/// creatures it counts than that.
+/// creatures it counts than that. A collect objective (type 4) counts no unit, but a use of
+/// a creature a row links gives its item, so its supply is the stored rows of those creatures
+/// and the rows the server places for them (`placed_counts`), none when no creature is linked.
 fn is_short(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
+  placed_counts placed_counts: Dict(Int, Int),
   quest_id quest_id: Int,
   index index: Int,
   objective objective: quest_row.Objective,
 ) -> Bool {
-  case objective.count > 1, units_of(tables:, quest_id:, index:, objective:) {
-    True, Listed(creatures) ->
-      supply(spawn_counts:, creatures:) < objective.count
-    True, Unlisted | True, NoUnitEvent | False, _ -> False
+  case objective.count > 1, objective.kind {
+    False, _ -> False
+    True, objective_kind.CollectItem(_) ->
+      case objective_link.creatures_linked(tables:, quest_id:, index:) {
+        [] -> False
+        creatures ->
+          supply(spawn_counts:, creatures:)
+          + supply(spawn_counts: placed_counts, creatures:)
+          < objective.count
+      }
+    True, _ ->
+      case units_of(tables:, quest_id:, index:, objective:) {
+        Listed(creatures) -> supply(spawn_counts:, creatures:) < objective.count
+        Unlisted | NoUnitEvent -> False
+      }
   }
 }
 

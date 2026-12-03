@@ -185,14 +185,16 @@ pub fn the_coverage_measure_lists_what_the_placement_does_for_each_linked_collec
     )
   // The groups are measured against the world database's rows. Each linked objective with an
   // Item2 row is in one group: the Linked class's 49 are 46 of these and 3 with no Item2 row.
-  // The empty-world group holds the markers in worlds with no stored row (Quest 3185 in World
-  // 790, 4943 in World 426 and others), listed and not placed.
+  // The empty-world group holds objectives whose markers are all in worlds with no stored row
+  // (4130 and 4275 in World 790, 4652 to 4654 in World 860, 6372 and 6430 in World 825 and
+  // others), listed and not placed. The served group is 13917, 16431 and 16446: a stored row of
+  // their creature stands in the marker's world.
   let expected = [
     #(objective_spawn.CollectPlaced, 8),
-    #(objective_spawn.CollectServed, 1),
+    #(objective_spawn.CollectServed, 3),
     #(objective_spawn.CollectInEmptyWorld, 8),
     #(objective_spawn.CollectStoredWithoutMarker, 2),
-    #(objective_spawn.CollectNoHolder, 27),
+    #(objective_spawn.CollectNoHolder, 25),
   ]
   list.each(expected, fn(entry) {
     assert list.length(collect_class.placement_ids(placement:, group: entry.0))
