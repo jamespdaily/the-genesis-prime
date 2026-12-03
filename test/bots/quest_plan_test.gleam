@@ -1100,12 +1100,14 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
   assert offered(log: first, quest: 3783)
     == Error(quest_plan.ItemMissing(3783, 6954))
     as "3783 is not taken without item 6954"
+  // The item starts the quest, so no creature gives it (Creature2 11066 only receives it):
+  // with the item held the one refusal left is the missing giver.
   assert offered(
       log: quest_plan.holding_items(log: first, items: [6954]),
       quest: 3783,
     )
-    == Ok(Nil)
-    as "3783 is taken with the item"
+    == Error(quest_plan.GiverNotSpawned(3783, []))
+    as "with item 6954 the item check passes"
 }
 
 /// The creature a use or press action of the quest and slot is on.
@@ -1193,9 +1195,12 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
   let nobody = quest_plan_support.zone_sources_over(tables:, spawned: set.new())
   assert quest_plan.next(sources: nobody, log: done) == Finished
     as "no quest of the family is left: finished, no stop"
-  assert quest_plan.next(sources: quest_plan_support.sources(), log: done)
+  assert quest_plan.next(
+      sources: quest_plan_support.sources(),
+      log: history(quests: [10_513, 10_528]),
+    )
     == Stop(NoNextQuest)
-    as "with no zone family the same log is a stop"
+    as "with no zone family the same quests, no departure heard, are a stop"
 }
 
 pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -> Nil {
