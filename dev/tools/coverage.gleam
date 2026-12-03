@@ -63,7 +63,8 @@
 ////
 //// It ends with the row for loot (tools/coverage/loot): how many of the play database's
 //// fighting creatures with a solo rank have a drop list and how many have none, then the
-//// gaps the lists leave.
+//// gaps the lists leave, and the row for routes (tools/coverage/route): how many of the play
+//// database's spawns have a route, how many of those walk, and the gaps the walking leaves.
 ////
 //// The measure's own tests (`test/tools/coverage/coverage_*_test.gleam`) read the client's
 //// tables and are not part of `./check`: whoever changes the measure runs them
@@ -107,6 +108,7 @@ import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/item_use
 import tools/coverage/loot
+import tools/coverage/route
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
 import tools/coverage/standing_root
@@ -171,6 +173,8 @@ pub fn main() -> Nil {
       io.println(spawns)
       io.println("")
       io.println(loot.report(tables:))
+      io.println("")
+      io.println(route.report())
       let found = case named {
         Ok(_) -> breaches(measurements)
         Error(why) ->

@@ -28,6 +28,7 @@
 //// client reads node data at +0x30, whose layout is not read); a leg that takes no route time holds
 //// the unit at its start (the client divides by zero there); facing and velocity are not sampled.
 
+import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind.{type Kind, Curved, Straight}
 import genesis_prime/data/message/half_float
 import gleam/bool
@@ -1052,4 +1053,66 @@ pub fn node_at(
         False -> None
       }
   }
+}
+
+/// What the walking of routes leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a creature that walks a route is not drawn into a fight by an aggro ring while it walks: it fights only after a player strikes it, and walks home to its spawn point, standing there",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a patroller that fought does not return to its route, and creatures that share a route are not spaced apart as a group",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "the spawns of entity type 11 that have a route and the world database's spawn mode table stand where they are: no route is walked for them",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a player sees a walking creature whenever the player is within sight range of the sphere that holds the whole route, not of the creature's own place at that moment: the server does not track where a walking creature is",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a creature thrown further than the sphere that holds its route is related to the players who see its spawn's route, not to those who see where it landed",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "the height of a place shifted by a route's offset is the height the route's curve has there; the client takes the height of the nearest route point",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "the curve of a route of the second leg type is the server's own copy of the client's subdivision: no run of the client's code has shown it",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a walking creature's facing and speed are the server's reading of the walk modes: the client's code that draws them was not run",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a route's offset is applied by the decoder's reading of the client: the function that applies it was not run, and a leg of almost no length takes the direction of the nearest leg that has one, which is the server's guess",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a spline of the client that has nodes but no row in its Spline2 table (90 of them) is not a route: its nodes are dropped, as the client drops them",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a pause of 5,000 seconds or more on a route (the longest is 30,000 seconds) is honoured as sent, so such a creature stands for hours",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a route that is walked once restarts from its start when it ends, at most once a second, by one timer of the server's: the client alone would leave the creature at the end; a one-way spawn that stands on its last node starts at the route's start",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "an open loop route jumps from its last point back to its first, as the client draws it",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "the walk modes 11 to 15 are walked as one-way routes: no route in the world database uses them, so no client run or recording shows them",
+    ),
+  ]
 }

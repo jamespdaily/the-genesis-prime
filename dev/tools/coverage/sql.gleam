@@ -69,3 +69,45 @@ order by s.creature_id, s.entity_type;
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
+
+/// A row you get from running the `route_spawns` query
+/// defined in `./dev/tools/coverage/sql/route_spawns.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RouteSpawnsRow {
+  RouteSpawnsRow(entity_type: Int, spawns: Int, routes: Int)
+}
+
+/// How many spawns of each entity type there are and how many of them have a route: one row for each entity
+/// type. The measure keeps the types the server fights with in code (genesis_prime/shared/creature/creature_unit_type).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn route_spawns(
+  db: pog.Connection,
+) -> Result(pog.Returned(RouteSpawnsRow), pog.QueryError) {
+  let decoder = {
+    use entity_type <- decode.field(0, decode.int)
+    use spawns <- decode.field(1, decode.int)
+    use routes <- decode.field(2, decode.int)
+    decode.success(RouteSpawnsRow(entity_type:, spawns:, routes:))
+  }
+
+  "-- How many spawns of each entity type there are and how many of them have a route: one row for each entity
+-- type. The measure keeps the types the server fights with in code (genesis_prime/shared/creature/creature_unit_type).
+select
+  s.entity_type,
+  count(*)::int as spawns,
+  count(r.spawn_id)::int as routes
+from spawn as s
+left join spawn_route as r on r.spawn_id = s.id
+group by s.entity_type
+order by s.entity_type;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
