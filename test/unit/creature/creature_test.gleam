@@ -44,7 +44,6 @@ import genesis_prime/platform/step/step.{
   StartCreature, StartServiceTimer, Started, Stop, TimerId, Told, WatchEnded,
   WatchId,
 }
-import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/strike_tell.{
@@ -88,6 +87,7 @@ import support/creature_news_support
 import support/inbound_support
 import support/map_spawn_support
 import support/place_support
+import support/route_walk_support as route_support
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -1772,23 +1772,7 @@ pub fn armor_modifier_changes_creature_mitigation_test() -> Nil {
 
 /// A throw of that row.
 fn a_throw() -> creature.Message {
-  creature.Thrown(throw: forced_move.Throw(
-    move: forced_move.Move(
-      way: forced_move.Away,
-      mover: forced_move.Flight,
-      min_distance: 10.0,
-      max_distance: 10.0,
-      flight_ms: 375,
-      gravity: 0.0,
-      flags: 0,
-      height: 0.0,
-    ),
-    draws: forced_move.Draws(distance: 0.0, angle: 0.0),
-    reference: forced_move.Reference(
-      place: map_spawn_support.at(-5.0),
-      radius: 0.0,
-    ),
-  ))
+  route_support.knockback(from_x: -5.0)
 }
 
 /// The numbers of the viewers the step sends a 0x638 flight, in order.
