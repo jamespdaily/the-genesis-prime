@@ -7,7 +7,9 @@
 ////   timer is a cancel then a start.
 //// - The held unit state of the tests is state 6 for 8,500 ms (`inbound_support.rows`).
 
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/loader/store
+import genesis_prime/platform/address/generation
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started,
   TimerId, Told,
@@ -23,6 +25,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import map/map_support
+import qcheck
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as support
@@ -35,7 +38,11 @@ import tools/owned_test
 
 pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The fixed ids first, then every id to 5,000 classifies, and each class's own functions give back the id.
+  // The notice's id is -1, then the fixed ids, then every id to 5,000 classifies, and each class's own functions
+  // give back the id.
+  assert creature.timer_kind(timer: TimerId(-1)) == creature.NoticeDue
+    as "id -1 is the notice's"
+  assert creature.notice_timer == TimerId(-1) as "the notice timer is id -1"
   assert list.map([0, 1, 2, 3, 4, 5, 6], fn(number) {
       creature.timer_kind(timer: TimerId(number))
     })
@@ -55,7 +62,8 @@ pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
       creature.Fight(timer:) -> creature.timer_id(timer:)
       creature.Control(number:) -> creature.control_timer(control: number)
       creature.Guard(timer:) -> creature.guard_timer_id(timer:)
-      creature.RouteRestart
+      creature.NoticeDue
+      | creature.RouteRestart
       | creature.Corpse
       | creature.ArmorRefill
       | creature.DelayedDespawn
@@ -298,27 +306,6 @@ pub fn a_route_timer_firing_after_its_path_left_the_route_does_nothing_test() ->
   Nil
 }
 
-/// The ids of the timers running after these steps: a start adds its id, a cancel removes it (the shell's timer
-/// book, which ends a process that starts an id that still runs).
-fn running(
-  steps steps: List(QuietServiceStep(creature.Outgoing)),
-) -> List(Int) {
-  list.fold(steps, [], fn(held, taken) {
-    list.fold(support.effects_of(taken), held, fn(held, effect) {
-      case effect {
-        OwnEffect(step.StartServiceTimer(timer: TimerId(id), ..)) -> [
-          id,
-          ..list.filter(held, fn(other) { other != id })
-        ]
-        OwnEffect(step.CancelServiceTimer(timer: TimerId(id))) ->
-          list.filter(held, fn(other) { other != id })
-        _ -> held
-      }
-    })
-  })
-  |> list.sort(int.compare)
-}
-
 pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_the_route_timer_test() -> Nil {
   use <- owned_test.run(60_000)
   let book =
@@ -346,7 +333,7 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
       ),
       support.input_at_ms(ms: 0, event: OwnEvent(Started)),
     )
-  assert running(steps: [started]) == [0]
+  assert route_support.running(steps: [started]) == [0]
     as "walking: only the route's restart timer runs, no shield or armor timer"
   let #(state, struck) =
     creature.step(
@@ -362,7 +349,7 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
         ),
       ),
     )
-  let after = running(steps: [started, struck])
+  let after = route_support.running(steps: [started, struck])
   assert !list.contains(after, 0) as "the strike cancelled the route timer"
   assert list.contains(after, 2) && list.contains(after, 6)
     as "and the armor refill (2) and the shield's reboot (6) run in its place, so the three never ran together"
@@ -383,7 +370,10 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
   let assert creature_path.Standing(..) =
     creature_fight.path_of(state: creature.fight(state))
     as "nor does the shield's"
-  assert !list.contains(running(steps: [started, struck, refilled, shield]), 0)
+  assert !list.contains(
+    route_support.running(steps: [started, struck, refilled, shield]),
+    0,
+  )
     as "no route timer starts again"
 }
 
@@ -424,7 +414,8 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       route_support.plain(spawn: 1, mode: 0, speed: 10.0),
     ])
   let #(state, begun) = started(book: Some(book))
-  assert running(steps: [begun]) == [0] as "walking: the route's timer runs"
+  assert route_support.running(steps: [begun]) == [0]
+    as "walking: the route's timer runs"
   let #(state, noticed) =
     creature.step(
       state,
@@ -448,13 +439,13 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
     )
   assert list.last(lines) == Ok("cancel 0") && last_news != "cancel 0"
     as "and last: after the news, in the same step"
-  assert !list.contains(running(steps: [begun, noticed]), 0)
+  assert !list.contains(route_support.running(steps: [begun, noticed]), 0)
     as "no route timer runs after the fight (G-8)"
   // Rows: a route timer that fires late, a fight timer of the first generation that fires late.
   list.each([#("the route timer", 0), #("a home arrival", 8)], fn(row) {
     let #(_, late) = fired(state:, at_ms: 12_000, timer: row.1)
     assert creature_news_support.said_to_the_map(late) == []
-      && !list.contains(running(steps: [begun, noticed, late]), 0)
+      && !list.contains(route_support.running(steps: [begun, noticed, late]), 0)
       as {
         row.0 <> " that fires late changes nothing and starts no route timer"
       }
@@ -475,7 +466,7 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       rebuilt,
       support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
     )
-  assert !list.contains(running(steps: [restarted]), 0)
+  assert !list.contains(route_support.running(steps: [restarted]), 0)
     && list.contains(
       news_and_route_timer(taken: restarted),
       "0x638(placed) to all",
@@ -494,10 +485,334 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       ),
       support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
     )
-  assert list.contains(running(steps: [unmoved]), 0)
+  assert list.contains(route_support.running(steps: [unmoved]), 0)
     && !list.contains(
       news_and_route_timer(taken: unmoved),
       "0x638(placed) to all",
     )
     as "a player out of range of where the rebuilt creature is starts no fight: its route timer runs"
+}
+
+// The notice timer (id -1) of a patroller of a still player: it runs while the creature rests on its route, and
+// ends with every exit from the route.
+
+/// A patroller on a loop of 10 s over 100 units (mode 2, 10 units a second; the creature is at x = 0.01 t), seen by
+/// the players of connections 1 and 2, started at 0; the player of connection 1 stands at x = 50.255 from 1,000 ms,
+/// so the notice timer runs for the entry at 4,026 ms. The steps that got it there.
+fn noticing() -> #(State, List(QuietServiceStep(creature.Outgoing))) {
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+    ])
+  let #(state, begun) =
+    creature.step(
+      route_support.creature(
+        book: Some(book),
+        x: 0.0,
+        unit_id: 7,
+        origin_ms: 0,
+        viewers: [1, 2],
+      ),
+      support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+    )
+  let #(state, arrived) =
+    route_support.tell(
+      state:,
+      at_ms: 1000,
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(50.255),
+        seq: 1,
+      ),
+    )
+  assert creature.notice_armed(state:) == Some(4026)
+    && list.contains(route_support.running(steps: [begun, arrived]), notice_id)
+    as "the notice timer runs for the still player's entry"
+  #(state, [begun, arrived])
+}
+
+const notice_id = -1
+
+pub fn a_first_strike_leaves_the_route_and_cancels_the_notice_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, steps) = noticing()
+  let #(state, struck) =
+    route_support.tell(
+      state:,
+      at_ms: 2000,
+      message: route_support.strike(from_x: 25.0, damage: 1, controls: []),
+    )
+  assert list.contains(route_support.timer_lines(taken: struck), "cancel -1")
+    as "the strike that leaves the route cancels the notice timer"
+  assert !list.contains(
+    route_support.running(steps: list.append(steps, [struck])),
+    notice_id,
+  )
+    as "no notice timer runs after it"
+  assert creature.notice_armed(state:) == None && route_support.fights(state:)
+    as "the creature fights and holds no armed notice"
+}
+
+pub fn a_notice_firing_after_a_cancel_does_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, steps) = noticing()
+  // The control: the same firing, with no strike before it, strikes the still player.
+  let #(_, noticed) =
+    route_support.fire(state:, at_ms: 4026, timer: creature.notice_timer)
+  assert route_support.notice_news(taken: noticed) != []
+    as "the firing at the entry notices the player"
+  let #(state, struck) =
+    route_support.tell(
+      state:,
+      at_ms: 2000,
+      message: route_support.strike(from_x: 25.0, damage: 1, controls: []),
+    )
+  assert list.contains(
+      route_support.running(steps: list.append(steps, [struck])),
+      notice_id,
+    )
+    == False
+    as "the strike cancelled the timer"
+  let #(late_state, late) =
+    route_support.fire(state:, at_ms: 4026, timer: creature.notice_timer)
+  assert route_support.said(taken: late) == []
+    && route_support.timer_lines(taken: late) == []
+    as "a firing that was already waiting sends nothing and starts no timer"
+  assert creature.notice_armed(state: late_state) == None
+    && route_support.fights(state: late_state) == route_support.fights(state:)
+    as "and changes nothing"
+}
+
+pub fn a_creature_killed_while_patrolling_cancels_the_notice_and_starts_no_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows: a killing strike (the fight takes `Killed`, with no `StruckBy` before it) and a despawn.
+  let rows = [
+    #(
+      "a killing strike",
+      route_support.strike(from_x: 25.0, damage: 1000, controls: []),
+    ),
+    #("a despawn", creature.Despawn(delay_ms: 0, went_at_ms: 2000)),
+  ]
+  list.each(rows, fn(row) {
+    let #(state, steps) = noticing()
+    let #(state, ended) =
+      route_support.tell(state:, at_ms: 2000, message: row.1)
+    assert list.contains(route_support.timer_lines(taken: ended), "cancel -1")
+      && !list.contains(
+        route_support.running(steps: list.append(steps, [ended])),
+        notice_id,
+      )
+      as { row.0 <> " cancels the notice timer" }
+    let #(state, late) =
+      route_support.fire(state:, at_ms: 4026, timer: creature.notice_timer)
+    assert !route_support.fights(state:)
+      && route_support.notice_news(taken: late) == []
+      as { row.0 <> ": a firing already waiting starts no fight" }
+  })
+}
+
+pub fn a_still_fighter_held_while_patrolling_cancels_the_notice_and_a_running_one_keeps_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A state of another creature's strike lands with no `StruckBy`, so the patroller is held while it is still on its
+  // route. Root's CCStates flags hold the value 2, which stops a run, and Polymorph's do not
+  // (`crowd_control.stopping_mask`): the first stands the creature, the second leaves it walking.
+  let #(rooted, steps) = noticing()
+  let #(rooted, held) =
+    route_support.tell(
+      state: rooted,
+      at_ms: 2000,
+      message: route_support.strike_by_creature(controls: [
+        crowd_control_support.holding(
+          state: crowd_control_state.Root,
+          duration_ms: 5000,
+          instance_id: 28_673,
+        ),
+      ]),
+    )
+  assert list.contains(route_support.timer_lines(taken: held), "cancel -1")
+    && !list.contains(
+      route_support.running(steps: list.append(steps, [held])),
+      notice_id,
+    )
+    as "a Root cancels the notice timer"
+  let assert creature_path.Standing(..) = route_support.path_of(state: rooted)
+    as "and the creature stands"
+  let #(polymorphed, steps) = noticing()
+  let #(polymorphed, held) =
+    route_support.tell(
+      state: polymorphed,
+      at_ms: 2000,
+      message: route_support.strike_by_creature(controls: [
+        crowd_control_support.holding(
+          state: crowd_control_state.Polymorph,
+          duration_ms: 5000,
+          instance_id: 28_673,
+        ),
+      ]),
+    )
+  assert !list.contains(route_support.timer_lines(taken: held), "cancel -1")
+    && list.contains(
+      route_support.running(steps: list.append(steps, [held])),
+      notice_id,
+    )
+    && creature.notice_armed(state: polymorphed) == Some(4026)
+    as "a Polymorph leaves the notice timer running for the same entry"
+  let assert creature_path.Routed(..) =
+    route_support.path_of(state: polymorphed)
+    as "on the route"
+  Nil
+}
+
+pub fn a_creature_thrown_while_patrolling_cancels_the_notice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, steps) = noticing()
+  let #(state, thrown) =
+    route_support.tell(
+      state:,
+      at_ms: 2000,
+      message: route_support.knockback(from_x: 15.0),
+    )
+  let assert creature_path.Timed(..) = route_support.path_of(state:)
+    as "a throw is a flight"
+  assert list.contains(route_support.timer_lines(taken: thrown), "cancel -1")
+    && !list.contains(
+      route_support.running(steps: list.append(steps, [thrown])),
+      notice_id,
+    )
+    && creature.notice_armed(state:) == None
+    as "the flight cancels the notice timer"
+}
+
+/// One generated input of the property: a kind of message, a place along the route, and the time since the last.
+type Input {
+  Input(kind: Int, x: Int, gap_ms: Int)
+}
+
+fn inputs() -> qcheck.Generator(List(Input)) {
+  qcheck.generic_list(
+    qcheck.map(
+      qcheck.tuple3(
+        qcheck.bounded_int(from: 0, to: 10),
+        qcheck.bounded_int(from: 0, to: 199),
+        qcheck.bounded_int(from: 1, to: 3000),
+      ),
+      fn(drawn) { Input(kind: drawn.0, x: drawn.1, gap_ms: drawn.2) },
+    ),
+    qcheck.bounded_int(from: 1, to: 14),
+  )
+}
+
+pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_inputs_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use inputs <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(100),
+    inputs(),
+  )
+  let #(state, _) = noticing()
+  let player = fn(number) { map_support.address(number:) }
+  let #(_, last_ms) =
+    list.index_fold(inputs, #(state, 1000), fn(held, input, index) {
+      let #(state, now_ms) = held
+      let seq = index + 2
+      // A firing of the notice timer comes at its armed time, as the shell delivers it.
+      let at_ms = case input.kind, creature.notice_armed(state:) {
+        9, Some(due) if due > now_ms -> due
+        _, _ -> now_ms + input.gap_ms
+      }
+      let along = int.to_float(input.x) +. 0.255
+      let #(state, _) = case input.kind {
+        0 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.approached(
+              number: 1,
+              place: route_support.at(along),
+              seq:,
+            ),
+          )
+        1 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.moved(number: 1, x: along, seq:),
+          )
+        2 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.approached(
+              number: 2,
+              place: route_support.at(along),
+              seq:,
+            ),
+          )
+        3 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: creature.Withdrew(by: player(1)),
+          )
+        4 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: creature.PlayerDied(by: player(2)),
+          )
+        5 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: creature.Unseen(
+              by: player(2),
+              generation: generation.first(),
+            ),
+          )
+        6 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.strike(
+              from_x: along,
+              damage: 1,
+              controls: [],
+            ),
+          )
+        7 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.knockback(from_x: along),
+          )
+        8 ->
+          route_support.tell(
+            state:,
+            at_ms:,
+            message: route_support.strike(
+              from_x: along,
+              damage: 1000,
+              controls: [],
+            ),
+          )
+        9 -> route_support.fire(state:, at_ms:, timer: creature.notice_timer)
+        _ -> route_support.fire(state:, at_ms:, timer: step.TimerId(0))
+      }
+      let armed = creature.notice_armed(state:)
+      assert armed == creature.notice_wanted(state:, now_ms: at_ms)
+        as "the armed notice timer is the wanted one after every step"
+      case armed {
+        Some(due) -> {
+          assert due > at_ms as "an armed notice is ahead of now"
+          assert !route_support.fights(state:)
+            && case route_support.path_of(state:) {
+              creature_path.Routed(..) -> True
+              _ -> False
+            }
+            as "a notice is armed only for a resting creature on its route"
+        }
+        None -> Nil
+      }
+      #(state, at_ms)
+    })
+  assert last_ms >= 1000 as "the clock moved on"
 }

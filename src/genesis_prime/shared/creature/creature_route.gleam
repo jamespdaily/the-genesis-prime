@@ -840,6 +840,20 @@ pub fn drawn_at(route route: Route, elapsed_ms elapsed_ms: Int) -> Vector {
   drawn(route:, located:)
 }
 
+/// The first whole millisecond of the route's own elapsed time from `from_ms` and before `until_ms` at which
+/// the unit is drawn (`drawn_at`) within `range` of `target`, in three dimensions and inclusive, and was not
+/// within it the millisecond before (at the first millisecond of the route it has no millisecond before, so
+/// it is not an entry). None when there is none.
+pub fn next_entry(
+  route _route: Route,
+  from_ms _from_ms: Int,
+  until_ms _until_ms: Int,
+  target _target: Vector,
+  range _range: Float,
+) -> Option(Int) {
+  None
+}
+
 /// The place a located unit is drawn at: the point and the offset applied in the frame of the route's
 /// horizontal direction (`movement_command.kind_5.offset_axes`): x along (-F.z, 0, F.x) and z along
 /// -F, F being the route's horizontal direction at the point; the height is the point's.

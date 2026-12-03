@@ -348,6 +348,11 @@ const run_watch = WatchId(1)
 /// a process that starts a timer whose id runs.
 pub const route_timer = TimerId(0)
 
+/// The timer of the creature's notice of a player who stands still: -1, which no other timer of a creature is
+/// (they are 0 and above). Armed at the monotonic time the creature next has a player within aggro range
+/// (`creature_fight.notice_due`), and always cancelled before it is started again.
+pub const notice_timer = TimerId(-1)
+
 /// The corpse timer. The fight's timers are numbered from it by kind and
 /// generation (`timer_id`), so none is 1.
 const corpse_timer = TimerId(1)
@@ -618,6 +623,7 @@ pub opaque type State {
     views: Dict(Int, #(UnitAddress, unit_casts.CastView)),
     despawn_due_ms: Option(Int),
     unit_state: creature_unit_state.State,
+    notice_armed: Option(Int),
   )
 }
 
@@ -661,6 +667,7 @@ pub fn new(settings: Settings) -> State {
     views: dict.new(),
     despawn_due_ms: None,
     unit_state: creature_unit_state.new(),
+    notice_armed: None,
   )
 }
 
@@ -717,6 +724,22 @@ fn base_properties(settings settings: Settings) -> Properties {
     unit_fields.ClientDefault -> spawn.bases
   }
   unit_properties.of_creature(bases:, level: spawn.level)
+}
+
+/// The monotonic time the notice timer is armed for, none when it is not, for a test.
+pub fn notice_armed(state state: State) -> Option(Int) {
+  state.notice_armed
+}
+
+/// The time the notice timer should be armed for after the creature's last step at `now_ms`, for a test.
+pub fn notice_wanted(state state: State, now_ms now_ms: Int) -> Option(Int) {
+  creature_fight.notice_due(
+    state: state.fight,
+    fighter: fighter_of(state:),
+    viewers: set.from_list(dict.keys(state.viewers)),
+    alive: !creature_life.is_dead(life: state.life),
+    now_ms:,
+  )
 }
 
 /// The creature's fight: whether it rests, fights or walks home, for a test.
@@ -873,6 +896,10 @@ pub fn step(
       }
     OwnEvent(ServiceTimerFired(timer:)) if timer == route_timer ->
       route_restarted(state:, now_ms:)
+    OwnEvent(ServiceTimerFired(timer:)) if timer == notice_timer -> #(
+      state,
+      Effects([]),
+    )
     OwnEvent(ServiceTimerFired(timer:)) if timer == despawn_timer ->
       despawn_timer_fired(state:, now_ms:)
     OwnEvent(ServiceTimerFired(timer:)) if timer == shield_timer ->
@@ -2376,6 +2403,7 @@ fn guard_timer_fired(
 /// is a fight timer (a multiple of 7 and 1, 2, 3 or 6 above it), a control's (4 above a multiple of 7, from 11) or a
 /// guard's (5 above one, from 12). For a test.
 pub type TimerKind {
+  NoticeDue
   RouteRestart
   Corpse
   ArmorRefill

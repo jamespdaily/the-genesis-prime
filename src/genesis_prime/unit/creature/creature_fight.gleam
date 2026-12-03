@@ -659,6 +659,7 @@ pub opaque type State {
     facing: Facing,
     leash_centre: Place,
     tagger: Option(Int),
+    entries: Dict(UnitAddress, Option(Int)),
   )
 }
 
@@ -809,6 +810,7 @@ pub fn new(home home: Place) -> State {
     facing: start_place.facing(home),
     leash_centre: home,
     tagger: None,
+    entries: dict.new(),
   )
 }
 
@@ -826,6 +828,24 @@ pub fn path_of(state state: State) -> Path {
 /// The unit id of the player that tagged the creature, 0 for none.
 pub fn tagger_of(state state: State) -> Int {
   option.unwrap(state.tagger, 0)
+}
+
+/// The monotonic time the creature next has a player within the aggro range of the place it walks to, for the creature's
+/// rule to arm its notice timer at, or none when it has none to wait for (a creature that does not rest, is dead or does not walk a
+/// route, or no player whose entry is held).
+pub fn notice_due(
+  state _state: State,
+  fighter _fighter: Fighter,
+  viewers _viewers: Set(UnitAddress),
+  alive _alive: Bool,
+  now_ms _now_ms: Int,
+) -> Option(Int) {
+  None
+}
+
+/// The next entry of each player the creature holds an entry for, by monotonic time, for a test.
+pub fn entries(state state: State) -> Dict(UnitAddress, Option(Int)) {
+  state.entries
 }
 
 /// The state with the path of a route's restart: the same route with `path`'s other count of passes.

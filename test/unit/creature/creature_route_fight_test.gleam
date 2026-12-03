@@ -18,13 +18,13 @@ import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEffect, OwnEvent, ServiceTimerFired, Started, Told,
+  type QuietServiceStep, OwnEvent, Started, Told,
 }
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
-import genesis_prime/shared/unit/unit_news.{PeerNews}
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{Change}
 import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
@@ -40,7 +40,6 @@ import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/map_spawn_support
-import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -85,61 +84,6 @@ fn book_of(mode mode: Int, length length: Float) -> store.Key {
   ])
 }
 
-fn tell(
-  state state: State,
-  at_ms at_ms: Int,
-  message message: creature.Message,
-) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  let #(state, taken) =
-    creature.step(
-      state,
-      support.input_at_ms(ms: at_ms, event: OwnEvent(Told(message))),
-    )
-  #(state, creature_news_support.at_each_player(state:, taken:))
-}
-
-fn fire(
-  state state: State,
-  at_ms at_ms: Int,
-  timer timer: step.TimerId,
-) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  let #(state, taken) =
-    creature.step(
-      state,
-      support.input_at_ms(ms: at_ms, event: OwnEvent(ServiceTimerFired(timer:))),
-    )
-  #(state, creature_news_support.at_each_player(state:, taken:))
-}
-
-fn moved(x x: Float, seq seq: Int) -> creature.Message {
-  creature.TargetMoved(
-    by: map_support.address(number: 1),
-    place: map_spawn_support.at(x),
-    seq:,
-    hit_radius: place_support.player_hit_radius,
-  )
-}
-
-fn knockback(from_x from_x: Float) -> creature.Message {
-  creature.Thrown(throw: forced_move.Throw(
-    move: forced_move.Move(
-      way: forced_move.Away,
-      mover: forced_move.Flight,
-      min_distance: 10.0,
-      max_distance: 10.0,
-      flight_ms: 375,
-      gravity: 0.0,
-      flags: 0,
-      height: 0.0,
-    ),
-    draws: forced_move.Draws(distance: 0.0, angle: 0.0),
-    reference: forced_move.Reference(
-      place: map_spawn_support.at(from_x),
-      radius: 0.0,
-    ),
-  ))
-}
-
 fn is_routed(state state: State) -> Bool {
   case route_support.path_of(state:) {
     creature_path.Routed(..) -> True
@@ -157,18 +101,6 @@ fn near(first: Float, second: Float) -> Bool {
   float.absolute_value(first -. second) <=. 0.001
 }
 
-/// The news sent to the viewer, in order, by the frame each becomes.
-fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
-  list.filter_map(support.sends(taken), fn(sent) {
-    case sent.1 {
-      creature.Broadcast(news: PeerNews(news:, ..), ..) ->
-        Ok(creature_news_support.name_of(news))
-      creature.Relay(..) | creature.Snapshot(..) | creature.Expired(..) ->
-        Error(Nil)
-    }
-  })
-}
-
 /// A patroller of a one-way route struck 5 s in, at x = 50, by a player at `from_x`.
 fn struck_at_50(
   from_x from_x: Float,
@@ -181,7 +113,7 @@ fn struck_on(
   mode mode: Int,
   from_x from_x: Float,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  tell(
+  route_support.tell(
     state: patrolling(book: book_of(mode:, length: 100.0)),
     at_ms: 5000,
     message: route_support.strike(from_x:, damage: 3, controls: []),
@@ -201,7 +133,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
     50.0,
   )
     as "the leash circle is centred where it was first hit"
-  assert list.contains(said(taken:), "0x638(placed)")
+  assert list.contains(route_support.said(taken:), "0x638(placed)")
     as "the viewers are placed where it stands (their reset bit is the viewer's)"
   assert list.contains(route_support.timer_lines(taken:), "cancel 0")
     as "the route timer is cancelled"
@@ -213,9 +145,10 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
   let assert creature_path.Running(from:, ..) = route_support.path_of(state:)
     as "out of reach of where it stands, it chases from there"
   assert near(x_of(place: from), 50.0) as "the chase starts at x = 50"
-  assert list.contains(said(taken:), "0x638(placed)") as "after a placed"
+  assert list.contains(route_support.said(taken:), "0x638(placed)")
+    as "after a placed"
   // (c) The news order: the stand, then the run.
-  assert list.filter(said(taken:), fn(name) {
+  assert list.filter(route_support.said(taken:), fn(name) {
       name == "0x638(placed)" || name == "0x638"
     })
     == ["0x638(placed)", "0x638"]
@@ -227,7 +160,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
     let book = book_of(mode: 2, length: 1400.0)
     let at_ms = float_to_ms(distance /. 10.0)
     let #(state, taken) =
-      tell(
+      route_support.tell(
         state: patrolling(book:),
         at_ms:,
         message: route_support.strike(
@@ -237,7 +170,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
         ),
       )
     assert creature_fight.in_combat(state: creature.fight(state))
-      && !list.contains(said(taken:), "0x89a(0)")
+      && !list.contains(route_support.said(taken:), "0x89a(0)")
       as {
         "hit at "
         <> int.to_string(float_to_ms(distance))
@@ -253,16 +186,21 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
   // edge, leashes there and walks straight home to its spawn point; a walking creature takes no strike.
   let book = book_of(mode: 2, length: 1400.0)
   let #(state, first) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 130_000,
       message: route_support.strike(from_x: 1301.0, damage: 3, controls: []),
     )
   let tick = first_tick(first)
   let #(state, _) =
-    tell(state:, at_ms: 130_100, message: moved(x: 1380.0, seq: 2))
-  let #(state, leashed) = fire(state:, at_ms: 140_000, timer: tick)
-  assert list.contains(said(taken: leashed), "0x89a(0)")
+    route_support.tell(
+      state:,
+      at_ms: 130_100,
+      message: route_support.moved(number: 1, x: 1380.0, seq: 2),
+    )
+  let #(state, leashed) =
+    route_support.fire(state:, at_ms: 140_000, timer: tick)
+  assert list.contains(route_support.said(taken: leashed), "0x89a(0)")
     as "the target is out of reach beyond the circle: it leashes"
   let assert creature_path.Running(to:, ..) = route_support.path_of(state:)
     as "and walks home"
@@ -333,8 +271,13 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
                   controls: [],
                 )
               1 ->
-                moved(x: int.to_float(random / 13 % 200), seq: step_number + 1)
-              2 -> knockback(from_x: int.to_float(random / 17 % 100))
+                route_support.moved(
+                  number: 1,
+                  x: int.to_float(random / 13 % 200),
+                  seq: step_number + 1,
+                )
+              2 ->
+                route_support.knockback(from_x: int.to_float(random / 17 % 100))
               3 ->
                 route_support.strike(
                   from_x: int.to_float(random / 19 % 80),
@@ -347,7 +290,7 @@ pub fn a_fighting_creature_is_never_on_a_route_after_any_input_test() -> Nil {
                 )
               _ -> route_support.strike(from_x: 3.0, damage: 1, controls: [])
             }
-            let #(state, _) = tell(state:, at_ms:, message:)
+            let #(state, _) = route_support.tell(state:, at_ms:, message:)
             assert !{
               creature_fight.in_combat(state: creature.fight(state))
               && is_routed(state:)
@@ -372,7 +315,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
   // Held: a state that stops its run takes hold with the first strike; it stands where it was struck and never
   // goes back on the route.
   let #(state, held) =
-    tell(
+    route_support.tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: [
@@ -383,7 +326,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     && !is_routed(state:)
     as "held: the route's timer is cancelled and it stands"
   let #(state, _) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 9000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
@@ -392,24 +335,28 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     as "a later strike does not put it back on its route"
   // Thrown during a fight: the circle is the first-hit place's; it lands and stands.
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
   let #(state, thrown) =
-    tell(state:, at_ms: 6000, message: knockback(from_x: 40.0))
+    route_support.tell(
+      state:,
+      at_ms: 6000,
+      message: route_support.knockback(from_x: 40.0),
+    )
   let assert creature_path.Timed(..) = route_support.path_of(state:)
     as "a throw during a fight is a flight"
-  assert list.contains(said(taken: thrown), "0x638")
+  assert list.contains(route_support.said(taken: thrown), "0x638")
     as "the viewers are sent the flight"
   // Thrown before any fight, from a point more than 55 units from the spawn point: the circle is centred at the
   // creature, so the throw is not refused, and it lands and stands there as resting.
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book: book_of(mode: 0, length: 400.0)),
       at_ms: 30_000,
-      message: knockback(from_x: 295.0),
+      message: route_support.knockback(from_x: 295.0),
     )
   let assert creature_path.Timed(first:, rest:, ..) =
     route_support.path_of(state:)
@@ -421,7 +368,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
   assert is_routed(state:) == False as "the flight is no route"
   // Killed mid-route: the corpse stands where it fell, and a viewer that arrives has no route to walk.
   let #(state, killed) =
-    tell(
+    route_support.tell(
       state: patrolling(book: book_of(mode: 0, length: 100.0)),
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1000, controls: []),
@@ -480,38 +427,18 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     as "a snare changes nothing of a walking route"
 }
 
-/// The ids of the timers running after these steps, in order: a start adds its id, a cancel removes it (the
-/// shell's timer book).
-fn running(
-  steps steps: List(QuietServiceStep(creature.Outgoing)),
-) -> List(Int) {
-  list.fold(steps, [], fn(held, taken) {
-    list.fold(support.effects_of(taken), held, fn(held, effect) {
-      case effect {
-        OwnEffect(step.StartServiceTimer(timer: step.TimerId(id), ..)) -> [
-          id,
-          ..list.filter(held, fn(other) { other != id })
-        ]
-        OwnEffect(step.CancelServiceTimer(timer: step.TimerId(id))) ->
-          list.filter(held, fn(other) { other != id })
-        _ -> held
-      }
-    })
-  })
-}
-
 pub fn route_exit_standing_at_the_first_strike_leaves_no_route_timer_running_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
-  assert list.contains(running(steps: [started]), 0)
+  assert list.contains(route_support.running(steps: [started]), 0)
     as "a one-way route's timer runs from its start"
   let #(state, struck) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 3, controls: []),
     )
-  assert !list.contains(running(steps: [started, struck]), 0)
+  assert !list.contains(route_support.running(steps: [started, struck]), 0)
     && !is_routed(state:)
     as "the first strike cancels it and the path is standing"
 }
@@ -520,19 +447,19 @@ pub fn route_exit_standing_at_death_leaves_the_corpse_where_it_fell_test() -> Ni
   use <- owned_test.run(10_000)
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(state, killed) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1000, controls: []),
     )
-  assert !list.contains(running(steps: [started, killed]), 0)
+  assert !list.contains(route_support.running(steps: [started, killed]), 0)
     as "no route timer runs for a corpse"
   let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "the corpse stands"
   assert near(x_of(place: at), 50.0) as "where it fell"
-  assert list.contains(said(taken: killed), "0x638(placed)")
+  assert list.contains(route_support.said(taken: killed), "0x638(placed)")
     as "the viewers are placed there (the reset bit is the viewer's)"
-  assert !list.contains(said(taken: killed), "turn(kind 14)")
+  assert !list.contains(route_support.said(taken: killed), "turn(kind 14)")
     as "the corpse keeps the facing the walk showed: no turn news undoes it"
 }
 
@@ -540,17 +467,19 @@ pub fn route_exit_standing_at_a_hold_keeps_the_viewers_placed_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(state, held) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: [
         crowd_control_support.stagger_stun(instance_id: 28_673),
       ]),
     )
-  assert !list.contains(running(steps: [started, held]), 0)
+  assert !list.contains(route_support.running(steps: [started, held]), 0)
     && !is_routed(state:)
     as "held: no route timer, a standing path"
-  assert list.count(said(taken: held), fn(name) { name == "0x638(placed)" })
+  assert list.count(route_support.said(taken: held), fn(name) {
+      name == "0x638(placed)"
+    })
     == 1
     as "the viewers are placed once, by the stand"
 }
@@ -559,12 +488,16 @@ pub fn route_exit_timed_at_a_throw_sends_the_flight_from_the_route_place_test() 
   use <- owned_test.run(10_000)
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(state, thrown) =
-    tell(state:, at_ms: 5000, message: knockback(from_x: 45.0))
+    route_support.tell(
+      state:,
+      at_ms: 5000,
+      message: route_support.knockback(from_x: 45.0),
+    )
   let assert creature_path.Timed(first:, ..) = route_support.path_of(state:)
     as "a throw is a flight"
   assert near(x_of(place: first.1), 50.0) as "from where the route had put it"
-  assert !list.contains(running(steps: [started, thrown]), 0)
-    && list.contains(said(taken: thrown), "0x638")
+  assert !list.contains(route_support.running(steps: [started, thrown]), 0)
+    && list.contains(route_support.said(taken: thrown), "0x638")
     as "no route timer, and the flight is sent"
 }
 
@@ -575,7 +508,7 @@ pub fn route_exit_standing_at_a_throw_that_does_not_move_it_still_places_the_vie
   // server stood.
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(state, thrown) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: creature.Thrown(throw: forced_move.Throw(
@@ -597,9 +530,9 @@ pub fn route_exit_standing_at_a_throw_that_does_not_move_it_still_places_the_vie
       )),
     )
   assert !is_routed(state:) as "the creature stands"
-  assert list.contains(said(taken: thrown), "0x638(placed)")
+  assert list.contains(route_support.said(taken: thrown), "0x638(placed)")
     as "and its viewers are placed, though it did not move"
-  assert !list.contains(running(steps: [started, thrown]), 0)
+  assert !list.contains(route_support.running(steps: [started, thrown]), 0)
     as "with no route timer"
 }
 
@@ -607,64 +540,19 @@ pub fn route_exit_removed_at_a_despawn_cancels_the_route_timer_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(_, despawned) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: creature.Despawn(delay_ms: 0, went_at_ms: 5000),
     )
-  assert list.contains(said(taken: despawned), "0x355") as "the unit is removed"
-  assert !list.contains(running(steps: [started, despawned]), 0)
+  assert list.contains(route_support.said(taken: despawned), "0x355")
+    as "the unit is removed"
+  assert !list.contains(route_support.running(steps: [started, despawned]), 0)
     as "and the route timer goes"
 }
 
 // The notice (step 1b): the map tells a patroller of a player on every event inside its gate, and the creature keeps
 // the players within `aggro_range` of where it is.
-
-fn at(x: Float) -> start_place.Place {
-  map_spawn_support.at(x)
-}
-
-/// A player of connection `number`, as a ring names it: unit 10 times the number.
-fn member(
-  number number: Int,
-  place place: start_place.Place,
-  seq seq: Int,
-) -> step.RingMember {
-  step.RingMember(
-    by: map_support.address(number:),
-    unit_id: number * 10,
-    place:,
-    seq:,
-    hit_radius: place_support.player_hit_radius,
-  )
-}
-
-/// The map's `Approached` of that player.
-fn approached(
-  number number: Int,
-  place place: start_place.Place,
-  seq seq: Int,
-) -> creature.Message {
-  creature.Approached(member: member(number:, place:, seq:))
-}
-
-fn fights(state state: State) -> Bool {
-  creature_fight.in_combat(state: creature.fight(state))
-}
-
-/// The news a notice sends, in order: the stand, the target and others named, the combat state and the chase.
-fn notice_news(
-  taken taken: QuietServiceStep(creature.Outgoing),
-) -> List(String) {
-  list.unique(
-    list.filter(said(taken:), fn(name) {
-      string.starts_with(name, "0x638")
-      || string.starts_with(name, "0x908")
-      || string.starts_with(name, "0x90a")
-      || string.starts_with(name, "0x89a")
-    }),
-  )
-}
 
 /// Where the path of the creature starts: where it stands, or where its run began.
 fn started_at(state state: State) -> Float {
@@ -689,14 +577,35 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
   let one_way = book_of(mode: 0, length: 100.0)
   // A row: what it is, the route, the time, the player's place, where the creature is, and whether it notices.
   let rows = [
-    #("9.9 from where it is", there_and_back, 5000, at(59.9), 50.0, True),
-    #("10 from where it is, inclusive", there_and_back, 0, at(10.0), 0.0, True),
-    #("10.1 from where it is", there_and_back, 5000, at(60.1), 50.0, False),
+    #(
+      "9.9 from where it is",
+      there_and_back,
+      5000,
+      route_support.at(59.9),
+      50.0,
+      True,
+    ),
+    #(
+      "10 from where it is, inclusive",
+      there_and_back,
+      0,
+      route_support.at(10.0),
+      0.0,
+      True,
+    ),
+    #(
+      "10.1 from where it is",
+      there_and_back,
+      5000,
+      route_support.at(60.1),
+      50.0,
+      False,
+    ),
     #(
       "the same place a moment earlier, when it was 20 along",
       there_and_back,
       2000,
-      at(59.9),
+      route_support.at(59.9),
       20.0,
       False,
     ),
@@ -704,7 +613,7 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
       "9 from the spawn point while it is 50 along",
       there_and_back,
       5000,
-      at(9.0),
+      route_support.at(9.0),
       50.0,
       False,
     ),
@@ -728,7 +637,7 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
       "resting at its end node, 5 past it",
       paused,
       12_000,
-      at(105.0),
+      route_support.at(105.0),
       100.0,
       True,
     ),
@@ -736,7 +645,7 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
       "resting at its end node, 11 past it",
       paused,
       12_000,
-      at(111.0),
+      route_support.at(111.0),
       100.0,
       False,
     ),
@@ -744,7 +653,7 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
       "held at the end of a one-way route, 5 past it",
       one_way,
       12_000,
-      at(105.0),
+      route_support.at(105.0),
       100.0,
       True,
     ),
@@ -752,7 +661,7 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
       "held at the end of a one-way route, 5 from the spawn point",
       one_way,
       12_000,
-      at(5.0),
+      route_support.at(5.0),
       100.0,
       False,
     ),
@@ -760,33 +669,41 @@ pub fn a_fight_starts_from_the_place_along_the_route_test() -> Nil {
   list.each(rows, fn(row) {
     let #(label, book, at_ms, place, walked, noticed) = row
     let #(state, _) =
-      tell(
+      route_support.tell(
         state: patrolling(book:),
         at_ms:,
-        message: approached(number: 1, place:, seq: 2),
+        message: route_support.approached(number: 1, place:, seq: 2),
       )
-    assert fights(state:) == noticed as label
+    assert route_support.fights(state:) == noticed as label
     assert !noticed || near(started_at(state:), walked)
       as { label <> ": it fights from where it is" }
   })
   // The news of a notice, in order: the stand (the viewers' reset), the threat, the combat state, then the chase
   // when the player is out of reach (the move, reset 0); in reach, no move.
   let #(_, chased) =
-    tell(
+    route_support.tell(
       state: patrolling(book: there_and_back),
       at_ms: 5000,
-      message: approached(number: 1, place: at(59.9), seq: 2),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(59.9),
+        seq: 2,
+      ),
     )
-  assert notice_news(taken: chased)
+  assert route_support.notice_news(taken: chased)
     == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)", "0x638"]
     as "out of reach: the stand, the threat, the combat state, the chase"
   let #(state, in_reach) =
-    tell(
+    route_support.tell(
       state: patrolling(book: there_and_back),
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 2),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 2,
+      ),
     )
-  assert notice_news(taken: in_reach)
+  assert route_support.notice_news(taken: in_reach)
     == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)"]
     as "in reach: no chase"
   assert !is_routed(state:) as "and it is off its route"
@@ -800,18 +717,18 @@ pub fn a_strike_reads_the_place_along_the_route_test() -> Nil {
   list.each([5000, 15_000, 25_000], fn(at_ms) {
     let when = "at " <> int.to_string(at_ms) <> " ms"
     let #(state, struck) =
-      tell(
+      route_support.tell(
         state: patrolling(book:),
         at_ms:,
         message: route_support.strike(from_x: 56.0, damage: 3, controls: []),
       )
     assert near(started_at(state:), 50.0)
-      && !list.contains(said(taken: struck), "0x638")
+      && !list.contains(route_support.said(taken: struck), "0x638")
       as { when <> ": in reach of where it is, it stands and runs nowhere" }
     let #(_, attacked) =
-      fire(state:, at_ms: at_ms + 1500, timer: first_tick(struck))
-    assert list.contains(said(taken: attacked), "0x7ff")
-      && !list.contains(said(taken: attacked), "0x638")
+      route_support.fire(state:, at_ms: at_ms + 1500, timer: first_tick(struck))
+    assert list.contains(route_support.said(taken: attacked), "0x7ff")
+      && !list.contains(route_support.said(taken: attacked), "0x638")
       as {
         when <> ": its first attack strikes, from where it is, and does not run"
       }
@@ -834,15 +751,20 @@ type Leashed {
 /// out of reach, and it leashes and walks home.
 fn leashed_from(state state: State) -> Leashed {
   let #(state, struck) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 3, controls: []),
     )
   let #(state, gone) =
-    tell(state:, at_ms: 5100, message: moved(x: 200.0, seq: 2))
-  let #(state, leashed) = fire(state:, at_ms: 20_000, timer: first_tick(struck))
-  assert list.contains(said(taken: leashed), "0x89a(0)")
+    route_support.tell(
+      state:,
+      at_ms: 5100,
+      message: route_support.moved(number: 1, x: 200.0, seq: 2),
+    )
+  let #(state, leashed) =
+    route_support.fire(state:, at_ms: 20_000, timer: first_tick(struck))
+  assert list.contains(route_support.said(taken: leashed), "0x89a(0)")
     as "the leash fires at the circle"
   let assert [#(arrival, after_ms)] =
     list.filter(support.service_timers_started(leashed), fn(started) {
@@ -864,7 +786,7 @@ pub fn the_leash_circle_is_centred_where_the_creature_was_first_hit_test() -> Ni
   // is: it runs from 300 toward the player.
   let book = book_of(mode: 0, length: 400.0)
   let #(state, struck) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 30_000,
       message: route_support.strike(from_x: 320.0, damage: 3, controls: []),
@@ -883,34 +805,42 @@ pub fn the_leash_circle_is_centred_where_the_creature_was_first_hit_test() -> Ni
   // and the creature leashes at the edge, 355, walking home to its spawn point.
   let tick = first_tick(struck)
   let #(inside, ticked) =
-    fire(
-      state: tell(state:, at_ms: 30_100, message: moved(x: 340.0, seq: 2)).0,
+    route_support.fire(
+      state: route_support.tell(
+        state:,
+        at_ms: 30_100,
+        message: route_support.moved(number: 1, x: 340.0, seq: 2),
+      ).0,
       at_ms: 40_000,
       timer: tick,
     )
-  assert fights(state: inside)
-    && !list.contains(said(taken: ticked), "0x89a(0)")
+  assert route_support.fights(state: inside)
+    && !list.contains(route_support.said(taken: ticked), "0x89a(0)")
     as "a target inside the circle is not left"
   let #(beyond, leashed) =
-    fire(
-      state: tell(state:, at_ms: 30_100, message: moved(x: 400.0, seq: 2)).0,
+    route_support.fire(
+      state: route_support.tell(
+        state:,
+        at_ms: 30_100,
+        message: route_support.moved(number: 1, x: 400.0, seq: 2),
+      ).0,
       at_ms: 40_000,
       timer: tick,
     )
   let assert creature_path.Running(from:, to:, ..) =
     route_support.path_of(state: beyond)
     as "it walks home"
-  assert list.contains(said(taken: leashed), "0x89a(0)")
+  assert list.contains(route_support.said(taken: leashed), "0x89a(0)")
     && near(x_of(place: from), 355.0)
     && near(x_of(place: to), 0.0)
     as "from the edge of the circle round where it was hit to the spawn point"
   // A throw before any fight: the circle is centred where the creature stands, so the throw is not clipped to the
   // spawn point's circle.
   let #(thrown, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 30_000,
-      message: knockback(from_x: 295.0),
+      message: route_support.knockback(from_x: 295.0),
     )
   let assert creature_path.Timed(first:, ..) =
     route_support.path_of(state: thrown)
@@ -928,15 +858,15 @@ pub fn the_leash_circle_is_centred_where_the_creature_was_first_hit_test() -> Ni
   )
     as "the first fight's circle is centred at 50"
   let #(state, arrived) =
-    fire(
+    route_support.fire(
       state: leashed.state,
       at_ms: leashed.arrives_at_ms,
       timer: leashed.arrival,
     )
-  assert list.contains(said(taken: arrived), "0x638(placed)")
+  assert list.contains(route_support.said(taken: arrived), "0x638(placed)")
     as "it arrives at its spawn point"
   let #(state, _) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: leashed.arrives_at_ms + 1000,
       message: route_support.strike(from_x: 2.0, damage: 3, controls: []),
@@ -947,8 +877,12 @@ pub fn the_leash_circle_is_centred_where_the_creature_was_first_hit_test() -> Ni
   )
     as "the second fight's circle replaces the first's: centred where it stands, its spawn point"
   let #(state, late) =
-    fire(state:, at_ms: leashed.arrives_at_ms + 2000, timer: leashed.arrival)
-  assert said(taken: late) == [] && fights(state:)
+    route_support.fire(
+      state:,
+      at_ms: leashed.arrives_at_ms + 2000,
+      timer: leashed.arrival,
+    )
+  assert route_support.said(taken: late) == [] && route_support.fights(state:)
     as "the first walk's arrival does nothing in the second fight"
 }
 
@@ -967,19 +901,21 @@ pub fn after_a_fight_a_patroller_walks_home_to_the_spawn_point_and_stands_test()
   assert near(x_of(place: to), 0.0)
     as "straight to the spawn point, 105 away, not back to the route"
   let #(state, arrived) =
-    fire(
+    route_support.fire(
       state: leashed.state,
       at_ms: leashed.arrives_at_ms,
       timer: leashed.arrival,
     )
-  assert list.contains(said(taken: arrived), "0x638(placed)")
+  assert list.contains(route_support.said(taken: arrived), "0x638(placed)")
     as "the viewers are placed at its spawn point"
   let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "it stands there, not on its route"
-  assert near(x_of(place: at), 0.0) && !fights(state:) && !is_routed(state:)
+  assert near(x_of(place: at), 0.0)
+    && !route_support.fights(state:)
+    && !is_routed(state:)
     as "at rest, at its spawn point"
   let steps = [started, ..list.append(leashed.steps, [arrived])]
-  assert !list.contains(running(steps:), 0)
+  assert !list.contains(route_support.running(steps:), 0)
     && !list.any(list.drop(steps, 1), fn(taken) {
       list.any(route_support.timer_lines(taken:), fn(line) {
         string.starts_with(line, "start 0 ")
@@ -987,8 +923,12 @@ pub fn after_a_fight_a_patroller_walks_home_to_the_spawn_point_and_stands_test()
     })
     as "no route timer runs after the fight, and none was started again"
   let #(state, late) =
-    fire(state:, at_ms: leashed.arrives_at_ms + 1000, timer: step.TimerId(0))
-  assert said(taken: late) == [] && !is_routed(state:)
+    route_support.fire(
+      state:,
+      at_ms: leashed.arrives_at_ms + 1000,
+      timer: step.TimerId(0),
+    )
+  assert route_support.said(taken: late) == [] && !is_routed(state:)
     as "a route timer that fires late finds no route"
 }
 
@@ -998,36 +938,49 @@ pub fn a_patroller_ignores_a_player_out_of_range_of_where_it_stands_test() -> Ni
   let player = map_support.address(number: 1)
   // A player 30 from where the creature is (50 along): it is near and sighted, and nothing else happens.
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 5000,
-      message: approached(number: 1, place: at(80.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(80.0),
+        seq: 1,
+      ),
     )
   assert set.contains(creature_fight.near(state: creature.fight(state)), player)
-    && !fights(state:)
+    && !route_support.fights(state:)
     && is_routed(state:)
     as "it is near, sighted, and the creature is resting on its route"
-  assert said(taken:) == [] && route_support.timer_lines(taken:) == []
+  assert route_support.said(taken:) == []
+    && route_support.timer_lines(taken:) == []
     as "nothing is sent and no timer changes"
   // Walked home after a fight, the creature is at its spawn point: a player 50 from it is not noticed at the
   // arrival, one 5 from it is.
   list.each([#(50.0, False), #(5.0, True)], fn(row) {
     let #(state, _) =
-      tell(
+      route_support.tell(
         state: patrolling(book:),
         at_ms: 5000,
-        message: approached(number: 1, place: at(80.0), seq: 1),
+        message: route_support.approached(
+          number: 1,
+          place: route_support.at(80.0),
+          seq: 1,
+        ),
       )
     let leashed = leashed_from(state:)
     let #(state, _) =
-      tell(
+      route_support.tell(
         state: leashed.state,
         at_ms: leashed.arrives_at_ms - 100,
-        message: moved(x: row.0, seq: 9),
+        message: route_support.moved(number: 1, x: row.0, seq: 9),
       )
     let #(state, _) =
-      fire(state:, at_ms: leashed.arrives_at_ms, timer: leashed.arrival)
-    assert fights(state:) == row.1
+      route_support.fire(
+        state:,
+        at_ms: leashed.arrives_at_ms,
+        timer: leashed.arrival,
+      )
+    assert route_support.fights(state:) == row.1
       as {
         "at the arrival, a player " <> float.to_string(row.0) <> " from home"
       }
@@ -1042,15 +995,17 @@ pub fn a_patroller_ignores_a_player_out_of_range_of_where_it_stands_test() -> Ni
       origin_ms: 0,
       viewers: [1, 2],
       ring: [
-        member(number: 1, place: at(5.0), seq: 1),
-        member(number: 2, place: at(50.0), seq: 1),
+        route_support.member(number: 1, place: route_support.at(5.0), seq: 1),
+        route_support.member(number: 2, place: route_support.at(50.0), seq: 1),
       ],
     )
   let #(state, started) =
     creature.step(ringed, support.input_at_ms(ms: 0, event: OwnEvent(Started)))
   let started = creature_news_support.at_each_player(state:, taken: started)
   // The start also sends the walk's own 0x638 before the stand; it is not the notice.
-  assert list.filter(notice_news(taken: started), fn(name) { name != "0x638" })
+  assert list.filter(route_support.notice_news(taken: started), fn(name) {
+      name != "0x638"
+    })
     == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)"]
     && creature_fight.threatened(state: creature.fight(state))
     == set.from_list([player])
@@ -1072,13 +1027,18 @@ pub fn a_point_creature_aggroes_on_approached_with_no_distance_check_test() -> N
       support.input_at_ms(ms: 0, event: OwnEvent(Started)),
     )
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 1000,
-      message: approached(number: 1, place: at(500.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(500.0),
+        seq: 1,
+      ),
     )
-  assert fights(state:)
-    && notice_news(taken:) == ["0x908(10, 1)", "0x89a(1)", "0x638"]
+  assert route_support.fights(state:)
+    && route_support.notice_news(taken:)
+    == ["0x908(10, 1)", "0x89a(1)", "0x638"]
     as "the threat, the combat state and the chase, with no stand: it has no route"
 }
 
@@ -1092,53 +1052,76 @@ pub fn approached_while_fighting_or_returning_only_refreshes_the_sighting_test()
   // Fighting (G-4: a second player's notice): near, and no entry on the threat list, no news.
   let #(state, _) = patrol_among(book:, origin_ms: 0, viewers: [1, 2])
   let #(state, _) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 3, controls: []),
     )
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5500,
-      message: approached(number: 2, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 2,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
   assert known(state)
     && creature_fight.threatened(state: creature.fight(state))
     == set.from_list([map_support.address(number: 1)])
-    && said(taken:) == []
+    && route_support.said(taken:) == []
     && route_support.timer_lines(taken:) == []
     as "while fighting a second player is near and not on its list; nothing is sent"
   // Returning: the same, and the refreshed sighting is read at the arrival.
   let #(state, _) = patrol_among(book:, origin_ms: 0, viewers: [1, 2])
   let leashed = leashed_from(state:)
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state: leashed.state,
       at_ms: leashed.arrives_at_ms - 100,
-      message: approached(number: 2, place: at(5.0), seq: 1),
+      message: route_support.approached(
+        number: 2,
+        place: route_support.at(5.0),
+        seq: 1,
+      ),
     )
-  assert known(state) && !fights(state:) && said(taken:) == []
+  assert known(state)
+    && !route_support.fights(state:)
+    && route_support.said(taken:) == []
     as "while walking home it only notes the player"
   let #(state, arrived) =
-    fire(state:, at_ms: leashed.arrives_at_ms, timer: leashed.arrival)
-  assert fights(state:) && list.contains(said(taken: arrived), "0x908(20, 1)")
+    route_support.fire(
+      state:,
+      at_ms: leashed.arrives_at_ms,
+      timer: leashed.arrival,
+    )
+  assert route_support.fights(state:)
+    && list.contains(route_support.said(taken: arrived), "0x908(20, 1)")
     as "at the arrival the player 5 from its spawn point is noticed from that sighting"
   // An older notice (G-5): it leaves the sighting of the newer one, 30 from where the creature is.
   let #(state, _) = patrol_among(book:, origin_ms: 0, viewers: [1])
   let #(state, _) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
-      message: approached(number: 1, place: at(80.0), seq: 5),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(80.0),
+        seq: 5,
+      ),
     )
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5100,
-      message: approached(number: 1, place: at(55.0), seq: 3),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 3,
+      ),
     )
-  assert !fights(state:) && said(taken:) == []
+  assert !route_support.fights(state:) && route_support.said(taken:) == []
     as "the older move's place is not taken, so the player is still out of range"
 }
 
@@ -1167,34 +1150,48 @@ pub fn a_patroller_that_cannot_run_or_does_not_fight_test() -> Nil {
       ),
     )
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
-  assert !fights(state:)
+  assert !route_support.fights(state:)
     && is_routed(state:)
-    && said(taken:) == []
+    && route_support.said(taken:) == []
     && route_support.timer_lines(taken:) == []
     as "it does not fight: it stays on its route and its timer is untouched"
   // A creature that cannot run (H3), a map object: a player in range starts the fight; out of reach it does not
   // chase; at the leash it releases where it stands, with no walk.
   let #(state, _) = started(Spawn(..beast, world_object_id: 1_238_827))
   let #(state, taken) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
-      message: approached(number: 1, place: at(59.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(59.0),
+        seq: 1,
+      ),
     )
-  assert notice_news(taken:) == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)"]
+  assert route_support.notice_news(taken:)
+    == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)"]
     && near(started_at(state:), 50.0)
     as "it leaves the route and stands where it is, and runs nowhere"
   let tick = first_tick(taken)
-  let #(state, _) = tell(state:, at_ms: 5100, message: moved(x: 200.0, seq: 2))
-  let #(state, leashed) = fire(state:, at_ms: 20_000, timer: tick)
-  assert list.contains(said(taken: leashed), "0x89a(0)")
-    && !list.contains(said(taken: leashed), "0x638")
-    && !fights(state:)
+  let #(state, _) =
+    route_support.tell(
+      state:,
+      at_ms: 5100,
+      message: route_support.moved(number: 1, x: 200.0, seq: 2),
+    )
+  let #(state, leashed) = route_support.fire(state:, at_ms: 20_000, timer: tick)
+  assert list.contains(route_support.said(taken: leashed), "0x89a(0)")
+    && !list.contains(route_support.said(taken: leashed), "0x638")
+    && !route_support.fights(state:)
     && near(started_at(state:), 50.0)
     as "the target is beyond the circle: it leashes where it stands, with no walk"
 }
@@ -1205,7 +1202,7 @@ pub fn a_held_patroller_in_range_fights_from_where_it_stands_test() -> Nil {
   // H1: a stun lands with the first strike (5 s, 50 along): the creature stands where it is, off its route, once.
   let #(state, started) = patrol_among(book:, origin_ms: 0, viewers: [1, 2])
   let #(state, held) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: [
@@ -1214,24 +1211,39 @@ pub fn a_held_patroller_in_range_fights_from_where_it_stands_test() -> Nil {
     )
   assert near(started_at(state:), 50.0)
     && !is_routed(state:)
-    && list.count(said(taken: held), fn(name) { name == "0x638(placed)" }) == 2
+    && list.count(route_support.said(taken: held), fn(name) {
+      name == "0x638(placed)"
+    })
+    == 2
     as "held: it stands where it was struck, each of its two viewers is placed once"
   // A notice of a second player in range while it is held: only refreshes (no second stand, no second cancel).
   let #(state, noticed) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5500,
-      message: approached(number: 2, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 2,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
-  assert said(taken: noticed) == []
+  assert route_support.said(taken: noticed) == []
     && route_support.timer_lines(taken: noticed) == []
     as "a notice while held starts no second fight: no second stand, no second cancel"
   // H2: held, it starts no chase to a target that moves out of reach, and its path stays where it stands.
   let #(state, moved_away) =
-    tell(state:, at_ms: 6000, message: moved(x: 70.0, seq: 2))
-  assert said(taken: moved_away) == [] && near(started_at(state:), 50.0)
+    route_support.tell(
+      state:,
+      at_ms: 6000,
+      message: route_support.moved(number: 1, x: 70.0, seq: 2),
+    )
+  assert route_support.said(taken: moved_away) == []
+    && near(started_at(state:), 50.0)
     as "held, it does not chase"
-  assert !list.contains(running(steps: [started, held, noticed, moved_away]), 0)
+  assert !list.contains(
+    route_support.running(steps: [started, held, noticed, moved_away]),
+    0,
+  )
     as "no route timer runs from the stand on"
 }
 
@@ -1249,135 +1261,192 @@ pub fn kills_at_each_step_of_a_routed_fight_test() -> Nil {
   let player = map_support.address(number: 1)
   // K1: killed, then a notice arrives: no fight; the player is only near.
   let #(dead, _) =
-    tell(state: patrolling(book:), at_ms: 5000, message: killing_strike())
+    route_support.tell(
+      state: patrolling(book:),
+      at_ms: 5000,
+      message: killing_strike(),
+    )
   let #(dead, taken) =
-    tell(
+    route_support.tell(
       state: dead,
       at_ms: 5500,
-      message: approached(number: 1, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
-  assert !fights(state: dead) && said(taken:) == []
+  assert !route_support.fights(state: dead) && route_support.said(taken:) == []
     as "K1: a dead creature notices no one"
   // K2: killed before its first attack tick: the corpse stands where it fell, and the tick that fires late finds
   // it dead and does nothing (the death leaves the tick to its generation guard, with no cancel).
   let #(state, struck) = struck_on(mode: 2, from_x: 52.0)
   let tick = first_tick(struck)
-  let #(state, _) = tell(state:, at_ms: 5500, message: killing_strike())
-  assert near(started_at(state:), 50.0) && !fights(state:)
+  let #(state, _) =
+    route_support.tell(state:, at_ms: 5500, message: killing_strike())
+  assert near(started_at(state:), 50.0) && !route_support.fights(state:)
     as "K2: the corpse is where it fell"
-  let #(_, late) = fire(state:, at_ms: 6500, timer: tick)
-  assert said(taken: late) == [] && route_support.timer_lines(taken: late) == []
+  let #(_, late) = route_support.fire(state:, at_ms: 6500, timer: tick)
+  assert route_support.said(taken: late) == []
+    && route_support.timer_lines(taken: late) == []
     as "K2: a tick that fires late does nothing"
   // K3: killed mid-chase (a notice 9 out of reach, 59): the corpse stands on the way, the chase's arrival
   // timer is not cancelled (a late fire finds a corpse and does nothing), and it never walks home.
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 5000,
-      message: approached(number: 1, place: at(59.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(59.0),
+        seq: 1,
+      ),
     )
-  assert fights(state:)
-  let #(state, killed) = tell(state:, at_ms: 5300, message: killing_strike())
+  assert route_support.fights(state:)
+  let #(state, killed) =
+    route_support.tell(state:, at_ms: 5300, message: killing_strike())
   assert started_at(state:) >=. 50.0
     && started_at(state:) <=. 59.0
-    && !fights(state:)
+    && !route_support.fights(state:)
     && !list.any(support.service_timers_started(killed), fn(started) {
       let step.TimerId(id) = started.0
       id >= 7 && id % 7 == 1
     })
     as "K3: the corpse stands on the chase and no walk home starts"
-  let #(state, late) = fire(state:, at_ms: 7000, timer: step.TimerId(5))
-  assert said(taken: late) == [] && !fights(state:)
+  let #(state, late) =
+    route_support.fire(state:, at_ms: 7000, timer: step.TimerId(5))
+  assert route_support.said(taken: late) == [] && !route_support.fights(state:)
     as "K3: the chase's arrival that fires late finds a corpse and does nothing"
   // K4 and K5: killed while walking home: the corpse stands where the walk reached; the arrival that
   // fires late finds nothing (a death leaves the timers to their generation guard).
   let walking = leashed_from(state: patrolling(book:))
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: walking.state,
       at_ms: walking.arrives_at_ms - 1000,
       message: despawn_at(ms: walking.arrives_at_ms - 1000),
     )
   assert started_at(state:) >. 0.0
     && started_at(state:) <. 105.0
-    && !fights(state:)
+    && !route_support.fights(state:)
     as "K4: the corpse stands where the walk reached, between the circle's edge and home"
   let #(state, late) =
-    fire(state:, at_ms: walking.arrives_at_ms, timer: walking.arrival)
-  assert said(taken: late) == [] && !fights(state:)
+    route_support.fire(
+      state:,
+      at_ms: walking.arrives_at_ms,
+      timer: walking.arrival,
+    )
+  assert route_support.said(taken: late) == [] && !route_support.fights(state:)
     as "K5: the arrival that fires late finds nothing and aggroes no one"
   // K6: the target killed after the notice, before the first tick: it leaves the list, the creature leashes
   // from the first-hit place and walks home, and at the arrival there is no one to aggro.
   let #(state, _) = struck_on(mode: 2, from_x: 52.0)
   let #(state, fell) =
-    tell(state:, at_ms: 5200, message: creature.PlayerDied(by: player))
-  assert list.contains(said(taken: fell), "0x89a(0)")
+    route_support.tell(
+      state:,
+      at_ms: 5200,
+      message: creature.PlayerDied(by: player),
+    )
+  assert list.contains(route_support.said(taken: fell), "0x89a(0)")
     && !set.contains(creature_fight.near(state: creature.fight(state)), player)
     as "K6: the creature lets the fight go and the dead player leaves near"
   let #(arrival, after_ms) = arrival_of(fell)
-  let #(state, arrived) = fire(state:, at_ms: 5200 + after_ms, timer: arrival)
-  assert !fights(state:) && !list.contains(said(taken: arrived), "0x908(10, 1)")
+  let #(state, arrived) =
+    route_support.fire(state:, at_ms: 5200 + after_ms, timer: arrival)
+  assert !route_support.fights(state:)
+    && !list.contains(route_support.said(taken: arrived), "0x908(10, 1)")
     as "K6: no aggro at the arrival"
   // K7: the same, mid-chase.
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 5000,
-      message: approached(number: 1, place: at(59.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(59.0),
+        seq: 1,
+      ),
     )
   let #(state, fell) =
-    tell(state:, at_ms: 5300, message: creature.PlayerDied(by: player))
-  assert list.contains(said(taken: fell), "0x89a(0)") && !fights(state:)
+    route_support.tell(
+      state:,
+      at_ms: 5300,
+      message: creature.PlayerDied(by: player),
+    )
+  assert list.contains(route_support.said(taken: fell), "0x89a(0)")
+    && !route_support.fights(state:)
     as "K7: the chased player's death ends the fight"
   // K8: the player wakes in range of the creature at home (Standing, Resting) and is noticed.
   let #(arrival, after_ms) = arrival_of(fell)
-  let #(state, _) = fire(state:, at_ms: 5300 + after_ms, timer: arrival)
+  let #(state, _) =
+    route_support.fire(state:, at_ms: 5300 + after_ms, timer: arrival)
   let #(state, elsewhere) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5300 + after_ms + 50,
-      message: approached(number: 1, place: at(55.0), seq: 6),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 6,
+      ),
     )
-  assert !fights(state:) && said(taken: elsewhere) == []
+  assert !route_support.fights(state:)
+    && route_support.said(taken: elsewhere) == []
     as "K8: a player that wakes 55 from home is not noticed"
   let #(state, woke) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5300 + after_ms + 100,
-      message: approached(number: 1, place: at(5.0), seq: 7),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(5.0),
+        seq: 7,
+      ),
     )
-  assert fights(state:) && list.contains(said(taken: woke), "0x908(10, 1)")
+  assert route_support.fights(state:)
+    && list.contains(route_support.said(taken: woke), "0x908(10, 1)")
     as "K8: the woken player in range of home is noticed at once"
   // G-9: the arrival of the first walk fires once; a second fight's later fire of the same timer finds a new
   // generation and does nothing.
   let walking = leashed_from(state: patrolling(book:))
   let #(state, _) =
-    fire(
+    route_support.fire(
       state: walking.state,
       at_ms: walking.arrives_at_ms,
       timer: walking.arrival,
     )
   let #(state, second) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: walking.arrives_at_ms + 100,
-      message: approached(number: 1, place: at(5.0), seq: 9),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(5.0),
+        seq: 9,
+      ),
     )
-  assert fights(state:) && list.contains(said(taken: second), "0x908(10, 1)")
+  assert route_support.fights(state:)
+    && list.contains(route_support.said(taken: second), "0x908(10, 1)")
     as "G-9: a second fight starts from home"
   let #(state, stale) =
-    fire(state:, at_ms: walking.arrives_at_ms + 200, timer: walking.arrival)
-  assert said(taken: stale) == [] && fights(state:)
+    route_support.fire(
+      state:,
+      at_ms: walking.arrives_at_ms + 200,
+      timer: walking.arrival,
+    )
+  assert route_support.said(taken: stale) == [] && route_support.fights(state:)
     as "G-9: the old arrival timer changes nothing in the second fight"
   // G-10: first struck from 40 units, far out of the gate: the strike takes the fight, the creature leaves the
   // route, and no distance is read.
   let #(state, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 5000,
       message: route_support.strike(from_x: 90.0, damage: 3, controls: []),
     )
-  assert fights(state:) && !is_routed(state:) && near(started_at(state:), 50.0)
+  assert route_support.fights(state:)
+    && !is_routed(state:)
+    && near(started_at(state:), 50.0)
     as "G-10: a strike from outside the notice range starts the fight and leaves the route"
 }
 
@@ -1407,87 +1476,111 @@ pub fn two_sights_at_once_test() -> Nil {
       origin_ms: 0,
       viewers: [1, 2, 3],
       ring: [
-        member(number: 3, place: at(2.0), seq: 1),
-        member(number: 1, place: at(50.0), seq: 1),
-        member(number: 2, place: at(5.0), seq: 1),
+        route_support.member(number: 3, place: route_support.at(2.0), seq: 1),
+        route_support.member(number: 1, place: route_support.at(50.0), seq: 1),
+        route_support.member(number: 2, place: route_support.at(5.0), seq: 1),
       ],
     )
   let #(state, started) =
     creature.step(ringed, support.input_at_ms(ms: 0, event: OwnEvent(Started)))
   let started = creature_news_support.at_each_player(state:, taken: started)
-  assert list.contains(said(taken: started), "0x908(20, 1)")
-    && !list.contains(said(taken: started), "0x908(10, 1)")
+  assert list.contains(route_support.said(taken: started), "0x908(20, 1)")
+    && !list.contains(route_support.said(taken: started), "0x908(10, 1)")
     as "T1: the first player in range in address order is the target; the one out of range is skipped"
   // T3: the same player's notice twice with one seq: one fight; the second is ignored.
   let #(state, first) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 4),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 4,
+      ),
     )
   let #(state, again) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 4),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 4,
+      ),
     )
-  assert fights(state:)
-    && notice_news(taken: first) != []
-    && said(taken: again) == []
+  assert route_support.fights(state:)
+    && route_support.notice_news(taken: first) != []
+    && route_support.said(taken: again) == []
     as "T3: one fight; the second notice sends nothing"
   // T4: a strike and a notice together: whichever comes first starts the fight and leaves the route once; the
   // second finds it standing.
   let one_way = book_of(mode: 0, length: 100.0)
   let #(state, one) =
-    tell(
+    route_support.tell(
       state: patrolling(book: one_way),
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
   let #(_, two) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
-      message: approached(number: 2, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 2,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
   assert list.contains(route_support.timer_lines(taken: one), "cancel 0")
     && route_support.timer_lines(taken: two) == []
-    && !list.contains(said(taken: two), "0x638(placed)")
+    && !list.contains(route_support.said(taken: two), "0x638(placed)")
     as "T4: strike first: it leaves the route once; the notice after it only refreshes"
   let #(state, one) =
-    tell(
+    route_support.tell(
       state: patrolling(book: one_way),
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
   let #(state, two) =
-    tell(
+    route_support.tell(
       state:,
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
   assert list.contains(route_support.timer_lines(taken: one), "cancel 0")
     && !list.contains(route_support.timer_lines(taken: two), "cancel 0")
-    && !list.contains(said(taken: two), "0x638(placed)")
+    && !list.contains(route_support.said(taken: two), "0x638(placed)")
     && !is_routed(state:)
     as "T4: notice first: the strike after it finds the creature standing"
   // T5: two creatures of one route a phase apart, one player at 55 at 5 s: each decides on its own place.
   let #(first_state, _) = patrol_among(book:, origin_ms: 0, viewers: [1])
   let #(second_state, _) = patrol_among(book:, origin_ms: 5000, viewers: [1])
   let #(first_state, _) =
-    tell(
+    route_support.tell(
       state: first_state,
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
   let #(second_state, _) =
-    tell(
+    route_support.tell(
       state: second_state,
       at_ms: 5000,
-      message: approached(number: 1, place: at(55.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(55.0),
+        seq: 1,
+      ),
     )
-  assert fights(state: first_state)
-    && !fights(state: second_state)
+  assert route_support.fights(state: first_state)
+    && !route_support.fights(state: second_state)
     && is_routed(state: second_state)
     as "T5: the creature at 50 notices the player at 55; the one at 0 on the same route does not"
   // T6: a routed and a point creature, one player 500 away: each by its own rule.
@@ -1503,17 +1596,26 @@ pub fn two_sights_at_once_test() -> Nil {
       support.input_at_ms(ms: 0, event: OwnEvent(Started)),
     )
   let #(point, _) =
-    tell(
+    route_support.tell(
       state: point,
       at_ms: 1000,
-      message: approached(number: 1, place: at(500.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(500.0),
+        seq: 1,
+      ),
     )
   let #(routed, _) =
-    tell(
+    route_support.tell(
       state: patrolling(book:),
       at_ms: 1000,
-      message: approached(number: 1, place: at(500.0), seq: 1),
+      message: route_support.approached(
+        number: 1,
+        place: route_support.at(500.0),
+        seq: 1,
+      ),
     )
-  assert fights(state: point) && !fights(state: routed)
+  assert route_support.fights(state: point)
+    && !route_support.fights(state: routed)
     as "T6: the point creature aggroes whoever it is told of; the patroller keeps its own range"
 }

@@ -22,7 +22,7 @@
 ////   accumulates), and the wire offset is the elapsed time in the pass, capped at `cycle'` (any
 ////   offset from the pass's length is the held end node).
 
-import genesis_prime/shared/creature/creature_route.{type Route}
+import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import gleam/float
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -162,4 +162,19 @@ pub fn restarted(
       cycles + int.max(1, float.truncate(float.floor(since /. pass)))
     }
   }
+}
+
+/// The first monotonic time after `after_ms` at which a creature walking the route (started at `base_ms`, `cycles`
+/// passes done) is within `range` of `target` having been farther the millisecond before, looking one period
+/// ahead of a route that repeats by itself and to the end of the pass (`restart_due_ms`, exclusive) of a one-way
+/// route; none when there is none.
+pub fn entry_after(
+  route _route: Route,
+  base_ms _base_ms: Int,
+  cycles _cycles: Int,
+  after_ms _after_ms: Int,
+  target _target: Vector,
+  range _range: Float,
+) -> Option(Int) {
+  None
 }

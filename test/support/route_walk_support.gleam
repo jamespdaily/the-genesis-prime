@@ -2,33 +2,41 @@
 //// installed under a key of its own, so the creature's path finds it as the server's does
 //// (`genesis_prime/shared/creature/creature_route_book`).
 
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, CreatureStart, OwnEffect,
+  type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent,
 }
+import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
+import genesis_prime/shared/combat/strike_tell.{
+  CreatureStriker, Key, PlayerStriker, Strike,
+}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
+import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
+import support/creature_news_support
 import support/map_spawn_support
 import support/owned_key
 import support/place_support
@@ -260,6 +268,129 @@ pub fn timer_lines(
   })
 }
 
+/// The creature told `message` at `at_ms`: the new state and the step as each viewer would hear it
+/// (`creature_news_support.at_each_player`).
+pub fn tell(
+  state state: State,
+  at_ms at_ms: Int,
+  message message: creature.Message,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, taken) =
+    creature.step(
+      state,
+      support.input_at_ms(ms: at_ms, event: OwnEvent(step.Told(message))),
+    )
+  #(state, creature_news_support.at_each_player(state:, taken:))
+}
+
+/// The creature's timer `timer` fired at `at_ms`, the step as each viewer would hear it.
+pub fn fire(
+  state state: State,
+  at_ms at_ms: Int,
+  timer timer: step.TimerId,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, taken) =
+    creature.step(
+      state,
+      support.input_at_ms(
+        ms: at_ms,
+        event: OwnEvent(step.ServiceTimerFired(timer:)),
+      ),
+    )
+  #(state, creature_news_support.at_each_player(state:, taken:))
+}
+
+/// A place `x` along the world's x axis of the Battle Beast tests.
+pub fn at(x: Float) -> start_place.Place {
+  map_spawn_support.at(x)
+}
+
+/// A player of connection `number`, as a ring names it: unit 10 times the number.
+pub fn member(
+  number number: Int,
+  place place: start_place.Place,
+  seq seq: Int,
+) -> step.RingMember {
+  step.RingMember(
+    by: map_support.address(number:),
+    unit_id: number * 10,
+    place:,
+    seq:,
+    hit_radius: place_support.player_hit_radius,
+  )
+}
+
+/// The map's `Approached` of that player.
+pub fn approached(
+  number number: Int,
+  place place: start_place.Place,
+  seq seq: Int,
+) -> creature.Message {
+  creature.Approached(member: member(number:, place:, seq:))
+}
+
+/// The connection of player `number` tells the creature it moved to x = `x`.
+pub fn moved(number number: Int, x x: Float, seq seq: Int) -> creature.Message {
+  creature.TargetMoved(
+    by: map_support.address(number:),
+    place: map_spawn_support.at(x),
+    seq:,
+    hit_radius: place_support.player_hit_radius,
+  )
+}
+
+/// Whether the creature is in a fight.
+pub fn fights(state state: State) -> Bool {
+  creature_fight.in_combat(state: creature.fight(state))
+}
+
+/// The news a notice sends, in order: the stand, the target and others named, the combat state and the chase.
+pub fn notice_news(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
+  list.unique(
+    list.filter(said(taken:), fn(name) {
+      string.starts_with(name, "0x638")
+      || string.starts_with(name, "0x908")
+      || string.starts_with(name, "0x90a")
+      || string.starts_with(name, "0x89a")
+    }),
+  )
+}
+
+/// The news sent to the viewer, in order, by the frame each becomes (a step through `creature_news_support.at_each_player`).
+pub fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
+  list.filter_map(support.sends(taken), fn(sent) {
+    case sent.1 {
+      creature.Broadcast(news: PeerNews(news:, ..), ..) ->
+        Ok(creature_news_support.name_of(news))
+      creature.Relay(..) | creature.Snapshot(..) | creature.Expired(..) ->
+        Error(Nil)
+    }
+  })
+}
+
+/// The ids of the timers running after these steps: a start adds its id, a cancel removes it (the shell's timer
+/// book, which ends a process that starts an id that still runs).
+pub fn running(
+  steps steps: List(QuietServiceStep(creature.Outgoing)),
+) -> List(Int) {
+  list.fold(steps, [], fn(held, taken) {
+    list.fold(support.effects_of(taken), held, fn(held, effect) {
+      case effect {
+        OwnEffect(step.StartServiceTimer(timer: step.TimerId(id), ..)) -> [
+          id,
+          ..list.filter(held, fn(other) { other != id })
+        ]
+        OwnEffect(step.CancelServiceTimer(timer: step.TimerId(id))) ->
+          list.filter(held, fn(other) { other != id })
+        _ -> held
+      }
+    })
+  })
+  |> list.sort(int.compare)
+}
+
 /// The path the creature holds now.
 pub fn path_of(state state: State) -> creature_path.Path {
   creature_fight.path_of(state: creature.fight(state))
@@ -299,6 +430,40 @@ pub fn strike(
       ),
       controls:,
       gates: [],
+    ),
+  )
+}
+
+/// A knockback of 10 units, 375 ms in flight, away from x = `from_x`.
+pub fn knockback(from_x from_x: Float) -> creature.Message {
+  creature.Thrown(throw: forced_move.Throw(
+    move: forced_move.Move(
+      way: forced_move.Away,
+      mover: forced_move.Flight,
+      min_distance: 10.0,
+      max_distance: 10.0,
+      flight_ms: 375,
+      gravity: 0.0,
+      flags: 0,
+      height: 0.0,
+    ),
+    draws: forced_move.Draws(distance: 0.0, angle: 0.0),
+    reference: forced_move.Reference(place: at(from_x), radius: 0.0),
+  ))
+}
+
+/// A strike by another creature (no player's), for no damage, with these states: it lands them and makes no player
+/// the creature's target, so no `StruckBy` follows.
+pub fn strike_by_creature(
+  controls controls: List(strike_tell.ControlTell),
+) -> creature.Message {
+  let assert creature.Strike(tell:) = strike(from_x: 0.0, damage: 0, controls:)
+    as "strike gives a strike"
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      from: step.Unit(map_support.address(number: 2)),
+      striker: CreatureStriker(unit_id: 31, spell4_id: Spell4Id(77)),
     ),
   )
 }
