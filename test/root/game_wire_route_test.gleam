@@ -10,6 +10,9 @@
 //// - A strike takes a patroller off its route where it stands: the viewers are sent a 0x638 that resets their
 ////   movement and carries no kind 5 (the Design, section 5).
 //// - The fight and the kill are as in `game_wire_loot_test`.
+//// - A player who walks up to a patroller is noticed where it has walked to: the Dagun (hostile to the tests' Dominion
+////   characters, aggro range 10, reach 7, run speed 10, leash range 55; `spawn_support.dagun`) starts at its spawn point, the
+////   far end of its route, and a player 9 units behind where it has walked to is struck at and chased from there.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/fight_bot
@@ -17,9 +20,13 @@ import bots/game_client.{type Game}
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_movement
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_spawn
+import gleam/int
 import gleam/list
 import shared/creature/spawn_support
 import support/driven_time
@@ -233,5 +240,195 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
   game_client.close(game: first)
   game_client.close(game: second)
   game_client.close(game: third)
+  login_support.stop(started)
+}
+
+/// One thing a creature's frames say, in the order they were written: a stop where it stands (reset 1, no walk), a run
+/// along a path (reset 0), a walk of its route, a stand at a place (a kind 2 position with a stopped move), the
+/// threat frames, and the combat state.
+pub type Said {
+  Stopped(at: #(Float, Float, Float))
+  Ran
+  Walked
+  Stood(at: #(Float, Float, Float))
+  Threat
+  InCombat(Bool)
+}
+
+/// What the frames say of the creature `unit`, in order.
+fn said_of(frames frames: List(Frame), unit unit: Int) -> List(Said) {
+  list.flat_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0638 -> {
+        let assert Ok(moved) = unit_movement.decode(frame.body)
+          as "a 0x638 the server wrote decodes"
+        case moved.unit_id == unit {
+          False -> []
+          True -> said_of_movement(moved)
+        }
+      }
+      0x0908 | 0x090A -> [Threat]
+      0x089A -> {
+        let assert Ok(state) = unit_combat_state.decode(frame.body)
+          as "a 0x89a the server wrote decodes"
+        case state.unit_id == unit {
+          True -> [InCombat(state.in_combat == 1)]
+          False -> []
+        }
+      }
+      _ -> []
+    }
+  })
+}
+
+fn said_of_movement(moved: unit_movement.UnitMovement) -> List(Said) {
+  let placed =
+    list.find_map(moved.commands, fn(command) {
+      case command {
+        relayed_movement.Position(position) ->
+          Ok(game_client.standing(position))
+        _ -> Error(Nil)
+      }
+    })
+  let ran =
+    list.any(moved.commands, fn(command) {
+      case command {
+        relayed_movement.Path(_) -> True
+        _ -> False
+      }
+    })
+  let stopped_move =
+    list.any(moved.commands, fn(command) {
+      case command {
+        relayed_movement.MoveAsked(_) -> True
+        _ -> False
+      }
+    })
+  case walks_in(moved), placed, ran {
+    [_, ..], _, _ -> [Walked]
+    [], Ok(at), _ if moved.reset_movement == 1 -> [Stopped(at:)]
+    [], Ok(at), _ if stopped_move -> [Stood(at:)]
+    [], _, True -> [Ran]
+    [], _, _ -> []
+  }
+}
+
+/// How far along its leg of 100 a creature of a back-and-forth route at 0.5 units a second is at this time of the
+/// route's clock: it goes out for 200 s and comes back for 200 s.
+fn along_the_route(offset_ms offset_ms: Int) -> Float {
+  let in_cycle = offset_ms % 400_000
+  let out = case in_cycle <= 200_000 {
+    True -> in_cycle
+    False -> 400_000 - in_cycle
+  }
+  0.5 *. int.to_float(out) /. 1000.0
+}
+
+pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test() -> Nil {
+  use <- owned_test.run(180_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  // The route runs along x from 100 behind the spawn point to the spawn point (the far end), 100 units from the
+  // player's start, at 0.5 units a second.
+  let base = #(-48.5, 2.5, -96.5)
+  let spawn_point_x = 51.5
+  let spawn_point = beast_place(x: spawn_point_x, z: -96.5)
+  let book =
+    route_support.book_of([
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 1, speed: 0.5),
+        world: 1387,
+        base:,
+        length: 100.0,
+        stands: 100.0,
+      ),
+    ])
+  let time = driven_time.new()
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(..settings.game.settings, tables:),
+        ),
+        world: server.World(
+          ..settings.world,
+          spawns: spawn_support.key_in_routed(
+            world_id: 1387,
+            spawns: [
+              creature_spawn.Spawn(
+                ..spawn_support.dagun(number: 1, x: 0.0),
+                place: spawn_point,
+              ),
+            ],
+            book:,
+            respawn_ms: 1000,
+          ),
+        ),
+      )
+    })
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  send_play(game: player, character_id: character)
+  let #(_, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let #(_, have, unit, first_walk) = sees_it_walk(time:, game: player, have:)
+  // The player's client has loaded the terrain, so the map counts it ready: its rings hold it.
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  // The creature starts at its spawn point and walks back along its route: 60 s on it has walked 30 units.
+  driven_time.advance(time:, ms: 60_000)
+  let walked_x =
+    base.0 +. along_the_route(offset_ms: first_walk.time_offset + 60_000)
+  let at_walked = #(walked_x, 2.5, base.2)
+  // The player steps up to 9 units behind it: inside the aggro range 10, beyond the Dagun's reach 7.
+  let player_x = walked_x -. 9.0
+  assert spawn_point_x -. player_x >. 10.0
+    as "the player stands more than 10 from the spawn point, so a ring at the spawn point would not notice it"
+  game_client.move_to(game: player, clock: 100, x: player_x, y: 2.5, z: base.2)
+  let #(noticed, have) = read_settled(time:, game: player, have:)
+  assert said_of(frames: noticed, unit:)
+    == [Stopped(at: at_walked), Threat, InCombat(True), Ran]
+    as "the creature stops where it has walked to (0x638 reset 1 at that place, no walk), holds the player in its threat and in combat, and runs at it with the 0x638 of reset 0"
+  // The player runs on, 100 units further from the creature: the chase goes to the leash circle, 55 from where
+  // the creature was first hit and not from its spawn point, which is 30 from there; it leashes, walks to the spawn
+  // point and stands there, with no walk of its route again.
+  game_client.move_to(
+    game: player,
+    clock: 200,
+    x: player_x -. 100.0,
+    y: 2.5,
+    z: base.2,
+  )
+  let #(fled, have) = read_settled(time:, game: player, have:)
+  driven_time.advance(time:, ms: 40_000)
+  let #(later, _have) = read_settled(time:, game: player, have:)
+  let said =
+    list.append(said_of(frames: fled, unit:), said_of(frames: later, unit:))
+  let home = Stood(at: #(spawn_point_x, 2.5, base.2))
+  assert list.filter(said, fn(one) { one != Ran })
+    == [
+      Stood(at: #(walked_x -. 55.0, 2.5, base.2)),
+      Threat,
+      InCombat(False),
+      home,
+    ]
+    as "it chases to the circle's edge and stands there, then the threat is erased and the combat ends, and it stands at the spawn point"
+  assert list.drop_while(said, fn(one) { one != InCombat(False) })
+    == [InCombat(False), Ran, home]
+    as "after the leash it runs home, once, and stands at the spawn point: no walk of the route"
+  game_client.close(game: player)
   login_support.stop(started)
 }
