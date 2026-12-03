@@ -88,15 +88,6 @@ fn list_of(item item: Int) -> DropLists {
   lists
 }
 
-/// The item the store is asked for, when the outs end in an ask for one.
-fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
-  case list.last(outs) {
-    Ok(Ask(request: store.Items(store.BuyFromVendor(item2_id:, ..)), ..)) ->
-      Ok(item2_id.value)
-    _ -> Error(Nil)
-  }
-}
-
 fn the_item_is_lost(
   before before: State,
   after after: State,
@@ -206,7 +197,7 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   // The draw is answered: the drop's item is asked, then it is saved.
   let #(asked, outs) =
     driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert asked_item(outs:) == Ok(dropped) as "the drop's item first"
+  assert loot.asked_item(outs:) == Ok(dropped) as "the drop's item first"
   let #(saved, outs) =
     driver.steps(state: asked, rules: listed, messages: [
       loot.answered(
@@ -217,7 +208,7 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   // The end of that input starts the collect item, with no draw.
   assert !list.any(outs, loot.is_draw)
     as "the collect item takes no draw after the drop's"
-  assert asked_item(outs:) == Ok(collected) as "the collect item second"
+  assert loot.asked_item(outs:) == Ok(collected) as "the collect item second"
   let #(done, outs) =
     driver.steps(state: saved, rules: listed, messages: [
       loot.answered(
@@ -294,7 +285,7 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
       loot.answered(store.Bought(amount: 0, made: [drop])),
       loot.end_of_input(),
     ])
-  assert asked_item(outs:) == Ok(collected)
+  assert loot.asked_item(outs:) == Ok(collected)
   let #(after, outs) =
     driver.steps(state: saved, rules: listed, messages: [no_answer])
   let assert [Ends(level: LogError, text:)] =
@@ -375,7 +366,7 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
     ])
   let #(asked, outs) =
     driver.steps(state: used, rules:, messages: [loot.end_of_input()])
-  assert asked_item(outs:) == Ok(20_785)
+  assert loot.asked_item(outs:) == Ok(20_785)
     as "the first use of spawn 11 asks the store for item 20785"
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
@@ -399,7 +390,7 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
     ])
   let #(_, outs) =
     driver.steps(state: other, rules:, messages: [loot.end_of_input()])
-  assert asked_item(outs:) == Ok(20_785)
+  assert loot.asked_item(outs:) == Ok(20_785)
     as "spawn 12 asks the store for the second item"
   assert quest_support.used_of(log: held.quests, quest_id: 7422) == [#(0, 11)]
     as "spawn 11 is remembered for objective 0, as a type 5 use's is, and saved with the log"
@@ -445,7 +436,7 @@ pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Ok(6497)
+  assert loot.asked_item(outs:) == Ok(6497)
     as "the use of the placed spawn asks the store for item 6497"
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
@@ -461,7 +452,7 @@ pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "a second use of the object gives nothing"
   assert quest_support.used_of(log: held.quests, quest_id: 3503)
     == [#(0, spawn)]
@@ -482,7 +473,7 @@ pub fn a_use_with_no_quest_or_a_done_one_gives_no_item_test() -> Nil {
         creature: 11_277,
         spawn:,
       )
-    assert asked_item(outs:) == Error(Nil) as "no open objective, no item"
+    assert loot.asked_item(outs:) == Error(Nil) as "no open objective, no item"
   })
 }
 
@@ -516,7 +507,7 @@ pub fn a_placed_spawns_id_is_the_same_whichever_rows_are_stored_and_a_restart_ke
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "the remembered spawn gives nothing after the restart"
 }
 
@@ -543,7 +534,7 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
   let each_use = fn(state: State, guid: Int) {
     let #(asked, outs) =
       used_then_ended(state:, rules:, from:, creature: 31_760, spawn:)
-    assert asked_item(outs:) == Ok(17_646)
+    assert loot.asked_item(outs:) == Ok(17_646)
       as "each use of the same spawn asks for the item"
     // The first item makes a stack; each later one grows it, which the ask already says.
     let made = case guid {
@@ -559,7 +550,7 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
   let five = list.fold([900, 901, 902, 903, 904], entered.character, each_use)
   let #(_, outs) =
     used_then_ended(state: five, rules:, from:, creature: 31_760, spawn:)
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "5 held of 5: the sixth use gives nothing"
   assert quest_support.used_of(log: five.quests, quest_id: 6646) == []
     as "a spawn that may count again is not remembered"

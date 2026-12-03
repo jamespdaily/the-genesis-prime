@@ -21,10 +21,22 @@
 ////   pane 8503 and is also linked by a creature.
 //// - Quests 9058 and 9059: objectives 16312 and 16315 (item 81821, count 5), edited to the pane
 ////   7534.
+//// - Issue 1745, Map of 2026-12-03 over the client's tables: Item2Family 24 is the client's "Quest
+////   Item" family (text 190358). A drop leaves out an item of that family that a type 4 objective
+////   names, unless an open objective of an Accepted quest still needs it (`short`). Iron Chunk
+////   12542 and Omni-Plasm 14781 (family 27), Tarnished Eldan Gift 38769 and Encrypted Datashard
+////   40490 (family 31) and Handsewn Ultraplate Polyboots 13567 (family 1) are named by type 4
+////   objectives 7706, 16249, 17778, 17903 and 5780 and are general loot. Item 4861 (family 24) is
+////   the activation item of quest 2417 (Item2 `quest2IdActivation`), and 18062, 27903 and 27935
+////   (family 24) are named by no objective, Quest2 or Prerequisite: Jim's decision of 2026-12-03
+////   is that they roll for any player. The edits that point objective 10224 at an item stand in
+////   for no client row: they show that the link and the family decide, as each row's control
+////   changes one of them.
 
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/quest/objective_event.{type Event}
@@ -33,6 +45,7 @@ import gleam/list
 import gleam/option.{None}
 import shared/item/item_expiry_support
 import support/fixture_tables
+import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
 
@@ -319,4 +332,159 @@ pub fn a_pane_of_unions_is_read_through_its_groups_test() -> Nil {
   assert owed(view: both, items: [], event: kill_of(creature: pane_creature))
     == [20_785]
     as "a pane creature of quest 7422's objective gives item 20785"
+}
+
+/// Whether a drop may give the item to a player with this quest view and these bags.
+fn rollable(
+  tables tables: table_store.Tables,
+  view view: QuestView,
+  items items: List(HeldItem),
+  item item: Int,
+) -> Bool {
+  collect_source.rollable(view:, tables:, items:, item: Item2Id(item))
+}
+
+pub fn a_family_24_item_is_needed_only_while_an_open_objective_is_short_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Quest 7422: objective 13917, item 20785 (family 24), count 2.
+  let open = open_at(quest_id: 7422, index: 0)
+  let achieved =
+    quest_support.view_of(rows: [
+      quest_support.active(
+        quest_id: 7422,
+        state: 2,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 0b1,
+        progress: [2],
+      ),
+    ])
+  let done =
+    quest_log.view(
+      log: quest_support.logged(tables:, quest_id: 7422, done: [0]),
+    )
+  list.each(
+    [
+      #("open, none held", open, 0, True),
+      #("open, 1 held of 2", open, 1, True),
+      #("open, 2 held of 2: the count is held", open, 2, False),
+      #("open, 3 held of 2", open, 3, False),
+      #(
+        "the quest is not in the log",
+        quest_support.view_of(rows: []),
+        0,
+        False,
+      ),
+      #("the quest is Achieved (state 2)", achieved, 0, False),
+      #("the objective is done", done, 0, False),
+    ],
+    fn(row) {
+      assert rollable(
+          tables:,
+          view: row.1,
+          items: held(item2: 20_785, count: row.2),
+          item: 20_785,
+        )
+        == row.3
+        as { row.0 }
+    },
+  )
+  // Two open objectives for one item (item 81821 of quests 9058 and 9059's objective 2, made a
+  // family 24 item): the item is needed while either is short.
+  use tables <- fixture_tables.changed(table: "Item2", id: 81_821, with: [
+    #("item2FamilyId", Integer(24)),
+  ])
+  // The saved rows of both quests with the objectives before the item's (0 and 1) done, and
+  // the item's own (2) done or not.
+  let rows = fn(first: List(Int), second: List(Int)) {
+    [
+      quest_support.saved_row(
+        log: quest_support.logged(tables:, quest_id: 9058, done: first),
+        quest_id: 9058,
+      ),
+      quest_support.saved_row(
+        log: quest_support.logged(tables:, quest_id: 9059, done: second),
+        quest_id: 9059,
+      ),
+    ]
+  }
+  let both_open = rows([0, 1], [0, 1])
+  let first_done = rows([0, 1, 2], [0, 1])
+  let both_done = rows([0, 1, 2], [0, 1, 2])
+  list.each(
+    [
+      #("both open, 2 held of 5", both_open, 2, True),
+      #("both open, 5 held of 5", both_open, 5, False),
+      #("one done, the other open and short", first_done, 2, True),
+      #("both done", both_done, 2, False),
+    ],
+    fn(row) {
+      let assert Ok(log) = quest_log.from_rows(rows: row.1, tables:)
+      assert rollable(
+          tables:,
+          view: quest_log.view(log:),
+          items: held(item2: 81_821, count: row.2),
+          item: 81_821,
+        )
+        == row.3
+        as { row.0 }
+    },
+  )
+}
+
+pub fn a_general_loot_item_named_by_an_objective_is_never_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let nothing = quest_support.view_of(rows: [])
+  // Each item, named by objective 10224 (quest 6571's, whose item is 16136 in the client): its
+  // own family keeps it rollable with no quest; made a family 24 item it is refused (control).
+  list.each(
+    [
+      #(12_542, "Iron Chunk, family 27"),
+      #(14_781, "Omni-Plasm, family 27"),
+      #(38_769, "Tarnished Eldan Gift, family 31"),
+      #(40_490, "Encrypted Datashard, family 31"),
+      #(13_567, "Handsewn Ultraplate Polyboots, family 1"),
+    ],
+    fn(row) {
+      use tables <- fixture_tables.changes(edits: [
+        #("QuestObjective", 10_224, [#("data", Integer(row.0))]),
+      ])
+      assert rollable(tables:, view: nothing, items: [], item: row.0)
+        as { row.1 <> ": rolled with no quest" }
+      use tables <- fixture_tables.changes(edits: [
+        #("QuestObjective", 10_224, [#("data", Integer(row.0))]),
+        #("Item2", row.0, [#("item2FamilyId", Integer(24))]),
+      ])
+      assert !rollable(tables:, view: nothing, items: [], item: row.0)
+        as { row.1 <> ", made family 24: the control is refused" }
+    },
+  )
+}
+
+pub fn a_family_24_item_with_no_type_4_link_is_never_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let nothing = quest_support.view_of(rows: [])
+  let tables = fixture_tables.shared()
+  // A start item (4861, Item2 `quest2IdActivation` 2417) and the three with no client tie.
+  list.each(
+    [
+      #(4861, "the activation item of quest 2417"),
+      #(18_062, "no client tie"),
+      #(27_903, "no client tie"),
+      #(27_935, "no client tie"),
+    ],
+    fn(row) {
+      assert rollable(tables:, view: nothing, items: [], item: row.0)
+        as {
+          row.1 <> ": a family 24 item no objective names rolls for any player"
+        }
+      // The control: an objective that names it makes it a quest item.
+      use tables <- fixture_tables.changes(edits: [
+        #("QuestObjective", 10_224, [#("data", Integer(row.0))]),
+      ])
+      assert !rollable(tables:, view: nothing, items: [], item: row.0)
+        as { row.1 <> ", named by a type 4 objective: the control is refused" }
+    },
+  )
 }
