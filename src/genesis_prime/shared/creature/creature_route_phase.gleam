@@ -169,12 +169,32 @@ pub fn restarted(
 /// ahead of a route that repeats by itself and to the end of the pass (`restart_due_ms`, exclusive) of a one-way
 /// route; none when there is none.
 pub fn entry_after(
-  route _route: Route,
-  base_ms _base_ms: Int,
-  cycles _cycles: Int,
-  after_ms _after_ms: Int,
-  target _target: Vector,
-  range _range: Float,
+  route route: Route,
+  base_ms base_ms: Int,
+  cycles cycles: Int,
+  after_ms after_ms: Int,
+  target target: Vector,
+  range range: Float,
 ) -> Option(Int) {
-  None
+  let started = started_ms(route:, base_ms:, cycles:)
+  let from = elapsed_ms(route:, base_ms:, cycles:, now_ms: after_ms) + 1
+  let until = case restart_due_ms(route:, base_ms:, cycles:) {
+    Some(due) -> Some(due - started)
+    None ->
+      option.map(creature_route.period_ms(route:), fn(period) {
+        from + float.truncate(float.ceiling(period)) + 1
+      })
+  }
+  case until {
+    Some(until) ->
+      creature_route.next_entry(
+        route:,
+        from_ms: from,
+        until_ms: until,
+        target:,
+        range:,
+      )
+      |> option.map(fn(entry) { started + entry })
+    None -> None
+  }
 }
