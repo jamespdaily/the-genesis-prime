@@ -20,7 +20,9 @@
 ////
 //// - **The spell** is ItemSpecial.spell4IdOnActivate of Item2.itemSpecialId00; an item with
 ////   none never sends 0x943 (the client answers 0x35b or 0x17), so a use of one is not the
-////   client's. `ItemSpecial.prerequisiteIdGeneric00` gates only the equip check.
+////   client's. A proxy item (Item2.flags 0x4000) takes itemSpecialId00 from its source row,
+////   Item2 74201, which has none (`0x1404445d0.proxy`).
+////   `ItemSpecial.prerequisiteIdGeneric00` gates only the equip check.
 //// - **The second place** is always {300, 0xffffffff} unless the spell is an item on item
 ////   (targetType 6).
 //// - **The unit** the checklist test reads is the player for a Caster target mechanic
@@ -149,8 +151,22 @@ pub fn check(
   |> result.map_error(declined)
 }
 
-/// ItemSpecial.spell4IdOnActivate of the item's ItemSpecial row, when it names one.
+/// The spell the client finds for the item: ItemSpecial.spell4IdOnActivate of the row the
+/// client reads itemSpecialId00 from, which for a proxy item (Item2.flags 0x4000) is the row
+/// GameFormula 1214 names, so a proxy has none (`0x1404445d0.proxy`).
 pub fn spell_of(
+  tables tables: table_store.Tables,
+  row row: item2.Item2,
+) -> Result(Spell4Id, Refusal) {
+  use source <- result.try(
+    item_property.proxy_source(tables:, item: row)
+    |> result.replace_error(NoItemSpell),
+  )
+  own_spell_of(tables:, row: source)
+}
+
+/// ItemSpecial.spell4IdOnActivate of the row's own itemSpecialId00, when it names one.
+pub fn own_spell_of(
   tables tables: table_store.Tables,
   row row: item2.Item2,
 ) -> Result(Spell4Id, Refusal) {
