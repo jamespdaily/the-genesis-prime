@@ -60,6 +60,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/movement/projector
 import gleam/dict
+import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -1640,6 +1641,7 @@ fn load_logging(
   database database: String,
   tables tables: table_store.Tables,
 ) -> #(Result(Nil, content.LoadError), table_store.Key, List(String)) {
+  use <- log_capture.at_level(atom.create("info"))
   let lines = process.new_subject()
   let capture = log_capture.start_all(into: lines)
   let #(loaded, key) = content_support.load_over(database:, tables:)
