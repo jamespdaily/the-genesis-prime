@@ -18,6 +18,7 @@
 ////   (`0x140464240`); a player's BaseCritChance default is read from UnitProperty2 102
 ////   and the severity default is 1.5 (`0x140463e80`).
 
+import genesis_prime/data/message/float32
 import genesis_prime/shared/combat/rating.{Formula}
 import gleam/float
 import gleam/int
@@ -315,6 +316,45 @@ pub fn each_offence_formula_gives_the_clients_chance_for_its_rating_test() -> Ni
         <> " ("
         <> reason
         <> ") gives "
+        <> float.to_string(expected)
+        <> " but the rule gave "
+        <> float.to_string(chance)
+      }
+  })
+}
+
+/// The client's `0x140453b60` works in 32-bit floats (`movss`, `mulss`, the single-precision
+/// `cosf` `0x1408fc950`, the percentage times the 32-bit 0.01 `0x140b79d3c`), so each row's
+/// chance equals the emulated one exactly. The one exception is the cosine-tail row of
+/// formula 1231 at level 50 and rating 36,000: the server's cosine is the 64-bit one rounded
+/// to 32 bits, the client's is its own single-precision routine, and they differ by one unit
+/// in the last place there.
+pub fn the_rating_formula_gives_the_clients_32_bit_value_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(offence_rows, fn(case_) {
+    let #(row, level, base, rating, expected, reason) = case_
+    let chance =
+      rating.to_fraction(formula: row_formula(row:), level:, base:, rating:)
+    let off_by = case row, level, rating {
+      1231, 50, 36_000.0 -> 1
+      _, _, _ -> 0
+    }
+    assert int.absolute_value(
+        float32.to_bits(value: chance) - float32.to_bits(value: expected),
+      )
+      <= off_by
+      as {
+        "GameFormula "
+        <> int.to_string(row)
+        <> " at level "
+        <> int.to_string(level)
+        <> " with base "
+        <> float.to_string(base)
+        <> " and rating "
+        <> float.to_string(rating)
+        <> " ("
+        <> reason
+        <> ") gives the client's "
         <> float.to_string(expected)
         <> " but the rule gave "
         <> float.to_string(chance)
