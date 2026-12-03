@@ -104,6 +104,8 @@ pub type Counts {
     removed: Int,
     stats_written: Int,
     stats_deleted: Int,
+    routes_written: Int,
+    routes_deleted: Int,
   )
 }
 
@@ -115,6 +117,8 @@ pub type Failure {
   Unreadable(file: String, reason: String)
   /// The reader refused the file; nothing was written.
   FileRefused(refusal: Refusal)
+  /// The reader refused `spawn_spline.tsv`; nothing was written.
+  RouteFileRefused(refusal: Refusal)
   /// The schema refused a row: the constraint's name, and the row's id in the
   /// file when the error's detail names it. Nothing was written.
   RowRefused(constraint: String, source_row: Option(Int))
@@ -387,7 +391,7 @@ fn write_spawns(
     work: fn(tx) {
       use batches <- result.try(
         list.sized_chunk(records, batch_size)
-        |> list.try_fold(Counts(0, 0, 0, 0, 0, 0), fn(counts, batch) {
+        |> list.try_fold(Counts(0, 0, 0, 0, 0, 0, 0, 0), fn(counts, batch) {
           write_batch(tx:, batch:, counts:)
         }),
       )
@@ -612,6 +616,11 @@ pub fn describe_refusal(refusal refusal: Refusal) -> String {
   }
 }
 
+/// A sentence for a refusal of the reader of the route file.
+pub fn describe_route_refusal(refusal refusal: Refusal) -> String {
+  describe_refusal(refusal:)
+}
+
 fn describe(failure failure: Failure) -> String {
   case failure {
     NoWorldData ->
@@ -619,6 +628,7 @@ fn describe(failure failure: Failure) -> String {
     Unreadable(file:, reason:) ->
       "the file " <> file <> " could not be read: " <> reason
     FileRefused(refusal:) -> describe_refusal(refusal:)
+    RouteFileRefused(refusal:) -> describe_route_refusal(refusal:)
     RowRefused(constraint:, source_row:) ->
       "the database refused row "
       <> case source_row {

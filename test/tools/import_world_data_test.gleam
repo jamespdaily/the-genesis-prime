@@ -23,8 +23,8 @@ import support/content_support
 import support/database_support
 import support/recording_support
 import tools/import_world_data.{
-  type Counts, BadField, Counts, FileRefused, RepeatedId, RowRefused,
-  UnequalStats, WrongFieldCount, WrongHeader,
+  type Counts, BadField, Counts, FileRefused, RepeatedId, RouteFileRefused,
+  RowRefused, UnequalStats, WrongFieldCount, WrongHeader,
 }
 import tools/owned_test
 
@@ -33,6 +33,14 @@ fn fixture() -> String {
   let assert Ok(text) =
     simplifile.read(content_support.fixture_folder <> "/spawn.tsv")
     as "the planted file is in the repository"
+  text
+}
+
+/// The text of the planted route file: routes of the first three beasts.
+fn route_fixture() -> String {
+  let assert Ok(text) =
+    simplifile.read(content_support.fixture_folder <> "/spawn_spline.tsv")
+    as "the planted route file is in the repository"
   text
 }
 
@@ -61,6 +69,8 @@ pub fn the_planted_file_imports_27_beasts_and_records_its_hash_and_row_count_tes
       removed: 0,
       stats_written: 0,
       stats_deleted: 0,
+      routes_written: 3,
+      routes_deleted: 0,
     )
   assert content_support.count(
       database:,
@@ -70,10 +80,14 @@ pub fn the_planted_file_imports_27_beasts_and_records_its_hash_and_row_count_tes
     as "27 world-database rows, each a Virtual Battle Beast of World 3460"
   assert content_support.psql(
       database:,
-      sql: "select file, sha256, rows from content_import",
+      sql: "select file, sha256, rows from content_import order by file",
     )
-    == "spawn.tsv|" <> digest.sha256(<<fixture():utf8>>) <> "|27"
-    as "the import is recorded with the SHA-256 of the file's bytes and its row count"
+    == "spawn.tsv|"
+    <> digest.sha256(<<fixture():utf8>>)
+    <> "|27\nspawn_spline.tsv|"
+    <> digest.sha256(<<route_fixture():utf8>>)
+    <> "|3"
+    as "each import is recorded with the SHA-256 of the file's bytes and its row count"
 }
 
 pub fn a_second_import_changes_nothing_and_keeps_the_ids_test() -> Nil {
@@ -96,6 +110,8 @@ pub fn a_second_import_changes_nothing_and_keeps_the_ids_test() -> Nil {
       removed: 0,
       stats_written: 0,
       stats_deleted: 0,
+      routes_written: 0,
+      routes_deleted: 0,
     )
     as "nothing is inserted, changed or removed"
   assert content_support.psql(
@@ -140,6 +156,8 @@ pub fn a_changed_row_keeps_its_id_and_a_removed_row_is_deleted_and_server_choice
       removed: 1,
       stats_written: 0,
       stats_deleted: 1,
+      routes_written: 0,
+      routes_deleted: 0,
     )
     as "one row changed back, the extra row removed, and the stat the file does not give deleted"
   assert content_support.psql(
@@ -162,9 +180,19 @@ pub fn a_changed_row_keeps_its_id_and_a_removed_row_is_deleted_and_server_choice
 fn import_text(
   text text: String,
 ) -> #(Result(Counts, import_world_data.Failure), Int) {
+  import_texts(text:, routes: route_fixture())
+}
+
+/// The same with the route file's text chosen too.
+fn import_texts(
+  text text: String,
+  routes routes: String,
+) -> #(Result(Counts, import_world_data.Failure), Int) {
   use folder <- recording_support.in_folder
   let assert Ok(Nil) = simplifile.write(folder <> "/spawn.tsv", text)
     as "the test's file was written"
+  let assert Ok(Nil) = simplifile.write(folder <> "/spawn_spline.tsv", routes)
+    as "the test's route file was written"
   let database = database_support.new_database(on: database_support.shared())
   let result = import_into(database:, folder:)
   #(
@@ -331,6 +359,9 @@ pub fn numbers_as_postgres_writes_them_import_as_the_numbers_they_are_test() -> 
   use folder <- recording_support.in_folder
   let assert Ok(Nil) = simplifile.write(folder <> "/spawn.tsv", text)
     as "the test's file was written"
+  let assert Ok(Nil) =
+    simplifile.write(folder <> "/spawn_spline.tsv", route_fixture())
+    as "the test's route file was written"
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(counts) = import_into(database:, folder:)
     as "the numbers import"
@@ -370,6 +401,325 @@ pub fn a_stat_the_schema_refuses_is_reported_under_its_constraint_with_the_row_o
     ))
     as "the stat's constraint, and the row of the file its spawn came from, not a question mark"
   assert written == 0 as "nothing is written"
+}
+
+/// The route fixture with line `line` (1 is the header) replaced by `text`.
+fn routes_with_line(line line: Int, text text: String) -> String {
+  string.split(route_fixture(), "\n")
+  |> list.index_map(fn(existing, index) {
+    case index + 1 == line {
+      True -> text
+      False -> existing
+    }
+  })
+  |> string.join("\n")
+}
+
+/// The route fixture's line `line` with the tab-separated field `field` (0 is
+/// the id) replaced by `value`.
+fn routes_with_field(
+  line line: Int,
+  field field: Int,
+  value value: String,
+) -> String {
+  let assert Ok(existing) =
+    list.first(list.drop(string.split(route_fixture(), "\n"), line - 1))
+    as "the route fixture has the line"
+  routes_with_line(
+    line:,
+    text: string.split(existing, "\t")
+      |> list.index_map(fn(held, index) {
+        case index == field {
+          True -> value
+          False -> held
+        }
+      })
+      |> string.join("\t"),
+  )
+}
+
+/// Evidence for the reader's rules: the file's seven columns (`spawn_spline.tsv`
+/// of the world database); the speed rule is the client's (`-1` takes the
+/// spline's own timing, a positive speed divides the route length,
+/// `movement_command.kind_5.timing`); the mode is 4 bits of the movement
+/// command (`movement_command.kind_5.fields`); the id is a row of `spawn.tsv`.
+pub fn spawn_route_import_reads_the_exact_header_and_refuses_bad_rows_test() -> Nil {
+  use <- owned_test.run(180_000)
+  list.each(
+    [
+      #(
+        routes_with_line(line: 1, text: "id\tspline_id"),
+        WrongHeader(found: "id\tspline_id"),
+      ),
+      #(
+        routes_with_line(line: 3, text: "29114\t16470"),
+        WrongFieldCount(line: 3, found: 2),
+      ),
+      #(
+        routes_with_field(line: 2, field: 1, value: "abc"),
+        BadField(
+          line: 2,
+          column: "spline_id",
+          value: "abc",
+          wanted: "a whole number",
+        ),
+      ),
+      #(
+        routes_with_field(line: 3, field: 5, value: "NaN"),
+        BadField(line: 3, column: "fy", value: "NaN", wanted: "a finite number"),
+      ),
+      #(
+        routes_with_field(line: 4, field: 0, value: "29113"),
+        RepeatedId(line: 4, id: 29_113),
+      ),
+      #(
+        routes_with_field(line: 2, field: 3, value: "0"),
+        BadField(
+          line: 2,
+          column: "speed",
+          value: "0",
+          wanted: "-1 or a number above 0",
+        ),
+      ),
+      #(
+        routes_with_field(line: 3, field: 3, value: "-2"),
+        BadField(
+          line: 3,
+          column: "speed",
+          value: "-2",
+          wanted: "-1 or a number above 0",
+        ),
+      ),
+      #(
+        routes_with_field(line: 3, field: 2, value: "16"),
+        BadField(
+          line: 3,
+          column: "mode",
+          value: "16",
+          wanted: "a mode from 0 to 15",
+        ),
+      ),
+      #(
+        routes_with_field(line: 3, field: 0, value: "99999"),
+        BadField(
+          line: 3,
+          column: "id",
+          value: "99999",
+          wanted: "the id of a row of spawn.tsv",
+        ),
+      ),
+    ],
+    fn(case_) {
+      let #(routes, refusal) = case_
+      let #(result, written) = import_texts(text: fixture(), routes:)
+      assert result == Error(RouteFileRefused(refusal:))
+        as {
+          "the reader refuses it: "
+          <> import_world_data.describe_route_refusal(refusal)
+        }
+      assert written == 0 as "and nothing is written, the spawns included"
+    },
+  )
+}
+
+/// A row of the route table, read back as text.
+fn stored_routes(database database: String) -> String {
+  content_support.psql(
+    database:,
+    sql: "select string_agg(spawn.source_row || ':' || spawn_route.spline_id || ':' || spawn_route.mode || ':' || spawn_route.speed || ':' || spawn_route.offset_x || ':' || spawn_route.offset_z, ' ' order by spawn.source_row) from spawn_route join spawn on spawn.id = spawn_route.spawn_id",
+  )
+}
+
+/// The import of these two texts into a database that already exists.
+fn import_pair_into(
+  database database: String,
+  text text: String,
+  routes routes: String,
+) -> Result(Counts, import_world_data.Failure) {
+  use folder <- recording_support.in_folder
+  let assert Ok(Nil) = simplifile.write(folder <> "/spawn.tsv", text)
+    as "the test's file was written"
+  let assert Ok(Nil) = simplifile.write(folder <> "/spawn_spline.tsv", routes)
+    as "the test's route file was written"
+  import_into(database:, folder:)
+}
+
+/// The text Postgres refused the statement with, or fails the test when it ran.
+fn refused(database database: String, statement statement: String) -> String {
+  let assert Error(database_support.CommandFailed(output:)) =
+    database_support.psql(
+      with: database_support.settings(),
+      database:,
+      arguments: ["-c", statement],
+    )
+    as { "the statement was refused: " <> statement }
+  output
+}
+
+/// The planted routes, then each rule of the writer in turn: a change keeps the
+/// row, a dropped route and a dropped spawn leave no route, a spawn of the
+/// server's own is left alone, the schema's checks name themselves, and a
+/// refusal in the second batch undoes the first.
+pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_test() -> Nil {
+  use <- owned_test.run(180_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(first) =
+    import_into(database:, folder: content_support.fixture_folder)
+  assert first.routes_written == 3
+  assert stored_routes(database:)
+    == "29113:16469:8:3:0:0 29114:16470:2:-1:4:-2 29115:16471:0:5.5:0:0"
+    as "the three planted routes, offsets as the file gives them"
+  let spawn_of_29114 =
+    content_support.psql(
+      database:,
+      sql: "select spawn_id from spawn_route join spawn on spawn.id = spawn_id where source_row = 29114",
+    )
+  let assert Ok(again) =
+    import_into(database:, folder: content_support.fixture_folder)
+  assert again.routes_written == 0 && again.routes_deleted == 0
+    as "a route that is the same is left alone"
+  // A changed speed updates the row and keeps its spawn.
+  let assert Ok(changed) =
+    import_pair_into(
+      database:,
+      text: fixture(),
+      routes: routes_with_field(line: 3, field: 3, value: "7"),
+    )
+  assert changed.routes_written == 1
+    as "the one route whose speed changed is written"
+  assert stored_routes(database:)
+    == "29113:16469:8:3:0:0 29114:16470:2:7:4:-2 29115:16471:0:5.5:0:0"
+    as "its speed is the file's"
+  assert content_support.psql(
+      database:,
+      sql: "select spawn_id from spawn_route join spawn on spawn.id = spawn_id where source_row = 29114",
+    )
+    == spawn_of_29114
+    as "the changed route keeps its spawn"
+  // A spawn of the server's own with a route is not the file's to remove.
+  content_support.change(
+    database:,
+    sql: "insert into spawn (source, reason, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 'a test', 0, 73464, 3460, 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0); insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) select id, 1, 1, 2, 0, 0, 0 from spawn where source = 'server_choice' and reason = 'a test'",
+  )
+  // A route the file dropped is deleted.
+  let assert Ok(dropped) =
+    import_pair_into(
+      database:,
+      text: fixture(),
+      routes: string.join(
+        list.take(string.split(route_fixture(), "\n"), 2),
+        "\n",
+      )
+        <> "\n",
+    )
+  assert dropped.routes_deleted == 2 && dropped.routes_written == 0
+    as "the two routes the file dropped are deleted and the one it keeps is left"
+  assert stored_routes(database:) == "29113:16469:8:3:0:0"
+    as "the one route the file holds is left"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn_route join spawn on spawn.id = spawn_id where source = 'server_choice'",
+    )
+    == 1
+    as "the server's own route is left alone"
+  // A removed spawn takes its route.
+  let lines = string.split(fixture(), "\n")
+  let assert Ok(_) =
+    import_pair_into(
+      database:,
+      text: string.join(
+        list.filter(lines, fn(line) { !string.starts_with(line, "29113\t") }),
+        "\n",
+      ),
+      routes: string.join(
+        list.take(string.split(route_fixture(), "\n"), 1),
+        "\n",
+      )
+        <> "\n",
+    )
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn_route join spawn on spawn.id = spawn_id where source = 'world_database'",
+    )
+    == 0
+    as "the spawn the file dropped took its route with it"
+  // Each check of the table names itself.
+  let insert = fn(values) {
+    "insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) select id, "
+    <> values
+    <> " from spawn where source = 'server_choice' and reason = 'a test'"
+  }
+  content_support.change(
+    database:,
+    sql: "delete from spawn_route where spawn_id in (select id from spawn where source = 'server_choice')",
+  )
+  list.each(
+    [
+      #("0, 1, 2, 0, 0, 0", "spawn_route_spline_is_positive"),
+      #("1, 16, 2, 0, 0, 0", "spawn_route_mode_is_4_bits"),
+      #("1, 1, 0, 0, 0, 0", "spawn_route_speed_is_walkable"),
+      #("1, 1, -2, 0, 0, 0", "spawn_route_speed_is_walkable"),
+      #("1, 1, 2, 65505, 0, 0", "spawn_route_offset_is_a_half_float"),
+    ],
+    fn(case_) {
+      let output = refused(database:, statement: insert(case_.0))
+      assert string.contains(output, case_.1)
+        as { "the check " <> case_.1 <> " refuses " <> case_.0 }
+    },
+  )
+  a_refusal_in_a_later_batch_of_the_route_file_rolls_back_the_earlier_batches()
+}
+
+/// A refusal in the second batch of the route file undoes the first batch of
+/// both files.
+fn a_refusal_in_a_later_batch_of_the_route_file_rolls_back_the_earlier_batches() -> Nil {
+  // 5,001 spawns and routes: the first batch of 5,000 of each writes, the second
+  // holds a route the schema refuses (spline 0).
+  let assert [header, first, ..] = string.split(fixture(), "\n")
+  let rows =
+    int.range(from: 1, to: 5002, with: [], run: fn(rows, number) {
+      let assert [_, ..rest] = string.split(first, "\t")
+      [string.join([int.to_string(number), ..rest], "\t"), ..rows]
+    })
+    |> list.reverse
+  let text = string.join([header, ..rows], "\n") <> "\n"
+  let routes =
+    string.join(
+      [
+        "id\tspline_id\tmode\tspeed\tfx\tfy\tfz",
+        ..list.map(
+          list.reverse(
+            int.range(from: 1, to: 5002, with: [], run: fn(all, number) {
+              [number, ..all]
+            }),
+          ),
+          fn(number) {
+            int.to_string(number)
+            <> "\t"
+            <> case number {
+              5001 -> "0"
+              _ -> "16469"
+            }
+            <> "\t8\t3\t0\t0\t0"
+          },
+        )
+      ],
+      "\n",
+    )
+    <> "\n"
+  let database = database_support.new_database(on: database_support.shared())
+  assert import_pair_into(database:, text:, routes:)
+    == Error(RowRefused(
+      constraint: "spawn_route_spline_is_positive",
+      source_row: Some(5001),
+    ))
+    as "refused under the constraint's name, with the row of the route file"
+  assert content_support.count(
+      database:,
+      sql: "select (select count(*) from spawn where source = 'world_database') + (select count(*) from spawn_route)",
+    )
+    == 0
+    as "both files rolled back with the one transaction"
 }
 
 pub fn the_transaction_waits_for_every_statement_of_the_whole_world_database_test() -> Nil {
