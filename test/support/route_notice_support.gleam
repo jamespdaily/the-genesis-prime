@@ -1,8 +1,10 @@
 //// What the tests of a patroller's notice share: a route built from stops, and the one-millisecond scan of
-//// `drawn_at` that the search for the next entry is checked against.
+//// `drawn_at` that the search for the next entry is checked against, and the place the route's clock has brought a
+//// walker to.
 
 import genesis_prime/data/kind/spline_kind.{type Kind}
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
+import genesis_prime/shared/creature/creature_route_phase
 import gleam/bool
 import gleam/float
 import gleam/int
@@ -135,4 +137,23 @@ fn scan_from(
     True -> Some(at_ms)
     False -> scan_from(route:, at_ms: at_ms + 1, until_ms:, target:, range:)
   }
+}
+
+/// The place the route's clock has brought the walker to at monotonic time `at_ms`: the drawn place at the elapsed
+/// time of the pass `cycles_at` counts there (the offset applied).
+pub fn walker(
+  route route: Route,
+  base_ms base_ms: Int,
+  at_ms at_ms: Int,
+) -> Vector {
+  let cycles = creature_route_phase.cycles_at(route:, base_ms:, now_ms: at_ms)
+  creature_route.drawn_at(
+    route:,
+    elapsed_ms: creature_route_phase.elapsed_ms(
+      route:,
+      base_ms:,
+      cycles:,
+      now_ms: at_ms,
+    ),
+  )
 }

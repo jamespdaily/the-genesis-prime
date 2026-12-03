@@ -198,3 +198,22 @@ pub fn entry_after(
     None -> None
   }
 }
+
+/// Where and when a runner that left the route catches it again: the monotonic time and the route's drawn place
+/// at it.
+pub type Rejoin {
+  Rejoin(at_ms: Int, place: Vector)
+}
+
+/// The first monotonic time from `now_ms` at which a runner starting at `from` and running `speed` units a second
+/// has run as far as the route's drawn place (with the offset, at the route's clock: `base_ms` and the passes
+/// `cycles_at` counts) is from `from`, with that place, or none when the route is not caught within the horizon.
+pub fn rejoin(
+  route _route: Route,
+  base_ms _base_ms: Int,
+  now_ms _now_ms: Int,
+  from _from: Vector,
+  speed _speed: Float,
+) -> Option(Rejoin) {
+  None
+}
