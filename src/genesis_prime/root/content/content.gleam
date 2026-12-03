@@ -13,6 +13,9 @@
 //// `creature_auto_attack` rows (genesis_prime/root/content/creature_auto_attack) do its attacks.
 //// The kinds are selected before the spawns, since a spawn's attack is its kind's
 //// spell.
+//// A creature with no attack row of its own is given the shared attack of the weapon it
+//// holds before the kinds are selected (genesis_prime/shared/creature/creature_attack_guess),
+//// as auto-attack rows built in memory, so the guess is never stored.
 ////
 //// - **Where a row comes from.** Every content table has `source` (a row of the
 ////   `content_source` table: `world_database`, `retail_record`, `server_choice`,
@@ -166,6 +169,7 @@ import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
@@ -454,6 +458,31 @@ fn read(
     Ok(..) -> []
     Error(refusals) -> refusals
   }
+  let factions = creature_faction.select(rows: faction_rows, tables:)
+  let faction_refusals = result.unwrap_error(factions, or: [])
+  // With a faction row refused, the spawns are checked with the factions the load
+  // took, so the start names a bad spawn too.
+  let factions_for_spawns = case factions {
+    Ok(factions) -> factions
+    Error(..) -> creature_faction.taken_of(rows: faction_rows, tables:)
+  }
+  // A creature with no attack row of its own, that fights and has a spawn a player can
+  // attack, strikes with the shared attack of the weapon it holds: a guess built here from
+  // the tables, handed to the kinds as auto-attack rows after the table's and never stored.
+  let guessed =
+    creature_attack_guess.plan_of_rows(
+      tables:,
+      kind_rows:,
+      special_rows:,
+      auto_attack_rows:,
+      spawn_rows: rows,
+      factions: factions_for_spawns,
+    )
+  let auto_attack_rows =
+    list.append(
+      auto_attack_rows,
+      creature_attack_guess.guess_rows(derived: guessed),
+    )
   let kinds =
     creature_kind.select(
       rows: kind_rows,
@@ -492,14 +521,6 @@ fn read(
       tables:,
     )
   let route_refusals = result.unwrap_error(routes, or: [])
-  let factions = creature_faction.select(rows: faction_rows, tables:)
-  let faction_refusals = result.unwrap_error(factions, or: [])
-  // With a faction row refused, the spawns are checked with the factions the load
-  // took, so the start names a bad spawn too.
-  let factions_for_spawns = case factions {
-    Ok(factions) -> factions
-    Error(..) -> creature_faction.taken_of(rows: faction_rows, tables:)
-  }
   // The ground of each world, read for the stored rows' squares; the placed rows stand
   // on it where their marker does.
   let grounds = content_terrain.grounds(tables:, rows:, read: terrain)
@@ -585,6 +606,9 @@ fn read(
         )
       })
       list.each(objective_spawn.report(placed:), fn(line) {
+        runtime.log(step.LogInfo, line, step.no_one)
+      })
+      list.each(creature_attack_guess.report(derived: guessed), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
       log_levels_out_of_range(selection)

@@ -89,6 +89,7 @@ import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn
@@ -576,23 +577,51 @@ fn named_find(
   )
 }
 
-/// The creature kinds the load selects from the play database's creature_kind and
-/// creature_special rows, or why a query failed.
+/// The creature kinds the load selects from the play database's creature_kind, creature_special
+/// and creature_auto_attack rows, with the held-weapon guesses it adds for the spawn rows and
+/// factions, or why a query failed.
 fn kinds_selected(
   db db: pog.Connection,
   tables tables: store.Tables,
-) -> Result(Result(creature_kind.Kinds, List(refusal.Refusal)), pog.QueryError) {
+  spawn_rows spawn_rows: List(spawn.Row),
+  factions factions: creature_faction.Factions,
+) -> Result(
+  #(
+    Result(creature_kind.Kinds, List(refusal.Refusal)),
+    creature_attack_guess.Derived,
+  ),
+  pog.QueryError,
+) {
   case content_creature_kind.rows(db) {
     Error(content_creature_kind.QueryFailed(reason:)) -> Error(reason)
-    Error(content_creature_kind.RowsRefused(refusals:)) -> Ok(Error(refusals))
+    Error(content_creature_kind.RowsRefused(refusals:)) ->
+      Ok(#(
+        Error(refusals),
+        creature_attack_guess.Derived(guesses: [], punching: []),
+      ))
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.map(content_creature_auto_attack.rows(db))
-      creature_kind.select(
-        rows: kind_rows,
-        special_rows:,
-        auto_attack_rows:,
-        tables:,
+      let guessed =
+        creature_attack_guess.plan_of_rows(
+          tables:,
+          kind_rows:,
+          special_rows:,
+          auto_attack_rows:,
+          spawn_rows:,
+          factions:,
+        )
+      #(
+        creature_kind.select(
+          rows: kind_rows,
+          special_rows:,
+          auto_attack_rows: list.append(
+            auto_attack_rows,
+            creature_attack_guess.guess_rows(derived: guessed),
+          ),
+          tables:,
+        ),
+        guessed,
       )
     }
   }
@@ -635,46 +664,72 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
         Ok(rows) ->
           case
             rating.build(tables:),
-            kinds_selected(db:, tables:),
             content_creature_faction.rows(db)
             |> result.map(fn(faction_rows) {
               creature_faction.select(rows: faction_rows, tables:)
             })
           {
-            Error(error), _, _ -> rating.describe(error:)
-            Ok(_), Error(error), _ ->
-              "The spawn coverage needs the creature_kind and creature_special tables: "
-              <> worker.describe_query_error(error)
-            Ok(_), Ok(Error(refusals)), _ ->
-              "The spawn coverage needs creature kinds the load takes: "
-              <> string.join(list.map(refusals, refusal.describe), "; ")
-            Ok(_), Ok(_), Error(error) ->
+            Error(error), _ -> rating.describe(error:)
+            Ok(_), Error(error) ->
               "The spawn coverage needs the creature_faction table: "
               <> worker.describe_query_error(error)
-            Ok(_), Ok(_), Ok(Error(refusals)) ->
+            Ok(_), Ok(Error(refusals)) ->
               "The spawn coverage needs creature factions the load takes: "
               <> string.join(list.map(refusals, refusal.describe), "; ")
-            Ok(formulas), Ok(Ok(kinds)), Ok(Ok(factions)) ->
-              string.join(
-                [
-                  "Spawns that start, by world:",
-                  ..list.map(
-                    spawn.select(
-                      rows:,
-                      tables:,
-                      formulas:,
-                      kinds:,
-                      factions:,
-                      vendor_creatures: set.new(),
-                    ).coverage,
-                    fn(coverage) { "- " <> spawn.describe_coverage(coverage:) },
+            Ok(formulas), Ok(Ok(factions)) ->
+              case kinds_selected(db:, tables:, spawn_rows: rows, factions:) {
+                Error(error) ->
+                  "The spawn coverage needs the creature_kind and creature_special tables: "
+                  <> worker.describe_query_error(error)
+                Ok(#(Error(refusals), _)) ->
+                  "The spawn coverage needs creature kinds the load takes: "
+                  <> string.join(list.map(refusals, refusal.describe), "; ")
+                Ok(#(Ok(kinds), guessed)) ->
+                  spawn_coverage_text(
+                    tables:,
+                    rows:,
+                    formulas:,
+                    kinds:,
+                    factions:,
+                    guessed:,
                   )
-                ],
-                "\n",
-              )
+              }
           }
       }
   }
+}
+
+/// The spawns that start by world, then the attack guesses by creature.
+fn spawn_coverage_text(
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
+  formulas formulas: rating.Formulas,
+  kinds kinds: creature_kind.Kinds,
+  factions factions: creature_faction.Factions,
+  guessed guessed: creature_attack_guess.Derived,
+) -> String {
+  let started =
+    spawn.select(
+      rows:,
+      tables:,
+      formulas:,
+      kinds:,
+      factions:,
+      vendor_creatures: set.new(),
+    ).coverage
+  string.join(
+    list.flatten([
+      ["Spawns that start, by world:"],
+      list.map(started, fn(coverage) {
+        "- " <> spawn.describe_coverage(coverage:)
+      }),
+      ["", "Attack guesses, by creature:"],
+      list.map(creature_attack_guess.report(derived: guessed), fn(line) {
+        "- " <> line
+      }),
+    ]),
+    "\n",
+  )
 }
 
 /// A line for each engine that declares a type no row uses, one for each that

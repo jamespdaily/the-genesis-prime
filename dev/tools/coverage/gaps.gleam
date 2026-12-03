@@ -53,6 +53,7 @@ import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_special
@@ -123,6 +124,7 @@ pub fn registry() -> List(Entry) {
     creature_control.gaps(),
     creature.gaps(),
     creature_fight.gaps(),
+    creature_attack_guess.gaps(),
     creature_special.gaps(),
     creature_drop.gaps(),
     creature_route.gaps(),
