@@ -78,6 +78,11 @@ pub fn area_pickable(
   || set.contains(kill_named, creature.id)
 }
 
+/// Whether a player cannot target the creature of the Creature2 row (its flags have bit 0).
+pub fn untargetable(creature creature: Creature2) -> Bool {
+  int.bitwise_and(creature.flags, untargetable_flag) != 0
+}
+
 /// Whether the creature of the Creature2 row takes part in combat. A creature a kill objective
 /// names does (`kill_named`). Any other does not when the client draws it as a lying body, or
 /// when its flags have bit 0 (a player cannot target it) and it has no attack row of its own
@@ -88,8 +93,7 @@ pub fn fights(
   has_attack_row has_attack_row: Bool,
   creature creature: Creature2,
 ) -> Bool {
-  let untargetable_and_unarmed =
-    int.bitwise_and(creature.flags, untargetable_flag) != 0 && !has_attack_row
+  let untargetable_and_unarmed = untargetable(creature:) && !has_attack_row
   area_pickable(kill_named:, creature:)
   && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
 }

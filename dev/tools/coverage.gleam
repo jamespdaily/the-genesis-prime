@@ -601,13 +601,15 @@ fn kinds_selected(
       ))
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
-      use auto_attack_rows <- result.map(content_creature_auto_attack.rows(db))
+      use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
+      use retail_rows <- result.map(content_creature_auto_attack.retail_rows(db))
       let guessed =
         creature_attack_guess.plan_of_rows(
           tables:,
           kind_rows:,
           special_rows:,
           auto_attack_rows:,
+          retail_rows:,
           spawn_rows:,
           factions:,
         )
