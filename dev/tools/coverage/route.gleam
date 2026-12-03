@@ -13,7 +13,6 @@
 //// The play database's spawns and routes are read (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`
 //// and `PGDATABASE`); when they cannot be read the row says so.
 
-import genesis_prime/platform/store/worker
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_unit_type
 import gleam/int
@@ -22,23 +21,17 @@ import gleam/result
 import gleam/string
 import pog
 import tools/coverage/gaps
+import tools/coverage/play_row
 import tools/coverage/sql
-import tools/dev_database
 
 /// The row of the measure for the play database, or why it cannot be measured.
 pub fn report() -> String {
-  case dev_database.connect() {
-    Error(failure) ->
-      "The route coverage needs the play database: "
-      <> dev_database.describe(failure, "read the spawns and the routes")
-    Ok(db) ->
-      case row(db:) {
-        Ok(text) -> text
-        Error(error) ->
-          "The route coverage needs the spawn and route tables (run the migrations and the imports on the play database): "
-          <> worker.describe_query_error(error)
-      }
-  }
+  play_row.report(
+    what: "route",
+    reads: "read the spawns and the routes",
+    tables: "spawn and route tables",
+    row: fn(db) { row(db:) },
+  )
 }
 
 /// The row of the measure from the database's spawns and routes.

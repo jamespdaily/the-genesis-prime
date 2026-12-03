@@ -28,7 +28,6 @@ import genesis_prime/shared/creature/creature_route_book.{
   type RouteBook, type SpawnRoute, SpawnRoute,
 }
 import genesis_prime/shared/creature/spawn.{type WorldSpawns, RouteBound}
-import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -60,26 +59,24 @@ pub fn rows(db db: pog.Connection) -> Result(List(SpawnRoute), pog.QueryError) {
 /// The SHA-256 of the rows as the query returned them, in order: each row's fields as text, one row to a line, so a
 /// route changed, added or dropped changes it (the content manifest holds it beside the spawn rows' digest).
 pub fn rows_digest(rows rows: List(SpawnRoute)) -> String {
-  rows
-  |> list.map(fn(row) {
-    let #(x, y, z) = row.offset
-    string.join(
-      [
-        int.to_string(row.spawn_id),
-        int.to_string(row.world_id),
-        int.to_string(row.spline_id),
-        int.to_string(row.mode),
-        float.to_string(row.speed),
-        float.to_string(x),
-        float.to_string(y),
-        float.to_string(z),
-      ],
-      "\t",
-    )
-  })
-  |> string.join("\n")
-  |> bit_array.from_string
-  |> digest.sha256
+  digest.of_lines(
+    list.map(rows, fn(row) {
+      let #(x, y, z) = row.offset
+      string.join(
+        [
+          int.to_string(row.spawn_id),
+          int.to_string(row.world_id),
+          int.to_string(row.spline_id),
+          int.to_string(row.mode),
+          float.to_string(row.speed),
+          float.to_string(x),
+          float.to_string(y),
+          float.to_string(z),
+        ],
+        "\t",
+      )
+    }),
+  )
 }
 
 /// The book of these rows over the client's splines, or the refusal of the first route that is not one. A table
