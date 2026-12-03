@@ -241,6 +241,39 @@ pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_it
   assert went(effects:) == [] as "the go is written when its round closes"
 }
 
+pub fn a_strike_tells_whether_its_player_is_dead_by_the_health_it_holds_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A player's health is 0 exactly while it is dead (`player_life`: it dies at 0, and a player
+  // saved at 0 enters dead), so a strike told from a unit at 0 health is a dead player's.
+  let alive = strike_support.attacker()
+  let dead =
+    strike.Attacker(..alive, vitals: damage.Vitals(..alive.vitals, health: 0))
+  list.each([#(alive, False), #(dead, True)], fn(row) {
+    let #(attacker, expected) = row
+    let #(_, effects) =
+      strike.begin(
+        strike: strike.new(),
+        selection: selection(
+          asked: asked(cast_id: 5, phase: 0),
+          units: [10],
+          damaging: True,
+        ),
+        attacker:,
+        formulas: rating_support.formulas(),
+        entropy: entropy(rolls: [#(0, 0, 0)]),
+        gate: strike_support.passes_all(),
+        now: at(ms: 1000),
+      )
+    let assert [#(_, _, strike_tell.Strike(striker:, ..))] =
+      strike_support.creatures_told(effects:)
+      as "one strike"
+    let assert strike_tell.PlayerStriker(dead:, ..) = striker
+      as "a player's strike"
+    assert dead == expected
+      as "the strike tells whether its player is dead by its health"
+  })
+}
+
 pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_and_the_players_base_chances_test() -> Nil {
   use <- owned_test.run(5000)
   let novice = attacker_support.novice()

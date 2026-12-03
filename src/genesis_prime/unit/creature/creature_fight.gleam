@@ -642,7 +642,8 @@ pub type Sighting {
 /// `tagger`, the unit of the player whose strike landed first in this fight, told to the viewers in
 /// 0x93e: it is set by the first strike that leaves the creature fighting, cleared by the leash and a
 /// despawn, and kept by a kill (the corpse keeps its tag, so a viewer that comes later is created with
-/// it). A fight a walk-in started has none until a strike lands.
+/// it). A fight a walk-in started has none until a strike lands, and a strike its player's connection
+/// tells after the player's death (`StruckBy.striker_dead`) tags no one.
 pub opaque type State {
   State(
     status: Status,
@@ -695,7 +696,8 @@ pub type Input {
   /// of move `seq`; its race's hit radius is `hit_radius`.
   TargetMoved(by: UnitAddress, place: Place, seq: Int, hit_radius: Float)
   /// A player's strike landed on the creature for `threat`
-  /// (`threat_of`), from `place` of move `seq`; its race's hit radius is `hit_radius`.
+  /// (`threat_of`), from `place` of move `seq`; its race's hit radius is `hit_radius`;
+  /// `striker_dead` is whether the player was dead as it told the strike.
   StruckBy(
     by: UnitAddress,
     unit_id: Int,
@@ -913,12 +915,13 @@ fn stepped(
         Fighting(..), _ | Resting, _ | Returning(..), _ -> #(state, [])
       }
     }
-    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, threat:, ..) -> {
+    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, striker_dead:, threat:) -> {
       use <- bool.guard(when: !set.contains(viewers, by), return: #(state, []))
       let state = sighted(state:, by:, unit_id:, place:, seq:, hit_radius:)
       case alive {
         False -> #(state, [])
-        True -> threatened_by(state:, fighter:, by:, threat:, now_ms:)
+        True ->
+          threatened_by(state:, fighter:, by:, striker_dead:, threat:, now_ms:)
       }
     }
     Unseen(by:) -> fell(state:, fighter:, by:, now_ms:)
@@ -1619,18 +1622,18 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
   }
 }
 
-/// A viewer's strike adds its threat: a resting creature
-/// starts a fight with it; a fighting one adds to its entry, naming a new top entry
-/// as its target (0x908), and any other entry's new threat in 0x90a. A creature that does
-/// not fight (`Fighter.fights`) takes the strike and starts no fight.
+/// A viewer's strike, and the tag it leaves: the first striker that leaves the fight going tags
+/// the creature, unless it is dead as it tells the strike (it threatens the creature all the same).
 fn threatened_by(
   state state: State,
   fighter fighter: Fighter,
   by by: UnitAddress,
+  striker_dead striker_dead: Bool,
   threat threat: Float,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, effects) = struck_at(state:, fighter:, by:, threat:, now_ms:)
+  use <- bool.guard(when: striker_dead, return: #(state, effects))
   case state.tagger, state.status {
     None, Fighting(..) -> {
       let unit_id = unit_of(state:, by:)
@@ -1656,7 +1659,10 @@ fn untagged(state state: State) -> #(State, List(Effect)) {
   }
 }
 
-/// The strike's effect on the fight, before the tag.
+/// A viewer's strike adds its threat: a resting creature
+/// starts a fight with it; a fighting one adds to its entry, naming a new top entry
+/// as its target (0x908), and any other entry's new threat in 0x90a. A creature that does
+/// not fight (`Fighter.fights`) takes the strike and starts no fight.
 fn struck_at(
   state state: State,
   fighter fighter: Fighter,
