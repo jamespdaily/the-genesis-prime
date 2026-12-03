@@ -30,6 +30,7 @@
 ////   guess and a group difference is left out (Jim, 2026-12-03).
 
 import genesis_prime/shared/creature/creature_unit_type
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -175,9 +176,7 @@ pub fn plan(
 ) -> List(Outcome) {
   let spawns_of =
     list.filter(spawned, fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      result.is_ok(is_fighting(entity_type: row.entity_type))
     })
     |> list.group(fn(row) { row.creature_id })
   let population =
@@ -199,9 +198,7 @@ pub fn plan(
         population,
         dict.new(),
         fn(by_name, creature) {
-          let assert Ok(name) = dict.get(names, creature.id)
-            as "every creature of the population has a name"
-          dict.upsert(by_name, name, fn(found) {
+          dict.upsert(by_name, plain_name(creature.name), fn(found) {
             list.append(option.unwrap(found, []), [creature.id])
           })
         },
@@ -217,10 +214,15 @@ pub fn plan(
   list.map(population, fn(creature) { outcome_of(context:, creature:) })
 }
 
-/// The name a creature's text gives: the plural marks `{p:..}` and a ` <title>` suffix are
-/// not part of it.
+/// Whether an entity type is a unit type the server fights with (0 and 13).
+pub fn is_fighting(entity_type entity_type: Int) -> Result(Nil, Nil) {
+  creature_unit_type.of_entity_type(entity_type:) |> result.replace(Nil)
+}
+
+/// The name a creature's text gives: the plural marks `{p:..}`, a ` <title>` suffix and the
+/// spaces around the text are not part of it (eight creature names end in a space).
 fn plain_name(text: String) -> String {
-  let name = retail_creature_spell.without_plural_marks(text:)
+  let name = retail_creature_spell.without_plural_marks(text:) |> string.trim
   case string.ends_with(name, ">") {
     False -> name
     True ->
@@ -260,9 +262,11 @@ fn outcome_of(
             choose_list(page:, item2_ids: context.inputs.item2_ids),
             left_out(NoUsableList),
           )
-          use <- bool_guard(
-            list.all(spawns, fn(row) { matches(context:, page:, spawn: row) }),
-            left_out(SpawnOutsideTheZone),
+          use <- bool.guard(
+            when: !list.all(spawns, fn(row) {
+              matches(context:, page:, spawn: row)
+            }),
+            return: left_out(SpawnOutsideTheZone),
           )
           fit(context:, creature:, name:, page:, chosen:, total:)
         }
@@ -282,17 +286,6 @@ fn or_left_out(
   case result {
     Ok(value) -> next(value)
     Error(Nil) -> otherwise
-  }
-}
-
-fn bool_guard(
-  that: Bool,
-  otherwise: Outcome,
-  next: fn() -> Outcome,
-) -> Outcome {
-  case that {
-    True -> next()
-    False -> otherwise
   }
 }
 
@@ -445,16 +438,16 @@ fn areas_of(
   areas areas: Set(Int),
   steps steps: Int,
 ) -> Set(Int) {
-  case area == 0 || steps == 0 || set.contains(areas, area) {
-    True -> areas
-    False ->
-      areas_of(
-        parents:,
-        area: result.unwrap(dict.get(parents, area), 0),
-        areas: set.insert(areas, area),
-        steps: steps - 1,
-      )
-  }
+  use <- bool.guard(
+    when: area == 0 || steps == 0 || set.contains(areas, area),
+    return: areas,
+  )
+  areas_of(
+    parents:,
+    area: result.unwrap(dict.get(parents, area), 0),
+    areas: set.insert(areas, area),
+    steps: steps - 1,
+  )
 }
 
 /// The versions in the order a list is taken: the newest game version first, a table with

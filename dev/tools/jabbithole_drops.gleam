@@ -22,6 +22,7 @@
 //// - **A line that is not JSON, or lacks a field the reader needs,** refuses the whole file
 ////   naming its line (the first is line 1).
 
+import gleam/bool
 import gleam/dynamic/decode
 import gleam/int
 import gleam/json
@@ -93,6 +94,32 @@ type Raw {
   )
 }
 
+/// Why a line is refused.
+type Why {
+  /// The line is not JSON, or lacks a field the reader needs.
+  NotRead(error: json.DecodeError)
+  /// The page names one version label on two tables.
+  RepeatedLabel
+  /// The rows of one table hold two kills figures.
+  TwoKills
+  /// A row's cell is not what its fields and printed share allow.
+  BadCell(text: String, problem: CellProblem)
+}
+
+/// What is wrong with a cell.
+type CellProblem {
+  NotACell
+  OtherFigures
+  DropsOutOfRange
+  WrongShare(decimals: Int)
+}
+
+/// A cell's text `24.62% (16/65)` read: the share's digits (2462), its decimals (2), the
+/// drops and the kills.
+type Cell {
+  Cell(printed: Int, decimals: Int, drops: Int, kills: Int)
+}
+
 /// Parses the file's text.
 pub fn read(text text: String) -> Result(Reading, Refusal) {
   string.split(text, "\n")
@@ -100,33 +127,7 @@ pub fn read(text text: String) -> Result(Reading, Refusal) {
   |> list.try_fold(
     Reading(pages: [], variants_skipped: 0),
     fn(reading, numbered) {
-      let #(number, line) = numbered
-      case string.trim(line) {
-        "" -> Ok(reading)
-        line -> {
-          use raw <- result.try(
-            json.parse(line, raw_decoder())
-            |> result.map_error(fn(error) {
-              Refusal(line: number, why: why(error))
-            }),
-          )
-          case raw.variant {
-            Some(_) ->
-              Ok(
-                Reading(
-                  ..reading,
-                  variants_skipped: reading.variants_skipped + 1,
-                ),
-              )
-            None ->
-              page_of(raw)
-              |> result.map(fn(page) {
-                Reading(..reading, pages: [page, ..reading.pages])
-              })
-              |> result.map_error(fn(why) { Refusal(line: number, why:) })
-          }
-        }
-      }
+      read_line(reading:, number: numbered.0, line: string.trim(numbered.1))
     },
   )
   |> result.map(fn(reading) {
@@ -134,9 +135,31 @@ pub fn read(text text: String) -> Result(Reading, Refusal) {
   })
 }
 
-fn page_of(raw: Raw) -> Result(Page, String) {
-  use listings <- result.try(listings_of(raw.tables))
-  Ok(Page(
+/// Adds one line to the reading; an empty line adds nothing.
+fn read_line(
+  reading reading: Reading,
+  number number: Int,
+  line line: String,
+) -> Result(Reading, Refusal) {
+  use <- bool.guard(when: line == "", return: Ok(reading))
+  let refused = fn(why) { Refusal(line: number, why: why_text(why)) }
+  use raw <- result.try(
+    json.parse(line, raw_decoder())
+    |> result.map_error(fn(error) { refused(NotRead(error:)) }),
+  )
+  case raw.variant {
+    Some(_) ->
+      Ok(Reading(..reading, variants_skipped: reading.variants_skipped + 1))
+    None -> {
+      use page <- result.map(page_of(raw) |> result.map_error(refused))
+      Reading(..reading, pages: [page, ..reading.pages])
+    }
+  }
+}
+
+fn page_of(raw: Raw) -> Result(Page, Why) {
+  use listings <- result.map(listings_of(raw.tables))
+  Page(
     zone: raw.zone,
     name: raw.name,
     url: raw.url,
@@ -144,28 +167,22 @@ fn page_of(raw: Raw) -> Result(Page, String) {
     rank: raw.rank,
     eliteness: raw.eliteness,
     listings:,
-  ))
+  )
 }
 
 /// The page's tables as lists: a repeated version label is refused, a table with no row
 /// holds no list.
-fn listings_of(tables: List(RawTable)) -> Result(List(Listing), String) {
+fn listings_of(tables: List(RawTable)) -> Result(List(Listing), Why) {
   let labels = list.map(tables, fn(table) { table.version })
-  case list.length(list.unique(labels)) == list.length(labels) {
-    False -> Error("the page repeats a version label")
-    True ->
-      list.try_fold(tables, [], fn(listings, table) {
-        use listing <- result.map(listing_of(table))
-        case listing {
-          Some(listing) -> [listing, ..listings]
-          None -> listings
-        }
-      })
-      |> result.map(list.reverse)
-  }
+  use <- bool.guard(
+    when: list.length(list.unique(labels)) != list.length(labels),
+    return: Error(RepeatedLabel),
+  )
+  list.try_map(tables, listing_of)
+  |> result.map(option.values)
 }
 
-fn listing_of(table: RawTable) -> Result(Option(Listing), String) {
+fn listing_of(table: RawTable) -> Result(Option(Listing), Why) {
   case table.rows {
     [] -> Ok(None)
     [first, ..] -> {
@@ -175,42 +192,36 @@ fn listing_of(table: RawTable) -> Result(Option(Listing), String) {
           Row(item2_id: row.item2_id, drops: row.drops)
         }),
       )
-      case list.all(table.rows, fn(row) { row.kills == first.kills }) {
-        False -> Error("the rows of one table hold two kills figures")
-        True ->
-          Ok(Some(Listing(version: table.version, kills: first.kills, rows:)))
-      }
+      use <- bool.guard(
+        when: !list.all(table.rows, fn(row) { row.kills == first.kills }),
+        return: Error(TwoKills),
+      )
+      Ok(Some(Listing(version: table.version, kills: first.kills, rows:)))
     }
   }
 }
 
 /// Refuses a row whose text and fields disagree, whose drops are 0 or above its kills, or
 /// whose printed share is not 100 x drops / kills rounded half-up to its printed decimals.
-fn check(row: RawRow) -> Result(Nil, String) {
-  let shown = "the cell " <> row.text
-  use #(printed, decimals, text_drops, text_kills) <- result.try(
+fn check(row: RawRow) -> Result(Nil, Why) {
+  let bad = fn(problem) { Error(BadCell(text: row.text, problem:)) }
+  use cell <- result.try(
     parse_chance(row.text)
-    |> result.replace_error(shown <> " is not <share>% (<drops>/<kills>)"),
+    |> result.replace_error(BadCell(text: row.text, problem: NotACell)),
   )
-  case text_drops == row.drops && text_kills == row.kills {
-    False ->
-      Error(shown <> " names other drops or kills than the cell's fields")
-    True ->
-      case row.drops < 1 || row.drops > row.kills {
-        True -> Error(shown <> " has drops of 0 or above its kills")
-        False ->
-          case printed == half_up(row.drops, row.kills, decimals) {
-            True -> Ok(Nil)
-            False ->
-              Error(
-                shown
-                <> " is not the share of its drops and kills rounded half-up to "
-                <> int.to_string(decimals)
-                <> " decimals",
-              )
-          }
-      }
-  }
+  use <- bool.guard(
+    when: cell.drops != row.drops || cell.kills != row.kills,
+    return: bad(OtherFigures),
+  )
+  use <- bool.guard(
+    when: row.drops < 1 || row.drops > row.kills,
+    return: bad(DropsOutOfRange),
+  )
+  use <- bool.guard(
+    when: cell.printed != half_up(row.drops, row.kills, cell.decimals),
+    return: bad(WrongShare(decimals: cell.decimals)),
+  )
+  Ok(Nil)
 }
 
 /// 100 x drops / kills rounded half-up to `decimals` decimals, as a whole number of the
@@ -227,39 +238,59 @@ fn power_of_ten(exponent: Int) -> Int {
   }
 }
 
-/// A cell's text `24.62% (16/65)` as the share's digits (2462), its decimals (2), the
-/// drops and the kills.
-fn parse_chance(text: String) -> Result(#(Int, Int, Int, Int), Nil) {
+fn parse_chance(text: String) -> Result(Cell, Nil) {
   use #(share, rest) <- result.try(string.split_once(text, "% ("))
   use #(counts, close) <- result.try(string.split_once(rest, ")"))
-  use <- require(close == "")
+  use <- bool.guard(when: close != "", return: Error(Nil))
   use #(drops, kills) <- result.try(string.split_once(counts, "/"))
   use drops <- result.try(int.parse(drops))
   use kills <- result.try(int.parse(kills))
-  use <- require(drops >= 0 && kills > 0)
-  use #(printed, decimals) <- result.map(case string.split_once(share, ".") {
-    Ok(#(whole, fraction)) -> {
-      use <- require(fraction != "" && !string.starts_with(fraction, "-"))
-      use whole_number <- result.try(int.parse(whole))
-      use fraction_number <- result.map(int.parse(fraction))
-      #(
-        whole_number * power_of_ten(string.length(fraction)) + fraction_number,
-        string.length(fraction),
-      )
-    }
-    Error(Nil) -> result.map(int.parse(share), fn(whole) { #(whole, 0) })
-  })
-  #(printed, decimals, drops, kills)
+  use <- bool.guard(when: drops < 0 || kills <= 0, return: Error(Nil))
+  use #(printed, decimals) <- result.map(parse_share(share))
+  Cell(printed:, decimals:, drops:, kills:)
 }
 
-fn require(that: Bool, next: fn() -> Result(a, Nil)) -> Result(a, Nil) {
-  case that {
-    True -> next()
-    False -> Error(Nil)
+/// A share's digits and decimals: `24.62` is 2462 and 2.
+fn parse_share(share: String) -> Result(#(Int, Int), Nil) {
+  case string.split_once(share, ".") {
+    Error(Nil) -> int.parse(share) |> result.map(fn(whole) { #(whole, 0) })
+    Ok(#(whole, fraction)) -> {
+      use <- bool.guard(
+        when: fraction == "" || string.starts_with(fraction, "-"),
+        return: Error(Nil),
+      )
+      use whole_number <- result.try(int.parse(whole))
+      use fraction_number <- result.map(int.parse(fraction))
+      let decimals = string.length(fraction)
+      #(whole_number * power_of_ten(decimals) + fraction_number, decimals)
+    }
   }
 }
 
-fn why(error: json.DecodeError) -> String {
+/// The sentence for a refusal's reason.
+fn why_text(why: Why) -> String {
+  case why {
+    NotRead(error:) -> why_not_read(error)
+    RepeatedLabel -> "the page repeats a version label"
+    TwoKills -> "the rows of one table hold two kills figures"
+    BadCell(text:, problem:) -> {
+      let cell = "the cell " <> text
+      case problem {
+        NotACell -> cell <> " is not <share>% (<drops>/<kills>)"
+        OtherFigures ->
+          cell <> " names other drops or kills than the cell's fields"
+        DropsOutOfRange -> cell <> " has drops of 0 or above its kills"
+        WrongShare(decimals:) ->
+          cell
+          <> " is not the share of its drops and kills rounded half-up to "
+          <> int.to_string(decimals)
+          <> " decimals"
+      }
+    }
+  }
+}
+
+fn why_not_read(error: json.DecodeError) -> String {
   case error {
     json.UnexpectedEndOfInput -> "the line ends inside its JSON"
     json.UnexpectedByte(byte) -> "the byte " <> byte <> " is not JSON here"

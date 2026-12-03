@@ -17,6 +17,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain
 import genesis_prime/platform/address/spawn_source.{Summoned}
 import genesis_prime/root/content/class_resource as content_class_resource
+import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
@@ -33,6 +34,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_guard_spells
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
@@ -912,6 +914,7 @@ fn put_worlds(
   })
   content_projector_landing.put(key:, landings: projector_support.none())
   content_vendor.put(key:, vendors: vendor.none())
+  content_creature_drop.put(key:, lists: creature_drop.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),

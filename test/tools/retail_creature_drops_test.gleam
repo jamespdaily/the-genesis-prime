@@ -118,7 +118,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
   )
     as "the name and a spawn whose area chain holds the page's WorldZone match"
   // plural marks and a title suffix of the client's text are not part of the name
-  list.each(["Zed{p:s}", "Zed <Boss>"], fn(text) {
+  list.each(["Zed{p:s}", "Zed <Boss>", "Zed "], fn(text) {
     assert gets(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures: [creature(id: 1, name: text)], pages: [zed]),

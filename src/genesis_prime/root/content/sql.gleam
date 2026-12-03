@@ -151,6 +151,7 @@ select
   d.drops
 from creature_drop_list as l
 left join creature_drop as d on d.list_id = l.id
+where l.retired_by_import is null
 order by l.creature_id, d.item2_id;
 "
   |> pog.query

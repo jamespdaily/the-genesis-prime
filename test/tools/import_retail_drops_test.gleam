@@ -11,6 +11,7 @@
 ////   touched, and the table's unique index on an unretired creature refuses a second list.
 //// - A refused file or a failed write leaves the tables as they were: one transaction.
 
+import gleam/int
 import gleam/option.{None, Some}
 import support/content_support
 import support/database_support
@@ -25,6 +26,9 @@ const ant = 101
 const bee = 102
 
 const cat = 103
+
+/// A creature with a list of another source, which has no spawn and no page.
+const dog = 104
 
 fn context() -> retail_creature_drops.Inputs {
   support.context(creatures: [#(ant, "Ant"), #(bee, "Bee"), #(cat, "Cat")])
@@ -83,44 +87,46 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   let both = [
     support.listed_page(name: "Ant", url: "page/ant", drops: 4),
     support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
   ]
-  // the first run adds both lists and records itself
+  // the first run adds the three lists and records itself
   let assert Ok(first) = run(database:, pages: both, mode: write)
     as "the first run finishes"
   assert counts_of(first)
-    == Counts(inserted: 2, changed: 0, retired: 0, unchanged: 0)
-    as "two new lists"
-  assert lists(database:) == 2 && runs(database:) == 1
-    as "two lists and one run are in the tables"
+    == Counts(inserted: 3, changed: 0, retired: 0, unchanged: 0)
+    as "three new lists"
+  assert lists(database:) == 3 && runs(database:) == 1
+    as "three lists and one run are in the tables"
   assert number(
       database:,
       sql: "select lists_added * 100 + lists_retired * 10 + lists_kept from retail_drop_import",
     )
-    == 200
-    as "the run records two added, none retired, none kept"
+    == 300
+    as "the run records three added, none retired, none kept"
   assert number(
       database:,
       sql: "select count(*) from creature_drop where source = 'retail_record' and kills = 10",
     )
-    == 2
+    == 3
     as "each list's row has the source retail_record and the page's kills"
   // a second run of the same input adds and retires nothing
   let assert Ok(second) = run(database:, pages: both, mode: write)
   assert counts_of(second)
-    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
-    as "the second run keeps both lists"
-  assert lists(database:) == 2 as "and adds no list"
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 3)
+    as "the second run keeps all three lists"
+  assert lists(database:) == 3 as "and adds no list"
   assert runs(database:) == 2 as "it still records itself"
   // a changed weight retires the list and writes a new one
   let heavier = [
     support.listed_page(name: "Ant", url: "page/ant", drops: 5),
     support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
   ]
   let assert Ok(third) = run(database:, pages: heavier, mode: write)
   assert counts_of(third)
-    == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 1)
+    == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 2)
     as "one list changed"
-  assert lists(database:) == 3 && active(database:) == 2
+  assert lists(database:) == 4 && active(database:) == 3
     as "the old list is retired and a new one written"
   assert number(
       database:,
@@ -132,6 +138,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   let moved = [
     support.listed_page(name: "Ant", url: "page/ant-moved", drops: 5),
     support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
   ]
   let assert Ok(fourth) = run(database:, pages: moved, mode: write)
   assert counts_of(fourth).changed == 1 as "a new page address changes the list"
@@ -147,6 +154,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
       captured: "20180101000000",
     ),
     support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
   ]
   let assert Ok(fifth) = run(database:, pages: recaptured, mode: write)
   assert counts_of(fifth).changed == 1 as "a new capture changes the list"
@@ -159,6 +167,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
       ]),
     ),
     support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
   ]
   let assert Ok(sixth) = run(database:, pages: reversioned, mode: write)
   assert counts_of(sixth).changed == 1 as "a new version changes the list"
@@ -171,9 +180,11 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   // a list of another source is neither counted nor touched
   content_support.change(
     database:,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (103, 10, 'u', '20170902095552', 'server_choice')",
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values ("
+      <> int.to_string(dog)
+      <> ", 10, 'u', '20170902095552', 'server_choice')",
   )
-  // a read under half of the active retail_record lists is refused: 2 are active, 1 is written
+  // a read under half of the active retail_record lists is refused: 3 are active, 1 is written
   let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
   let before = lists(database:)
   let runs_before = runs(database:)
@@ -187,7 +198,7 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the smaller read is accepted"
   assert active(database:) == 2
-    as "the Bee list stays, the Ant list is retired, the other source's list is untouched"
+    as "the Bee list stays, the Ant and Cat lists are retired, the other source's list is untouched"
   assert number(
       database:,
       sql: "select count(*) from creature_drop_list where source = 'server_choice' and retired_by_import is null",
@@ -200,7 +211,8 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   let assert Ok(dry) = run(database:, pages: both, mode: DryRun)
     as "a dry run finishes"
   assert dry.run == None as "a dry run records no run"
-  assert dry.counts.inserted == 1 as "it counts the Ant list it would add"
+  assert dry.counts.inserted == 2
+    as "it counts the Ant and Cat lists it would add"
   assert lists(database:) == lists_before && runs(database:) == runs_before
     as "and writes nothing"
   // a spawn query with no row of type 0 or 13 refuses with nothing written

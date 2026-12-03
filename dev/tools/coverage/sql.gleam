@@ -46,7 +46,6 @@ select
     where l.creature_id = s.creature_id and l.retired_by_import is null
   ) as has_list
 from spawn as s
-where s.entity_type = 0
 group by s.creature_id, s.entity_type
 order by s.creature_id, s.entity_type;
 "

@@ -67,7 +67,6 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
     as "the refusal names the table, the list and the rule"
   // the coverage row
   let measured = database_support.new_database(on: database_support.shared())
-  content_support.change(database: measured, sql: "delete from spawn")
   support.plant_spawns(database: measured, spawns: [
     #(10_125, 0, 100),
     #(11_705, 0, 100),
@@ -77,6 +76,11 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
     #(13_823, 0, 100),
     #(16_645, 0, 100),
   ])
+  // the rows the migrations seeded are not part of the case
+  content_support.change(
+    database: measured,
+    sql: "delete from spawn where creature_id = 73465",
+  )
   content_support.change(
     database: measured,
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);

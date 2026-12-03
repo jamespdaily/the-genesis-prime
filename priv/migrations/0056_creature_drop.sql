@@ -61,8 +61,10 @@ create table creature_drop (
   item2_id integer not null,
   drops integer not null,
   constraint creature_drop_pkey primary key (list_id, item2_id),
-  constraint creature_drop_list_exists
-    foreign key (list_id) references creature_drop_list (id),
+  constraint creature_drop_source_is_a_content_source
+    foreign key (source) references content_source (name),
+  constraint creature_drop_list_has_this_kills_and_source
+    foreign key (list_id, kills, source) references creature_drop_list (id, kills, source),
   constraint creature_drop_item2_id_is_positive check (item2_id > 0),
   constraint creature_drop_drops_is_within_kills check (drops between 1 and kills)
 );
