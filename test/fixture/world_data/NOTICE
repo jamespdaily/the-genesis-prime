@@ -4,3 +4,5 @@ world-data/spawn.tsv), copied as they are, under that repository's licence, the 
 Affero General Public License, version 3 (the same as this project's). The tests import
 it as the world database's own rows: the 27 Virtual Battle Beasts of the Novice training
 simulation.
+
+test/fixture/world_data/spawn_spline.tsv holds the exact header and three planted routes for the first three spawns above: the speeds, modes and offsets are the tests' own choice (the import tests change them), and the spline is a real one of World 3460 (Spline2 22868 of the client, which passes within 30 units of all three spawns, so a player who sees them sees its route) so the content load builds them. They are not rows of the wildstar-knowledge spawn_spline.tsv.

@@ -452,6 +452,13 @@ type ChildRule {
 /// The child rows the server reads, each with the function that reads it.
 const child_rules = [
   ChildRule(
+    "Spline2Node",
+    "splineId",
+    "Spline2",
+    "ID",
+    "creature_route_book.build (Spline2Node.splineId)",
+  ),
+  ChildRule(
     "Spell4Effects",
     "spellId",
     "Spell4",

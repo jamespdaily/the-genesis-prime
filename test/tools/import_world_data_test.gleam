@@ -453,7 +453,7 @@ pub fn spawn_route_import_reads_the_exact_header_and_refuses_bad_rows_test() -> 
         WrongHeader(found: "id\tspline_id"),
       ),
       #(
-        routes_with_line(line: 3, text: "29114\t16470"),
+        routes_with_line(line: 3, text: "29114\t22868"),
         WrongFieldCount(line: 3, found: 2),
       ),
       #(
@@ -568,7 +568,7 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
     import_into(database:, folder: content_support.fixture_folder)
   assert first.routes_written == 3
   assert stored_routes(database:)
-    == "29113:16469:8:3:0:0 29114:16470:2:-1:4:-2 29115:16471:0:5.5:0:0"
+    == "29113:22868:8:3:0:0 29114:22868:2:-1:4:-2 29115:22868:0:5.5:0:0"
     as "the three planted routes, offsets as the file gives them"
   let spawn_of_29114 =
     content_support.psql(
@@ -589,7 +589,7 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
   assert changed.routes_written == 1
     as "the one route whose speed changed is written"
   assert stored_routes(database:)
-    == "29113:16469:8:3:0:0 29114:16470:2:7:4:-2 29115:16471:0:5.5:0:0"
+    == "29113:22868:8:3:0:0 29114:22868:2:7:4:-2 29115:22868:0:5.5:0:0"
     as "its speed is the file's"
   assert content_support.psql(
       database:,
@@ -615,7 +615,7 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
     )
   assert dropped.routes_deleted == 2 && dropped.routes_written == 0
     as "the two routes the file dropped are deleted and the one it keeps is left"
-  assert stored_routes(database:) == "29113:16469:8:3:0:0"
+  assert stored_routes(database:) == "29113:22868:8:3:0:0"
     as "the one route the file holds is left"
   assert content_support.count(
       database:,
@@ -699,7 +699,7 @@ fn a_refusal_in_a_later_batch_of_the_route_file_rolls_back_the_earlier_batches()
             <> "\t"
             <> case number {
               5001 -> "0"
-              _ -> "16469"
+              _ -> "22868"
             }
             <> "\t8\t3\t0\t0\t0"
           },
