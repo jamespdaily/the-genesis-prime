@@ -641,6 +641,7 @@ pub fn loaded(
         action_sets:,
         reputations:,
         schematics:,
+        reward_tracks: _,
       )
     ->
       Ok(case character.place {

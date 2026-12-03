@@ -221,6 +221,10 @@ pub type SchemaError {
   /// A field is counted by a field that is not an array before it in the same
   /// message or record.
   UnknownCountField(field: String, counted_by: String)
+  /// An array field takes its count from a field that is no unsigned value.
+  CountFieldNotUnsigned(field: String, count_field: String)
+  /// Two array fields take their count from one number field.
+  CountFieldUsedTwice(count_field: String)
   /// Two of a union's variants, never tags and open tags have one kind.
   DuplicateTag(union: String, tag: Int)
   /// A variant, never tag or open tag of a union has a kind at or above the
@@ -1115,6 +1119,13 @@ pub fn describe(error: SchemaError) -> String {
       <> " is counted by "
       <> counted_by
       <> ", which is no array field before it"
+    CountFieldNotUnsigned(field:, count_field:) ->
+      field
+      <> " takes its count from "
+      <> count_field
+      <> ", which is no unsigned value"
+    CountFieldUsedTwice(count_field:) ->
+      count_field <> " is the count of two arrays"
     DuplicateTag(union:, tag:) ->
       union
       <> " gives the kind "

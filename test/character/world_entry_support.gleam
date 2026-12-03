@@ -168,6 +168,7 @@ pub fn loaded_seeing(
     schematics: [],
     visibility:,
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
   )
 }
 
@@ -195,6 +196,7 @@ pub fn loaded_with_spawns(
     schematics: [],
     visibility: dict.new(),
     spawns:,
+    reward_tracks: [],
   )
 }
 
@@ -313,6 +315,7 @@ pub fn loaded_with_unset_and_schematics(
     schematics:,
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
   )
 }
 
@@ -338,6 +341,7 @@ pub fn loaded_with_action_sets(
     schematics: [],
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
   )
 }
 
@@ -355,6 +359,7 @@ fn loaded_answer(
   schematics schematics: List(Int),
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let #(state, _asks) =
     world_entry.take(
@@ -377,6 +382,7 @@ fn loaded_answer(
         unset:,
         action_sets:,
         schematics:,
+        reward_tracks:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -631,9 +637,30 @@ pub fn entry_at(
       quests:,
       currencies:,
       reputations:,
+      reward_tracks: [],
       now:,
     ))
   #(effects, entered)
+}
+
+/// `entry_at` for a character the store holds these reward track rows for.
+pub fn entry_with_reward_tracks(
+  tables tables: table_store.Tables,
+  character character: Character,
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
+) -> List(world_entry.Effect) {
+  let Played(effects:, ..) =
+    played_in(answered_holding(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      quests: [],
+      currencies: [],
+      reputations: [],
+      reward_tracks:,
+      now: now(),
+    ))
+  effects
 }
 
 /// `entry_at` with the character the entry builds beside the unit.
@@ -667,6 +694,7 @@ pub fn answered_at(
     quests:,
     currencies: [],
     reputations: [],
+    reward_tracks: [],
     now:,
   )
 }
@@ -678,6 +706,7 @@ fn answered_holding(
   quests quests: List(QuestRow),
   currencies currencies: List(store.HeldCurrency),
   reputations reputations: List(store.HeldReputation),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   now now: Now,
 ) -> world_entry.Joined {
   let assert #(_, world_entry.Join(state:, ..)) =
@@ -695,6 +724,7 @@ fn answered_holding(
       schematics: [],
       visibility: dict.new(),
       spawns: spawn_id.LoadedSpawns(ids: set.new()),
+      reward_tracks:,
     )
     as "the store holds the character, its place and its level's row"
   joined_state(state:, tables:, character:, place: join_place(), now:)

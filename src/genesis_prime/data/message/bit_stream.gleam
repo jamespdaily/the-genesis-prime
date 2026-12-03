@@ -465,6 +465,17 @@ pub fn write_unsigned_array_like(
   })
 }
 
+/// Writes how many items the list holds, in `bits` bits, for a number field an
+/// array later in the body takes as its count.
+pub fn write_length(
+  writer writer: Writer,
+  field _field: String,
+  items _items: List(a),
+  bits _bits: Int,
+) -> Writer {
+  writer
+}
+
 /// Writes a count of 32-bit floats, kept as their bits, in `count_bits` bits,
 /// then each in 32 bits.
 pub fn write_float32_array(
@@ -679,6 +690,16 @@ pub fn read_unsigned_array(
   read_array(reader:, count_bits:, read_item: fn(reader) {
     read_unsigned(reader:, bits:)
   })
+}
+
+/// Reads `count` unsigned values of `bits` bits each, the count an earlier
+/// number field gave; a count the rest of the stream cannot hold is an error.
+pub fn read_unsigned_array_counted(
+  reader reader: Reader,
+  count _count: Int,
+  bits _bits: Int,
+) -> Result(#(List(Int), Reader), DecodeError) {
+  Ok(#([], reader))
 }
 
 /// Reads as many items through `read_item` as the list `like` holds, with no

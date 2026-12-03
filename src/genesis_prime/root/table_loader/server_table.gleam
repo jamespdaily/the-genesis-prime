@@ -64,6 +64,8 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/race
 import genesis_prime/data/table/reward_property
 import genesis_prime/data/table/reward_property_premium_modifier
+import genesis_prime/data/table/reward_track
+import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_base
@@ -178,6 +180,10 @@ import genesis_prime/root/table_loader/requirement
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
 /// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
+/// - RewardTrack and RewardTrackRewards, with Prerequisite, PeriodicQuestGroup and Quest2: the
+///   Contracts window's two reward tracks, each milestone's reward for a class and faction, and
+///   the day's Good contract (genesis_prime/character/reward/contract_track,
+///   genesis_prime/character/reward/good_contract).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -242,6 +248,8 @@ pub fn entries() -> List(store.Entry) {
     race.entry(),
     reward_property.entry(),
     reward_property_premium_modifier.entry(),
+    reward_track.entry(),
+    reward_track_rewards.entry(),
     spell4.entry(),
     spell4_aoe_target_constraints.entry(),
     spell4_base.entry(),

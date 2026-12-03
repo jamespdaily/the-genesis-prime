@@ -1476,6 +1476,7 @@ fn load_character(
         schematics: list.map(schematic_rows, fn(row) {
           row.tradeskill_schematic2_id
         }),
+        reward_tracks: [],
       )
     }
     [] -> NotTheAccounts
