@@ -2334,3 +2334,14 @@ QuestObjective	15021	type 2, kills Creature2 42140	spawn_test, game_connection_f
 QuestObjective	17836	over TargetGroup 8674, kills Creature2 48517	spawn_test, game_connection_fight_test
 QuestObjective	10000	type 2, kills Creature2 28483	spawn_test, game_connection_fight_test
 QuestObjective	10072	over TargetGroup 3220, kills Creature2 27760	spawn_test, game_connection_fight_test
+Spell4	7504	[DEPR_AUTO-ATTACK] Granok_M Rifle - Ranged Auto-Attack #1 (Quick Shot)	retail_creature_spell_test
+Spell4	22659	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #1 (Slice)	retail_creature_spell_test
+Spell4	22660	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #2 (Dice)	retail_creature_spell_test
+Spell4	44262	[AUTO-ATTACK](ct) Guard Humanoid Shared Scythe - Auto Attack #1 (Savage Rip)	retail_creature_spell_test
+Spell4	44263	[AUTO-ATTACK](ct) Guard Humanoid Shared Scythe - Auto Attack #2 (Savage Tear)	retail_creature_spell_test
+Spell4	44267	[AUTO-ATTACK](ct) Guard Humanoid Shared Rifle - Auto Attack (Focused Plasma Shot)	retail_creature_spell_test
+Creature2	18917	Corporal Bridgewater	retail_creature_spell_test
+Creature2	23344	Hungry Thermock Citizen	retail_creature_spell_test
+Creature2	30280	Radiant Sharpshot	retail_creature_spell_test
+Creature2	38641	Wayward Guardian	retail_creature_spell_test
+Creature2	35608	Mistymurk Guard	retail_creature_spell_test

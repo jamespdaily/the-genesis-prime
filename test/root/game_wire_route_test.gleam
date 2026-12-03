@@ -403,8 +403,9 @@ pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test()
     == [Stopped(at: at_walked), Threat, InCombat(True), Ran]
     as "the creature stops where it has walked to (0x638 reset 1 at that place, no walk), holds the player in its threat and in combat, and runs at it with the 0x638 of reset 0"
   // The player runs on, 100 units further from the creature: the chase goes to the leash circle, 55 from where
-  // the creature was first hit and not from its spawn point, which is 30 from there; it leashes, walks to the spawn
-  // point and stands there, with no walk of its route again.
+  // the creature was first hit and not from its spawn point, which is 30 from there; it leashes, runs back to the
+  // place its route has reached (the route's walker goes 0.5 a second, so the runner at 10 catches it in seconds) and
+  // walks its route on from there: the route command of the arrival, no stop at the spawn point.
   game_client.move_to(
     game: player,
     clock: 200,
@@ -417,18 +418,17 @@ pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test()
   let #(later, _have) = read_settled(time:, game: player, have:)
   let said =
     list.append(said_of(frames: fled, unit:), said_of(frames: later, unit:))
-  let home = Stood(at: #(spawn_point_x, 2.5, base.2))
   assert list.filter(said, fn(one) { one != Ran })
     == [
       Stood(at: #(walked_x -. 55.0, 2.5, base.2)),
       Threat,
       InCombat(False),
-      home,
+      Walked,
     ]
-    as "it chases to the circle's edge and stands there, then the threat is erased and the combat ends, and it stands at the spawn point"
+    as "it chases to the circle's edge and stands there, then the threat is erased and the combat ends, and it walks its route again"
   assert list.drop_while(said, fn(one) { one != InCombat(False) })
-    == [InCombat(False), Ran, home]
-    as "after the leash it runs home, once, and stands at the spawn point: no walk of the route"
+    == [InCombat(False), Ran, Walked]
+    as "after the leash it runs back to its route, once, and walks the route on from there: no stand at the spawn point"
   game_client.close(game: player)
   login_support.stop(started)
 }

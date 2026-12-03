@@ -292,7 +292,8 @@ fn size(a: Vector) -> Float {
   result.unwrap(float.square_root(dot(a, a)), 0.0)
 }
 
-fn distance(a: Vector, b: Vector) -> Float {
+/// The straight distance between two places.
+pub fn distance(a: Vector, b: Vector) -> Float {
   size(minus(a, b))
 }
 
@@ -1802,7 +1803,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creature routes",
-      missing: "a patroller that fought does not return to its route, and creatures that share a route are not spaced apart as a group",
+      missing: "a patroller that fought runs back to where its route has reached; the client has no rule for it. One that no runner of its speed can catch within 60 seconds (a route that moves away faster than it runs) walks to its spawn point and stands there",
     ),
     gap.Entry(
       area: "Creature routes",

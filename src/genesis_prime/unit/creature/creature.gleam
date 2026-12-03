@@ -2223,6 +2223,9 @@ fn fought_breaking(
   let route_left =
     is_one_way_route(path: creature_fight.path_of(state: state.fight))
     && !is_one_way_route(path: creature_fight.path_of(state: fight))
+  let route_entered =
+    !is_one_way_route(path: creature_fight.path_of(state: state.fight))
+    && is_one_way_route(path: creature_fight.path_of(state: fight))
   let state = State(..state, fight:)
   let was_held = turn_held(state:)
   let #(state, carried_out) =
@@ -2284,10 +2287,13 @@ fn fought_breaking(
       }
     })
     |> option.from_result
-  // A path that left a one-way route (a first strike, a hold, a throw, a death) ends its restart.
-  let route_cancelled = case route_left {
-    True -> [OwnEffect(step.CancelServiceTimer(timer: route_timer))]
-    False -> []
+  // A path that left a one-way route (a first strike, a hold, a throw, a death) ends its restart; a path that
+  // enters one (the walk back to its route ended) arms the restart for the end of its pass.
+  let route_cancelled = case route_left, route_entered {
+    True, _ -> [OwnEffect(step.CancelServiceTimer(timer: route_timer))]
+    False, True ->
+      route_timer_armed(path: creature_fight.path_of(state: fight), now_ms:)
+    False, False -> []
   }
   let #(state, noticing) =
     notice_armed_for_wanted(state:, fighter:, viewers:, now_ms:)
