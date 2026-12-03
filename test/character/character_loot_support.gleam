@@ -76,6 +76,15 @@ pub fn is_ask(out: Out) -> Bool {
   }
 }
 
+/// The item the store is asked for, when the outs end in an ask for one.
+pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
+  case list.last(outs) {
+    Ok(Ask(request: store.Items(store.BuyFromVendor(item2_id:, ..)), ..)) ->
+      Ok(item2_id.value)
+    _ -> Error(Nil)
+  }
+}
+
 /// The log lines among the outs, with the connection's end counted as the line it carries.
 pub fn lines(outs outs: List(Out)) -> List(String) {
   list.filter_map(outs, fn(out) {

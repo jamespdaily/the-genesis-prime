@@ -6,9 +6,16 @@
 ////   200001 and Item2 4000000 are no rows.
 //// - A list's weight total is the sum of its rows' drops, not its kills: the retail record
 ////   holds 158 lists whose drops sum below their kills.
+//// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
+////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
+////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
+////   `w x 2^32 / t`. The weights stay the retail record's counts of kills that dropped the item:
+////   a drop that is left out is not made up for by another's weight.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
-import genesis_prime/shared/creature/creature_drop.{Drop, DropList, Row}
+import genesis_prime/shared/creature/creature_drop.{
+  type DropList, Drop, DropList, Row,
+}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -170,4 +177,82 @@ pub fn the_pick_never_falls_in_an_empty_interval_test() -> Nil {
     == 20_791
     as "the largest word picks the last item, not a kill past the weights"
   assert creature_drop.pick(list: three, entropy: <<0:32>>) == 12_078
+}
+
+/// A list of three items, as the retail record gives a creature's page.
+fn three() -> DropList {
+  DropList(
+    creature_id: 28_739,
+    observed_kills: 20,
+    drops: [Drop(12_078, 5), Drop(14_838, 3), Drop(20_791, 2)],
+    total_weight: 10,
+    rank_guess: False,
+  )
+}
+
+/// The word that is the first of the points `point` of the weights `total` laid end to end.
+fn first_word_at(point point: Int, total total: Int) -> Int {
+  { point * 4_294_967_296 + total - 1 } / total
+}
+
+pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Some(kept) =
+    creature_drop.only(list: three(), keep: fn(item) { item != 14_838 })
+    as "two items are left"
+  assert kept.total_weight == 7
+    && kept.drops == [Drop(12_078, 5), Drop(20_791, 2)]
+    as "the total is 5 + 2, the sum of the weights left"
+  // The words at the edges of each share, and the first and last word there are.
+  let second_share = first_word_at(point: 5, total: 7)
+  assert second_share == 3_067_833_783
+    as "the first word of the second item's share of 7 is the ceiling of 5 x 2^32 / 7"
+  list.each(
+    [
+      #(0, 12_078),
+      #(second_share - 1, 12_078),
+      #(second_share, 20_791),
+      #(4_294_967_295, 20_791),
+    ],
+    fn(row) {
+      assert creature_drop.pick(list: kept, entropy: <<row.0:size(32)>>)
+        == row.1
+        as {
+          "word " <> int.to_string(row.0) <> " picks a kept item by its weight"
+        }
+    },
+  )
+  // The item that was left out is never the pick, at any edge of the full list's shares.
+  list.each(
+    [0, first_word_at(point: 5, total: 10), first_word_at(point: 8, total: 10)],
+    fn(word) {
+      assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>)
+        != 14_838
+    },
+  )
+}
+
+pub fn only_with_nothing_kept_gives_no_list_and_never_reaches_pick_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert creature_drop.only(list: three(), keep: fn(_) { False }) == None
+    as "pick on a list with no item panics, so a list with none left is no list"
+  assert creature_drop.only(list: three(), keep: fn(_) { True })
+    == Some(three())
+    as "a list that keeps every item is the list as it was"
+}
+
+pub fn only_keeps_the_order_and_weights_of_the_rest_test() -> Nil {
+  use <- owned_test.run(5000)
+  let list = DropList(..three(), observed_kills: 31, rank_guess: True)
+  let assert Some(kept) =
+    creature_drop.only(list:, keep: fn(item) { item != 12_078 })
+  assert kept
+    == DropList(
+      creature_id: 28_739,
+      observed_kills: 31,
+      drops: [Drop(14_838, 3), Drop(20_791, 2)],
+      total_weight: 5,
+      rank_guess: True,
+    )
+    as "the weights are the record's counts as recorded, in the record's order, and the page's kills and rank guess stay"
 }

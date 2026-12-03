@@ -9,21 +9,29 @@
 //// - **The list counts** cover every fighting creature with a list, of any rank: the lists
 ////   that agree with the client's rank, apart from the lists marked `rank_guess` (the page's
 ////   rank differs and no creature of the name fits it).
+//// - **The quest items** are counted by class over the unretired lists' items: gated (an item of
+////   Item2Family 24 that a type 4 objective names, which a drop gives only to a player an open
+////   objective needs: `collect_source.quest_item`) and ungated (family 24 with no such link, so
+////   a start or gate item or one no row ties, which still drops to any player). An item counts
+////   once however many lists hold it, and each class says on how many lists it is.
 //// - **No reason is given per creature:** why a creature has no list is the import run's
 ////   `--list` report.
 ////
 //// The play database's spawns and lists are read (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`
 //// and `PGDATABASE`); when they cannot be read the row says so.
 
+import genesis_prime/character/quest/collect_source
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Item2Id, Creature2Id, Item2Id}
 import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_unit_type
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/result
 import pog
 import tools/coverage/gaps
@@ -45,7 +53,8 @@ pub fn row(
   db db: pog.Connection,
   tables tables: Tables,
 ) -> Result(String, pog.QueryError) {
-  use returned <- result.map(sql.loot_creatures(db))
+  use returned <- result.try(sql.loot_creatures(db))
+  use drop_rows <- result.map(content_creature_drop.rows(db))
   let fighting =
     list.filter(returned.rows, fn(row) {
       result.is_ok(creature_unit_type.of_entity_type(
@@ -76,7 +85,46 @@ pub fn row(
   <> ", rank guess "
   <> int.to_string(guessed)
   <> "\n"
+  <> quest_item_line(tables:, rows: drop_rows)
   <> gaps.render(entries: creature_drop.gaps())
+}
+
+/// The line that counts the quest items on the lists by class: the distinct items and the
+/// lists that hold at least one.
+fn quest_item_line(
+  tables tables: Tables,
+  rows rows: List(creature_drop.Row),
+) -> String {
+  let held =
+    list.filter_map(rows, fn(row) {
+      option.to_result(row.item2_id, Nil)
+      |> result.map(fn(item) { #(row.list_id, Item2Id(item)) })
+    })
+    |> list.unique
+  let gated =
+    list.filter(held, fn(pair) {
+      collect_source.quest_item(tables:, item: pair.1)
+    })
+  let ungated =
+    list.filter(held, fn(pair) {
+      collect_source.of_quest_family(tables:, item: pair.1)
+      && !collect_source.quest_item(tables:, item: pair.1)
+    })
+  "Quest items on drop lists: gated items "
+  <> class_count(gated)
+  <> ", ungated items "
+  <> class_count(ungated)
+  <> "\n"
+}
+
+/// "N (on M lists)": the distinct items of the class and the distinct lists that hold one.
+fn class_count(held: List(#(Int, Item2Id))) -> String {
+  let items = list.map(held, fn(pair) { pair.1 }) |> list.unique
+  let lists = list.map(held, fn(pair) { pair.0 }) |> list.unique
+  int.to_string(list.length(items))
+  <> " (on "
+  <> int.to_string(list.length(lists))
+  <> " lists)"
 }
 
 /// The Creature2Difficulty ids of the solo ranks: the rows with groupValue 0.
