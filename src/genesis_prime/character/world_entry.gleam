@@ -54,10 +54,10 @@
 ////   before the loadout, 0x6BC, 0x636 and 0x61 (0x1403b5ad0, 0x14057a630, 0x1403c74d0,
 ////   and 0x6BC's case 0x1403ecc9b, which does nothing until 0x19B has set the
 ////   player). 0xF1 sets the flag loading's last stage waits on (0x1403b67e0).
-//// - **0x92C** is the player's reward properties, BagSlots and BankSlots at the premium
-////   tier the client was sent (genesis_prime/shared/item/reward_property), sent right after
-////   0x19B at every play and join. Without it the client holds 0 bag slots and
-////   refuses every bag in a bag slot (`opcode.0x92c`). Its place in the burst is the
+//// - **0x92C** is the player's reward properties, every integer property the premium
+////   tier the client was sent gives (genesis_prime/shared/item/reward_property), sent right after
+////   0x19B at every play and join. Without it the client holds 0 for each: no bag slot,
+////   no Trading, no contract slot (`opcode.0x92c`). Its place in the burst is the
 ////   server's own choice; the client does not prove it.
 //// - **0x25E** is the player character's own state (genesis_prime/character/character_state),
 ////   sent once per play right after 0x19B, which sets the player its handler needs
@@ -1601,10 +1601,10 @@ fn joining(
   ])
 }
 
-/// 0x92C with the reward properties the server holds for the player: BagSlots
-/// and BankSlots at the premium tier the client was sent (`reward_property`),
-/// which unlock the four bag slots and the two bank bag slots of the character
-/// window (`opcode.0x92c`).
+/// 0x92C with the reward properties the server holds for the player: each
+/// integer property the premium tier the client was sent gives (`reward_property`),
+/// which the client reads for its trade, bag, bank and contract allowances
+/// (`opcode.0x92c`).
 fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   let values =
     reward_property.premium_values(

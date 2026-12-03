@@ -62,6 +62,7 @@ import genesis_prime/data/table/quest_direction
 import genesis_prime/data/table/quest_direction_entry
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/race
+import genesis_prime/data/table/reward_property
 import genesis_prime/data/table/reward_property_premium_modifier
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
@@ -171,8 +172,8 @@ import genesis_prime/root/table_loader/requirement
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
-/// - RewardPropertyPremiumModifier: the bag and bank slots a premium tier gives
-///   (genesis_prime/shared/item/reward_property).
+/// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
+///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -235,6 +236,7 @@ pub fn entries() -> List(store.Entry) {
     quest_direction_entry.entry(),
     quest_objective.entry(),
     race.entry(),
+    reward_property.entry(),
     reward_property_premium_modifier.entry(),
     spell4.entry(),
     spell4_aoe_target_constraints.entry(),

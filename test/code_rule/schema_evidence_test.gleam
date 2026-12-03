@@ -859,6 +859,24 @@ pub fn the_real_schema_has_no_untraced_field_or_unclassified_tag_test() -> Nil {
   // never tag or an open tag; each key a never tag or an open tag names is a fact.
 }
 
+pub fn reward_properties_schema_names_the_properties_it_carries_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
+    as "the schema file could not be read"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is not a schema"
+  let assert Ok(message) =
+    list.find(schema.messages, fn(message) { message.id == 0x092C })
+    as "the schema holds 0x092C"
+  assert !string.contains(message.summary, "BagSlots (26) and BankSlots (13)")
+    as "0x92C carries every integer property the tier gives, not only the bag and bank slots"
+  assert string.contains(message.summary, "Trading")
+    && string.contains(message.summary, "ActiveContractSlots")
+    as "the summary names the properties the client reads from it (opcode.0x92c)"
+}
+
 pub fn no_message_the_client_sends_holds_an_unmarked_placeholder_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")

@@ -17846,6 +17846,33 @@ statement = "The items that unlock an AMP (an UnlockInlaidAugment effect, type 1
 proof = "Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=127` (281 rows, 281 spells), `-- ItemSpecial`, `-- Item2`, joined by scratch amp_items.py (spell4IdOnActivate, itemSpecialId00) and amp_join.py (with `-- Spell4 <the 235 ids>` and `-- Prerequisite <their 234 prerequisiteIdCasterCast ids>`: counted over the 468 items: every row a single type 231 comparison 2 condition (flags 0 for 466 items, 1 for 2), objectId0 = dataBits00 for all 468); `-- Item2 74201 30510 30462`; `-- Item2Family 32 16`, `-- Item2Category 130 54`, `-- Item2Type 394 395 396 397 398 399 143`; `-- GameFormula 1214` (dataint0 74201); `-- EldanAugmentation 136` (classId 1); `-- Spell4CastResult 23` (ItemNoSpellId); `client_files.py text 682023 682024 468085 466653`. FillItemInfo 0x1404445d0 listing: 0x140444681 test of the own row's flags for 0x4000; 0x140444765 the GameFormula 1214 row becomes the source; from it 0x14044485b..0x140444863 classRequired, 0x14044487b..0x14044487e prerequisiteId, 0x140444920..0x140444935 offsets 112, 116 and 120 to info 0x1d0, 0x1d4 and 0x1d8, and 0x14044493b..0x140444956 itemSpecialId00 to info 0x1bc only when not 0 (the info is cleared first, saved C 45db9ea8bc8ed260 line 120). UseItem 0x1403998e0 (saved C 62cf432bb170fc9e) line 60: the spell only from properties 0x114, which BuildItemProperties 0x14040c310 sets only with itemSpecialId00 set (ItemSpecial.prerequisiteIdGeneric00); lines 136-143: no quest2IdActivation, info 0x1d0 and 0x1d8 zero, 0x17. A proxy's joined flags are 0x10004 (0x1404445d0.proxy), so the auto-equip branch (line 47) is not taken. StartItemUseCast 0x140398cc0 refuses 25 ItemCharges when maxCharges is set and no charge is left."
 grade = "fairly sure"
 gap = "Not run. Which name and tooltip a proxy shows (the item info keeps the own Item2 id; the reader of the name is not read), and whether a caller of UseItem shows 23 to the player, are not read. The per-instance property block (held item word 10), which UseItem prefers to the info's, is assumed built from the same info; reading its builder would settle it."
+
+# Reward properties: the readers of the player's reward property map (0x92c)
+
+["0x1403a69b0"]
+statement = "Whether the value of reward property TradeskillMatTrading (12) is set: the integer value of that property, data 0, from the reward properties message 0x92c, is not 0; 0 when unset."
+proof = "0x1403a69b0 reads the map at the player object's offset 0x1c00; the map search for key 0xc, the same entry test as 0x1403a6930 (data 0, value type 1, value read, result value != 0). Its one caller is 0x14056a2b0."
+grade = "fairly sure"
+gap = "What the caller 0x14056a2b0 gates with the result is not read."
+
+["0x14075c2a0"]
+statement = "The Lua functions CanCreate and CanInvite of the guild library: they read the integer value of reward property GuildCreateOrInviteAccess (21), data 0, from the reward properties message 0x92c (0 when unset), plus the same property 21 at the data given by the Lua argument (what the argument means, probably the guild type, is not read); the result is that sum != 0."
+proof = "0x14075c2a0 loads the player's map and searches key 0x15 (cmp dword ptr [rax + 0x20], 0x15) with the same entry test as 0x1403a6930 (data 0, value type 1, value read); pointers to it at 0x140b75e38 and 0x140b75e48 sit in the Lua function registration table."
+grade = "fairly sure"
+name = "CanCreate"
+gap = "What the Lua argument means and what the result gates in the guild windows are not read. Review of 2026-12-03: the decompile reads property 21 at data 0 and again at the data given by the argument (FUN_1403abfe0 over the same reward map); no entitlement is read."
+
+["RewardProperty.rewardModifierValueTypeEnum"]
+statement = "The value form of a reward property: 1 is the integer form that message 0x92c writes as type 1; 0 and 2 are the float forms (types 0 and 2 of the value table at 0x140c1f178). Properties 11 to 21, 23, 25, 26, 28, 29, 30, 31, 35 and 37 are type 1; 1 to 5, 7 to 10, 27, 33, 34, 38 and 39 are 0 or 2."
+proof = "gleam run -m tools/table_rows -- RewardProperty: the rows' rewardModifierValueTypeEnum column; the types of the message's value are those of opcode.0x92c (0x140c1f178). The readers 0x1403a6930, 0x1403a69b0, 0x14075c2a0, 0x1403b4d60 and 0x1403b4dd0 each accept an entry only when its value type is 1."
+grade = "fairly sure"
+gap = "That the table column and the message's value type are the same number is read from the 20 properties the readers use (all type 1 in both); no reader of a type 0 or 2 property from the player map at Hybrid was found."
+
+["AccountItemLib.CodeEnumRewardProperty.names"]
+statement = "The ids of the client's reward property enum and their names: 2 CurrencyType, 4 RewardTrackType, 5 OmniBits, 7 Reputation, 9 RestXpAccrual, 10 RestXpCap, 11 CostumeSlots, 12 TradeskillMatTrading, 13 BankSlots, 14 Trading, 15 CommodityOrders, 16 AuctionBids, 17 AuctionListings, 18 AuctionAccess, 19 CommodityAccess, 20 MoneyTradeLimit, 21 GuildCreateOrInviteAccess, 23 CircleMembershipUnlimited, 25 TradeskillMatStackLimit, 26 BagSlots, 27 WakeHereCooldown, 28 GuildHolomarkUnlimited, 29 CharacterSlots, 31 ExtraDecorSlots, 33 OmnibitCap, 34 WorldPvpPrestigeBonus, 35 WorldPvpPrestigeCap, 37 ActiveContractSlots, 38 RotationEssences, 39 AccountCurrency."
+proof = "Bytes at 0x140c375f0 to 0x140c37800: each entry is a pointer to a UTF-16 name and the id; the ids 13, 26 and 29 are those the readers 0x1403b4d60, 0x1403b4dd0 and 0x140024fc0 compare; 14, 12 and 21 those of 0x1403a6930, 0x1403a69b0 and 0x14075c2a0."
+grade = "fairly sure"
+gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 names were re-read from the client program's bytes 0x140c375f0 to 0x140c37800 and match; ids 1 XP, 3 RewardTrackId, 8 OmnibitDropChance and 30 PurchaseDiscount are present and id 6 is absent."
 # Social: group, friends, neighbours and duel messages; the trade check; the mailbox; whisper input (2026-12-02)
 
 ["opcode.0x3b4"]
@@ -18046,9 +18073,9 @@ name = "LuaCanInitiateTrade"
 
 ["0x1403a6930"]
 statement = "Says whether the player may trade: true only when the client's reward property map holds Trading (14, data 0) as an integer (type 1) with a value other than 0. That map is filled only by message 0x92c, so a server that never sends Trading makes this false. P2PTrading.CanInitiateTrade then returns MissingEntitlement (19) and the mail send with attachments fails with MailResult 0x9e."
-proof = "Saved C 0x1403a6930: a search of the map at the game object's reward property root for key 14 (the 0xe compares), the node's type word == 1 and value word != 0. The same root is read by GetUnlockedBagSlots 0x1403b4dd0 and 0x1403b4d60 and filled by HandleMessage092C 0x1403ab820 (record 0x1403ab820). AccountItemLib.CodeEnumRewardProperty bytes at 0x140c376b0: name 0x140ab7650 'Trading', value 14. Rows: gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (Hybrid, tier 0, value 1, flags 1) and row 63 (VIP, tier 1, value 1, flags 1); RewardProperty 14: value type 1."
+proof = "Saved C 0x1403a6930: a search of the map at the game object's reward property root for key 14 (the 0xe compares), the node's type word == 1 and value word != 0. The same root is read by GetUnlockedBagSlots 0x1403b4dd0 and 0x1403b4d60 and filled by HandleMessage092C 0x1403ab820 (record 0x1403ab820). AccountItemLib.CodeEnumRewardProperty bytes at 0x140c376b0: name 0x140ab7650 'Trading', value 14. Rows: gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (Hybrid, tier 0, value 1, flags 1) and row 63 (VIP, tier 1, value 1, flags 1); RewardProperty 14: value type 1. Callers (six in all): 0x14056a2b0, 0x1403a6a40, the bag window's button handler 0x1406d34c0, 0x14062a5f0, 0x14074acc0 and 0x14074ae30."
 grade = "fairly sure"
-gap = "The data key's test (the node's data word) is taken as 0 from the search's shape, not read instruction by instruction."
+gap = "The data key's test (the node's data word) is taken as 0 from the search's shape, not read instruction by instruction. The Lua side (CanInitiateTrade, ContextMenuPlayer, trading.lua, Mail.lua) is read from the archive with a scratch extractor; the live check of the enabled Trade entry is not yet made."
 name = "HasTradingRewardProperty"
 
 ["ContextMenuPlayer.BtnTrade"]

@@ -3523,7 +3523,7 @@ id = 0x092C
 name = "reward_properties"
 direction = "server_to_client"
 evidence = "opcode.0x92c"
-summary = "the player's reward properties, each with its data and value: the client keeps them in a map by property and data, and equipping a bag reads BagSlots (26) and BankSlots (13) from it"
+summary = "the player's reward properties, each with its data and value: the client keeps them in a map by property and data and reads its allowances from it (Trading 14, BagSlots 26, BankSlots 13, ActiveContractSlots 37 and the rest of the premium tier's integer properties); a property the message does not set reads as 0"
 fields = [
   { name = "properties", kind = "array", count_bits = 8, element = "reward_property_entry", evidence = "opcode.0x92c", named_by = "opcode.0x92c" },
 ]

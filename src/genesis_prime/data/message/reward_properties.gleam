@@ -3,9 +3,11 @@
 ////
 //// Message 0x092C (reward_properties), server to client: the player's reward
 //// properties, each with its data and value: the client keeps them in a map by
-//// property and data, and equipping a bag reads BagSlots (26) and BankSlots
-//// (13) from it. Its fields are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `opcode.0x92c` names the message.
+//// property and data and reads its allowances from it (Trading 14, BagSlots
+//// 26, BankSlots 13, ActiveContractSlots 37 and the rest of the premium tier's
+//// integer properties); a property the message does not set reads as 0. Its
+//// fields are listed in `schema.toml` with the client's evidence, and the fact
+//// file's `opcode.0x92c` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/reward_property_entry.{
