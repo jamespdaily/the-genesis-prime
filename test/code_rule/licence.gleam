@@ -2,6 +2,7 @@
 //// project accepts, and the project's own licence is AGPL-3.0 (#306).
 
 import code_rule/project_file
+import code_rule/source
 import gleam/list
 import gleam/result
 import gleam/string
@@ -40,7 +41,7 @@ pub fn erlang_licences(app_source: String) -> List(String) {
     use #(_, after_key) <- result.try(string.split_once(app_source, "{licenses"))
     use #(_, after_open) <- result.try(string.split_once(after_key, "["))
     use #(entries, _) <- result.map(string.split_once(after_open, "]"))
-    quoted(entries)
+    source.quoted(entries)
   }
   result.unwrap(found, [])
 }
@@ -152,11 +153,4 @@ fn read(path: String) -> List(String) {
         <> ")"
       }
   }
-}
-
-fn quoted(text: String) -> List(String) {
-  string.split(text, "\"")
-  |> list.index_map(fn(segment, index) { #(segment, index) })
-  |> list.filter(fn(segment) { segment.1 % 2 == 1 })
-  |> list.map(fn(segment) { segment.0 })
 }
