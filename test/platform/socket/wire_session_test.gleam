@@ -576,6 +576,27 @@ pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_re
     as "the replay's game settings hold the countdown and the dev-commands setting the game header records, and no other setting changes"
 }
 
+pub fn a_session_recorded_with_no_world_content_has_a_game_header_without_content_and_replays_with_no_spawns_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  // What session.sh records over a database with no spawn and no import record of the spawn file.
+  with_header(game, fn(header) { Header(..header, content: None) })
+  let session = support.load(copy)
+  assert wire_replay.recorded_content(session) == None
+    as "a game header without content is read as no manifest"
+  let #(result, _logged) = support.replay_tree(folder: copy)
+  assert result == Ok(Nil)
+    as "the replay takes the path that stands no spawns and checks no manifest, and writes the recorded bytes"
+}
+
 pub fn a_session_whose_header_holds_a_manifest_is_replayed_over_the_real_content_key_and_every_content_derived_setting_comes_from_that_key_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
