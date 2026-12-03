@@ -19,6 +19,10 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - No builder starts until the approved list is posted in the issue body under a "Test list" heading; `scripts/workflow/test_list_check.py --existing BASE N` exits 2 when none is.
 - Ask Jim every decision the step needs in one batch while the list is drafted.
 - Merge with `scripts/workflow/merge_when_green.sh P`, one at a time (it moves each closed issue's card to Done); the merge line carries `step_measure.py N`.
+- After each merge, say in one line what can start now (a step whose blockers are all merged and whose files no running builder touches); then remove the step's worktree from the main checkout (`git -C <main checkout> worktree remove`, never from inside it, which leaves the shell in a folder that no longer exists) and stop each agent that has finished.
+- Name every agent after its step and role (`bot-step-builder`, `loot-investigator`), so Jim can follow who does what and a message can reach one by name.
+- When Jim has been away or the last message to him is more than 10 minutes old, send one line saying what is running; when he returns, open with where the work stands (done, in progress, waiting on him) before anything else.
+- Every message to Jim follows his plain-words rule: the answer first, no issue number without its title, numbers with their unit.
 
 ## Design and test list
 
@@ -76,6 +80,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 
 - A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`). File every issue with `scripts/workflow/card.sh file`.
 - Next step: biggest impact first (`gleam run -m tools/coverage`, `tools/unhandled_ranking`); a step handles a type for every row using it. The tutorial goal is last.
+- Eldan (`the-eldan-experiment`) and bezgelor are the map, not the evidence: each step's map names what they do for the mechanic as leads, each confirmed in the client where the client has the data (CLAUDE.md, Authority). Jim should not need to ask for it.
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent. It ends with `Done when:` (one sentence) and, when no list exists yet, `Test list: not drafted`.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
 - At a milestone's close, post the coverage measure and cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.

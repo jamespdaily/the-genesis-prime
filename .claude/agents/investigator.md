@@ -15,6 +15,8 @@ Work only in your own worktree: never check out, switch, reset or detach another
 
 Use only recordings of this server or retail captures: a recording made against another server is not evidence.
 
+Name what Eldan (`the-eldan-experiment`) and bezgelor (a public clone, read only) do for the mechanic as leads, each marked with its source and confirmed in the client where the client has the data; never copy their code, text or structure, and judge content that came to them from NexusForever the same way.
+
 Send lookups that do not depend on each other together, in one turn, and filter each command's output to the lines the question needs.
 
 Write the full report, with each claim's evidence, where your prompt says. Then return under 150 words: the answer first, what is still open, and where the full report is.
