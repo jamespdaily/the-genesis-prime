@@ -18247,12 +18247,14 @@ statement = "Whether the turn keys act as strafes: true with mouse lock on (when
 proof = "Saved C 0x1404dac20.c (8eb22adb6de47956) lines 8-30: 0x14039e1a0 false; IsMouseLockOn and not 0x14055a370 -> 1; input 0x20 with game 0x7230 == 2, input 0x2f with game 0x7234 == 2; game 0x70b0 with 0x1404daf50; the controlled unit word 0x1620, game 0x7918, game 0x7198 word 0x50."
 grade = "guess"
 gap = "Read only to line 30; the meaning of the modes at game 0x7230 and 0x7234, of 0x14055a370, 0x1404daf50 and the tail is not read. Reading the rest and the settings that write 0x7230 settles it."
+name = "TurnKeysActAsStrafes"
 
 ["0x14077e990"]
 statement = "Sets (1) or clears (0) the sprint toggle the sprint input test reads, only when the player rides a unit that passes a test, or is on a mount or a hoverboard case, and has a controlled unit; any other argument changes nothing. It is reached only from two data tables, so it is a handler bound by table (likely a mounted key's)."
 proof = "Saved C 0x14077e990.c (8eb22adb6de47956): FindUnit of the player's word 0xc0 and its method +0x20, 0x14047be40, 0x14039e1a0, 0x14039e0a0 (the linked unit's type 7, as GetSprintSpellId's index 3); game 0x6824 = 0 or 1. `query.py ask '{\"kind\":\"refs_to\",\"address\":\"0x14077e990\"}'`: DATA refs from 0x140b77cb0 and 0x140e37518 only."
 grade = "guess"
 gap = "Which table, input or Lua binding reaches it is not read; reading the tables at 0x140b77cb0 and 0x140e37518 settles it."
+name = "SetSprintToggleWhenRiding"
 
 ["0x1403986f0"]
 statement = "The press check of a spell by its Spell4 id for a caster and a target: 4 SpellUnknown when the id is 0 or no spell is found (the player's own spell copy for the player's unit, else the registry), otherwise CheckCastAndPrerequisites' result. StartSprint passes the sprint spell with the player as caster and target."
