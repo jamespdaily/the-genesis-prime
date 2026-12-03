@@ -1,66 +1,234 @@
-//// Where the item of a collect objective (quest objective type 4) comes from.
+//// Where the item of a collect objective (quest objective type 4) comes from: a kill of a
+//// creature of the objective's reward pane, or a use of a creature the objective is linked
+//// to, gives 1 of the item while the player holds fewer than the objective's count.
+////
+//// ```
+//// Killed(unit) ─▶ open type 4 objective whose reward pane lists the unit ─┐
+//// Used(unit)   ─▶ open type 4 objective a creature row links the unit to ─┴▶ owed ─▶ [item]
+//// ```
+////
+//// - **No client table gives the item.** The client counts nothing for a type 4 objective, it
+////   shows the count of the item held (`quest.held_count`), and no client table gives the
+////   item to a player: no Quest2 push, no Spell4Effects give or loot effect, no type 42 row
+////   on a type 4 objective. The source is the server's rule: a unit of the pane counts for an
+////   objective of any type (`0x140550c50`, as `objective.counts` reads it for a kill), and
+////   the creature a row links to the objective is the one the client offers for use
+////   (`objective_link`).
+//// - **Only the pane's creatures.** A pane that lists no creature (a faction or race test)
+////   names no holder, so it gives nothing.
+//// - **One item for each event and item.** Two open objectives for one item take the
+////   shortage once, and the shortage of an objective is its count less what the bags hold.
+//// - **The objective must be open and its quest Accepted.** A quest Achieved (state 2) has
+////   its count full, though an objective's bit may not be set (`quest_view.state`).
+//// - **An item with no Item2 row** cannot be held, so it is owed nothing (`gaps`).
 
+import genesis_prime/character/quest/quest
 import genesis_prime/data/gap
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, type Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldItem}
-import genesis_prime/shared/quest/objective_event.{type Event}
+import genesis_prime/shared/quest/objective_event.{type Event, Killed, Used}
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import gleam/bool
+import gleam/list
+import gleam/result
 
-/// What gives a collect objective its item.
+/// What gives a collect objective its item: the creatures a row links to it (the first
+/// source when it has both), or the reward pane's group when it lists creatures.
 pub type Source {
   Linked(creatures: List(Creature2Id))
   Pane(group: Int)
   NoCreature
 }
 
+/// The state number of an Accepted quest (`quest_view.state`).
+const accepted = 1
+
 /// The source of the objective at `index` of the quest.
 pub fn source_of(
-  tables _tables: table_store.Tables,
-  quest_id _quest_id: Int,
-  index _index: Int,
-  objective _objective: quest_row.Objective,
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
 ) -> Source {
-  NoCreature
+  case objective_link.creatures_linked(tables:, quest_id:, index:) {
+    [] ->
+      case pane_lists_creatures(tables:, objective:) {
+        True -> Pane(group: objective.reward_pane)
+        False -> NoCreature
+      }
+    creatures -> Linked(creatures:)
+  }
 }
 
-/// The items one event owes the player.
+/// The items one event owes the player, each once: a kill of a creature of an open
+/// collect objective's pane, or a use of a creature linked to it, owes the objective's item
+/// while the held count is short.
 pub fn owed(
-  view _view: QuestView,
-  tables _tables: table_store.Tables,
-  items _items: List(HeldItem),
-  event _event: Event,
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  event event: Event,
 ) -> List(Item2Id) {
-  []
+  case event {
+    Killed(target:) ->
+      shortages(view:, tables:, items:)
+      |> list.filter(fn(found) {
+        let #(_, _, objective, _) = found
+        pane_lists_creatures(tables:, objective:)
+        && target_group.contains(
+          tables:,
+          group: objective.reward_pane,
+          unit: target,
+        )
+      })
+      |> items_of
+    Used(target:, by_item: False, ..) ->
+      shortages(view:, tables:, items:)
+      |> list.filter(fn(found) {
+        let #(quest_id, index, _, _) = found
+        list.contains(
+          objective_link.creatures_linked(tables:, quest_id:, index:),
+          target.creature_id,
+        )
+      })
+      |> items_of
+    Used(by_item: True, ..)
+    | objective_event.TalkedTo(..)
+    | objective_event.Cast(..) -> []
+  }
 }
 
-/// Whether an open collect objective still needs this item.
+/// Whether an open collect objective still needs this item: one of an Accepted quest, with
+/// fewer held than its count.
 pub fn short(
-  view _view: QuestView,
-  tables _tables: table_store.Tables,
-  items _items: List(HeldItem),
-  item _item: Item2Id,
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  item item: Item2Id,
 ) -> Bool {
-  False
+  list.any(shortages(view:, tables:, items:), fn(found) { found.3 == item })
 }
 
-/// Whether the unit is one a use of gives an open collect objective its item.
+/// Whether the unit is one a use of gives an open collect objective its item: a creature a
+/// row links to an open collect objective of an Accepted quest, whose item has a row.
 pub fn offered_use(
-  view _view: QuestView,
-  tables _tables: table_store.Tables,
-  unit _unit: target_group.Unit,
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  unit unit: target_group.Unit,
 ) -> Bool {
-  False
+  list.any(open_collects(view:, tables:), fn(found) {
+    let #(quest_id, index, _, _) = found
+    list.contains(
+      objective_link.creatures_linked(tables:, quest_id:, index:),
+      unit.creature_id,
+    )
+  })
 }
 
-/// The rows the load needs.
+/// The creature of each pane of a type 4 objective a quest names that the Creature2 table
+/// lacks: a load that cannot place the creature of a pane must not start.
 pub fn requirements() -> List(table_store.Requirement) {
-  []
+  [
+    table_store.Requirement(
+      from_table: "QuestObjective",
+      column: "targetGroupIdRewardPane",
+      to_table: "Creature2",
+      missing: fn(tables) {
+        quest2.all(tables)
+        |> list.flat_map(fn(row) {
+          quest_row.quest_of(tables:, id: quest2.id(row).value)
+          |> result.map(fn(read) { read.objectives })
+          |> result.unwrap([])
+        })
+        |> list.filter(fn(objective) {
+          result.is_ok(objective_kind.collected_item(objective.kind))
+        })
+        |> list.flat_map(fn(objective) {
+          target_group.listed_creatures(tables:, group: objective.reward_pane)
+        })
+        |> list.unique
+        |> list.filter(fn(creature_id) {
+          result.is_error(creature2.get(
+            tables:,
+            id: id.Creature2Id(creature_id),
+          ))
+        })
+      },
+    ),
+  ]
 }
 
 /// What a collect objective does not get from the server.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  [
+    gap.Entry(
+      area: "Collect objectives",
+      missing: "that a creature of a collect objective's reward pane has a spawn the player can fight: the load has no spawn table to check it, so a pane creature that the world database places nowhere gives its item to no kill",
+    ),
+    gap.Entry(
+      area: "Collect objectives",
+      missing: "an item for an objective whose item has no Item2 row: no item can be held for it, so a kill or a use owes nothing and the objective stays open",
+    ),
+    gap.Entry(
+      area: "Collect objectives",
+      missing: "an item for an objective that no creature is linked to and no reward pane lists a creature of: no client table names a holder, so a harvest node, a salvage result, another quest's reward, a creature only a retail record names or no source at all gives it to no one (the coverage measure counts each)",
+    ),
+  ]
+}
+
+/// Whether the objective's reward pane lists a creature.
+fn pane_lists_creatures(
+  tables tables: table_store.Tables,
+  objective objective: quest_row.Objective,
+) -> Bool {
+  use <- bool.guard(when: objective.reward_pane == 0, return: False)
+  target_group.listed_creatures(tables:, group: objective.reward_pane) != []
+}
+
+/// The open collect objectives of the Accepted quests whose item has an Item2 row, as quest
+/// id, index, objective and item.
+fn open_collects(
+  view view: QuestView,
+  tables tables: table_store.Tables,
+) -> List(#(Int, Int, quest_row.Objective, Item2Id)) {
+  list.flat_map(quest_view.active_ids(view:), fn(quest_id) {
+    let quest = quest_view.quest_of(tables:, quest_id:)
+    use <- bool.guard(
+      when: quest_view.state(view:, quest:) != accepted,
+      return: [],
+    )
+    quest_view.open_objectives(view:, quest:)
+    |> list.filter_map(fn(open) {
+      let #(index, objective) = open
+      use item <- result.try(objective_kind.collected_item(objective.kind))
+      use _ <- result.map(item2.get(tables:, id: item))
+      #(quest_id, index, objective, item)
+    })
+  })
+}
+
+/// The open collect objectives the held items do not fill yet.
+fn shortages(
+  view view: QuestView,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+) -> List(#(Int, Int, quest_row.Objective, Item2Id)) {
+  open_collects(view:, tables:)
+  |> list.filter(fn(found) {
+    quest.held_count(items:, item2_id: found.3) < { found.2 }.count
+  })
+}
+
+fn items_of(
+  found: List(#(Int, Int, quest_row.Objective, Item2Id)),
+) -> List(Item2Id) {
+  list.map(found, fn(entry) { entry.3 }) |> list.unique
 }

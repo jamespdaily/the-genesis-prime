@@ -42,6 +42,7 @@
 ///   no spawn is a recorded stop at the turn-in.
 import bots/bot_frames
 import genesis_prime/character/item/equip_requirement.{Wearer}
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
@@ -80,6 +81,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
+import tools/coverage/collect_class
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings,
 /// the creature kinds the server chose (turrets are the kinds with a guard) and the Veteran
@@ -918,8 +920,9 @@ fn slot_action(
       )
     objective_kind.UseGroup(target_group_id:) ->
       departure(sources:, quest_id:, slot:, group: target_group_id.value)
+    objective_kind.CollectItem(..) ->
+      collect(sources:, quest_id:, slot:, objective:)
     objective_kind.Unconditional
-    | objective_kind.CollectItem(..)
     | objective_kind.ServerChecklist
     | objective_kind.CastSpell(..)
     | objective_kind.KillByCluster(..)
@@ -931,6 +934,51 @@ fn slot_action(
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
   }
+}
+
+/// The action of a collect slot: the use of a creature a row links to it, else the kill of a
+/// creature of its reward pane, the two things the server gives its item for
+/// (`collect_source`); the stop that names the class of an objective with neither, as the
+/// coverage measure names it.
+fn collect(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+) -> Action {
+  let tables = sources.tables
+  case collect_source.source_of(tables:, quest_id:, index: slot, objective:) {
+    collect_source.Linked(creatures: [creature, ..]) ->
+      use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+    collect_source.Pane(group:) ->
+      kill(
+        sources:,
+        quest_id:,
+        slot:,
+        creatures: target_group.listed_creatures(tables:, group:),
+        unhandled: no_source(tables:, quest_id:, slot:, objective:),
+      )
+    collect_source.Linked(creatures: []) | collect_source.NoCreature ->
+      no_source(tables:, quest_id:, slot:, objective:)
+  }
+}
+
+fn no_source(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+) -> Action {
+  Stop(NoCollectSource(
+    quest_id:,
+    slot:,
+    class: collect_class.label(class: collect_class.class_of(
+      tables:,
+      quest_id:,
+      index: slot,
+      objective:,
+    )),
+  ))
 }
 
 /// The QuestObjective row's type number, 0 for a row the tables lack.

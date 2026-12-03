@@ -4,13 +4,17 @@
 //// - The Map artifact of issue 1718 (2026-12-03), read with `table_rows -- QuestObjective type=4`
 ////   joined to `Quest2`, `Item2`, `TargetGroup`, `Creature2` and `Prerequisite`: a collect
 ////   objective a quest's slot names is of one class by where its item can come from.
-////   - B: a creature is linked to it (`questAnimStateId`, Prerequisite type 43, the spell proxy),
-////     48 objectives, 45 with an Item2 row.
-////   - R: no link, a reward pane that lists creatures, 5.
+////   - B: a creature is linked to it (`questAnimStateId`, Prerequisite type 43 of comparison 1,
+////     the spell proxy), 49 objectives, 46 with an Item2 row. The Map counted 48 and 45: it
+////     counted objective 3184 (Prerequisite 2123 at comparison 2, creature 9875), which the
+////     server's link (`objective_link`) does not read, and left out objectives 16431 and 16446,
+////     which Prerequisite 23462 and 24235 link to Creature2 53310 and 53449.
+////   - R: no link, a reward pane that lists creatures, 3 (the Map counted 5, with 16431 and
+////     16446).
 ////   - A: no Item2 row, 25 (and 3 of the B).
 ////   - H: a harvest node or its resource, 15. S: a salvage result, 8.
 ////   - Qr: another quest's fixed reward, 9. Rr: a creature only a retail record names, 6.
-////   - M: only a marker circle, 32. N: nothing, 49.
+////   - M: only a marker circle, 32. N: nothing, 50 (the Map counted 49, without 3184).
 ////   The sum is 197 objectives.
 //// - Creature2 23428 has one NonPlayer spawn row, in world 22 only (Jim's world database): the
 ////   client's tables hold no spawn, so a pane creature with none is a gap the code lists, not a
@@ -82,10 +86,10 @@ pub fn every_type_4_objective_with_a_pane_or_link_and_an_item_row_has_a_source_i
         _ -> False
       }
     })
-  assert linked == 45
-    as "45 objectives with an Item2 row have a creature linked to them"
-  assert pane == 5
-    as "5 more have no link and a reward pane that lists creatures"
+  assert linked == 46
+    as "46 objectives with an Item2 row have a creature linked to them (the issue counted 45: Creature2 53310 and 53449 are linked by Prerequisite 23462 and 24235 too, objectives 16431 and 16446, which the issue counted as pane objectives)"
+  assert pane == 3
+    as "3 more have no link and a reward pane that lists creatures: objectives 4859, 8080 and 10224"
 }
 
 pub fn a_pane_group_naming_a_creature_without_a_row_or_a_spawn_is_refused_or_listed_test() -> Nil {
@@ -137,15 +141,15 @@ pub fn the_coverage_measure_lists_each_class_with_its_count_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let report = collect_class.measure(tables: client_tables.every_table())
   let counts = [
-    #(collect_class.Linked, 48),
-    #(collect_class.Pane, 5),
+    #(collect_class.Linked, 49),
+    #(collect_class.Pane, 3),
     #(collect_class.NoItemRow, 25),
     #(collect_class.Harvest, 15),
     #(collect_class.Salvage, 8),
     #(collect_class.QuestReward, 9),
     #(collect_class.RetailRecord, 6),
     #(collect_class.Marked, 32),
-    #(collect_class.NoSource, 49),
+    #(collect_class.NoSource, 50),
   ]
   list.each(counts, fn(entry) {
     assert collect_class.count(report:, class: entry.0) == entry.1

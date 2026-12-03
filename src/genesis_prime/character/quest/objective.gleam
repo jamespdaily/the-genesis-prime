@@ -39,6 +39,7 @@
 ////   server once it is Achieved: `CompleteByServer` follows the 0x35c that makes it
 ////   Achieved, and `server_completions` lists the quests a log already holds Achieved.
 
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
@@ -211,8 +212,10 @@ pub fn talk_targets(
 /// Whether a use of the unit, of the checklist index, counts for an open objective of the
 /// log: the objectives a `Used` event counts for (`counts`) while the unit's bit is not
 /// yet set, as a talk's is (`talk_targets`), and while this unit is not one the objective
-/// counted already (`quest_log.is_used`; an objective in `reused` keeps no such set). A
-/// unit no open objective counts a use of is offered no use by the server.
+/// counted already (`quest_log.is_used`; an objective in `reused` keeps no such set), or a
+/// creature a row links to an open collect objective, whose use gives its item
+/// (`collect_source.offered_use`). A unit no open objective counts a use of is offered no
+/// use by the server.
 pub fn use_targets(
   view view: QuestView,
   tables tables: table_store.Tables,
@@ -221,6 +224,7 @@ pub fn use_targets(
   let offered = counted_by(view:, tables:, scripts:)
   fn(unit, checklist_index, ref) {
     offered(Used(target: unit, checklist_index:, unit: ref, by_item: False))
+    || collect_source.offered_use(view:, tables:, unit:)
   }
 }
 
