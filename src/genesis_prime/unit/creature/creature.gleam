@@ -737,10 +737,25 @@ pub fn notice_armed(state state: State) -> Option(Int) {
 
 /// The time the notice timer should be armed for after the creature's last step at `now_ms`, for a test.
 pub fn notice_wanted(state state: State, now_ms now_ms: Int) -> Option(Int) {
-  creature_fight.notice_due(
-    state: state.fight,
+  wanted_notice(
+    state:,
     fighter: fighter_of(state:),
     viewers: set.from_list(dict.keys(state.viewers)),
+    now_ms:,
+  )
+}
+
+/// The same for the fighter and the viewers a step has already built.
+fn wanted_notice(
+  state state: State,
+  fighter fighter: Fighter,
+  viewers viewers: Set(UnitAddress),
+  now_ms now_ms: Int,
+) -> Option(Int) {
+  creature_fight.notice_due(
+    state: state.fight,
+    fighter:,
+    viewers:,
     alive: !creature_life.is_dead(life: state.life),
     now_ms:,
   )
@@ -2194,11 +2209,13 @@ fn fought_breaking(
   input input: creature_fight.Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing))), Option(Spell4Id)) {
+  let fighter = fighter_of(state:)
+  let viewers = set.from_list(dict.keys(state.viewers))
   let #(fight, effects) =
     creature_fight.step(
       state: state.fight,
-      fighter: fighter_of(state:),
-      viewers: set.from_list(dict.keys(state.viewers)),
+      fighter:,
+      viewers:,
       alive: !creature_life.is_dead(life: state.life),
       input:,
       now_ms:,
@@ -2272,7 +2289,8 @@ fn fought_breaking(
     True -> [OwnEffect(step.CancelServiceTimer(timer: route_timer))]
     False -> []
   }
-  let #(state, noticing) = notice_armed_for_wanted(state:, now_ms:)
+  let #(state, noticing) =
+    notice_armed_for_wanted(state:, fighter:, viewers:, now_ms:)
   #(
     state,
     list.flatten([carried_out, reconsidered, route_cancelled, noticing]),
@@ -2286,9 +2304,11 @@ fn fought_breaking(
 /// arrival, which makes a near player one the creature looks for.
 fn notice_armed_for_wanted(
   state state: State,
+  fighter fighter: Fighter,
+  viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let wanted = notice_wanted(state:, now_ms:)
+  let wanted = wanted_notice(state:, fighter:, viewers:, now_ms:)
   case wanted == state.notice_armed {
     True -> #(state, [])
     False -> {

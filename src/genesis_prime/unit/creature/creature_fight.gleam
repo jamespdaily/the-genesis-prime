@@ -697,8 +697,9 @@ pub type Input {
   /// The route's timer restarted the walk: `path` is the same route with the passes counted again. The
   /// entries held are of the walk that ended and are dropped.
   Restarted(path: Path)
-  /// The notice timer fired (`creature.notice_timer`). It carries no news: the check after every input
-  /// finds the player the route has brought in range.
+  /// The notice timer fired (`creature.notice_timer`), or a viewer arrived (`creature.Seen`, which gives
+  /// the check an input of its own). It carries no news: the check after every input finds the player
+  /// the route has brought in range.
   NoticeDue
   /// The map: the player of `by` left the creature's ring.
   Withdrew(by: UnitAddress)
@@ -855,15 +856,20 @@ pub fn notice_due(
   case noticing(state:, fighter:, alive:) {
     False -> None
     True ->
-      near_viewers(state:, viewers:)
-      |> list.filter_map(fn(player) {
-        case dict.get(state.entries, player) {
-          Ok(Some(due)) if due > now_ms -> Ok(due)
-          Ok(Some(..)) | Ok(None) | Error(Nil) -> Error(Nil)
+      dict.fold(state.entries, None, fn(earliest, player, entry) {
+        case entry {
+          Some(due) ->
+            case
+              due > now_ms
+              && set.contains(state.near, player)
+              && set.contains(viewers, player)
+            {
+              True -> Some(int.min(due, option.unwrap(earliest, due)))
+              False -> earliest
+            }
+          None -> earliest
         }
       })
-      |> list.reduce(int.min)
-      |> option.from_result
   }
 }
 
@@ -932,16 +938,10 @@ fn notice(
   case noticing(state:, fighter:, alive:) {
     False -> #(State(..state, entries: dict.new()), [])
     True -> {
-      let #(state, news) =
-        aggro(
-          state:,
-          fighter:,
-          viewers:,
-          players: near_viewers(state:, viewers:),
-          now_ms:,
-        )
+      let players = near_viewers(state:, viewers:)
+      let #(state, news) = aggro(state:, fighter:, viewers:, players:, now_ms:)
       case noticing(state:, fighter:, alive:) {
-        True -> #(entries_held(state:, fighter:, viewers:, now_ms:), news)
+        True -> #(entries_held(state:, fighter:, players:, now_ms:), news)
         False -> #(State(..state, entries: dict.new()), news)
       }
     }
@@ -950,50 +950,87 @@ fn notice(
 
 /// The state holding an entry for each near viewer: the one held while it is still ahead, else the
 /// next one searched from `now_ms` (`creature_route_phase.entry_after`). A player whose sighting changed
-/// holds none (`sighted`), so it is searched here.
+/// holds none (`sighted`), so it is searched here. The entries are kept as they are when every near viewer
+/// that has a place holds one still ahead and no other player does.
 fn entries_held(
   state state: State,
   fighter fighter: Fighter,
-  viewers viewers: Set(UnitAddress),
+  players players: List(UnitAddress),
   now_ms now_ms: Int,
 ) -> State {
   case state.path {
     Routed(key:, base_ms:, cycles:, ..) -> {
-      let #(route, _) = creature_route_book.found(key:)
-      let entries =
-        list.fold(near_viewers(state:, viewers:), dict.new(), fn(held, player) {
-          case dict.get(state.sightings, player) {
-            Error(Nil) -> held
-            Ok(sighting) ->
-              case dict.get(state.entries, player) {
-                Ok(None) -> dict.insert(held, player, None)
-                Ok(Some(due)) if due > now_ms ->
-                  dict.insert(held, player, Some(due))
-                Ok(Some(..)) | Error(Nil) ->
-                  dict.insert(
-                    held,
-                    player,
-                    creature_route_phase.entry_after(
-                      route:,
-                      base_ms:,
-                      cycles:,
-                      after_ms: now_ms,
-                      target: #(
-                        start_place.x(sighting.place),
-                        start_place.y(sighting.place),
-                        start_place.z(sighting.place),
-                      ),
-                      range: fighter.numbers.aggro_range,
-                    ),
-                  )
-              }
-          }
+      let sighted_players =
+        list.filter_map(players, fn(player) {
+          dict.get(state.sightings, player)
+          |> result.map(fn(sighting) { #(player, sighting) })
         })
-      State(..state, entries:)
+      let ahead = fn(held: #(UnitAddress, Sighting)) {
+        let player = held.0
+        case dict.get(state.entries, player) {
+          Ok(Some(due)) -> due > now_ms
+          Ok(None) -> True
+          Error(Nil) -> False
+        }
+      }
+      case
+        list.all(sighted_players, ahead)
+        && dict.size(state.entries) == list.length(sighted_players)
+      {
+        True -> state
+        False ->
+          State(
+            ..state,
+            entries: searched(
+              state:,
+              fighter:,
+              sighted: sighted_players,
+              key:,
+              base_ms:,
+              cycles:,
+              now_ms:,
+            ),
+          )
+      }
     }
     Standing(..) | Running(..) | Timed(..) ->
       State(..state, entries: dict.new())
   }
+}
+
+/// The entry of each of these sighted players: the one held while it is still ahead, else the next one
+/// searched from `now_ms` on the route of `key`.
+fn searched(
+  state state: State,
+  fighter fighter: Fighter,
+  sighted sighted: List(#(UnitAddress, Sighting)),
+  key key: creature_route_book.RouteKey,
+  base_ms base_ms: Int,
+  cycles cycles: Int,
+  now_ms now_ms: Int,
+) -> Dict(UnitAddress, Option(Int)) {
+  let #(route, _) = creature_route_book.found(key:)
+  list.fold(sighted, dict.new(), fn(held, sighted) {
+    let #(player, sighting) = sighted
+    let entry = case dict.get(state.entries, player) {
+      Ok(None) -> None
+      Ok(Some(due)) if due > now_ms -> Some(due)
+      Ok(Some(..)) | Error(Nil) ->
+        creature_route_phase.entry_after(
+          route:,
+          base_ms:,
+          cycles:,
+          after_ms: now_ms,
+          target: #(
+            start_place.x(sighting.place),
+            start_place.y(sighting.place),
+            start_place.z(sighting.place),
+          ),
+          range: fighter.numbers.aggro_range,
+        )
+    }
+    dict.insert(held, player, entry)
+  })
 }
 
 /// The state holding the facing its viewers' clients show the creature at `now_ms`, which an
@@ -1581,22 +1618,18 @@ fn sighted(
   seq seq: Int,
   hit_radius hit_radius: Float,
 ) -> State {
-  let #(held_place, entries) = case dict.get(state.sightings, by) {
-    Ok(held) -> #(Some(held.place), state.entries)
-    Error(Nil) -> #(None, state.entries)
-  }
   case dict.get(state.sightings, by) {
     Ok(held) if held.seq > seq -> state
-    Ok(..) | Error(Nil) ->
+    held -> {
+      let unmoved = case held {
+        Ok(held) -> same_spot(held.place, place)
+        Error(Nil) -> False
+      }
       State(
         ..state,
-        entries: case held_place {
-          Some(was) ->
-            case same_spot(was, place) {
-              True -> entries
-              False -> dict.delete(entries, by)
-            }
-          None -> dict.delete(entries, by)
+        entries: case unmoved {
+          True -> state.entries
+          False -> dict.delete(state.entries, by)
         },
         sightings: dict.insert(
           state.sightings,
@@ -1604,6 +1637,7 @@ fn sighted(
           Sighting(unit_id:, place:, seq:, hit_radius:),
         ),
       )
+    }
   }
 }
 
@@ -1653,7 +1687,9 @@ fn near_viewers(
 /// (`Fighter.patrols`) aggroes only the players within the aggro range of where it is
 /// (`in_aggro_range`): the map tells it of every player in the gate around its whole route and
 /// cannot know where on it the creature has walked to. The others are told by their ring and
-/// aggro whoever they are told of, as they always did.
+/// aggro whoever they are told of, as they always did. A player whose held entry is still ahead, or who
+/// never enters (`entries_held`), is out of range now and is not tested: a sighting of another place
+/// deleted its entry (`sighted`), so it is. The creature's place is worked out once for all the players.
 fn aggro(
   state state: State,
   fighter fighter: Fighter,
@@ -1662,13 +1698,23 @@ fn aggro(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   use <- bool.guard(when: !fighter.fights, return: #(state, []))
+  let untested =
+    list.filter(players, fn(player) {
+      case dict.get(state.entries, player) {
+        Ok(Some(due)) -> due <= now_ms
+        Ok(None) -> False
+        Error(Nil) -> True
+      }
+    })
+  use <- bool.guard(when: untested == [], return: #(state, []))
+  let here = creature_path.place_at(path: state.path, now_ms:)
   let entries =
-    list.filter_map(players, fn(player) {
+    list.filter_map(untested, fn(player) {
       case dict.get(state.sightings, player) {
         Ok(sighting) ->
           case
             set.contains(viewers, player)
-            && in_aggro_range(state:, fighter:, sighting:, now_ms:)
+            && in_aggro_range(fighter:, sighting:, here:)
           {
             True ->
               Ok(#(
@@ -1687,22 +1733,17 @@ fn aggro(
 }
 
 /// Whether the player of the sighting is within the creature's aggro range, in three dimensions, of the
-/// place the creature is at now (`creature_path.place_at` of its path, whatever the path is: a route, or
-/// where it stands after a fight or a throw), by the map's own `sight.squared_distance`, inclusive.
+/// place `here` the creature is at now (`creature_path.place_at` of its path, whatever the path is: a route,
+/// or where it stands after a fight or a throw), by the map's own `sight.squared_distance`, inclusive.
 /// Every creature that does not patrol (`Fighter.patrols`) is in range of whoever it was told of.
 fn in_aggro_range(
-  state state: State,
   fighter fighter: Fighter,
   sighting sighting: Sighting,
-  now_ms now_ms: Int,
+  here here: Place,
 ) -> Bool {
   use <- bool.guard(when: !fighter.patrols, return: True)
   let range = fighter.numbers.aggro_range
-  sight.squared_distance(
-    first: sighting.place,
-    second: creature_path.place_at(path: state.path, now_ms:),
-  )
-  <=. range *. range
+  sight.squared_distance(first: sighting.place, second: here) <=. range *. range
 }
 
 /// A resting creature starts a fight with these entries: the first is the target

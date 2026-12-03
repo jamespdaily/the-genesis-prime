@@ -9,10 +9,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// The monotonic clock in microseconds.
-@external(erlang, "route_notice_support_ffi", "monotonic_microseconds")
-pub fn microseconds() -> Int
-
 /// A route through these stops, each a place and the seconds the walk pauses there, at `speed` units a second
 /// (nodes 0 and n+1 only shape the spline: the first and last stops mirrored; a frame time is the arrival at an
 /// even 10 units a second with the pauses before the node counted in, which a positive speed rescales).

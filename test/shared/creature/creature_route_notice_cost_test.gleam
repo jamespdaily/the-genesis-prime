@@ -24,6 +24,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import load/load_sample
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
@@ -85,9 +86,9 @@ fn query(route route: Route, target target: Vector) -> Option(Int) {
 
 /// The microseconds of one query.
 fn timed(route route: Route, target target: Vector) -> #(Option(Int), Int) {
-  let before = notice.microseconds()
+  let before = load_sample.microseconds()
   let answer = query(route:, target:)
-  #(answer, notice.microseconds() - before)
+  #(answer, load_sample.microseconds() - before)
 }
 
 pub fn one_approached_on_the_longest_route_and_every_real_route_cost_what_the_gate_allows_test() -> Nil {
@@ -255,16 +256,17 @@ pub fn one_input_with_forty_near_players_who_stay_still_costs_what_the_gate_allo
   let input =
     route_support.approached(number: 1, place: route_support.at(51.255), seq: 2)
   let runs = 2000
-  let before = notice.microseconds()
+  let before = load_sample.microseconds()
   list.each(list.repeat(Nil, runs), fn(_) {
-    let _ =
+    let #(_, _) =
       creature.step(
         state,
         support.input_at_ms(ms: 1000, event: OwnEvent(Told(input))),
       )
     Nil
   })
-  let mean = int.to_float(notice.microseconds() - before) /. int.to_float(runs)
+  let mean =
+    int.to_float(load_sample.microseconds() - before) /. int.to_float(runs)
   assert float.compare(mean, 40.0) == order.Lt
     as {
       "one input with forty near players costs "
