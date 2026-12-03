@@ -240,7 +240,8 @@ fn outline(path path: creature_path.Path) -> #(List(Point), Int, Float) {
       started_ms,
       speed,
     )
-    Timed(..) -> panic as "a run's rest is a run or standing"
+    Timed(..) | creature_path.Routed(..) ->
+      panic as "a run's rest is a run or standing"
   }
 }
 

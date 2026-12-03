@@ -848,6 +848,24 @@ pub fn drawn(route route: Route, located located: Located) -> Vector {
   )
 }
 
+/// The direction the unit faces after `elapsed_ms` of the route: the route's direction at the point times the
+/// mode's facing sign (the travel sign for most modes, always forward for 6 and 10, always backward for 7 and 9;
+/// `movement_command.kind_5.pace_and_facing`, read, not run), the zero vector where the route has no direction.
+pub fn heading_at(route route: Route, elapsed_ms elapsed_ms: Int) -> Vector {
+  let located = locate(route:, p: raw_position(route:, elapsed_ms:))
+  let slope = direction_at(route:, located:)
+  let sign = case route.mode.facing {
+    ByTravel ->
+      case located.walked.sign == 0.0 {
+        True -> 1.0
+        False -> located.walked.sign
+      }
+    AlwaysForward -> 1.0
+    AlwaysBackward -> -1.0
+  }
+  #(slope.0 *. sign, slope.1 *. sign, slope.2 *. sign)
+}
+
 /// The route's direction at a located point: the leg's slope there, or for a leg of no length the
 /// direction of the nearest leg that has one.
 fn direction_at(route route: Route, located located: Located) -> Vector {

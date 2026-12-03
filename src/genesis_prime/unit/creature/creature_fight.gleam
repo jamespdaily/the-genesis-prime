@@ -411,7 +411,7 @@ import genesis_prime/shared/creature/creature_combat.{
   type Attack, type Special, Charged, Instant,
 }
 import genesis_prime/shared/creature/creature_path.{
-  type Path, Circle, Running, Standing, Timed,
+  type Circle, type Path, Circle, Routed, Running, Standing, Timed,
 }
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
 import genesis_prime/shared/spell/telegraph_entries
@@ -455,6 +455,9 @@ import gleam/set.{type Set}
 ///   leave it turning, since they only stop its run).
 /// - `fights`: the creature takes part in combat (`creature_combat.Combat.fights`); one that does
 ///   not starts no fight, whoever approaches or strikes it.
+/// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is
+///   centred where it was first hit and not at `home` (`State.leash_centre`); every other creature leashes
+///   around `home`, as it always did.
 /// An attack that is `Charged` is a charge.
 pub type Fighter {
   Fighter(
@@ -474,6 +477,7 @@ pub type Fighter {
     specials: List(Special),
     turn_held: Bool,
     fights: Bool,
+    patrols: Bool,
   )
 }
 
@@ -624,6 +628,7 @@ pub opaque type State {
     autos_struck: Int,
     turn: Face,
     facing: Facing,
+    leash_centre: Place,
   )
 }
 
@@ -767,7 +772,30 @@ pub fn new(home home: Place) -> State {
     autos_struck: 0,
     turn: Fixed(facing: start_place.facing(home)),
     facing: start_place.facing(home),
+    leash_centre: home,
   )
+}
+
+/// A creature that walks `path` from its start: a resting creature at its spawn whose path is the route it
+/// walks (`creature_path.Routed`), or standing when `path` is.
+pub fn on_path(home home: Place, path path: Path) -> State {
+  State(..new(home:), path:)
+}
+
+/// The creature's path, for the creature's rule (the route's timer follows it) and a test.
+pub fn path_of(state state: State) -> Path {
+  state.path
+}
+
+/// The state with the path of a route's restart: the same route with `path`'s other count of passes.
+pub fn restarted(state state: State, path path: Path) -> State {
+  State(..state, path:)
+}
+
+/// The centre of the creature's leash circle now, for a test: where it was first hit while it fights, else
+/// its spawn.
+pub fn leash_centre(state state: State) -> Place {
+  state.leash_centre
 }
 
 /// One input of the fight in, the new state and the effects out. `viewers` are the
@@ -898,7 +926,7 @@ fn stepped(
                 at_ms: now_ms,
               )),
             ]
-            Standing(..) | Timed(..) -> []
+            Standing(..) | Timed(..) | Routed(..) -> []
           }
           let state =
             State(..state, status: Resting, path: Standing(at: fighter.home))
@@ -925,6 +953,7 @@ fn stepped(
         }
         Fighting(..), Standing(..)
         | Fighting(..), Timed(..)
+        | Fighting(..), Routed(..)
         | Resting, _
         | Returning(..), _
         -> #(state, [])
@@ -978,6 +1007,7 @@ fn thrown(
       || !creature_path.runs(speed: fighter.attack.run_speed),
     return: #(state, []),
   )
+  let state = facing_kept_off_route(state:, now_ms:)
   let here = creature_path.place_at(path: state.path, now_ms:)
   let was_run = creature_path.arrives_ms(path: state.path, now_ms:) > now_ms
   let path =
@@ -988,13 +1018,13 @@ fn thrown(
       velocity: creature_path.velocity(path: state.path, now_ms:),
       radius: fighter.hit_radius,
       reference: throw.reference,
-      circle: Circle(centre: fighter.home, radius: fighter.numbers.leash_range),
+      circle: circle_of(state:, fighter:, here:),
       now_ms:,
     )
   let displaced = case path {
     Timed(..) -> True
     Standing(at:) -> at != here || was_run
-    Running(..) -> panic as "a throw's path is Standing or Timed"
+    Running(..) | Routed(..) -> panic as "a throw's path is Standing or Timed"
   }
   let #(state, broken) = case displaced {
     True -> charge_broken(state:, fighter:, now_ms:)
@@ -1003,7 +1033,7 @@ fn thrown(
   let #(state, left) = flight_cleared(state:)
   let turn = case path {
     Timed(turned_to: Some(facing), ..) -> Fixed(facing:)
-    Timed(..) | Standing(..) | Running(..) -> state.turn
+    Timed(..) | Standing(..) | Running(..) | Routed(..) -> state.turn
   }
   let state = State(..state, path:, turn:)
   let #(state, moved) = case path {
@@ -1030,7 +1060,7 @@ fn thrown(
         ])
         False -> #(state, [])
       }
-    Running(..) -> panic as "a throw's path is Standing or Timed"
+    Running(..) | Routed(..) -> panic as "a throw's path is Standing or Timed"
   }
   #(state, list.flatten([broken, left, moved]))
 }
@@ -1131,6 +1161,14 @@ fn turned_place(state state: State, place place: Place) -> Place {
 /// as the client leaves its rotation.
 fn facing_of(state state: State, here here: Place) -> Facing {
   let kept = state.facing
+  use <- bool.guard(
+    // A creature that walks its route faces the way it walks (the sampler's facing), whatever its turn says.
+    when: case state.path {
+      Routed(..) -> True
+      Standing(..) | Running(..) | Timed(..) -> False
+    },
+    return: start_place.facing(here),
+  )
   case state.turn {
     Fixed(facing:) | creature_turn.Home(facing:) -> facing
     creature_turn.Point(place:) ->
@@ -1310,11 +1348,13 @@ pub fn arrival_news(
     Running(..) ->
       case creature_path.rest_of(path: state.path, now_ms:) {
         Standing(..) -> []
-        Running(..) as rest | Timed(..) as rest -> [
+        Running(..) as rest | Timed(..) as rest | Routed(..) as rest -> [
           unit_news.CreatureMoved(path: rest),
         ]
       }
     Standing(..) -> []
+    // The viewer's connection builds its own kind 5 at its own time from the route's clock.
+    Routed(..) -> [unit_news.CreatureMoved(path: state.path)]
     Timed(..) ->
       case creature_path.arrives_ms(path: state.path, now_ms:) > now_ms {
         True -> [
@@ -1452,6 +1492,7 @@ fn start_fight(
   case entries {
     [] -> #(state, [])
     [first, ..others] -> {
+      let #(state, left) = leave_route(state:, fighter:, now_ms:)
       let #(state, tick) = generation(state)
       let state =
         State(
@@ -1479,6 +1520,7 @@ fn start_fight(
       #(
         state,
         list.flatten([
+          left,
           named,
           [ToViewers(unit_news.CombatState(in_combat: True))],
           told,
@@ -1705,12 +1747,13 @@ fn ticked(
       let in_attack_reach =
         distance <=. reach_of(attack: fighter.attack, target: sighting)
       let cannot_run = !creature_path.runs(speed: fighter.attack.run_speed)
+      let centre = leash_centre_of(state:, fighter:, here:)
       let at_circle = case cannot_move(fighter:) || cannot_run {
         True ->
-          creature_path.distance(from: fighter.home, to: sighting.place)
+          creature_path.distance(from: centre, to: sighting.place)
           >. fighter.numbers.leash_range
         False ->
-          creature_path.distance(from: here, to: fighter.home)
+          creature_path.distance(from: here, to: centre)
           >=. fighter.numbers.leash_range -. circle_tolerance
       }
       // A creature that cannot run and stands away from home would leash into a walk
@@ -1759,6 +1802,72 @@ fn attacks(
         effects: struck,
       )
     }
+  }
+}
+
+/// The centre of the circle the creature's paths stay inside and leashes at: its spawn, and for a creature that
+/// patrols (`Fighter.patrols`) the place it was first hit while it fights, or where it stands (`here`) when
+/// it is thrown before any fight, since a creature far along its route would otherwise be outside a
+/// spawn-centred circle and `creature_path.clipped` would hold it at its start.
+fn leash_centre_of(
+  state state: State,
+  fighter fighter: Fighter,
+  here here: Place,
+) -> Place {
+  case fighter.patrols, state.status {
+    False, _ -> fighter.home
+    True, Fighting(..) -> state.leash_centre
+    True, Resting | True, Returning(..) -> here
+  }
+}
+
+/// The leash circle of the creature standing at `here`.
+fn circle_of(
+  state state: State,
+  fighter fighter: Fighter,
+  here here: Place,
+) -> Circle {
+  Circle(
+    centre: leash_centre_of(state:, fighter:, here:),
+    radius: fighter.numbers.leash_range,
+  )
+}
+
+/// A creature that walked a route turned as the walk showed it: when it stops, is thrown or is struck its
+/// rotation stays as it was (the client keeps it, and no news changes it), so `turn` and `facing` take the
+/// facing of the place it is at. A creature on no route is as it was.
+fn facing_kept_off_route(state state: State, now_ms now_ms: Int) -> State {
+  case state.path {
+    Routed(..) -> {
+      let facing =
+        start_place.facing(creature_path.place_at(path: state.path, now_ms:))
+      State(..state, turn: Fixed(facing:), facing:)
+    }
+    Standing(..) | Running(..) | Timed(..) -> state
+  }
+}
+
+/// A patrolling creature that is first struck leaves its route before anything else is decided: it stands
+/// where it is (the viewers are placed there), and the circle of its fight is centred there. Every other
+/// creature is as it was.
+fn leave_route(
+  state state: State,
+  fighter fighter: Fighter,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(state, placed) = case state.path {
+    Routed(..) -> stand_still(state:, now_ms:)
+    Standing(..) | Running(..) | Timed(..) -> #(state, [])
+  }
+  case fighter.patrols {
+    True -> #(
+      State(
+        ..state,
+        leash_centre: creature_path.place_at(path: state.path, now_ms:),
+      ),
+      placed,
+    )
+    False -> #(state, placed)
   }
 }
 
@@ -2759,7 +2868,11 @@ fn chase_to(
       from: creature_path.place_at(path: state.path, now_ms:),
       target: target_place,
       stop_short: fighter.numbers.chase_stop_fraction *. reach,
-      circle: Circle(centre: fighter.home, radius: fighter.numbers.leash_range),
+      circle: circle_of(
+        state:,
+        fighter:,
+        here: creature_path.place_at(path: state.path, now_ms:),
+      ),
       speed: fighter.attack.run_speed,
       now_ms:,
     )
@@ -2785,7 +2898,7 @@ fn chase_arrival(path path: Path, now_ms now_ms: Int) -> List(Effect) {
         after_ms: creature_path.arrives_ms(path:, now_ms:) - now_ms,
       ),
     ]
-    Standing(..) | Timed(..) -> []
+    Standing(..) | Timed(..) | Routed(..) -> []
   }
 }
 
@@ -2796,10 +2909,10 @@ fn chase_arrival(path path: Path, now_ms now_ms: Int) -> List(Effect) {
 /// says nothing, and a stand before it, though the run has ended, sends the stop.
 fn path_news(was was: Path, now now: Path, now_ms now_ms: Int) -> List(Effect) {
   case now, was {
-    Running(..), _ | Timed(..), _ -> [
+    Running(..), _ | Timed(..), _ | Routed(..), _ -> [
       ToViewers(unit_news.CreatureMoved(path: now)),
     ]
-    Standing(at:), Running(..) -> [
+    Standing(at:), Running(..) | Standing(at:), Routed(..) -> [
       ToViewers(unit_news.CreaturePlaced(place: at, at_ms: now_ms)),
     ]
     Standing(at:), Timed(..) ->
@@ -2912,7 +3025,7 @@ fn home_timer(
 ) -> List(Effect) {
   case path {
     Standing(at:) if at != fighter.home -> []
-    Standing(..) | Running(..) | Timed(..) -> [
+    Standing(..) | Running(..) | Timed(..) | Routed(..) -> [
       StartTimer(
         timer: HomeArrival(home),
         after_ms: creature_path.arrives_ms(path:, now_ms:) - now_ms,
@@ -2930,9 +3043,10 @@ fn stand_still(
 ) -> #(State, List(Effect)) {
   let in_flight = case state.path {
     Timed(..) -> creature_path.arrives_ms(path: state.path, now_ms:) > now_ms
-    Running(..) | Standing(..) -> False
+    Running(..) | Standing(..) | Routed(..) -> False
   }
   use <- bool.guard(when: in_flight, return: #(state, []))
+  let state = facing_kept_off_route(state:, now_ms:)
   let here = creature_path.place_at(path: state.path, now_ms:)
   let placed = path_news(was: state.path, now: Standing(at: here), now_ms:)
   #(State(..state, path: Standing(at: here)), placed)
@@ -3138,7 +3252,7 @@ fn speed_changed(
           resumed(state:, fighter:, now_ms:)
       }
     }
-    Running(..) | Timed(..) -> #(state, [])
+    Running(..) | Timed(..) | Routed(..) -> #(state, [])
   }
 }
 

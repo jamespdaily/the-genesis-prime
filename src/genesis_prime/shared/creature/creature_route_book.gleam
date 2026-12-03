@@ -16,13 +16,14 @@
 ////   time); the refusal names the spawn and the spline.
 
 import genesis_prime/data/kind/spline_kind
+import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/spline2.{type Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/shared/creature/creature_route.{type Route}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 
@@ -48,9 +49,10 @@ pub type Refusal {
   Unusable(spawn_id: Int, spline_id: Int, refusal: creature_route.Refusal)
 }
 
-/// The routes of the spawns that have one, by the spawn's id.
+/// The routes of the spawns that have one, by the spawn's id, each with the row that names it (the
+/// spline id and the speed a kind 5 carries).
 pub opaque type RouteBook {
-  RouteBook(routes: Dict(Int, Route))
+  RouteBook(routes: Dict(Int, #(Route, SpawnRoute)))
 }
 
 /// The route of a spawn, or none when it walks none.
@@ -58,7 +60,56 @@ pub fn route(
   book book: RouteBook,
   spawn_id spawn_id: Int,
 ) -> Result(Route, Nil) {
-  dict.get(book.routes, spawn_id)
+  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.0 })
+}
+
+/// The row of a spawn's route (its spline id, mode, speed and offset), or none when it walks none.
+pub fn row(
+  book book: RouteBook,
+  spawn_id spawn_id: Int,
+) -> Result(SpawnRoute, Nil) {
+  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.1 })
+}
+
+/// Where a creature finds its route: the content key the book is stored under (`put`) and the spawn.
+/// The path of a creature that walks a route holds this and not the route, so a news, a message to
+/// the map or a viewer's copy carries a few words and not the route's tables.
+pub type RouteKey {
+  RouteKey(content: Key, spawn_id: Int)
+}
+
+/// The table name of the book in a content term.
+const book_table = "spawn_route_book"
+
+/// Stores the book under the content key, once (`store.put_content`: a key holds one value for the
+/// life of the VM).
+pub fn put(key key: Key, book book: RouteBook) -> Nil {
+  store.put_content(key:, table: book_table, id: 0, value: book)
+}
+
+/// The book stored under the content key. The load puts it before the tree starts, so a reader that
+/// finds none is a bug and crashes.
+pub fn stored(key key: Key) -> RouteBook {
+  store.content(key:, table: book_table, id: 0)
+}
+
+/// The key of the stored spawn `spawn_id`'s route under the content key, or none when the spawn walks none.
+pub fn key_of(
+  content content: Key,
+  spawn_id spawn_id: Int,
+) -> Option(RouteKey) {
+  case dict.has_key(stored(key: content).routes, spawn_id) {
+    True -> Some(RouteKey(content:, spawn_id:))
+    False -> None
+  }
+}
+
+/// The route and its row of the spawn a key names. A key of a spawn with no route is a bug and
+/// crashes: the creature holds a key only for a spawn the book has.
+pub fn found(key key: RouteKey) -> #(Route, SpawnRoute) {
+  let assert Ok(held) = dict.get(stored(key: key.content).routes, key.spawn_id)
+    as "a route key names a spawn the book holds"
+  held
 }
 
 /// How many spawns have a route.
@@ -121,7 +172,7 @@ pub fn build(
     })
   list.try_fold(routes, dict.new(), fn(book, spawn_route) {
     use route <- result.map(route_of(spawn_route:, by_spline:, nodes_of:))
-    dict.insert(book, spawn_route.spawn_id, route)
+    dict.insert(book, spawn_route.spawn_id, #(route, spawn_route))
   })
   |> result.map(RouteBook)
 }

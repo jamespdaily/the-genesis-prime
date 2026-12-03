@@ -15,6 +15,8 @@ import genesis_prime/data/message/movement_kind_10.{MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{MovementKind13}
 import genesis_prime/data/message/movement_kind_21.{MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_kind_5.{MovementKind5}
+import genesis_prime/data/message/movement_mode.{MovementMode}
 import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
@@ -51,6 +53,7 @@ import root/ask_support
 import shared/creature/creature_path_support as support
 import support/client_tables
 import support/place_support
+import support/route_walk_support as route_support
 import tools/owned_test
 import unitest
 
@@ -66,7 +69,14 @@ fn at(x x: Float, y y: Float, z z: Float) -> Place {
 /// The one 0x638 of a path for unit 40, decoded.
 fn sent(path path: creature_path.Path) -> UnitMovement {
   let assert Some(Frame(message_id: 0x0638, body:)) =
-    frames.path_frame(entered: entered(), unit_id: 40, path:, face: None)
+    frames.path_frame(
+      entered: entered(),
+      unit_id: 40,
+      path:,
+      face: None,
+      now_ms: 0,
+      replaces_route: False,
+    )
     as "a timed path is written as one 0x638"
   let assert Ok(movement) = unit_movement.decode(body)
     as "the frame is a 0x638 the client's reader takes"
@@ -157,6 +167,8 @@ pub fn a_standing_creature_has_no_path_frame_test() -> Nil {
       entered: entered(),
       unit_id: 40,
       face: None,
+      now_ms: 0,
+      replaces_route: False,
       path: creature_path.Standing(at: at(x: 1.0, y: 2.0, z: -3.0)),
     )
     == None
@@ -336,6 +348,7 @@ fn placed() -> UnitMovement {
       unit_id: 40,
       place: at(x: 1.0, y: 2.0, z: -3.0),
       at_ms: 1000,
+      replaces_route: False,
     )
   assert message_id == 0x0638 as "a stop is written as one 0x638"
   let assert Ok(movement) = unit_movement.decode(body)
@@ -502,6 +515,8 @@ pub fn a_creatures_0x638_turns_the_clients_ground_lift_on_and_carries_the_moveme
       entered: entered(),
       unit_id: 40,
       face: None,
+      now_ms: 0,
+      replaces_route: False,
       path: creature_path.Running(
         from: at(x: 0.0, y: 0.0, z: 0.0),
         via: [],
@@ -518,7 +533,16 @@ pub fn a_creatures_0x638_turns_the_clients_ground_lift_on_and_carries_the_moveme
 fn written_points(
   path path: creature_path.Path,
 ) -> Option(List(#(Int, Int, Int))) {
-  case frames.path_frame(entered: entered(), unit_id: 40, path:, face: None) {
+  case
+    frames.path_frame(
+      entered: entered(),
+      unit_id: 40,
+      path:,
+      face: None,
+      now_ms: 0,
+      replaces_route: False,
+    )
+  {
     None -> None
     Some(Frame(body:, ..)) -> {
       let assert Ok(UnitMovement(commands:, ..)) = unit_movement.decode(body)
@@ -619,6 +643,8 @@ pub fn a_two_point_path_frame_is_the_bytes_it_was_test() -> Nil {
       entered: entered(),
       unit_id: 40,
       face: None,
+      now_ms: 0,
+      replaces_route: False,
       path: creature_path.Running(
         from: at(x: 1.5, y: -2.0, z: 3.0),
         via: [],
@@ -724,7 +750,14 @@ pub fn a_creature_path_of_the_most_points_makes_a_movement_frame_test() -> Nil {
       speed: 10.0,
     )
   let assert Some(Frame(message_id: 0x0638, body:)) =
-    frames.path_frame(entered: entered(), unit_id: 40, path:, face: None)
+    frames.path_frame(
+      entered: entered(),
+      unit_id: 40,
+      path:,
+      face: None,
+      now_ms: 0,
+      replaces_route: False,
+    )
     as "a path of the most points is written as one 0x638"
   let assert Ok(_) = unit_movement.decode(body)
     as "the frame is a 0x638 the client's reader takes"
@@ -789,4 +822,164 @@ pub fn a_player_unit_with_the_largest_name_bones_and_visuals_encodes_test() -> N
     as "the player holds 81 visuals, the body's 50 and 31 worn, which its 7-bit count holds and a 6-bit count would not"
   assert list.length(player.tail.casts) == 511
     as "the player's tail holds 511 casts"
+}
+
+// ---- a creature that walks its route: kind 5 (`movement_command.kind_5.fields`, `.timing`) ----
+
+/// The 0x638 of a routed creature built at `now_ms`, decoded.
+fn route_sent(
+  path path: creature_path.Path,
+  now_ms now_ms: Int,
+  replaces_route replaces_route: Bool,
+) -> UnitMovement {
+  let assert Some(Frame(message_id: 0x0638, body:)) =
+    frames.path_frame(
+      entered: entered(),
+      unit_id: 40,
+      path:,
+      face: None,
+      now_ms:,
+      replaces_route:,
+    )
+    as "a route is written as one 0x638"
+  let assert Ok(movement) = unit_movement.decode(body)
+    as "the frame is a 0x638 the client's reader takes"
+  movement
+}
+
+/// The kind 5 the client is to walk: the route's spline (1), the data's speed as float bits, start 0, the
+/// offset half floats, the mode, the time offset the row names, blend 0.
+fn walk(
+  speed speed: Int,
+  mode mode: Int,
+  time_offset time_offset: Int,
+) -> relayed_movement.RelayedMovement {
+  relayed_movement.SplineWalk(MovementKind5(
+    spline_id: 1,
+    speed:,
+    start_position: 0,
+    offset_x: 0x4400,
+    offset_y: 0,
+    offset_z: 0xC000,
+    mode:,
+    time_offset:,
+    blends: 0,
+    unread_11: 0,
+    unread_12: 0,
+  ))
+}
+
+pub fn a_routed_path_frames_kind_0_mode_state_defaults_and_kind_5_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The connection's clock origin is 600. A loop of 10 s (a leg of 100 at speed 10), offset (4, 0, -2): half
+  // floats 0x4400, 0 and 0xC000; speed 10.0 is 0x41200000.
+  let loop =
+    route_support.installed([
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+        offset: #(4.0, 0.0, -2.0),
+      ),
+      route_support.Planted(
+        ..route_support.plain(spawn: 2, mode: 0, speed: -1.0),
+        offset: #(4.0, 0.0, -2.0),
+      ),
+    ])
+  let routed = fn(base_ms, cycles) {
+    creature_path.Routed(
+      key: route_support.key_of(content: loop, spawn: 1),
+      home: at(x: 0.0, y: 0.0, z: 0.0),
+      base_ms:,
+      cycles:,
+    )
+  }
+  list.each(
+    [
+      // #(row, base_ms, now_ms, kind 0, time offset)
+      #("elapsed 1,300 ms", 400, 1700, 1100, 1300),
+      #("a whole 2 loops and 5 s", 400, 25_400, 24_800, 5000),
+      // base_ms 9,600 before the clock origin: the offset carries the elapsed time (10,700 mod 10,000) and
+      // the kind 0 is the connection's now, not the walk's start.
+      #("base before the clock's origin", -9000, 1700, 1100, 700),
+    ],
+    fn(row) {
+      let #(name, base_ms, now_ms, kind_0, offset) = row
+      assert route_sent(
+          path: routed(base_ms, 0),
+          now_ms:,
+          replaces_route: False,
+        )
+        == UnitMovement(
+          unit_id: 40,
+          server_time: kind_0,
+          reset_movement: 0,
+          kept: 1,
+          commands: [
+            relayed_movement.Time(MovementTime(time: kind_0)),
+            relayed_movement.Mode(MovementMode(mode: 0)),
+            relayed_movement.StateDefault(MovementKind26(blends: 1)),
+            relayed_movement.MoveDefault(MovementKind13(blends: 1)),
+            relayed_movement.RotationDefault(MovementKind21(blends: 1)),
+            walk(speed: 0x41200000, mode: 2, time_offset: offset),
+          ],
+        )
+        as {
+          name
+          <> ": kind 0 is the connection's own time, kind 5 the elapsed time once"
+        }
+    },
+  )
+  // A one-way route of speed -1 keeps -1.0's bits (the spline's own timing), and its offset is the elapsed time
+  // in the pass, capped at the pass: 1 pass is 10 s (frame times), 15 s elapsed is the held end.
+  let one_way =
+    creature_path.Routed(
+      key: route_support.key_of(content: loop, spawn: 2),
+      home: at(x: 0.0, y: 0.0, z: 0.0),
+      base_ms: 0,
+      cycles: 0,
+    )
+  assert route_sent(path: one_way, now_ms: 15_000, replaces_route: False).commands
+    == [
+      relayed_movement.Time(MovementTime(time: 14_400)),
+      relayed_movement.Mode(MovementMode(mode: 0)),
+      relayed_movement.StateDefault(MovementKind26(blends: 1)),
+      relayed_movement.MoveDefault(MovementKind13(blends: 1)),
+      relayed_movement.RotationDefault(MovementKind21(blends: 1)),
+      relayed_movement.SplineWalk(MovementKind5(
+        spline_id: 2,
+        speed: 0xBF800000,
+        start_position: 0,
+        offset_x: 0x4400,
+        offset_y: 0,
+        offset_z: 0xC000,
+        mode: 0,
+        time_offset: 10_000,
+        blends: 0,
+        unread_11: 0,
+        unread_12: 0,
+      )),
+    ]
+    as "a one-way route holds its end: the offset is the pass, at most"
+  // None for a creature with no route: a creature that stands.
+  assert frames.path_frame(
+      entered: entered(),
+      unit_id: 40,
+      path: creature_path.Standing(at: at(x: 0.0, y: 0.0, z: 0.0)),
+      face: None,
+      now_ms: 1700,
+      replaces_route: False,
+    )
+    == None
+    as "a creature with no route has no walk"
+  // The reset bit is set on the first frame after a route.
+  assert route_sent(
+      path: creature_path.Timed(
+        first: #(1000, at(x: 1.0, y: 2.0, z: -3.0)),
+        rest: [#(1375, at(x: 4.0, y: 5.0, z: 6.0))],
+        turned_to: None,
+      ),
+      now_ms: 1700,
+      replaces_route: True,
+    ).reset_movement
+    == 1
+    as "a frame that replaces a route's walk carries the reset bit"
 }

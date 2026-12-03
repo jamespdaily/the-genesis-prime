@@ -117,6 +117,7 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/connection/tell_route
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
@@ -151,6 +152,7 @@ import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/move_stamp
@@ -1147,6 +1149,7 @@ fn start_creature_process(
             creature2_id: { found.creature_id }.value,
           ),
           numbers: content_game_number.numbers(world.spawns),
+          route: route_of_start(world:, wanted:),
         ),
         reach: creature_reach(world:, reach:, start:),
         directory: service.no_asks,
@@ -1187,6 +1190,19 @@ fn spawn_of_start(
         as "the map checked this summon with the same checks, so the creature's start finds no refusal"
       Ok(built)
     }
+  }
+}
+
+/// The route a creature walks: the one its stored spawn has in the route book the load put, none for a
+/// run-only spawn (a development command's) or a spawn with no route.
+fn route_of_start(
+  world world: World,
+  wanted wanted: step.CreatureStart,
+) -> Option(creature_route_book.RouteKey) {
+  case wanted.spawn {
+    spawn_source.Stored(id: spawn_id.SpawnId(id)) ->
+      creature_route_book.key_of(content: world.spawns, spawn_id: id)
+    spawn_source.RunOnly(..) -> None
   }
 }
 

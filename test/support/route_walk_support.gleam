@@ -1,0 +1,138 @@
+//// A route book for a test to walk a creature on: one straight spline along x in the test map's world,
+//// installed under a key of its own, so the creature's path finds it as the server's does
+//// (`genesis_prime/shared/creature/creature_route_book`).
+
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spline2.{Spline2}
+import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
+import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/creature/creature_route_book.{
+  type RouteKey, RouteKey, SpawnRoute,
+}
+import gleam/list
+
+/// The world of the Battle Beast tests (`spawn_support.battle_beast`).
+pub const world_id = 3460
+
+/// One planted route: the spawn it belongs to, the walk mode, the speed (-1 for the spline's own timing),
+/// the offset, the length along x of the one leg (nodes at -10, 0, `length` and `length + 10`: the walk
+/// runs from x = 0 to `length`), and the pauses at the first and last travelled node in seconds.
+pub type Planted {
+  Planted(
+    spawn: Int,
+    mode: Int,
+    speed: Float,
+    offset: #(Float, Float, Float),
+    length: Float,
+    first_pause: Float,
+    last_pause: Float,
+    interior: List(Float),
+  )
+}
+
+/// A route of this mode at this speed over a leg of 100 along x, with no offset and no pause.
+pub fn plain(spawn spawn: Int, mode mode: Int, speed speed: Float) -> Planted {
+  Planted(
+    spawn:,
+    mode:,
+    speed:,
+    offset: #(0.0, 0.0, 0.0),
+    length: 100.0,
+    first_pause: 0.0,
+    last_pause: 0.0,
+    interior: [],
+  )
+}
+
+/// The key of the first planted route's spawn, with every planted route in a book stored under a new key.
+pub fn installed(planted planted: List(Planted)) -> store.Key {
+  let key = store.new_key()
+  // The travelled nodes are at x = 0, the interior ones and `length`; the first and last nodes of the spline
+  // only shape it. A frame time is the arrival time at an even pace of 10 units a second with the pauses before
+  // the node counted in, so a positive speed gives every leg its length's share.
+  let nodes_of = fn(spline: Int, route: Planted) -> List(Spline2Node) {
+    let travelled = [0.0, ..list.append(route.interior, [route.length])]
+    let last = list.length(travelled) - 1
+    list.flatten([
+      [node(spline, 0, #(-10.0, 0.0, 0.0), 0.0, 0.0)],
+      list.index_map(travelled, fn(x, index) {
+        node(
+          spline,
+          index + 1,
+          #(x, 0.0, 0.0),
+          case index {
+            0 -> 0.0
+            _ -> x /. 10.0 +. route.first_pause
+          },
+          case index {
+            0 -> route.first_pause
+            _ if index == last -> route.last_pause
+            _ -> 0.0
+          },
+        )
+      }),
+      [node(spline, last + 2, #(route.length +. 10.0, 0.0, 0.0), 1.0, 0.0)],
+    ])
+  }
+  let numbered =
+    list.index_map(planted, fn(route, index) { #(index + 1, route) })
+  let splines =
+    list.map(numbered, fn(entry) {
+      Spline2(id: entry.0, world_id:, spline_type: 0)
+    })
+  let nodes = list.flat_map(numbered, fn(entry) { nodes_of(entry.0, entry.1) })
+  let rows =
+    list.map(numbered, fn(entry) {
+      SpawnRoute(
+        spawn_id: { entry.1 }.spawn,
+        world_id:,
+        spline_id: entry.0,
+        mode: { entry.1 }.mode,
+        speed: { entry.1 }.speed,
+        offset: { entry.1 }.offset,
+      )
+    })
+  let assert Ok(book) =
+    creature_route_book.build(routes: rows, splines:, nodes:)
+    as "the planted routes are usable"
+  creature_route_book.put(key:, book:)
+  key
+}
+
+/// The key of the route of `spawn` in the book under `key`.
+pub fn key_of(content content: store.Key, spawn spawn: Int) -> RouteKey {
+  RouteKey(content:, spawn_id: spawn)
+}
+
+/// The route of a planted spawn, for the numbers a test checks the creature against.
+pub fn route_of(
+  content content: store.Key,
+  spawn spawn: Int,
+) -> creature_route.Route {
+  creature_route_book.found(key: key_of(content:, spawn:)).0
+}
+
+fn node(
+  spline spline: Int,
+  ordinal ordinal: Int,
+  at at: #(Float, Float, Float),
+  frame_time frame_time: Float,
+  delay delay: Float,
+) -> Spline2Node {
+  Spline2Node(
+    id: spline * 10 + ordinal,
+    spline_id: spline,
+    ordinal:,
+    position0: at.0,
+    position1: at.1,
+    position2: at.2,
+    facing0: 0.0,
+    facing1: 0.0,
+    facing2: 0.0,
+    facing3: 1.0,
+    event_id: 0,
+    frame_time:,
+    delay:,
+    fovy: 0.0,
+  )
+}

@@ -828,6 +828,11 @@ pub fn viewer_takes(
             unit_id:,
             path:,
             face: shown.face_of(picture: entered.shown, unit_id:),
+            now_ms: now.monotonic_ms,
+            replaces_route: shown.walks_a_route(
+              picture: entered.shown,
+              unit_id:,
+            ),
           )
         {
           Some(frame) -> [out.Write(frame)]
@@ -854,6 +859,10 @@ pub fn viewer_takes(
             unit_id:,
             place:,
             at_ms:,
+            replaces_route: shown.walks_a_route(
+              picture: entered.shown,
+              unit_id:,
+            ),
           )),
         ],
       )
