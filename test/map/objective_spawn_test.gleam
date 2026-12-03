@@ -907,11 +907,13 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// objective and every kill or linked-use objective of the fixture's rows can ask a placement
 /// for: kills first, then clicks, each sorted by marker and then creature, each triple holding
 /// as many ranks as the most slots any objective gives that creature at that marker (a count
-/// dealt over the objective's markers in one world). The numbers were worked out apart from the
+/// dealt over the objective's markers in one world). The numbers were first worked out apart from the
 /// server's code, by a scratch Python script over the committed rows of QuestObjective,
 /// TargetGroup, WorldLocation2, Creature2, Quest2 and Prerequisite. When the fixture grew
 /// for the bot measure (the Exile and Dominion starting zones' quests), 74 more kill ranks
-/// came before the ones below, so each of those moved up by 74.
+/// came before the kill ranks below, which moved up by 74, and the click ranks moved up by 76
+/// (409 to 485, 408 to 484); those new numbers are the server's output for the grown fixture,
+/// not worked out apart from it.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }

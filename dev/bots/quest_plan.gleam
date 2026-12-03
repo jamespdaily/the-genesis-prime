@@ -23,7 +23,7 @@
 ////   read from Creature2 `questIdGiven`. With a zone family the candidates are the quests
 ////   `offered` to the log instead, which reads the server's own checks of the row (any flag,
 ////   level, exclusions, item) and the spawns of the landing world, and none left is
-////   `Finished`. The bot holds no items, so a quest that needs one is never taken.
+////   `Finished`: a bot with no quest left at its level ends as `Finished`, the same as a
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -37,10 +37,15 @@
 //// departure with no terminal is a `Stop`; the spawns a creature stands at are the bot's
 //// to check.
 
+///   finished zone. The bot holds no items, so a quest that needs one is never taken, and it
+///   offers a quest whose giver has a spawn without checking its receiver's: a receiver with
+///   no spawn is a recorded stop at the turn-in.
 import bots/bot_frames
+import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
@@ -51,6 +56,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/world/start_place.{type Place}
@@ -93,14 +99,17 @@ pub type Sources {
 
 /// The starting zone the plan goes on in: the WorldZone ids of the landing zone and its
 /// parents (`top_zone.chain_or_zone`, the zone first), the Creature2 ids that have a spawn in
-/// the landing world, and what a Prerequisite row reads of the bot besides its level and its
-/// log: its race, class, path, gender and factions.
+/// the landing world, what a Prerequisite row reads of the bot besides its level and its
+/// log (its race, class, path, gender and factions), and its item proficiencies.
 pub type Family {
   Family(
     zones: List(Int),
     spawned: Set(Int),
     player: prerequisite.Player,
     factions: prerequisite.Factions,
+    /// The class's item proficiency mask (`character_state.item_proficiencies`), which decides
+    /// the reward choices the server offers.
+    item_proficiencies: Int,
   )
 }
 
@@ -108,31 +117,23 @@ pub type Family {
 pub type Refusal {
   /// The quest's zone is outside the starting zone's family.
   OutsideFamily(quest_id: Int)
-  /// The log holds the quest.
-  AlreadyHeld(quest_id: Int)
-  /// The quest's faction is not the bot's.
-  OtherFaction(quest_id: Int)
-  /// These named prerequisites are not completed (all of them, or one when the any flag is set).
-  PrerequisitesMissing(quest_id: Int, missing: List(Int))
-  /// The quest needs a higher level than the bot has.
-  LevelTooLow(quest_id: Int, needs: Int, has: Int)
-  /// The log holds this quest that the quest excludes.
-  Excluded(quest_id: Int, by: Int)
-  /// The Prerequisite row the quest names does not hold for the bot, or the server cannot read
-  /// it.
-  PrerequisiteUnmet(quest_id: Int)
-  /// The quest needs an item the bot does not hold.
-  ItemMissing(quest_id: Int, item: Int)
+  /// The server's own `CanAcceptQuest` refuses the quest for the bot with this client code.
+  Declined(quest_id: Int, code: Int)
+  /// The server's `CanAcceptQuest` cannot decide the quest (a check it does not read, such as
+  /// a reputation, a periodic draw or the item the bot does not hold): not offered.
+  NotRead(quest_id: Int, gap: quest_rule.Gap)
+  /// A table row the check needs is missing, or the bot's own log is one the client would
+  /// refuse: the plan stops, since no decision was made.
+  ChecksUnreadable(why: String)
   /// No creature that gives the quest has a spawn in the landing world.
   GiverNotSpawned(quest_id: Int, givers: List(Int))
 }
 
 /// Whether the plan past the landing may take the quest: it is in the starting zone's family,
-/// not in the log, of the bot's faction (the first quest told decides it), and the server's
-/// own checks of the row pass for the log: the level and the prerequisite quests, all or any
-/// one by the any flag (`quest.level_and_quests`), the exclusions (`quest.exclusions`) and the
-/// prerequisite item; and a creature that gives it has a spawn in the landing world. Without
-/// a zone family nothing is offered.
+/// the server's own `CanAcceptQuest` (`quest.can_accept`) accepts it for the bot's level,
+/// log and factions with every check but the ones for a full log and a mention (the bot holds the items
+/// `holding_items` names), and a creature that gives it has a spawn in the landing world.
+/// Without a zone family nothing is offered.
 pub fn offered(
   sources sources: Sources,
   log log: Log,
@@ -142,6 +143,23 @@ pub fn offered(
     sources.zone_family,
     OutsideFamily(quest_id:),
   ))
+  use asker <- result.try(
+    asker_of(sources:, family:, log:)
+    |> result.map_error(fn(refused) {
+      ChecksUnreadable(why: quest_log.describe(refused:))
+    }),
+  )
+  offered_to(sources:, family:, log:, asker:, quest_id:)
+}
+
+/// `offered` over an asker built once for the log (`asker_of`).
+fn offered_to(
+  sources sources: Sources,
+  family family: Family,
+  log log: Log,
+  asker asker: quest_rule.Asker,
+  quest_id quest_id: Int,
+) -> Result(Nil, Refusal) {
   use row <- result.try(
     quest2.get(tables: sources.tables, id: Quest2Id(quest_id))
     |> result.replace_error(OutsideFamily(quest_id:)),
@@ -150,22 +168,29 @@ pub fn offered(
     when: !list.contains(family.zones, row.world_zone_id),
     return: Error(OutsideFamily(quest_id:)),
   )
-  use <- bool.guard(
-    when: list.contains(quest_ids(log:), quest_id),
-    return: Error(AlreadyHeld(quest_id:)),
+  // The log's items are the bot's own fact: a quest with an item the bot holds passes the
+  // item check (bit 5), else the server's check answers that it does not read the count.
+  let held_item = row.preq_item != 0 && set.contains(log.items, row.preq_item)
+  let mask = case held_item {
+    True -> int.bitwise_and(accept_checks, int.bitwise_not(0x20))
+    False -> accept_checks
+  }
+  use Nil <- result.try(
+    case
+      quest_rule.can_accept(tables: sources.tables, quest: row, asker:, mask:)
+    {
+      Ok(quest_rule.Acceptable) -> Ok(Nil)
+      Ok(quest_rule.Refused(code:)) -> Error(Declined(quest_id:, code:))
+      Ok(quest_rule.NotRead(gap:)) -> Error(NotRead(quest_id:, gap:))
+      Error(error) ->
+        Error(ChecksUnreadable(
+          why: "quest "
+          <> int.to_string(quest_id)
+          <> ": "
+          <> quest_rule.describe(error:),
+        ))
+    },
   )
-  use Nil <- result.try(of_the_bots_faction(sources:, log:, row:))
-  use <- bool.guard(
-    when: log.level < row.preq_level,
-    return: Error(LevelTooLow(quest_id:, needs: row.preq_level, has: log.level)),
-  )
-  use Nil <- result.try(prerequisites_completed(log:, row:))
-  use Nil <- result.try(not_excluded(log:, row:))
-  use <- bool.guard(
-    when: row.preq_item != 0 && !set.contains(log.items, row.preq_item),
-    return: Error(ItemMissing(quest_id:, item: row.preq_item)),
-  )
-  use Nil <- result.try(prerequisite_holds(sources:, family:, log:, row:))
   let givers = givers_of(tables: sources.tables, quest_id:)
   case list.any(givers, set.contains(family.spawned, _)) {
     True -> Ok(Nil)
@@ -173,126 +198,102 @@ pub fn offered(
   }
 }
 
-/// The Prerequisite row the quest names (`prerequisiteId`, 0 for none) holds for the bot
-/// (`quest.prerequisite_holds`, the server's own check 12): at its level, in the family's
-/// zones, with the quests the log holds completed. What the bot does not track (items, spells,
-/// quests held but not completed) is not there for the row to read.
-fn prerequisite_holds(
+/// The quests of the family the log is offered, or the stop for the first check that could
+/// not be made (a missing row): the asker is built once from the whole log.
+fn offered_rows(
   sources sources: Sources,
   family family: Family,
   log log: Log,
-  row row: quest2.Quest2,
-) -> Result(Nil, Refusal) {
-  use <- bool.guard(when: row.prerequisite_id == 0, return: Ok(Nil))
-  let completed =
-    list.filter(log.quests, fn(held) { held.state == Completed })
-    |> list.map(fn(held) { store.CompletedRow(quest_id: held.quest_id, at: 0) })
-  case quest_log.from_rows(rows: completed, tables: sources.tables) {
-    Error(..) -> Error(PrerequisiteUnmet(quest_id: row.id))
-    Ok(held) ->
-      case
-        quest_rule.prerequisite_holds(
-          tables: sources.tables,
-          prerequisite_id: row.prerequisite_id,
-          asker: quest_rule.Asker(
-            player: prerequisite.Player(..family.player, level: log.level),
-            factions: family.factions,
-            log: held,
-            checker: prerequisite.Checker(
-              items: [],
-              book: [],
-              world_difficulty: prerequisite.world_difficulty,
-            ),
-          ),
-        )
-      {
-        Ok(Nil) -> Ok(Nil)
-        Error(..) -> Error(PrerequisiteUnmet(quest_id: row.id))
-      }
-  }
+) -> Result(List(quest2.Quest2), Reason) {
+  use asker <- result.try(
+    asker_of(sources:, family:, log:)
+    |> result.map_error(fn(refused) {
+      UnreadableCheck(why: quest_log.describe(refused:))
+    }),
+  )
+  list.try_fold(quest2.all(sources.tables), [], fn(found, row) {
+    case offered_to(sources:, family:, log:, asker:, quest_id: row.id) {
+      Ok(Nil) -> Ok([row, ..found])
+      Error(ChecksUnreadable(why:)) -> Error(UnreadableCheck(why:))
+      Error(OutsideFamily(..))
+      | Error(Declined(..))
+      | Error(NotRead(..))
+      | Error(GiverNotSpawned(..)) -> Ok(found)
+    }
+  })
 }
 
-/// A quest for the bot's faction: the first quest told names its questPlayerFactionEnum, and a
-/// quest for either faction (2) is taken by both (`quest.allowed_factions`).
-fn of_the_bots_faction(
+/// Every check of `CanAcceptQuest` but the one for a full log (bit 13), which is not the
+/// bot's concern, and the one for a mention (bit 9): a quest that needs a mention is
+/// mentioned by the bot first (`Accept.mention`).
+const accept_checks = 0xffff_ddff
+
+/// What `can_accept` reads of the bot: its level, race, class, path, gender and factions
+/// (`Family`), its log as the server's own rows (each quest in the state the bot was told) and
+/// no items or spells.
+fn asker_of(
   sources sources: Sources,
+  family family: Family,
   log log: Log,
-  row row: quest2.Quest2,
-) -> Result(Nil, Refusal) {
-  let own = case log.quests {
-    [] -> Error(Nil)
-    [first, ..] ->
-      quest2.get(tables: sources.tables, id: Quest2Id(first.quest_id))
-      |> result.map(fn(first) { first.quest_player_faction_enum })
-  }
-  case own {
-    Ok(enum)
-      if enum == row.quest_player_faction_enum
-      || row.quest_player_faction_enum == 2
-    -> Ok(Nil)
-    _ -> Error(OtherFaction(quest_id: row.id))
-  }
-}
-
-/// The named prerequisite quests are completed: every one, or any one with the any flag
-/// (`quest_rule.any_quest_flag`, the server's own check of the same bit).
-fn prerequisites_completed(
-  log log: Log,
-  row row: quest2.Quest2,
-) -> Result(Nil, Refusal) {
-  let named =
-    list.filter(
-      [row.preq_quest0, row.preq_quest01, row.preq_quest02],
-      fn(quest_id) { quest_id != 0 },
-    )
-  let missing =
-    list.filter(named, fn(quest_id) {
-      state_of(log:, quest_id:) != Some(Completed)
-    })
-  let met = case
-    quest_row.has_flag(flags: row.preq_flags, flag: quest_rule.any_quest_flag)
-  {
-    True -> list.length(missing) < list.length(named)
-    False -> missing == []
-  }
-  case named == [] || met {
-    True -> Ok(Nil)
-    False -> Error(PrerequisitesMissing(quest_id: row.id, missing:))
-  }
-}
-
-/// No quest the row excludes is taken (Accepted, Achieved or Completed): any one refuses, or
-/// all of them with the all-excluded flag (`quest.exclusions`).
-fn not_excluded(log log: Log, row row: quest2.Quest2) -> Result(Nil, Refusal) {
-  let named =
-    list.filter(
-      [
-        row.quest_id_exclusion_preq0,
-        row.quest_id_exclusion_preq1,
-        row.quest_id_exclusion_preq2,
-      ],
-      fn(quest_id) { quest_id != 0 },
-    )
-  let taken =
-    list.filter(named, fn(quest_id) {
-      case state_of(log:, quest_id:) {
-        Some(Accepted) | Some(Achieved) | Some(Completed) -> True
-        Some(OtherState(..)) | None -> False
+) -> Result(quest_rule.Asker, quest_log.Refused) {
+  let rows =
+    list.filter_map(log.quests, fn(held) {
+      case held.state {
+        Completed -> Ok(store.CompletedRow(quest_id: held.quest_id, at: 0))
+        Accepted -> Ok(active_row(sources:, held:, state: store.Accepted))
+        Achieved -> Ok(active_row(sources:, held:, state: store.Achieved))
+        OtherState(state:) ->
+          store.quest_row(
+            quest_id: held.quest_id,
+            state:,
+            completed_at: None,
+            active: None,
+          )
       }
     })
-  let refused = case
-    quest_row.has_flag(
-      flags: row.preq_flags,
-      flag: quest_rule.all_excluded_flag,
-    )
+  case quest_log.from_rows(rows:, tables: sources.tables) {
+    Error(refused) -> Error(refused)
+    Ok(held) ->
+      Ok(quest_rule.Asker(
+        player: prerequisite.Player(..family.player, level: log.level),
+        factions: family.factions,
+        log: held,
+        checker: prerequisite.Checker(
+          items: [],
+          book: [],
+          world_difficulty: prerequisite.world_difficulty,
+        ),
+      ))
+  }
+}
+
+/// A held quest as an active row of the saved log: one progress value for each of the quest's
+/// objectives, as the client's reader requires, none counted.
+fn active_row(
+  sources sources: Sources,
+  held held: Held,
+  state state: store.ActiveState,
+) -> store.QuestRow {
+  let slots = case
+    quest2.get(tables: sources.tables, id: Quest2Id(held.quest_id))
   {
-    True -> named != [] && list.length(taken) == list.length(named)
-    False -> taken != []
+    Ok(row) -> list.length(quest_row.objective_ids(quest: row))
+    Error(Nil) -> 0
   }
-  case refused, taken {
-    True, [by, ..] -> Error(Excluded(quest_id: row.id, by:))
-    _, _ -> Ok(Nil)
-  }
+  store.ActiveRow(
+    quest_id: held.quest_id,
+    state:,
+    active: store.ActiveQuest(
+      placeholder_objective_id: 0,
+      tracked: False,
+      done_mask: 0,
+      progress: list.repeat(0, slots),
+      quest_ms_left: 0,
+      objective_ms_left: list.repeat(0, slots),
+      kill_mask: [],
+      used: [],
+    ),
+  )
 }
 
 /// The log of a bot at this level.
@@ -358,6 +359,8 @@ pub type Reason {
   NoTerminal(quest_id: Int)
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
+  /// The server's accept checks could not be made for this quest: a table row is missing.
+  UnreadableCheck(why: String)
 }
 
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
@@ -716,14 +719,13 @@ fn candidate(
   faction_enum faction_enum: Int,
 ) -> Action {
   let in_the_zone = option.is_some(sources.zone_family) && log.departed
+  let offered = case sources.zone_family, in_the_zone {
+    Some(family), True -> offered_rows(sources:, family:, log:)
+    _, _ -> Ok(completed_successors(sources:, log:, faction_enum:))
+  }
+  use eligible <- result_or_stop(offered)
   let eligible =
-    case in_the_zone {
-      True ->
-        list.filter(quest2.all(sources.tables), fn(row) {
-          offered(sources:, log:, quest_id: row.id) == Ok(Nil)
-        })
-      False -> completed_successors(sources:, log:, faction_enum:)
-    }
+    eligible
     |> list.sort(fn(left, right) {
       case int.compare(left.preq_level, right.preq_level) {
         order.Eq -> int.compare(left.id, right.id)
@@ -1184,5 +1186,45 @@ fn brought(
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
     Finished | Stop(..) -> True
+  }
+}
+
+/// The reward choices the server offers the bot at its level for the quest's choice rows, by
+/// the server's own rule (`quest_turn_in.offered_choices`); the rows as given when the plan has
+/// no zone family, which is the plan that ends at the departure.
+pub fn offered_choices(
+  sources sources: Sources,
+  log log: Log,
+  choices choices: List(quest2_reward.Quest2Reward),
+) -> List(quest2_reward.Quest2Reward) {
+  case sources.zone_family {
+    None -> choices
+    Some(family) ->
+      quest_turn_in.offered_choices(
+        tables: sources.tables,
+        choices:,
+        wearer: Wearer(
+          faction_id: family.factions.current,
+          level: log.level,
+          player: family.player,
+          item_proficiencies: family.item_proficiencies,
+          checker: prerequisite.Checker(
+            items: [],
+            book: [],
+            world_difficulty: prerequisite.world_difficulty,
+          ),
+        ),
+      )
+  }
+}
+
+/// The rows of an offered-rows result, or the stop that names why none could be asked.
+fn result_or_stop(
+  offered: Result(List(quest2.Quest2), Reason),
+  then then: fn(List(quest2.Quest2)) -> Action,
+) -> Action {
+  case offered {
+    Ok(rows) -> then(rows)
+    Error(reason) -> Stop(reason)
   }
 }

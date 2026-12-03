@@ -32,7 +32,6 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -99,6 +98,14 @@ pub type Stop {
   NoFightingAbility(error: fight_plan.PlanError)
   /// The server answered the press with this client cast id with a 0x7fc of these results.
   PressRefused(client_cast_id: Int, results: List(Int))
+  /// A press refused as `PressRefused` is, after the server marked the bot's own unit dead
+  /// (0x88c): the bot has no handling of its death (no rest, heal or release). `killer` is the
+  /// unit that cast the last damage on the bot and its Creature2, when the frames say.
+  PressRefusedDead(
+    client_cast_id: Int,
+    results: List(Int),
+    killer: Option(Killer),
+  )
   /// The creature has no row among the loaded spawns.
   MissingSpawn(creature_id: Int)
   /// The press of the interrupter was answered, a go of its cast or of a Proxy child it
@@ -114,6 +121,11 @@ pub type Stop {
   StuckAfterTheLanding(step: String, reason: String)
 }
 
+/// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
+pub type Killer {
+  Killer(unit_id: Int, creature_id: Option(Int))
+}
+
 /// The words a stop is recorded and printed in.
 pub fn describe(stop stop: Stop) -> String {
   case stop {
@@ -125,6 +137,19 @@ pub fn describe(stop stop: Stop) -> String {
       <> int.to_string(client_cast_id)
       <> " refused with result "
       <> string.join(list.map(results, int.to_string), " ")
+    PressRefusedDead(client_cast_id:, results:, killer:) ->
+      describe(stop: PressRefused(client_cast_id:, results:))
+      <> ", the bot's unit was dead (the bot does not handle its death), "
+      <> case killer {
+        Some(Killer(unit_id:, creature_id:)) ->
+          "last struck by unit "
+          <> int.to_string(unit_id)
+          <> case creature_id {
+            Some(creature_id) -> " of Creature2 " <> int.to_string(creature_id)
+            None -> " of no Creature2 seen"
+          }
+        None -> "with no strike on it in the frames"
+      }
     MissingSpawn(creature_id:) ->
       "no spawn row of Creature2 " <> int.to_string(creature_id)
     ChargeNotBroken(client_cast_id:, struck:) ->
@@ -167,6 +192,8 @@ pub fn opening_presses(
 /// The words of the reason a plan ends in a stop.
 fn describe_unplayable(reason reason: quest_plan.Reason) -> String {
   case reason {
+    quest_plan.UnreadableCheck(why:) ->
+      "the accept checks cannot be made: " <> why
     quest_plan.NoGiver(quest_id:) ->
       "no creature gives quest " <> int.to_string(quest_id)
     quest_plan.UnhandledObjective(quest_id:, slot:, type_number:) ->
@@ -851,16 +878,10 @@ fn entered_the_landing(
   family family: quest_plan.Family,
 ) -> Result(Bot, Halt) {
   let bot = Bot(..bot, landed: True)
+  // The frames since the last 0xAD the bot has read: the landing's.
+  let heard = frames_of(bot)
   let landing =
-    list.fold(list.reverse(bot.chunks), [], fn(after, chunk) {
-      list.fold(chunk, after, fn(after, frame) {
-        case frame.message_id == enter_world.message_id {
-          True -> []
-          False -> [frame, ..after]
-        }
-      })
-    })
-    |> list.reverse
+    bot_frames.at_enter_world(heard, nth: bot_frames.enter_worlds_in(heard)).1
   use zone <- result.try(
     list.first(family.zones)
     |> result.replace_error(Blocked("the zone family names no landing zone")),
@@ -951,7 +972,9 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
             dict.insert(creatures, unit_id, object.creature_id)
           })
           |> result.unwrap(or: creatures)
-        Ok(game_client.PlayerCreated(..)) | Error(Nil) -> creatures
+        Ok(game_client.PlayerCreated(..))
+        | Ok(game_client.GhostCreated(..))
+        | Error(Nil) -> creatures
       }
     _ -> creatures
   }
@@ -1043,7 +1066,9 @@ fn find(
   }
 }
 
-/// How many of the nearest spawn places of a creature the bot goes to before it stops.
+/// How many of the nearest spawn places of a creature the bot goes to before it stops: a
+/// bound of this bot's own, a guess, so that a creature with many spawn rows ends the walk
+/// (as a recorded stop) instead of crossing the world.
 const places_tried = 6
 
 /// Past the landing the units of the world stand where their spawn rows put them, far from the
@@ -1243,9 +1268,17 @@ fn turn_in(
       unit_id:,
     )
   let bot = took(bot:, frames: talked.frames, have:)
-  // The reward the bot chooses is the first choice row the quest has, none when it has none.
+  // The reward the bot chooses is the first choice row the server offers it, none when the
+  // quest has none; before the landing, with no zone family, the first row of the quest.
   let reward_id =
-    quest_turn_in.choices_of(tables: bot.env.sources.tables, quest_id:)
+    quest_plan.offered_choices(
+      sources: bot.env.sources,
+      log: bot.log,
+      choices: quest_turn_in.choices_of(
+        tables: bot.env.sources.tables,
+        quest_id:,
+      ),
+    )
     |> list.first
     |> result.map(fn(reward) { reward.id })
     |> result.unwrap(or: 0)
@@ -1322,7 +1355,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
   case press_answer(frames: answer.frames, client_cast_id:) {
     PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id))
     PressRefusedWith(results:) ->
-      Error(Stopped(bot:, stop: PressRefused(client_cast_id:, results:)))
+      Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
       Error(Blocked(
         "the press on Creature2 "
@@ -1516,13 +1549,64 @@ fn facing_the_unit(
 /// A press the server refused (0x7fc) ends the path with the refusal's results, holding the
 /// frames the fight read.
 fn refused(bot: Bot, refused: fight_bot.Refused) -> Halt {
+  let bot = took(bot:, frames: refused.frames, have: refused.have)
   Stopped(
-    bot: took(bot:, frames: refused.frames, have: refused.have),
-    stop: PressRefused(
+    bot:,
+    stop: refusal(
+      bot:,
       client_cast_id: refused.client_cast_id,
       results: refused.results,
     ),
   )
+}
+
+/// The stop of a refused press: `PressRefusedDead` when the server marked the bot's own unit
+/// dead, else `PressRefused`.
+fn refusal(
+  bot bot: Bot,
+  client_cast_id client_cast_id: Int,
+  results results: List(Int),
+) -> Stop {
+  case set.contains(bot.units.dead, bot.own) {
+    False -> PressRefused(client_cast_id:, results:)
+    True -> PressRefusedDead(client_cast_id:, results:, killer: killer_of(bot:))
+  }
+}
+
+/// The unit that cast the last go (0x7f4) with damage on the bot's own unit, from the 0x7ff
+/// that started that cast, and the Creature2 the bot saw it created as.
+fn killer_of(bot bot: Bot) -> Option(Killer) {
+  let events = game_client.fight_in(frames: frames_of(bot))
+  let struck =
+    list.filter_map(events, fn(event) {
+      case event {
+        game_client.Went(cast_id:, targets:) ->
+          case
+            list.any(targets, fn(target) {
+              target.0 == bot.own && target.1 != []
+            })
+          {
+            True -> Ok(cast_id)
+            False -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
+  use cast_id <- option.then(option.from_result(list.last(struck)))
+  list.find_map(events, fn(event) {
+    case event {
+      game_client.Started(cast_id: started, caster_unit_id:, ..)
+        if started == cast_id
+      ->
+        Ok(Killer(
+          unit_id: caster_unit_id,
+          creature_id: dict.get(bot.units.creatures, caster_unit_id)
+            |> option.from_result,
+        ))
+      _ -> Error(Nil)
+    }
+  })
+  |> option.from_result
 }
 
 fn face(bot bot: Bot, from from: Point, target target: Point) -> Nil {

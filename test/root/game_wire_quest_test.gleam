@@ -19,6 +19,7 @@ import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
 import bots/tutorial_bot
+import genesis_prime/character/character_state
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/create_result
 import genesis_prime/data/message/enter_world
@@ -258,6 +259,10 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
               current: row.faction_id,
               base: row.faction_id,
             ),
+            item_proficiencies: character_state.item_proficiencies(
+              tables:,
+              class_id: ClassId(row.class_id),
+            ),
           )),
         ),
       ),
@@ -395,26 +400,6 @@ fn exile_ending() -> Ending {
   )
 }
 
-/// The frames up to the landing's 0xAD: the second, the first being the entry's.
-fn through_the_landing(frames frames: List(Frame)) -> List(Frame) {
-  let #(kept, _) =
-    list.fold(frames, #([], 0), fn(held, frame) {
-      let #(kept, entered) = held
-      case entered >= 2 {
-        True -> held
-        False -> #(
-          [frame, ..kept],
-          entered
-            + case frame.message_id == enter_world.message_id {
-            True -> 1
-            False -> 0
-          },
-        )
-      }
-    })
-  list.reverse(kept)
-}
-
 /// The checks of the Medic's run: the entry's order and grant, the chain's completions,
 /// the departure quest's objectives and Achieved state, and the landing's world and place.
 fn the_medic_reached_the_landing(
@@ -435,7 +420,7 @@ fn the_medic_reached_the_landing(
       ),
     ]
     as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives the faction's first quest in state 1"
-  let frames = through_the_landing(frames: played.frames)
+  let frames = bot_frames.at_enter_world(played.frames, nth: 2).0
   let states =
     bot_frames.decoded(frames, quest_state.message_id, quest_state.decode)
   assert list.filter_map(states, fn(told) {

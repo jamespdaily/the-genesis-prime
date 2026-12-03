@@ -249,19 +249,9 @@ pub type Measured {
   )
 }
 
-/// The frames after the landing's 0xAD, which is the second of the run (the first is the
-/// entry's); none for a run that never departed.
+/// The frames after the landing's 0xAD; none for a run that never departed.
 fn after_the_landing(frames frames: List(Frame)) -> List(Frame) {
-  let #(_, rest) =
-    list.fold(frames, #(0, []), fn(held, frame) {
-      let #(entered, after) = held
-      case entered {
-        2 -> #(2, [frame, ..after])
-        _ if frame.message_id == enter_world.message_id -> #(entered + 1, after)
-        _ -> held
-      }
-    })
-  list.reverse(rest)
+  bot_frames.at_enter_world(frames, nth: 2).1
 }
 
 /// The unit id of the player the first 0x262 of the frames creates, if the frames hold one.

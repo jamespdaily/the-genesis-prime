@@ -11,6 +11,7 @@ import bots/quest_plan.{
   UnhandledObjective, UseUnit, Visit,
 }
 import genesis_prime/character/quest/quest as quest_rule
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
@@ -1018,8 +1019,8 @@ pub fn a_quest_with_the_any_flag_is_taken_when_one_prerequisite_is_completed_tes
     == Ok(Nil)
     as "3667 with only 3480 completed"
   assert offered(log: completed_after_the_first(quests: []), quest: 3667)
-    == Error(quest_plan.PrerequisitesMissing(3667, [3479, 3480]))
-    as "3667 with neither is refused, naming both"
+    == Error(quest_plan.Declined(3667, 8))
+    as "3667 with neither is refused with client code 8, the missing prerequisite quests"
   // With the flag clear, the same quest needs both prerequisites.
   fixture_tables.changed(
     table: "Quest2",
@@ -1036,7 +1037,7 @@ pub fn a_quest_with_the_any_flag_is_taken_when_one_prerequisite_is_completed_tes
           log: completed_after_the_first(quests: [3480]),
           quest_id: 3667,
         )
-        == Error(quest_plan.PrerequisitesMissing(3667, [3479]))
+        == Error(quest_plan.Declined(3667, 8))
         as "with the flag clear one prerequisite is not enough"
       assert quest_plan.offered(
           sources:,
@@ -1083,8 +1084,7 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
   // Quest2 3487 holds preq_level 2; 3479 and 3480 name each other in questIdExclusionPreq0;
   // 3783 holds preq_item 6954 (`table_rows -- Quest2 3487 3479 3480 3783`).
   let first = completed_after_the_first(quests: [])
-  assert offered(log: first, quest: 3487)
-    == Error(quest_plan.LevelTooLow(3487, 2, 1))
+  assert offered(log: first, quest: 3487) == Error(quest_plan.Declined(3487, 3))
     as "a level 2 quest is not taken at level 1"
   assert offered(log: quest_plan.with_level(log: first, level: 2), quest: 3487)
     == Ok(Nil)
@@ -1093,20 +1093,19 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
     quest_plan.hear(log: first, frames: [
       quest_plan_support.told(quest: 3480, state: 1),
     ])
-  assert offered(log: held, quest: 3479)
-    == Error(quest_plan.Excluded(3479, 3480))
+  assert offered(log: held, quest: 3479) == Error(quest_plan.Declined(3479, 9))
     as "3479 is not taken while 3480 is held"
   let held_the_other =
     quest_plan.hear(log: first, frames: [
       quest_plan_support.told(quest: 3479, state: 1),
     ])
   assert offered(log: held_the_other, quest: 3480)
-    == Error(quest_plan.Excluded(3480, 3479))
+    == Error(quest_plan.Declined(3480, 9))
     as "3480 is not taken while 3479 is held"
   assert offered(log: first, quest: 3480) == Ok(Nil)
     as "3480 is taken when 3479 is not held"
   assert offered(log: first, quest: 3783)
-    == Error(quest_plan.ItemMissing(3783, 6954))
+    == Error(quest_plan.NotRead(3783, quest_rule.PrerequisiteItemCounter))
     as "3783 is not taken without item 6954"
   // The item starts the quest, so no creature gives it (Creature2 11066 only receives it):
   // with the item held the one refusal left is the missing giver.
@@ -1211,6 +1210,34 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
     as "with no zone family the same quests, no departure heard, are a stop"
 }
 
+pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // 3480's first choice row is Quest2Reward 1676 (Item2 30459, ItemProficiency 3, mask 4); the
+  // Engineer's Class.startingItemProficiencies is 0x42, which has no bit 4, so the server
+  // offers it only the rows its mask allows and refuses a turn-in that names 1676.
+  let tables = fixture_tables.shared()
+  let choices = quest_turn_in.choices_of(tables:, quest_id: 3480)
+  let assert [first, ..] = choices
+  assert first.id == 1676
+  let sources =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let assert Some(family) = sources.zone_family
+  let engineer =
+    quest_plan.Sources(
+      ..sources,
+      zone_family: Some(quest_plan.Family(..family, item_proficiencies: 0x42)),
+    )
+  let log = quest_plan_support.heard(frames: [])
+  let offered = quest_plan.offered_choices(sources: engineer, log:, choices:)
+  assert !list.contains(list.map(offered, fn(reward) { reward.id }), 1676)
+    as "the Engineer's mask 0x42 lacks bit 4, so 30459 is not offered"
+  assert offered != []
+  let medic = quest_plan.offered_choices(sources:, log:, choices:)
+  assert list.contains(list.map(medic, fn(reward) { reward.id }), 1676)
+    as "the Medic (bit 4) is offered the first row"
+}
+
 pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
@@ -1236,7 +1263,7 @@ pub fn a_quest_whose_prerequisite_row_fails_is_not_offered_test() -> Nil {
   // (`table_rows -- Quest2 3479` and `-- Prerequisite 4106`); the server refuses the accept
   // with code 12 (`quest.prerequisite_met`).
   assert offered(log: completed_after_the_first(quests: []), quest: 3479)
-    == Error(quest_plan.PrerequisiteUnmet(3479))
+    == Error(quest_plan.Declined(3479, 12))
     as "3479 is not offered: its Prerequisite row never holds"
   assert offered(log: completed_after_the_first(quests: []), quest: 3480)
     == Ok(Nil)

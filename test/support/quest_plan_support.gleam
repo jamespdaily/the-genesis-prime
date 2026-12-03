@@ -2,6 +2,7 @@
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
 import bots/quest_plan.{type Log, type Sources, Family, Sources}
+import genesis_prime/character/character_state
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
@@ -191,6 +192,10 @@ pub fn zone_sources_over(
         level: 1,
       ),
       factions: prerequisite.Factions(current: exile, base: exile),
+      item_proficiencies: character_state.item_proficiencies(
+        tables:,
+        class_id: ClassId(4),
+      ),
     )),
   )
 }
