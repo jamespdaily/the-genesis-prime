@@ -286,13 +286,20 @@ fn relays(
   #(state, spawns.relays_sent(taken))
 }
 
-pub fn a_routed_spawns_snapshot_of_an_earlier_sight_or_life_is_dropped_test() -> Nil {
+pub fn routed_and_point_spawns_reconcile_through_one_path_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The same rows for a routed spawn (back in sight 1,200 from its sphere's centre) and a point spawn (800 away).
+  list.each([#(True, -1200.0), #(False, -800.0)], fn(row) {
+    reconcile(routed: row.0, back_x: row.1)
+  })
+}
+
+fn reconcile(routed routed: Bool, back_x back_x: Float) -> Nil {
   // The existing family of rules (`map_relay_test`, `map_respawn_test`) on a routed spawn: the viewer's relation
   // holds the generation of its sight and the creature's life, and a snapshot of another is dropped.
   let #(state, _) =
     join(
-      state: started(routed: True),
+      state: started(routed:),
       connection: 1,
       place: at(x: 150.0, y: 0.0, z: 0.0),
       elapsed_ms: 1000,
@@ -311,7 +318,7 @@ pub fn a_routed_spawns_snapshot_of_an_earlier_sight_or_life_is_dropped_test() ->
     move(
       state:,
       connection: 1,
-      place: at(x: -1200.0, y: 0.0, z: 0.0),
+      place: at(x: back_x, y: 0.0, z: 0.0),
       elapsed_ms: 3000,
     )
   let second = spawns.generation_of(state:, spawn: 1, connection: 1)

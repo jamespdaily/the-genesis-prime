@@ -205,7 +205,10 @@ fn busy(
   )
 }
 
-pub fn route_restart_runs_beside_despawn_and_held_state_expiry_test() -> Nil {
+/// The route restart beside the despawn and the held state's end. The shield (6) and refill (2) timers cannot run
+/// beside a live route timer (the strike that starts them ends the route), so their rows are in
+/// `the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_the_route_timer_test`.
+pub fn route_restart_runs_beside_despawn_shield_refill_and_held_state_expiry_test() -> Nil {
   use <- owned_test.run(60_000)
   let book =
     route_support.installed([
