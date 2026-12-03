@@ -280,6 +280,7 @@ pub fn strike(
         place: map_spawn_support.at(from_x),
         seq: 1,
         hit_radius: place_support.player_hit_radius,
+        dead: False,
         rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
       ),
       offence: Offence(

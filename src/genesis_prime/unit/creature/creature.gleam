@@ -1679,7 +1679,7 @@ fn struck(
       let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
         _, _, _, Some(..) -> Some(creature_fight.Killed)
         Some(descriptions),
-          PlayerStriker(unit_id:, place:, seq:, hit_radius:, ..),
+          PlayerStriker(unit_id:, place:, seq:, hit_radius:, dead:, ..),
           step.Unit(by),
           None
         ->
@@ -1689,6 +1689,7 @@ fn struck(
             place:,
             seq:,
             hit_radius:,
+            striker_dead: dead,
             threat: creature_fight.threat_of(
               offence: tell.offence,
               descriptions:,

@@ -853,6 +853,7 @@ fn strike_fighters(
               place:,
               seq: step,
               hit_radius:,
+              dead: False,
               rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
             ),
             offence: hit.Offence(

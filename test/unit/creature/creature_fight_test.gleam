@@ -326,6 +326,7 @@ fn strike_of(
         place: map_spawn_support.at(2.0),
         seq: 1,
         hit_radius: place_support.player_hit_radius,
+        dead: False,
         rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
       ),
       offence: Offence(
@@ -2879,6 +2880,7 @@ pub fn a_deflected_stun_only_strike_lands_no_state_and_sends_no_0x87f_test() -> 
           place:,
           seq:,
           hit_radius: place_support.player_hit_radius,
+          dead: False,
           rolls: Rolls(crit: 0.5, deflect: 0.0, glance: 0.5),
         ),
       ),
@@ -10906,6 +10908,72 @@ pub fn a_later_striker_or_a_walk_in_aggro_does_not_move_the_tag_test() -> Nil {
     assert tagger(state) == unit_of(striker)
       as "and the fight holds that striker as its tagger"
   })
+}
+
+/// A strike of the player of connection `number` that its connection tells after the
+/// player's death (a `Died` proc's cast, a standing spell's tick).
+fn strike_after_death_of(
+  number number: Int,
+  cast_id cast_id: Int,
+  blows blows: List(#(Int, Int, Float)),
+) -> creature.Message {
+  let assert creature.Strike(tell:) = strike_of(number:, cast_id:, blows:)
+    as "a strike"
+  let assert PlayerStriker(..) as striker = tell.striker as "a player's strike"
+  creature.Strike(
+    tell: Strike(..tell, striker: PlayerStriker(..striker, dead: True)),
+  )
+}
+
+pub fn a_strike_a_dead_player_tells_after_its_death_tags_nobody_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The map's `PlayerDied` reaches the creature, then the strike of the player's own connection:
+  // the strike still threatens the creature (`a_strike_told_after_the_players_death_...`), but a
+  // dead player does not tag it.
+  let died = creature.PlayerDied(by: map_support.address(number: 5))
+  // A resting creature.
+  let #(state, _) = tell(state: beast(viewers: [2, 5]), at_ms: 0, message: died)
+  let #(state, struck) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: strike_after_death_of(number: 5, cast_id: 1, blows: [
+        #(1, 3, 1.0),
+      ]),
+    )
+  assert creature_fight.threatened(state: creature.fight(state:))
+    == set.from_list([map_support.address(number: 5)])
+    as "the strike of the dead player still threatens a resting creature"
+  assert tag_lines(struck) == [] && tagger(state) == 0
+    as "but the dead player tags no one"
+  // A fight a walk-in started has no tagger: the dead player's strike does not become it, and
+  // the next living striker tags.
+  let #(walked, _) =
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  let #(walked, _) = tell(state: walked, at_ms: 50, message: died)
+  let #(walked, struck) =
+    tell(
+      state: walked,
+      at_ms: 100,
+      message: strike_after_death_of(number: 5, cast_id: 1, blows: [
+        #(1, 3, 1.0),
+      ]),
+    )
+  assert tag_lines(struck) == [] && tagger(walked) == 0
+    as "a fight a walk-in started takes no tagger from the dead player's strike"
+  let #(state, next) =
+    tell(
+      state: walked,
+      at_ms: 200,
+      message: strike_of(number: 2, cast_id: 2, blows: [#(1, 3, 1.0)]),
+    )
+  assert tag_lines(next) == ["0x93e(20) to 2", "0x93e(20) to 5"]
+    && tagger(state) == 20
+    as "the next living striker tags"
 }
 
 /// A creature that player 5's first strike tagged and player 2 also threatens, at 0 ms and 100 ms.

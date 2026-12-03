@@ -506,6 +506,7 @@ fn typed_strike(
         ),
         seq: 1,
         hit_radius: place_support.player_hit_radius,
+        dead: False,
         rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
       ),
       controls: [],
@@ -4111,6 +4112,14 @@ pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_te
         ),
       ),
     )
+  // The same strike as the player's connection tells it after the player's death.
+  let from_the_dead =
+    creature.Strike(
+      tell: Strike(
+        ..tell,
+        striker: strike_tell.PlayerStriker(..striker, dead: True),
+      ),
+    )
   // The same strike from connection 9, which the creature does not know as a viewer.
   let from_a_stranger =
     creature.Strike(
@@ -4134,6 +4143,12 @@ pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_te
       "a strike of a connection that is no viewer",
       watched_by_two(),
       from_a_stranger,
+      0,
+    ),
+    #(
+      "a strike a dead player's connection tells: it threatens, and tags nobody",
+      watched_by_two(),
+      from_the_dead,
       0,
     ),
     #(

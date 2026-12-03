@@ -702,6 +702,7 @@ pub type Input {
     place: Place,
     seq: Int,
     hit_radius: Float,
+    striker_dead: Bool,
     threat: Float,
   )
   /// The map: the player of `by` no longer sees the creature.
@@ -912,7 +913,7 @@ fn stepped(
         Fighting(..), _ | Resting, _ | Returning(..), _ -> #(state, [])
       }
     }
-    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, threat:) -> {
+    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, threat:, ..) -> {
       use <- bool.guard(when: !set.contains(viewers, by), return: #(state, []))
       let state = sighted(state:, by:, unit_id:, place:, seq:, hit_radius:)
       case alive {
