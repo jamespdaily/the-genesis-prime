@@ -82,11 +82,11 @@ pub fn the_planted_file_imports_27_beasts_and_records_its_hash_and_row_count_tes
       database:,
       sql: "select file, sha256, rows from content_import order by file",
     )
-    == "spawn.tsv|"
-    <> digest.sha256(<<fixture():utf8>>)
-    <> "|27\nspawn_spline.tsv|"
+    == "spawn_spline.tsv|"
     <> digest.sha256(<<route_fixture():utf8>>)
-    <> "|3"
+    <> "|3\nspawn.tsv|"
+    <> digest.sha256(<<fixture():utf8>>)
+    <> "|27"
     as "each import is recorded with the SHA-256 of the file's bytes and its row count"
 }
 
@@ -334,7 +334,8 @@ pub fn a_refusal_in_a_later_batch_rolls_back_the_earlier_batches_test() -> Nil {
   let text =
     string.join([header, ..list.append(list.take(rows, 5000), [bad])], "\n")
     <> "\n"
-  let #(result, written) = import_text(text:)
+  let #(result, written) =
+    import_texts(text:, routes: "id\tspline_id\tmode\tspeed\tfx\tfy\tfz\n")
   assert result
     == Error(RowRefused(
       constraint: "spawn_entity_type_is_a_unit_type",
@@ -599,7 +600,7 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
   // A spawn of the server's own with a route is not the file's to remove.
   content_support.change(
     database:,
-    sql: "insert into spawn (source, reason, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 'a test', 0, 73464, 3460, 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0); insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) select id, 1, 1, 2, 0, 0, 0 from spawn where source = 'server_choice' and reason = 'a test'",
+    sql: "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, 73464, 3460, 0, 424242, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0); insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) select id, 1, 1, 2, 0, 0, 0 from spawn where source = 'server_choice' and x = 424242",
   )
   // A route the file dropped is deleted.
   let assert Ok(dropped) =
@@ -647,7 +648,7 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
   let insert = fn(values) {
     "insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) select id, "
     <> values
-    <> " from spawn where source = 'server_choice' and reason = 'a test'"
+    <> " from spawn where source = 'server_choice' and x = 424242"
   }
   content_support.change(
     database:,
