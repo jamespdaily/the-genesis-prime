@@ -1269,7 +1269,7 @@ pub fn kills_at_each_step_of_a_routed_fight_test() -> Nil {
   assert said(taken: late) == [] && route_support.timer_lines(taken: late) == []
     as "K2: a tick that fires late does nothing"
   // K3: killed mid-chase (a notice 9 out of reach, 59): the corpse stands on the way, the chase's arrival
-  // timer is cancelled, and it never walks home.
+  // timer is not cancelled (a late fire finds a corpse and does nothing), and it never walks home.
   let #(state, _) =
     tell(
       state: patrolling(book:),

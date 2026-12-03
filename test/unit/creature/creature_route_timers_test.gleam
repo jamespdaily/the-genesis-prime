@@ -459,8 +459,8 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
         row.0 <> " that fires late changes nothing and starts no route timer"
       }
   })
-  // A creature the map rebuilds after a crash (a clock phase of 5 s) with the player in its ring: it fights from
-  // its start, and no route timer runs when the step ends.
+  // A creature the map respawns (a `RingAtStart` ring, a clock phase of 5 s) with the player in its ring: it fights from
+  // its start, and no route timer runs when the step ends. (A crash restart takes the `Approached` path, which test 9 covers.)
   let rebuilt =
     route_support.creature_ringed(
       spawn: spawn_support.battle_beast(number: 1, x: 0.0),
@@ -480,7 +480,7 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       news_and_route_timer(taken: restarted),
       "0x638(placed) to all",
     )
-    as "a rebuilt creature with a player in range starts its fight and leaves no route timer running"
+    as "a respawned creature with a player in range starts its fight and leaves no route timer running"
   // The same creature with the player 50 from where it is: no fight, and the route timer keeps running.
   let #(_, unmoved) =
     creature.step(

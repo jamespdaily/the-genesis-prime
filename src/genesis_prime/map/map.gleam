@@ -240,7 +240,7 @@
 ////                                hostile to c's faction:
 ////                                  Approached(c, unit, place, seq) ─────────▶ may aggro
 ////   Moved(c, place, seq)      ─▶ c's seq kept; c ready: the rings it stands in now
-////                                (spawn_cell.near, aggro_range, then exact 3D
+////                                (spawn_cell.near, the gate pad (aggro_range + leash_range), then exact 3D
 ////                                distance to the spawn's place), hostile spawns only
 ////                                  entered, Live: Approached(c, unit, place, seq) ─▶
 ////                                  left, Live:    Withdrew(c) ──────────────────▶
@@ -275,7 +275,8 @@
 //// ```
 //// connection c                  map                                          routed creature
 ////   Moved(c, place, seq)      ─▶ c's gate set now, against `inside`:
-////                                  entered, Live:       Approached(c, unit, place, seq) ─▶ near + sighting
+////                                  entered, Live:       Approached(c, unit, place, seq) ─▶ near + sighting, and
+////                                                         aggro if c is within aggro_range of where it is
 ////                                  still inside, Live:  Approached(c, unit, place, seq) ─▶ aggro only if c is
 ////                                                         within aggro_range of where the creature is
 ////                                  left, Live:          Withdrew(c) ──────────────────▶ near without c
@@ -3552,8 +3553,7 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
     )
     |> list.filter(fn(id) {
       case dict.get(spawns.by_id, id), dict.get(spawns.bounds, id) {
-        Ok(found), Ok(bound) ->
-          holds(found, bound.centre, bound.radius +. pad)
+        Ok(found), Ok(bound) -> holds(found, bound.centre, bound.radius +. pad)
         Ok(found), Error(Nil) -> holds(found, found.place, range)
         Error(Nil), _ -> False
       }
