@@ -459,6 +459,60 @@ order by creature_id, faction_enum;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_retail_record_auto_attacks` query
+/// defined in `./src/genesis_prime/root/content/sql/load_retail_record_auto_attacks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadRetailRecordAutoAttacksRow {
+  LoadRetailRecordAutoAttacksRow(
+    creature_id: Int,
+    spell4_id: Int,
+    order_index: Int,
+  )
+}
+
+/// Every row of the creature_auto_attack table that came from the retail record and no import
+/// has retired, in creature id and turn order: the second query the load makes of the table
+/// (genesis_prime/root/content/creature_auto_attack). Only these rows feed the look share of
+/// genesis_prime/shared/creature/creature_attack_guess; a row of another source does not.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_retail_record_auto_attacks(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadRetailRecordAutoAttacksRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use spell4_id <- decode.field(1, decode.int)
+    use order_index <- decode.field(2, decode.int)
+    decode.success(LoadRetailRecordAutoAttacksRow(
+      creature_id:,
+      spell4_id:,
+      order_index:,
+    ))
+  }
+
+  "-- Every row of the creature_auto_attack table that came from the retail record and no import
+-- has retired, in creature id and turn order: the second query the load makes of the table
+-- (genesis_prime/root/content/creature_auto_attack). Only these rows feed the look share of
+-- genesis_prime/shared/creature/creature_attack_guess; a row of another source does not.
+select
+  creature_id,
+  spell4_id,
+  order_index
+from creature_auto_attack
+where source = 'retail_record'
+  and retired_by_import is null
+order by creature_id, order_index;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_server_proxies` query
 /// defined in `./src/genesis_prime/root/content/sql/load_server_proxies.sql`.
 ///

@@ -114,3 +114,13 @@ pub fn chosen_of(
 ) -> Result(Int, Nil) {
   dict.get(factions.by_creature, creature2_id)
 }
+
+/// The faction a creature's spawn starts with: the one the table chooses, else the faction
+/// of its own row (`own`).
+pub fn faction_for(
+  factions factions: Factions,
+  creature2_id creature2_id: Int,
+  own own: Int,
+) -> Int {
+  chosen_of(factions:, creature2_id:) |> result.unwrap(own)
+}
