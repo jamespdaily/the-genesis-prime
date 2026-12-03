@@ -95,6 +95,10 @@
 ////                                    Broadcast(CreatureMoved(Routed)), then the timer again for the next pass's end
 //// a strike, a hold, a throw, the death or a despawn changes the path (`fought_breaking`)
 ////                         ─▶ the path is no route: CancelServiceTimer(route_timer)
+//// after every step that changes the state (`fought_breaking`): the earliest entry the route has into the aggro
+////                         range of a near player (`creature_fight.notice_due`): Cancel then Start of notice_timer, or a
+////                         Cancel when none is wanted
+//// notice_timer fires ─────▶ `NoticeDue`: the check strikes a player now in range; the next entry is armed
 ////
 //// caster's connection c0, a ForcedMove effect of its spell
 //// Thrown(move, draws, reference)
@@ -811,24 +815,33 @@ pub fn step(
         ),
       )
     }
-    OwnEvent(Told(message: Seen(by:, generation:))) -> #(
-      State(..state, viewers: dict.insert(state.viewers, by, generation)),
-      Effects([
-        to_the_map(
-          state:,
-          message: Snapshot(
-            unit_id: creature.unit_id,
-            life: creature.life,
-            by:,
-            generation:,
-            burst: case creature_life.is_shown(life: state.life) {
-              False -> []
-              True -> first_picture(state:, now_ms:)
-            },
-          ),
-        ),
-      ]),
-    )
+    OwnEvent(Told(message: Seen(by:, generation:))) -> {
+      let state =
+        State(..state, viewers: dict.insert(state.viewers, by, generation))
+      let #(state, fought) =
+        fought(state:, input: creature_fight.NoticeDue, now_ms:)
+      #(
+        state,
+        Effects(list.append(
+          [
+            to_the_map(
+              state:,
+              message: Snapshot(
+                unit_id: creature.unit_id,
+                life: creature.life,
+                by:,
+                generation:,
+                burst: case creature_life.is_shown(life: state.life) {
+                  False -> []
+                  True -> first_picture(state:, now_ms:)
+                },
+              ),
+            ),
+          ],
+          fought,
+        )),
+      )
+    }
     OwnEvent(Told(message: Unseen(by:, generation:))) ->
       case dict.get(state.viewers, by) {
         Ok(held) if held == generation -> {
@@ -896,10 +909,12 @@ pub fn step(
       }
     OwnEvent(ServiceTimerFired(timer:)) if timer == route_timer ->
       route_restarted(state:, now_ms:)
-    OwnEvent(ServiceTimerFired(timer:)) if timer == notice_timer -> #(
-      state,
-      Effects([]),
-    )
+    OwnEvent(ServiceTimerFired(timer:)) if timer == notice_timer ->
+      fought_alone(
+        state: State(..state, notice_armed: None),
+        input: creature_fight.NoticeDue,
+        now_ms:,
+      )
     OwnEvent(ServiceTimerFired(timer:)) if timer == despawn_timer ->
       despawn_timer_fired(state:, now_ms:)
     OwnEvent(ServiceTimerFired(timer:)) if timer == shield_timer ->
@@ -1034,13 +1049,9 @@ fn route_started(
       let #(route, _) = creature_route_book.found(key:)
       let cycles = creature_route_phase.cycles_at(route:, base_ms:, now_ms:)
       let path = creature_path.Routed(key:, home:, base_ms:, cycles:)
-      #(
-        State(
-          ..state,
-          fight: creature_fight.restarted(state: state.fight, path:),
-        ),
-        route_timer_armed(path:, now_ms:),
-      )
+      let #(state, noticed) =
+        fought(state:, input: creature_fight.Restarted(path:), now_ms:)
+      #(state, list.append(route_timer_armed(path:, now_ms:), noticed))
     }
     creature_path.Routed(..), None
     | creature_path.Standing(..), _
@@ -1077,17 +1088,17 @@ fn route_restarted(
             handled_ms: now_ms,
           ),
         )
-      let state =
-        State(
-          ..state,
-          fight: creature_fight.restarted(state: state.fight, path:),
-        )
+      let #(state, noticed) =
+        fought(state:, input: creature_fight.Restarted(path:), now_ms:)
       #(
         state,
-        Effects(list.append(
-          to_viewers(state:, news: unit_news.CreatureMoved(path:)),
-          route_timer_armed(path:, now_ms:),
-        )),
+        Effects(
+          list.flatten([
+            to_viewers(state:, news: unit_news.CreatureMoved(path:)),
+            route_timer_armed(path:, now_ms:),
+            noticed,
+          ]),
+        ),
       )
     }
     creature_path.Standing(..)
@@ -2261,7 +2272,42 @@ fn fought_breaking(
     True -> [OwnEffect(step.CancelServiceTimer(timer: route_timer))]
     False -> []
   }
-  #(state, list.flatten([carried_out, reconsidered, route_cancelled]), broke)
+  let #(state, noticing) = notice_armed_for_wanted(state:, now_ms:)
+  #(
+    state,
+    list.flatten([carried_out, reconsidered, route_cancelled, noticing]),
+    broke,
+  )
+}
+
+/// The notice timer armed for the time the creature now wants (`notice_wanted`): nothing when it is the time
+/// already armed, else a cancel when one is armed and a start when there is a time, since the shell ends a
+/// process that starts a timer whose id runs. Every step of the fight ends with it, and so does a viewer's
+/// arrival, which makes a near player one the creature looks for.
+fn notice_armed_for_wanted(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let wanted = notice_wanted(state:, now_ms:)
+  case wanted == state.notice_armed {
+    True -> #(state, [])
+    False -> {
+      let cancel = case state.notice_armed {
+        Some(..) -> [OwnEffect(step.CancelServiceTimer(timer: notice_timer))]
+        None -> []
+      }
+      let start = case wanted {
+        Some(due_ms) -> [
+          OwnEffect(step.StartServiceTimer(
+            timer: notice_timer,
+            after_ms: due_ms - now_ms,
+          )),
+        ]
+        None -> []
+      }
+      #(State(..state, notice_armed: wanted), list.append(cancel, start))
+    }
+  }
 }
 
 /// What the creature fights with: its unit and address, its spawn as home, its
@@ -2420,6 +2466,7 @@ pub type TimerKind {
 pub fn timer_kind(timer timer: step.TimerId) -> TimerKind {
   let TimerId(number) = timer
   case number {
+    -1 -> NoticeDue
     0 -> RouteRestart
     1 -> Corpse
     2 -> ArmorRefill

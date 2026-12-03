@@ -856,7 +856,8 @@ pub fn drawn_at(route route: Route, elapsed_ms elapsed_ms: Int) -> Vector {
 /// `drawn_at`'s own numbers at every millisecond it decides. It skips only what it can show is out of range:
 /// the walk mode cuts the time into stretches in which the walk is a straight run along the samples (or holds
 /// still), a tree of spheres over the sample pieces skips the pieces far from the target, and a piece's curve
-/// is halved in time, each half held by the four control points of its Bezier form, until a few
+/// is halved in time, each half held by the four control points of its Bezier form (and the offset, which turns
+/// with the route's direction, by the hull of that piece's derivative control points), until a few
 /// milliseconds are left to scan.
 pub fn next_entry(
   route route: Route,
@@ -940,7 +941,13 @@ fn breakpoints(
 ) -> List(Float) {
   let inner = case route.mode.course {
     BackAndForthPausedOnce -> paused_once_breaks(route:, from:, to:)
-    _ -> whole_numbers_between(from:, to:)
+    OnceForward
+    | OnceBackward
+    | BackAndForth
+    | BackAndForthFromEnd
+    | LoopForward
+    | LoopBackward
+    | OnceForwardUnflagged -> whole_numbers_between(from:, to:)
   }
   [from, ..list.append(inner, [to])]
 }
@@ -1275,12 +1282,16 @@ fn running(
     False -> {
       let one = curve_at(first)
       let other = curve_at(last)
-      let sphere =
-        sphere_of(bezier_between(
+      let part =
+        bezier_between(
           curve:,
           from: clamp(float.min(one, other), 0.0, 1.0),
           to: clamp(float.max(one, other), 0.0, 1.0),
-        ))
+        )
+      let #(shift, stray) = offset_over(hunt:, curve:, part:)
+      let sphere = sphere_of(part)
+      let sphere = Sphere(..sphere, centre: plus(sphere.centre, shift))
+      let hunt = Hunt(..hunt, spread: stray)
       case out_of_reach(hunt:, sphere:), all_in_reach(hunt:, sphere:) {
         True, _ -> Error(Nil)
         _, True -> held(hunt:, first:, last:)
@@ -1293,6 +1304,73 @@ fn running(
         }
       }
     }
+  }
+}
+
+/// Where the drawn offset lies while the walk is on `part`, a piece of the leg `curve` (a moving walk): a shift,
+/// and how far the offset may stray from it. The offset turns with the route's horizontal direction, which is
+/// held by the hull of the piece's derivative control points: when those three directions lie within a quarter
+/// turn the direction is between the two farthest apart, and the offset (a turn of it, of the offset's length)
+/// strays from its value at their mean by no more than the distance between those two. Otherwise (a leg too
+/// short to give a direction, or a direction that turns further) the offset may be anywhere on its circle.
+fn offset_over(
+  hunt hunt: Hunt,
+  curve curve: Bezier,
+  part part: Bezier,
+) -> #(Vector, Float) {
+  let #(offset_x, _, offset_z) = hunt.route.offset
+  let length = hypot(offset_x, offset_z)
+  use <- bool.guard(when: length == 0.0, return: #(
+    #(0.0, 0.0, 0.0),
+    hunt.spread,
+  ))
+  let chord = minus(curve.3, curve.0)
+  let #(a, b, c, d) = part
+  let directions =
+    list.filter_map([minus(b, a), minus(c, b), minus(d, c)], fn(slope) {
+      let horizontal = hypot(slope.0, slope.2)
+      case horizontal >. 0.000001 {
+        True -> Ok(#(slope.0 /. horizontal, slope.2 /. horizontal))
+        False -> Error(Nil)
+      }
+    })
+  case dot(chord, chord) >=. smallest_chord_squared, directions {
+    True, [first, second, third] -> {
+      let pairs = [#(first, second), #(first, third), #(second, third)]
+      let quarter_turn =
+        list.all(pairs, fn(pair) {
+          pair.0.0 *. pair.1.0 +. pair.0.1 *. pair.1.1 >. 0.0
+        })
+      case quarter_turn {
+        False -> #(#(0.0, 0.0, 0.0), hunt.spread)
+        True -> {
+          let widest =
+            list.fold(pairs, 0.0, fn(widest, pair) {
+              float.max(
+                widest,
+                hypot(pair.0.0 -. pair.1.0, pair.0.1 -. pair.1.1),
+              )
+            })
+          let sum_x = first.0 +. second.0 +. third.0
+          let sum_z = first.1 +. second.1 +. third.1
+          let mean = hypot(sum_x, sum_z)
+          let forward_x = sum_x /. mean
+          let forward_z = sum_z /. mean
+          #(
+            #(
+              offset_x
+                *. { 0.0 -. forward_z }
+                +. offset_z
+                *. { 0.0 -. forward_x },
+              0.0,
+              offset_x *. forward_x +. offset_z *. { 0.0 -. forward_z },
+            ),
+            length *. widest +. position_slack,
+          )
+        }
+      }
+    }
+    _, _ -> #(#(0.0, 0.0, 0.0), hunt.spread)
   }
 }
 
@@ -1722,10 +1800,6 @@ pub fn node_at(
 /// What the walking of routes leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Creature routes",
-      missing: "a patroller does not notice a player who sends no movement while its route brings it within range, because the map decides only on a player's own event; it fights that player only after a strike",
-    ),
     gap.Entry(
       area: "Creature routes",
       missing: "a patroller that fought does not return to its route, and creatures that share a route are not spaced apart as a group",

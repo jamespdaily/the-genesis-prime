@@ -951,9 +951,11 @@ pub fn a_patroller_ignores_a_player_out_of_range_of_where_it_stands_test() -> Ni
     && !route_support.fights(state:)
     && is_routed(state:)
     as "it is near, sighted, and the creature is resting on its route"
+  // The route brings the creature to 10 from the player at 7,000 ms (x = 70): the notice timer is armed for it,
+  // and nothing else is sent or started.
   assert route_support.said(taken:) == []
-    && route_support.timer_lines(taken:) == []
-    as "nothing is sent and no timer changes"
+    && route_support.timer_lines(taken:) == ["start -1 after 2000"]
+    as "nothing is sent, and the notice timer is armed for the route's arrival"
   // Walked home after a fight, the creature is at its spawn point: a player 50 from it is not noticed at the
   // arrival, one 5 from it is.
   list.each([#(50.0, False), #(5.0, True)], fn(row) {

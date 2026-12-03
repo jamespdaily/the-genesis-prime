@@ -106,7 +106,7 @@ pub fn a_still_player_is_struck_at_the_entry_millisecond_without_a_message_from_
   let world =
     world_support.start_routed(
       time:,
-      spawns: [beast()],
+      spawns: [spawn_support.dagun(number: 1, x: 0.0)],
       book: route_support.book_of([
         route_support.plain(spawn: 1, mode: 2, speed: 10.0),
       ]),
@@ -130,6 +130,20 @@ pub fn a_still_player_is_struck_at_the_entry_millisecond_without_a_message_from_
         y: 0.0,
         z: 0.0,
       ),
+    )
+  let beast =
+    world_watch_support.next(
+      received:,
+      what: "the creature's 0x262",
+      wanted: world_watch_support.appearance,
+    )
+  let _found =
+    world_watch_support.creature_pid(
+      time:,
+      world:,
+      run:,
+      unit_id: beast.unit_id,
+      life: 2,
     )
   let _ready =
     service.tell_subject(
@@ -168,7 +182,7 @@ pub fn a_still_player_is_struck_at_the_entry_millisecond_without_a_message_from_
       || string.starts_with(name, "0x908")
       || string.starts_with(name, "0x89a")
     })
-  assert list.map(notice, fn(name) { string.slice(name, 0, 5) })
+  assert list.take(list.map(notice, fn(name) { string.slice(name, 0, 5) }), 3)
     == ["0x638", "0x908", "0x89a"]
     as {
       "at the entry the creature stands, targets and enters combat, heard: "

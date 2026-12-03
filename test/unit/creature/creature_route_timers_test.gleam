@@ -621,7 +621,7 @@ pub fn a_still_fighter_held_while_patrolling_cancels_the_notice_and_a_running_on
     route_support.tell(
       state: rooted,
       at_ms: 2000,
-      message: route_support.strike_by_creature(controls: [
+      message: route_support.strike_from_no_unit(controls: [
         crowd_control_support.holding(
           state: crowd_control_state.Root,
           duration_ms: 5000,
@@ -642,7 +642,7 @@ pub fn a_still_fighter_held_while_patrolling_cancels_the_notice_and_a_running_on
     route_support.tell(
       state: polymorphed,
       at_ms: 2000,
-      message: route_support.strike_by_creature(controls: [
+      message: route_support.strike_from_no_unit(controls: [
         crowd_control_support.holding(
           state: crowd_control_state.Polymorph,
           duration_ms: 5000,
@@ -702,6 +702,18 @@ fn inputs() -> qcheck.Generator(List(Input)) {
   )
 }
 
+/// The state after the notice timer fired at each time it was armed for up to `at_ms`, as the shell delivers it.
+fn fired_by(state state: State, at_ms at_ms: Int) -> State {
+  case creature.notice_armed(state:) {
+    Some(due) if due <= at_ms -> {
+      let #(state, _) =
+        route_support.fire(state:, at_ms: due, timer: creature.notice_timer)
+      fired_by(state:, at_ms:)
+    }
+    Some(..) | None -> state
+  }
+}
+
 pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_inputs_test() -> Nil {
   use <- owned_test.run(120_000)
   use inputs <- qcheck.run(
@@ -720,6 +732,8 @@ pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_i
         _, _ -> now_ms + input.gap_ms
       }
       let along = int.to_float(input.x) +. 0.255
+      // The shell fires the notice timer at its time, before any input that comes after it.
+      let state = fired_by(state:, at_ms:)
       let #(state, _) = case input.kind {
         0 ->
           route_support.tell(

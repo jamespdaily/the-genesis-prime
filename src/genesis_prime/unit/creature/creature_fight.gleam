@@ -137,8 +137,11 @@
 ////   - A deadline that passes: a route timer that fires after the fight began finds a path that is not
 ////     a one-way `Routed` and does nothing; the cancel is made in the same step as the news, after it
 ////     (creature.gleam `fought_breaking`). A `HomeArrival` of an earlier generation is ignored.
-////   - Missing, not a bug: a player who sends no movement is not noticed by a patroller whose route
-////     brings it within range, because the map decides only on a player's own event.
+////   - A player who sends no movement: after every input the rule checks each near viewer's cached entry
+////     (`State.entries`, the absolute millisecond `creature_route.next_entry` finds the route brings the
+////     patroller within `aggro_range`), and `notice_due` is the earliest one. The shell keeps one timer
+////     (`creature.notice_timer`) at it while the creature rests on a route; its firing is the input
+////     `NoticeDue`, which carries no news, and the check strikes whoever is in range then.
 //// - **A dead player is not aggroed** (server choice: the client holds no creature rule,
 ////   and a dead unit is struck by nothing, `Spell4ValidTargets.targetBitmask`). The map
 ////   leaves a dead player out of every ring and sends `PlayerDied` to each creature the
@@ -436,6 +439,8 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_path.{
   type Circle, type Path, Circle, Routed, Running, Standing, Timed,
 }
+import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/sight
@@ -689,6 +694,12 @@ pub type Input {
   /// player; the sighting takes the newest seq, and `aggro` keeps only the players within the aggro range
   /// of where the creature is.
   Approached(member: RingMember)
+  /// The route's timer restarted the walk: `path` is the same route with the passes counted again. The
+  /// entries held are of the walk that ended and are dropped.
+  Restarted(path: Path)
+  /// The notice timer fired (`creature.notice_timer`). It carries no news: the check after every input
+  /// finds the player the route has brought in range.
+  NoticeDue
   /// The map: the player of `by` left the creature's ring.
   Withdrew(by: UnitAddress)
   /// The map: the player of `by` died. It leaves `near` and the threat list.
@@ -832,25 +843,46 @@ pub fn tagger_of(state state: State) -> Int {
 
 /// The monotonic time the creature next has a player within the aggro range of the place it walks to, for the creature's
 /// rule to arm its notice timer at, or none when it has none to wait for (a creature that does not rest, is dead or does not walk a
-/// route, or no player whose entry is held).
+/// route, or no player whose entry is held). It is always after `now_ms`: an entry that is not is searched again
+/// by the check after every input.
 pub fn notice_due(
-  state _state: State,
-  fighter _fighter: Fighter,
-  viewers _viewers: Set(UnitAddress),
-  alive _alive: Bool,
-  now_ms _now_ms: Int,
+  state state: State,
+  fighter fighter: Fighter,
+  viewers viewers: Set(UnitAddress),
+  alive alive: Bool,
+  now_ms now_ms: Int,
 ) -> Option(Int) {
-  None
+  case noticing(state:, fighter:, alive:) {
+    False -> None
+    True ->
+      near_viewers(state:, viewers:)
+      |> list.filter_map(fn(player) {
+        case dict.get(state.entries, player) {
+          Ok(Some(due)) if due > now_ms -> Ok(due)
+          Ok(Some(..)) | Ok(None) | Error(Nil) -> Error(Nil)
+        }
+      })
+      |> list.reduce(int.min)
+      |> option.from_result
+  }
+}
+
+/// Whether the creature looks for a player its route brings it to: it rests, stands, walks a route, fights
+/// and patrols.
+fn noticing(
+  state state: State,
+  fighter fighter: Fighter,
+  alive alive: Bool,
+) -> Bool {
+  case state.status, state.path {
+    Resting, Routed(..) -> alive && fighter.fights && fighter.patrols
+    Resting, _ | Fighting(..), _ | Returning(..), _ -> False
+  }
 }
 
 /// The next entry of each player the creature holds an entry for, by monotonic time, for a test.
 pub fn entries(state state: State) -> Dict(UnitAddress, Option(Int)) {
   state.entries
-}
-
-/// The state with the path of a route's restart: the same route with `path`'s other count of passes.
-pub fn restarted(state state: State, path path: Path) -> State {
-  State(..state, path:)
 }
 
 /// The centre of the creature's leash circle now, for a test: where it was first hit while it fights, else
@@ -881,8 +913,87 @@ pub fn step(
       input:,
       now_ms:,
     )
+  let #(state, noticed) = notice(state:, fighter:, viewers:, alive:, now_ms:)
   let #(state, turned) = faced(state:, fighter:, now_ms:)
-  #(shown_facing(state:, now_ms:), list.append(effects, turned))
+  #(shown_facing(state:, now_ms:), list.flatten([effects, noticed, turned]))
+}
+
+/// The check after every input of a creature that looks for a player (`noticing`): it strikes the
+/// players within the aggro range of where it has walked to, whatever the input was (an input of one
+/// player at the millisecond another is reached must not miss that one), then holds the next entry of each
+/// near viewer it did not strike. Any other creature holds none.
+fn notice(
+  state state: State,
+  fighter fighter: Fighter,
+  viewers viewers: Set(UnitAddress),
+  alive alive: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case noticing(state:, fighter:, alive:) {
+    False -> #(State(..state, entries: dict.new()), [])
+    True -> {
+      let #(state, news) =
+        aggro(
+          state:,
+          fighter:,
+          viewers:,
+          players: near_viewers(state:, viewers:),
+          now_ms:,
+        )
+      case noticing(state:, fighter:, alive:) {
+        True -> #(entries_held(state:, fighter:, viewers:, now_ms:), news)
+        False -> #(State(..state, entries: dict.new()), news)
+      }
+    }
+  }
+}
+
+/// The state holding an entry for each near viewer: the one held while it is still ahead, else the
+/// next one searched from `now_ms` (`creature_route_phase.entry_after`). A player whose sighting changed
+/// holds none (`sighted`), so it is searched here.
+fn entries_held(
+  state state: State,
+  fighter fighter: Fighter,
+  viewers viewers: Set(UnitAddress),
+  now_ms now_ms: Int,
+) -> State {
+  case state.path {
+    Routed(key:, base_ms:, cycles:, ..) -> {
+      let #(route, _) = creature_route_book.found(key:)
+      let entries =
+        list.fold(near_viewers(state:, viewers:), dict.new(), fn(held, player) {
+          case dict.get(state.sightings, player) {
+            Error(Nil) -> held
+            Ok(sighting) ->
+              case dict.get(state.entries, player) {
+                Ok(None) -> dict.insert(held, player, None)
+                Ok(Some(due)) if due > now_ms ->
+                  dict.insert(held, player, Some(due))
+                Ok(Some(..)) | Error(Nil) ->
+                  dict.insert(
+                    held,
+                    player,
+                    creature_route_phase.entry_after(
+                      route:,
+                      base_ms:,
+                      cycles:,
+                      after_ms: now_ms,
+                      target: #(
+                        start_place.x(sighting.place),
+                        start_place.y(sighting.place),
+                        start_place.z(sighting.place),
+                      ),
+                      range: fighter.numbers.aggro_range,
+                    ),
+                  )
+              }
+          }
+        })
+      State(..state, entries:)
+    }
+    Standing(..) | Running(..) | Timed(..) ->
+      State(..state, entries: dict.new())
+  }
 }
 
 /// The state holding the facing its viewers' clients show the creature at `now_ms`, which an
@@ -916,6 +1027,8 @@ fn stepped(
         Resting, False | Fighting(..), _ | Returning(..), _ -> #(state, [])
       }
     }
+    Restarted(path:) -> #(State(..state, path:, entries: dict.new()), [])
+    NoticeDue -> #(state, [])
     Withdrew(by:) -> #(State(..state, near: set.delete(state.near, by)), [])
     PlayerDied(by:) -> fell(state:, fighter:, by:, now_ms:)
     TargetMoved(by:, place:, seq:, hit_radius:) -> {
@@ -1458,7 +1571,8 @@ pub fn threat_of(
 }
 
 /// The state with the player's newest place: a move of a lower sequence number than the
-/// one held is older and dropped, and an equal one is the same move.
+/// one held is older and dropped, and an equal one is the same move. A sighting of another place takes the
+/// player's entry (`entries_held` searches it again); one of the same place keeps it.
 fn sighted(
   state state: State,
   by by: UnitAddress,
@@ -1467,11 +1581,23 @@ fn sighted(
   seq seq: Int,
   hit_radius hit_radius: Float,
 ) -> State {
+  let #(held_place, entries) = case dict.get(state.sightings, by) {
+    Ok(held) -> #(Some(held.place), state.entries)
+    Error(Nil) -> #(None, state.entries)
+  }
   case dict.get(state.sightings, by) {
     Ok(held) if held.seq > seq -> state
     Ok(..) | Error(Nil) ->
       State(
         ..state,
+        entries: case held_place {
+          Some(was) ->
+            case same_spot(was, place) {
+              True -> entries
+              False -> dict.delete(entries, by)
+            }
+          None -> dict.delete(entries, by)
+        },
         sightings: dict.insert(
           state.sightings,
           by,
@@ -1479,6 +1605,13 @@ fn sighted(
         ),
       )
   }
+}
+
+/// Whether two places have the same position.
+fn same_spot(first: Place, second: Place) -> Bool {
+  start_place.x(first) == start_place.x(second)
+  && start_place.y(first) == start_place.y(second)
+  && start_place.z(first) == start_place.z(second)
 }
 
 /// A player of the ring is sighted where its `member` says and is near.
@@ -3432,6 +3565,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature fights",
       missing: "what else sets the unit field the client keeps its tagged-by-me mark in (0x130; SetUnitTagger 0x14045bcd0 only clears it) is not read, so the server sends no mark",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "the walk home of a patroller to a routed path is not here: after a fight it stands at its spawn point and notices no player until its route is walked again",
     ),
   ]
 }

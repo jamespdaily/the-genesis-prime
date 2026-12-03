@@ -755,6 +755,8 @@ pub fn family_rows() -> List(Row) {
         "ControlEnded",
         "SpeedChanged",
         "Reconsidered",
+        "Restarted",
+        "NoticeDue",
       ],
       cover: Independent(own_decision),
     ),

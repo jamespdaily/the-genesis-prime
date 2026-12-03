@@ -2,7 +2,6 @@
 //// installed under a key of its own, so the creature's path finds it as the server's does
 //// (`genesis_prime/shared/creature/creature_route_book`).
 
-import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
@@ -16,9 +15,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/combat/strike_tell.{
-  CreatureStriker, Key, PlayerStriker, Strike,
-}
+import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
@@ -452,18 +449,13 @@ pub fn knockback(from_x from_x: Float) -> creature.Message {
   ))
 }
 
-/// A strike by another creature (no player's), for no damage, with these states: it lands them and makes no player
-/// the creature's target, so no `StruckBy` follows.
-pub fn strike_by_creature(
+/// A strike for no damage, with these states, that no unit sent (its `from` is the registry of maps): it lands the
+/// states and makes no player the creature's target, since the creature threatens only the unit that struck it, so no
+/// `StruckBy` follows.
+pub fn strike_from_no_unit(
   controls controls: List(strike_tell.ControlTell),
 ) -> creature.Message {
   let assert creature.Strike(tell:) = strike(from_x: 0.0, damage: 0, controls:)
     as "strike gives a strike"
-  creature.Strike(
-    tell: Strike(
-      ..tell,
-      from: step.Unit(map_support.address(number: 2)),
-      striker: CreatureStriker(unit_id: 31, spell4_id: Spell4Id(77)),
-    ),
-  )
+  creature.Strike(tell: Strike(..tell, from: step.Maps))
 }
