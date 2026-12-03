@@ -30,6 +30,10 @@ import tools/owned_test
 type Work {
   Quick(reply: Subject(Nil))
   Slow(reply: Subject(Subject(Nil)))
+  /// Reads the clock, waits for its gate, then writes two bursts to the peer in
+  /// two synchronous sends, as a connection writes its frames: a send returns
+  /// once the system has queued it, so the second blocks until the test reads.
+  Burst(reply: Subject(Subject(Nil)), peer: frame_peer.Connection)
   Stop
 }
 
@@ -51,6 +55,15 @@ fn start_participant(service_time: ServiceTime) -> Subject(Work) {
           process.send(reply, gate)
           process.receive_forever(gate)
           let _read = service_time.clock(Woken)
+          actor.continue(state)
+        }
+        Burst(reply:, peer:) -> {
+          let _read = service_time.clock(Woken)
+          let gate = process.new_subject()
+          process.send(reply, gate)
+          process.receive_forever(gate)
+          frame_peer.write(peer, <<0:size(burst_bytes)-unit(8)>>)
+          frame_peer.write(peer, <<0:size(burst_bytes)-unit(8)>>)
           actor.continue(state)
         }
         Stop -> actor.stop()
@@ -119,14 +132,19 @@ const waiting_for = "a frame the server never writes"
 /// runs under its own owner in a process of its own, so its failure does not fail the
 /// test that asks.
 fn failure_of(body: fn() -> Nil) -> Option(String) {
+  failure_with(warn: fn(_text) { Nil }, timeout_ms: 30_000, body:)
+}
+
+/// `failure_of` with the warning given: a body that stalls passes its deadline, and
+/// a `warn` that panics fails it then, in place of the run waiting on with no limit.
+fn failure_with(
+  warn warn: fn(String) -> Nil,
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> Nil,
+) -> Option(String) {
   let reason =
     ask_support.ended_running(fn() {
-      owned_test.run_warning_to(
-        warn: fn(_text) { Nil },
-        progress_file: None,
-        timeout_ms: 30_000,
-        body:,
-      )
+      owned_test.run_warning_to(warn:, progress_file: None, timeout_ms:, body:)
     })
   case reason {
     process.Normal -> None
@@ -222,9 +240,10 @@ pub fn a_participant_that_ended_during_the_looks_counts_as_a_change_test() -> Ni
 
 pub fn the_hopeless_judgement_never_stops_the_server_test() -> Nil {
   use <- owned_test.run(30_000)
-  // After a look that judged the server quiet and not hopeless, a participant
-  // still takes an input: the judgement did not leave it suspended.
-  assert failure_after([Input, EmptyLook, Input, EmptyLook, Input]) == None
+  // The second look enters the judgement's wait for quiet (the busy participant's
+  // gate opens inside it), which ends with no hopeless verdict: a participant
+  // still takes an input, so the wait did not leave it suspended.
+  assert failure_after([Busy, EmptyLook, EmptyLook, Input]) == None
 }
 
 pub fn the_hopeless_warning_names_the_test_and_the_wait_test() -> Nil {
@@ -316,4 +335,38 @@ pub fn a_wait_whose_server_sends_a_large_burst_after_an_empty_look_still_passes_
     })
     == None
     as "the read took the whole burst and the test passed"
+}
+
+pub fn a_wait_whose_participant_is_inside_a_large_send_when_the_judgement_waits_still_passes_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(listener, port) = frame_peer.listen()
+  let client = login_client.connect(port)
+  let peer = frame_peer.accept(listener)
+  // A stalled body passes its deadline, which fails it here: a body that ends
+  // takes about two looks.
+  assert failure_with(
+      warn: fn(text) { panic as text },
+      timeout_ms: 20_000,
+      body: fn() {
+        let time = driven_time.new()
+        let participant = start_participant(driven_time.service_time(time))
+        let reply = process.new_subject()
+        process.send(participant, Burst(reply:, peer:))
+        let gate =
+          open_wait.received(from: reply, what: "the participant's first read")
+        // The second empty look waits for quiet; the gate opens inside that wait,
+        // so the participant is in its second send, which ends only when the test reads,
+        // while the wait for quiet waits for the participant's answer.
+        open_wait.judging(
+          taken_inputs: fn() { driven_time.taken_inputs(time) },
+          until_quiet: fn() {
+            process.send(gate, Nil)
+            driven_time.wait_until_quiet(time)
+          },
+        )
+        open_wait.named(waiting_for, fn() { read_all(client, 2 * burst_bytes) })
+      },
+    )
+    == None
+    as "the read took the whole burst while the judgement waited for quiet"
 }
