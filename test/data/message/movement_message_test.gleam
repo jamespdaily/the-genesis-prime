@@ -854,7 +854,7 @@ pub fn a_kind_5_in_a_0x638_reads_and_writes_back_the_same_bytes_test() -> Nil {
   // half floats: 4.0 (0x4400), 0.0 and -2.0 (0xC000).
   let body =
     unit_movement_body([
-      #(0, [u32(0x0A0B), bit(0)]),
+      #(0, [u32(0x0A0B)]),
       #(
         5,
         kind_5_data(
@@ -868,6 +868,24 @@ pub fn a_kind_5_in_a_0x638_reads_and_writes_back_the_same_bytes_test() -> Nil {
     ])
   let assert Ok(movement) = unit_movement.decode(body)
     as "0x140c1f070: the client's reader takes a kind 5 in a 0x638 (the server may send it)"
+  assert movement.commands
+    == [
+      relayed_movement.Time(MovementTime(time: 0x0A0B)),
+      relayed_movement.SplineWalk(MovementKind5(
+        spline_id: 14_061,
+        speed: 0xBF800000,
+        start_position: 0,
+        offset_x: 0x4400,
+        offset_y: 0,
+        offset_z: 0xC000,
+        mode: 2,
+        time_offset: 123_456,
+        blends: 0,
+        unread_11: 0,
+        unread_12: 0,
+      )),
+    ]
+    as "the commands are a time and the walk, with speed -1.0's bits kept"
   assert unit_movement.encode(movement) == Ok(body)
     as "the record writes back to the bytes it was read from"
 }
@@ -891,6 +909,21 @@ pub fn a_kind_5_in_a_units_start_reads_and_writes_back_the_same_bytes_test() -> 
     as "0x140c1f070: the client's reader takes a kind 5 in a unit's command list"
   assert bit_stream.finish_reading(reader) == Ok(Nil)
     as "the record takes every bit of its layout"
+  assert read
+    == start_movement.SplineWalk(MovementKind5(
+      spline_id: 7,
+      speed: 0x40A00000,
+      start_position: 0,
+      offset_x: 0,
+      offset_y: 0,
+      offset_z: 0,
+      mode: 8,
+      time_offset: 0xFFFF_FFFF,
+      blends: 0,
+      unread_11: 0,
+      unread_12: 0,
+    ))
+    as "the unit's start reads it as the spline walk"
   assert start_movement.write(bit_stream.new_writer(), read)
     |> bit_stream.finish
     == Ok(body)

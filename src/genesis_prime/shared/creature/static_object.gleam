@@ -240,6 +240,7 @@ pub fn standing_at(
         | start_movement.Platform(_)
         | start_movement.TimedPath(_)
         | start_movement.Path(_)
+        | start_movement.SplineWalk(_)
         | start_movement.Velocity(_)
         | start_movement.VelocityDefault(_)
         | start_movement.MoveAsked(_)

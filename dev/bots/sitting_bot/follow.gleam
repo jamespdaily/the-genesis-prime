@@ -170,6 +170,7 @@ fn replayed(commands: List(RelayedMovement)) -> List(MovementCommand) {
       relayed_movement.Time(_)
       | relayed_movement.TimedPath(_)
       | relayed_movement.Path(_)
+      | relayed_movement.SplineWalk(_)
       | relayed_movement.VelocityDefault(_)
       | relayed_movement.MoveDefault(_)
       | relayed_movement.FaceUnit(_)
