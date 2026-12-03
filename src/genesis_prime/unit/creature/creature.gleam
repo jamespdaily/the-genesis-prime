@@ -283,7 +283,6 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{type Kind}
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{type RouteKey}
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
@@ -666,31 +665,12 @@ fn first_path(settings settings: Settings) -> creature_path.Path {
       let #(base_ms, cycles) =
         creature_route_phase.created(
           route:,
-          start_elapsed_ms: spawn_node_arrival_ms(route:, spawn: settings.spawn),
+          start_elapsed_ms: creature_route_book.start_elapsed_ms(key:),
           clock_origin_ms: settings.creature.clock_origin_ms,
           now_ms: settings.creature.clock_origin_ms,
         )
       creature_path.Routed(key:, home: settings.spawn.place, base_ms:, cycles:)
     }
-  }
-}
-
-/// The route time at which the walk reaches the node the spawn stands on (before its pause), 0 for a spawn that
-/// stands on none (the load checks every spawn of a route stands on a node).
-fn spawn_node_arrival_ms(
-  route route: creature_route.Route,
-  spawn spawn: Spawn,
-) -> Float {
-  let place = spawn.place
-  case
-    creature_route.node_at(
-      route:,
-      place: #(start_place.x(place), start_place.y(place), start_place.z(place)),
-      within: 1.0,
-    )
-  {
-    Some(node) -> creature_route.arrival_ms(route:, node:)
-    None -> 0.0
   }
 }
 
@@ -1011,18 +991,10 @@ fn route_started(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   case creature_fight.path_of(state: state.fight), state.settings.route {
-    creature_path.Routed(key:, home:, ..), Some(_) -> {
+    creature_path.Routed(key:, home:, base_ms:, ..), Some(_) -> {
+      // The start phase (`base_ms`) was worked out once, when the creature was made (`first_path`).
       let #(route, _) = creature_route_book.found(key:)
-      let #(base_ms, cycles) =
-        creature_route_phase.created(
-          route:,
-          start_elapsed_ms: spawn_node_arrival_ms(
-            route:,
-            spawn: state.settings.spawn,
-          ),
-          clock_origin_ms: state.settings.creature.clock_origin_ms,
-          now_ms:,
-        )
+      let cycles = creature_route_phase.cycles_at(route:, base_ms:, now_ms:)
       let path = creature_path.Routed(key:, home:, base_ms:, cycles:)
       #(
         State(

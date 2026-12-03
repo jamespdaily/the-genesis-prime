@@ -595,13 +595,7 @@ fn route_frame(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: now_ms,
     )
-  let offset = creature_route.offset_of(route:)
-  let half = fn(value) {
-    case half_float.to_bits(value:) {
-      Ok(bits) -> bits
-      Error(Nil) -> 0
-    }
-  }
+  let #(offset_x, offset_y, offset_z) = creature_route.offset_bits(route:)
   creature_moved_frame(
     unit_id:,
     server_time_ms: time,
@@ -616,9 +610,9 @@ fn route_frame(
         spline_id: row.spline_id,
         speed: float32.to_bits(row.speed),
         start_position: 0,
-        offset_x: half(offset.0),
-        offset_y: half(offset.1),
-        offset_z: half(offset.2),
+        offset_x:,
+        offset_y:,
+        offset_z:,
         mode: row.mode,
         time_offset: creature_route_phase.time_offset(
           route:,

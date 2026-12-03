@@ -153,10 +153,11 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
   let spawns = route_world_data.spawns()
   let routes = route_world_data.spawn_routes(spawns:)
   let tables = route_world_data.tables()
-  let book = route_world_data.route_book_of(tables:, routes:)
+  let book = route_world_data.route_book_of(tables:, spawns:, routes:)
   let unmoved_book =
     route_world_data.route_book_of(
       tables:,
+      spawns:,
       routes: list.map(routes, fn(route) {
         SpawnRoute(..route, offset: #(0.0, 0.0, 0.0))
       }),
@@ -242,9 +243,14 @@ pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(route_world_data.world_data_present())
-  let routes = route_world_data.spawn_routes(spawns: route_world_data.spawns())
+  let spawns = route_world_data.spawns()
+  let routes = route_world_data.spawn_routes(spawns:)
   let book =
-    route_world_data.route_book_of(tables: route_world_data.tables(), routes:)
+    route_world_data.route_book_of(
+      tables: route_world_data.tables(),
+      spawns:,
+      routes:,
+    )
   let outside_the_node_sphere =
     list.filter(creature_route_book.spawn_ids(book:), fn(spawn_id) {
       let assert Ok(route) = creature_route_book.route(book:, spawn_id:)

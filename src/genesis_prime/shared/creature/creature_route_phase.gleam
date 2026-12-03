@@ -74,20 +74,36 @@ pub fn created(
   clock_origin_ms clock_origin_ms: Int,
   now_ms now_ms: Int,
 ) -> #(Int, Int) {
+  let base_ms = base_ms_of(route:, start_elapsed_ms:, clock_origin_ms:)
+  #(base_ms, cycles_at(route:, base_ms:, now_ms:))
+}
+
+fn base_ms_of(
+  route route: Route,
+  start_elapsed_ms start_elapsed_ms: Float,
+  clock_origin_ms clock_origin_ms: Int,
+) -> Int {
   // Half a millisecond under the pass covers the rounding of the last node's arrival time.
   let start = case creature_route.cycle_ms(route:) {
     Some(cycle) if start_elapsed_ms >=. cycle -. 0.5 -> 0.0
     Some(_) | None -> start_elapsed_ms
   }
-  let base_ms = clock_origin_ms - float.round(start)
+  clock_origin_ms - float.round(start)
+}
+
+/// The passes of a one-way route done by monotonic time `now_ms` when its walk started at `base_ms` (0 for a route
+/// that repeats by itself).
+pub fn cycles_at(
+  route route: Route,
+  base_ms base_ms: Int,
+  now_ms now_ms: Int,
+) -> Int {
   case pass_ms(route:) {
-    None -> #(base_ms, 0)
-    Some(pass) -> #(
-      base_ms,
+    None -> 0
+    Some(pass) ->
       float.truncate(float.floor(
         int.to_float(int.max(0, now_ms - base_ms)) /. pass,
-      )),
-    )
+      ))
   }
 }
 

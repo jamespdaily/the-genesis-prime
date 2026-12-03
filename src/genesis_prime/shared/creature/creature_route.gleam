@@ -37,7 +37,6 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/order
 import gleam/result
 
 /// A point or a direction in the spline's own units, which are the world's: x, y (up), z.
@@ -126,6 +125,9 @@ pub type Refusal {
   NoSuchMode(number: Int)
   /// A pass of no time: the rate would be 0 and the unit would never move.
   NoCycle
+  /// An offset component the client's 16-bit float cannot carry (beyond 65,504 in size): the server places the unit
+  /// by the offset and the frame sends it, so one value must serve both or the route is not one.
+  OffsetNotAHalfFloat(offset: Vector)
 }
 
 /// A route, ready to sample.
@@ -144,6 +146,7 @@ pub opaque type Route {
     first_pause: Float,
     last_pause: Float,
     offset: Vector,
+    offset_bits: #(Int, Int, Int),
   )
 }
 
@@ -204,6 +207,7 @@ pub fn build(
       speed:,
     )
   use <- bool.guard(when: rate <=. 0.0, return: Error(NoCycle))
+  use #(offset, offset_bits) <- result.try(rounded_offset(offset))
   Ok(Route(
     curve:,
     mode:,
@@ -217,7 +221,8 @@ pub fn build(
     seconds:,
     first_pause: rate *. dict_float(delays, 1),
     last_pause: rate *. dict_float(delays, count - 2),
-    offset: rounded_offset(offset),
+    offset:,
+    offset_bits:,
   ))
 }
 
@@ -226,14 +231,20 @@ fn dict_float(held: Dict(Int, Float), key: Int) -> Float {
   result.unwrap(dict.get(held, key), 0.0)
 }
 
-/// The offset as the half floats the client receives it in.
-fn rounded_offset(offset: Vector) -> Vector {
+/// The offset as the half floats the client receives it in: the values the client reads and the bits the frame
+/// sends, or a refusal when a component has no half float.
+fn rounded_offset(
+  offset: Vector,
+) -> Result(#(Vector, #(Int, Int, Int)), Refusal) {
   let half = fn(value) {
-    half_float.to_bits(value:)
-    |> result.try(fn(bits) { half_float.client_value(bits:) })
-    |> result.unwrap(value)
+    use bits <- result.try(half_float.to_bits(value:))
+    use client <- result.map(half_float.client_value(bits:))
+    #(client, bits)
   }
-  #(half(offset.0), half(offset.1), half(offset.2))
+  case half(offset.0), half(offset.1), half(offset.2) {
+    Ok(x), Ok(y), Ok(z) -> Ok(#(#(x.0, y.0, z.0), #(x.1, y.1, z.1)))
+    _, _, _ -> Error(OffsetNotAHalfFloat(offset:))
+  }
 }
 
 // ---------------------------------------------------------------- vectors
@@ -920,6 +931,11 @@ pub fn offset_of(route route: Route) -> Vector {
   route.offset
 }
 
+/// The offset's three half floats as the bits a kind 5 carries (`offset_of` is their values).
+pub fn offset_bits(route route: Route) -> #(Int, Int, Int) {
+  route.offset_bits
+}
+
 /// The seconds of one pass of the route, travel and pauses (`T + D`).
 pub fn seconds(route route: Route) -> Float {
   route.seconds
@@ -1003,20 +1019,32 @@ pub fn bound(route route: Route) -> Bound {
 }
 
 /// The route time in milliseconds at which the walk reaches travelled node `node`, before its pause,
-/// by the mode's own timeline (the first time it does, for a mode that returns): the node's arrival
-/// parameter through the inverse of the walk mode. A node of no sample (not travelled) is at 0.
+/// by the mode's own timeline (the first time it does, for a mode that returns). In the forward timeline the walk
+/// arrives at the node's arrival parameter (the last node's is 1 less its pause's share of a pass, not 1:
+/// `movement_command.kind_5.timing`) and holds the node for the pause; a backward mode runs that timeline reversed,
+/// so it arrives where the occupancy ends reversed. A node of no sample (not travelled) is at 0.
 pub fn arrival_ms(route route: Route, node node: Int) -> Float {
-  let arrival =
-    list.find(span(0, route.sample_count - 1), fn(position) {
+  let last = route.sample_count - 1
+  let #(arrival, pause) =
+    list.find(span(0, last), fn(position) {
       let sample = sample_at(route.samples, position)
       sample.node == node && sample.t == 0.0
     })
-    |> result.map(fn(position) { dict_float(route.arrivals, position) })
-    |> result.unwrap(0.0)
+    |> result.map(fn(position) {
+      case position == last {
+        True -> #(1.0 -. route.last_pause, route.last_pause)
+        False -> #(
+          dict_float(route.arrivals, position),
+          sample_at(route.samples, position).delay *. route.rate,
+        )
+      }
+    })
+    |> result.unwrap(#(0.0, 0.0))
   let p = case route.mode.course {
     OnceForward | OnceForwardUnflagged | LoopForward | BackAndForth -> arrival
     BackAndForthPausedOnce -> float.max(0.0, arrival -. route.first_pause)
-    OnceBackward | BackAndForthFromEnd | LoopBackward -> 1.0 -. arrival
+    OnceBackward | BackAndForthFromEnd | LoopBackward ->
+      float.max(0.0, 1.0 -. arrival -. pause)
   }
   p /. route.rate *. 1000.0
 }
@@ -1026,6 +1054,21 @@ pub fn node_place(route route: Route, node node: Int) -> Vector {
   point_of(route.points, node)
 }
 
+/// The nearest travelled node to a place and its distance: its index in the spline (the lowest when several are
+/// as near), or none for a spline with no travelled node.
+pub fn nearest_node(
+  route route: Route,
+  place place: Vector,
+) -> Option(#(Int, Float)) {
+  list.fold(span(1, route.count - 2), None, fn(nearest, index) {
+    let far = distance(point_of(route.points, index), place)
+    case nearest {
+      Some(#(_, best)) if best <=. far -> nearest
+      _ -> Some(#(index, far))
+    }
+  })
+}
+
 /// The nearest travelled node to a place, within `within` units: its index in the spline (the lowest
 /// when several are as near), or none.
 pub fn node_at(
@@ -1033,25 +1076,9 @@ pub fn node_at(
   place place: Vector,
   within within: Float,
 ) -> Option(Int) {
-  let near =
-    span(1, route.count - 2)
-    |> list.map(fn(index) {
-      #(index, distance(point_of(route.points, index), place))
-    })
-    |> list.sort(fn(first, second) {
-      case float.compare(first.1, second.1) {
-        order.Eq -> int.compare(first.0, second.0)
-        order.Lt -> order.Lt
-        order.Gt -> order.Gt
-      }
-    })
-  case near {
-    [] -> None
-    [#(index, far), ..] ->
-      case far <=. within {
-        True -> Some(index)
-        False -> None
-      }
+  case nearest_node(route:, place:) {
+    Some(#(index, far)) if far <=. within -> Some(index)
+    _ -> None
   }
 }
 

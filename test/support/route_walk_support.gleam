@@ -22,6 +22,7 @@ import genesis_prime/shared/creature/creature_route_book.{
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
@@ -38,7 +39,8 @@ pub const world_id = 3460
 /// One planted route: the spawn it belongs to, the world it is in (`world_id` unless a test says another) and the
 /// place of its first travelled node (the origin unless a test says another), the walk mode, the speed (-1 for the spline's own timing),
 /// the offset, the length along x of the one leg (nodes at -10, 0, `length` and `length + 10`: the walk
-/// runs from x = 0 to `length`), and the pauses at the first and last travelled node in seconds.
+/// runs from x = 0 to `length`), the pauses at the first and last travelled node in seconds, and the x along the
+/// leg where the planted spawn stands (a travelled node: the load refuses a spawn off its route).
 pub type Planted {
   Planted(
     spawn: Int,
@@ -51,6 +53,7 @@ pub type Planted {
     first_pause: Float,
     last_pause: Float,
     interior: List(Float),
+    stands: Float,
   )
 }
 
@@ -67,6 +70,7 @@ pub fn plain(spawn spawn: Int, mode mode: Int, speed speed: Float) -> Planted {
     first_pause: 0.0,
     last_pause: 0.0,
     interior: [],
+    stands: 0.0,
   )
 }
 
@@ -130,7 +134,14 @@ pub fn book_of(
       )
     })
   let assert Ok(book) =
-    creature_route_book.build(routes: rows, splines:, nodes:)
+    creature_route_book.build(
+      routes: rows,
+      places: dict.from_list(
+        list.map(planted, fn(route) { #(route.spawn, at(route, route.stands)) }),
+      ),
+      splines:,
+      nodes:,
+    )
     as "the planted routes are usable"
   book
 }

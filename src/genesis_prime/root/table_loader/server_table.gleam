@@ -259,8 +259,6 @@ pub fn entries() -> List(store.Entry) {
     spell_cool_down.entry(),
     spell_level.entry(),
     spell_phase.entry(),
-    spline2.entry(),
-    spline2_node.entry(),
     target_group.entry(),
     telegraph_damage.entry(),
     tradeskill_schematic2.entry(),
@@ -278,9 +276,14 @@ pub fn entries() -> List(store.Entry) {
 /// - Creature2OutfitInfo: the outfit of a spawn (genesis_prime/shared/creature/spawn).
 /// - Tutorial: the category of each row a zone's welcome names
 ///   (genesis_prime/shared/player/zone_welcome).
+/// - Spline2 and Spline2Node: the splines the route book is built from, read once at the load
+///   (genesis_prime/shared/creature/creature_route_book); the book is what play reads, so the
+///   380,576 node rows are not held for the life of the VM.
 pub fn content_entries() -> List(store.Entry) {
   [
     creature2_outfit_info.entry(),
+    spline2.entry(),
+    spline2_node.entry(),
     tutorial.entry(),
   ]
 }

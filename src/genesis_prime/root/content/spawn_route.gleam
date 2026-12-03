@@ -4,34 +4,37 @@
 //// routed creature's route by its key and the map finds it by its route's bound.
 ////
 //// ```
-//// content.load ─▶ rows(db) ─▶ select(rows, tables) ─▶ RouteBook or refusals ─▶ put(key, book)
-//// the same load ─▶ bounds(book, spawn ids) ─▶ spawn.with_routes(world, bounds): the map's sight by the route's sphere
+//// content.load ─▶ rows(db) ─▶ select(rows, places, tables) ─▶ RouteBook or refusals ─▶ put(key, book)
+//// the same load ─▶ bound_of(book) ─▶ spawn.select_routed: the map's sight by the route's sphere
 //// ```
 ////
 //// - **The query** is `sql/load_spawn_routes.sql`, run by the load's own pool before the tree starts; nothing
 ////   queries the table during play.
 //// - **A refused route** is a row whose spline is not a route (`creature_route_book.Refusal`: no Spline2 row, another
-////   world, too few nodes, a pass of no time); it is named by its spawn and its spline and fails the load.
+////   world, too few nodes, a pass of no time, an offset with no half float, a spawn off its route); it is named by its
+////   spawn and its spline, every refused route is listed, and the load fails.
 //// - **The tables read** are the client's Spline2 (13,304 rows) and Spline2Node (380,576 rows): the book is built from
 ////   the nodes of the splines the spawns' routes use, so the rows no route names stay in the tables and not in the term.
+////   Both are content-only tables (`server_table.content_entries`): read on the load's own heap and dropped with it.
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/loader/store.{type Key, type Tables}
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
-import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteBook, type SpawnRoute, SpawnRoute,
 }
-import genesis_prime/shared/creature/spawn.{type WorldSpawns, RouteBound}
+import genesis_prime/shared/creature/spawn.{type RouteBound, RouteBound}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import pog
@@ -79,18 +82,21 @@ pub fn rows_digest(rows rows: List(SpawnRoute)) -> String {
   )
 }
 
-/// The book of these rows over the client's splines, or the refusal of the first route that is not one. A table
-/// the client's tables lack is a missing requirement and stops the start before this (the server's table list).
+/// The book of these rows over the client's splines, or the refusal of every route that is not one; `places` is the
+/// place of each spawn. A table the client's tables lack is a missing requirement and stops the start before this
+/// (the server's table list).
 pub fn select(
   rows rows: List(SpawnRoute),
+  places places: Dict(Int, creature_route.Vector),
   tables tables: Tables,
 ) -> Result(RouteBook, List(Refusal)) {
   creature_route_book.build(
     routes: rows,
+    places:,
     splines: spline2.all(tables),
     nodes: spline2_node.all(tables),
   )
-  |> result.map_error(fn(refused) { [refusal_of(refused)] })
+  |> result.map_error(list.map(_, refusal_of))
 }
 
 fn refusal_of(refused: creature_route_book.Refusal) -> Refusal {
@@ -117,6 +123,22 @@ fn refusal_of(refused: creature_route_book.Refusal) -> Refusal {
           <> ", the spawn's is "
           <> int.to_string(spawn_world),
       )
+    creature_route_book.OffRoute(spawn_id:, spline_id:, nearest:) ->
+      Refusal(
+        table:,
+        row: RowId(spawn_id),
+        rule: "its spawn does not stand on its spline "
+          <> int.to_string(spline_id)
+          <> ": "
+          <> case nearest {
+          Some(far) ->
+            "the nearest travelled node is "
+            <> float.to_string(far)
+            <> " units away, the most allowed is "
+            <> float.to_string(creature_route_book.node_tolerance)
+          None -> "the spawn has no place or the spline no travelled node"
+        },
+      )
     creature_route_book.Unusable(spawn_id:, spline_id:, refusal:) ->
       Refusal(
         table:,
@@ -136,45 +158,35 @@ fn describe_route(refusal: creature_route.Refusal) -> String {
     creature_route.NoSuchMode(number:) ->
       "the walk mode " <> int.to_string(number) <> " is above 15"
     creature_route.NoCycle -> "a pass of it takes no time"
+    creature_route.OffsetNotAHalfFloat(offset:) ->
+      "its offset "
+      <> string.inspect(offset)
+      <> " has a component the client's 16-bit float cannot carry"
   }
 }
 
-/// The worlds with each started spawn that has a route found by the sphere that holds its route
-/// (`creature_route.bound`, centred in the spawn's world): what the map sees the spawn's creature by. A world
-/// with no routed spawn is as it was.
-pub fn applied(
-  worlds worlds: Dict(Int, WorldSpawns),
+/// The sphere that holds a started spawn's route (`creature_route.bound`, centred in the spawn's world): what the
+/// map sees the spawn's creature by, or none for a spawn that walks no route.
+pub fn bound_of(
   book book: RouteBook,
-) -> Dict(Int, WorldSpawns) {
-  dict.map_values(worlds, fn(_, world) {
-    let bounds =
-      dict.fold(world.by_id, dict.new(), fn(found, id, started) {
-        let SpawnId(number) = id
-        case creature_route_book.route(book:, spawn_id: number) {
-          Ok(route) -> {
-            let bound = creature_route.bound(route:)
-            dict.insert(
-              found,
-              id,
-              RouteBound(
-                centre: start_place.moved(
-                  place: started.place,
-                  x: bound.centre.0,
-                  y: bound.centre.1,
-                  z: bound.centre.2,
-                ),
-                radius: bound.radius,
-              ),
-            )
-          }
-          Error(Nil) -> found
-        }
-      })
-    case dict.is_empty(bounds) {
-      True -> world
-      False -> spawn.with_routes(world:, bounds:)
-    }
-  })
+) -> fn(SpawnId, Place) -> Option(RouteBound) {
+  fn(id, place) {
+    let SpawnId(number) = id
+    creature_route_book.route(book:, spawn_id: number)
+    |> option.from_result
+    |> option.map(fn(route) {
+      let bound = creature_route.bound(route:)
+      RouteBound(
+        centre: start_place.moved(
+          place:,
+          x: bound.centre.0,
+          y: bound.centre.1,
+          z: bound.centre.2,
+        ),
+        radius: bound.radius,
+      )
+    })
+  }
 }
 
 /// Writes the book under the key, once.

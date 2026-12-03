@@ -21,7 +21,6 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/spawn_cell
 import genesis_prime/shared/unit/unit_news
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -47,20 +46,17 @@ fn started(routed routed: Bool) -> State {
 
 fn started_of(spawn spawn: creature_spawn.Spawn, routed routed: Bool) -> State {
   let spawns = [spawn]
-  let world = spawn.world_spawns(spawns:, objects: [])
-  let world = case routed {
-    True ->
-      spawn.with_routes(
-        world:,
-        bounds: dict.from_list([
-          #(
-            SpawnId(1),
-            spawn.RouteBound(centre: at(x: 0.0, y: 0.0, z: 0.0), radius: 200.0),
-          ),
-        ]),
-      )
-    False -> world
-  }
+  let world =
+    spawn.routed_world_spawns(spawns:, objects: [], bound_of: fn(id, _) {
+      case routed && id == SpawnId(1) {
+        True ->
+          Some(spawn.RouteBound(
+            centre: at(x: 0.0, y: 0.0, z: 0.0),
+            radius: 200.0,
+          ))
+        False -> None
+      }
+    })
   let state = map_support.with_world(incarnation: 1, world:)
   let #(state, _) =
     spawns.feed(state:, at_ms: started_at_ms, event: OwnEvent(Started))

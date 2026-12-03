@@ -12,8 +12,12 @@
 ////   gaps do not matter (`Spline2Node.ordinal`, `LoadWorldSplines` `0x140633380`).
 //// - **Nodes whose spline has no Spline2 row** are left out, as the client's load leaves them out.
 //// - **The load fails** for a spawn whose route names a spline with no Spline2 row, a spline of another
-////   world than the spawn's, or one `creature_route.build` refuses (fewer than 4 nodes, a pass of no
-////   time); the refusal names the spawn and the spline.
+////   world than the spawn's, one `creature_route.build` refuses (fewer than 4 nodes, a pass of no
+////   time, an offset with no half float), or a spawn that stands farther than `node_tolerance` from every
+////   travelled node of its spline; the refusal names the spawn and the spline, and the load lists every
+////   refused route, not only the first.
+//// - **The start** of a spawn's creature is the route time at which the walk reaches the node the spawn stands
+////   on (`creature_route.arrival_ms`), worked out once here (`start_elapsed_ms`).
 
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/table/loader/store.{type Key}
@@ -26,6 +30,11 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set
+
+/// How far a spawn may stand from the travelled node of its route that it starts at: the data's own rounding is
+/// below 0.01 and every routed spawn of the world database is within 1 unit, so a spawn farther is not on its route.
+pub const node_tolerance = 1.0
 
 /// The route a spawn's row names: the client's spline, the way it is walked and the offset from it.
 pub type SpawnRoute {
@@ -47,12 +56,20 @@ pub type Refusal {
   OtherWorld(spawn_id: Int, spline_id: Int, spawn_world: Int, spline_world: Int)
   /// The spline's nodes are not a route.
   Unusable(spawn_id: Int, spline_id: Int, refusal: creature_route.Refusal)
+  /// The spawn stands farther than `node_tolerance` from every travelled node of its spline (`nearest` is the
+  /// distance to the nearest), or it has no place to stand on one.
+  OffRoute(spawn_id: Int, spline_id: Int, nearest: Option(Float))
+}
+
+/// One spawn's route in the book.
+type Held {
+  Held(route: Route, row: SpawnRoute, start_elapsed_ms: Float)
 }
 
 /// The routes of the spawns that have one, by the spawn's id, each with the row that names it (the
 /// spline id and the speed a kind 5 carries).
 pub opaque type RouteBook {
-  RouteBook(routes: Dict(Int, #(Route, SpawnRoute)))
+  RouteBook(routes: Dict(Int, Held))
 }
 
 /// A book of no route, for a world whose spawns walk none.
@@ -65,7 +82,7 @@ pub fn route(
   book book: RouteBook,
   spawn_id spawn_id: Int,
 ) -> Result(Route, Nil) {
-  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.0 })
+  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.route })
 }
 
 /// The row of a spawn's route (its spline id, mode, speed and offset), or none when it walks none.
@@ -73,7 +90,7 @@ pub fn row(
   book book: RouteBook,
   spawn_id spawn_id: Int,
 ) -> Result(SpawnRoute, Nil) {
-  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.1 })
+  dict.get(book.routes, spawn_id) |> result.map(fn(held) { held.row })
 }
 
 /// Where a creature finds its route: the content key the book is stored under (`put`) and the spawn.
@@ -112,6 +129,17 @@ pub fn key_of(
 /// The route and its row of the spawn a key names. A key of a spawn with no route is a bug and
 /// crashes: the creature holds a key only for a spawn the book has.
 pub fn found(key key: RouteKey) -> #(Route, SpawnRoute) {
+  let held = held_by(key:)
+  #(held.route, held.row)
+}
+
+/// The route time at which the walk reaches the node the spawn of a key stands on, before its pause: the start of
+/// its creature, worked out when the book was built.
+pub fn start_elapsed_ms(key key: RouteKey) -> Float {
+  held_by(key:).start_elapsed_ms
+}
+
+fn held_by(key key: RouteKey) -> Held {
   case dict.get(stored(key: key.content).routes, key.spawn_id) {
     Ok(held) -> held
     Error(Nil) -> panic as "a route key names a spawn the book holds"
@@ -159,16 +187,23 @@ fn unsigned(number: Int) -> Int {
   }
 }
 
-/// The book of these spawn routes over these tables' rows, or the first route that is refused.
+/// The book of these spawn routes over these tables' rows, or every route that is refused. `places` holds the place
+/// each spawn stands at; only the nodes of the splines the routes name are read.
 pub fn build(
   routes routes: List(SpawnRoute),
+  places places: Dict(Int, creature_route.Vector),
   splines splines: List(Spline2),
   nodes nodes: List(Spline2Node),
-) -> Result(RouteBook, Refusal) {
+) -> Result(RouteBook, List(Refusal)) {
   let by_spline = dict.from_list(list.map(splines, fn(row) { #(row.id, row) }))
+  let named =
+    set.from_list(list.map(routes, fn(spawn_route) { spawn_route.spline_id }))
   let nodes_of =
     list.fold(list.reverse(nodes), dict.new(), fn(held, row) {
-      case dict.has_key(by_spline, row.spline_id) {
+      case
+        dict.has_key(by_spline, row.spline_id)
+        && set.contains(named, row.spline_id)
+      {
         False -> held
         True ->
           dict.upsert(held, row.spline_id, fn(rows) {
@@ -176,18 +211,26 @@ pub fn build(
           })
       }
     })
-  list.try_fold(routes, dict.new(), fn(book, spawn_route) {
-    use route <- result.map(route_of(spawn_route:, by_spline:, nodes_of:))
-    dict.insert(book, spawn_route.spawn_id, #(route, spawn_route))
-  })
-  |> result.map(RouteBook)
+  let #(book, refused) =
+    list.fold(routes, #(dict.new(), []), fn(so_far, spawn_route) {
+      let #(book, refused) = so_far
+      case route_of(spawn_route:, places:, by_spline:, nodes_of:) {
+        Ok(held) -> #(dict.insert(book, spawn_route.spawn_id, held), refused)
+        Error(refusal) -> #(book, [refusal, ..refused])
+      }
+    })
+  case refused {
+    [] -> Ok(RouteBook(book))
+    _ -> Error(list.reverse(refused))
+  }
 }
 
 fn route_of(
   spawn_route spawn_route: SpawnRoute,
+  places places: Dict(Int, creature_route.Vector),
   by_spline by_spline: Dict(Int, Spline2),
   nodes_of nodes_of: Dict(Int, List(Spline2Node)),
-) -> Result(Route, Refusal) {
+) -> Result(Held, Refusal) {
   let SpawnRoute(spawn_id:, world_id:, spline_id:, mode:, speed:, offset:) =
     spawn_route
   use spline <- result.try(
@@ -202,18 +245,36 @@ fn route_of(
         spawn_world: world_id,
         spline_world: spline.world_id,
       ))
-    True ->
-      creature_route.build(
-        curve: spline_kind.kind_of(spline.spline_type),
-        nodes: ordered_nodes(
-          rows: result.unwrap(dict.get(nodes_of, spline_id), []),
-        ),
-        mode_number: mode,
-        speed:,
-        offset:,
+    True -> {
+      use route <- result.try(
+        creature_route.build(
+          curve: spline_kind.kind_of(spline.spline_type),
+          nodes: ordered_nodes(
+            rows: result.unwrap(dict.get(nodes_of, spline_id), []),
+          ),
+          mode_number: mode,
+          speed:,
+          offset:,
+        )
+        |> result.map_error(fn(refusal) {
+          Unusable(spawn_id:, spline_id:, refusal:)
+        }),
       )
-      |> result.map_error(fn(refusal) {
-        Unusable(spawn_id:, spline_id:, refusal:)
-      })
+      let nearest =
+        result.try(dict.get(places, spawn_id), fn(place) {
+          option.to_result(creature_route.nearest_node(route:, place:), Nil)
+        })
+      case nearest {
+        Ok(#(node, far)) if far <=. node_tolerance ->
+          Ok(Held(
+            route:,
+            row: spawn_route,
+            start_elapsed_ms: creature_route.arrival_ms(route:, node:),
+          ))
+        Ok(#(_, far)) ->
+          Error(OffRoute(spawn_id:, spline_id:, nearest: Some(far)))
+        Error(Nil) -> Error(OffRoute(spawn_id:, spline_id:, nearest: None))
+      }
+    }
   }
 }

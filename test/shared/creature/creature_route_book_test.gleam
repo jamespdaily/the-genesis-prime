@@ -11,11 +11,24 @@ import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
-  NoSpline, OtherWorld, SpawnRoute, Unusable,
+  type SpawnRoute, NoSpline, OffRoute, OtherWorld, RouteKey, SpawnRoute,
+  Unusable,
 }
+import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import gleam/result
+import support/owned_key
 import tools/owned_test
+
+/// Every spawn of these rows stands on the first travelled node of `four_nodes`, the origin.
+fn on_the_first_node(
+  routes: List(SpawnRoute),
+) -> dict.Dict(Int, creature_route.Vector) {
+  dict.from_list(
+    list.map(routes, fn(route) { #(route.spawn_id, #(0.0, 0.0, 0.0)) }),
+  )
+}
 
 /// A node row of a spline: id, spline, ordinal, the position, frame time and pause.
 fn node(
@@ -153,9 +166,16 @@ pub fn the_route_book_refuses_an_unusable_route_and_names_it_test() -> Nil {
     fn(row) {
       let #(reason, routes, splines, nodes, expected) = row
       let built =
-        creature_route_book.build(routes:, splines:, nodes:)
+        creature_route_book.build(
+          routes:,
+          places: on_the_first_node(routes),
+          splines:,
+          nodes:,
+        )
         |> result.map(fn(_) { Nil })
-      assert built == result.map(expected, fn(_) { Nil })
+      assert built
+        == result.map(expected, fn(_) { Nil })
+        |> result.map_error(fn(refusal) { [refusal] })
         as { "the load refuses " <> reason }
     },
   )
@@ -165,6 +185,9 @@ pub fn the_route_book_refuses_an_unusable_route_and_names_it_test() -> Nil {
     let assert Ok(book) =
       creature_route_book.build(
         routes: [route(spawn: 7, spline: 1, world: 51, speed: 5.0)],
+        places: on_the_first_node([
+          route(spawn: 7, spline: 1, world: 51, speed: 5.0),
+        ]),
         splines: [straight],
         nodes:,
       )
@@ -258,4 +281,85 @@ pub fn nodes_are_ordered_by_ordinal_with_repeats_kept_test() -> Nil {
         as reason
     },
   )
+}
+
+/// A spawn that does not stand on its route would start its creature at the route's start with its home off the
+/// route, so the load refuses it, naming the spawn, the spline and the distance of the nearest travelled node.
+/// The nodes of `four_nodes` travelled are (0, 0, 0) and (10, 0, 0).
+pub fn a_routed_spawn_off_its_route_is_refused_naming_the_spawn_and_route_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let straight = Spline2(id: 1, world_id: 51, spline_type: 0)
+  let build = fn(place) {
+    let routes = [route(spawn: 7, spline: 1, world: 51, speed: 5.0)]
+    creature_route_book.build(
+      routes:,
+      places: dict.from_list([#(7, place)]),
+      splines: [straight],
+      nodes: four_nodes(),
+    )
+    |> result.map(creature_route_book.size)
+  }
+  assert build(#(0.0, 20.0, 0.0))
+    == Error([OffRoute(spawn_id: 7, spline_id: 1, nearest: Some(20.0))])
+    as "20 units from the nearest travelled node"
+  assert build(#(0.0, 0.0, 0.5)) == Ok(1)
+    as "within the data's own rounding it stands on the node"
+  assert build(#(10.0, 0.0, 0.0)) == Ok(1) as "the last travelled node counts"
+  assert build(#(-10.0, 0.0, 0.0))
+    == Error([OffRoute(spawn_id: 7, spline_id: 1, nearest: Some(10.0))])
+    as "the spline's first node is a control point, not travelled"
+}
+
+/// The load lists every route that is refused, not the first one only.
+pub fn the_load_names_every_refused_route_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let straight = Spline2(id: 1, world_id: 51, spline_type: 0)
+  let routes = [
+    route(spawn: 5, spline: 9, world: 51, speed: 5.0),
+    route(spawn: 6, spline: 1, world: 51, speed: 5.0),
+    route(spawn: 7, spline: 1, world: 22, speed: 5.0),
+  ]
+  assert creature_route_book.build(
+      routes:,
+      places: on_the_first_node(routes),
+      splines: [straight],
+      nodes: four_nodes(),
+    )
+    |> result.map(creature_route_book.size)
+    == Error([
+      NoSpline(spawn_id: 5, spline_id: 9),
+      OtherWorld(spawn_id: 7, spline_id: 1, spawn_world: 22, spline_world: 51),
+    ])
+    as "the spawn without a spline and the one of another world, in spawn order; the usable one is no refusal"
+}
+
+/// The creature's start is worked out once, when the book is built: the route time of the node the spawn stands on.
+/// `four_nodes` at 5 units a second: a pass of 2 s, the first travelled node at 0 and the last at 2 s.
+pub fn the_book_holds_the_start_of_each_spawn_by_its_node_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let straight = Spline2(id: 1, world_id: 51, spline_type: 0)
+  let routes = [
+    route(spawn: 7, spline: 1, world: 51, speed: 5.0),
+    route(spawn: 8, spline: 1, world: 51, speed: 5.0),
+  ]
+  let assert Ok(book) =
+    creature_route_book.build(
+      routes:,
+      places: dict.from_list([#(7, #(0.0, 0.0, 0.0)), #(8, #(10.0, 0.0, 0.0))]),
+      splines: [straight],
+      nodes: four_nodes(),
+    )
+    as "both spawns stand on a node"
+  let key = owned_key.new_fixture_key()
+  creature_route_book.put(key:, book:)
+  assert creature_route_book.start_elapsed_ms(key: RouteKey(
+      content: key,
+      spawn_id: 7,
+    ))
+    == 0.0
+  assert creature_route_book.start_elapsed_ms(key: RouteKey(
+      content: key,
+      spawn_id: 8,
+    ))
+    == 2000.0
 }

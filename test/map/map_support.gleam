@@ -107,7 +107,7 @@ pub fn with_summons(
 }
 
 /// A map of the World table's row 3460 with no players whose world holds these spawns (`spawn.world_spawns`,
-/// `spawn.with_routes`), run as `incarnation`.
+/// `spawn.routed_world_spawns`), run as `incarnation`.
 pub fn with_world(
   incarnation incarnation: Int,
   world world: spawn.WorldSpawns,

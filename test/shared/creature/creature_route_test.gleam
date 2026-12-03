@@ -450,3 +450,68 @@ pub fn modes_11_to_15_are_accepted_as_one_way_and_get_a_restart_test() -> Nil {
   assert near(period, 11_000.0, 0.001)
     as "mode 8: 2 x 8 s less 2 s and 3 s is 11 s"
 }
+
+/// A creature that starts on a node starts when the walk reaches it, before the node's pause (the client's own arrival
+/// at the last node is 1 less the pause's share of a pass, `movement_command.kind_5.timing`), and in a backward mode
+/// the walk reaches the node when it ends its occupancy in the forward timeline. Worked on the spine: nodes at
+/// 0 s (x 0, pause 2 s), 3 s (x 10) and 5 s (x 30, pause 3 s) of an 8 s pass, so a creature starting on the last node
+/// during its pause starts at 5 s, not at the pass's end.
+pub fn a_node_is_reached_before_its_pause_in_every_direction_test() -> Nil {
+  use <- owned_test.run(30_000)
+  list.each(
+    [
+      #(0, 1, 0.0),
+      #(0, 2, 3000.0),
+      #(0, 3, 5000.0),
+      #(1, 3, 5000.0),
+      #(2, 3, 5000.0),
+      #(3, 1, 6000.0),
+      #(3, 2, 5000.0),
+      #(3, 3, 0.0),
+      #(5, 3, 0.0),
+    ],
+    fn(row) {
+      let #(mode, node, expected_ms) = row
+      let found =
+        creature_route.arrival_ms(route: spine(speed: 10.0, mode:), node:)
+      assert near(found, expected_ms, 0.001)
+        as {
+          "mode "
+          <> int.to_string(mode)
+          <> " node "
+          <> int.to_string(node)
+          <> ": reached at "
+          <> float.to_string(found)
+          <> " ms, expected "
+          <> float.to_string(expected_ms)
+        }
+    },
+  )
+}
+
+/// An offset the client's 16-bit float cannot carry is no route (the server places the unit by the offset and the
+/// frame sends it, so one value serves both), and an offset it can carry is kept as the bits the frame sends.
+pub fn an_offset_without_a_half_float_is_refused_and_one_with_is_kept_as_bits_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let built = fn(offset) {
+    creature_route.build(
+      curve: spline_kind.Straight,
+      nodes: [
+        creature_route.Node(#(-10.0, 0.0, 0.0), 0.0, 0.0),
+        creature_route.Node(#(0.0, 0.0, 0.0), 0.0, 0.0),
+        creature_route.Node(#(10.0, 0.0, 0.0), 1.0, 0.0),
+        creature_route.Node(#(20.0, 0.0, 0.0), 2.0, 0.0),
+      ],
+      mode_number: 0,
+      speed: 10.0,
+      offset:,
+    )
+  }
+  assert built(#(70_000.0, 0.0, 0.0))
+    == Error(creature_route.OffsetNotAHalfFloat(#(70_000.0, 0.0, 0.0)))
+    as "a component beyond the half float's range is refused"
+  let assert Ok(route) = built(#(1.0, -2.0, 0.5)) as "a plain offset builds"
+  assert creature_route.offset_bits(route:) == #(0x3c00, 0xc000, 0x3800)
+    as "the bits are the half floats of 1, -2 and 0.5"
+  assert creature_route.offset_of(route:) == #(1.0, -2.0, 0.5)
+}

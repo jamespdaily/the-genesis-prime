@@ -79,19 +79,21 @@ pub fn spawn_routes(spawns spawns: Spawns) -> List(SpawnRoute) {
   })
 }
 
-/// The client's tables, as the server's start reads them.
+/// The client's tables, as the server's start reads them: the server's own and the content load's (the splines).
 pub fn tables() -> store.Tables {
-  client_tables.shared()
+  client_tables.with_content_tables()
 }
 
-/// The route book of these routes over the client's real splines.
+/// The route book of these routes over the client's real splines, each spawn standing where the world database puts it.
 pub fn route_book_of(
   tables tables: store.Tables,
+  spawns spawns: Spawns,
   routes routes: List(SpawnRoute),
 ) -> creature_route_book.RouteBook {
   let assert Ok(book) =
     creature_route_book.build(
       routes:,
+      places: dict.map_values(spawns, fn(_, spawn) { spawn.1 }),
       splines: spline2.all(tables),
       nodes: spline2_node.all(tables),
     )

@@ -477,7 +477,17 @@ fn read(
   }
   // The routes are built against the client's splines before the spawns are selected: a creature that walks a
   // route is found by the sphere that holds its route, which the worlds' cell index is built with.
-  let routes = content_spawn_route.select(rows: route_rows, tables:)
+  let routes =
+    content_spawn_route.select(
+      rows: route_rows,
+      places: dict.from_list(
+        list.map(rows, fn(row) {
+          let spawn_id.SpawnId(number) = row.id
+          #(number, #(row.x, row.y, row.z))
+        }),
+      ),
+      tables:,
+    )
   let route_refusals = result.unwrap_error(routes, or: [])
   let factions = creature_faction.select(rows: faction_rows, tables:)
   let faction_refusals = result.unwrap_error(factions, or: [])
@@ -523,13 +533,17 @@ fn read(
   }
   let selection = case kinds_for_spawns {
     Ok(kinds) ->
-      spawn.select(
+      spawn.select_routed(
         rows: list.append(rows, objective_spawn.rows_of(placed)),
         tables:,
         formulas: rating.formulas(tables:),
         kinds:,
         factions: factions_for_spawns,
         vendor_creatures:,
+        bound_of: case routes {
+          Ok(book) -> content_spawn_route.bound_of(book:)
+          Error(..) -> spawn.no_bound
+        },
       )
     Error(Nil) ->
       spawn.Selection(
@@ -539,14 +553,6 @@ fn read(
         coverage: [],
         visibility: dict.new(),
       )
-  }
-  let selection = case routes {
-    Ok(book) ->
-      spawn.Selection(
-        ..selection,
-        worlds: content_spawn_route.applied(worlds: selection.worlds, book:),
-      )
-    Error(..) -> selection
   }
   case
     list.flatten([

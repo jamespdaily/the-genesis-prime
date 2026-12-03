@@ -1,8 +1,8 @@
 test/fixture/world_data/spawn.tsv holds the header and rows 29113 to 29139 of spawn.tsv of the
 wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
-world-data/spawn.tsv), copied as they are, under that repository's licence, the GNU
+world-data/spawn.tsv), copied as they are but for the x, y and z of rows 29113, 29114 and 29115 (below), under that repository's licence, the GNU
 Affero General Public License, version 3 (the same as this project's). The tests import
 it as the world database's own rows: the 27 Virtual Battle Beasts of the Novice training
 simulation.
 
-test/fixture/world_data/spawn_spline.tsv holds the exact header and three planted routes for the first three spawns above: the speeds, modes and offsets are the tests' own choice (the import tests change them), and the spline is a real one of World 3460 (Spline2 22868 of the client, which passes within 30 units of all three spawns, so a player who sees them sees its route) so the content load builds them. They are not rows of the wildstar-knowledge spawn_spline.tsv.
+test/fixture/world_data/spawn_spline.tsv holds the exact header and three planted routes for the first three spawns above: the speeds, modes and offsets are the tests' own choice (the import tests change them), and the spline is a real one of World 3460 (Spline2 22868 of the client, which the three spawns stand on, so a player who sees them sees its route) so the content load builds them. The three spawns stand on travelled nodes of that spline (the nodes with ordinal 184, 177 and 180), as the load requires of every routed spawn: their x, y and z are those nodes' positions in place of the retail ones, which lay 17 to 28 units from the spline. They are not rows of the wildstar-knowledge spawn_spline.tsv.

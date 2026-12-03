@@ -307,56 +307,52 @@ pub fn world_spawns(
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
 ) -> WorldSpawns {
+  routed_world_spawns(spawns:, objects:, bound_of: no_bound)
+}
+
+/// What finds a creature's sphere when it walks no route.
+pub fn no_bound(_id: SpawnId, _place: Place) -> Option(RouteBound) {
+  None
+}
+
+/// The spawns as a world's term holds them, with each creature that walks a route (`bound_of` gives its sphere) found
+/// by the sphere of its route, as it must be in sight: it is in every cell its sphere touches, and `bounds` names it.
+/// The cell index is built once.
+pub fn routed_world_spawns(
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+) -> WorldSpawns {
+  let bounds =
+    list.filter_map(spawns, fn(spawn) {
+      bound_of(spawn.id, spawn.place)
+      |> option.to_result(Nil)
+      |> result.map(fn(bound) { #(spawn.id, bound) })
+    })
+    |> dict.from_list
   WorldSpawns(
     by_id: dict.from_list(list.map(spawns, fn(spawn) { #(spawn.id, spawn) })),
     objects: dict.from_list(
       list.map(objects, fn(object) { #(object.id, object) }),
     ),
-    cells: spawn_cell.index(list.append(
+    cells: spawn_cell.index_spread(list.append(
       list.map(spawns, fn(spawn) {
-        #(spawn.id, start_place.x(spawn.place), start_place.z(spawn.place))
+        let #(centre, radius) = case dict.get(bounds, spawn.id) {
+          Ok(bound) -> #(bound.centre, bound.radius)
+          Error(Nil) -> #(spawn.place, 0.0)
+        }
+        #(spawn.id, start_place.x(centre), start_place.z(centre), radius)
       }),
       list.map(objects, fn(object) {
-        #(object.id, start_place.x(object.place), start_place.z(object.place))
-      }),
-    )),
-    bounds: dict.new(),
-  )
-}
-
-/// The world's spawns with the creatures that walk a route found by the sphere of their route, as they must be in
-/// sight: each such spawn is in every cell its sphere touches, and `bounds` names it. A bound of a spawn the world
-/// does not start is left out.
-pub fn with_routes(
-  world world: WorldSpawns,
-  bounds bounds: Dict(SpawnId, RouteBound),
-) -> WorldSpawns {
-  let bounds = dict.filter(bounds, fn(id, _) { dict.has_key(world.by_id, id) })
-  WorldSpawns(
-    ..world,
-    bounds:,
-    cells: spawn_cell.index_spread(list.append(
-      list.map(dict.to_list(world.by_id), fn(entry) {
-        let #(id, spawn) = entry
-        let radius = case dict.get(bounds, id) {
-          Ok(bound) -> bound.radius
-          Error(Nil) -> 0.0
-        }
-        let centre = case dict.get(bounds, id) {
-          Ok(bound) -> bound.centre
-          Error(Nil) -> spawn.place
-        }
-        #(id, start_place.x(centre), start_place.z(centre), radius)
-      }),
-      list.map(dict.to_list(world.objects), fn(entry) {
         #(
-          entry.0,
-          start_place.x({ entry.1 }.place),
-          start_place.z({ entry.1 }.place),
+          object.id,
+          start_place.x(object.place),
+          start_place.z(object.place),
           0.0,
         )
       }),
     )),
+    bounds:,
   )
 }
 
@@ -597,6 +593,27 @@ pub fn select(
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> Selection {
+  select_routed(
+    rows:,
+    tables:,
+    formulas:,
+    kinds:,
+    factions:,
+    vendor_creatures:,
+    bound_of: no_bound,
+  )
+}
+
+/// `select` with the creatures that walk a route found by the sphere of their route (`routed_world_spawns`).
+pub fn select_routed(
+  rows rows: List(Row),
+  tables tables: table_store.Tables,
+  formulas formulas: Formulas,
+  kinds kinds: Kinds,
+  factions factions: Factions,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
+  bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+) -> Selection {
   let catalog = catalog(tables:, kinds:)
   let refused = fn(row: Row, error) {
     let SpawnId(number) = row.id
@@ -685,7 +702,7 @@ pub fn select(
       }
     })
   Selection(
-    worlds: worlds_of(started:, objects:, worlds: catalog.worlds),
+    worlds: worlds_of(started:, objects:, worlds: catalog.worlds, bound_of:),
     refusals: list.filter_map(judged, fn(one) {
       case one {
         Refused(refusal) -> Ok(refusal)
@@ -1855,6 +1872,7 @@ fn worlds_of(
   started started: List(Checked),
   objects objects: List(StaticObject),
   worlds worlds: Set(Int),
+  bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
 ) -> Dict(Int, WorldSpawns) {
   let started_by_world =
     list.group(started, fn(checked) {
@@ -1874,11 +1892,12 @@ fn worlds_of(
       dict.insert(
         found,
         world_id,
-        world_spawns(
+        routed_world_spawns(
           spawns: dict.get(started_by_world, world_id)
             |> result.unwrap([])
             |> list.map(fn(one) { one.spawn }),
           objects: dict.get(objects_by_world, world_id) |> result.unwrap([]),
+          bound_of:,
         ),
       )
     },

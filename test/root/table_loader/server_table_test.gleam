@@ -25,9 +25,7 @@
 ////   LevelDifferentialAttribute (the multipliers of a quest's experience and credits,
 ////   `genesis_prime/character/quest/quest_turn_in`), and CommunicatorMessages (the rows that deliver a
 ////   quest over the communicator), Faction2 and Faction2Relationship (the levels of one faction
-////   toward another, `genesis_prime/shared/unit/faction_level`), and Spline2 and Spline2Node (the
-////   route of a spawn that walks one, `genesis_prime/shared/creature/creature_route_book`: the content load
-////   builds each route from its spline's nodes) are the ones a rule reads today.
+////   toward another, `genesis_prime/shared/unit/faction_level`) are the ones a rule reads today.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. The
 ////   load runs in a fresh node, since it is under the server's own key, which
@@ -132,8 +130,6 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
       "SpellCoolDown",
       "SpellLevel",
       "SpellPhase",
-      "Spline2",
-      "Spline2Node",
       "TargetGroup",
       "TelegraphDamage",
       "TradeskillSchematic2",

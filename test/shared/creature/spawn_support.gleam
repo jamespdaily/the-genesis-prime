@@ -880,7 +880,7 @@ pub fn key_in_with_objects(
 }
 
 /// The same with the routes of a book: the world's spawns that have a route are found by the sphere of their
-/// route (`content_spawn_route.applied`), as the load makes them, and the book is put under the key.
+/// route (`content_spawn_route.bound_of`), as the load makes them, and the book is put under the key.
 pub fn key_in_routed(
   world_id spawns_world: Int,
   spawns spawns: List(Spawn),
@@ -955,16 +955,18 @@ fn put_worlds(
     ),
   )
   let worlds =
-    content_spawn_route.applied(
-      worlds: dict.from_list(
-        list.map(character_tables.content_worlds(), fn(world_id) {
-          #(world_id, case world_id == spawns_world {
-            True -> spawn.world_spawns(spawns:, objects:)
-            False -> spawn.no_spawns()
-          })
-        }),
-      ),
-      book:,
+    dict.from_list(
+      list.map(character_tables.content_worlds(), fn(world_id) {
+        #(world_id, case world_id == spawns_world {
+          True ->
+            spawn.routed_world_spawns(
+              spawns:,
+              objects:,
+              bound_of: content_spawn_route.bound_of(book:),
+            )
+          False -> spawn.no_spawns()
+        })
+      }),
     )
   list.each(dict.to_list(worlds), fn(entry) {
     content_spawn.put_world(key:, world_id: entry.0, spawns: entry.1)

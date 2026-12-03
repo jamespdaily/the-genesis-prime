@@ -44,7 +44,11 @@ pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() 
       route.world_id == world
     })
   let book =
-    route_world_data.route_book_of(tables: route_world_data.tables(), routes:)
+    route_world_data.route_book_of(
+      tables: route_world_data.tables(),
+      spawns: all,
+      routes:,
+    )
   let routed_ids = creature_route_book.spawn_ids(book:)
   // Every spawn of world 51, as a point; the routed ones also by the circle of their route's sphere.
   let points =

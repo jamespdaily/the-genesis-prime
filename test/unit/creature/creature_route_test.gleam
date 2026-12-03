@@ -151,6 +151,7 @@ fn loop_book() -> store.Key {
     route_support.Planted(
       ..route_support.plain(spawn: 1, mode: 2, speed: 10.0),
       interior: [40.0],
+      stands: 40.0,
     ),
   ])
 }
@@ -359,7 +360,15 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   )
   // A spawn on the terminal node of a one-way route starts at the route's start, and its restart is due after the
   // whole pass.
-  let #(state, terminal) = started_on(book:, x: 3.0, at_ms: 0)
+  let terminal_book =
+    route_support.installed([
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+        length: 3.0,
+        stands: 3.0,
+      ),
+    ])
+  let #(state, terminal) = started_on(book: terminal_book, x: 3.0, at_ms: 0)
   assert near(server_x(state:, now_ms: 0), 0.0, 0.001)
     as "a spawn on the terminal node starts at the start of its route (a listed gap)"
   assert route_support.timer_lines(taken: terminal)
