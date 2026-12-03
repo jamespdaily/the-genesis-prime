@@ -34,6 +34,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
+import genesis_prime/shared/creature/creature_drop.{type DropList}
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -129,6 +130,11 @@ pub type State {
     /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
     /// was taken against and the client's intent when a 0x035D asked it.
     rolling: Option(Rolling),
+    /// The lists of the creatures the player killed whose pick is not yet made, one for each
+    /// item a kill drops: the end of an input starts the first when no ask is out and no draw
+    /// is being answered (`Completing`), so a kill taken while one is out is not lost and never
+    /// overwrites the decision that waits.
+    loot_owed: List(DropList),
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
@@ -166,10 +172,11 @@ pub type Rolling {
   Rolling(count: Int, waiting: Waiting)
 }
 
-/// The decision that waits for entropy: a turn-in, or a purchase whose made stacks roll their
-/// random stats. `seq` is the client's intent that asked it, none for one the server made (a
-/// completed quest, a development command's gift).
+/// The decision that waits for entropy: a turn-in, a purchase whose made stacks roll their
+/// random stats, or the pick of a drop. `seq` is the client's intent that asked it, none for one
+/// the server made (a completed quest, a development command's gift).
 pub type Waiting {
+  WaitingLoot(drops: DropList, facts: unit_facts.Facts)
   WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
     facts: unit_facts.Facts,

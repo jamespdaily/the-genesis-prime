@@ -24,6 +24,7 @@ import genesis_prime/platform/store/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
   Character, HeldItem, NameStands,
 }
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
@@ -80,6 +81,7 @@ pub fn character_rules(
   Rules(
     tables:,
     numbers: spawn_support.numbers,
+    drops: creature_drop.none(),
     loadout: character.loadout,
     account_id: AccountId(7),
     quests: quest_rules(),

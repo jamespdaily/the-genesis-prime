@@ -127,7 +127,8 @@ pub type Message {
   Timer(timer: Timer)
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
-  /// completed is taken and asked for.
+  /// completed is taken and asked for, and with none owed the next drop a kill owes them is
+  /// drawn for.
   Completing(facts: unit_facts.Facts)
   /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
   Drawn(entropy: BitArray)
@@ -244,7 +245,7 @@ pub type MoveKind {
 pub type Trigger {
   /// The item expiry timer fired (`Expiring`).
   ItemExpiry
-  /// The end of an input that owes a quest (`Completing`).
+  /// The end of an input that owes a quest or a drop (`Completing`).
   QuestCompletion
   /// A development command's `!item` (`ItemsGiven`).
   ItemGiven(item2_id: Item2Id, count: Int, logged_as: String)

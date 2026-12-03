@@ -12,6 +12,8 @@
 ////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
+////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
+////        which `Completing` starts
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
@@ -29,7 +31,9 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
-////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
+////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
+////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the bags are
+////        asked for the picked item (reason 15 in the answer), or the drop is lost with one log line
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
@@ -43,6 +47,25 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
+//// - **A kill's drop** is decided here, at the character that takes the kill, and no process
+////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
+////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
+////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
+////   connection's stream (`creature_drop.pick`); the picked item is asked of the store as a
+////   purchase of no cost (`vendor_purchase.looted`), and its answer shows the item with the loot
+////   reason 15. The creature's list is a retail record, so every dropped value is marked: the
+////   items and weights by their rows' `source`, the count per kill and the stack count as
+////   `game_number` rows of source `server_choice` (migration 0057).
+////
+//// | Point of a drop | What happens |
+//// |---|---|
+//// | a kill of a creature with no list | nothing is owed |
+//// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
+//// | the bags have no room for the picked item | one info log line, nothing asked, nothing held, no 0x106 and no frame |
+//// | the store saved nothing (`ItemsNotSaved`) or refused the row (`SaveRefused`) | one warning or error log line, items as before, no frame |
+//// | the store is unavailable, gives no answer in time or ends | the connection ends as for every item ask; the store's one statement finished or rolled back, so the next login holds the item once or not at all |
+//// | the connection ends between the draw and the answer | the same: the request is one statement under the login's epoch, which a later login's epoch fences out, so a request asked again saves nothing |
+//// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
@@ -85,7 +108,7 @@ import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
-import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId}
+import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
@@ -101,6 +124,9 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/creature_drop.{
+  type DropList, type DropLists,
+}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/buyback.{type Buyback}
@@ -144,6 +170,8 @@ pub type Rules {
   Rules(
     tables: table_store.Tables,
     numbers: GameNumbers,
+    /// What each creature's death can drop (genesis_prime/shared/creature/creature_drop).
+    drops: DropLists,
     loadout: Loadout,
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
@@ -1349,6 +1377,7 @@ fn event_taken(
           facts:,
           event: objective_event.Killed(killed_unit(rules:, credit:)),
         )
+      let state = loot_owed_by(state:, rules:, credit:)
       gained(
         state:,
         rules:,
@@ -1968,8 +1997,79 @@ fn completing(
           )
       }
     }
+    [], None, None -> loot_started(state:, facts:)
     _, _, _ -> #(state, [])
   }
+}
+
+/// The drops a kill owes the killer: one pick of the creature's list for each item a kill
+/// drops (`GameNumbers.loot_items_per_kill`), none for a creature with no list. The pick is
+/// started at the end of the input (`completing`), as an ask is not the unit's event's to make.
+fn loot_owed_by(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> State {
+  case
+    creature_drop.get(lists: rules.drops, creature_id: credit.creature_id.value)
+  {
+    Error(Nil) -> state
+    Ok(drops) ->
+      State(
+        ..state,
+        loot_owed: list.append(
+          state.loot_owed,
+          list.repeat(drops, rules.numbers.loot_items_per_kill),
+        ),
+      )
+  }
+}
+
+/// The first owed drop is started: the host is asked for the entropy its pick takes, with the
+/// facts the unit gave at this end of input.
+fn loot_started(
+  state state: State,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.loot_owed {
+    [] -> #(state, [])
+    [drops, ..rest] ->
+      draws_or(
+        state: State(..state, loot_owed: rest),
+        count: creature_drop.pick_bytes,
+        waiting: character.WaitingLoot(drops:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the entropy of a drop's pick: the item is the list's pick, and the bags are
+/// asked to hold `GameNumbers.loot_stack_count` of it, as for a purchase of no cost. A bag with
+/// no room loses the drop with one log line.
+fn loot_drawn(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  drops drops: DropList,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  purchase_decided(
+    state: State(..state, rolling: None),
+    rules:,
+    facts:,
+    seq: None,
+    before: [],
+    taken: vendor_purchase.looted(
+      item2_id: Item2Id(creature_drop.pick(list: drops, entropy:)),
+      count: rules.numbers.loot_stack_count,
+      items: state.items,
+      currencies: state.currencies,
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+      logged: state.logged,
+    ),
+  )
 }
 
 /// An accepted turn-in: the effects before it are written, the entropy its rewards need is
@@ -2036,6 +2136,8 @@ fn drawn(
         seq:,
         entropy:,
       )
+    Some(character.Rolling(waiting: character.WaitingLoot(drops:, facts:), ..)) ->
+      loot_drawn(state:, rules:, now:, drops:, facts:, entropy:)
     Some(character.Rolling(
       waiting: character.WaitingPurchase(purchase:, facts:, seq:),
       ..,
