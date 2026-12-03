@@ -116,6 +116,26 @@
 ////   respawn, which aggro the players in `near`, do not aggro a stealthed one, and a
 ////   creature already fighting it keeps it on its threat list, since `Withdrew`
 ////   touches only `near`.
+//// - **A patroller notices from where it is.** A creature that patrols (`Fighter.patrols`) is told of
+////   every player inside the gate around its whole route (genesis_prime/map/map), on each of the player's
+////   events. `aggro` keeps, of the players it is asked about, those within `aggro_range` of
+////   `creature_path.place_at(path, now)`: the walked place on a route (a pause, and a one-way creature
+////   held at its end node, included), where it stands after a fight or a throw, and the spawn point after
+////   the walk home. The same filter applies to `Approached` while Resting, to `HomeArrival` (the players
+////   in `near`) and to `RingAtStart`. A player out of range is sighted and in `near`, and nothing else; a
+////   fight in progress or a walk home only refreshes the sighting. A strike from outside the gate or range
+////   starts the fight as it does for any creature (`StruckBy` is no notice). The leash circle is
+////   centred where the creature was first hit; after the leash it walks home to its spawn point and
+////   stands there.
+//// - **What a patroller's notice does at the edges.**
+////   - Dead, or a dead life: `alive` is False, so the player is sighted and near and nothing starts; a
+////     message for a life that ended is dropped by its address. The next life takes `RingAtStart` from
+////     the map's `inside` and the same filter applies.
+////   - A process that crashes mid-fight: it is rebuilt from storage at the map clock's phase on its
+////     route, and the map's `RingAtStart` brings back the players it was told of.
+////   - A deadline that passes: a route timer that fires after the fight began finds a path that is not
+////     a one-way `Routed` and does nothing; the fight's `leave_route` cancelled it in the same effects as its
+////     news. A `HomeArrival` of an earlier generation is ignored.
 //// - **A dead player is not aggroed** (server choice: the client holds no creature rule,
 ////   and a dead unit is struck by nothing, `Spell4ValidTargets.targetBitmask`). The map
 ////   leaves a dead player out of every ring and sends `PlayerDied` to each creature the
@@ -653,7 +673,10 @@ pub type Flight {
 /// What the creature's rule turns its messages and timers into for the fight.
 pub type Input {
   /// The map: the player `member` entered the creature's ring at its
-  /// place of its move, with the hit radius of its race.
+  /// place of its move, with the hit radius of its race. A creature that patrols is sent it on every
+  /// event of a player inside the gate around its route (genesis_prime/map/map), so it may repeat for one
+  /// player; the sighting takes the newest seq, and `aggro` keeps only the players within the aggro range
+  /// of where the creature is.
   Approached(member: RingMember)
   /// The map: the player of `by` left the creature's ring.
   Withdrew(by: UnitAddress)
@@ -1449,7 +1472,11 @@ fn near_viewers(
 
 /// A resting creature aggroes these players, each with the aggro threat
 /// (`start_fight`). No player it has a place for that is a viewer, no fight, and a
-/// creature that does not fight (`Fighter.fights`) aggroes no one.
+/// creature that does not fight (`Fighter.fights`) aggroes no one. A creature that patrols
+/// (`Fighter.patrols`) aggroes only the players within the aggro range of where it is
+/// (`in_aggro_range`): the map tells it of every player in the gate around its whole route and
+/// cannot know where on it the creature has walked to. The others are told by their ring and
+/// aggro whoever they are told of, as they always did.
 fn aggro(
   state state: State,
   fighter fighter: Fighter,
@@ -1462,7 +1489,10 @@ fn aggro(
     list.filter_map(players, fn(player) {
       case dict.get(state.sightings, player) {
         Ok(sighting) ->
-          case set.contains(viewers, player) {
+          case
+            set.contains(viewers, player)
+            && in_aggro_range(state:, fighter:, sighting:, now_ms:)
+          {
             True ->
               Ok(#(
                 player,
@@ -1477,6 +1507,20 @@ fn aggro(
       }
     })
   start_fight(state:, fighter:, entries:, now_ms:)
+}
+
+/// Whether the player of the sighting is within the creature's aggro range, in three dimensions, of the
+/// place the creature is at now (`creature_path.place_at` of its path, whatever the path is: a route, or
+/// where it stands after a fight or a throw), by the map's own `sight.squared_distance`, inclusive.
+/// Every creature that does not patrol (`Fighter.patrols`) is in range of whoever it was told of.
+fn in_aggro_range(
+  state _state: State,
+  fighter _fighter: Fighter,
+  sighting _sighting: Sighting,
+  now_ms _now_ms: Int,
+) -> Bool {
+  // Stub of the shape commit: no distance is read.
+  True
 }
 
 /// A resting creature starts a fight with these entries: the first is the target

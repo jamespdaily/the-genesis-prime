@@ -261,6 +261,39 @@
 ////                                           spawn, in spawn order ─────────▶ may aggro, as a walk-in
 //// ```
 ////
+//// A creature that walks a route (genesis_prime/shared/creature/creature_route) has no fixed place for the
+//// map to measure, and the map never computes one (the creature owns its place). Its ring is a gate: the
+//// sphere that holds the route (`spawn.RouteBound`) padded by `aggro_range` and `leash_range`, in three
+//// dimensions, inclusive, with the same hostile, shown and `noticeable_by_rings` tests as a point spawn's
+//// ring, and the cell query takes the same pad. The gate is wide so that a player who could be within aggro
+//// range of the creature, wherever on the route it has walked to, is told of. The creature, which knows where
+//// it is, decides the distance (genesis_prime/unit/creature/creature_fight `aggro`). So a routed spawn is sent
+//// `Approached` on every event of a ready player inside the gate (a move, a `Ready`, a stealth exit, a wake),
+//// not once on entry, and `Withdrew` when the player leaves the gate:
+////
+//// ```
+//// connection c                  map                                          routed creature
+////   Moved(c, place, seq)      ─▶ c's gate set now, against `inside`:
+////                                  entered, Live:       Approached(c, unit, place, seq) ─▶ near + sighting
+////                                  still inside, Live:  Approached(c, unit, place, seq) ─▶ aggro only if c is
+////                                                         within aggro_range of where the creature is
+////                                  left, Live:          Withdrew(c) ──────────────────▶ near without c
+////                                a point spawn's ring is as above: edge-triggered, no repeat
+//// ```
+////
+//// - **A spawn with no Live creature** (Retiring, Respawning, Releasing, waiting for restart, Failed) is
+////   sent nothing (`tell_live`) and keeps the gate in `inside`; the start of its next creature sends
+////   `RingAtStart` (`ring_of`), and the creature's own distance rule picks whom it aggroes.
+//// - **A stale life**: `tell_creature` addresses the life the spawn holds, so an `Approached` for a creature
+////   that died before it arrives is dropped (as for a point spawn, below) and never reaches the next life.
+//// - **A map that crashes** loses `inside` with its players: it restarts from storage and every connection in
+////   it ends. A player that joins again has no `inside`, so its first event is an entry.
+//// - **A passed deadline**: the map adds no timer. The creature's route timer and its `HomeArrival` are its
+////   own, and a gate `Approached` that starts a fight cancels the route timer in the same effects as its news
+////   (genesis_prime/unit/creature/creature_fight `leave_route`).
+//// - **A player who sends nothing** is not noticed by a patroller that walks up to it: the map decides only
+////   on a player's event. Missing, not a bug: the walk-up deadline is its own step.
+////
 //// Where a stealthed player's rings are decided, in order (the connection tells
 //// `Moved`, `Ready` and `StealthChanged` from one process, so the map takes them in
 //// the order the connection decided them):
@@ -3448,20 +3481,26 @@ fn tell_live(
 
 /// The rings the ready `player` stands in at its place, against
 /// the ones it stood in (`inside`): `Approached` to each Live creature whose ring it
-/// entered and `Withdrew` to each whose ring it left, in the order of the spawns,
-/// and the player with its new `inside`.
+/// entered, and again to each Live creature that walks a route (`routed`) whose gate it
+/// stays in, since only the creature knows where on its route it is now; `Withdrew` to each whose ring it left.
+/// All in the order of the spawns, and the player with its new `inside`.
 fn rings_decided(
   state state: State,
   player player: Player,
 ) -> #(Player, List(Effect(ServiceEffect(Outgoing)))) {
   let now = rings_holding(state:, player:)
-  let entered = in_order(set.difference(now, player.inside))
+  let approached =
+    in_order(
+      set.filter(now, fn(spawn) {
+        !set.contains(player.inside, spawn) || routed(state:, spawn:)
+      }),
+    )
   let left = in_order(set.difference(player.inside, now))
   let player = Player(..player, inside: now)
   #(
     player,
     list.append(
-      list.flat_map(entered, fn(spawn) {
+      list.flat_map(approached, fn(spawn) {
         tell_live(
           state:,
           spawn:,
@@ -3475,9 +3514,16 @@ fn rings_decided(
   )
 }
 
-/// The spawns hostile to the player's faction whose ring holds its place: within
-/// the aggro range of the spawn's place, in three dimensions, found through the cell
-/// index for the stored spawns and by a scan of the run-only ones. A player that
+/// Whether the spawn's creature walks a route: the map holds a bound for it (`spawn.RouteBound`).
+fn routed(state state: State, spawn spawn: SpawnId) -> Bool {
+  dict.has_key(state.settings.spawns.bounds, spawn)
+}
+
+/// The spawns hostile to the player's faction whose ring holds its place, found through the cell
+/// index for the stored spawns and by a scan of the run-only ones. A point spawn's ring is within
+/// the aggro range of the spawn's place, in three dimensions. A spawn that walks a route has the gate
+/// instead (`in_gate`), and the cell query takes the gate's pad (`gate_pad`), so it holds every
+/// candidate of both. A player that
 /// `noticeable_by_rings` refuses stands in no ring: a stealthed one is left out of every
 /// creature's ring, the server's choice: a creature does not aggro a
 /// stealthed player it is not already fighting. The client holds no rule for it
@@ -3497,13 +3543,21 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
       cells: spawns.cells,
       x: start_place.x(place),
       z: start_place.z(place),
-      range:,
+      range: gate_pad(state:),
     )
     |> list.filter(fn(id) {
-      // A creature that walks a route is in no ring (it is not where its spawn is): aggro by ring is not decided here.
-      case dict.get(spawns.by_id, id), dict.has_key(spawns.bounds, id) {
-        Ok(found), False -> holds(found)
-        Ok(_), True | Error(Nil), _ -> False
+      case dict.get(spawns.by_id, id), dict.get(spawns.bounds, id) {
+        Ok(found), Ok(bound) ->
+          in_gate(
+            spawn: found,
+            bound:,
+            place:,
+            faction_id:,
+            pad: gate_pad(state:),
+          )
+          && shown(visibility: found.visibility, hidden: player.hidden)
+        Ok(found), Error(Nil) -> holds(found)
+        Error(Nil), _ -> False
       }
     })
     |> set.from_list
@@ -3513,6 +3567,28 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
       False -> found
     }
   })
+}
+
+/// What the gate of a routed spawn adds to its route's bound, and the cell query's range: `aggro_range`
+/// (how near the creature's own place a player must be to be noticed) plus `leash_range` (how far a fight
+/// that began at the creature's place can take it). A guess of this project: the client has no rule for who a
+/// creature notices.
+fn gate_pad(state state: State) -> Float {
+  state.settings.numbers.aggro_range +. state.settings.numbers.leash_range
+}
+
+/// Whether the place is in the gate of a routed spawn for a player of the faction: the spawn is
+/// hostile to the faction and the place is within `pad` of the route's bound sphere, in three
+/// dimensions, inclusive.
+fn in_gate(
+  spawn _spawn: creature_spawn.Spawn,
+  bound _bound: spawn.RouteBound,
+  place _place: Place,
+  faction_id _faction_id: Int,
+  pad _pad: Float,
+) -> Bool {
+  // Stub of the shape commit: no gate holds anyone, as the old skip of routed spawns.
+  False
 }
 
 /// Whether a ring can notice the player: it is ready, not stealthed and alive. The one
