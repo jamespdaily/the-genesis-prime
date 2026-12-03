@@ -211,6 +211,18 @@ pub fn creature_of(
   origin_ms origin_ms: Int,
   viewers viewers: List(Int),
 ) -> State {
+  creature_ringed(spawn:, book:, unit_id:, origin_ms:, viewers:, ring: [])
+}
+
+/// The same for a creature whose start carries these players of its ring (the map's respawn does).
+pub fn creature_ringed(
+  spawn spawn: Spawn,
+  book book: Option(store.Key),
+  unit_id unit_id: Int,
+  origin_ms origin_ms: Int,
+  viewers viewers: List(Int),
+  ring ring: List(step.RingMember),
+) -> State {
   creature.new(Settings(
     creature: CreatureStart(
       map: MapId(world_id:, instance: 0),
@@ -222,7 +234,7 @@ pub fn creature_of(
       viewers: list.map(viewers, fn(number) {
         #(map_support.address(number:), generation.first())
       }),
-      ring: [],
+      ring:,
     ),
     spawn:,
     kind: map_spawn_support.default_kinds().default,
