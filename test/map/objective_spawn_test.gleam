@@ -41,8 +41,10 @@ import data/world/terrain_support
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Creature2Id, QuestObjectiveId, WorldLocation2Id,
@@ -63,6 +65,8 @@ import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import gleam/dict.{type Dict}
@@ -79,11 +83,12 @@ import shared/combat/rating_support
 import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
+import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/fixture_tables
-import support/place_support
 import support/planted_table.{Integer}
+import support/quest_support
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -196,16 +201,7 @@ fn placed_over(
 /// The rows of the world database, imported into a database of the test's own and
 /// read back (with the migrations' seeded rows).
 fn stored_by_the_world_database() -> List(Row) {
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
-  content_support.stored_spawns(database:)
+  collect.stored_by_the_world_database()
 }
 
 fn close(left: Float, right: Float) -> Bool {
@@ -213,30 +209,14 @@ fn close(left: Float, right: Float) -> Bool {
 }
 
 /// A row of the creature `creature_id` that a spawn table could hold, with the
-/// id and in the world given: what the load's own builder makes of the
-/// creature's Creature2 row, used here only as a stored input.
+/// id and in the world given (`collect.stored`).
 fn stored(
   tables tables: store.Tables,
   id id: Int,
   creature_id creature_id: Int,
   world_id world_id: Int,
 ) -> Row {
-  let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
-    as "the fixture holds the creature"
-  spawn.creature_row(
-    looks: spawn.looks(tables:),
-    id: SpawnId(id),
-    creature:,
-    place: place_support.at(
-      world_id:,
-      world_zone_id: 5968,
-      x: 0.0,
-      y: 0.0,
-      z: 0.0,
-    ),
-    level: None,
-    factions: creature_faction.none(),
-  )
+  collect.stored(tables:, id:, creature_id:, world_id:)
 }
 
 /// The rows placed of these creatures, in the order placed.
@@ -2543,14 +2523,17 @@ pub fn the_report_counts_click_targets_test() -> Nil {
 /// world, and places the creature at each marker no row serves, in a world holding
 /// a stored row, as the unit type its CreationTypeEnum pairs with:
 /// - 831 pairs of an objective and a linked creature, over 739 creatures;
-/// - 344 rows placed, by world 22: 111, 51: 114, 426: 5, 990: 2, 1061: 106, 1387:
-///   3 and 3460: 3, and by unit type 0: 109, 8: 135, 10: 71, 11: 4, 14: 2 and 32: 23;
+/// - 359 rows placed, by world 22: 125, 51: 114, 426: 6, 990: 2, 1061: 106, 1387:
+///   3 and 3460: 3, and by unit type 0: 109, 8: 144, 10: 77, 11: 4, 14: 2 and 32: 23: the 344
+///   of the click objectives and the 15 of the collect objectives that a creature row links
+///   (quest objectives of type 4 whose item has an Item2 row, placed by the same rule: 14 in
+///   world 22 and 1 in 426; the one linked objective of World 1061 has a stored row);
 /// - 3 unplaced pairs of a unit type the server does not start;
 /// - 5 distinct (objective, marker) pairs whose marker the client has no
 ///   WorldLocation2 row of;
-/// - 162 distinct (objective, marker) pairs whose marker lies in a world holding no
-///   stored row (the script counts 236 of them per linked creature, and the server
-///   reports each pair once);
+/// - 176 distinct (objective, marker) pairs whose marker lies in a world holding no
+///   stored row (162 of the click objectives and 14 of the collect objectives; the script
+///   counts 236 of the click ones per linked creature, and the server reports each pair once);
 /// - of the 3296 links the script follows from every Creature2 (questAnim pair or
 ///   prerequisite), 392 name no objective, the very (creature, quest, index) triples
 ///   the server reports: 80 to a quest the client has no Quest2 row of, 312 to an
@@ -2579,20 +2562,20 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let factions = spawn_support.the_boss_is_given_233(tables:)
   let placed = placed_by_the_load(tables:, stored:, factions:)
-  assert list.length(placed.click_rows) == 344
+  assert list.length(placed.click_rows) == 359
     as "the rows placed, by the count over the tables"
   let placed_in = fn(world_id) {
     list.count(placed.click_rows, fn(row: Row) { row.world_id == world_id })
   }
   assert list.map([22, 51, 426, 990, 1061, 1387, 3460], placed_in)
-    == [111, 114, 5, 2, 106, 3, 3]
+    == [125, 114, 6, 2, 106, 3, 3]
     as "the rows placed in each world"
   let placed_as = fn(entity_type) {
     list.count(placed.click_rows, fn(row: Row) {
       row.entity_type == entity_type
     })
   }
-  assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [109, 135, 71, 4, 2, 23]
+  assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [109, 144, 77, 4, 2, 23]
     as "the rows placed as each unit type"
   let worlds = set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
   assert list.all(placed.click_rows, fn(row: Row) {
@@ -2608,7 +2591,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
     as "the pairs whose unit type the server does not start"
   assert skipped_as("NoMarkerRow") == 5
     as "the markers the client has no row of"
-  assert skipped_as("NoSpawnsInWorld") == 162
+  assert skipped_as("NoSpawnsInWorld") == 176
     as "the (objective, marker) pairs in a world with no stored spawn"
   let unread_as = fn(why) {
     list.count(placed.unread_links, fn(link) { link.why == why })
@@ -2670,7 +2653,11 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
       + list.fold(coverage.objects_sent, 0, fn(count, pair) { count + pair.1 })
       + list.fold(coverage.other_types, 0, fn(count, pair) { count + pair.1 })
     })
-  assert sent == 344 as "every placed row starts or is sent"
+  assert sent == 359 as "every placed row starts or is sent"
+  let ids = numbers_of(list.append(placed.rows, placed.click_rows))
+  assert list.length(list.unique(ids)) == list.length(ids)
+    && list.all(ids, fn(number) { number >= first_placed_id })
+    as "each placed id is once and is a placed one: the collect rows add no id twice"
 }
 
 /// What the kill table's rows make the placement do: the rows stored, the objectives in the
@@ -3291,4 +3278,395 @@ pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_
         <> " has a receiver row in World 3460 and no creature that receives it stands there"
       }
   })
+}
+
+// A collect objective (QuestObjective type 4) whose item has an Item2 row and which a creature
+// row links (questAnim pair or animation prerequisite) has its creature stand at its markers:
+// the client builds and offers such a creature while the objective is open, and the tables hold
+// no other holder of its item. Evidence: the objectives and markers named in each test, read
+// with `table_rows -- QuestObjective <id>` and `-- WorldLocation2 <id>`; the creature rows'
+// factionId and CreationTypeEnum from `-- Creature2`.
+
+/// The rows placed of the creature as the stand of a collect objective, with one row of the
+/// filler stored in each of the worlds.
+fn collected(
+  tables tables: store.Tables,
+  creature creature: Int,
+  worlds worlds: List(Int),
+) -> List(Row) {
+  click_of(placed: collect.placed_in(tables:, worlds:), creatures: [creature])
+}
+
+/// Whether the row stands on the ring of half the marker's radius, in (x, z), at its height.
+fn on_the_ring_of(
+  row row: Row,
+  marker marker: world_location2.WorldLocation2,
+) -> Bool {
+  let dx = row.x -. marker.position0
+  let dz = row.z -. marker.position2
+  let assert Ok(across) = float.square_root(dx *. dx +. dz *. dz)
+    as "a sum of squares has a root"
+  close(across, marker.radius /. 2.0) && close(row.y, marker.position1)
+}
+
+pub fn a_collect_objectives_linked_creature_stands_at_its_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Quest 3503's objective 4511 is type 4, item 6497, count 1, marker 7751 in World 22 (radius
+  // 200); Creature2 11277 links it, is CreationTypeEnum 8 and stands nowhere else.
+  let assert [row] = collected(tables:, creature: 11_277, worlds: [22])
+    as "one row of the creature, for its one marker"
+  let marker = the_marker_of(tables:, marker_id: 7751)
+  assert stands_at(
+    row:,
+    x: marker.position0,
+    y: marker.position1,
+    z: marker.position2,
+  )
+    as "alone at its marker, the creature stands at the centre"
+  assert row.world_id == 22 && row.area_id == marker.world_zone_id
+    as "the marker's world and zone"
+  assert row.entity_type == 8 as "CreationTypeEnum 8 is unit type 8"
+  assert number_of(row) >= first_placed_id
+    as "a placed row's id is at or above the first placed id"
+}
+
+pub fn every_marker_of_a_linked_collect_objective_gets_its_placement_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = collect.placed_in(tables:, worlds: [22])
+  // Quest 3663's objective 4742 (item 6891) names markers 8741, 8742 and 8743 in World 22,
+  // radii 52.3, 83.3 and 76.4; Creature2 12392 links it.
+  let rows = click_of(placed:, creatures: [12_392])
+  assert list.length(rows) == 3 as "one row for each of its three markers"
+  list.each([8741, 8742, 8743], fn(marker_id) {
+    let marker = the_marker_of(tables:, marker_id:)
+    assert list.any(rows, fn(row) {
+      stands_at(
+        row:,
+        x: marker.position0,
+        y: marker.position1,
+        z: marker.position2,
+      )
+    })
+      as "the creature stands at the centre of each marker"
+  })
+  // Quest 3619's objective 4664 (count 10, item 6876) names markers 8406 to 8408 in World 22
+  // (radii 125, 100, 80), and two creatures link it: 12209 and 12328. They share each marker's
+  // ring of half the radius.
+  let both = click_of(placed:, creatures: [12_209, 12_328])
+  assert list.length(both) == 6 as "two creatures at each of three markers"
+  list.each([8406, 8407, 8408], fn(marker_id) {
+    let marker = the_marker_of(tables:, marker_id:)
+    let at_marker = list.filter(both, fn(row) { on_the_ring_of(row:, marker:) })
+    assert list.map(at_marker, fn(row) { row.creature_id }) == [12_209, 12_328]
+      as "each creature of the pane takes a slot of the marker's ring, 12209 first"
+  })
+  // Quest 3626's objectives 4652, 4653 and 4654 (items 6875, 6752, 6753) are each linked by one
+  // creature (11898, 11899, 11900); each names a marker in World 860 (8652, 8653, 8654) and
+  // marker 8527 in World 22 (radius 1).
+  let alone = click_of(placed:, creatures: [11_898, 11_899, 11_900])
+  let shared = the_marker_of(tables:, marker_id: 8527)
+  assert list.length(alone) == 3
+    && list.all(alone, fn(row) { on_the_ring_of(row:, marker: shared) })
+    as "the three creatures stand on the ring of marker 8527 in World 22"
+  list.each([#(4652, 8652), #(4653, 8653), #(4654, 8654)], fn(pair) {
+    assert list.contains(
+      placed.click_skipped,
+      objective_spawn.Skipped(
+        objective_id: pair.0,
+        why: objective_spawn.NoSpawnsInWorld(marker_id: pair.1, world_id: 860),
+      ),
+    )
+      as "a marker in World 860, where no row is stored, is skipped and reported"
+  })
+}
+
+pub fn a_collect_marker_in_a_world_with_no_stored_spawn_is_skipped_and_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Quest 3185's objective 4130 (item 6053, count 8) names markers 6935 and 6936 in World 790;
+  // Creature2 9695 links it.
+  let elsewhere = collect.placed_in(tables:, worlds: [22])
+  assert click_of(placed: elsewhere, creatures: [9695]) == []
+    as "World 790 holds no stored spawn, so nothing stands there"
+  list.each([6935, 6936], fn(marker_id) {
+    assert list.contains(
+      elsewhere.click_skipped,
+      objective_spawn.Skipped(
+        objective_id: 4130,
+        why: objective_spawn.NoSpawnsInWorld(marker_id:, world_id: 790),
+      ),
+    )
+      as "each marker is skipped with its world"
+  })
+  assert list.any(objective_spawn.report(placed: elsewhere), fn(line) {
+    string.contains(line, "4130") && string.contains(line, "World 790")
+  })
+    as "the report names the objective and the marker's world"
+  assert list.length(collected(tables:, creature: 9695, worlds: [790])) == 2
+    as "with a stored row in World 790 the creature stands at both markers"
+}
+
+pub fn a_stored_row_of_the_linked_creature_serves_its_collect_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Quest 7422's objective 13917 (item 20785, count 2) names marker 29763 in World 1061;
+  // Creature2 37589 links it and the world database stores one row of it there, at
+  // (1681.723, 2895.829), unit type 8.
+  let row =
+    spawn.Row(
+      ..collect.stored(tables:, id: 5, creature_id: 37_589, world_id: 1061),
+      entity_type: 8,
+      x: 1681.723,
+      z: 2895.829,
+    )
+  let served =
+    collect.placed_over(tables:, stored: [
+      row,
+      ..collect.holding_spawns_in(tables:, worlds: [22])
+    ])
+  assert click_of(placed: served, creatures: [37_589]) == []
+    as "the stored row serves the marker, so no row is placed"
+  assert list.filter(served.click_skipped, fn(skipped) {
+      skipped.objective_id == 13_917
+    })
+    == []
+    as "a served marker is not reported"
+  assert list.length(collected(tables:, creature: 37_589, worlds: [1061])) == 1
+    as "with only the filler stored in World 1061 the creature is placed"
+}
+
+pub fn a_collect_objective_with_no_marker_places_nothing_and_is_not_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use changed <- fixture_tables.changed(
+    table: "QuestObjective",
+    id: 4511,
+    with: [#("worldLocationsIdIndicator00", Integer(0))],
+  )
+  let tables = character_tables.content_over(tables: changed)
+  let placed = collect.placed_in(tables:, worlds: [22])
+  assert click_of(placed:, creatures: [11_277]) == []
+    as "objective 4511 names no marker, so nothing stands for it"
+  assert list.filter(placed.click_skipped, fn(skipped) {
+      skipped.objective_id == 4511
+    })
+    == []
+    as "an objective with no marker is no pair, so it is not reported"
+  assert list.length(
+      collected(
+        tables: character_tables.content_tables(),
+        creature: 11_277,
+        worlds: [22],
+      ),
+    )
+    == 1
+    as "control: with its marker the creature stands"
+  // Quest 4070's objective 5376 is type 4 (item 7234), has no marker in the client's table, and
+  // a creature links it.
+  let whole = character_tables.content_tables()
+  let linked =
+    objective_link.creatures_linked(tables: whole, quest_id: 4070, index: 0)
+  assert linked != [] as "a creature links the objective"
+  let everywhere =
+    collect.placed_in(tables: whole, worlds: [22, 51, 426, 790, 825, 860, 1061])
+  assert list.all(everywhere.click_rows, fn(row) {
+    !list.contains(linked, id.Creature2Id(row.creature_id))
+  })
+    as "no creature stands for an objective with no marker"
+  assert list.filter(everywhere.click_skipped, fn(skipped) {
+      skipped.objective_id == 5376
+    })
+    == []
+    as "and none is reported"
+}
+
+pub fn a_collect_objective_the_pane_alone_serves_places_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5474's objective 8080 (item 13391) lists Creature2 23428 in its reward pane, which no
+  // creature row links: a kill gives the item (`collect_source`), and a marker is the
+  // objective's circle only. Given marker 7751 in World 22 it still has no creature to stand.
+  use changed <- fixture_tables.changed(
+    table: "QuestObjective",
+    id: 8080,
+    with: [#("worldLocationsIdIndicator00", Integer(7751))],
+  )
+  let tables = character_tables.content_over(tables: changed)
+  let placed = collect.placed_in(tables:, worlds: [22])
+  assert click_of(placed:, creatures: [23_428]) == []
+    as "the pane's creature is no linked creature"
+  assert list.filter(placed.click_skipped, fn(skipped) {
+      skipped.objective_id == 8080
+    })
+    == []
+    as "and the objective is not reported"
+  assert list.length(collected(tables:, creature: 11_277, worlds: [22])) == 1
+    as "control: the linked creature of 4511 at the same marker stands"
+}
+
+pub fn a_collect_objective_an_animation_prerequisite_links_places_its_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Objectives 16431 and 16446 (item 34058, count 1; quests 9083 and 9102) name markers 42009 in
+  // World 51 and 42773 in World 22. Creature2 53310 and 53449 reach them through an animation
+  // prerequisite (23462 and 24235), not a questAnim pair.
+  assert list.contains(
+    objective_link.links(tables:, creature_id: id.Creature2Id(53_310)),
+    #(9083, 0),
+  )
+    as "the creature's row links quest 9083's objective 0"
+  assert list.contains(
+    objective_link.links(tables:, creature_id: id.Creature2Id(53_449)),
+    #(9102, 0),
+  )
+    as "and the other creature's row links quest 9102's objective 0"
+  let placed = collect.placed_in(tables:, worlds: [51, 22])
+  let assert [first] = click_of(placed:, creatures: [53_310])
+    as "one row, for the one marker of the first"
+  let assert [second] = click_of(placed:, creatures: [53_449])
+    as "one row, for the one marker of the second"
+  let near = the_marker_of(tables:, marker_id: 42_009)
+  let far = the_marker_of(tables:, marker_id: 42_773)
+  assert first.world_id == 51
+  assert second.world_id == 22
+  assert stands_at(
+    row: first,
+    x: near.position0,
+    y: near.position1,
+    z: near.position2,
+  )
+  assert stands_at(
+    row: second,
+    x: far.position0,
+    y: far.position1,
+    z: far.position2,
+  )
+}
+
+pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let worlds = [world, 22, 51, 426, 790, 825, 860, 1061, 1064]
+  let mines = [21_287, 21_340, 21_318, 21_313, 21_314, 21_315]
+  let place = fn(held) {
+    placed_with_tables(
+      tables:,
+      stored: collect.holding_spawns_in(tables:, worlds: held),
+      factions: creature_faction.none(),
+      kills: set.from_list([21_290]),
+      clicks: set.from_list(mines),
+    )
+  }
+  let before = place([world])
+  let after = place(worlds)
+  let collected_rows =
+    list.filter(after.click_rows, fn(row: Row) { row.world_id != world })
+  assert collected_rows != [] as "the collect objectives place rows"
+  let collect_ids = numbers_of(collected_rows)
+  let others =
+    list.flatten([
+      numbers_of(after.rows),
+      numbers_of(
+        list.filter(after.click_rows, fn(row: Row) { row.world_id == world }),
+      ),
+      numbers_of(after.stand_rows),
+    ])
+  assert list.all(collect_ids, fn(number) {
+    number >= first_placed_id
+    && number <= int4_largest
+    && !spawn_source.is_run_only_id(SpawnId(number))
+    && list.all(others, fn(other) { number > other })
+  })
+    as "each collect id is above every kill, click and stand id"
+  assert list.sort(collect_ids, int.compare) == collect_ids
+    && list.unique(collect_ids) == collect_ids
+    as "the collect rows come in id order, each id once"
+  assert numbers_of(before.rows) == numbers_of(after.rows)
+    && numbers_of(before.click_rows)
+    == numbers_of(
+      list.filter(after.click_rows, fn(row: Row) { row.world_id == world }),
+    )
+    && numbers_of(before.stand_rows) == numbers_of(after.stand_rows)
+    as "no kill, click or stand row of World 3460 takes another id for the collect rows"
+}
+
+pub fn a_collect_row_takes_its_creatures_faction_and_unit_type_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = collect.placed_in(tables:, worlds: [22, 790, 825])
+  let row_of = fn(creature) {
+    let assert [row] = click_of(placed:, creatures: [creature])
+      as "one row of the creature"
+    row
+  }
+  // Creature2 10218 (quest 3292's objective 4275, World 790): factionId 539, CreationTypeEnum
+  // 0; 17129 (quest 4645's objective 6372, markers 12668 and 12669 in World 825): factionId
+  // 170, type 8; 11277: 219, type 8; 11898: 219, type 10.
+  assert row_of(10_218).faction_id == 539 && row_of(10_218).entity_type == 0
+  assert list.length(click_of(placed:, creatures: [17_129])) == 2
+  let assert [first, ..] = click_of(placed:, creatures: [17_129])
+  assert first.faction_id == 170 && first.entity_type == 8
+  assert row_of(11_277).faction_id == 219 && row_of(11_277).entity_type == 8
+  assert row_of(11_898).faction_id == 219 && row_of(11_898).entity_type == 10
+}
+
+pub fn a_collect_use_is_no_linked_use_and_counts_for_no_objective_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  assert !objective_kind.is_linked_use(
+    objective_kind.CollectItem(id.Item2Id(6497)),
+  )
+    as "type 4 stays out of the linked uses: the use the player makes of the standing creature takes no progress"
+  let counted =
+    objective.counts(
+      tables:,
+      event: objective_event.Used(
+        target: quest_support.unit_of(creature: 11_277),
+        checklist_index: 0,
+        unit: quest_support.unit_ref(unit_id: 1),
+        by_item: False,
+      ),
+      quest_id: 3503,
+      index: 0,
+      objective: quest_support.objective_at(tables:, quest_id: 3503, index: 0),
+      scripts: objective.no_rows(),
+    )
+  assert !counted as "a use counts for no type 4 objective"
+  assert list.length(collected(tables:, creature: 11_277, worlds: [22])) == 1
+    as "control: the creature that the use is of stands"
+}
+
+pub fn a_collect_marker_with_no_worldlocation2_row_is_skipped_and_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let no_row = 9_999_999
+  use changed <- fixture_tables.changed(
+    table: "QuestObjective",
+    id: 4511,
+    with: [#("worldLocationsIdIndicator00", Integer(no_row))],
+  )
+  let tables = character_tables.content_over(tables: changed)
+  let placed = collect.placed_in(tables:, worlds: [22])
+  assert click_of(placed:, creatures: [11_277]) == []
+    as "the marker has no row, so nothing stands there"
+  assert list.contains(
+    placed.click_skipped,
+    objective_spawn.Skipped(
+      objective_id: 4511,
+      why: objective_spawn.NoMarkerRow(marker_id: no_row),
+    ),
+  )
+    as "skipped as having no marker row"
+  assert list.any(objective_spawn.report(placed:), fn(line) {
+    string.contains(line, "4511") && string.contains(line, "9999999")
+  })
+    as "the report names the objective and the marker"
+  assert list.length(
+      collected(
+        tables: character_tables.content_tables(),
+        creature: 11_277,
+        worlds: [22],
+      ),
+    )
+    == 1
+    as "control: with its own marker the creature stands"
 }

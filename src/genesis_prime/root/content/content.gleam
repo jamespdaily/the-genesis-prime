@@ -625,6 +625,7 @@ fn read(
         objectives: objective_units.reused(
           tables:,
           spawn_counts: content_spawn.counts(rows),
+          placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
         ),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns

@@ -97,6 +97,30 @@ pub fn rows_of(placed: Placed) -> List(Row) {
   list.flatten([placed.rows, placed.click_rows, placed.stand_rows])
 }
 
+/// What the placement does for a collect objective (QuestObjective type 4) a creature row links
+/// to, whose item has an Item2 row: the first group that fits, in this order.
+pub type CollectGroup {
+  /// A creature of it stands at one of its markers, placed.
+  CollectPlaced
+  /// A stored row of its creature serves one of its markers.
+  CollectServed
+  /// It has markers and none holds a stored spawn in its world: listed, not placed.
+  CollectInEmptyWorld
+  /// It has no marker, and a stored row of its creature stands somewhere.
+  CollectStoredWithoutMarker
+  /// It has no marker and no stored row of its creature: nothing stands for it.
+  CollectNoHolder
+}
+
+/// The group of each collect objective a creature row links, with its QuestObjective id, in id
+/// order, given the stored rows.
+pub fn collect_outcomes(
+  tables _tables: table_store.Tables,
+  stored _stored: List(Row),
+) -> List(#(Int, CollectGroup)) {
+  []
+}
+
 /// A click link of a creature that names no objective the tables hold, and why.
 pub type UnreadLink {
   UnreadLink(creature_id: Int, quest_id: Int, index: Int, why: LinkWhy)

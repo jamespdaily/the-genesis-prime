@@ -70,7 +70,11 @@ pub fn reused_objectives_are_those_with_too_few_units_for_every_type_test() -> N
       #(31_474, 2),
       #(41_884, 2),
     ])
-  let reused = objective_units.reused(tables:, spawn_counts:)
+  let reused = objective_units.reused(
+    tables:,
+    spawn_counts:,
+    placed_counts: dict.new(),
+  )
   let short = [
     #(8093, "type 12, one station for a count of 3"),
     #(16_373, "type 12, one unit for a count of 4"),
@@ -105,7 +109,11 @@ pub fn a_type_12_objective_of_count_1_is_never_reused_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
-  let reused = objective_units.reused(tables:, spawn_counts: dict.new())
+  let reused = objective_units.reused(
+      tables:,
+      spawn_counts: dict.new(),
+      placed_counts: dict.new(),
+    )
   let single_use =
     list.filter(quest_objective.all(tables), fn(row) {
       result.is_ok(objective_kind.used_creature(objective_kind.of_row(row)))
@@ -132,7 +140,11 @@ pub fn reused_unit_objectives_are_those_with_too_few_units_test() -> Nil {
       #(54_338, 1),
       #(22_429, 6),
     ])
-  let reused = objective_units.reused(tables:, spawn_counts:)
+  let reused = objective_units.reused(
+    tables:,
+    spawn_counts:,
+    placed_counts: dict.new(),
+  )
   assert set.contains(reused, 8093)
     && set.contains(reused, 16_373)
     && set.contains(reused, 16_557)

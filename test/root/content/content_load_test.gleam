@@ -87,11 +87,18 @@ import unitest
 /// A spawn row of a creature the client has no row for, as the world database's
 /// row `row`.
 fn bad_row(row row: Int, creature creature: Int) -> String {
+  row_in(world: 3460, row:, creature:)
+}
+
+/// A stored spawn row of a creature, as the world database's row `row`, in the world.
+fn row_in(world world: Int, row row: Int, creature creature: Int) -> String {
   "insert into spawn (source, source_row, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('world_database', "
   <> int.to_string(row)
   <> ", 0, "
   <> int.to_string(creature)
-  <> ", 3460, 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0)"
+  <> ", "
+  <> int.to_string(world)
+  <> ", 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0)"
 }
 
 /// How many of the spawns stand a creature of this Creature2 id.
@@ -613,6 +620,37 @@ pub fn a_stored_spawn_at_the_first_placed_id_stops_the_load_naming_it_test() -> 
     as "the refusal is logged before the start stops"
 }
 
+pub fn the_load_places_a_collect_creature_in_a_world_that_holds_a_stored_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 3503's objective 4511 (a type 4 collect objective, marker 7751 in World 22) is linked
+  // by Creature2 11277. The migrated database holds no row in World 22 until this one: then
+  // the load places the creature there, and its id is in the ids term.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: row_in(world: 22, row: 1, creature: 73_464),
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  let world = content_spawn.world(key:, world_id: 22)
+  let standing =
+    list.append(
+      list.map(dict.values(world.by_id), fn(one) { one.creature_id }),
+      list.map(dict.values(world.objects), fn(one) { one.creature_id }),
+    )
+  assert list.count(standing, fn(creature) { creature == Creature2Id(11_277) })
+    == 1
+    as "the collect creature stands in World 22's term"
+  let ids = content_spawn.loaded_spawns(key:).ids
+  assert list.all(dict.keys(world.objects), fn(id) { set.contains(ids, id) })
+    as "the objects of World 22 have their ids in the ids term"
+  assert list.any(set.to_list(ids), fn(id) {
+    let SpawnId(number) = id
+    number >= 1_000_000_000
+  })
+    as "a placed id is in the term"
+}
+
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {
   use <- owned_test.run(10_000)
   // The migrated database holds the 27 Virtual Defense Daguns of World 3460; the load places
@@ -1126,8 +1164,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
   assert dict.size(world.objects) == 206
     as "the static objects standing in World 426"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_902
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, and the 6 more are the placed Dominion creatures"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_917
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, and the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 864
     as "the objectives whose unit counts again"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

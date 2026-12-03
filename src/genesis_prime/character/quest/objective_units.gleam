@@ -124,6 +124,7 @@ fn only_the_terminals_choice(
 pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
+  placed_counts _placed_counts: Dict(Int, Int),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value

@@ -34,6 +34,8 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2_reward
+import genesis_prime/map/objective_spawn.{type CollectGroup}
+import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
@@ -209,4 +211,85 @@ pub fn label(class class: Class) -> String {
 /// The objective ids of this class.
 pub fn ids(report report: Report, class class: Class) -> List(Int) {
   list.key_find(report.classes, class) |> result.unwrap([])
+}
+
+/// What the placement does for the collect objectives a creature row links: the objective ids
+/// of each group, in the order the groups are tried.
+pub type Placement {
+  Placement(groups: List(#(CollectGroup, List(Int))))
+}
+
+/// The groups in the order the coverage prints them.
+const placement_order = [
+  objective_spawn.CollectPlaced,
+  objective_spawn.CollectServed,
+  objective_spawn.CollectInEmptyWorld,
+  objective_spawn.CollectStoredWithoutMarker,
+  objective_spawn.CollectNoHolder,
+]
+
+/// The placement's outcome for each linked collect objective, given the stored rows: asks
+/// `objective_spawn.collect_outcomes`, so it cannot disagree with the placement.
+pub fn placement(
+  tables tables: store.Tables,
+  stored stored: List(Row),
+) -> Placement {
+  let outcomes = objective_spawn.collect_outcomes(tables:, stored:)
+  Placement(
+    groups: list.map(placement_order, fn(group) {
+      #(
+        group,
+        list.filter_map(outcomes, fn(outcome) {
+          case outcome.1 == group {
+            True -> Ok(outcome.0)
+            False -> Error(Nil)
+          }
+        })
+          |> list.sort(int.compare),
+      )
+    }),
+  )
+}
+
+/// The objective ids of this group.
+pub fn placement_ids(
+  placement placement: Placement,
+  group group: CollectGroup,
+) -> List(Int) {
+  list.key_find(placement.groups, group) |> result.unwrap([])
+}
+
+/// The plain name of a group, as the coverage prints it.
+pub fn group_label(group group: CollectGroup) -> String {
+  case group {
+    objective_spawn.CollectPlaced -> "a creature stands at a marker, placed"
+    objective_spawn.CollectServed -> "a stored row serves a marker"
+    objective_spawn.CollectInEmptyWorld ->
+      "markers only in worlds with no stored spawns, listed and not placed"
+    objective_spawn.CollectStoredWithoutMarker ->
+      "no marker, a stored row of the creature elsewhere"
+    objective_spawn.CollectNoHolder ->
+      "no marker and no stored row of the creature"
+  }
+}
+
+/// The placement as the coverage output prints it.
+pub fn render_placement(placement placement: Placement) -> String {
+  let total =
+    list.fold(placement.groups, 0, fn(sum, entry) { sum + list.length(entry.1) })
+  string.join(
+    [
+      "Collect objectives a creature row links: "
+        <> int.to_string(total)
+        <> " objectives of type 4, by what the placement does for them:",
+      ..list.map(placement.groups, fn(entry) {
+        "- "
+        <> group_label(entry.0)
+        <> ": "
+        <> int.to_string(list.length(entry.1))
+        <> " objectives"
+      })
+    ],
+    "\n",
+  )
 }

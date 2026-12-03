@@ -21,18 +21,21 @@
 ////   load failure.
 //// Skipped where `GENESIS_NO_CLIENT=1`.
 
+import envoy
 import genesis_prime/character/quest/collect_source
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/map/objective_spawn
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
 import support/client_tables
+import support/collect_placement_support as collect
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/coverage/collect_class
@@ -166,5 +169,48 @@ pub fn the_coverage_measure_lists_each_class_with_its_count_test() -> Nil {
         <> " objectives",
     )
       as "the printed measure names each class with its count"
+  })
+}
+
+pub fn the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let tables = client_tables.with_content_tables()
+  let placement =
+    collect_class.placement(
+      tables:,
+      stored: collect.stored_by_the_world_database(),
+    )
+  // The groups are measured against the world database's rows. Each linked objective with an
+  // Item2 row is in one group: the Linked class's 49 are 46 of these and 3 with no Item2 row.
+  // The empty-world group holds the markers in worlds with no stored row (Quest 3185 in World
+  // 790, 4943 in World 426 and others), listed and not placed.
+  let expected = [
+    #(objective_spawn.CollectPlaced, 8),
+    #(objective_spawn.CollectServed, 1),
+    #(objective_spawn.CollectInEmptyWorld, 8),
+    #(objective_spawn.CollectStoredWithoutMarker, 2),
+    #(objective_spawn.CollectNoHolder, 27),
+  ]
+  list.each(expected, fn(entry) {
+    assert list.length(collect_class.placement_ids(placement:, group: entry.0))
+      == entry.1
+      as {
+        "the objectives of the group " <> collect_class.group_label(entry.0)
+      }
+  })
+  assert list.fold(expected, 0, fn(sum, entry) { sum + entry.1 }) == 46
+  let rendered = collect_class.render_placement(placement:)
+  list.each(expected, fn(entry) {
+    assert string.contains(
+      rendered,
+      collect_class.group_label(entry.0)
+        <> ": "
+        <> int.to_string(entry.1)
+        <> " objectives",
+    )
+      as "the printed measure names each group with its count"
   })
 }
