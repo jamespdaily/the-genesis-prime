@@ -80,6 +80,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
 }
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/message/unit_tag
 import genesis_prime/data/message/unit_target
 import genesis_prime/data/message/unit_threat
 import genesis_prime/data/message/world_message.{WorldMessage}
@@ -626,45 +627,47 @@ pub fn confirmed_cast_of(
 pub fn targets_removed_in(
   frames frames: List(Frame),
 ) -> List(#(Int, List(Int))) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0811 -> {
-        let assert Ok(removed) = spell_targets_removed.decode(frame.body)
-          as "0x811 decodes"
-        Ok(#(removed.cast_id, removed.unit_ids))
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x0811,
+      decode: spell_targets_removed.decode,
+      name: "0x811",
+    ),
+    fn(removed) { #(removed.cast_id, removed.unit_ids) },
+  )
 }
 
 /// The units each go (0x7f4) among the frames names, in order, by cast id: the target
 /// infos' unit ids in the order sent (opcode.0x7f4.target_info).
 pub fn go_targets_in(frames frames: List(Frame)) -> List(#(Int, List(Int))) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07F4 -> {
-        let assert Ok(go) = spell_go.decode(frame.body) as "0x7f4 decodes"
-        Ok(#(go.cast_id, list.map(go.targets, fn(target) { target.unit_id })))
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x07F4,
+      decode: spell_go.decode,
+      name: "0x7f4",
+    ),
+    fn(go) {
+      #(go.cast_id, list.map(go.targets, fn(target) { target.unit_id }))
+    },
+  )
 }
 
 /// The units each miss (0x7fb) among the frames names, in order, by cast id
 /// (opcode.0x7fb).
 pub fn missed_in(frames frames: List(Frame)) -> List(#(Int, List(Int))) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07FB -> {
-        let assert Ok(missed) = spell_missed.decode(frame.body)
-          as "0x7fb decodes"
-        Ok(#(missed.cast_id, list.map(missed.misses, fn(miss) { miss.unit_id })))
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x07FB,
+      decode: spell_missed.decode,
+      name: "0x7fb",
+    ),
+    fn(missed) {
+      #(missed.cast_id, list.map(missed.misses, fn(miss) { miss.unit_id }))
+    },
+  )
 }
 
 /// Each 0x7f8 among the frames, in order: the cast, the row, the unit and the health
@@ -687,14 +690,30 @@ pub fn ticks_in(
 fn decoded_ticks(
   frames frames: List(Frame),
 ) -> List(spell_effect_tick.SpellEffectTick) {
+  decoded_in(
+    frames:,
+    message_id: 0x07F8,
+    decode: spell_effect_tick.decode,
+    name: "0x7f8",
+  )
+}
+
+/// What `decode` gives of each frame among `frames` whose message is `message_id`, in order,
+/// typed as the message's own record; every other frame is skipped, and a body that does not
+/// decode stops the test naming the message `name`.
+fn decoded_in(
+  frames frames: List(Frame),
+  message_id message_id: Int,
+  decode decode: fn(BitArray) -> Result(decoded, error),
+  name name: String,
+) -> List(decoded) {
   list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07F8 -> {
-        let assert Ok(tick) = spell_effect_tick.decode(frame.body)
-          as "0x7f8 decodes"
-        Ok(tick)
+    case frame.message_id == message_id {
+      True -> {
+        let assert Ok(decoded) = decode(frame.body) as { name <> " decodes" }
+        Ok(decoded)
       }
-      _ -> Error(Nil)
+      False -> Error(Nil)
     }
   })
 }
@@ -702,31 +721,29 @@ fn decoded_ticks(
 /// The health each 0x937 among the frames gives, in order: the unit, its health and
 /// whether it is dead (opcode.0x937).
 pub fn health_in(frames frames: List(Frame)) -> List(#(Int, Int, Bool)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0937 -> {
-        let assert Ok(health) = unit_health.decode(frame.body)
-          as "0x937 decodes"
-        Ok(#(health.unit_id, health.health, health.dead == 1))
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x0937,
+      decode: unit_health.decode,
+      name: "0x937",
+    ),
+    fn(health) { #(health.unit_id, health.health, health.dead == 1) },
+  )
 }
 
 /// The units each 0x88c among the frames marks dead or alive, in order
 /// (opcode.0x88c).
 pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x088C -> {
-        let assert Ok(state) = unit_death_state.decode(frame.body)
-          as "0x88c decodes"
-        Ok(#(state.unit_id, state.dead == 1))
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x088C,
+      decode: unit_death_state.decode,
+      name: "0x88c",
+    ),
+    fn(state) { #(state.unit_id, state.dead == 1) },
+  )
 }
 
 /// The units each 0x88c among the frames marks dead, in order: the dead ones of
@@ -742,16 +759,29 @@ pub fn dead_in(frames frames: List(Frame)) -> List(Int) {
 
 /// The units each 0x355 among the frames removes, in order (opcode.0x355).
 pub fn removals_in(frames frames: List(Frame)) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0355 -> {
-        let assert Ok(gone) = unit_destroyed.decode(frame.body)
-          as "0x355 decodes"
-        Ok(gone.unit_id)
-      }
-      _ -> Error(Nil)
-    }
-  })
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x0355,
+      decode: unit_destroyed.decode,
+      name: "0x355",
+    ),
+    fn(gone) { gone.unit_id },
+  )
+}
+
+/// The unit, its tagger and the tagger's group each 0x93e among the frames names, in order
+/// (opcode.0x93e).
+pub fn tags_in(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
+  list.map(
+    decoded_in(
+      frames:,
+      message_id: 0x093E,
+      decode: unit_tag.decode,
+      name: "0x93e",
+    ),
+    fn(tag) { #(tag.unit_id, tag.tagger_unit_id, tag.group_id) },
+  )
 }
 
 /// The yaw of a unit at `from` that faces `target`: atan2(-dx, -dz), since a unit
@@ -1828,11 +1858,13 @@ pub type Loadout {
 /// after 0x19F, opcode.0x19f).
 pub fn loadout_in(frames frames: List(Frame)) -> Loadout {
   let items =
-    list.filter(frames, fn(frame) { frame.message_id == item_added.message_id })
-    |> list.map(fn(frame) {
-      let assert Ok(added) = item_added.decode(frame.body) as "0x0111 decodes"
-      added.held_item.item
-    })
+    decoded_in(
+      frames:,
+      message_id: item_added.message_id,
+      decode: item_added.decode,
+      name: "0x0111",
+    )
+    |> list.map(fn(added) { added.held_item.item })
   let weapon =
     list.find(items, fn(item) { item.location == 0 && item.bag_index == 16 })
     |> result.map(fn(item) { item.item_id })
@@ -1844,15 +1876,12 @@ pub fn loadout_in(frames frames: List(Frame)) -> Loadout {
     list.filter(items, fn(item) { item.location == 4 })
     |> list.map(fn(item) { #(item.bag_index, item.item_id) })
   let sets =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == action_set.message_id {
-        True -> {
-          let assert Ok(set) = action_set.decode(frame.body) as "0x019D decodes"
-          Ok(set)
-        }
-        False -> Error(Nil)
-      }
-    })
+    decoded_in(
+      frames:,
+      message_id: action_set.message_id,
+      decode: action_set.decode,
+      name: "0x019D",
+    )
   let on_a_bar =
     list.flat_map(sets, fn(set) { set.shortcuts })
     |> list.filter(fn(shortcut) { shortcut.shortcut_type == 4 })
@@ -1869,17 +1898,13 @@ pub fn loadout_in(frames frames: List(Frame)) -> Loadout {
   }
   let abilities = list.filter(in_the_bag, fn(held) { Some(held) != innate })
   let held_with_tier =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == ability_tiers.message_id {
-        True -> {
-          let assert Ok(tiers) = ability_tiers.decode(frame.body)
-            as "0x01A0 decodes"
-          Ok(tiers.tiers)
-        }
-        False -> Error(Nil)
-      }
-    })
-    |> list.flatten
+    decoded_in(
+      frames:,
+      message_id: ability_tiers.message_id,
+      decode: ability_tiers.decode,
+      name: "0x01A0",
+    )
+    |> list.flat_map(fn(tiers) { tiers.tiers })
     |> list.filter(fn(tier) { tier.action_set_index == 0 })
     |> list.map(fn(tier) { tier.spell4_base_id })
   let bar =

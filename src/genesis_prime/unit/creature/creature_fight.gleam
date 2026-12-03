@@ -638,7 +638,12 @@ pub type Sighting {
 /// fight opens with the lead), `turn`, what its viewers' clients hold its rotation to
 /// (genesis_prime/shared/creature/creature_turn): the facing of its spawn until the fight turns it,
 /// and `facing`, the facing its viewers' clients showed it at the end of the last input: the
-/// one it keeps when the unit it faces stands on its own ground point (`facing_of`).
+/// one it keeps when the unit it faces stands on its own ground point (`facing_of`), and
+/// `tagger`, the unit of the player whose strike landed first in this fight, told to the viewers in
+/// 0x93e: it is set by the first strike that leaves the creature fighting, cleared by the leash and a
+/// despawn, and kept by a kill (the corpse keeps its tag, so a viewer that comes later is created with
+/// it). A fight a walk-in started has none until a strike lands, and a strike its player's connection
+/// tells after the player's death (`StruckBy.striker_dead`) tags no one.
 pub opaque type State {
   State(
     status: Status,
@@ -653,6 +658,7 @@ pub opaque type State {
     turn: Face,
     facing: Facing,
     leash_centre: Place,
+    tagger: Option(Int),
   )
 }
 
@@ -690,13 +696,15 @@ pub type Input {
   /// of move `seq`; its race's hit radius is `hit_radius`.
   TargetMoved(by: UnitAddress, place: Place, seq: Int, hit_radius: Float)
   /// A player's strike landed on the creature for `threat`
-  /// (`threat_of`), from `place` of move `seq`; its race's hit radius is `hit_radius`.
+  /// (`threat_of`), from `place` of move `seq`; its race's hit radius is `hit_radius`;
+  /// `striker_dead` is whether the player was dead as it told the strike.
   StruckBy(
     by: UnitAddress,
     unit_id: Int,
     place: Place,
     seq: Int,
     hit_radius: Float,
+    striker_dead: Bool,
     threat: Float,
   )
   /// The map: the player of `by` no longer sees the creature.
@@ -800,6 +808,7 @@ pub fn new(home home: Place) -> State {
     turn: Fixed(facing: start_place.facing(home)),
     facing: start_place.facing(home),
     leash_centre: home,
+    tagger: None,
   )
 }
 
@@ -812,6 +821,11 @@ pub fn on_path(home home: Place, path path: Path) -> State {
 /// The creature's path, for the creature's rule (the route's timer follows it) and a test.
 pub fn path_of(state state: State) -> Path {
   state.path
+}
+
+/// The unit id of the player that tagged the creature, 0 for none.
+pub fn tagger_of(state state: State) -> Int {
+  option.unwrap(state.tagger, 0)
 }
 
 /// The state with the path of a route's restart: the same route with `path`'s other count of passes.
@@ -901,12 +915,13 @@ fn stepped(
         Fighting(..), _ | Resting, _ | Returning(..), _ -> #(state, [])
       }
     }
-    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, threat:) -> {
+    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, striker_dead:, threat:) -> {
       use <- bool.guard(when: !set.contains(viewers, by), return: #(state, []))
       let state = sighted(state:, by:, unit_id:, place:, seq:, hit_radius:)
       case alive {
         False -> #(state, [])
-        True -> threatened_by(state:, fighter:, by:, threat:, now_ms:)
+        True ->
+          threatened_by(state:, fighter:, by:, striker_dead:, threat:, now_ms:)
       }
     }
     Unseen(by:) -> fell(state:, fighter:, by:, now_ms:)
@@ -985,7 +1000,12 @@ fn stepped(
         | Returning(..), _
         -> #(state, [])
       }
-    Killed | Despawned -> killed(state:, fighter:, now_ms:)
+    Killed -> killed(state:, fighter:, now_ms:)
+    Despawned -> {
+      let #(state, cleared) = untagged(state:)
+      let #(state, ended) = killed(state:, fighter:, now_ms:)
+      #(state, list.append(cleared, ended))
+    }
     Reconsidered -> #(state, [])
     Controlled -> held(state:, fighter:, now_ms:)
     ControlEnded -> resumed(state:, fighter:, now_ms:)
@@ -1602,11 +1622,48 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
   }
 }
 
+/// A viewer's strike, and the tag it leaves: the first striker that leaves the fight going tags
+/// the creature, unless it is dead as it tells the strike (it threatens the creature all the same).
+fn threatened_by(
+  state state: State,
+  fighter fighter: Fighter,
+  by by: UnitAddress,
+  striker_dead striker_dead: Bool,
+  threat threat: Float,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(state, effects) = struck_at(state:, fighter:, by:, threat:, now_ms:)
+  use <- bool.guard(when: striker_dead, return: #(state, effects))
+  case state.tagger, state.status {
+    None, Fighting(..) -> {
+      let unit_id = unit_of(state:, by:)
+      #(
+        State(..state, tagger: Some(unit_id)),
+        list.append(effects, [
+          ToViewers(unit_news.Tagged(tagger_unit_id: unit_id)),
+        ]),
+      )
+    }
+    Some(_), _ | None, Resting | None, Returning(..) -> #(state, effects)
+  }
+}
+
+/// The state with no tagger, and the viewers told it has none (0x93e with the tagger 0): nothing
+/// when it has none.
+fn untagged(state state: State) -> #(State, List(Effect)) {
+  case state.tagger {
+    Some(_) -> #(State(..state, tagger: None), [
+      ToViewers(unit_news.Tagged(tagger_unit_id: 0)),
+    ])
+    None -> #(state, [])
+  }
+}
+
 /// A viewer's strike adds its threat: a resting creature
 /// starts a fight with it; a fighting one adds to its entry, naming a new top entry
 /// as its target (0x908), and any other entry's new threat in 0x90a. A creature that does
 /// not fight (`Fighter.fights`) takes the strike and starts no fight.
-fn threatened_by(
+fn struck_at(
   state state: State,
   fighter fighter: Fighter,
   by by: UnitAddress,
@@ -3016,6 +3073,7 @@ fn leash(
     }
   }
   let #(state, turned) = faced(state:, fighter:, now_ms:)
+  let #(state, cleared) = untagged(state:)
   #(
     state,
     list.flatten([
@@ -3030,6 +3088,7 @@ fn leash(
         ToViewers(unit_news.CombatState(in_combat: False)),
         RestoreHealth,
       ],
+      cleared,
       turned,
       walked,
       list.map(entries, fn(entry) {
@@ -3337,6 +3396,22 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature fights",
       missing: "a viewer that arrives mid-cast on a target row whose client does not know the cast's target (it is not in the viewer's picture): the client draws no entry for it, while the creature's hit still lands; the turn a client-placed cone follows is the target's newest sighting, not the client's current yaw",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "the tag's group id is always 0: the server has no group, and nothing the client reads says what the server sends for a player in a group",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a first strike that kills the creature tags nobody (the creature does not start a fight), and a creature that does not fight (`Fighter.fights`) is never tagged; whether the client expects a tag on either is not read",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "the tag stays with the first striker when that player is unseen or dies while others still fight the creature: no client rule or retail record says who is tagger then (a guess), and kill credit by tag is not worked out",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "what else sets the unit field the client keeps its tagged-by-me mark in (0x130; SetUnitTagger 0x14045bcd0 only clears it) is not read, so the server sends no mark",
     ),
   ]
 }
