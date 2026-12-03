@@ -929,6 +929,36 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
   assert changed != found.rows_sha256 as "a row fewer is another digest"
 }
 
+/// The file `session.sh` applies to the run's database before the server starts.
+const empty_world_content_sql = ".claude/skills/playing-live/scripts/empty_world_content.sql"
+
+pub fn the_run_database_the_script_empties_gives_a_load_with_no_manifest_and_no_spawns_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.plant_import(
+    database:,
+    sha256: content_support.planted_sha,
+  )
+  assert content_support.count(database:, sql: "select count(*) from spawn") > 0
+    as "the migrated database holds spawn rows before the script's file is applied"
+  let assert Ok(_) =
+    database_support.psql(
+      with: database_support.settings(),
+      database:,
+      arguments: ["-v", "ON_ERROR_STOP=1", "-f", empty_world_content_sql],
+    )
+    as "the file session.sh applies ran on the database"
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with no world content loads"
+  assert manifest.of(key) == None
+    as "no import record of the spawn file is left, so the recording's game header holds no content manifest the replay would check"
+  assert content_support.count(database:, sql: "select count(*) from spawn")
+    == 0
+    as "no spawn row is left"
+  assert dict.size(content_spawn.world(key:, world_id: 3460).by_id) == 0
+    as "the load puts no spawn in the world's term"
+}
+
 pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_import_row_is_refused_test() -> Nil {
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
