@@ -161,6 +161,8 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/reward/contract_track.{TrackOwner}
+import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -252,6 +254,8 @@ pub opaque type State {
     action_sets: store.ActionSets,
     /// The TradeskillSchematic2 ids the store holds, as it held them: the join judges them once.
     schematics: List(Int),
+    /// The reward tracks the store holds, as it held them: the join judges them once.
+    reward_tracks: List(store.HeldRewardTrack),
   )
   /// The map is asked to take the character at `place`, with the movement it
   /// enters with: at a play, the saved place as the login whose epoch the store
@@ -306,9 +310,9 @@ pub opaque type State {
 /// built before the map is asked), or a join from inside the world (the Holocrypt, a
 /// departures landing, a `!go`), a 0xAD on the same game object, which sends none
 /// and may carry one system line (`told`) for the connection to write after the
-/// chat burst.
+/// chat burst. A play also holds the 0x07D3 built from the character's reward tracks.
 type Entry {
-  PlayEntry(character_state: Frame)
+  PlayEntry(character_state: Frame, reward_tracks: Frame)
   InWorldEntry(completing: List(Int), told: Option(String))
 }
 
@@ -641,6 +645,7 @@ pub fn loaded(
         action_sets:,
         reputations:,
         schematics:,
+        reward_tracks:,
       )
     ->
       Ok(case character.place {
@@ -679,6 +684,7 @@ pub fn loaded(
                     lost:,
                     action_sets:,
                     schematics:,
+                    reward_tracks:,
                     connection:,
                     tables:,
                     visibility:,
@@ -700,6 +706,7 @@ pub fn loaded(
                     lost:,
                     action_sets:,
                     schematics:,
+                    reward_tracks:,
                     tables:,
                   )
               }
@@ -717,6 +724,7 @@ pub fn loaded(
       quests:,
       action_sets:,
       schematics:,
+      reward_tracks:,
       ..,
     ),
       store.ChargesFilled(answer:)
@@ -737,6 +745,7 @@ pub fn loaded(
             lost: [],
             action_sets:,
             schematics:,
+            reward_tracks:,
             connection:,
             tables:,
             visibility:,
@@ -805,6 +814,7 @@ fn charges_asked(
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
+  reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tables tables: table_store.Tables,
 ) -> Loaded {
   let filled =
@@ -835,6 +845,7 @@ fn charges_asked(
           quests:,
           action_sets:,
           schematics: stored_schematics,
+          reward_tracks: held_reward_tracks,
         ),
         effects: list.append(
           lost_spawns_warned(character_id: character_number(character), lost:),
@@ -905,12 +916,14 @@ fn joining_a_play(
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
+  reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
+  let reward_tracks = contract_track.judged(tables:, held: held_reward_tracks)
   let place =
     departures.recovered(
       tables:,
@@ -945,46 +958,87 @@ fn joining_a_play(
           standings:,
         )
       case
-        joining(
-          character:,
-          place:,
-          moving: False,
-          saves: Saves(session_epoch:, save_sequence: 0),
-          previous: None,
-          saved_health:,
-          experience:,
-          items:,
-          currencies:,
-          standings:,
-          quests:,
-          action_sets:,
-          schematics: schematics.known,
-          buyback: Buyback(next_id: 1, entries: []),
-          connection:,
-          entry: PlayEntry(character_state: frame),
+        contract_track.entries(
           tables:,
-          visibility:,
-          origin:,
+          owner: TrackOwner(
+            character_number: character_number(character),
+            class_id: character.class_id.value,
+            faction_id: character.faction_id,
+          ),
+          held: reward_tracks.kept,
         )
       {
-        Error(fault) -> Fault(text: describe_fault(fault:, what: "a play"))
-        Ok(#(state, effects)) ->
-          Join(
-            state:,
-            effects: list.append(
-              list.append(
-                lost_spawns_warned(
-                  character_id: character_number(character),
-                  lost:,
-                ),
-                dropped_schematics_warned(
-                  character:,
-                  dropped: schematics.dropped,
-                ),
-              ),
-              effects,
-            ),
+        Error(unproven) -> {
+          let character_id = store.character_id_number(character.character_id)
+          Refused(
+            character_id:,
+            warning: "a play of character "
+              <> int.to_string(character_id)
+              <> ", whose class and faction the tables give no reward track entry for: "
+              <> contract_track.unproven_text(unproven),
           )
+        }
+        Ok(track_entries) -> {
+          case
+            joining(
+              character:,
+              place:,
+              moving: False,
+              saves: Saves(session_epoch:, save_sequence: 0),
+              previous: None,
+              saved_health:,
+              experience:,
+              items:,
+              currencies:,
+              standings:,
+              quests:,
+              action_sets:,
+              schematics: schematics.known,
+              buyback: Buyback(next_id: 1, entries: []),
+              connection:,
+              entry: PlayEntry(
+                character_state: frame,
+                reward_tracks: contract_track.frame(entries: track_entries),
+              ),
+              tables:,
+              visibility:,
+              origin:,
+            )
+          {
+            Error(fault) -> Fault(text: describe_fault(fault:, what: "a play"))
+            Ok(#(state, effects)) ->
+              Join(
+                state:,
+                effects: list.append(
+                  list.append(
+                    lost_spawns_warned(
+                      character_id: character_number(character),
+                      lost:,
+                    ),
+                    list.append(
+                      dropped_rows_warned(
+                        character:,
+                        holds: "stored recipes",
+                        dropped: schematics.dropped,
+                        named: fn(dropped) {
+                          schematic_book.dropped_text(dropped:)
+                        },
+                      ),
+                      dropped_rows_warned(
+                        character:,
+                        holds: "stored reward tracks the tables do not allow, which it drops",
+                        dropped: reward_tracks.dropped,
+                        named: fn(dropped) {
+                          contract_track.dropped_text(dropped:)
+                        },
+                      ),
+                    ),
+                  ),
+                  effects,
+                ),
+              )
+          }
+        }
       }
     }
   }
@@ -1134,6 +1188,7 @@ pub fn joined(
               character_state_sent(entry:),
               login_lists_sent(entry:),
               quest_effects,
+              contracts_sent(entry:, tables:, quests:),
               items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
               loadout_sent(
                 character_number: character_id_number,
@@ -1274,11 +1329,13 @@ fn dropped_amps_warned(
   })
 }
 
-/// One warning that names the learned recipes the character's rows hold and the table has no
-/// row for, which the entry drops, or none when there are none.
-fn dropped_schematics_warned(
+/// One warning that names the stored rows of a kind the character's play drops, with the
+/// words that name each, or none when there are none.
+fn dropped_rows_warned(
   character character: Character,
-  dropped dropped: List(Int),
+  holds holds: String,
+  dropped dropped: List(row),
+  named named: fn(List(row)) -> String,
 ) -> List(Effect) {
   case dropped {
     [] -> []
@@ -1286,8 +1343,10 @@ fn dropped_schematics_warned(
       Warn(
         text: "a play of character "
         <> int.to_string(character_number(character))
-        <> " holds stored recipes: "
-        <> schematic_book.dropped_text(dropped:),
+        <> " holds "
+        <> holds
+        <> ": "
+        <> named(dropped),
       ),
     ]
   }
@@ -1486,7 +1545,31 @@ fn told_after(entry entry: Entry) -> Option(String) {
 /// 0x25E for a play, and nothing for a join from inside the world.
 fn character_state_sent(entry entry: Entry) -> List(Effect) {
   case entry {
-    PlayEntry(character_state:) -> [Send(frame: character_state)]
+    PlayEntry(character_state:, ..) -> [Send(frame: character_state)]
+    InWorldEntry(..) -> []
+  }
+}
+
+/// 0x07D3 and 0x0252 for a play, and nothing for a join from inside the world: the client
+/// keeps the reward tracks and the Good contracts in its game object, which a play makes new
+/// and the Holocrypt's join keeps (`opcode.0x7d3`, `opcode.0x252`). They follow the quest log,
+/// whose reset time decides the day's Good contracts, so 0x252 is built from the time the log
+/// was told.
+fn contracts_sent(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  quests quests: QuestLog,
+) -> List(Effect) {
+  case entry {
+    PlayEntry(reward_tracks:, ..) -> [
+      Send(frame: reward_tracks),
+      Send(
+        frame: good_contract.frame(good: good_contract.good_contracts(
+          tables:,
+          reset_time: quest_log.told_reset(log: quests),
+        )),
+      ),
+    ]
     InWorldEntry(..) -> []
   }
 }
@@ -1818,10 +1901,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the display name and the public note of the player's own status (0x3A6): both are sent blank, since the server holds no account name or note to send and the source of the name is not decided",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the reward track slots of Contracts (0x7D3): the window needs an active PvP and an active PvE track, which need the RewardTrack tables and a stored state, so Contracts still raises its add-on error",
     ),
   ]
 }

@@ -222,7 +222,7 @@ fn message_module(message: Message) -> String {
   let encode_body = [
     "  bit_stream.new_writer()",
     ..list.flatten([
-      list.flat_map(message.fields, write_step(_, "message")),
+      list.flat_map(message.fields, write_step(_, "message", message.fields)),
       ["  |> bit_stream.finish"],
     ])
   ]
@@ -291,7 +291,10 @@ fn record_module(record: Record) -> String {
         parameters: ["writer writer: Writer", "record record: " <> type_name],
         returns: "Writer",
       ),
-      ["  writer", ..list.flat_map(record.fields, write_step(_, "record"))],
+      [
+        "  writer",
+        ..list.flat_map(record.fields, write_step(_, "record", record.fields))
+      ],
       ["}", ""],
       ["/// Reads the record from the stream, and the stream after it."],
       function_head(
@@ -709,7 +712,12 @@ fn numbered_groups(messages: List(Message)) -> List(#(Int, List(Message))) {
 /// Whether the message has a field whose value the schema fixes, which its
 /// decoder checks: a field the generated type does not hold.
 fn fixes_a_field(message: Message) -> Bool {
-  list.length(message_schema.held(message.fields)) < list.length(message.fields)
+  list.any(message.fields, fn(field) {
+    case field.kind {
+      message_schema.Constant(..) -> True
+      _ -> False
+    }
+  })
 }
 
 /// The case arm that decodes a number's body: by its one message, or by each
@@ -1087,13 +1095,18 @@ fn kind_type(kind: Kind) -> String {
       "List(" <> message_schema.type_name(record) <> ")"
     message_schema.ArrayOfUnsigned(..)
     | message_schema.ArrayOfFloat32(..)
-    | message_schema.UnsignedArrayCountedBy(..) -> "List(Int)"
+    | message_schema.UnsignedArrayCountedBy(..)
+    | message_schema.UnsignedArrayCountedByField(..) -> "List(Int)"
     message_schema.Constant(..) -> "Int"
   }
 }
 
 /// The pipeline step that writes a field of the value held in `owner`.
-fn write_step(field: Field, owner: String) -> List(String) {
+fn write_step(
+  field: Field,
+  owner: String,
+  fields: List(Field),
+) -> List(String) {
   let name = "\"" <> field.name <> "\""
   let value = case message_schema.named_values(field:) {
     Some(named_values) ->
@@ -1106,11 +1119,15 @@ fn write_step(field: Field, owner: String) -> List(String) {
     None -> owner <> "." <> field.name
   }
   let #(function, arguments) = case field.kind {
-    message_schema.Unsigned(bits:, ..) -> #("write_unsigned", [
-      name,
-      value,
-      int.to_string(bits),
-    ])
+    message_schema.Unsigned(bits:, ..) ->
+      case message_schema.counted_array(fields:, name: field.name) {
+        Ok(counted) -> #("write_length", [
+          name,
+          owner <> "." <> counted.name,
+          int.to_string(bits),
+        ])
+        Error(Nil) -> #("write_unsigned", [name, value, int.to_string(bits)])
+      }
     message_schema.UnsignedBelow(bits:, limit:) -> #("write_unsigned_below", [
       name,
       value,
@@ -1166,6 +1183,10 @@ fn write_step(field: Field, owner: String) -> List(String) {
     message_schema.ArrayOfRecordCountedBy(counted_by:, record:) -> #(
       "write_array_like",
       [name, value, owner <> "." <> counted_by, record <> ".write"],
+    )
+    message_schema.UnsignedArrayCountedByField(bits:, ..) -> #(
+      "write_unsigned_array_like",
+      [name, value, value, int.to_string(bits)],
     )
     message_schema.Constant(bits:, value: constant) -> #("write_constant", [
       name,
@@ -1237,6 +1258,10 @@ fn read_step(field: Field) -> List(String) {
     message_schema.ArrayOfRecordCountedBy(counted_by:, record:) -> #(
       "read_array_like",
       ["reader", counted_by, record <> ".read"],
+    )
+    message_schema.UnsignedArrayCountedByField(count_field:, bits:) -> #(
+      "read_unsigned_array_counted",
+      ["reader", count_field, int.to_string(bits)],
     )
     message_schema.Constant(bits:, value:) -> #("read_constant", [
       "reader",

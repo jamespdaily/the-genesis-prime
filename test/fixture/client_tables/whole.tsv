@@ -39,6 +39,8 @@ QuestDirectionEntry
 Race
 RewardProperty
 RewardPropertyPremiumModifier
+RewardTrack
+RewardTrackRewards
 Spell4AoeTargetConstraints
 Spell4CCConditions
 Spell4Conditions

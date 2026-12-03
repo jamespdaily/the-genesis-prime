@@ -2213,6 +2213,32 @@ Item2	16136	Eldan Scrap, the item of objective 10224 (quest 6571)	collect_source
 Item2	5966	the item of objective 4030 (quest 3089)	collect_source_test
 Item2	7234	the item of objective 5376 (quest 4070)	collect_source_test
 Item2	20785	the item of objective 0 of quest 7422	collect_source_test
+Quest2	9884	PvP Good contract, group 49	good_contract_test
+Quest2	9901	PvP Good contract, group 49	good_contract_test
+Quest2	9906	PvP Good contract, group 49	good_contract_test
+Quest2	9880	PvE Good contract, group 52	good_contract_test
+Quest2	9881	PvE Good contract, group 52	good_contract_test
+Quest2	9883	PvE Good contract, group 52	good_contract_test
+Quest2	9885	PvE Good contract, group 52	good_contract_test
+Quest2	9936	PvE Good contract, group 52	good_contract_test
+Quest2	9937	PvE Good contract, group 52	good_contract_test
+Quest2	9947	PvE Good contract, group 52	good_contract_test
+Quest2	9950	PvE Good contract, group 52	good_contract_test
+Quest2	9952	PvE Good contract, group 52	good_contract_test
+Quest2	10102	PvE Good contract, group 52	good_contract_test
+Quest2	10103	PvE Good contract, group 52	good_contract_test
+Prerequisite	23704	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23705	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23706	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23707	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23708	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23709	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23710	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23711	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23712	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23713	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23714	class and base faction of a reward track milestone row	contract_track_test
+Prerequisite	23715	class and base faction of a reward track milestone row	contract_track_test
 Quest2	3503	collect quest, objective 4511 (item 6497, count 1), linked by Creature2 11277, marker 7751 in World 22	objective_spawn_test, character_collect_test
 Quest2	3663	collect quest, objective 4742 (idx 1, item 6891) linked by Creature2 12392, markers 8741 to 8743 in World 22	objective_spawn_test, character_collect_test
 Quest2	3619	collect quest, objective 4664 (idx 3, item 6876, count 10) linked by Creature2 12209 and 12328, markers 8406 to 8408 in World 22	objective_spawn_test, character_collect_test
