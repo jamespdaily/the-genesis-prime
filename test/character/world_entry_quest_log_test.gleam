@@ -73,7 +73,8 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
   let #(effects, played, _) =
     world_entry_support.entry_played(tables:, character:)
   let frames = world_entry_support.frames_of(effects:)
-  assert from_the_character_state(frames:, count: 2) == [0x025E, 0x035F]
+  assert from_the_character_state(frames:, count: 4)
+    == [0x025E, 0x03BE, 0x03A6, 0x035F]
     as "opcode.0x35f.entry_order: 0x35F follows 0x25E, also when the character has no quest"
   assert quest_log_of(frames:)
     == quest_message.QuestLog(completed: [], known: [], active: [], reset_time:)
@@ -129,7 +130,8 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
       now: world_entry_support.now(),
     )
   let frames = world_entry_support.frames_of(effects:)
-  assert from_the_character_state(frames:, count: 2) == [0x025E, 0x035F]
+  assert from_the_character_state(frames:, count: 4)
+    == [0x025E, 0x03BE, 0x03A6, 0x035F]
   assert quest_log_of(frames:)
     == quest_message.QuestLog(
       completed: [QuestCompleted(quest_id: 1857, in_current_period: 1)],
@@ -291,7 +293,8 @@ pub fn entering_the_world_sends_a_button_for_each_open_cast_objective_test() -> 
       now: world_entry_support.now(),
     )
   let frames = world_entry_support.frames_of(effects:)
-  assert from_the_character_state(frames:, count: 3) == [0x025E, 0x035F, 0x0176]
+  assert from_the_character_state(frames:, count: 5)
+    == [0x025E, 0x03BE, 0x03A6, 0x035F, 0x0176]
     as "opcode.0x176: the button follows the quest log, so the client finds the objective in it"
   assert world_entry_support.only_frame(frames:, message_id: 0x0176).body
     == button_body()

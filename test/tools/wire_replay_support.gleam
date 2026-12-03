@@ -435,6 +435,13 @@ pub fn read_committed(rule: String) -> recorded_message.Sent {
   sent
 }
 
+/// Every message of the connection of `rule` in the committed session, both ways, in the order
+/// of the recording, read by the server's decoders.
+pub fn committed_exchange(rule: String) -> recorded_message.Exchange {
+  let #(name, recording) = committed(rule)
+  recorded_message.exchange(name:, recording:)
+}
+
 /// The messages the client sent on the connection of `rule` in the committed
 /// session, and those it sent that no decoder reads.
 pub fn committed_frames(rule: String) -> #(List(Received), List(Unread)) {
