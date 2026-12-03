@@ -29,3 +29,25 @@ pub fn files(under directory: String) -> List(SourceFile) {
   |> list.sort(string.compare)
   |> list.map(fn(path) { SourceFile(path:, text: read(path)) })
 }
+
+/// The text between each pair of quotes of a line; a backslash keeps the quote after it inside
+/// the text.
+pub fn quoted(text: String) -> List(String) {
+  let state =
+    list.fold(
+      string.to_graphemes(text),
+      #(False, False, "", []),
+      fn(state, grapheme) {
+        let #(inside, escaped, current, found) = state
+        case inside, escaped, grapheme {
+          False, _, "\"" -> #(True, False, "", found)
+          False, _, _ -> state
+          True, True, _ -> #(True, False, current <> grapheme, found)
+          True, False, "\\" -> #(True, True, current <> grapheme, found)
+          True, False, "\"" -> #(False, False, "", [current, ..found])
+          True, False, _ -> #(True, False, current <> grapheme, found)
+        }
+      },
+    )
+  list.reverse(state.3)
+}
