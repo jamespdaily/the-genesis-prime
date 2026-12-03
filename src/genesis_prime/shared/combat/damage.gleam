@@ -750,7 +750,8 @@ pub type CreatureScaling {
 
 /// The first parameter type the creature formula does not read, or `None`: it reads the
 /// stats (types 1 to 5, 11, 12 and 13) and the level (10), as the player's formula does,
-/// and no vital or weapon kind.
+/// and no vital or weapon kind: a gap of the server's, as the client also reads vitals for a
+/// creature caster (0x140566ad0), so a creature flat part here holds the level only.
 pub fn creature_unread(formula formula: Formula) -> Option(Unread) {
   first_unread(parameters: formula.parameters, is_read: is_read_for_a_creature)
 }

@@ -1280,8 +1280,9 @@ pub fn finishing_on_the_caster_equals_the_casters_own_value_property_test() -> N
 pub fn a_creatures_formula_still_refuses_a_vital_kind_test() -> Nil {
   use <- owned_test.run(5000)
   // A creature's formula reads the stats (1 to 5, 11), Assault and Support Power (12, 13)
-  // and the level (10); the vitals and the weapon kinds stay refused. A creature has no
-  // vital state the formula reads, and no creature attack row names a vital kind.
+  // and the level (10); the vitals and the weapon kinds stay refused here. This is the
+  // server's gap, not the client's rule: the client's reader (0x140566ad0) reads vitals for
+  // any caster, and 5 retail specials (Spell4 60739, 42713, 39668, 53221, 56647) name a vital kind.
   assert damage.creature_unread(formula: one_parameter(kind: 7, factor: 0.5))
     == Some(damage.Unread(parameter_kind: 7))
     as "kind 7 is a vital kind and is not read for a creature caster"

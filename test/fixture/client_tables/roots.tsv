@@ -1084,7 +1084,7 @@ Creature2	24058	Bloodstone Oxian of Crimson Isle	creature_auto_attack_test
 Creature2	24054	Scrab Striker of Crimson Isle	creature_auto_attack_test
 Creature2	26026	Malverine Stalker of Levian Bay	creature_auto_attack_test
 Creature2	36173	Elderoot Deathcap of Everstar Grove	creature_auto_attack_test
-Creature2	24051	Venombite Hatchling of Crimson Isle, whose auto-attacks 6651 and 6652 have an unread damage formula	creature_auto_attack_test
+Creature2	24051	Venombite Hatchling of Crimson Isle, whose auto-attacks 6651 and 6652 read a Dexterity or Technology damage formula the creature rule now reads	creature_auto_attack_test
 Spell4	5652	Humanoid Shared Unarmed auto-attack #2	creature_auto_attack_test
 Spell4	33252	Yeti auto-attack #2	creature_auto_attack_test
 Spell4	32761	Oxian auto-attack #1	creature_auto_attack_test
@@ -1095,11 +1095,11 @@ Spell4	6616	Malverine auto-attack #1	creature_auto_attack_test
 Spell4	6617	Malverine auto-attack #2	creature_auto_attack_test
 Spell4	33247	Rootbrute auto-attack #1	creature_auto_attack_test
 Spell4	33248	Rootbrute auto-attack #2	creature_auto_attack_test
-Spell4	6651	Spider auto-attack #1, whose damage formula reads a parameter the creature formula does not	creature_auto_attack_test
-Spell4	6652	Spider auto-attack #2, whose damage formula reads a parameter the creature formula does not	creature_auto_attack_test
+Spell4	6651	Spider auto-attack #1, whose damage formula reads a stat parameter the creature rule now reads	creature_auto_attack_test
+Spell4	6652	Spider auto-attack #2, whose damage formula reads a stat parameter the creature rule now reads	creature_auto_attack_test
 Spell4	55308	Reaching Bite, a cone special of 3000 ms	creature_auto_attack_test
 Spell4	55283	Whirl, a special of 3000 ms	creature_auto_attack_test
-Spell4	34361	Asura auto-attack #1 whose damage effect for difficulty 7 and above reads parameter type 2	creature_attack_test
+Spell4	34361	Asura auto-attack #1 whose damage effect for difficulty 7 and above reads parameter type 2, a stat the creature rule now reads	creature_attack_test
 Creature2	24691	Vandarin Executioner - Rifle (difficulty 4): its retail attack Plasma Shot 2764 reads Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
 Creature2	24176	Vandarin Reaper - Claws (difficulty 3): its retail attacks Slice 2605 and Dice 2607 read Dexterity	creature_attack_test, creature_auto_attack_test, spawn_test
 Spell4	2764	Humanoid Shared Rifle - Auto-Attack, targetMaxRange 25.0, damage rows read Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
@@ -2137,3 +2137,79 @@ Creature2	72075	a creature with a spawn row in the landing worlds 426 and 1387, 
 Creature2	72077	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	73334	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Spline2	22868	a route of the three spawns of the world-data fixture, which the importer and the content load read	import_world_data_test
+Quest2	3777	collect quest whose type 4 objective 2 (item 6998, count 8) has the type 1 reward pane 7534	collect_source_test
+Quest2	6571	collect quest whose type 4 objective has the type 11 reward pane 10427	collect_source_test
+Quest2	5474	collect quest whose type 4 objective has the reward pane 6364	collect_source_test
+Quest2	7422	collect quest whose type 4 objective is linked by a creature and has a reward pane	collect_source_test
+Quest2	9058	quest with a type 4 objective for Item2 81821, count 5	collect_source_test
+Quest2	9059	second quest with a type 4 objective for Item2 81821, count 5	collect_source_test
+Quest2	3089	collect quest whose type 4 objective Creature2 9066 links by questAnim	collect_source_test
+Quest2	4070	collect quest whose type 4 objective Creature2 14395 links through Prerequisite 4120	collect_source_test
+Creature2	9066	quest object linked to objective 0 of quest 3089 by questAnim	collect_source_test
+Creature2	14395	Conscripted Laborer, linked to objective 0 of quest 4070 through Prerequisite 4120 and cast Spell4 25513	collect_source_test
+Creature2	14402	Conscripted Laborer, linked as 14395 is	collect_source_test
+Creature2	13120	Loftite Crystal, the creature of reward pane 7534	collect_source_test
+Creature2	23428	Chompy The Devourer, the creature of reward pane 6364	collect_source_test
+Creature2	27411	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27412	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27414	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27415	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27416	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27417	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27418	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27421	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27422	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27423	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27424	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27425	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27433	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27442	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27456	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27461	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27465	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27469	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27507	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27669	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27856	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27857	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27859	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27860	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27861	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27867	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	27949	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28170	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28195	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28405	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28424	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28429	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	28947	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	29409	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	29413	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	29414	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	29540	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	36760	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	36761	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	36762	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	37589	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	38687	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	38689	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	50993	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	50994	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	50995	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	50996	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62050	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62052	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62054	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62058	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62061	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62064	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62065	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62066	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62068	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62069	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Creature2	62072	a creature of a reward pane of quest 6571 or 7422	collect_source_test
+Item2	13391	the item of objective 8080 (quest 5474)	collect_source_test
+Item2	16136	Eldan Scrap, the item of objective 10224 (quest 6571)	collect_source_test
+Item2	5966	the item of objective 4030 (quest 3089)	collect_source_test
+Item2	7234	the item of objective 5376 (quest 4070)	collect_source_test
+Item2	20785	the item of objective 0 of quest 7422	collect_source_test

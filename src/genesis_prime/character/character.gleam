@@ -28,6 +28,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{
@@ -130,16 +131,26 @@ pub type State {
     /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
     /// was taken against and the client's intent when a 0x035D asked it.
     rolling: Option(Rolling),
-    /// The lists of the creatures the player killed whose pick is not yet made, one for each
-    /// item a kill drops: the end of an input starts the first when no ask is out and no draw
-    /// is being answered (`Completing`), so a kill taken while one is out is not lost and never
-    /// overwrites the decision that waits.
-    loot_owed: List(DropList),
+    /// The items the player is owed that no ask is out for yet: the lists of the creatures the
+    /// player killed whose pick is not yet made, one for each item a kill drops, and the items
+    /// of collect objectives a kill or a use gave. The end of an input starts the first when no
+    /// ask is out and no draw is being answered (`Completing`), so a kill taken while one is
+    /// out is not lost and never overwrites the decision that waits.
+    loot_owed: List(Owed),
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
     logged: Set(String),
   )
+}
+
+/// An item the player is owed, in the order the events owed it.
+pub type Owed {
+  /// One pick of a creature's drop list, which the host's entropy rolls.
+  Rolled(drops: DropList)
+  /// One of a collect objective's item (`collect_source`): no roll, and the grant asks again
+  /// whether the objective is still short.
+  Given(item2_id: Item2Id)
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and

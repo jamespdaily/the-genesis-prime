@@ -829,7 +829,7 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
 }
 
 /// Creature2 24691, a rifleman whose attack is Spell4 2764 (damage rows 185022 and 185030,
-/// parameter types 2 and 12), standing at x = 0 with that attack as its kind's lead.
+/// parameter types 3 and 12), standing at x = 0 with that attack as its kind's lead.
 fn rifleman() -> #(State, creature_combat.Attack) {
   let spawn =
     spawn_support.autos_creature(number: 1, creature_id: 24_691, spell4_ids: [
@@ -853,27 +853,27 @@ pub fn a_creature_with_a_rifle_attack_strikes_from_the_spells_own_reach_test() -
   let #(state, attack) = rifleman()
   assert attack.spell4_id == Spell4Id(2764)
     as "the spawn carries the weapon attack, not the default punch 5649"
-  assert attack.reach >. 5.0
-    as "a rifle reaches past the punch's 5.0 (Spell4 2764's targetMaxRange)"
+  assert attack.reach == 26.0
+    as "a rifle reaches Spell4 2764's targetMaxRange 25.0 plus the display's hit radius 1.0, not the punch's 6.0"
   // Out of reach: chased, not struck.
   let #(_, far) =
     tell(
       state:,
       at_ms: 0,
-      message: approached(number: 2, x: attack.reach +. 10.0, seq: 1),
+      message: approached(number: 2, x: 36.0, seq: 1),
     )
   let assert Running(from:, to:, ..) = path_sent(far)
     as "a target beyond the reach is chased"
   assert x_of(from) == 0.0
     && x_of(to) >. 0.0
-    && x_of(to) <. attack.reach +. 10.0
+    && x_of(to) <. 36.0
     as "the creature runs toward the target and stops short of it"
-  // Within reach, further than the punch's: struck with the rifle's own spell.
+  // 20 m away: within the rifle's reach, far past the punch's 6.0, struck with the rifle's own spell.
   let #(state, aggro) =
     tell(
       state:,
       at_ms: 0,
-      message: approached(number: 2, x: attack.reach -. 1.0, seq: 1),
+      message: approached(number: 2, x: 20.0, seq: 1),
     )
   let #(_, ticked) = fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
   let assert [CastStarted(start:)] = news_to(ticked, 2)
