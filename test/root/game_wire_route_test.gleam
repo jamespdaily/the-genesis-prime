@@ -25,8 +25,8 @@ import shared/creature/spawn_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
-  beast_place, new_player_at_level, press_until_dead_reading, send_play,
-  without_paralytic_surges_recharge,
+  await_settled, beast_place, new_player_at_level, press_until_dead_reading,
+  read_settled, send_play, without_paralytic_surges_recharge,
 }
 import support/login_support
 import support/route_walk_support as route_support
@@ -35,56 +35,67 @@ import tools/owned_test
 /// The speed of the data's route, as the 32-bit float the 0x638 carries: 0.5.
 const speed_bits = 0x3F000000
 
+/// The movements the frames carry for the unit, one for each 0x638 of it.
+fn movements_of(
+  frames frames: List(Frame),
+  unit unit: Int,
+) -> List(unit_movement.UnitMovement) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == 0x0638 {
+      False -> Error(Nil)
+      True -> {
+        let assert Ok(moved) = unit_movement.decode(frame.body)
+          as "a 0x638 the server wrote decodes"
+        case moved.unit_id == unit {
+          True -> Ok(moved)
+          False -> Error(Nil)
+        }
+      }
+    }
+  })
+}
+
 /// The walks of the unit that the frames carry, in order: the kind 5 of each 0x638 that holds one.
 fn walks_of(frames frames: List(Frame), unit unit: Int) -> List(MovementKind5) {
-  list.flat_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0638 ->
-        case unit_movement.decode(frame.body) {
-          Ok(moved) if moved.unit_id == unit ->
-            list.filter_map(moved.commands, fn(command) {
-              case command {
-                relayed_movement.SplineWalk(walk) -> Ok(walk)
-                _ -> Error(Nil)
-              }
-            })
-          _ -> []
-        }
-      _ -> []
+  list.flat_map(movements_of(frames:, unit:), walks_in)
+}
+
+fn walks_in(moved: unit_movement.UnitMovement) -> List(MovementKind5) {
+  list.filter_map(moved.commands, fn(command) {
+    case command {
+      relayed_movement.SplineWalk(walk) -> Ok(walk)
+      _ -> Error(Nil)
     }
   })
 }
 
 /// How many 0x638 of the unit reset the client's movement of it and carry no walk.
 fn stops_of(frames frames: List(Frame), unit unit: Int) -> Int {
-  list.count(frames, fn(frame) {
-    case frame.message_id {
-      0x0638 ->
-        case unit_movement.decode(frame.body) {
-          Ok(moved) ->
-            moved.unit_id == unit
-            && moved.reset_movement == 1
-            && walks_of(frames: [frame], unit:) == []
-          Error(_) -> False
-        }
-      _ -> False
-    }
+  list.count(movements_of(frames:, unit:), fn(moved) {
+    moved.reset_movement == 1 && walks_in(moved) == []
   })
 }
 
 /// Reads until the creature is created and walks, and gives the frames read, the bytes beyond, the creature's unit
 /// and its first walk.
 fn sees_it_walk(
+  time time: driven_time.Time,
   game game: Game,
   have have: BitArray,
 ) -> #(List(Frame), BitArray, Int, MovementKind5) {
   let #(frames, have) =
-    game_client.read_until(game:, have:, found: fn(frames) {
-      case game_client.creatures_created_in(frames:) {
-        [beast, ..] -> walks_of(frames:, unit: beast.unit_id) != []
-        [] -> False
-      }
-    })
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the creature's picture and its walk",
+      found: fn(frames) {
+        case game_client.creatures_created_in(frames:) {
+          [beast, ..] -> walks_of(frames:, unit: beast.unit_id) != []
+          [] -> False
+        }
+      },
+    )
   let assert [beast, ..] = game_client.creatures_created_in(frames:)
     as "the creature is in sight"
   let assert [walk, ..] = walks_of(frames:, unit: beast.unit_id)
@@ -138,7 +149,7 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
   send_play(game: first, character_id: character)
   let #(_, have_first) = game_client.read_entry_kept(game: first, have: <<>>)
   let #(first_frames, have_first, unit, first_walk) =
-    sees_it_walk(game: first, have: have_first)
+    sees_it_walk(time:, game: first, have: have_first)
   assert #(first_walk.spline_id, first_walk.speed, first_walk.mode)
     == #(1, speed_bits, 1)
     as "the walk is the data's spline at 0.5 units a second, back and forth"
@@ -161,7 +172,7 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
   send_play(game: second, character_id: second_character)
   let #(_, have_second) = game_client.read_entry_kept(game: second, have: <<>>)
   let #(_, have_second, second_unit, second_walk) =
-    sees_it_walk(game: second, have: have_second)
+    sees_it_walk(time:, game: second, have: have_second)
   assert second_unit == unit as "both see one unit"
   assert #(second_walk.spline_id, second_walk.speed, second_walk.mode)
     == #(1, speed_bits, 1)
@@ -190,9 +201,13 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
   assert stops_of(frames: fight, unit:) >= 1
     as "the striker's client is sent a 0x638 that resets the unit's movement"
   let #(more, _) =
-    game_client.read_until(game: second, have: have_second, found: fn(frames) {
-      stops_of(frames:, unit:) >= 1
-    })
+    await_settled(
+      time:,
+      game: second,
+      have: have_second,
+      what: "the stop of the walk",
+      found: fn(frames) { stops_of(frames:, unit:) >= 1 },
+    )
   assert walks_of(frames: more, unit:) == []
     && stops_of(frames: more, unit:) >= 1
     as "the second viewer is sent the same stop and no walk"
@@ -207,8 +222,7 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
     )
   send_play(game: third, character_id: third_character)
   let #(_, have_third) = game_client.read_entry_kept(game: third, have: <<>>)
-  let #(late, _) =
-    game_client.read_until_pong(game: third, have: have_third, number: 7)
+  let #(late, _) = read_settled(time:, game: third, have: have_third)
   assert list.map(game_client.creatures_created_in(frames: late), fn(created) {
       created.unit_id
     })
