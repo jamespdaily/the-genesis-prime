@@ -6,6 +6,13 @@
 //// - The cap: the chance never exceeds the row's int01 / 100 (`0x140453b60`).
 //// - Mitigation is the same curve from GameFormula 1234 (cap 75), never below 0
 ////   (`0x140464240`).
+//// - The offence rows 1230, 1231 and 1232 at levels 1 and 50: each expected value is the
+////   32-bit float `0x140453b60` returns for the row's words (the fixture's GameFormula
+////   rows), the level, the base and the rating, run on the client's code with the query
+////   process's `emulate` request (arguments as the caller `0x140463700` passes them: f01,
+////   f0, the level and f02 in registers, then int0, the base, the rating, f03 and int01 on
+////   the stack). A negative rating gives a negative chance: the function floors nothing
+////   below, it only takes the smaller of the sum and the cap.
 //// - The rows of the client's tables: 1231 holds 50, 0.0025, 30, 7000, 0 and a cap of
 ////   100 (`0x140463700`); 1234 holds 50, 0.008, 0, 7250, 0 and a cap of 75
 ////   (`0x140464240`); a player's BaseCritChance default is read from UnitProperty2 102
@@ -13,6 +20,9 @@
 
 import genesis_prime/shared/combat/rating.{Formula}
 import gleam/float
+import gleam/int
+import gleam/list
+import shared/combat/rating_support
 import support/client_tables
 import tools/owned_test
 import unitest
@@ -143,4 +153,171 @@ pub fn the_clients_rows_build_the_formulas_test() -> Nil {
     && float.loosely_equals(mitigation.f03, with: 7250.0, tolerating: 0.000001)
     && mitigation.int01 == 75
     as "GameFormula 1234 (0x140464240)"
+}
+
+/// Each offence formula's row, level, base and rating, with the chance the client's
+/// `0x140453b60` returns for them (emulated, see the top of this file), as a 32-bit float.
+const offence_rows = [
+  #(1230, 1, 0.0, 0.0, 0.0, "no rating"),
+  #(1230, 1, 0.0, 100.0, 0.15000000596046448, "below the knee"),
+  #(1230, 1, 0.0, 200.0, 0.30000001192092896, "at the knee"),
+  #(
+    1230,
+    1,
+    0.0,
+    600.0,
+    0.8959429860115051,
+    "past the knee, on the cosine tail",
+  ),
+  #(1230, 1, 0.0, -50.0, -0.07500000298023224, "a negative rating"),
+  #(1230, 1, 0.9, 200.0, 1.0, "at the cap"),
+  #(
+    1230,
+    1,
+    0.05,
+    64.125,
+    0.14618749916553497,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+  #(1230, 50, 0.0, 0.0, 0.0, "no rating"),
+  #(1230, 50, 0.0, 5000.0, 0.14999999105930328, "below the knee"),
+  #(1230, 50, 0.0, 10_000.0, 0.29999998211860657, "at the knee"),
+  #(
+    1230,
+    50,
+    0.0,
+    30_000.0,
+    0.4854101538658142,
+    "past the knee, on the cosine tail",
+  ),
+  #(1230, 50, 0.0, -50.0, -0.001500000013038516, "a negative rating"),
+  #(1230, 50, 0.9, 10_000.0, 1.0, "at the cap"),
+  #(
+    1230,
+    50,
+    0.05,
+    64.125,
+    0.05192375183105469,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+  #(1231, 1, 0.0, 0.0, 0.0, "no rating"),
+  #(1231, 1, 0.0, 120.0, 0.14999999105930328, "below the knee"),
+  #(1231, 1, 0.0, 240.0, 0.29999998211860657, "at the knee"),
+  #(
+    1231,
+    1,
+    0.0,
+    720.0,
+    0.8969544172286987,
+    "past the knee, on the cosine tail",
+  ),
+  #(1231, 1, 0.0, -50.0, -0.0625, "a negative rating"),
+  #(1231, 1, 0.9, 240.0, 1.0, "at the cap"),
+  #(
+    1231,
+    1,
+    0.05,
+    64.125,
+    0.1301562488079071,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+  #(1231, 50, 0.0, 0.0, 0.0, "no rating"),
+  #(1231, 50, 0.0, 6000.0, 0.14999999105930328, "below the knee"),
+  #(1231, 50, 0.0, 12_000.0, 0.29999998211860657, "at the knee"),
+  #(
+    1231,
+    50,
+    0.0,
+    36_000.0,
+    0.5083831548690796,
+    "past the knee, on the cosine tail",
+  ),
+  #(1231, 50, 0.0, -50.0, -0.0012499999720603228, "a negative rating"),
+  #(1231, 50, 0.9, 12_000.0, 1.0, "at the cap"),
+  #(
+    1231,
+    50,
+    0.05,
+    64.125,
+    0.051603127270936966,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+  #(1232, 1, 0.0, 0.0, 0.0, "no rating"),
+  #(1232, 1, 0.0, 250.0, 1.25, "below the knee"),
+  #(1232, 1, 0.0, 500.0, 2.5, "at the knee"),
+  #(
+    1232,
+    1,
+    0.0,
+    600.0,
+    2.999803304672241,
+    "past the knee, on the cosine tail below the cap",
+  ),
+  #(1232, 1, 0.0, -50.0, -0.25, "a negative rating"),
+  #(1232, 1, 2.9, 500.0, 3.0, "at the cap"),
+  #(
+    1232,
+    1,
+    0.05,
+    64.125,
+    0.37062501907348633,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+  #(1232, 50, 0.0, 0.0, 0.0, "no rating"),
+  #(1232, 50, 0.0, 12_500.0, 1.25, "below the knee"),
+  #(1232, 50, 0.0, 25_000.0, 2.5, "at the knee"),
+  #(
+    1232,
+    50,
+    0.0,
+    30_000.0,
+    2.866525888442993,
+    "past the knee, on the cosine tail below the cap",
+  ),
+  #(1232, 50, 0.0, -50.0, -0.004999999888241291, "a negative rating"),
+  #(1232, 50, 2.9, 25_000.0, 3.0, "at the cap"),
+  #(
+    1232,
+    50,
+    0.05,
+    64.125,
+    0.05641249939799309,
+    "a rating of 64.125 on a base of 0.05",
+  ),
+]
+
+fn row_formula(row row: Int) -> rating.Formula {
+  let formulas = rating_support.formulas()
+  case row {
+    1230 -> formulas.strikethrough
+    1231 -> formulas.crit_chance
+    1232 -> formulas.crit_severity
+    _ -> panic as "an offence row of the table is 1230, 1231 or 1232"
+  }
+}
+
+pub fn each_offence_formula_gives_the_clients_chance_for_its_rating_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(offence_rows, fn(case_) {
+    let #(row, level, base, rating, expected, reason) = case_
+    let chance =
+      rating.to_fraction(formula: row_formula(row:), level:, base:, rating:)
+    assert float.loosely_equals(chance, with: expected, tolerating: 0.000001)
+      as {
+        "GameFormula "
+        <> int.to_string(row)
+        <> " at level "
+        <> int.to_string(level)
+        <> " with base "
+        <> float.to_string(base)
+        <> " and rating "
+        <> float.to_string(rating)
+        <> " ("
+        <> reason
+        <> ") gives "
+        <> float.to_string(expected)
+        <> " but the rule gave "
+        <> float.to_string(chance)
+      }
+  })
 }
