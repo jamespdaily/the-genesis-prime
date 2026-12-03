@@ -40,6 +40,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/spawn_source.{Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Worked}
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_combat.{
   Attackable, Charged, Hostile,
 }
@@ -3144,4 +3145,61 @@ pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_50
   assert overridden.regeneration.reboot_ms == 30_000
     && float.loosely_equals(overridden.regeneration.percent, 0.05, 0.000001)
     as "the override's 30000 is the reboot, and the others stay"
+}
+
+pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24691 holds a rifle (ItemDisplay 149, Rifle_2H) and Creature2 11061 holds
+  // nothing; neither has a row of its own. Spell4 2764 is the rifle's shared attack: its row
+  // 185022 is a damage row of damage type 2 (as `a_creature_strikes_with_the_stats_its_spawn_works_out_for_it_test`).
+  let tables = character_tables.content_tables()
+  let default_row =
+    creature_kind.Row(
+      creature_id: 0,
+      respawn_ms: 60_000,
+      attack_spell4_id: 5649,
+      attack_interval_ms: 1500,
+      guard: None,
+    )
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.new(),
+      kind_rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      spawns: [#(24_691, 218), #(11_061, 218)],
+      factions: creature_faction.none(),
+    )
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: creature_attack_guess.guess_rows(derived:),
+      tables:,
+    )
+    as "the kinds with the guess are taken"
+  let attack_of = fn(creature_id) {
+    let creature =
+      spawn_support.summoned_with(number: 1, creature_id:, kinds:)
+    let attack =
+      spawn.values_of(
+        spawn: creature,
+        properties: unit_properties.of_creature(
+          bases: creature.bases,
+          level: creature.level,
+        ),
+      ).combat.attack
+    #(
+      attack.spell4_id,
+      list.map(attack.offence.blows, fn(blow) { blow.spell4_effects_id }),
+    )
+  }
+  assert attack_of(24_691) == #(Spell4Id(2764), [185_022])
+    as "the rifle holder's spawn carries the effects of Plasma Shot 2764"
+  assert creature_kind.kind_of(kinds:, creature2_id: 24_691).attack_interval_ms
+    == 1500
+    as "and the interval of the default kind"
+  assert attack_of(11_061).0 == Spell4Id(5649)
+    as "a creature with no guess holds the punch 5649 as before"
 }

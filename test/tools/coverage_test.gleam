@@ -28,14 +28,18 @@ import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/creature/creature_attack_guess
+import genesis_prime/shared/creature/creature_faction
 import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/result
+import gleam/set
 import gleam/string
 import support/client_tables
+import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/coverage
 import tools/coverage/checklist
@@ -590,4 +594,102 @@ pub fn a_handled_type_with_unread_rows_and_no_stated_gap_stops_the_measure_test(
     ])
     == []
     as "with the gap stated the same unread row stops nothing"
+}
+
+pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Fixture creatures at their own factions: a staff, claws, two rifles (one at a spawn
+  // Friendly to both players), one holding nothing and one holding a slot 43 Sword_1Hand.
+  let derived =
+    creature_attack_guess.plan(
+      tables: fixture_tables.shared(),
+      kill_named: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      spawns: [
+        #(27_669, 248),
+        #(27_669, 248),
+        #(24_176, 218),
+        #(24_691, 218),
+        #(14_395, 219),
+        #(14_402, 219),
+        #(11_061, 171),
+        #(30_233, 1017),
+      ],
+      factions: creature_faction.none(),
+    )
+  let lines = creature_attack_guess.report(derived:)
+  let counts = fn(creatures: Int, spawns: Int) {
+    "creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  assert derived.guesses != [] && derived.punching != []
+    as "the creatures divide into guessed and punching"
+  let guessed_spawns =
+    list.fold(derived.guesses, 0, fn(sum, guess) { sum + guess.spawns })
+  assert list.any(lines, fn(line) {
+    string.contains(line, "guessed")
+    && string.contains(line, "held weapon")
+    && string.contains(
+      line,
+      counts(list.length(derived.guesses), guessed_spawns),
+    )
+  })
+    as "a line names the basis, a held weapon, with its creatures and spawns, from the run"
+  let reasons =
+    list.map(derived.punching, fn(punch) {
+      creature_attack_guess.describe_reason(reason: punch.reason)
+    })
+    |> list.unique
+  assert reasons != [] as "some creature punches"
+  list.each(reasons, fn(reason) {
+    let punches =
+      list.filter(derived.punching, fn(punch) {
+        creature_attack_guess.describe_reason(reason: punch.reason) == reason
+      })
+    let spawns = list.fold(punches, 0, fn(sum, punch) { sum + punch.spawns })
+    assert list.any(lines, fn(line) {
+      string.contains(line, "punching")
+      && string.contains(line, reason)
+      && string.contains(line, counts(list.length(punches), spawns))
+    })
+      as {
+        "a line names the reason '"
+        <> reason
+        <> "' with its creatures and spawns"
+      }
+  })
+}
+
+pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
+  let entries = creature_attack_guess.gaps()
+  assert entries != [] as "the rule states its gap"
+  let text =
+    entries
+    |> list.map(fn(entry) { entry.area <> " " <> entry.missing })
+    |> string.join(" ")
+    |> string.lowercase
+  list.each(
+    [
+      "no weapon",
+      "not a weapon",
+      "hammer",
+      "scythe",
+      "spear",
+      "no shared attack",
+      "punch",
+      "marked guess",
+    ],
+    fn(part) {
+      assert string.contains(text, part) as { "the gap names '" <> part <> "'" }
+    },
+  )
+  assert !string.contains(text, "#") && !string.contains(text, "issue")
+    as "the gap names no issue"
 }
