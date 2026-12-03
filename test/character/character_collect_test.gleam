@@ -436,7 +436,7 @@ pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Ok(6497)
+  assert loot.asked_item(outs:) == Ok(6497)
     as "the use of the placed spawn asks the store for item 6497"
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
@@ -452,7 +452,7 @@ pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "a second use of the object gives nothing"
   assert quest_support.used_of(log: held.quests, quest_id: 3503)
     == [#(0, spawn)]
@@ -473,7 +473,7 @@ pub fn a_use_with_no_quest_or_a_done_one_gives_no_item_test() -> Nil {
         creature: 11_277,
         spawn:,
       )
-    assert asked_item(outs:) == Error(Nil) as "no open objective, no item"
+    assert loot.asked_item(outs:) == Error(Nil) as "no open objective, no item"
   })
 }
 
@@ -507,7 +507,7 @@ pub fn a_placed_spawns_id_is_the_same_whichever_rows_are_stored_and_a_restart_ke
       creature: 11_277,
       spawn:,
     )
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "the remembered spawn gives nothing after the restart"
 }
 
@@ -534,7 +534,7 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
   let each_use = fn(state: State, guid: Int) {
     let #(asked, outs) =
       used_then_ended(state:, rules:, from:, creature: 31_760, spawn:)
-    assert asked_item(outs:) == Ok(17_646)
+    assert loot.asked_item(outs:) == Ok(17_646)
       as "each use of the same spawn asks for the item"
     // The first item makes a stack; each later one grows it, which the ask already says.
     let made = case guid {
@@ -550,7 +550,7 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
   let five = list.fold([900, 901, 902, 903, 904], entered.character, each_use)
   let #(_, outs) =
     used_then_ended(state: five, rules:, from:, creature: 31_760, spawn:)
-  assert asked_item(outs:) == Error(Nil)
+  assert loot.asked_item(outs:) == Error(Nil)
     as "5 held of 5: the sixth use gives nothing"
   assert quest_support.used_of(log: five.quests, quest_id: 6646) == []
     as "a spawn that may count again is not remembered"
