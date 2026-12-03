@@ -23,6 +23,12 @@
 ////   `[AUTO-ATTACK]`, its cast time is 0 and the load's own check of an auto-attack
 ////   (`creature_auto_attack.refusal_of`) passes. No client table links a creature to a
 ////   spell, so the role is read from that description.
+//// - **A `[DEPR_AUTO-ATTACK]` spell is an auto-attack only for a creature with no other
+////   auto-attack row** (Spell4 7504, 22659, 22660: the client's text marks them as
+////   auto-attacks, and the creatures whose pages list them are the ones with no other).
+////   Same cast time and load check; a creature that has another row keeps its rows and
+////   the deprecated spell is left out. The `[DEPRECATED]` and `[DEPRECATE]` variants are
+////   not auto-attacks: no retail page lists them.
 //// - **Any other listed spell is a special** when the load's own check of a special
 ////   (`creature_special.refusal_of`) passes.
 //// - **One tier of a family is kept:** the lowest `tierIndex` listed of a Spell4Base.
@@ -341,30 +347,32 @@ fn matched(
       }
     })
     |> result.partition
-  let is_auto = fn(listed: Listed) {
-    string.starts_with(listed.row.description, "[AUTO-ATTACK]")
-    && listed.row.cast_time == 0
-  }
-  let #(auto_candidates, special_candidates) = list.partition(found, is_auto)
+  let #(auto_candidates, others) =
+    list.partition(found, fn(listed) {
+      auto_role(row: listed.row) == AutoAttack
+    })
+  let #(deprecated_candidates, special_candidates) =
+    list.partition(others, fn(listed) {
+      auto_role(row: listed.row) == DeprecatedAutoAttack
+    })
   let #(family_left_out, special_candidates) = lowest_tiers(special_candidates)
-  let #(autos, autos_left_out) =
-    list.map(auto_candidates, fn(listed) {
-      auto_loads(context:, creature_id:, listed:)
-      |> result.map(fn(_) { listed })
-      |> result.map_error(fn(why) {
-        SpellLeftOut(listed.ability.spell4_id, why)
-      })
-    })
-    |> result.partition
+  let loads_auto = fn(listed) { auto_loads(context:, creature_id:, listed:) }
+  let #(plain_autos, plain_autos_left_out) =
+    that_load(candidates: auto_candidates, loads: loads_auto)
+  let #(autos, deprecated_left_out) = case plain_autos {
+    [] -> that_load(candidates: deprecated_candidates, loads: loads_auto)
+    [_, ..] -> #(
+      plain_autos,
+      list.map(deprecated_candidates, fn(listed) {
+        SpellLeftOut(listed.ability.spell4_id, OtherAutoAttackKept)
+      }),
+    )
+  }
+  let autos_left_out = list.append(plain_autos_left_out, deprecated_left_out)
   let #(specials, specials_left_out) =
-    list.map(special_candidates, fn(listed) {
+    that_load(candidates: special_candidates, loads: fn(listed) {
       special_loads(context:, creature_id:, listed:)
-      |> result.map(fn(_) { listed })
-      |> result.map_error(fn(why) {
-        SpellLeftOut(listed.ability.spell4_id, why)
-      })
     })
-    |> result.partition
   let ordered_autos =
     list.sort(autos, fn(first, second) {
       case int.compare(number_of(first.row), number_of(second.row)) {
@@ -400,6 +408,19 @@ fn matched(
       specials_left_out,
     ]),
   )
+}
+
+/// The candidates the load takes, and the ones it refuses with its sentence.
+fn that_load(
+  candidates candidates: List(Listed),
+  loads loads: fn(Listed) -> Result(Nil, Refusal),
+) -> #(List(Listed), List(SpellLeftOut)) {
+  list.map(candidates, fn(listed) {
+    loads(listed)
+    |> result.map(fn(_) { listed })
+    |> result.map_error(fn(why) { SpellLeftOut(listed.ability.spell4_id, why) })
+  })
+  |> result.partition
 }
 
 /// The abilities with a spell listed twice kept once, at its first place.
@@ -519,8 +540,16 @@ pub type AutoRole {
 }
 
 /// The role the spell's description and cast time give it.
-pub fn auto_role(row _row: spell4.Spell4) -> AutoRole {
-  NotAnAutoAttack
+pub fn auto_role(row row: spell4.Spell4) -> AutoRole {
+  use <- bool.guard(when: row.cast_time != 0, return: NotAnAutoAttack)
+  case
+    string.starts_with(row.description, "[AUTO-ATTACK]"),
+    string.starts_with(row.description, "[DEPR_AUTO-ATTACK]")
+  {
+    True, _ -> AutoAttack
+    False, True -> DeprecatedAutoAttack
+    False, False -> NotAnAutoAttack
+  }
 }
 
 /// The sentence for a refusal.
