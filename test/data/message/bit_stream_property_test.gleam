@@ -42,6 +42,7 @@ import gleam/pair
 import gleam/result
 import gleam/string
 import qcheck.{type Generator}
+import tools/message_schema
 import tools/owned_test
 
 /// One field of a body, with the width, count or limit the schema gives it.
@@ -61,6 +62,7 @@ type Field {
   UnsignedArray(count_bits: Int, bits: Int, items: List(Int))
   Float32Array(count_bits: Int, items: List(Int))
   UnsignedArrayLike(bits: Int, items: List(Int))
+  CountedByNumber(count_bits: Int, bits: Int, items: List(Int))
   Constant(bits: Int, value: Int)
   Records(count_bits: Int, items: List(Item))
   RecordsLike(like: List(Int), items: List(Item))
@@ -187,6 +189,96 @@ pub fn an_array_of_float32_reads_back_as_written_test() -> Nil {
 pub fn unsigned_values_counted_by_another_array_read_back_as_written_test() -> Nil {
   use <- owned_test.run(60_000)
   reads_back(unsigned_array_like_field())
+}
+
+/// An array whose count is an unsigned field before it, as the reward track
+/// record of 0x7CD counts its ids (`opcode.0x7cd`): the writer puts the length
+/// where the count field is, and the reader takes the array's size from it.
+pub fn an_array_counted_by_an_earlier_number_round_trips_test() -> Nil {
+  use <- owned_test.run(60_000)
+  reads_back(counted_by_number_field())
+  refuses_a_count_beyond_the_stream()
+  checks_the_count_field_of_the_schema()
+}
+
+fn refuses_a_count_beyond_the_stream() -> Nil {
+  // A count of 8 more items than the body holds is an end of data, because
+  // the 8 items are at least 8 bits.
+  use #(count_bits, bits, items) <- qcheck.given({
+    use bits <- qcheck.bind(width())
+    use #(count_bits, items) <- qcheck.map(counted(unsigned_of(bits)))
+    #(count_bits, bits, items)
+  })
+  let assert Ok(bytes) =
+    bit_stream.new_writer()
+    |> bit_stream.write_unsigned(
+      "count",
+      list.length(items) + 8,
+      count_bits + 4,
+    )
+    |> bit_stream.write_unsigned_array_like("f", items, items, bits)
+    |> bit_stream.finish
+    as "the count and the items are within their widths"
+  let reader = bit_stream.new_reader(bytes)
+  let assert Ok(#(count, reader)) =
+    bit_stream.read_unsigned(reader, count_bits + 4)
+    as "the count reads back"
+  assert result.replace(
+      bit_stream.read_unsigned_array_counted(reader, count, bits),
+      Nil,
+    )
+    == Error(bit_stream.EndOfData)
+    as "a count above what the stream holds is refused"
+}
+
+fn checks_the_count_field_of_the_schema() -> Nil {
+  // The schema takes the count from an unsigned field before the array, used
+  // by one array.
+  let counted_array = fn(count_field: String) {
+    "  { name = \"values\", kind = \"array\", count_field = \""
+    <> count_field
+    <> "\", element = \"unsigned\", element_bits = 32, evidence = \"x\" },"
+  }
+  let unsigned = fn(name: String) {
+    "  { name = \""
+    <> name
+    <> "\", kind = \"unsigned\", bits = 32, evidence = \"x\" },\n"
+  }
+  assert result.is_ok(
+    message_schema.parse(schema_of(unsigned("count") <> counted_array("count"))),
+  )
+    as "an unsigned field before the array is its count"
+  assert message_schema.parse(schema_of(
+      "  { name = \"count\", kind = \"float32\", evidence = \"x\" },\n"
+      <> counted_array("count"),
+    ))
+    == Error(message_schema.CountFieldNotUnsigned(
+      field: "values",
+      count_field: "count",
+    ))
+    as "a count that is no unsigned value is a schema error"
+  assert message_schema.parse(schema_of(
+      counted_array("count") <> "\n" <> unsigned("count"),
+    ))
+    == Error(message_schema.UnknownCountField(
+      field: "values",
+      counted_by: "count",
+    ))
+    as "a decoder reads the fields in order, so the count comes before the array"
+  assert message_schema.parse(schema_of(
+      unsigned("count")
+      <> counted_array("count")
+      <> "\n"
+      <> string.replace(counted_array("count"), "values", "more"),
+    ))
+    == Error(message_schema.CountFieldUsedTwice(count_field: "count"))
+    as "one count field gives one array its size"
+}
+
+fn schema_of(fields: String) -> String {
+  "[[message]]\nid = 0x0001\nname = \"planted\"\ndirection = \"client_to_server\"\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = [\n"
+  <> fields
+  <> "\n]\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = [\n  { name = \"id\", kind = \"unsigned\", bits = 8, evidence = \"x\" },\n]\n"
 }
 
 pub fn a_constant_reads_back_as_itself_test() -> Nil {
@@ -578,6 +670,10 @@ fn write(writer: bit_stream.Writer, field: Field) -> bit_stream.Writer {
       bit_stream.write_float32_array(writer, "f", items, count_bits)
     UnsignedArrayLike(bits:, items:) ->
       bit_stream.write_unsigned_array_like(writer, "f", items, items, bits)
+    CountedByNumber(count_bits:, bits:, items:) ->
+      writer
+      |> bit_stream.write_length("count", items, count_bits)
+      |> bit_stream.write_unsigned_array_like("f", items, items, bits)
     Constant(bits:, value:) ->
       bit_stream.write_constant(writer, "f", value, bits)
     Records(count_bits:, items:) ->
@@ -710,6 +806,14 @@ fn read(
     UnsignedArrayLike(bits:, items:) ->
       bit_stream.read_unsigned_array_like(reader, items, bits)
       |> map_field(UnsignedArrayLike(bits:, items: _))
+    CountedByNumber(count_bits:, bits:, ..) -> {
+      use #(count, reader) <- result.try(bit_stream.read_unsigned(
+        reader,
+        count_bits,
+      ))
+      bit_stream.read_unsigned_array_counted(reader, count, bits)
+      |> map_field(CountedByNumber(count_bits:, bits:, items: _))
+    }
     Constant(bits:, value:) ->
       bit_stream.read_constant(reader, "f", bits, value)
       |> result.map(fn(reader) { #(Constant(bits:, value:), reader) })
@@ -751,6 +855,7 @@ fn any_field() -> Generator(Field) {
     unsigned_array_field(),
     float32_array_field(),
     unsigned_array_like_field(),
+    counted_by_number_field(),
     constant_field(),
     records_field(),
     records_like_field(),
@@ -969,6 +1074,12 @@ fn unsigned_array_like_field() -> Generator(Field) {
     qcheck.bounded_int(from: 1, to: 6),
   ))
   UnsignedArrayLike(bits:, items:)
+}
+
+fn counted_by_number_field() -> Generator(Field) {
+  use bits <- qcheck.bind(width())
+  use #(count_bits, items) <- qcheck.map(counted(unsigned_of(bits)))
+  CountedByNumber(count_bits:, bits:, items:)
 }
 
 fn constant_field() -> Generator(Field) {

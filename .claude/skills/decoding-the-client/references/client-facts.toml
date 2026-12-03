@@ -18497,3 +18497,26 @@ statement = "Reads message 0x3a6's body in the order given in the opcode.0x3a6 r
 proof = "Decompiled: 0x140336a40 at record 0, 0x140336a40 at 8, 0x14006c090 width 3 at 0x10, 0x14006c090 width 1 at 0x14. Emulator: vector.opcode.0x3a6.body."
 grade = "sure"
 name = "ReadMessage03A6Body"
+
+["vector.opcode.0x7d3.body"]
+statement = "Message 0x7d3's body read by the client: the 72 bytes 02 00 00 00 04 00 77 01 00 40 00 00 00 c0 00 00 00 00 00 00 00 80 43 00 00 c0 43 00 00 00 44 00 00 c0 02 00 00 00 00 00 00 00 00 a0 00 00 00 00 00 00 00 80 25 00 00 a0 25 00 00 c0 25 00 00 e0 25 00 00 00 26 00 00 20 (574 bits) are read back as two entries: RewardTrack 4 with 1500 points, claimed mask 1, value 0, reward ids 270 271 272 and the active bit 1, then RewardTrack 5 with 0 points, claimed mask 0, value 0, reward ids 300 301 302 303 304 and the active bit 1, with success."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14008fdc0 run whole with calls followed, the first argument a planted received stream over the 72 bytes and 16 bytes of slack, the second a planted record space (a limit of 0x2000 taking its arrays from a zeroed area), the third a zeroed 16-byte record. The record read back: count 2 and a pointer to the entries; entry 0 (40 bytes) word 0 = 4, +4 = 1500, +8 = 1, +0xc = 3, +0x10 = 0, +0x18 = pointer to 270 271 272, +0x20 = 1; entry 1 word 0 = 5, +4 = 0, +8 = 0, +0xc = 5, +0x10 = 0, +0x18 = pointer to 300 301 302 303 304, +0x20 = 1; the stream had moved 71 bytes and 6 bits = 574 bits (1638 instructions)."
+grade = "sure"
+
+["vector.opcode.0x252.body"]
+statement = "Message 0x252's body read by the client: the 12 bytes 00 00 00 00 9c 26 00 00 98 26 00 00 are stored as the three words 0, 9884 (0x269c) and 9880 (0x2698), with success: the first word, then the PvP Good contract's quest id, then the PvE Good contract's."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14008fc90 run whole with calls followed, the first argument a planted received stream over the 12 bytes and 16 bytes of slack, the third a zeroed record. The record read back as 00 00 00 00 9c 26 00 00 98 26 00 00; the stream had moved 12 bytes (197 instructions)."
+grade = "sure"
+
+["0x14048a2b0"]
+statement = "The check that the player may accept a periodic quest (a contract) of a given id: the quest has a periodic group with a contract type and a quality; the group has room for it (PeriodicGroupHasRoomFor); and a Good contract (quality 1) is acceptable only when its id equals the word of its contract type that message 0x252 stored (the second word for type 1 PvP, the third for type 2 PvE). The check never reads the first word: it runs only for a group whose contract type is not 0, so the first word of message 0x252 is the slot of contract type None, which no reader found uses. A quest that passes then counts the player's active contracts of the type against reward property 37 (read through 0x1403abfe0 with 0x25), less an amount taken from the first quest the manager lists for the type (not traced)."
+proof = "Saved C 0x14048a2b0 (cc54e920d5411539): iVar9 = group +0x14 (contract type), iVar6 = group +0x18 (quality); 'iVar9 != 0 && iVar6 != 0 && PeriodicGroupHasRoomFor'; '(iVar6 != 1) || (*(uint *)(DAT_140c65930 + 0x120 + iVar9 * 4) == param_2)'; FUN_1403abfe0(DAT_140c65898 + 0x1bf8, 0x25) compared with the active count; type 4 (Legendary) takes a separate branch. Readers of the words: this function and 0x140762620 (steps from +0x124)."
+grade = "fairly sure"
+gap = "Which reward property is number 37 (0x25) and what the server's accept check must count was not traced; the server's quest accept does not yet refuse a Good contract that is not the day's."
+name = "ContractCanAccept"
+
+["RewardTrack.contract_tracks_have_no_parent"]
+statement = "RewardTrack rows 4 (the PvP contract track, type 0) and 5 (the PvE contract track, type 1) have rewardTrackIdParent 0 and flags 0; the rows of type 2 are the ones with a parent (row 10 has parent 9, and so on, flags 1). The value word of messages 0x7cd and 0x7d3 is read only by RewardTrack:IsUnlocked of a child track, so for tracks 4 and 5 no reader uses it and 0 is safe."
+proof = "gleam run -m tools/table_rows -- RewardTrack rewardTrackTypeEnum=0 and rewardTrackTypeEnum=1 (2026-12-03): rewardTrackIdParent = 0 and flags = 0 in both; the whole table listed shows parents on the type 2 rows. Reader of the value: opcode.0x7cd."
+grade = "fairly sure"
+gap = "That nothing else reads the entry's value word (+0x10) was taken from the 0x7cd record, not searched again across the client."

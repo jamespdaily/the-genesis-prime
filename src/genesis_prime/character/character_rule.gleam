@@ -99,6 +99,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
@@ -3541,7 +3542,15 @@ fn timer_fired(
         ])
         quest_log.Reset(log:, frame:, after_ms:) -> {
           let state = State(..state, quests: log)
-          let #(state, written) = writing(state:, frames: [frame])
+          // The reset time of the new day decides the day's Good contracts, which the client
+          // is told after the reset (`good_contract`).
+          let good =
+            good_contract.good_contracts(
+              tables: rules.tables,
+              reset_time: quest_log.told_reset(log:),
+            )
+          let #(state, written) =
+            writing(state:, frames: [frame, good_contract.frame(good:)])
           let #(state, tail, _) = tail_outs(state:, told: quiet)
           #(
             state,

@@ -127,7 +127,6 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
     #("costume", "decompile of it failed"),
     #("professions", "a tradeskill step owns it"),
     #("display name", "no account name"),
-    #("reward track", "RewardTrack tables"),
   ]
   list.each(rows, fn(row) {
     let #(list_name, reason) = row

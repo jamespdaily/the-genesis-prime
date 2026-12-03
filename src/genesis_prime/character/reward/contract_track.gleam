@@ -1,0 +1,588 @@
+//// The two reward tracks of the Contracts window, one for each kind of contract: the PvP track
+//// and the PvE track. The window draws only when the client holds an active track of each kind
+//// and a reward for every milestone (`Contracts.DrawRewards`).
+////
+//// ```
+//// load: RewardTrack 4 and 5 ─▶ costs (the client's reader keeps them, `milestones_of`)
+//// load: RewardTrackRewards + Prerequisite ─▶ a candidate row for each milestone, class and faction
+//// play: held rows ─▶ judged ─▶ kept rows ─▶ entries (one reward id for each milestone) ─▶ 0x07D3
+//// ```
+////
+//// - Each kind has exactly one RewardTrack row, so that row is the active track of its kind and
+////   the active bit is always 1 (`RewardTrack.rewardTrackTypeEnum`: 0 PvP, 1 PvE).
+//// - The costs are those up to the first 0, never below the one before, at least one and at
+////   most ten (`0x1404d2150`).
+//// - A row of RewardTrackRewards is a candidate for milestone `i` when its `rewardPointFlags`
+////   holds bit `i` and the class and base faction pass its Prerequisite row: the types 3 (class)
+////   and 250 (base faction) are the only conditions those rows hold.
+//// - The client shows a reward only when exactly one candidate passes (`0x1406ba350`), so the
+////   server sends one id for each milestone; which of the equal rows is the server's guess:
+////   the character's number modulo the count of candidates, in id order.
+//// - The client drops a track whose reward id has no RewardTrackRewards row (`0x1404d1230`).
+
+import genesis_prime/character/reward/rotation.{type Rotation}
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/reward_track_entry.{
+  type RewardTrackEntry, RewardTrackEntry,
+}
+import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/id.{PrerequisiteId, RewardTrackId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/reward_track
+import genesis_prime/data/table/reward_track_rewards
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store.{type HeldRewardTrack}
+import genesis_prime/shared/quest/prerequisite
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/order
+import gleam/result
+import gleam/set
+import gleam/string
+
+/// The RewardTrack row of the PvP contracts (`rewardTrackTypeEnum` 0).
+const pvp_track = 4
+
+/// The RewardTrack row of the PvE contracts (`rewardTrackTypeEnum` 1).
+const pve_track = 5
+
+/// What `RewardTrack.rewardTrackTypeEnum` names, for the two kinds the window holds: the one
+/// place the server reads that number.
+type TrackKind {
+  PvpContracts
+  PveContracts
+  OtherKind(number: Int)
+}
+
+fn kind_of(number: Int) -> TrackKind {
+  case number {
+    0 -> PvpContracts
+    1 -> PveContracts
+    other -> OtherKind(number: other)
+  }
+}
+
+fn number_of(kind: TrackKind) -> Int {
+  case kind {
+    PvpContracts -> 0
+    PveContracts -> 1
+    OtherKind(number:) -> number
+  }
+}
+
+/// Each contract track in the order the window reads them, with its kind.
+const contract_tracks = [#(pvp_track, PvpContracts), #(pve_track, PveContracts)]
+
+/// The most costs a RewardTrack row holds: the client keeps at most ten milestones
+/// (`0x1404d2150`).
+const most_milestones = 10
+
+/// The Prerequisite condition type of a class (`Prerequisite.prerequisiteTypeId.3`).
+const class_condition = 3
+
+/// The Prerequisite condition type of a base faction (`Prerequisite.prerequisiteTypeId.250`).
+const base_faction_condition = 250
+
+/// What a list of costs gives, or why the client's reader refuses it.
+pub type MilestoneError {
+  /// The first cost is 0: the track has no milestone.
+  NoFirstCost
+  /// The cost at the index is below the one before it.
+  CostBelowThePrevious(index: Int)
+  /// More than ten costs.
+  MoreThanTenCosts
+}
+
+/// The costs up to the first 0, as the client's reader keeps them (`0x1404d2150`): at least
+/// one, at most ten, none below the one before it.
+pub fn milestones_of(
+  costs costs: List(Int),
+) -> Result(List(Int), MilestoneError) {
+  use <- bool.guard(
+    list.length(costs) > most_milestones,
+    Error(MoreThanTenCosts),
+  )
+  let kept = list.take_while(costs, fn(cost) { cost != 0 })
+  case kept {
+    [] -> Error(NoFirstCost)
+    _ -> {
+      let below =
+        list.window_by_2(kept)
+        |> list.index_map(fn(pair, index) { #(index + 1, pair) })
+        |> list.find(fn(found) { found.1.1 < found.1.0 })
+      case below {
+        Ok(#(index, _)) -> Error(CostBelowThePrevious(index:))
+        Error(Nil) -> Ok(kept)
+      }
+    }
+  }
+}
+
+/// The two tracks, as the load builds them: the costs of each track's milestones.
+pub type ContractTracks {
+  ContractTracks(tracks: Dict(Int, List(Int)))
+}
+
+/// The tracks as the tables' load builds them once. A missing row, a row of another type,
+/// a track with a parent, a second row of a kind, costs the client's reader refuses, or a
+/// milestone with no candidate row for a class and faction a player can make fails the load.
+pub fn derivation() -> table_store.Derivation {
+  table_store.derivation(key: tracks_key, build: fn(tables) {
+    build(tables)
+    |> result.map_error(unproven_text)
+  })
+}
+
+const tracks_key: table_store.DerivedKey(ContractTracks) =
+  table_store.DerivedKey("ContractTracks")
+
+/// Why the tables cannot give the window a milestone, a track or a reward.
+pub type Unproven {
+  /// The table has no RewardTrack row for a track the window needs.
+  TrackMissing(track_id: Int)
+  /// The track's row is of another kind than the window needs.
+  TrackOfAnotherKind(track_id: Int, found: Int, wanted: Int)
+  /// The track has a parent, so its value would be sent as 0.
+  TrackHasParent(track_id: Int, parent: Int)
+  /// A second row of the kind exists, so which is active is not the server's to say.
+  TrackNotAlone(track_id: Int, kind: Int)
+  /// The costs break a limit of the client's reader.
+  CostsRefused(track_id: Int, error: MilestoneError)
+  /// No row passes for the class and faction at the milestone.
+  NoRewardPasses(place: Place)
+  /// A candidate row names a Prerequisite the server cannot judge.
+  RewardNotJudged(place: Place, reward_id: Int, why: Unjudged)
+}
+
+/// A milestone of a track, for a class and a faction.
+pub type Place {
+  Place(track_id: Int, milestone: Int, class_id: Int, faction_id: Int)
+}
+
+/// Why a Prerequisite row cannot be judged.
+pub type Unjudged {
+  PrerequisiteMissing(prerequisite_id: Int)
+  ConditionNotRead(prerequisite_id: Int, condition_type: Int)
+}
+
+/// The words that name why the load fails or a play is refused.
+pub fn unproven_text(unproven: Unproven) -> String {
+  case unproven {
+    TrackMissing(track_id:) ->
+      track_name(track_id)
+      <> " is missing: the Contracts window needs an active track of each kind"
+    TrackOfAnotherKind(track_id:, found:, wanted:) ->
+      track_name(track_id)
+      <> " is of type "
+      <> int.to_string(found)
+      <> ", the Contracts window needs type "
+      <> int.to_string(wanted)
+    TrackHasParent(track_id:, parent:) ->
+      track_name(track_id)
+      <> " has the parent RewardTrack "
+      <> int.to_string(parent)
+      <> ": the value of a child track is sent as 0, which only a track with no parent is safe with"
+    TrackNotAlone(track_id:, kind:) ->
+      track_name(track_id)
+      <> " is not the only track of type "
+      <> int.to_string(kind)
+      <> ": which one is active needs the choose message, which the server does not read"
+    CostsRefused(track_id:, error:) ->
+      track_name(track_id)
+      <> ": "
+      <> case error {
+        NoFirstCost -> "the first cost is 0, so the track has no milestone"
+        CostBelowThePrevious(index:) ->
+          "the cost at index "
+          <> int.to_string(index)
+          <> " is below the one before it, which the client's reader refuses"
+        MoreThanTenCosts -> "more costs than the ten the client's reader keeps"
+      }
+    NoRewardPasses(place:) ->
+      place_name(place)
+      <> " has no RewardTrackRewards row the class and faction pass: the window cannot draw a milestone with no reward"
+    RewardNotJudged(place:, reward_id:, why:) ->
+      place_name(place)
+      <> ": RewardTrackRewards "
+      <> int.to_string(reward_id)
+      <> case why {
+        PrerequisiteMissing(prerequisite_id:) ->
+          " names Prerequisite "
+          <> int.to_string(prerequisite_id)
+          <> ", which the table lacks"
+        ConditionNotRead(prerequisite_id:, condition_type:) ->
+          " names Prerequisite "
+          <> int.to_string(prerequisite_id)
+          <> ", which holds the condition type "
+          <> int.to_string(condition_type)
+          <> " the server does not read for a reward"
+      }
+  }
+}
+
+fn track_name(track_id: Int) -> String {
+  "RewardTrack " <> int.to_string(track_id)
+}
+
+fn place_name(place: Place) -> String {
+  track_name(place.track_id)
+  <> " milestone "
+  <> int.to_string(place.milestone)
+  <> " class "
+  <> int.to_string(place.class_id)
+  <> " faction "
+  <> int.to_string(place.faction_id)
+}
+
+fn build(tables: table_store.Tables) -> Result(ContractTracks, Unproven) {
+  use costs <- result.try(
+    list.try_map(contract_tracks, fn(track) {
+      let #(track_id, kind) = track
+      use costs <- result.map(track_costs(tables:, track_id:, kind:))
+      #(track_id, costs)
+    }),
+  )
+  use Nil <- result.map(
+    list.try_each(players(tables:), fn(player) {
+      list.try_each(costs, fn(track) {
+        let #(track_id, milestones) = track
+        list.index_map(milestones, fn(_, milestone) { milestone })
+        |> list.try_each(fn(milestone) {
+          candidates(
+            tables:,
+            track_id:,
+            milestone:,
+            class_id: player.0,
+            faction_id: player.1,
+          )
+          |> result.map(fn(_) { Nil })
+        })
+      })
+    }),
+  )
+  ContractTracks(tracks: dict.from_list(costs))
+}
+
+/// The costs of a track whose row must exist with the type of its kind.
+fn track_costs(
+  tables tables: table_store.Tables,
+  track_id track_id: Int,
+  kind kind: TrackKind,
+) -> Result(List(Int), Unproven) {
+  use row <- result.try(
+    reward_track.get(tables:, id: RewardTrackId(track_id))
+    |> result.replace_error(TrackMissing(track_id:)),
+  )
+  use <- bool.guard(
+    kind_of(row.reward_track_type_enum) != kind,
+    Error(TrackOfAnotherKind(
+      track_id:,
+      found: row.reward_track_type_enum,
+      wanted: number_of(kind),
+    )),
+  )
+  use <- bool.guard(
+    row.reward_track_id_parent != 0,
+    Error(TrackHasParent(track_id:, parent: row.reward_track_id_parent)),
+  )
+  use <- bool.guard(
+    list.any(reward_track.all(tables), fn(other) {
+      other.id != track_id && kind_of(other.reward_track_type_enum) == kind
+    }),
+    Error(TrackNotAlone(track_id:, kind: number_of(kind))),
+  )
+  milestones_of(costs: [
+    row.reward_point_cost00,
+    row.reward_point_cost01,
+    row.reward_point_cost02,
+    row.reward_point_cost03,
+    row.reward_point_cost04,
+    row.reward_point_cost05,
+    row.reward_point_cost06,
+    row.reward_point_cost07,
+    row.reward_point_cost08,
+    row.reward_point_cost09,
+  ])
+  |> result.map_error(fn(error) { CostsRefused(track_id:, error:) })
+}
+
+/// The class and faction of each character a player can make: the enabled CharacterCreation
+/// rows, as the loadouts read them (`genesis_prime/shared/item/loadout`).
+fn players(tables tables: table_store.Tables) -> List(#(Int, Int)) {
+  character_creation.all(tables)
+  |> list.filter(fn(row) { row.enabled && !row.costume_only })
+  |> list.map(fn(row) { #(row.class_id, row.faction_id) })
+  |> set.from_list
+  |> set.to_list
+  |> list.sort(fn(left, right) {
+    int.compare(left.0, right.0)
+    |> order.break_tie(int.compare(left.1, right.1))
+  })
+}
+
+/// The RewardTrackRewards ids a milestone of a track may give a class and faction, in id
+/// order; a milestone with none, or a candidate whose Prerequisite row the server does not
+/// read, is the reason the load fails.
+fn candidates(
+  tables tables: table_store.Tables,
+  track_id track_id: Int,
+  milestone milestone: Int,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+) -> Result(Rotation, Unproven) {
+  let bit = int.bitwise_shift_left(1, milestone)
+  let place = Place(track_id:, milestone:, class_id:, faction_id:)
+  use passing <- result.try(
+    reward_track_rewards.all(tables)
+    |> list.filter(fn(row) {
+      row.reward_track_id == track_id
+      && int.bitwise_and(row.reward_point_flags, bit) != 0
+    })
+    |> list.try_fold([], fn(passing, row) {
+      use passed <- result.map(
+        passes(
+          tables:,
+          prerequisite_id: row.prerequisite_id,
+          class_id:,
+          faction_id:,
+        )
+        |> result.map_error(fn(why) {
+          RewardNotJudged(place:, reward_id: row.id, why:)
+        }),
+      )
+      case passed {
+        True -> [row.id, ..passing]
+        False -> passing
+      }
+    }),
+  )
+  rotation.from_ids(ids: list.sort(passing, int.compare))
+  |> result.replace_error(NoRewardPasses(place:))
+}
+
+/// Whether a class and base faction pass the Prerequisite row of a reward row. Id 0 has no
+/// row and passes (`0x140758020`). The conditions kept are those up to the first type 0 and
+/// the row passes when all of them do, or any of them with flags bit 0 (`0x1404a1ca0`); a
+/// type other than class and base faction is a reason the server cannot judge the row.
+fn passes(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+) -> Result(Bool, Unjudged) {
+  use <- bool.guard(prerequisite_id == 0, Ok(True))
+  use row <- result.try(
+    prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id))
+    |> result.replace_error(PrerequisiteMissing(prerequisite_id:)),
+  )
+  let conditions =
+    [
+      #(row.prerequisite_type_id0, row.prerequisite_comparison_id0, row.value0),
+      #(row.prerequisite_type_id1, row.prerequisite_comparison_id1, row.value1),
+      #(row.prerequisite_type_id2, row.prerequisite_comparison_id2, row.value2),
+    ]
+    |> list.take_while(fn(condition) { condition.0 != 0 })
+  use held <- result.map(
+    list.try_map(conditions, fn(condition) {
+      let #(type_id, comparison, value) = condition
+      let measured = case type_id == class_condition {
+        True -> Ok(class_id)
+        False ->
+          case type_id == base_faction_condition {
+            True -> Ok(faction_id)
+            False ->
+              Error(ConditionNotRead(prerequisite_id:, condition_type: type_id))
+          }
+      }
+      use measured <- result.map(measured)
+      prerequisite.compare(
+        relation: prerequisite.relation_of(code: comparison),
+        measured:,
+        value:,
+      )
+    }),
+  )
+  case int.bitwise_and(row.flags, 1) {
+    0 -> list.all(held, fn(passed) { passed })
+    _ -> list.any(held, fn(passed) { passed })
+  }
+}
+
+/// The costs of a track's milestones, as the load read them; none for a track the window
+/// does not hold.
+pub fn milestone_costs(
+  tables tables: table_store.Tables,
+  reward_track_id reward_track_id: Int,
+) -> List(Int) {
+  let ContractTracks(tracks:) = table_store.derived(tables:, key: tracks_key)
+  dict.get(tracks, reward_track_id) |> result.unwrap([])
+}
+
+/// The facts of a character the candidate rows are judged by.
+pub type TrackOwner {
+  TrackOwner(character_number: Int, class_id: Int, faction_id: Int)
+}
+
+/// The two tracks' entries for 0x07D3, the PvP track first: the held points and claimed mask
+/// of each (0 when no row is held), one reward id for each milestone, and the active bit,
+/// which each kind's one track always has. A track the character holds no row for is sent
+/// with no points.
+pub fn entries(
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  held held: List(HeldRewardTrack),
+) -> Result(List(RewardTrackEntry), Unproven) {
+  list.try_map(contract_tracks, fn(track) {
+    let #(track_id, _) = track
+    use reward_ids <- result.map(
+      milestone_costs(tables:, reward_track_id: track_id)
+      |> list.index_map(fn(_, milestone) { milestone })
+      |> list.try_map(fn(milestone) {
+        use rewards <- result.map(candidates(
+          tables:,
+          track_id:,
+          milestone:,
+          class_id: owner.class_id,
+          faction_id: owner.faction_id,
+        ))
+        rotation.at(rotation: rewards, turn: owner.character_number)
+      }),
+    )
+    let #(points, claimed_milestones) = case
+      list.find(held, fn(row) { row.reward_track_id == track_id })
+    {
+      Ok(row) -> #(row.points, row.claimed_mask)
+      Error(Nil) -> #(0, 0)
+    }
+    RewardTrackEntry(
+      reward_track_id: track_id,
+      points:,
+      claimed_milestones:,
+      field_5: 0,
+      reward_ids:,
+      active: 1,
+    )
+  })
+}
+
+/// A held row the tables do not allow.
+pub type Dropped {
+  /// The table has no RewardTrack row for the id.
+  UnknownTrack(reward_track_id: Int)
+  /// The track is not one of the two the Contracts window holds.
+  NotAContractTrack(reward_track_id: Int)
+  /// A milestone bit is claimed past the track's last milestone.
+  ClaimsPastMilestones(reward_track_id: Int, claimed_mask: Int)
+}
+
+/// The held rows judged against the tables.
+pub type Judged {
+  Judged(kept: List(HeldRewardTrack), dropped: List(Dropped))
+}
+
+/// The held rows the tables allow, and the rest, in the order they were held. Nothing is
+/// clamped: a row that breaks a limit is dropped whole.
+pub fn judged(
+  tables tables: table_store.Tables,
+  held held: List(HeldRewardTrack),
+) -> Judged {
+  list.fold(held, Judged(kept: [], dropped: []), fn(judged, row) {
+    let fault = fault_of(tables:, row:)
+    case fault {
+      Ok(Nil) -> Judged(..judged, kept: list.append(judged.kept, [row]))
+      Error(dropped) ->
+        Judged(..judged, dropped: list.append(judged.dropped, [dropped]))
+    }
+  })
+}
+
+fn fault_of(
+  tables tables: table_store.Tables,
+  row row: HeldRewardTrack,
+) -> Result(Nil, Dropped) {
+  let track_id = row.reward_track_id
+  case reward_track.get(tables:, id: RewardTrackId(track_id)) {
+    Error(_) -> Error(UnknownTrack(reward_track_id: track_id))
+    Ok(_) ->
+      case list.any(contract_tracks, fn(track) { track.0 == track_id }) {
+        False -> Error(NotAContractTrack(reward_track_id: track_id))
+        True -> {
+          let milestones =
+            list.length(milestone_costs(tables:, reward_track_id: track_id))
+          case row.claimed_mask >= int.bitwise_shift_left(1, milestones) {
+            True ->
+              Error(ClaimsPastMilestones(
+                reward_track_id: track_id,
+                claimed_mask: row.claimed_mask,
+              ))
+            False -> Ok(Nil)
+          }
+        }
+      }
+  }
+}
+
+/// The sentence a warning of dropped rows ends with, one clause for each row.
+pub fn dropped_text(dropped dropped: List(Dropped)) -> String {
+  list.map(dropped, fn(row) {
+    case row {
+      UnknownTrack(reward_track_id:) ->
+        "reward track "
+        <> int.to_string(reward_track_id)
+        <> " has no RewardTrack row"
+      NotAContractTrack(reward_track_id:) ->
+        "reward track "
+        <> int.to_string(reward_track_id)
+        <> " is not a contract track"
+      ClaimsPastMilestones(reward_track_id:, claimed_mask:) ->
+        "reward track "
+        <> int.to_string(reward_track_id)
+        <> " has claimed milestones past its last (mask "
+        <> int.to_string(claimed_mask)
+        <> ")"
+    }
+  })
+  |> string.join("; ")
+}
+
+/// 0x07D3 for the entries.
+pub fn frame(entries entries: List(RewardTrackEntry)) -> Frame {
+  Frame(
+    message_id: reward_tracks_reload.message_id,
+    body: bit_stream.must(
+      RewardTracksReload(tracks: entries),
+      reward_tracks_reload.encode,
+    ),
+  )
+}
+
+/// What the server leaves undone about reward tracks.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Contracts window",
+      missing: "the reward tracks other than the two Contracts ones: the server sends 2 of the 32 RewardTrack rows, so the 8 Loyalty, 21 Challenge and 1 Zone tracks are not sent, a track's removal (0x7D0) and its progress update (0x7D5) are never sent, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
+    ),
+    gap.Entry(
+      area: "Contracts window",
+      missing: "the points of a track have no source and the claim of a milestone is not answered: a turned-in contract adds no points, the claim message (0x7CE) gives no reward, and the choose message (0x7CF) is not read",
+    ),
+    gap.Entry(
+      area: "Contracts window",
+      missing: "the Excellent and Superb contracts are rolled by the client from the reset time, and the server does not repeat the roll, so it does not refuse the accept of a contract outside the roll",
+    ),
+    gap.Entry(
+      area: "Contracts window",
+      missing: "the client accepts a Good contract only when its id equals the 0x252 word of its type (0x14048a2b0) and keeps the active contracts of a type under reward property 37, and the server's accept checks neither",
+    ),
+    gap.Entry(
+      area: "Contracts window",
+      missing: "which of the equal reward rows of a milestone a character is sent, and which Good contract of a side is the day's, are the server's guess: the character's number modulo the count of rows, and one contract a day in id order, since the client holds no rule for either",
+    ),
+  ]
+}

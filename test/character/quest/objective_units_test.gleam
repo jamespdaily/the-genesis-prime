@@ -112,6 +112,7 @@ pub fn reused_holds_an_objective_with_fewer_units_than_its_count_test() -> Nil {
         #(30_827, 7),
         #(39_073, 0),
       ]),
+      placed_counts: dict.new(),
     )
   assert set.contains(reused, 4470)
     as "type 12: 2 spawns of Creature2 11070 for a count of 3"
@@ -119,7 +120,12 @@ pub fn reused_holds_an_objective_with_fewer_units_than_its_count_test() -> Nil {
   assert set.contains(reused, 15_980) as "type 5: 2 units for a count of 3"
   assert set.contains(reused, 10_383)
     as "type 23: 14 units of the group for a count of 15"
-  let none = objective_units.reused(tables:, spawn_counts: dict.new())
+  let none =
+    objective_units.reused(
+      tables:,
+      spawn_counts: dict.new(),
+      placed_counts: dict.new(),
+    )
   assert set.contains(none, 4813) && set.contains(none, 15_980)
     as "a supply of none is short"
 }
@@ -137,6 +143,7 @@ pub fn reused_leaves_out_an_objective_with_enough_units_a_count_of_one_and_an_un
         #(30_826, 8),
         #(30_827, 7),
       ]),
+      placed_counts: dict.new(),
     )
   assert !set.contains(reused, 4470)
     as "type 12: 3 spawns for a count of 3 are enough"
@@ -154,4 +161,35 @@ pub fn reused_leaves_out_an_objective_with_enough_units_a_count_of_one_and_an_un
     as "a type 23 objective with no group is taken to hold enough as well"
   assert !set.contains(reused, 21_294)
     as "a checklist counts by bit and is never reused"
+}
+
+pub fn a_collect_objective_is_reused_when_its_stored_and_placed_creatures_are_fewer_than_its_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  // Quest 6646's objective 11552 is type 4 with a count of 5, and Creature2 31760 links it. The
+  // supply of a collect objective is the rows of its creatures, stored and placed: the server
+  // places a creature at a marker no stored row serves (`objective_spawn`).
+  let reused = fn(stored: Int, placed: Int) {
+    objective_units.reused(
+      tables:,
+      spawn_counts: spawns(counts: [#(31_760, stored)]),
+      placed_counts: spawns(counts: [#(31_760, placed)]),
+    )
+  }
+  assert set.contains(reused(1, 1), 11_552)
+    as "1 stored and 1 placed are 2 of 5: short"
+  assert set.contains(reused(0, 1), 11_552) as "1 placed of 5: short"
+  assert !set.contains(reused(2, 3), 11_552)
+    as "2 stored and 3 placed are 5 of 5: enough"
+  assert !set.contains(reused(0, 5), 11_552) as "5 placed of 5: enough"
+  // A type 32 objective keeps its stored-only supply: objective 4813 counts 6 crates.
+  assert set.contains(
+    objective_units.reused(
+      tables:,
+      spawn_counts: spawns(counts: [#(12_919, 5)]),
+      placed_counts: spawns(counts: [#(12_919, 5)]),
+    ),
+    4813,
+  )
+    as "placed rows are not counted for a type 32 objective: 5 stored crates of 6"
 }

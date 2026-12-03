@@ -35,7 +35,8 @@ import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned,
   ArrayOfWideText, ClientToServer, Constant, CountedWideText, Endpoint, Float32,
   Guid, HalfFloatAtLeast, OneRecord, RawBytes, ServerToClient, Unsigned,
-  UnsignedArrayCountedBy, UnsignedBelow, WholeFrame, WideText, WideUnits,
+  UnsignedArrayCountedBy, UnsignedArrayCountedByField, UnsignedBelow, WholeFrame,
+  WideText, WideUnits,
 }
 
 /// Each field, message or record of the schema that names no evidence or
@@ -119,6 +120,7 @@ fn held_record(field: Field) -> Option(String) {
     | ArrayOfUnsigned(..)
     | ArrayOfFloat32(..)
     | UnsignedArrayCountedBy(..)
+    | UnsignedArrayCountedByField(..)
     | Constant(..) -> None
   }
 }

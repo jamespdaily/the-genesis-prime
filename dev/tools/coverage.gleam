@@ -114,9 +114,9 @@ import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/item_use
 import tools/coverage/loot
-import tools/coverage/route
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
+import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
 import tools/dev_database
@@ -146,6 +146,7 @@ pub fn main() -> Nil {
       let left_out = left_out_report(tables:)
       let named = named_by_tooltips(tables:)
       let spawns = spawn_coverage(tables:)
+      let collect_placement = collect_placement_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
       io.println(case named {
@@ -172,6 +173,8 @@ pub fn main() -> Nil {
       io.println(item_use.render(report: item_use.measure(tables:)))
       io.println("")
       io.println(collect_class.render(report: collect_class.measure(tables:)))
+      io.println("")
+      io.println(collect_placement)
       io.println("")
       io.println(case named {
         Ok(#(_, named_list)) -> named_list
@@ -592,6 +595,27 @@ fn kinds_selected(
         tables:,
       )
     }
+  }
+}
+
+/// What the placement does for the collect objectives a creature row links, over the play
+/// database's spawns, or why it cannot be measured.
+fn collect_placement_coverage(tables tables: store.Tables) -> String {
+  case dev_database.connect() {
+    Error(failure) ->
+      "The collect placement needs the play database: "
+      <> dev_database.describe(failure, "read the spawns")
+    Ok(db) ->
+      case content_spawn.rows(db) {
+        Error(error) ->
+          "The collect placement needs the spawn table: "
+          <> worker.describe_query_error(error)
+        Ok(rows) ->
+          collect_class.render_placement(placement: collect_class.placement(
+            tables:,
+            stored: rows,
+          ))
+      }
   }
 }
 

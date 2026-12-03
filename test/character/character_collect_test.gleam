@@ -20,10 +20,13 @@
 import character/character_loot_support as loot
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask, Draw, Ends, Rules}
+import genesis_prime/character/character_rule.{
+  type Out, Ask, Draw, Ends, QuestRules, Rules,
+}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/world/spawn_id
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
@@ -32,8 +35,10 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import genesis_prime/shared/quest/objective_event
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/collect_placement_support as collect
 import support/facts_support
 import support/message_support
 import support/quest_support
@@ -330,11 +335,20 @@ fn use_of_the_linked(
   from from: unit_address.UnitAddress,
   spawn spawn: Int,
 ) -> character_message.Message {
+  use_of(from:, creature: 37_589, spawn:)
+}
+
+/// The player's use of the creature, the object of the spawn `spawn`.
+fn use_of(
+  from from: unit_address.UnitAddress,
+  creature creature: Int,
+  spawn spawn: Int,
+) -> character_message.Message {
   character_message.Event(
     from:,
     facts: facts_support.none(),
     event: character_message.Counted(event: objective_event.Used(
-      target: quest_support.unit_of(creature: 37_589),
+      target: quest_support.unit_of(creature:),
       checklist_index: 0,
       unit: quest_support.unit_ref(unit_id: spawn),
       by_item: False,
@@ -380,4 +394,164 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
     as "spawn 12 asks the store for the second item"
   assert quest_support.used_of(log: held.quests, quest_id: 7422) == [#(0, 11)]
     as "spawn 11 is remembered for objective 0, as a type 5 use's is, and saved with the log"
+}
+
+/// Quest 3503 accepted with its one objective (4511, item 6497, count 1) at 0.
+fn one_wanted() -> store.QuestRow {
+  quest_support.accepted(quest_id: 3503, progress: [0])
+}
+
+/// The spawn id the server places for Creature2 11277, the creature quest 3503's objective 4511
+/// is linked to: its one row in World 22, with the filler stored there.
+fn placed_spawn() -> Int {
+  collect.placed_id_of(
+    tables: character_tables.content_tables(),
+    creature: 11_277,
+    worlds: [22],
+  )
+}
+
+/// The step of a use of the creature, then of the end of the input, and the outs of the second.
+fn used_then_ended(
+  state state: State,
+  rules rules: character_rule.Rules,
+  from from: unit_address.UnitAddress,
+  creature creature: Int,
+  spawn spawn: Int,
+) -> #(State, List(Out)) {
+  let #(used, _) =
+    driver.steps(state:, rules:, messages: [use_of(from:, creature:, spawn:)])
+  driver.steps(state: used, rules:, messages: [loot.end_of_input()])
+}
+
+pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spawn = placed_spawn()
+  let #(entered, rules) = driver.a_player_with(quests: [one_wanted()])
+  let #(asked, outs) =
+    used_then_ended(
+      state: entered.character,
+      rules:,
+      from: entered.unit.address,
+      creature: 11_277,
+      spawn:,
+    )
+  assert asked_item(outs:) == Ok(6497)
+    as "the use of the placed spawn asks the store for item 6497"
+  let #(held, _) =
+    driver.steps(state: asked, rules:, messages: [
+      loot.answered(
+        store.Bought(amount: 0, made: [loot.made(item2: 6497, guid: 900)]),
+      ),
+    ])
+  let #(_, outs) =
+    used_then_ended(
+      state: held,
+      rules:,
+      from: entered.unit.address,
+      creature: 11_277,
+      spawn:,
+    )
+  assert asked_item(outs:) == Error(Nil)
+    as "a second use of the object gives nothing"
+  assert quest_support.used_of(log: held.quests, quest_id: 3503)
+    == [#(0, spawn)]
+    as "the placed spawn is remembered for objective 0"
+}
+
+pub fn a_use_with_no_quest_or_a_done_one_gives_no_item_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spawn = placed_spawn()
+  let completed = quest_support.completed(quest_id: 3503, at: 1)
+  list.each([[], [completed]], fn(quests) {
+    let #(entered, rules) = driver.a_player_with(quests:)
+    let #(_, outs) =
+      used_then_ended(
+        state: entered.character,
+        rules:,
+        from: entered.unit.address,
+        creature: 11_277,
+        spawn:,
+      )
+    assert asked_item(outs:) == Error(Nil) as "no open objective, no item"
+  })
+}
+
+pub fn a_placed_spawns_id_is_the_same_whichever_rows_are_stored_and_a_restart_keeps_its_use_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.content_tables()
+  let spawn = placed_spawn()
+  let other_rows =
+    collect.placed_over(tables:, stored: [
+      collect.stored(tables:, id: 77, creature_id: collect.filler, world_id: 22),
+      collect.stored(tables:, id: 78, creature_id: collect.filler, world_id: 51),
+      collect.stored(tables:, id: 79, creature_id: 11_277, world_id: 426),
+    ])
+  let assert [again] =
+    list.filter(other_rows.click_rows, fn(row) { row.creature_id == 11_277 })
+    as "the creature is placed once whichever rows are stored"
+  let spawn_id.SpawnId(number) = again.id
+  assert number == spawn as "the id is the rank's, not the stored rows'"
+  // The saved log of a player who used the spawn before a restart remembers it.
+  let #(entered, rules) =
+    driver.a_player_holding(spawns: [spawn], quests: [
+      quest_support.accepted_with_used(quest_id: 3503, progress: [0], used: [
+        #(0, spawn),
+      ]),
+    ])
+  let #(_, outs) =
+    used_then_ended(
+      state: entered.character,
+      rules:,
+      from: entered.unit.address,
+      creature: 11_277,
+      spawn:,
+    )
+  assert asked_item(outs:) == Error(Nil)
+    as "the remembered spawn gives nothing after the restart"
+}
+
+pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_count_again_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 6646's objective 11552 is type 4, item 17646, count 5, and Creature2 31760 stands once
+  // at its marker 24485 in World 22: the supply is short of the count, so the objective is one
+  // whose unit counts again (`objective_units.reused`).
+  let tables = character_tables.content_tables()
+  let spawn = collect.placed_id_of(tables:, creature: 31_760, worlds: [22])
+  let #(entered, rules) =
+    driver.a_player_with(quests: [
+      quest_support.accepted(quest_id: 6646, progress: [0]),
+    ])
+  let rules =
+    Rules(
+      ..rules,
+      quests: QuestRules(
+        ..rules.quests,
+        reused_unit_objectives: set.from_list([11_552]),
+      ),
+    )
+  let from = entered.unit.address
+  let each_use = fn(state: State, guid: Int) {
+    let #(asked, outs) =
+      used_then_ended(state:, rules:, from:, creature: 31_760, spawn:)
+    assert asked_item(outs:) == Ok(17_646)
+      as "each use of the same spawn asks for the item"
+    // The first item makes a stack; each later one grows it, which the ask already says.
+    let made = case guid {
+      900 -> [loot.made(item2: 17_646, guid:)]
+      _ -> []
+    }
+    let #(held, _) =
+      driver.steps(state: asked, rules:, messages: [
+        loot.answered(store.Bought(amount: 0, made:)),
+      ])
+    held
+  }
+  let five = list.fold([900, 901, 902, 903, 904], entered.character, each_use)
+  let #(_, outs) =
+    used_then_ended(state: five, rules:, from:, creature: 31_760, spawn:)
+  assert asked_item(outs:) == Error(Nil)
+    as "5 held of 5: the sixth use gives nothing"
+  assert quest_support.used_of(log: five.quests, quest_id: 6646) == []
+    as "a spawn that may count again is not remembered"
 }

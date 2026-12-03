@@ -49,6 +49,7 @@ import genesis_prime/data/message/friendship_list.{type FriendshipList}
 import genesis_prime/data/message/friendship_status.{type FriendshipStatus}
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
+import genesis_prime/data/message/good_contracts.{type GoodContracts}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
@@ -91,6 +92,7 @@ import genesis_prime/data/message/rename_character_result.{
 import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
+import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/data/message/server_tutorial.{type ServerTutorial}
@@ -265,6 +267,8 @@ pub type ServerMessage {
   SchematicLearned(message: SchematicLearned)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
+  RewardTracksReload(message: RewardTracksReload)
+  GoodContracts(message: GoodContracts)
 }
 
 /// Why a body is not a message the server sends.
@@ -554,6 +558,9 @@ pub fn decode(
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
+    0x07D3 ->
+      decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
+    0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -668,6 +675,8 @@ pub fn name(message: ServerMessage) -> String {
     SchematicLearned(..) -> "schematic_learned"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
+    RewardTracksReload(..) -> "reward_tracks_reload"
+    GoodContracts(..) -> "good_contracts"
   }
 }
 

@@ -394,6 +394,14 @@ pub type HeldReputation {
   HeldReputation(faction2_id: Int, value: Float)
 }
 
+/// What a character holds of one reward track (`character_reward_track`): the RewardTrack id
+/// (the 14 bits the client's 0x07CD reads, 1 to 16383), the points as the client's 32-bit
+/// word and the mask of claimed milestones (bit i for milestone i, at most 10 bits). A track
+/// with no row holds 0 points and claims nothing.
+pub type HeldRewardTrack {
+  HeldRewardTrack(reward_track_id: Int, points: Int, claimed_mask: Int)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -801,7 +809,8 @@ pub type WorldAnswer {
   /// delete lands between them, and the slots and tiers of the action sets it has saved
   /// (none for a character that never saved a bar or bought a tier) and the crafting recipes it
   /// has learned (`schematics`, TradeskillSchematic2 ids in id order; none for a character
-  /// that learned none). Asking again takes the
+  /// that learned none) and its reward tracks (`reward_tracks`, by track id; none for a
+  /// character with no row). Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
     character: Character,
@@ -815,6 +824,7 @@ pub type WorldAnswer {
     action_sets: ActionSets,
     reputations: List(HeldReputation),
     schematics: List(Int),
+    reward_tracks: List(HeldRewardTrack),
   )
   /// The account has no character with the id.
   NotTheAccounts

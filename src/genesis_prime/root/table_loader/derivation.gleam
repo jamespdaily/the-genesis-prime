@@ -6,6 +6,8 @@ import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/reward/contract_track
+import genesis_prime/character/reward/good_contract
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
@@ -92,6 +94,10 @@ import gleam/set.{type Set}
 /// - The creature damage effects: each spell's damage effects in the order they take effect,
 ///   which the content load asks for once for every spell of every creature
 ///   (genesis_prime/shared/creature/creature_attack).
+/// - The contract tracks: the costs and each class and faction's reward candidates of the two
+///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
+/// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
+///   hold one (genesis_prime/character/reward/good_contract).
 pub fn all() -> List(store.Derivation) {
   [
     spell_tier.derivation(),
@@ -120,6 +126,8 @@ pub fn all() -> List(store.Derivation) {
     top_zone.derivation(),
     unit_properties.derivation(),
     creature_attack.derivation(),
+    contract_track.derivation(),
+    good_contract.derivation(),
   ]
 }
 
