@@ -388,8 +388,24 @@ pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil 
   }
   assert press(13_027) == Error(cast_state.NoItemSpell)
     as "a proxy recipe item has no spell for the client, so its use is a body the client never sends"
-  assert result.is_ok(press(13_025))
-    as "a recipe item that is no proxy is played"
+  let assert Ok(cast_state.Started(press:, ..)) =
+    used_with(
+      tables: tables(),
+      state: cast_state.new(),
+      caster: throwing(),
+      held: Some(13_025),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: its_unit,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+    as "a recipe item that is no proxy starts its cast, as the refusals answer with Frames"
+  assert press.teaches == [982]
+    as "and its press carries the recipe to teach"
   Nil
 }
 
