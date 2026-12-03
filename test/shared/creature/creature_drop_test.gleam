@@ -9,6 +9,8 @@
 
 import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList, Row}
+import gleam/int
+import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
 import tools/owned_test
@@ -93,4 +95,79 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
       ),
     ]
     as "each refusal names its table, its list or row and the rule, in row order"
+}
+
+fn list_of(
+  weights weights: List(#(Int, Int)),
+  kills kills: Int,
+) -> creature_drop.DropList {
+  let drops = list.map(weights, fn(w) { Drop(item2_id: w.0, weight: w.1) })
+  DropList(
+    creature_id: 28_739,
+    observed_kills: kills,
+    drops:,
+    total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
+    rank_guess: False,
+  )
+}
+
+pub fn the_pick_follows_the_shares_by_the_entropy_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Weights 5 and 3 of a total of 8: the first item owns the first 5/8 of the 32-bit words,
+  // so the words below 5 x 2^32 / 8 = 2,684,354,560 pick it and the others pick the second.
+  let two = list_of(weights: [#(12_078, 5), #(14_838, 3)], kills: 20)
+  list.each(
+    [
+      #(0, 12_078),
+      #(1, 12_078),
+      #(2_684_354_559, 12_078),
+      #(2_684_354_560, 14_838),
+      #(4_294_967_295, 14_838),
+    ],
+    fn(row) {
+      assert creature_drop.pick(list: two, entropy: <<row.0:size(32)>>) == row.1
+        as { "the word " <> int.to_string(row.0) }
+    },
+  )
+  // A list of one item gives it for every word.
+  let one = list_of(weights: [#(12_078, 1)], kills: 1)
+  assert creature_drop.pick(list: one, entropy: <<0:32>>) == 12_078
+  assert creature_drop.pick(list: one, entropy: <<4_294_967_295:32>>) == 12_078
+  // Only the first four bytes are read: the share is the same whatever follows them.
+  assert creature_drop.pick(list: two, entropy: <<2_684_354_560:32, 0:32>>)
+    == 14_838
+  // Over many words the picks follow the weights: 8,000 words spread evenly over 2^32 give
+  // the first item 5,000 times and the second 3,000.
+  let picks =
+    list.index_map(list.repeat(Nil, 8000), fn(_, n) {
+      creature_drop.pick(list: two, entropy: <<{ n * 536_871 }:size(32)>>)
+    })
+  assert list.count(picks, fn(item) { item == 12_078 }) == 5000
+    as "the first item is picked by its share, 5 of 8"
+}
+
+pub fn the_pick_never_falls_in_an_empty_interval_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The list's drops sum to 7 but its page recorded 50 kills (158 real lists sum below their
+  // kills): the pick draws over the 7, so each item owns a share of the 32-bit words with no
+  // gap, at every cumulative boundary 1, 3 and 7, and the largest word still picks the last.
+  let three =
+    list_of(weights: [#(12_078, 1), #(14_838, 2), #(20_791, 4)], kills: 50)
+  assert three.total_weight == 7
+  let first_word_past = fn(cumulative) {
+    { cumulative * 4_294_967_296 + 7 - 1 } / 7
+  }
+  list.each([#(1, 12_078, 14_838), #(3, 14_838, 20_791)], fn(boundary) {
+    let word = first_word_past(boundary.0)
+    assert creature_drop.pick(list: three, entropy: <<{ word - 1 }:size(32)>>)
+      == boundary.1
+      as { "the word before the boundary " <> int.to_string(boundary.0) }
+    assert creature_drop.pick(list: three, entropy: <<word:size(32)>>)
+      == boundary.2
+      as { "the word at the boundary " <> int.to_string(boundary.0) }
+  })
+  assert creature_drop.pick(list: three, entropy: <<4_294_967_295:32>>)
+    == 20_791
+    as "the largest word picks the last item, not a kill past the weights"
+  assert creature_drop.pick(list: three, entropy: <<0:32>>) == 12_078
 }

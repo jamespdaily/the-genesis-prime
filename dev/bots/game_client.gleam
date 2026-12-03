@@ -60,6 +60,7 @@ import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
+import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_mailbox
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_portal
@@ -1194,9 +1195,11 @@ pub fn observe(others others: Others, frame frame: Frame) -> Others {
   }
 }
 
-/// The unit a 0x262 creates: a player's, a creature's or a static object's.
+/// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's or a static
+/// object's.
 pub type Created {
   PlayerCreated(unit: UnitCreatePlayer)
+  GhostCreated(unit: UnitCreateGhost)
   CreatureCreated(unit: UnitCreateCreature)
   ObjectCreated(
     unit_id: Int,
@@ -1206,12 +1209,15 @@ pub type Created {
 }
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
-/// else a creature's, else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// else a ghost's (type 23), else a creature's, else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   unit_create_player.decode(body)
   |> result.map(PlayerCreated)
+  |> result.lazy_or(fn() {
+    unit_create_ghost.decode(body) |> result.map(GhostCreated)
+  })
   |> result.lazy_or(fn() {
     unit_create_creature.decode(body) |> result.map(CreatureCreated)
   })
@@ -1268,11 +1274,15 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
   }
 }
 
+/// The units after a 0x262. A body that is none of the types the bot reads is one the
+/// client's own reader would refuse, so it crashes the bot.
 fn created(others others: Others, body body: BitArray) -> Others {
   let assert Ok(unit) = created_unit(body:)
-    as "0x0262 decodes as a player's, a creature's or a static object's"
+    as "0x0262 decodes as a player's, a ghost's, a creature's or a static object's"
   case unit {
     PlayerCreated(unit:) -> dict.insert(others, unit.unit_id, placed_at(unit:))
+    GhostCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     CreatureCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     ObjectCreated(unit_id:, tail:, ..) ->
@@ -1299,8 +1309,10 @@ pub fn creatures_created_in(
       0x0262 ->
         case created_unit(body: frame.body) {
           Ok(CreatureCreated(unit:)) -> Ok(unit)
-          Ok(PlayerCreated(..)) | Ok(ObjectCreated(..)) | Error(Nil) ->
-            Error(Nil)
+          Ok(PlayerCreated(..))
+          | Ok(GhostCreated(..))
+          | Ok(ObjectCreated(..))
+          | Error(Nil) -> Error(Nil)
         }
       _ -> Error(Nil)
     }
@@ -1462,11 +1474,20 @@ pub fn frames_without_passive_cast(frames frames: List(Frame)) -> List(Frame) {
 /// The 0x262 among the messages of an entry, decoded: the player the burst
 /// creates.
 pub fn unit_create_player_in(frames frames: List(Frame)) -> UnitCreatePlayer {
-  let assert Ok(Frame(body:, ..)) =
-    list.find(frames, fn(frame) { frame.message_id == 0x0262 })
-    as "the burst holds 0x0262"
-  let assert Ok(player) = unit_create_player.decode(body) as "0x0262 decodes"
+  let assert Ok(player) = player_created_in(frames:)
+    as "the burst holds 0x0262, which decodes"
   player
+}
+
+/// The first 0x262 among the frames, decoded as the player the burst creates; none when the
+/// frames hold no 0x262 or it is not a player's.
+pub fn player_created_in(
+  frames frames: List(Frame),
+) -> Result(UnitCreatePlayer, Nil) {
+  use created <- result.try(
+    list.find(frames, fn(frame) { frame.message_id == 0x0262 }),
+  )
+  unit_create_player.decode(created.body) |> result.replace_error(Nil)
 }
 
 /// The id of the zone channel the entry's burst joins the player to: the channel
@@ -1996,6 +2017,23 @@ pub type Blow {
     shield_absorbed: Int,
     health_damage: Int,
   )
+}
+
+/// The levels the frames tell of these units (0x938 stat 10), in the order told.
+pub fn levels_in(
+  frames frames: List(Frame),
+  units units: List(Int),
+) -> List(Int) {
+  list.filter_map(fight_in(frames:), fn(event) {
+    case event {
+      LevelIs(unit_id:, level:) ->
+        case list.contains(units, unit_id) {
+          True -> Ok(level)
+          False -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The fight's frames among the frames, in order.

@@ -103,6 +103,7 @@ import genesis_prime/root/server
 import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit
@@ -172,6 +173,7 @@ pub fn settings() -> game_connection.Settings {
     server_proxies: server_proxy_support.none(),
     zone_welcomes: zone_welcome_support.none(),
     vendors: vendor.none(),
+    drops: creature_drop.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),

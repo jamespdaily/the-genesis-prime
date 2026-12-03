@@ -213,7 +213,9 @@ fn created(sight sight: Sight, frame frame: Frame, at_us at_us: Int) -> Sight {
             last_create_us: Some(at_us),
           )
       }
-    game_client.CreatureCreated(..) | game_client.ObjectCreated(..) -> sight
+    game_client.GhostCreated(..)
+    | game_client.CreatureCreated(..)
+    | game_client.ObjectCreated(..) -> sight
   }
 }
 

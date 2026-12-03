@@ -138,6 +138,7 @@ pub fn the_bot_takes_a_static_objects_0x262_as_an_object_and_not_a_creature_test
       case game_client.created_unit(body: frame.body) {
         Ok(game_client.ObjectCreated(unit_type:, ..)) -> Ok(unit_type)
         Ok(game_client.PlayerCreated(..))
+        | Ok(game_client.GhostCreated(..))
         | Ok(game_client.CreatureCreated(..))
         | Error(Nil) -> Error(Nil)
       }

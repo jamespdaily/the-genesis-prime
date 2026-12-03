@@ -82,6 +82,38 @@ pub fn get(
   dict.get(lists.by_creature, creature_id)
 }
 
+/// The bytes of entropy one pick takes: one 32-bit word.
+pub const pick_bytes = 4
+
+/// The item of the list that the first 32-bit word of `entropy` picks. The word, from 0 to
+/// 2^32 - 1, falls at the point `word x total_weight / 2^32` of the weights laid end to end
+/// in the list's order, so each item owns its weight's share of the words and no word falls
+/// outside the weights, whatever `observed_kills` is. A word of the bytes after the first is
+/// not read. `entropy` holds `pick_bytes`, which the caller drew.
+pub fn pick(list list: DropList, entropy entropy: BitArray) -> Int {
+  case entropy {
+    <<word:size(32), _:bits>> ->
+      walked(drops: list.drops, point: word * list.total_weight / word_range)
+    _ -> panic as "the caller drew pick_bytes of entropy"
+  }
+}
+
+/// The number of values a 32-bit word takes.
+const word_range = 4_294_967_296
+
+/// The item whose weights, laid end to end, hold `point`: each drop takes its weight off the
+/// point until the point falls inside one.
+fn walked(drops drops: List(Drop), point point: Int) -> Int {
+  case drops {
+    [] -> panic as "a point below the total weight falls in a drop"
+    [Drop(item2_id:, weight:), ..rest] ->
+      case point < weight {
+        True -> item2_id
+        False -> walked(drops: rest, point: point - weight)
+      }
+  }
+}
+
 /// The creatures that have a list, in no set order.
 pub fn creatures(lists lists: DropLists) -> List(Int) {
   dict.keys(lists.by_creature)
@@ -194,11 +226,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the record gives no count of items for a kill and no rule for a boss, so items per kill and boss drops are a server choice and the lists are used only as weights between items",
+      missing: "the record gives no count of items for a kill and no rule for a boss: items per kill is the server's choice (the game number loot_items_per_kill) and boss drops are picked as any creature's are, the lists being used only as weights between items",
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the record gives no stack count for an item, so stack counts are a server choice",
+      missing: "the record gives no stack count for an item, so stack counts are the server's choice (the game number loot_stack_count)",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -215,7 +247,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the loot window, the pickup and the vacuum: a drop is not shown to the client in a window and is not picked up by a player's own action",
+      missing: "the loot window, the pickup and the vacuum: a drop is not shown to the client in a window and is not picked up by a player's own action; a kill puts the picked item straight into the bags of the killer, a stand-in until the loot window step exists",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "a drop that meets a full bag, or a store that does not save it, is lost with one log line: no mail and no drop left on the ground",
     ),
     gap.Entry(
       area: "Loot drops",

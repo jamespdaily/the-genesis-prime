@@ -1,16 +1,24 @@
 //// What the tests of the tutorial bot's planner (`bots/quest_plan`) share: its sources over
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
-import bots/quest_plan.{type Log, type Sources, Sources}
-import genesis_prime/data/table/id.{RaceId, WorldLocation2Id}
+import bots/quest_plan.{type Log, type Sources, Family, Sources}
+import genesis_prime/character/character_state
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
+import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{ClassId, RaceId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/unit/movement/projector
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set.{type Set}
 import support/fixture_tables
 import support/message_support
 import unit/movement/projector_support
@@ -84,6 +92,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     landings:,
     kinds: kinds_over(tables:, interval_ms: 3000),
     veteran_landing:,
+    zone_family: None,
   )
 }
 
@@ -158,4 +167,54 @@ pub fn place_of(location_id location_id: Int) -> Place {
   let assert Ok(place) = start_place.of_row(row:)
     as "the row is one the server can place a unit at"
   place
+}
+
+/// The sources of an Exile that goes on past the landing: the fixture's, with the starting
+/// zone's family (WorldZone 648 and its parent 35) and the creatures that have a spawn in the
+/// landing world.
+pub fn zone_sources_over(
+  tables tables: table_store.Tables,
+  spawned spawned: Set(Int),
+) -> Sources {
+  Sources(
+    ..sources_over(tables:),
+    zone_family: Some(Family(
+      zones: top_zone.chain_or_zone(tables:, world_zone_id: 648),
+      spawned:,
+      player: prerequisite.player_of(
+        tables:,
+        race_id: RaceId(1),
+        class_id: ClassId(4),
+        path: 1,
+        gender: 0,
+        world_id: 426,
+        zone: 648,
+        level: 1,
+      ),
+      factions: prerequisite.Factions(current: exile, base: exile),
+      item_proficiencies: character_state.item_proficiencies(
+        tables:,
+        class_id: ClassId(4),
+      ),
+    )),
+  )
+}
+
+/// Every creature of Creature2 as spawned in the landing world: the family's givers are
+/// then never the reason a quest is refused.
+pub fn everyone_spawned(tables tables: table_store.Tables) -> Set(Int) {
+  creature2.all(tables)
+  |> list.map(fn(row) { { creature2.id(row) }.value })
+  |> set.from_list
+}
+
+/// A 0x938 telling the unit's level.
+pub fn level_told(unit unit: Int, level level: Int) -> Frame {
+  let assert Ok(body) =
+    unit_stat_changed.encode(UnitStatChanged(
+      unit_id: unit,
+      change: unit_stat_change.Level(UnitStatLevel(value: level)),
+    ))
+    as "a 0x938 of stat 10 encodes"
+  Frame(message_id: 0x0938, body:)
 }

@@ -1,8 +1,11 @@
 //// The bot measure on the whole server: a bot of each of the twelve class-and-faction
-//// rows plays the tutorial script on a server and clock of its own, and the table of how
-//// far each got is held to the committed baseline. The Exile Medic plays the script to
-//// the Northern Wilds landing. The conditions are the fixture's, not the real world's:
-//// the planted world of `test/fixture/world_data_tutorial_path` (65 spawn rows), no
+//// rows plays the tutorial script on a server and clock of its own, then goes on past the
+//// landing through its starting zone's quests, and the table of how far each got (the
+//// checkpoints, then level, last quest and quests finished after the landing) is held to the
+//// committed baseline. The Exile Medic plays the script to the Northern Wilds landing. The
+//// conditions are the fixture's, not the real world's: the planted world of
+//// `test/fixture/world_data_bot_measure` (the tutorial path's 65 spawn rows and every spawn
+//// row of the landing worlds 426 and 1387, the world database's own), no
 //// Sim-Turret deflect, no recharge of Paralytic Surge and none of the other five classes'
 //// stuns: Kick (Spell4 58591), Zap (41438), Crush (32812), Stagger (38791) and Gate (34355)
 //// (`on_rows_with_turrets_that_never_deflect`). The turret fights of all six Exile rows rest
@@ -14,7 +17,9 @@
 import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
+import bots/quest_plan
 import bots/tutorial_bot
+import genesis_prime/character/character_state
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/create_result
 import genesis_prime/data/message/enter_world
@@ -24,17 +29,23 @@ import genesis_prime/data/message/quest_objective_progress.{
 }
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{
+  type Creature2Id, CharacterCreationId, ClassId,
+}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/float
 import gleam/io
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -65,8 +76,8 @@ import unitest
 // index 0 and 2 are done (0x140553790: the objectives of index 1 and 4 hold flag 0x21
 // and the visit's 0x3; the objective_test header gives the shape).
 
-/// The planted world the measure runs on, the Exile's training path.
-const world_folder = "test/fixture/world_data_tutorial_path"
+/// The planted world the measure runs on: the training path and the two landing worlds.
+const world_folder = "test/fixture/world_data_bot_measure"
 
 /// The committed baseline the measure is held to.
 const baseline_file = "test/fixture/bot_measure/baseline.tsv"
@@ -137,12 +148,14 @@ fn enter_the_tutorial(
   #(game, created, entry, have)
 }
 
-/// The Creature2 ids of the spawns the server loaded in the tutorial world: its creatures
-/// and its static objects, the rows of the file and the creatures the server places for a
-/// quest objective.
-fn loaded_creatures(started started: login_support.Started) -> Set(Int) {
-  let world =
-    content_spawn.world(key: started.settings.world.spawns, world_id: 3460)
+/// The Creature2 ids of the spawns the server loaded in a world: its creatures and its
+/// static objects, the rows of the file and the creatures the server places for a quest
+/// objective.
+fn loaded_creatures(
+  started started: login_support.Started,
+  world_id world_id: Int,
+) -> Set(Int) {
+  let world = content_spawn.world(key: started.settings.world.spawns, world_id:)
   set.union(
     set.from_list(
       list.map(dict.values(world.by_id), fn(spawn) { spawn.creature_id.value }),
@@ -155,6 +168,33 @@ fn loaded_creatures(started started: login_support.Started) -> Set(Int) {
   )
 }
 
+/// Where the spawns the server loaded in a world stand, by creature: the places of its
+/// creatures and of its static objects.
+fn spawn_places(
+  started started: login_support.Started,
+  world_id world_id: Int,
+) -> dict.Dict(Int, List(#(Float, Float, Float))) {
+  let world = content_spawn.world(key: started.settings.world.spawns, world_id:)
+  let standing = fn(creature_id: Creature2Id, place) {
+    #(creature_id.value, [
+      #(start_place.x(place), start_place.y(place), start_place.z(place)),
+    ])
+  }
+  list.append(
+    list.map(dict.values(world.by_id), fn(spawn) {
+      standing(spawn.creature_id, spawn.place)
+    }),
+    list.map(dict.values(world.objects), fn(object) {
+      standing(object.creature_id, object.place)
+    }),
+  )
+  |> list.fold(dict.new(), fn(places, entry) {
+    dict.upsert(places, entry.0, fn(held) {
+      list.append(option.unwrap(held, []), entry.1)
+    })
+  })
+}
+
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
 /// measured. A step the bot cannot tell from a stop fails the test.
 fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
@@ -163,7 +203,17 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
-  let loaded = loaded_creatures(started:)
+  let loaded = loaded_creatures(started:, world_id: 3460)
+  let assert Ok(creation) =
+    creation_table.get(tables:, id: CharacterCreationId(row.creation_id))
+    as "the tables hold the CharacterCreation row"
+  let landing =
+    tutorial_bot_support.veteran_landing_of(
+      tables:,
+      creation_id: row.creation_id,
+    )
+  let in_the_landing_world =
+    loaded_creatures(started:, world_id: start_place.world_id(landing))
   assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
     as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
   let played =
@@ -181,14 +231,39 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
           )
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
-        spawns: Some(loaded),
-        sources: game_wire_support.quest_sources(
-          tables:,
-          settings: started.settings,
-          veteran_landing: tutorial_bot_support.veteran_landing_of(
+        spawns: Some(set.union(loaded, in_the_landing_world)),
+        places: spawn_places(started:, world_id: start_place.world_id(landing)),
+        sources: quest_plan.Sources(
+          ..game_wire_support.quest_sources(
             tables:,
-            creation_id: row.creation_id,
+            settings: started.settings,
+            veteran_landing: landing,
           ),
+          zone_family: Some(quest_plan.Family(
+            zones: top_zone.chain_or_zone(
+              tables:,
+              world_zone_id: start_place.world_zone_id(landing),
+            ),
+            spawned: in_the_landing_world,
+            player: prerequisite.player_of(
+              tables:,
+              race_id: creation_table.race_id(creation),
+              class_id: ClassId(row.class_id),
+              path: 1,
+              gender: creation.sex,
+              world_id: start_place.world_id(landing),
+              zone: start_place.world_zone_id(landing),
+              level: 1,
+            ),
+            factions: prerequisite.Factions(
+              current: row.faction_id,
+              base: row.faction_id,
+            ),
+            item_proficiencies: character_state.item_proficiencies(
+              tables:,
+              class_id: ClassId(row.class_id),
+            ),
+          )),
         ),
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
@@ -222,15 +297,25 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
       route: bot_measure.route_name(faction_id: row.faction_id),
       reached:,
       ended:,
+      level: bot_measure.level_reached(frames: played.frames),
+      last_quest: bot_measure.last_quest(frames: played.frames),
+      after_landing: bot_measure.finished_after_landing(frames: played.frames),
     )
   case row.key == "Medic Exile" || row.key == "Medic Dominion" {
     True -> {
       let ending = ending_of(faction_id: row.faction_id)
       the_medic_reached_the_landing(entry:, played:, ending:)
-      // The quest log is saved with the player when the save timer fires.
+      // The quest log is saved with the player when the save timer fires. Past the landing
+      // the bot turns the departure quest in and takes the zone's quests, so the store holds
+      // the tutorial's rows, the departure quest Achieved or Completed, and more.
       driven_time.advance(time:, ms: place_save.save_period_ms)
       event_wait.until("the store holds the quest log the bot played", fn() {
-        quest_rows(pool:, character_id: created.character_id) == ending.saved
+        let rows = quest_rows(pool:, character_id: created.character_id)
+        list.all(ending.saved, fn(saved) {
+          list.contains(rows, saved)
+          || saved == #(ending.departure_quest, 2)
+          && list.contains(rows, #(ending.departure_quest, 3))
+        })
       })
     }
     False -> Nil
@@ -335,13 +420,9 @@ fn the_medic_reached_the_landing(
       ),
     ]
     as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives the faction's first quest in state 1"
-  assert played.stopped == None as "the Medic's script ends at the landing"
+  let frames = bot_frames.at_enter_world(played.frames, nth: 2).0
   let states =
-    bot_frames.decoded(
-      played.frames,
-      quest_state.message_id,
-      quest_state.decode,
-    )
+    bot_frames.decoded(frames, quest_state.message_id, quest_state.decode)
   assert list.filter_map(states, fn(told) {
       case told.state {
         3 -> Ok(told.quest_id)
@@ -352,7 +433,7 @@ fn the_medic_reached_the_landing(
     as "Quest2's chain from the first quest: each quest is Completed in the order the path gives it, the chain's by the server and the turn-ins at the receivers"
   let progress =
     bot_frames.decoded(
-      played.frames,
+      frames,
       quest_objective_progress.message_id,
       quest_objective_progress.decode,
     )
@@ -384,7 +465,7 @@ fn the_medic_reached_the_landing(
     }
   let assert [entered, ..] =
     list.reverse(bot_frames.decoded(
-      played.frames,
+      frames,
       enter_world.message_id,
       enter_world.decode,
     ))
@@ -394,6 +475,13 @@ fn the_medic_reached_the_landing(
     && entered.position_y == float32.to_bits(ending.y)
     && entered.position_z == float32.to_bits(ending.z)
     as { ending.landing <> ": its world and place" }
+}
+
+fn faction_of(key key: String) -> Int {
+  case string.ends_with(key, "Dominion") {
+    True -> bot_measure.dominion_faction
+    False -> bot_measure.exile_faction
+  }
 }
 
 pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
@@ -428,8 +516,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   assert failures == [] as { string.join(failures, "\n") }
   list.each(["Medic Exile", "Medic Dominion"], fn(key) {
     assert list.any(measured, fn(row) {
-      row.key == key && row.ended == bot_measure.Finished
+      row.key == key
+      && row.reached
+      == list.length(bot_measure.route(faction_id: faction_of(key)))
     })
-      as { key <> " reaches the landing" }
+      as { key <> " passes every checkpoint of the tutorial, to the landing" }
   })
 }

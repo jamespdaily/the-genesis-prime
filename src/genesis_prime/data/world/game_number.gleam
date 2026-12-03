@@ -58,6 +58,11 @@
 //// - **The release time of a used object** is a whole number of milliseconds above 0, held
 ////   by the table (`game_number_used_object_release_ms_is_a_whole_positive_ms`,
 ////   migration 0033): the client holds no value, so it is a server choice.
+//// - **The loot counts** are the server's choice, since the client holds no loot table and the
+////   retail record of drops gives no count: a whole number of 1 or more each, held by the table
+////   (`game_number_loot_counts_are_whole_numbers_of_1_or_more`, migration 0057), in the unit
+////   `count`. A kill that has a drop list drops `loot_items_per_kill` items, each a pick of the
+////   list in a stack of `loot_stack_count` (genesis_prime/character/character_rule).
 //// - **The unit of each name** is the table's: `game_number_name_has_its_unit`, a
 ////   foreign key to `game_number_name`, refuses a row whose unit is not its name's
 ////   and a name nobody listed (migration 0014).
@@ -119,6 +124,11 @@ pub type GameNumbers {
     /// every player's sight after a use credited it, in whole milliseconds
     /// (migration 0033).
     used_object_release_ms: Int,
+    /// How many items a kill of a creature that has a drop list drops: one pick of the list
+    /// each (migration 0057).
+    loot_items_per_kill: Int,
+    /// How many of an item one dropped stack holds (migration 0057).
+    loot_stack_count: Int,
   )
 }
 
@@ -152,6 +162,8 @@ fn expected() -> List(String) {
       "weekly_quest_reset_ms",
       "starting_credits",
       "used_object_release_ms",
+      "loot_items_per_kill",
+      "loot_stack_count",
     ],
     kill_experience_multiplier_names,
   )
@@ -214,6 +226,8 @@ fn ranges_checked(
       weekly_quest_reset_ms: float.round(value("weekly_quest_reset_ms")),
       starting_credits: float.round(value("starting_credits")),
       used_object_release_ms: float.round(value("used_object_release_ms")),
+      loot_items_per_kill: float.round(value("loot_items_per_kill")),
+      loot_stack_count: float.round(value("loot_stack_count")),
     )
   let checks = [
     #(
