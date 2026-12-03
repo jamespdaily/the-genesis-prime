@@ -1,0 +1,118 @@
+//// What the loot tests share (`character_loot_test`, `character_collect_test`): the frames and
+//// ids a step writes, the loot messages, the store's answers and a player whose bags are full.
+
+import character/quest/quest_turn_in_support
+import character/world_entry_support
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
+}
+import genesis_prime/character/message as character_message
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store
+import genesis_prime/unit/message as unit_message
+import gleam/list
+import gleam/option.{None}
+import shared/item/item_expiry_support
+import support/character_rule_driver_support as driver
+import support/character_tables
+import support/facts_support
+import unit/cast/cast_support
+
+/// The frames the outs write to the link or put before the unit's copy.
+pub fn written(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToUnit(unit_message.Copy(before:, ..)) -> before
+      _ -> []
+    }
+  })
+}
+
+pub fn ids(outs outs: List(Out)) -> List(Int) {
+  cast_support.ids(frames: written(outs:))
+}
+
+/// The end of an input, which starts the first drop owed.
+pub fn end_of_input() -> character_message.Message {
+  character_message.Completing(facts: facts_support.none())
+}
+
+pub fn drawn(entropy: BitArray) -> character_message.Message {
+  character_message.Drawn(entropy:)
+}
+
+pub fn answered(answer: store.ItemsAnswer) -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForItems(answer)),
+  )
+}
+
+pub fn made(item2 item2: Int, guid guid: Int) -> store.HeldItem {
+  item_expiry_support.held(
+    guid:,
+    item2:,
+    location: 1,
+    bag_index: 0,
+    count: 1,
+    expires_at_unix_ms: None,
+  )
+}
+
+/// The Draw and Ask lines of a step: what it leaves for the host to carry out.
+pub fn is_draw(out: Out) -> Bool {
+  case out {
+    Draw(..) -> True
+    _ -> False
+  }
+}
+
+pub fn is_ask(out: Out) -> Bool {
+  case out {
+    Ask(..) -> True
+    _ -> False
+  }
+}
+
+/// The log lines among the outs, with the connection's end counted as the line it carries.
+pub fn lines(outs outs: List(Out)) -> List(String) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Log(text:, ..) | Ends(text:, ..) -> Ok(text)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// A character whose bags are full: the novice set and sixteen stacks of Item2 179, with the
+/// given quests.
+pub fn a_player_with_full_bags(
+  quests quests: List(store.QuestRow),
+) -> #(driver.Player, character_rule.Rules) {
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 4)
+  let filler =
+    list.index_map(list.repeat(Nil, 16), fn(_, index) {
+      quest_turn_in_support.in_bag(
+        guid: 700 + index,
+        item2_id: 179,
+        index:,
+        count: 1,
+      )
+    })
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items: list.append(world_entry_support.novice_items(character:), filler),
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(
+    driver.Player(character: played, unit:),
+    world_entry_support.character_rules(character: played, tables:),
+  )
+}

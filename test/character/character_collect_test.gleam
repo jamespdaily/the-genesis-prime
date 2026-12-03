@@ -17,32 +17,24 @@
 ////   room, a store that saved nothing, refused the row or is unavailable lose the item with one
 ////   log line; a store that gives no answer in time ends the connection (`character_ask`).
 
-import character/quest/quest_turn_in_support
-import character/world_entry_support
+import character/character_loot_support as loot
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, Ask, Draw, Ends, Log, Rules, ToLink, ToUnit,
-}
+import genesis_prime/character/character_rule.{type Out, Ask, Draw, Ends, Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
-import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/character_tables
-import support/facts_support
 import support/message_support
 import support/quest_support
 import tools/owned_test
-import unit/cast/cast_support
 
 /// The creature of quest 5474's pane 6364, the one the kills use.
 const chompy = 23_428
@@ -88,59 +80,6 @@ fn list_of(item item: Int) -> DropLists {
   lists
 }
 
-fn written(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-  })
-}
-
-fn ids(outs outs: List(Out)) -> List(Int) {
-  cast_support.ids(frames: written(outs:))
-}
-
-fn end_of_input() -> character_message.Message {
-  character_message.Completing(facts: facts_support.none())
-}
-
-fn drawn(entropy: BitArray) -> character_message.Message {
-  character_message.Drawn(entropy:)
-}
-
-fn answered(answer: store.ItemsAnswer) -> character_message.Message {
-  character_message.Answered(
-    outcome: character_ask.Answered(answer: store.ForItems(answer)),
-  )
-}
-
-fn made(item2 item2: Int, guid guid: Int) -> store.HeldItem {
-  item_expiry_support.held(
-    guid:,
-    item2:,
-    location: 1,
-    bag_index: 0,
-    count: 1,
-    expires_at_unix_ms: None,
-  )
-}
-
-fn is_draw(out: Out) -> Bool {
-  case out {
-    Draw(..) -> True
-    _ -> False
-  }
-}
-
-fn is_ask(out: Out) -> Bool {
-  case out {
-    Ask(..) -> True
-    _ -> False
-  }
-}
-
 /// The item the store is asked for, when the outs end in an ask for one.
 fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
   case list.last(outs) {
@@ -150,44 +89,6 @@ fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
   }
 }
 
-fn lines(outs outs: List(Out)) -> List(String) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Log(text:, ..) | Ends(text:, ..) -> Ok(text)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// A character whose bags are full: the novice set and sixteen stacks of Item2 179, with quest
-/// 5474 accepted.
-fn a_player_with_full_bags() -> #(driver.Player, character_rule.Rules) {
-  let tables = character_tables.shared()
-  let character =
-    world_entry_support.character(class: 1, faction: 166, level: 4)
-  let filler =
-    list.index_map(list.repeat(Nil, 16), fn(_, index) {
-      quest_turn_in_support.in_bag(
-        guid: 700 + index,
-        item2_id: 179,
-        index:,
-        count: 1,
-      )
-    })
-  let #(_, played, unit) =
-    world_entry_support.entry_at_played(
-      tables:,
-      character:,
-      items: list.append(world_entry_support.novice_items(character:), filler),
-      quests: [collecting()],
-      now: world_entry_support.now(),
-    )
-  #(
-    driver.Player(character: played, unit:),
-    world_entry_support.character_rules(character: played, tables:),
-  )
-}
-
 fn the_item_is_lost(
   before before: State,
   after after: State,
@@ -195,8 +96,9 @@ fn the_item_is_lost(
   why why: String,
 ) -> Nil {
   assert after.items == before.items as { why <> ": nothing is held" }
-  assert list.length(lines(outs:)) == 1 as { why <> ": exactly one log line" }
-  assert list.all(ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
+  assert list.length(loot.lines(outs:)) == 1
+    as { why <> ": exactly one log line" }
+  assert list.all(loot.ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
     as { why <> ": no 0x919 and no item frame" }
   assert after.rolling == None as { why <> ": nothing is left waiting" }
   assert after.quests == before.quests
@@ -212,11 +114,11 @@ pub fn a_collected_item_reaches_the_bags_and_settles_the_objective_in_one_step_t
     driver.steps(state: entered.character, rules:, messages: [
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
     ])
-  assert !list.any(on_kill, is_ask) && !list.any(on_kill, is_draw)
+  assert !list.any(on_kill, loot.is_ask) && !list.any(on_kill, loot.is_draw)
     as "a kill is the unit's event: it asks nothing, the end of the input does"
   let #(asked, outs) =
-    driver.steps(state: killed, rules:, messages: [end_of_input()])
-  assert !list.any(outs, is_draw)
+    driver.steps(state: killed, rules:, messages: [loot.end_of_input()])
+  assert !list.any(outs, loot.is_draw)
     as "a fixed item has no pick: no draw of the connection's entropy"
   let assert Ok(Ask(
     request: store.Items(store.BuyFromVendor(
@@ -236,20 +138,20 @@ pub fn a_collected_item_reaches_the_bags_and_settles_the_objective_in_one_step_t
     as "1 of objective 8080's item 13391, for nothing"
   // The answer: the item's 0x111 with the loot reason and no 0x919, then the objective at 1 of 1
   // and the quest Achieved, in the same step.
-  let item = made(item2: collected, guid: 900)
+  let item = loot.made(item2: collected, guid: 900)
   let #(done, outs) =
     driver.steps(state: asked, rules:, messages: [
-      answered(store.Bought(amount: 0, made: [item])),
+      loot.answered(store.Bought(amount: 0, made: [item])),
     ])
   let of_interest = fn(frame: Frame) {
     list.contains([0x0111, 0x0919, 0x0361, 0x035C], frame.message_id)
   }
-  assert list.map(list.filter(written(outs:), of_interest), fn(frame) {
+  assert list.map(list.filter(loot.written(outs:), of_interest), fn(frame) {
       frame.message_id
     })
     == [0x0111, 0x0361, 0x035C]
     as "the item, then the objective's count, then the quest's state: no 0x919"
-  assert list.filter(written(outs:), of_interest)
+  assert list.filter(loot.written(outs:), of_interest)
     |> list.drop(1)
     |> list.map(fn(frame) { #(frame.message_id, frame.body) })
     == [
@@ -258,7 +160,7 @@ pub fn a_collected_item_reaches_the_bags_and_settles_the_objective_in_one_step_t
     ]
     as "objective 8080 at 1 of 1, and quest 5474 Achieved (state 2)"
   let assert Ok(frame) =
-    list.find(written(outs:), fn(frame) { frame.message_id == 0x0111 })
+    list.find(loot.written(outs:), fn(frame) { frame.message_id == 0x0111 })
   let assert Ok(added) = item_added.decode(frame.body)
   assert added.held_item.reason == loot_reason
     as "the client's loot reason 15, so it prints 'You receive'"
@@ -270,8 +172,8 @@ pub fn a_collected_item_reaches_the_bags_and_settles_the_objective_in_one_step_t
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
     ])
   let #(_, outs) =
-    driver.steps(state: again, rules:, messages: [end_of_input()])
-  assert !list.any(outs, is_ask) && !list.any(outs, is_draw)
+    driver.steps(state: again, rules:, messages: [loot.end_of_input()])
+  assert !list.any(outs, loot.is_ask) && !list.any(outs, loot.is_draw)
     as "1 held of 1: the kill owes nothing"
 }
 
@@ -284,35 +186,37 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   let #(waiting, first) =
     driver.steps(state: entered.character, rules: listed, messages: [
       kill,
-      end_of_input(),
+      loot.end_of_input(),
     ])
   assert first == [Draw(count: 4)]
     as "the drop is first: its pick draws 4 bytes, the collect item draws nothing"
   // Another end of input while the draw waits starts nothing.
   let #(waiting, during) =
-    driver.steps(state: waiting, rules: listed, messages: [end_of_input()])
-  assert !list.any(during, is_draw) && !list.any(during, is_ask)
+    driver.steps(state: waiting, rules: listed, messages: [loot.end_of_input()])
+  assert !list.any(during, loot.is_draw) && !list.any(during, loot.is_ask)
     as "the collect item waits behind the draw: nothing is overwritten"
   // The draw is answered: the drop's item is asked, then it is saved.
   let #(asked, outs) =
-    driver.steps(state: waiting, rules: listed, messages: [drawn(<<0:32>>)])
+    driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
   assert asked_item(outs:) == Ok(dropped) as "the drop's item first"
   let #(saved, outs) =
     driver.steps(state: asked, rules: listed, messages: [
-      answered(store.Bought(amount: 0, made: [made(item2: dropped, guid: 900)])),
-      end_of_input(),
+      loot.answered(
+        store.Bought(amount: 0, made: [loot.made(item2: dropped, guid: 900)]),
+      ),
+      loot.end_of_input(),
     ])
   // The end of that input starts the collect item, with no draw.
-  assert !list.any(outs, is_draw)
+  assert !list.any(outs, loot.is_draw)
     as "the collect item takes no draw after the drop's"
   assert asked_item(outs:) == Ok(collected) as "the collect item second"
   let #(done, outs) =
     driver.steps(state: saved, rules: listed, messages: [
-      answered(
-        store.Bought(amount: 0, made: [made(item2: collected, guid: 901)]),
+      loot.answered(
+        store.Bought(amount: 0, made: [loot.made(item2: collected, guid: 901)]),
       ),
     ])
-  assert list.contains(ids(outs:), 0x0361)
+  assert list.contains(loot.ids(outs:), 0x0361)
     as "the objective counts the item in the step of its answer"
   assert done.loot_owed == [] as "both were taken"
 }
@@ -320,14 +224,14 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
 pub fn a_full_bag_or_a_refused_store_loses_the_collect_item_with_a_log_line_test() -> Nil {
   use <- owned_test.run(10_000)
   // A full bag: nothing is asked.
-  let #(full, rules) = a_player_with_full_bags()
+  let #(full, rules) = loot.a_player_with_full_bags(quests: [collecting()])
   let #(killed, _) =
     driver.steps(state: full.character, rules:, messages: [
       driver.a_kill_of(creature: chompy, from: full.unit.address),
     ])
   let #(after, outs) =
-    driver.steps(state: killed, rules:, messages: [end_of_input()])
-  assert !list.any(outs, is_ask) as "no room: the store is not asked"
+    driver.steps(state: killed, rules:, messages: [loot.end_of_input()])
+  assert !list.any(outs, loot.is_ask) as "no room: the store is not asked"
   the_item_is_lost(before: killed, after:, outs:, why: "a full bag")
   // The store's three failures of an ask.
   let #(entered, rules) = driver.a_player_with(quests: [collecting()])
@@ -336,14 +240,16 @@ pub fn a_full_bag_or_a_refused_store_loses_the_collect_item_with_a_log_line_test
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
     ])
   let #(asked, outs) =
-    driver.steps(state: killed, rules:, messages: [end_of_input()])
-  assert list.any(outs, is_ask)
+    driver.steps(state: killed, rules:, messages: [loot.end_of_input()])
+  assert list.any(outs, loot.is_ask)
   list.each(
     [
-      #("a store that changed nothing", answered(store.ItemsNotSaved)),
+      #("a store that changed nothing", loot.answered(store.ItemsNotSaved)),
       #(
         "a store that refused the row",
-        answered(store.SaveRefused(constraint: "character_item_is_in_a_slot")),
+        loot.answered(store.SaveRefused(
+          constraint: "character_item_is_in_a_slot",
+        )),
       ),
       #(
         "a store that is unavailable",
@@ -370,15 +276,15 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
   let #(waiting, _) =
     driver.steps(state: entered.character, rules: listed, messages: [
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
-      end_of_input(),
+      loot.end_of_input(),
     ])
   let #(asked, _) =
-    driver.steps(state: waiting, rules: listed, messages: [drawn(<<0:32>>)])
-  let drop = made(item2: dropped, guid: 900)
+    driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
+  let drop = loot.made(item2: dropped, guid: 900)
   let #(saved, outs) =
     driver.steps(state: asked, rules: listed, messages: [
-      answered(store.Bought(amount: 0, made: [drop])),
-      end_of_input(),
+      loot.answered(store.Bought(amount: 0, made: [drop])),
+      loot.end_of_input(),
     ])
   assert asked_item(outs:) == Ok(collected)
   let #(after, outs) =
@@ -394,17 +300,17 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
   assert text != ""
   assert list.contains(after.items, drop)
     as "the drop the kill gave before is held: the timeout loses only the ask it hit"
-  assert list.all(ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
+  assert list.all(loot.ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
     as "no item frame: the item is neither shown nor lost to the client"
   // The drop's own ask gives no answer while the collect item is owed: the connection ends,
   // and the rule still holds the item the kill owed.
   let #(waiting, _) =
     driver.steps(state: entered.character, rules: listed, messages: [
       driver.a_kill_of(creature: chompy, from: entered.unit.address),
-      end_of_input(),
+      loot.end_of_input(),
     ])
   let #(asked, _) =
-    driver.steps(state: waiting, rules: listed, messages: [drawn(<<0:32>>)])
+    driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
   let #(after, outs) =
     driver.steps(state: asked, rules: listed, messages: [no_answer])
   assert list.any(outs, fn(out) {
