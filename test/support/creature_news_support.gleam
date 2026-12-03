@@ -40,6 +40,8 @@ pub fn name_of(news: News) -> String {
       <> ", "
       <> int.to_string(threat)
       <> ")"
+    unit_news.Tagged(tagger_unit_id:) ->
+      "0x93e(" <> int.to_string(tagger_unit_id) <> ")"
     CombatState(in_combat: True) -> "0x89a(1)"
     CombatState(in_combat: False) -> "0x89a(0)"
     CreatureMoved(..) -> "0x638"

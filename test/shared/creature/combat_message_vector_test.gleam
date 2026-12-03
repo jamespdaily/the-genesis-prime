@@ -4,7 +4,7 @@
 //// for the ghost, `opcode.0x262.simple` for a static object, `opcode.0x7fc`, `opcode.0x7fd`, `opcode.0x7ff`,
 //// `opcode.0x7f4` with `0x140094890`, `0x1400946c0` and `0x1400945e0`,
 //// `opcode.0x7f8`, `opcode.0x7fe`, `opcode.0x801`, `opcode.0x937`, `opcode.0x92f`,
-//// `opcode.0x938`, `opcode.0x88c`, `opcode.0x908`, `opcode.0x90a`,
+//// `opcode.0x938`, `opcode.0x88c`, `opcode.0x908`, `opcode.0x93e` with `0x140097f70`, `opcode.0x90a`,
 //// `opcode.0x89a`, `opcode.0x1b3`, `opcode.0x15a`, `opcode.0x247.death`,
 //// `opcode.0x8f5`, `opcode.0x247.type24` and `movement_command.kind_4` with `movement_command.kind_0`. Each vector was
 //// packed by a script that follows the bit stream's rule, the least
@@ -102,6 +102,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
 }
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_stealth.{UnitStealth}
+import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/shared/creature/static_object
@@ -955,6 +956,55 @@ pub fn a_target_and_a_threat_entry_are_three_32_bit_values_test() -> Nil {
     encode: unit_threat.encode,
     decode: unit_threat.decode,
   )
+}
+
+pub fn a_unit_tag_message_has_the_readers_widths_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reader of 0x93e (0x140097f70) reads the unit id and the tagger's unit id with
+  // ReadBits32 (0x20 bits each) and the group id with ReadUint64. The repo holds no capture of 0x93e
+  // (this server has never sent it; search: `0x93e` in src, test, priv and scripts), so the
+  // widths are the reader's, not a recorded message's.
+  let rows = [
+    #(
+      "unit 0x2001 tagged by unit 0x1001, group 0",
+      "01 20 00 00 01 10 00 00 00 00 00 00 00 00 00 00",
+      UnitTag(unit_id: 0x2001, tagger_unit_id: 0x1001, group_id: 0),
+    ),
+    #(
+      "tagger 0 and group 0: the client reads the unit as untagged",
+      "01 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      UnitTag(unit_id: 0x2001, tagger_unit_id: 0, group_id: 0),
+    ),
+    #(
+      "the largest of each width",
+      "ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff",
+      UnitTag(
+        unit_id: 0xffff_ffff,
+        tagger_unit_id: 0xffff_ffff,
+        group_id: 0xffff_ffff_ffff_ffff,
+      ),
+    ),
+    #(
+      "the group id's own 64 bits: bit 32 and bit 63",
+      "01 20 00 00 01 10 00 00 00 00 00 00 01 00 00 80",
+      UnitTag(
+        unit_id: 0x2001,
+        tagger_unit_id: 0x1001,
+        group_id: 0x8000_0001_0000_0000,
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, bytes, value) = row
+    message_support.assert_codec(
+      name: "opcode.0x93e: " <> name,
+      body: message_support.hex(bytes),
+      value:,
+      encode: unit_tag.encode,
+      decode: unit_tag.decode,
+    )
+  })
+  assert unit_tag.message_id == 0x93e as "opcode.0x93e: message 0x93e (2366)"
 }
 
 pub fn the_combat_flag_is_a_unit_and_a_bit_test() -> Nil {

@@ -266,6 +266,7 @@ fn news_rows() -> List(Row) {
         "CreatureMoved",
         "CreaturePlaced",
         "Targeting",
+        "Tagged",
         "Threat",
         "Shield",
         "Absorption",

@@ -75,8 +75,10 @@ import gleam/string
 /// route, a new unit flow: the 0x638 with the route's kind 5 to two viewers of one clock, the stop of a strike and
 /// a late viewer's picture, which need the map, the creature and the connections together under a listener. 201
 /// with a player who walks up to a patroller: the map's gate, the creature's distance rule and the connection's frames
-/// in a new order (the notice at the walked place, the chase, the leash and the walk home), which need all three under a listener.
-pub const ceiling = 201
+/// in a new order (the notice at the walked place, the chase, the leash and the walk home), which need all three under a listener. 202
+/// with a creature a player strikes first, tagged for the other players: the 0x93e to a second connection, the tag in a
+/// third's create tail and the clear at the leash, which need the map, the creature and three connections under a listener.
+pub const ceiling = 202
 
 /// A function that starts the server's listener or application.
 pub type Starter {

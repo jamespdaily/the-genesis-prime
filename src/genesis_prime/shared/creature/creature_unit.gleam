@@ -160,6 +160,19 @@ pub fn with_casts(
   UnitCreateCreature(..unit, tail: UnitCreateTail(..unit.tail, casts:))
 }
 
+/// The creature's 0x262 tagged by the player of unit `tagger_unit_id`, 0 for none, with the group
+/// id of the tail left 0 (`creature_fight.gaps`): the client reads both with SetUnitTagger
+/// (0x14045bcd0), so a viewer that arrives after the tag is sent it here and no 0x93e.
+pub fn with_tagger(
+  unit unit: UnitCreateCreature,
+  tagger_unit_id tagger_unit_id: Int,
+) -> UnitCreateCreature {
+  UnitCreateCreature(
+    ..unit,
+    tail: UnitCreateTail(..unit.tail, tagged_by_unit_id: tagger_unit_id),
+  )
+}
+
 /// The health stat of a creature's 0x262: 0 for a creature that lies dead.
 pub fn health_of(unit unit: UnitCreateCreature) -> Int {
   unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)

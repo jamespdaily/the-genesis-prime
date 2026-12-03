@@ -196,6 +196,7 @@ import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
 import genesis_prime/data/message/unit_stat.{type UnitStat}
+import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
@@ -547,6 +548,7 @@ pub fn viewer_takes(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)
@@ -886,28 +888,37 @@ pub fn viewer_takes(
           ],
         )
       }
-    unit_news.Targeting(target_unit_id:, threat:) -> {
-      use <- bool.guard(when: !shown, return: #(entered, []))
-      let body =
+    unit_news.Targeting(target_unit_id:, threat:) ->
+      shown_frame(
+        entered:,
+        shown:,
+        message_id: unit_target.message_id,
+        body: fn() {
+          bit_stream.must(
+            UnitTarget(unit_id:, target_unit_id:, threat:),
+            unit_target.encode,
+          )
+        },
+      )
+    unit_news.Tagged(tagger_unit_id:) ->
+      shown_frame(entered:, shown:, message_id: unit_tag.message_id, body: fn() {
         bit_stream.must(
-          UnitTarget(unit_id:, target_unit_id:, threat:),
-          unit_target.encode,
+          UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+          unit_tag.encode,
         )
-      #(entered, [
-        out.Write(Frame(message_id: unit_target.message_id, body:)),
-      ])
-    }
-    unit_news.Threat(other_unit_id:, threat:) -> {
-      use <- bool.guard(when: !shown, return: #(entered, []))
-      let body =
-        bit_stream.must(
-          UnitThreat(unit_id:, other_unit_id:, threat:),
-          unit_threat.encode,
-        )
-      #(entered, [
-        out.Write(Frame(message_id: unit_threat.message_id, body:)),
-      ])
-    }
+      })
+    unit_news.Threat(other_unit_id:, threat:) ->
+      shown_frame(
+        entered:,
+        shown:,
+        message_id: unit_threat.message_id,
+        body: fn() {
+          bit_stream.must(
+            UnitThreat(unit_id:, other_unit_id:, threat:),
+            unit_threat.encode,
+          )
+        },
+      )
     unit_news.CombatState(in_combat:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1060,6 +1071,19 @@ fn object_shown(
       faction_id:,
     ),
   )
+}
+
+/// A frame of a message about a unit the client shows, written as it is (`body` encodes it, and
+/// runs only for a shown unit); a unit it does not show yet is written nothing, and the news is
+/// dropped.
+fn shown_frame(
+  entered entered: unit_state.State,
+  shown shown: Bool,
+  message_id message_id: Int,
+  body body: fn() -> BitArray,
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(when: !shown, return: #(entered, []))
+  #(entered, [out.Write(Frame(message_id:, body: body()))])
 }
 
 /// The error line for a unit a 0x262 or 0x355 was refused for (`names_own_unit`).
@@ -1379,6 +1403,7 @@ fn creature_news(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)
@@ -1457,6 +1482,7 @@ fn life_news(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)

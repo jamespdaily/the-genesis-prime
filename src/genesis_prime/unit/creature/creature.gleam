@@ -1679,7 +1679,7 @@ fn struck(
       let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
         _, _, _, Some(..) -> Some(creature_fight.Killed)
         Some(descriptions),
-          PlayerStriker(unit_id:, place:, seq:, hit_radius:, ..),
+          PlayerStriker(unit_id:, place:, seq:, hit_radius:, dead:, ..),
           step.Unit(by),
           None
         ->
@@ -1689,6 +1689,7 @@ fn struck(
             place:,
             seq:,
             hit_radius:,
+            striker_dead: dead,
             threat: creature_fight.threat_of(
               offence: tell.offence,
               descriptions:,
@@ -2512,31 +2513,34 @@ fn appeared(state state: State, now_ms now_ms: Int) -> PeerNews {
     creature:,
     news: CreatureAppeared(
       spawn_id: state.settings.spawn.id,
-      unit: creature_unit.with_casts(
-        unit: creature_unit.overlaid(
-          unit: creature_unit.create(
-            spawn: Spawn(..state.settings.spawn, place:),
-            unit_id: creature.unit_id,
-            health: creature_life.health(life: state.life),
-            shield: creature_life.shield_stat(
-              life: state.life,
-              body: state.body,
+      unit: creature_unit.with_tagger(
+        unit: creature_unit.with_casts(
+          unit: creature_unit.overlaid(
+            unit: creature_unit.create(
+              spawn: Spawn(..state.settings.spawn, place:),
+              unit_id: creature.unit_id,
+              health: creature_life.health(life: state.life),
+              shield: creature_life.shield_stat(
+                life: state.life,
+                body: state.body,
+              ),
+              interrupt_armor: creature_control.armor_now(
+                state: state.control,
+                armor: state.body.combat.interrupt_armor,
+              ),
+              server_time_estimate_start: server_clock.server_time(
+                origin_ms: creature.clock_origin_ms,
+                monotonic_ms: now_ms,
+              ),
             ),
-            interrupt_armor: creature_control.armor_now(
-              state: state.control,
-              armor: state.body.combat.interrupt_armor,
-            ),
-            server_time_estimate_start: server_clock.server_time(
-              origin_ms: creature.clock_origin_ms,
-              monotonic_ms: now_ms,
-            ),
+            properties: state.properties,
           ),
-          properties: state.properties,
+          casts: unit_casts.entries_of(
+            views: list.map(dict.values(state.views), pair.second),
+            now_ms:,
+          ),
         ),
-        casts: unit_casts.entries_of(
-          views: list.map(dict.values(state.views), pair.second),
-          now_ms:,
-        ),
+        tagger_unit_id: creature_fight.tagger_of(state: state.fight),
       ),
       life: creature.life,
       place:,

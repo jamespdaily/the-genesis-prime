@@ -715,6 +715,7 @@ fn struck_with_states(
           ),
           seq: 1,
           hit_radius: place_support.player_hit_radius,
+          dead: False,
           rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
         ),
         controls:,

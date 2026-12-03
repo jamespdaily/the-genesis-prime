@@ -68,6 +68,7 @@ import genesis_prime/shared/unit/unit_properties.{
 }
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature.{type State, Retire, Settings}
+import genesis_prime/unit/creature/creature_fight
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -505,6 +506,7 @@ fn typed_strike(
         ),
         seq: 1,
         hit_radius: place_support.player_hit_radius,
+        dead: False,
         rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
       ),
       controls: [],
@@ -4020,4 +4022,154 @@ pub fn a_creatures_shield_conditions_read_its_current_shield_and_its_cut_maximum
     )
   assert passed(answer_of(hurt)) == [1]
     as "after the first blow the shield is below its maximum"
+}
+
+// ---- the tag (0x93e): the player whose strike lands first on a creature is its tagger ----
+
+/// The unit id the creature's fight holds as its tagger.
+fn tagger_of(state: State) -> Int {
+  creature_fight.tagger_of(creature.fight(state:))
+}
+
+/// The tagger the 0x262 of a creature's burst names.
+fn tagged_by_in(burst: List(PeerNews)) -> Int {
+  let assert [PeerNews(news: CreatureAppeared(unit:, ..), ..), ..] = burst
+    as "the burst starts with the creature's 0x262"
+  unit.tail.tagged_by_unit_id
+}
+
+/// The 0x93e news the step sends to viewers.
+fn tags_sent(taken: QuietServiceStep(creature.Outgoing)) -> List(PeerNews) {
+  list.filter_map(sent(taken), fn(one) {
+    case one.1 {
+      PeerNews(news: unit_news.Tagged(..), ..) -> Ok(one.1)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_viewer_that_arrives_mid_fight_is_created_with_the_tag_and_sent_no_0x93e_test() -> Nil {
+  use <- owned_test.run(5000)
+  let first_sight = generation.first()
+  // The strikes are those of connection 2, whose player's unit is 1.
+  let struck = fn(state, damage, cast_id) {
+    told(state:, at_ms: 6000, message: strike_of(damage:, cast_id:)).0
+  }
+  let rows = [
+    #(
+      "a creature in a fight a player tagged",
+      struck(watched_by_two(), 14, 1),
+      1,
+    ),
+    #("a creature nobody struck", watched_by_two(), 0),
+    #(
+      "a corpse keeps the tag of the first striker",
+      struck(struck(watched_by_two(), 14, 1), 60, 2),
+      1,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, expected) = row
+    let #(_, taken) =
+      told_raw(
+        state:,
+        at_ms: 7000,
+        message: seen_by_nine(generation: first_sight),
+      )
+    let assert [#(9, _, burst)] = snapshots(taken)
+      as { name <> " answers the Seen with one snapshot" }
+    assert tagged_by_in(burst) == expected
+      as { name <> ": its create carries the tagger" }
+    assert !list.any(burst, fn(news) {
+      string.starts_with(creature_news_support.name_of(news.news), "0x93e")
+    })
+      as { name <> ": the arrival news holds no 0x93e" }
+  })
+  // A new creature process (`Started`: what a crash rebuilds, since the map sends `Gone` to each
+  // viewer and starts a unit) holds no tag, so the create it sends each viewer carries none. This
+  // row proves the create of a new state; the crash itself is the map's (`creature.gleam`).
+  let #(rebuilt, started) =
+    feed(
+      state: creature_for(viewers: [ConnectionId(2), ConnectionId(5)]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  assert tagger_of(rebuilt) == 0
+  assert list.map(sent(started), fn(one) { tagged_by_in([one.1]) }) == [0, 0]
+    as "a creature rebuilt after a crash creates for each viewer with no tag"
+}
+
+pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert creature.Strike(tell:) = strike_of(damage: 10, cast_id: 1)
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+  let deflected =
+    creature.Strike(
+      tell: Strike(
+        ..tell,
+        striker: strike_tell.PlayerStriker(
+          ..striker,
+          rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        ),
+      ),
+    )
+  // The same strike as the player's connection tells it after the player's death.
+  let from_the_dead =
+    creature.Strike(
+      tell: Strike(
+        ..tell,
+        striker: strike_tell.PlayerStriker(..striker, dead: True),
+      ),
+    )
+  // The same strike from connection 9, which the creature does not know as a viewer.
+  let from_a_stranger =
+    creature.Strike(
+      tell: Strike(..tell, from: step.Unit(map_support.address(number: 9))),
+    )
+  let killed_first =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: strike_of(damage: 60, cast_id: 1),
+    ).0
+  let rows = [
+    #(
+      "a landing strike (the control)",
+      watched_by_two(),
+      strike_of(damage: 10, cast_id: 2),
+      1,
+    ),
+    #("a deflected strike", watched_by_two(), deflected, 0),
+    #(
+      "a strike of a connection that is no viewer",
+      watched_by_two(),
+      from_a_stranger,
+      0,
+    ),
+    #(
+      "a strike a dead player's connection tells: it threatens, and tags nobody",
+      watched_by_two(),
+      from_the_dead,
+      0,
+    ),
+    #(
+      "a strike that kills at once: the shell sends Killed, which tags nobody",
+      watched_by_two(),
+      strike_of(damage: 60, cast_id: 2),
+      0,
+    ),
+    #(
+      "a strike the corpse of such a kill refuses",
+      killed_first,
+      strike_of(damage: 10, cast_id: 3),
+      0,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, message, expected) = row
+    let #(state, taken) = told(state:, at_ms: 6100, message:)
+    assert tagger_of(state) == expected as { name <> ": the tagger held" }
+    assert { tags_sent(taken) != [] } == { expected != 0 }
+      as { name <> ": 0x93e is sent only for a tag" }
+  })
 }

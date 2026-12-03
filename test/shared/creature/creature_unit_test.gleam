@@ -206,6 +206,46 @@ pub fn a_creatures_current_armor_is_stat_21_of_its_0x262_and_no_armor_adds_no_st
     as "a creature with no armor or infinite armor sends no stat 21"
 }
 
+pub fn a_creature_created_in_a_fight_carries_its_tagger_in_the_create_tail_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The tail's `tagged_by_unit_id` is the unit id of the player that tagged the creature and
+  // `tagged_by_group_id` is its group (0x140456960 reads both and calls SetUnitTagger 0x14045bcd0);
+  // 0 and 0 is a creature nobody tagged. The group id is 0 in every row: groups do not exist yet.
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let untagged =
+    creature_unit.create(
+      spawn: beast,
+      unit_id: 0x1001,
+      health: 52,
+      shield: option.None,
+      interrupt_armor: option.None,
+      server_time_estimate_start: 0,
+    )
+  let rows = [
+    #(0x2001, "a creature tagged by the player of unit 0x2001"),
+    #(0xffff_ffff, "the largest unit id"),
+    #(0, "a creature nobody tagged"),
+  ]
+  list.each(rows, fn(row) {
+    let #(tagger, reason) = row
+    let tagged =
+      creature_unit.with_tagger(unit: untagged, tagger_unit_id: tagger)
+    let assert Ok(body) = unit_create_creature.encode(tagged)
+      as "the creature's 0x262 encodes"
+    let assert Ok(decoded) = unit_create_creature.decode(body) as "and decodes"
+    assert decoded.tail.tagged_by_unit_id == tagger as reason
+    assert decoded.tail.tagged_by_group_id == 0
+      as { reason <> ": the group id is 0" }
+    assert UnitCreateTail(
+        ..decoded.tail,
+        tagged_by_unit_id: 0,
+        tagged_by_group_id: 0,
+      )
+      == untagged.tail
+      as { reason <> ": nothing else of the tail changes" }
+  })
+}
+
 pub fn a_creatures_current_shield_is_stat_20_of_its_0x262_and_no_shield_adds_no_stat_test() -> Nil {
   use <- owned_test.run(5000)
   // `opcode.0x938`: the create's stat list sets stat 20, the same stat a 0x938 changes (the
