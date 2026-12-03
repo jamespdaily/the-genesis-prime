@@ -2813,6 +2813,44 @@ class FactFileMergeTest(unittest.TestCase):
         self.assertEqual(set(tomllib.loads(union.stdout)), {"a", "b", "c"})
 
 
+class ClientTableMergeTest(unittest.TestCase):
+    """The committed client-table rows merge by union (.gitattributes): every step appends
+    rows at the end of the same files, so two branches' rows would otherwise conflict."""
+
+    FOLDER = REPOSITORY / "test" / "fixture" / "client_tables"
+
+    def test_each_client_table_file_merges_by_union(self):
+        files = sorted(self.FOLDER.glob("*.tsv"))
+        self.assertTrue(files, "no client-table file found")
+        for file in files:
+            relative = file.relative_to(REPOSITORY).as_posix()
+            result = subprocess.run(
+                ["git", "check-attr", "merge", "--", relative],
+                cwd=REPOSITORY, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(result.stdout.strip(), f"{relative}: merge: union")
+
+    def test_two_branches_appending_a_row_merge_without_a_conflict(self):
+        base = "1\tone\n2\ttwo\n"
+        ours = base + "3\tthree\n"
+        theirs = base + "4\tfour\n"
+        with tempfile.TemporaryDirectory() as folder:
+            files = {}
+            for name, text in (("base", base), ("ours", ours), ("theirs", theirs)):
+                files[name] = Path(folder) / name
+                files[name].write_text(text)
+            plain = subprocess.run(
+                ["git", "merge-file", "-p", str(files["ours"]), str(files["base"]), str(files["theirs"])],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(plain.returncode, 1, "without union the two appends conflict")
+            union = subprocess.run(
+                ["git", "merge-file", "-p", "--union", str(files["ours"]), str(files["base"]), str(files["theirs"])],
+                capture_output=True, text=True, check=True,
+            )
+        self.assertEqual(union.stdout.splitlines(), ["1\tone", "2\ttwo", "3\tthree", "4\tfour"])
+
+
 class HeaderTest(unittest.TestCase):
     """The comment block that opens ./check lists its parts."""
 
