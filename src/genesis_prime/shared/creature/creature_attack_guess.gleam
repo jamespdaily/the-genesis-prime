@@ -383,8 +383,8 @@ fn judge_one(
     stored -> stored
   }
   use <- bool.guard(candidate.has_own_attack_row, Error(punch(HasRow)))
-  use <- bool.guard(candidate.summoned_only, Error(punch(Summoned)))
   use <- bool.guard(!candidate.fights, Error(punch(TakesNoPartInCombat)))
+  use <- bool.guard(candidate.summoned_only, Error(punch(Summoned)))
   use <- bool.guard(
     !list.any(factions, fn(faction) {
       faction_level.attackable_by_either(levels:, unit: faction)
@@ -624,6 +624,14 @@ const group_sizes = [
   #("5 or more retail group-mates", 5, 1_000_000_000),
 ]
 
+/// Whether a guess rests on the held weapon, not on the look share.
+fn by_weapon(guess guess: Guess) -> Bool {
+  case guess.basis {
+    HeldWeapon(..) -> True
+    LookShare(..) -> False
+  }
+}
+
 /// The lines that count the guessed and punching creatures by basis and reason. A guessed
 /// creature that holds only a special row, and a guessed kill-named creature no player can
 /// target, are counted on a line each by basis, not on the basis lines: the retail record's
@@ -637,13 +645,7 @@ pub fn report(derived derived: Derived) -> List(String) {
     list.fold(guesses, 0, fn(sum, guess) { sum + guess.spawns })
   }
   let plain = guesses_of(None)
-  let held_weapon =
-    list.filter(plain, fn(guess) {
-      case guess.basis {
-        HeldWeapon(..) -> True
-        LookShare(..) -> False
-      }
-    })
+  let held_weapon = list.filter(plain, by_weapon)
   let guessed =
     "attack guess, guessed from the held weapon (a marked guess): "
     <> counts(
@@ -692,20 +694,7 @@ pub fn report(derived derived: Derived) -> List(String) {
     })
   let apart_lines = fn(label, apart) {
     let guesses = guesses_of(Some(apart))
-    let by_held_weapon =
-      list.filter(guesses, fn(guess) {
-        case guess.basis {
-          HeldWeapon(..) -> True
-          LookShare(..) -> False
-        }
-      })
-    let by_look_share =
-      list.filter(guesses, fn(guess) {
-        case guess.basis {
-          LookShare(..) -> True
-          HeldWeapon(..) -> False
-        }
-      })
+    let #(by_held_weapon, by_look_share) = list.partition(guesses, by_weapon)
     list.map(
       [
         #("the held weapon", by_held_weapon),
@@ -724,9 +713,26 @@ pub fn report(derived derived: Derived) -> List(String) {
       },
     )
   }
+  let no_spawn = list.filter(derived.guesses, fn(guess) { guess.spawns == 0 })
+  let #(no_spawn_by_weapon, no_spawn_by_look) =
+    list.partition(no_spawn, by_weapon)
+  let no_spawn_lines =
+    list.map(
+      [
+        #("the held weapon", no_spawn_by_weapon),
+        #("the look share of the retail record", no_spawn_by_look),
+      ],
+      fn(basis) {
+        "attack guess, guessed from "
+        <> basis.0
+        <> ", every creature with no stored spawn, including those counted apart below: creatures "
+        <> int.to_string(list.length(basis.1))
+      },
+    )
   list.flatten([
     [guessed],
     looked,
+    no_spawn_lines,
     punching,
     apart_lines("creatures that hold only a special row", SpecialsOnly),
     apart_lines(
