@@ -2,3 +2,8 @@
 # A record both sides added or changed comes out twice, which the fact checker refuses
 # (duplicate key), so that case is still merged by hand.
 .claude/skills/decoding-the-client/references/client-facts.toml merge=union
+
+# The committed client-table rows: every step appends rows at the end of the same files, so two
+# branches' rows would otherwise conflict on every merge. A row both sides changed comes out twice,
+# which the generator's comparison refuses, so that case is still merged by hand.
+test/fixture/client_tables/*.tsv merge=union
