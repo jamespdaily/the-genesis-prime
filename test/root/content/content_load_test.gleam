@@ -92,13 +92,26 @@ fn bad_row(row row: Int, creature creature: Int) -> String {
 
 /// A stored spawn row of a creature, as the world database's row `row`, in the world.
 fn row_in(world world: Int, row row: Int, creature creature: Int) -> String {
+  row_showing(world:, row:, creature:, display: 26_565)
+}
+
+/// `row_in` with the creature's display: the spawn row's display must be one of the creature's
+/// own display group.
+fn row_showing(
+  world world: Int,
+  row row: Int,
+  creature creature: Int,
+  display display: Int,
+) -> String {
   "insert into spawn (source, source_row, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('world_database', "
   <> int.to_string(row)
   <> ", 0, "
   <> int.to_string(creature)
   <> ", "
   <> int.to_string(world)
-  <> ", 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0)"
+  <> ", 0, 0, 0, 0, 0, 0, 0, "
+  <> int.to_string(display)
+  <> ", 0, 1441, 1441, 0, 0)"
 }
 
 /// How many of the spawns stand a creature of this Creature2 id.
@@ -1314,4 +1327,96 @@ pub fn a_content_load_over_unstored_tables_holds_checks_smaller_by_the_route_tab
     + spawn_support.size_of_read(entries: route_tables)
     < literal_area.flat_size(undropped)
     as "the checks of the load are smaller than the checks over the same tables by more than the two route tables take, so they hold neither"
+}
+
+/// A stored spawn of Creature2 27669, the staff holder, at faction 1441, showing the one
+/// display of its group (Creature2DisplayGroupEntry 22987: group 25561, display 22974).
+fn staff_holder_row() -> String {
+  row_showing(world: 3460, row: 900, creature: 27_669, display: 22_974)
+}
+
+pub fn the_load_gives_a_creature_with_a_weapon_and_no_row_its_shared_attack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 27669 holds a staff (ItemDisplay 144, Item2Type 50, slot 20) and has no row of
+  // any kind in the migrated database; `row_in` stands it at faction 1441, Hostile to Exile
+  // (Faction2Relationship 2943). Spell4 34062 is the staff's shared attack.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: staff_holder_row(),
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with the staff holder's spawn loads"
+  let kind =
+    creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 27_669,
+    )
+  assert kind.attack_spell4_id == Spell4Id(34_062)
+    && kind.alternate_spell4_ids == []
+    as "the staff holder strikes with the staff's shared attack, one spell and no alternate"
+  assert creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 73_465,
+    ).attack_spell4_id
+    == Spell4Id(5649)
+    as "a creature with no weapon keeps the default punch"
+  // The same creature with a retail row keeps the row's set.
+  let with_rows = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database: with_rows,
+    sql: staff_holder_row(),
+  )
+  list.each([#(5649, 0), #(5652, 1)], fn(row) {
+    content_support.change(
+      database: with_rows,
+      sql: "insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id) values (27669, "
+        <> int.to_string(row.0)
+        <> ", "
+        <> int.to_string(row.1)
+        <> ", 'retail_record', (select max(id) from retail_record_import))",
+    )
+  })
+  let #(loaded, key) = content_support.load(database: with_rows)
+  assert loaded == Ok(Nil) as "a database with the creature's retail rows loads"
+  let kept =
+    creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 27_669,
+    )
+  assert kept.attack_spell4_id == Spell4Id(5649)
+    && kept.alternate_spell4_ids == [Spell4Id(5652)]
+    as "a creature with a retail row keeps the row's set, not the guess"
+}
+
+pub fn the_load_writes_no_guess_to_the_database_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: staff_holder_row(),
+  )
+  let rows = fn() {
+    #(
+      content_support.count(
+        database:,
+        sql: "select count(*) from creature_auto_attack",
+      ),
+      content_support.count(
+        database:,
+        sql: "select count(*) from creature_kind",
+      ),
+    )
+  }
+  let before = rows()
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  assert creature_kind.kind_of(
+      kinds: content_creature_kind.kinds(key:),
+      creature2_id: 27_669,
+    ).attack_spell4_id
+    == Spell4Id(34_062)
+    as "the guess is in the kinds the load put"
+  assert rows() == before
+    as "and no row of creature_auto_attack or creature_kind was written for it"
 }

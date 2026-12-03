@@ -1837,7 +1837,7 @@ fn attackable_by(
   player player: Int,
   unit unit: Int,
 ) -> Bool {
-  !faction_level.friendly_to(levels: catalog.factions, player:, unit:)
+  faction_level.attackable_by(levels: catalog.factions, player:, unit:)
 }
 
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`

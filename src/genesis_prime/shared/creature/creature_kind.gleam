@@ -62,6 +62,11 @@
 ////   fields, its first auto-attack as `attack_spell4_id` and the rest as `alternate_spell4_ids`;
 ////   a creature with none keeps the attack of its row, the default's 5649 unless it names
 ////   another. A creature with both auto-attack rows and a row of its own is refused.
+//// - **The default row's attack is a guess** for a creature with no row of its own: the client
+////   holds no attack for any creature, so row 0's Spell4 5649 (the unarmed punch) is a server
+////   choice, and the load replaces it with the shared attack of the weapon a creature holds
+////   where it can (genesis_prime/shared/creature/creature_attack_guess, appended to the
+////   auto-attack rows in memory); the rest keep the punch, counted by reason.
 //// - **Every refusal is collected**, one bad row beside its neighbours, as the
 ////   other content tables' are (genesis_prime/root/content/content).
 
@@ -453,8 +458,8 @@ pub fn kind_of(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Kind {
   |> result.unwrap(kinds.default)
 }
 
-/// Whether the creature has an attack row of its own: a kind row, an auto-attack row or a
-/// special row. The default row 0 is no creature's own.
+/// Whether the creature has an attack row of its own: a kind row, an auto-attack row (the
+/// guess of `creature_attack_guess` is one) or a special row. The default row 0 is no creature's own.
 pub fn has_row(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Bool {
   dict.has_key(kinds.by_creature, creature2_id)
 }

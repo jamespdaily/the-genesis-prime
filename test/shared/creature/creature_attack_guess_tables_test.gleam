@@ -1,0 +1,185 @@
+//// The attack a creature with no attack row of its own is guessed
+//// (`genesis_prime/shared/creature/creature_attack_guess`), checked on the client's real tables.
+//// Expected values come from these places.
+//// - The client's Spell4 `description` names each shared attack by weapon family and number
+////   ("[AUTO-ATTACK](ct) Humanoid Shared 2H Staff - Auto-Attack - Tier 1" is Spell4 34062);
+////   a pair is "#1" and "#2", the 1H Sword's one spell is "#1", and the rifle's and the
+////   staff's one spell has no number. The client links no
+////   weapon to a spell, so the join is a marked guess (issue 1740).
+//// - A creature's weapon is the ItemDisplay `objectModel` of `Creature2.itemIdDisplayItemRight`
+////   whose Item2Type `itemSlotId` is 20; the folder after `Weapon` in its path is the family.
+//// - A guess the load takes is a spell `creature_attack.loadable` reads at the creature's
+////   difficulty (the load's refusal of an auto-attack row, `creature_auto_attack.refusal_of`).
+//// Skipped where the client's tables are not on the machine.
+
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Item2TypeId, ItemDisplayId, Spell4Id}
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_display
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/shared/creature/creature_attack_guess.{
+  Claws, OneHandSword, Pistols, Rifle, ShockPaddles, Staff, TwoHandSword,
+}
+import genesis_prime/shared/creature/creature_faction
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/set
+import gleam/string
+import support/client_tables
+import tools/owned_test
+import unitest
+
+/// Every family, the words of its Spell4 text and whether its spells are numbered.
+const families = [
+  #(OneHandSword, "1H Sword", True),
+  #(TwoHandSword, "2H Sword", True),
+  #(Pistols, "Pistols", True),
+  #(Rifle, "Rifle", False),
+  #(Claws, "Claws", True),
+  #(Staff, "2H Staff", False),
+  #(ShockPaddles, "Shock Paddles", True),
+]
+
+/// The weapon folders with no shared attack, which the rule names in a reason.
+const folders_without_a_shared_attack = [
+  "Hammer_2H", "Scythe", "Spear_2H", "Misc_1H", "Wrench", "Psyblade", "Mace",
+  "Scepter",
+]
+
+pub fn each_family_spell_is_a_client_spell_whose_text_names_its_family_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let spells =
+    list.flat_map(families, fn(family) {
+      let #(kind, words, numbered) = family
+      let spells = creature_attack_guess.spells_of(family: kind)
+      assert spells != [] as { words <> " has shared attacks" }
+      list.index_map(spells, fn(spell4_id, index) {
+        let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
+          as {
+            "Spell4 "
+            <> int.to_string(spell4_id)
+            <> " of "
+            <> words
+            <> " is a client spell"
+          }
+        assert string.contains(row.description, "Humanoid Shared " <> words)
+          as { "Spell4 " <> int.to_string(spell4_id) <> " names " <> words }
+        assert string.contains(row.description, "[AUTO-ATTACK]")
+          as { "Spell4 " <> int.to_string(spell4_id) <> " is an auto-attack" }
+        let number = "Auto-Attack #" <> int.to_string(index + 1)
+        assert string.contains(row.description, number) == numbered
+          as {
+            "Spell4 "
+            <> int.to_string(spell4_id)
+            <> case numbered {
+              True -> " is numbered " <> number
+              False -> " has no number"
+            }
+          }
+        spell4_id
+      })
+    })
+  assert list.length(spells) == 11
+    && list.length(list.unique(spells)) == list.length(spells)
+    as "the seven families hold 11 distinct spells: one each for the 1H sword, the rifle and the staff, two each for the others"
+}
+
+/// The folder of the weapon a creature holds in its right hand, or `Error(Nil)` for one that
+/// holds none or whose item is not a weapon (Item2Type slot 20).
+fn weapon_folder_of(
+  tables tables: table_store.Tables,
+  creature creature: creature2.Creature2,
+) -> Result(option.Option(String), Nil) {
+  case creature.item_id_display_item_right {
+    0 -> Error(Nil)
+    display_id ->
+      case item_display.get(tables:, id: ItemDisplayId(display_id)) {
+        Error(Nil) -> Error(Nil)
+        Ok(display) ->
+          case item2_type.get(tables:, id: Item2TypeId(display.item2_type_id)) {
+            Ok(kind) if kind.item_slot_id == 20 ->
+              Ok(creature_attack_guess.folder_of(model: display.object_model))
+            Ok(..) | Error(Nil) -> Error(Nil)
+          }
+      }
+  }
+}
+
+pub fn each_weapon_folder_a_creature_holds_is_a_family_or_a_listed_gap_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let folders =
+    creature2.all(tables)
+    |> list.filter_map(fn(creature) { weapon_folder_of(tables:, creature:) })
+    |> list.unique
+  let named =
+    list.filter_map(folders, fn(folder) { option.to_result(folder, Nil) })
+  let unknown =
+    list.filter(named, fn(folder) {
+      creature_attack_guess.family_of_folder(folder:) == Error(Nil)
+      && !list.contains(folders_without_a_shared_attack, folder)
+    })
+  assert unknown == []
+    as "every weapon folder a creature holds is a family or a named folder with no shared attack"
+  assert list.contains(named, "Staff") && list.contains(named, "Sword_2Hand")
+    as "the creatures hold staves and two-handed swords, which the rule reads from the model path"
+  list.each(
+    list.filter(named, fn(folder) {
+      list.contains(folders_without_a_shared_attack, folder)
+    }),
+    fn(folder) {
+      assert creature_attack_guess.family_of_folder(folder:) == Error(Nil)
+        as { folder <> " is a folder with no shared attack" }
+    },
+  )
+}
+
+pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Every creature with one spawn at its own faction, no row of any kind and no kill objective.
+  let spawns =
+    list.map(creature2.all(tables), fn(creature) {
+      #(creature.id, creature.faction_id)
+    })
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      spawns:,
+      factions: creature_faction.none(),
+    )
+  assert derived.guesses != []
+    as "the real tables give some creature a held-weapon guess"
+  // A guess the creature cannot strike with is moved to the punching list as
+  // `GuessRefused`, so a guess that stays has already loaded at its difficulty.
+  list.each(derived.punching, fn(punched) {
+    case punched.reason {
+      creature_attack_guess.GuessRefused(spell4_id:, rule:) ->
+        panic as {
+          "Creature2 "
+          <> int.to_string(punched.creature_id)
+          <> " has its guessed Spell4 "
+          <> int.to_string(spell4_id)
+          <> " refused: "
+          <> rule
+        }
+      _ -> Nil
+    }
+  })
+  assert list.length(derived.guesses) + list.length(derived.punching)
+    == list.length(list.unique(list.map(spawns, fn(spawn) { spawn.0 })))
+    as "every creature is guessed or counted"
+}

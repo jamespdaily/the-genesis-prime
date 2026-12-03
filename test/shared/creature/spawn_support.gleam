@@ -438,7 +438,7 @@ pub fn autos_creature(
 }
 
 /// The creature `creature_id` standing at the Beast's place, summoned over `kinds`.
-fn summoned_with(
+pub fn summoned_with(
   number number: Int,
   creature_id creature_id: Int,
   kinds kinds: Kinds,

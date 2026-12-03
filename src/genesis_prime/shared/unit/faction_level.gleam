@@ -173,6 +173,17 @@ pub fn friendly_to(
   disposition(levels:, from: player, to: unit) == Friendly
 }
 
+/// Whether a player of the faction may attack a unit of the other faction: the unit is not
+/// Friendly to it (`0x1403ad540`: a Friendly target is refused, a Hostile or a Neutral one is
+/// not).
+pub fn attackable_by(
+  levels levels: Levels,
+  player player: Int,
+  unit unit: Int,
+) -> Bool {
+  !friendly_to(levels:, player:, unit:)
+}
+
 /// Which player factions a unit of the faction fights on sight: its level toward the
 /// player's faction is Hostile, 0 to 2 (`world_data.creature_disposition`).
 pub fn hostile_to_players(

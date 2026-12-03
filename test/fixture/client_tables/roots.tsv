@@ -2305,3 +2305,14 @@ WorldLocation2	12669	marker of the collect objective of quest 4645 in World 825	
 WorldLocation2	24485	marker of the collect objective of quest 6646 in World 22	objective_spawn_test
 WorldLocation2	13677	marker of the collect objective of quest 4943 in World 426	objective_spawn_test
 WorldLocation2	29763	marker of the collect objective of quest 7422 (served by a stored row)	objective_spawn_test
+Spell4	5960	[AUTO-ATTACK](ct) Humanoid Shared 1H Sword	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	32867	Humanoid Shared 2H Sword - Auto-Attack #1	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	32868	Humanoid Shared 2H Sword - Auto-Attack #2	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	27545	Humanoid Shared Pistols - Auto-Attack #1	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	27546	Humanoid Shared Pistols - Auto-Attack #2	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	34062	[AUTO-ATTACK](ct) Humanoid Shared 2H Staff	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	33432	Humanoid Shared Shock Paddles - Auto-Attack #1	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Spell4	33433	Humanoid Shared Shock Paddles - Auto-Attack #2	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+Creature2	27669	Blackheart Enchanter (faction 248, holds the staff of ItemDisplay 144)	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
+ItemDisplay	144	WPN_Staff_Generic_003, the staff of Creature2 27669 (Item2Type 50, slot 20)	creature_attack_guess_test, content_load_test, spawn_test
+ItemDisplay	149	WPN_Rifle2H_Generic_001, the rifle of Creature2 24691 (Item2Type 49, slot 20)	spawn_test

@@ -1,0 +1,501 @@
+//// The attack a creature with no attack row of its own strikes with, as a marked guess.
+//// The client holds no link from a creature to a spell (`creature.ai_data`), so a creature
+//// with no `creature_kind` or `creature_auto_attack` row punched (the default row 0's Spell4
+//// 5649). This module gives such a creature the shared attack of the weapon it holds, which
+//// the client names in its Spell4 text, and counts every creature it leaves punching by reason.
+////
+//// ```
+//// Creature2, its spawns' factions, the rows ─▶ candidate_of ─▶ Candidate
+//// Candidates, tables ─▶ judge ─▶ Derived(guesses, punching)
+//// guess_rows(derived) ─▶ creature_auto_attack.Row (in memory) ─▶ creature_kind.select
+//// ```
+////
+//// - **The weapon** is the ItemDisplay `objectModel` of `Creature2.itemIdDisplayItemRight`
+////   when its Item2Type `itemSlotId` is 20; the folder after `Weapon` in the path is the
+////   family (`Art\Item\Weapon\<Folder>\...`, copied into the visual at `0x140483d20`). The
+////   ItemDisplay type id does not name the family: type 51 holds 2H Sword, Hammer, 1H Sword
+////   and Mace.
+//// - **The spells** are the client's shared attacks, named by weapon in Spell4's
+////   `description` ("[AUTO-ATTACK](ct) Humanoid Shared 2H Staff - Auto-Attack - Tier 1"), a
+////   pair in order, #1 then #2. The client links no weapon to a spell, so the join is a
+////   server guess. The retail record names a spell the creature's retail set holds for 891
+////   of the 996 creatures with a retail page and a weapon of the seven families, and puts #1
+////   before #2 in every pair; hammer (56 of 87), scythe (4 of 16) and spear (0 of 4) agree too
+////   seldom and keep punching.
+//// - **The creature** is guessed when it has no `creature_kind` or `creature_auto_attack`
+////   row (a creature with only specials still is), takes part in combat
+////   (`genesis_prime/data/world/combatant.fights`) and has a spawn a player can attack: a
+////   Friendly target is refused an attack (`0x1403ad540`), so a creature Friendly to both
+////   player factions at every spawn has no player to strike. A spawn's faction is the one
+////   `creature_faction` chooses, else its row's.
+//// - **A guess spell the creature cannot strike with** is one `creature_auto_attack.refusal_of`
+////   refuses at its difficulty; the creature keeps the punch and the count names the spell,
+////   so no guess fails the start.
+//// - **Nothing is stored**: the guesses are in-memory auto-attack rows the load appends before
+////   `creature_kind.select`.
+
+import genesis_prime/data/gap
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{Item2TypeId, ItemDisplayId}
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_display
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/combatant
+import genesis_prime/shared/creature/creature_auto_attack
+import genesis_prime/shared/creature/creature_faction.{type Factions}
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/unit/faction_level.{type Levels}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
+
+/// The Item2Type `itemSlotId` of a weapon.
+const weapon_slot = 20
+
+/// The weapon families whose shared attack a creature holding one strikes with.
+pub type Family {
+  OneHandSword
+  TwoHandSword
+  Pistols
+  Rifle
+  Claws
+  Staff
+  ShockPaddles
+}
+
+/// What a creature holds in its right hand, from its Creature2 row.
+pub type Held {
+  NothingHeld
+  NoDisplayRow(display_id: Int)
+  Held(item_slot_id: Int, model: String)
+}
+
+/// What the rule needs to know of one creature.
+pub type Candidate {
+  Candidate(
+    creature_id: Int,
+    own_faction: Int,
+    held: Held,
+    fights: Bool,
+    has_own_attack_row: Bool,
+    spawn_factions: List(Int),
+  )
+}
+
+/// The signal a guess comes from.
+pub type Basis {
+  HeldWeapon(Family)
+}
+
+/// A creature's guessed attacks, in turn.
+pub type Guess {
+  Guess(creature_id: Int, spells: List(Int), basis: Basis, spawns: Int)
+}
+
+/// Why a creature keeps the punch.
+pub type Reason {
+  HasRow
+  TakesNoPartInCombat
+  NoPlayerCanAttack
+  NoWeapon
+  NoDisplayRowFor(display_id: Int)
+  NotAWeapon
+  HammerScytheSpear(folder: String)
+  NoSharedAttack(folder: Option(String))
+  GuessRefused(spell4_id: Int, rule: String)
+}
+
+/// A creature that keeps the punch.
+pub type Punch {
+  Punch(creature_id: Int, reason: Reason, spawns: Int)
+}
+
+/// The rule's result.
+pub type Derived {
+  Derived(guesses: List(Guess), punching: List(Punch))
+}
+
+/// The family of a weapon model folder.
+pub fn family_of_folder(folder folder: String) -> Result(Family, Nil) {
+  case folder {
+    "Sword_1Hand" -> Ok(OneHandSword)
+    "Sword_2Hand" -> Ok(TwoHandSword)
+    "Pistols_1H" -> Ok(Pistols)
+    "Rifle_2H" | "HeavyGun" -> Ok(Rifle)
+    "Claws" -> Ok(Claws)
+    "Staff" -> Ok(Staff)
+    "Shock_Paddle" -> Ok(ShockPaddles)
+    _ -> Error(Nil)
+  }
+}
+
+/// The shared attacks of a family, in the order the creature strikes them (Spell4
+/// `description`: "Humanoid Shared <family> - Auto-Attack #1", then "#2").
+pub fn spells_of(family family: Family) -> List(Int) {
+  case family {
+    OneHandSword -> [5960]
+    TwoHandSword -> [32_867, 32_868]
+    Pistols -> [27_545, 27_546]
+    Rifle -> [2764]
+    Claws -> [2605, 2607]
+    Staff -> [34_062]
+    ShockPaddles -> [33_432, 33_433]
+  }
+}
+
+/// The folder of a weapon model path, the segment after `Weapon` that a file or folder
+/// follows, none when the path has none.
+pub fn folder_of(model model: String) -> Option(String) {
+  let segments =
+    string.split(model, "\\") |> list.filter(fn(segment) { segment != "" })
+  case
+    list.drop_while(segments, fn(segment) {
+      string.lowercase(segment) != "weapon"
+    })
+  {
+    [_, folder, _, ..] -> Some(folder)
+    _ -> None
+  }
+}
+
+/// What the creature holds in its right hand: its ItemDisplay row's model and the slot of
+/// the row's Item2Type, slot 0 when the table has none.
+fn held_of(
+  creature creature: Creature2,
+  tables tables: table_store.Tables,
+) -> Held {
+  case creature.item_id_display_item_right {
+    0 -> NothingHeld
+    display_id ->
+      case item_display.get(tables:, id: ItemDisplayId(display_id)) {
+        Error(Nil) -> NoDisplayRow(display_id:)
+        Ok(display) ->
+          Held(
+            item_slot_id: item2_type.get(
+              tables:,
+              id: Item2TypeId(display.item2_type_id),
+            )
+              |> result.map(fn(kind) { kind.item_slot_id })
+              |> result.unwrap(0),
+            model: display.object_model,
+          )
+      }
+  }
+}
+
+/// The candidate of one Creature2 row. `with_attack_row` holds the creatures with a kind or
+/// auto-attack row, `with_any_row` those and the ones with a special row (the rows
+/// `combatant.fights` reads); `spawn_factions` the faction of each stored spawn by creature.
+pub fn candidate_of(
+  creature creature: Creature2,
+  tables tables: table_store.Tables,
+  kill_named kill_named: Set(Int),
+  with_attack_row with_attack_row: Set(Int),
+  with_any_row with_any_row: Set(Int),
+  spawn_factions spawn_factions: Dict(Int, List(Int)),
+  factions factions: Factions,
+) -> Candidate {
+  let chosen = creature_faction.chosen_of(factions:, creature2_id: creature.id)
+  let rows_factions = dict.get(spawn_factions, creature.id) |> result.unwrap([])
+  Candidate(
+    creature_id: creature.id,
+    own_faction: result.unwrap(chosen, or: creature.faction_id),
+    held: held_of(creature:, tables:),
+    fights: combatant.fights(
+      kill_named:,
+      has_attack_row: set.contains(with_any_row, creature.id),
+      creature:,
+    ),
+    has_own_attack_row: set.contains(with_attack_row, creature.id),
+    spawn_factions: case chosen {
+      Ok(faction) -> list.repeat(faction, list.length(rows_factions))
+      Error(Nil) -> rows_factions
+    },
+  )
+}
+
+/// The weapon folders whose shared attack the retail record does not support.
+const unsupported_folders = ["Hammer_2H", "Scythe", "Spear_2H"]
+
+/// The family of what the candidate holds, or the reason it gives none.
+fn family_held(held held: Held) -> Result(Family, Reason) {
+  case held {
+    NothingHeld -> Error(NoWeapon)
+    NoDisplayRow(display_id:) -> Error(NoDisplayRowFor(display_id:))
+    Held(item_slot_id:, ..) if item_slot_id != weapon_slot -> Error(NotAWeapon)
+    Held(model:, ..) ->
+      case folder_of(model:) {
+        None -> Error(NoSharedAttack(folder: None))
+        Some(folder) ->
+          case family_of_folder(folder:) {
+            Ok(family) -> Ok(family)
+            Error(Nil) ->
+              case list.contains(unsupported_folders, folder) {
+                True -> Error(HammerScytheSpear(folder:))
+                False -> Error(NoSharedAttack(folder: Some(folder)))
+              }
+          }
+      }
+  }
+}
+
+/// Whether a player of either faction may attack a unit of the faction.
+fn attackable(levels levels: Levels, faction faction: Int) -> Bool {
+  faction_level.attackable_by(
+    levels:,
+    player: faction_level.exile_faction,
+    unit: faction,
+  )
+  || faction_level.attackable_by(
+    levels:,
+    player: faction_level.dominion_faction,
+    unit: faction,
+  )
+}
+
+/// The in-memory auto-attack rows of a creature's spells, in turn.
+fn rows_of(
+  creature_id creature_id: Int,
+  spells spells: List(Int),
+) -> List(creature_auto_attack.Row) {
+  list.index_map(spells, fn(spell4_id, order_index) {
+    creature_auto_attack.Row(creature_id:, spell4_id:, order_index:)
+  })
+}
+
+/// The first spell the load's check of an auto-attack row refuses for the creature, with
+/// its sentence.
+fn first_refused(
+  creature_id creature_id: Int,
+  spells spells: List(Int),
+  tables tables: table_store.Tables,
+) -> Result(#(Int, String), Nil) {
+  list.find_map(rows_of(creature_id:, spells:), fn(row) {
+    creature_auto_attack.refusal_of(row:, tables:, kind_creature_ids: set.new())
+    |> result.map(fn(rule) { #(row.spell4_id, rule) })
+  })
+}
+
+/// The guess of one candidate, or the reason it keeps the punch.
+fn judge_one(
+  candidate candidate: Candidate,
+  tables tables: table_store.Tables,
+  levels levels: Levels,
+) -> Result(Guess, Punch) {
+  let spawns = list.length(candidate.spawn_factions)
+  let punch = fn(reason) {
+    Punch(creature_id: candidate.creature_id, reason:, spawns:)
+  }
+  use <- bool.guard(candidate.has_own_attack_row, Error(punch(HasRow)))
+  use <- bool.guard(!candidate.fights, Error(punch(TakesNoPartInCombat)))
+  use <- bool.guard(
+    !list.any(candidate.spawn_factions, fn(faction) {
+      attackable(levels:, faction:)
+    }),
+    Error(punch(NoPlayerCanAttack)),
+  )
+  use family <- result.try(
+    family_held(held: candidate.held) |> result.map_error(punch),
+  )
+  let spells = spells_of(family:)
+  case first_refused(creature_id: candidate.creature_id, spells:, tables:) {
+    Ok(#(spell4_id, rule)) -> Error(punch(GuessRefused(spell4_id:, rule:)))
+    Error(Nil) ->
+      Ok(Guess(
+        creature_id: candidate.creature_id,
+        spells:,
+        basis: HeldWeapon(family),
+        spawns:,
+      ))
+  }
+}
+
+/// The guesses and the creatures that keep the punch, in the order of the candidates.
+pub fn judge(
+  candidates candidates: List(Candidate),
+  tables tables: table_store.Tables,
+) -> Derived {
+  let levels = faction_level.build(tables:)
+  let judged =
+    list.map(candidates, fn(candidate) {
+      judge_one(candidate:, tables:, levels:)
+    })
+  Derived(
+    guesses: list.filter_map(judged, fn(one) { one }),
+    punching: list.filter_map(judged, fn(one) {
+      case one {
+        Ok(..) -> Error(Nil)
+        Error(punch) -> Ok(punch)
+      }
+    }),
+  )
+}
+
+/// The derived guesses as in-memory auto-attack rows for `creature_kind.select`.
+pub fn guess_rows(derived derived: Derived) -> List(creature_auto_attack.Row) {
+  list.flat_map(derived.guesses, fn(guess) {
+    rows_of(creature_id: guess.creature_id, spells: guess.spells)
+  })
+}
+
+/// The whole derivation for a load: every creature with a spawn, judged. `spawns` holds the
+/// Creature2 id and the faction of each stored spawn the server starts as a NonPlayer.
+pub fn plan(
+  tables tables: table_store.Tables,
+  kill_named kill_named: Set(Int),
+  kind_rows kind_rows: List(creature_kind.Row),
+  special_rows special_rows: List(creature_special.Row),
+  auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  spawns spawns: List(#(Int, Int)),
+  factions factions: Factions,
+) -> Derived {
+  let with_attack_row =
+    set.union(
+      set.from_list(list.map(kind_rows, fn(row) { row.creature_id })),
+      set.from_list(list.map(auto_attack_rows, fn(row) { row.creature_id })),
+    )
+  let with_any_row =
+    set.union(
+      with_attack_row,
+      set.from_list(list.map(special_rows, fn(row) { row.creature_id })),
+    )
+  let spawn_factions =
+    list.fold(list.reverse(spawns), dict.new(), fn(found, spawn) {
+      dict.upsert(found, spawn.0, fn(held) {
+        [spawn.1, ..option.unwrap(held, [])]
+      })
+    })
+  let candidates =
+    dict.keys(spawn_factions)
+    |> list.sort(int.compare)
+    |> list.filter_map(fn(creature_id) {
+      creature2.get(tables:, id: id.Creature2Id(creature_id))
+    })
+    |> list.map(fn(creature) {
+      candidate_of(
+        creature:,
+        tables:,
+        kill_named:,
+        with_attack_row:,
+        with_any_row:,
+        spawn_factions:,
+        factions:,
+      )
+    })
+  judge(candidates:, tables:)
+}
+
+/// The Creature2 id and faction of each stored spawn row the server starts as a NonPlayer, the
+/// spawns the plan counts. A Turret row is not one: it starts as a fighting Turret only for a
+/// creature with a kind row, so a guess would change what it is.
+pub fn nonplayer_spawns(rows rows: List(Row)) -> List(#(Int, Int)) {
+  list.filter_map(rows, fn(row) {
+    case creature_unit_type.of_entity_type(entity_type: row.entity_type) {
+      Ok(creature_unit_type.NonPlayer) -> Ok(#(row.creature_id, row.faction_id))
+      Ok(creature_unit_type.Turret) | Error(Nil) -> Error(Nil)
+    }
+  })
+}
+
+/// The plan of a content load, over the stored spawn rows and the table rows it reads: what
+/// the load and the coverage measure both derive.
+pub fn plan_of_rows(
+  tables tables: table_store.Tables,
+  kind_rows kind_rows: List(creature_kind.Row),
+  special_rows special_rows: List(creature_special.Row),
+  auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  spawn_rows spawn_rows: List(Row),
+  factions factions: Factions,
+) -> Derived {
+  plan(
+    tables:,
+    kill_named: combatant.kill_named(tables:),
+    kind_rows:,
+    special_rows:,
+    auto_attack_rows:,
+    spawns: nonplayer_spawns(rows: spawn_rows),
+    factions:,
+  )
+}
+
+/// The sentence of a reason, for the coverage lines.
+pub fn describe_reason(reason reason: Reason) -> String {
+  case reason {
+    HasRow -> "has an attack row of its own"
+    TakesNoPartInCombat -> "takes no part in combat"
+    NoPlayerCanAttack -> "no player faction can attack it"
+    NoWeapon -> "holds no weapon"
+    NoDisplayRowFor(display_id:) ->
+      "its weapon's display row "
+      <> int.to_string(display_id)
+      <> " is not in the client's ItemDisplay"
+    NotAWeapon -> "holds an item that is not a weapon"
+    HammerScytheSpear(folder:) ->
+      "holds a "
+      <> folder
+      <> ", whose shared attack the retail record does not support"
+    NoSharedAttack(folder: Some(folder)) ->
+      "holds a " <> folder <> ", which has no shared attack"
+    NoSharedAttack(folder: None) -> "holds a weapon with no model folder"
+    GuessRefused(spell4_id:, rule:) ->
+      "its guessed Spell4 "
+      <> int.to_string(spell4_id)
+      <> " is refused: "
+      <> rule
+  }
+}
+
+/// "creatures C, spawns S".
+fn counts(creatures creatures: Int, spawns spawns: Int) -> String {
+  "creatures "
+  <> int.to_string(creatures)
+  <> ", spawns "
+  <> int.to_string(spawns)
+}
+
+/// The lines that count the guessed and punching creatures by basis and reason.
+pub fn report(derived derived: Derived) -> List(String) {
+  let guessed =
+    "attack guess, guessed from the held weapon (a marked guess): "
+    <> counts(
+      creatures: list.length(derived.guesses),
+      spawns: list.fold(derived.guesses, 0, fn(sum, guess) {
+        sum + guess.spawns
+      }),
+    )
+  let by_reason =
+    list.fold(derived.punching, dict.new(), fn(found, punch) {
+      dict.upsert(found, describe_reason(reason: punch.reason), fn(held) {
+        let #(creatures, spawns) = option.unwrap(held, #(0, 0))
+        #(creatures + 1, spawns + punch.spawns)
+      })
+    })
+  let punching =
+    dict.to_list(by_reason)
+    |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
+    |> list.map(fn(reason) {
+      "attack guess, still punching, "
+      <> reason.0
+      <> ": "
+      <> counts(creatures: reason.1.0, spawns: reason.1.1)
+    })
+  [guessed, ..punching]
+}
+
+/// What the rule leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Creatures with no attack row of their own",
+      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature, and the coverage measure counts each such creature by reason. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell. A creature that fights only through a look it shares, a species word, a turret or a no-strike rule is not read for a guess. A creature with no stored spawn, one placed only by a kill objective or summoned, is not read for a guess either, so it punches",
+    ),
+  ]
+}
