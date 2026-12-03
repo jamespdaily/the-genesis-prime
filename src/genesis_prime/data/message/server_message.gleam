@@ -145,6 +145,7 @@ import genesis_prime/data/message/unit_properties_changed.{
 }
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
 import genesis_prime/data/message/unit_stealth.{type UnitStealth}
+import genesis_prime/data/message/unit_tag.{type UnitTag}
 import genesis_prime/data/message/unit_target.{type UnitTarget}
 import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
@@ -245,6 +246,7 @@ pub type ServerMessage {
   UnitDeathState(message: UnitDeathState)
   UnitTarget(message: UnitTarget)
   UnitThreat(message: UnitThreat)
+  UnitTag(message: UnitTag)
   UnitCombatState(message: UnitCombatState)
   UnitStealth(message: UnitStealth)
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
@@ -520,6 +522,7 @@ pub fn decode(
     0x088C -> decoded(body, message_id, unit_death_state.decode, UnitDeathState)
     0x0908 -> decoded(body, message_id, unit_target.decode, UnitTarget)
     0x090A -> decoded(body, message_id, unit_threat.decode, UnitThreat)
+    0x093E -> decoded(body, message_id, unit_tag.decode, UnitTag)
     0x089A ->
       decoded(body, message_id, unit_combat_state.decode, UnitCombatState)
     0x08F5 -> decoded(body, message_id, unit_stealth.decode, UnitStealth)
@@ -646,6 +649,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitDeathState(..) -> "unit_death_state"
     UnitTarget(..) -> "unit_target"
     UnitThreat(..) -> "unit_threat"
+    UnitTag(..) -> "unit_tag"
     UnitCombatState(..) -> "unit_combat_state"
     UnitStealth(..) -> "unit_stealth"
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"

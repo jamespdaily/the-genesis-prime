@@ -1189,6 +1189,7 @@ fn tell_of(
       place: attacker.place,
       seq: attacker.move_seq,
       hit_radius: attacker.hit_radius,
+      dead: attacker.vitals.health == 0,
       rolls:,
     ),
     offence:,

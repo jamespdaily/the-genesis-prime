@@ -3000,6 +3000,18 @@ fields = [
 ]
 
 [[message]]
+id = 0x093E
+name = "unit_tag"
+direction = "server_to_client"
+evidence = "0x140097f70"
+summary = "who tagged a unit: the unit, the tagging unit and a group; the client sets the unit's tagger from them (SetUnitTagger), does nothing for an unknown unit or its own, and clears the tag when both ids are 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140097f70", named_by = "0x14045bcd0" },
+  { name = "tagger_unit_id", kind = "unsigned", bits = 32, evidence = "0x140097f70", named_by = "0x14045bcd0" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140097f70", named_by = "0x14045bcd0" },
+]
+
+[[message]]
 id = 0x089A
 name = "unit_combat_state"
 direction = "server_to_client"
