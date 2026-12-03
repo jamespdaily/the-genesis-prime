@@ -504,7 +504,8 @@ pub fn edit(
 /// The tables without the tables of these entries that their edits hold, so that tables kept
 /// beyond the load that read them (the checks of a summon) do not hold the ones only the load
 /// reads. A table in a stored value is left, since the term holds it whatever this value does.
-/// A read of a dropped table stops the caller, never gives an empty one.
+/// A read of a dropped table stops the caller, never gives an empty one, unless a stored value
+/// also holds a table of that name: the read then finds the stored one (no caller makes such a table).
 pub fn without(tables tables: Tables, entries entries: List(Entry)) -> Tables {
   Tables(
     ..tables,
