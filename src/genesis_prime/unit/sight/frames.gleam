@@ -19,6 +19,8 @@ import genesis_prime/data/message/movement_kind_10.{MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{MovementKind13}
 import genesis_prime/data/message/movement_kind_21.{MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_kind_5.{MovementKind5}
+import genesis_prime/data/message/movement_mode.{MovementMode}
 import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
 import genesis_prime/data/message/movement_path.{MovementPath}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -62,6 +64,9 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
@@ -410,23 +415,43 @@ pub fn unit_moved_frame(
   server_time_ms server_time_ms: Int,
   commands commands: List(RelayedMovement),
 ) -> Frame {
-  moved_frame(unit_id:, server_time_ms:, kept: 0, commands:)
+  moved_frame(unit_id:, server_time_ms:, reset: 0, kept: 0, commands:)
 }
 
 /// 0x638 for a creature the server moves: the reset bit 0 and the kept bit 1, which
 /// the client stores as the unit's ground-follow flag and which turns its ground lift on
 /// (`unit.ground_lift.server_commands`).
+///
+/// `replaces_route` is the reset bit: set when the viewer's copy of the creature walks a route and this frame
+/// replaces that walk by anything else, which clears the client's whole movement of the unit, the route walk
+/// included (the first frame after a `Routed` path; `opcode.0x638`, the reset bit, read by the client's handler
+/// and not run live: a live check settles it). Every other creature frame keeps it clear.
 fn creature_moved_frame(
   unit_id unit_id: Int,
   server_time_ms server_time_ms: Int,
+  replaces_route replaces_route: Bool,
   commands commands: List(RelayedMovement),
 ) -> Frame {
-  moved_frame(unit_id:, server_time_ms:, kept: 1, commands:)
+  moved_frame(
+    unit_id:,
+    server_time_ms:,
+    reset: bool_bit(replaces_route),
+    kept: 1,
+    commands:,
+  )
+}
+
+fn bool_bit(set: Bool) -> Int {
+  case set {
+    True -> 1
+    False -> 0
+  }
 }
 
 fn moved_frame(
   unit_id unit_id: Int,
   server_time_ms server_time_ms: Int,
+  reset reset: Int,
   kept kept: Int,
   commands commands: List(RelayedMovement),
 ) -> Frame {
@@ -435,7 +460,7 @@ fn moved_frame(
       UnitMovement(
         unit_id:,
         server_time: server_time_ms,
-        reset_movement: 0,
+        reset_movement: reset,
         kept:,
         commands:,
       ),
@@ -463,9 +488,13 @@ pub fn path_frame(
   unit_id unit_id: Int,
   path path: creature_path.Path,
   face face: Option(Face),
+  now_ms now_ms: Int,
+  replaces_route replaces_route: Bool,
 ) -> Option(Frame) {
   case path {
     creature_path.Standing(..) -> None
+    creature_path.Routed(key:, base_ms:, cycles:, ..) ->
+      Some(route_frame(entered:, unit_id:, key:, base_ms:, cycles:, now_ms:))
     creature_path.Timed(first:, rest:, turned_to:) -> {
       let server_time = fn(monotonic_ms) {
         server_clock.server_time(
@@ -497,6 +526,7 @@ pub fn path_frame(
       Some(creature_moved_frame(
         unit_id:,
         server_time_ms: server_time(first.0),
+        replaces_route:,
         commands: list.flatten([
           [relayed_movement.Time(MovementTime(time: server_time(first.0)))],
           [move],
@@ -520,21 +550,82 @@ pub fn path_frame(
               monotonic_ms: started_ms,
             )
           Some(
-            creature_moved_frame(unit_id:, server_time_ms: time, commands: [
-              relayed_movement.Time(MovementTime(time:)),
-              relayed_movement.Path(MovementPath(
-                points: list.map(points, vector_of),
-                speed:,
-                path_type: 0,
-                mode: 0,
-              )),
-              ..path_defaults(face:)
-            ]),
+            creature_moved_frame(
+              unit_id:,
+              server_time_ms: time,
+              replaces_route:,
+              commands: [
+                relayed_movement.Time(MovementTime(time:)),
+                relayed_movement.Path(MovementPath(
+                  points: list.map(points, vector_of),
+                  speed:,
+                  path_type: 0,
+                  mode: 0,
+                )),
+                ..path_defaults(face:)
+              ],
+            ),
           )
         }
       }
     }
   }
+}
+
+/// 0x638 for a creature that walks its route (`creature_path.Routed`): kind 0, the connection's own time `now_ms`
+/// (the time offset below is the route's elapsed time at that same moment, so the elapsed time is counted once; with
+/// the walk's start time as the command time instead, a start before the clock's oldest kept sample would place
+/// the unit far from where it was meant, `movement_command.kind_0`), the walk mode 0, the state, move and rotation
+/// defaults, each with its blend bit 1, so the client takes the pace and the facing from the route
+/// (`movement_command.kind_5.pace_and_facing`), and kind 5: the spline, the data's speed as a 32-bit float
+/// (-1.0 is the spline's own timing), start position 0, the offset as the half floats it was rounded to, the walk
+/// mode and `creature_route_phase.time_offset`, with blend 0 and the two unread bits 0
+/// (`movement_command.kind_5.fields`).
+fn route_frame(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  key key: creature_route_book.RouteKey,
+  base_ms base_ms: Int,
+  cycles cycles: Int,
+  now_ms now_ms: Int,
+) -> Frame {
+  let #(route, row) = creature_route_book.found(key:)
+  let time =
+    server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: now_ms,
+    )
+  let #(offset_x, offset_y, offset_z) = creature_route.offset_bits(route:)
+  creature_moved_frame(
+    unit_id:,
+    server_time_ms: time,
+    replaces_route: False,
+    commands: [
+      relayed_movement.Time(MovementTime(time:)),
+      relayed_movement.Mode(MovementMode(mode: 0)),
+      relayed_movement.StateDefault(MovementKind26(blends: 1)),
+      relayed_movement.MoveDefault(MovementKind13(blends: 1)),
+      relayed_movement.RotationDefault(MovementKind21(blends: 1)),
+      relayed_movement.SplineWalk(MovementKind5(
+        spline_id: row.spline_id,
+        speed: float32.to_bits(row.speed),
+        start_position: 0,
+        offset_x:,
+        offset_y:,
+        offset_z:,
+        mode: row.mode,
+        time_offset: creature_route_phase.time_offset(
+          route:,
+          base_ms:,
+          cycles:,
+          now_ms:,
+        ),
+        blends: 0,
+        unread_11: 0,
+        unread_12: 0,
+      )),
+    ],
+  )
 }
 
 /// 0x638 for a creature that stands at `place` from monotonic time `at_ms`, though
@@ -551,17 +642,23 @@ pub fn placed_frame(
   unit_id unit_id: Int,
   place place: Place,
   at_ms at_ms: Int,
+  replaces_route replaces_route: Bool,
 ) -> Frame {
   let time =
     server_clock.server_time(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: at_ms,
     )
-  creature_moved_frame(unit_id:, server_time_ms: time, commands: [
-    relayed_movement.Time(MovementTime(time:)),
-    relayed_movement.Position(player_unit.standing(place:).0),
-    ..stopped(state_flags: on_the_ground_flag)
-  ])
+  creature_moved_frame(
+    unit_id:,
+    server_time_ms: time,
+    replaces_route:,
+    commands: [
+      relayed_movement.Time(MovementTime(time:)),
+      relayed_movement.Position(player_unit.standing(place:).0),
+      ..stopped(state_flags: on_the_ground_flag)
+    ],
+  )
 }
 
 /// Bit 0x100, on the ground, is what lets the client's ground lift pull a unit above the
@@ -659,10 +756,12 @@ pub fn face_frame(
       )
     }
   }
-  creature_moved_frame(unit_id:, server_time_ms: time, commands: [
-    relayed_movement.Time(MovementTime(time:)),
-    turn,
-  ])
+  creature_moved_frame(
+    unit_id:,
+    server_time_ms: time,
+    replaces_route: False,
+    commands: [relayed_movement.Time(MovementTime(time:)), turn],
+  )
 }
 
 fn face_point(x x: Float, y y: Float, z z: Float) -> RelayedMovement {

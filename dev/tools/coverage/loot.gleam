@@ -19,7 +19,6 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store.{type Tables}
-import genesis_prime/platform/store/worker
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_unit_type
 import gleam/dict
@@ -28,23 +27,17 @@ import gleam/list
 import gleam/result
 import pog
 import tools/coverage/gaps
+import tools/coverage/play_row
 import tools/coverage/sql
-import tools/dev_database
 
 /// The row of the measure for the play database, or why it cannot be measured.
 pub fn report(tables tables: Tables) -> String {
-  case dev_database.connect() {
-    Error(failure) ->
-      "The loot coverage needs the play database: "
-      <> dev_database.describe(failure, "read the spawns and the drop lists")
-    Ok(db) ->
-      case row(db:, tables:) {
-        Ok(text) -> text
-        Error(error) ->
-          "The loot coverage needs the spawn and drop list tables (run the migrations and the imports on the play database): "
-          <> worker.describe_query_error(error)
-      }
-  }
+  play_row.report(
+    what: "loot",
+    reads: "read the spawns and the drop lists",
+    tables: "spawn and drop list tables",
+    row: fn(db) { row(db:, tables:) },
+  )
 }
 
 /// The row of the measure from the database's spawns and lists over the client's tables.

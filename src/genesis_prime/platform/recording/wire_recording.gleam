@@ -14,7 +14,7 @@
 ////           "character_slots":14}
 ////           the game connection's header adds, when it holds them, "camp_countdown_ms":20000,
 ////           "dev_commands":1 and "content":{"spawn_sha256":..,"spawn_rows":..,
-////           "rows_sha256":..,"ground_sha256":..} (none for the STS and auth rules)
+////           "rows_sha256":..,"routes_sha256":..,"ground_sha256":..} (none for the STS and auth rules)
 //// an input {"sequence":41,"monotonic_ms":..,"filetime":..,"in":"read","bytes":"<hex>"}
 ////          {"sequence":43,"monotonic_ms":..,"filetime":..,"in":"answered","outcome":"answer"}
 ////          {"sequence":47,"monotonic_ms":..,"filetime":..,"in":"timer_fired","timer":2}
@@ -65,6 +65,7 @@
 ////   A replay gets the same messages and answers by running the real services.
 
 import genesis_prime/data/content/manifest.{type Manifest, Manifest}
+import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now, Now}
@@ -278,6 +279,7 @@ fn manifest_json(manifest: Manifest) -> Json {
     #("spawn_sha256", json.string(manifest.spawn_sha256)),
     #("spawn_rows", json.int(manifest.spawn_rows)),
     #("rows_sha256", json.string(manifest.rows_sha256)),
+    #("routes_sha256", json.string(manifest.routes_sha256)),
     #("ground_sha256", json.string(manifest.ground_sha256)),
   ])
 }
@@ -543,9 +545,23 @@ fn manifest_decoder() -> decode.Decoder(Manifest) {
   use spawn_sha256 <- decode.field("spawn_sha256", decode.string)
   use spawn_rows <- decode.field("spawn_rows", decode.int)
   use rows_sha256 <- decode.field("rows_sha256", decode.string)
+  // A header written before the route rows were digested has no such field: its
+  // creatures walked no routes, so it holds the digest of no route rows, and a
+  // replay over any route rows refuses it as other content.
+  use routes_sha256 <- decode.optional_field(
+    "routes_sha256",
+    digest.of_lines([]),
+    decode.string,
+  )
   use ground_sha256 <- decode.field("ground_sha256", decode.string)
   let manifest =
-    Manifest(spawn_sha256:, spawn_rows:, rows_sha256:, ground_sha256:)
+    Manifest(
+      spawn_sha256:,
+      spawn_rows:,
+      rows_sha256:,
+      routes_sha256:,
+      ground_sha256:,
+    )
   case manifest.check(manifest:) {
     Ok(Nil) -> decode.success(manifest)
     Error(invalid) -> decode.failure(manifest, manifest.describe(invalid:))

@@ -483,6 +483,7 @@ pub fn player_appeared(
           | start_movement.Platform(_)
           | start_movement.TimedPath(_)
           | start_movement.Path(_)
+          | start_movement.SplineWalk(_)
           | start_movement.Velocity(_)
           | start_movement.VelocityDefault(_)
           | start_movement.MoveAsked(_)
@@ -827,6 +828,11 @@ pub fn viewer_takes(
             unit_id:,
             path:,
             face: shown.face_of(picture: entered.shown, unit_id:),
+            now_ms: now.monotonic_ms,
+            replaces_route: shown.walks_a_route(
+              picture: entered.shown,
+              unit_id:,
+            ),
           )
         {
           Some(frame) -> [out.Write(frame)]
@@ -853,6 +859,10 @@ pub fn viewer_takes(
             unit_id:,
             place:,
             at_ms:,
+            replaces_route: shown.walks_a_route(
+              picture: entered.shown,
+              unit_id:,
+            ),
           )),
         ],
       )
@@ -1296,6 +1306,7 @@ fn position_commands(
       relayed_movement.Position(position) -> Ok(position)
       relayed_movement.Time(..)
       | relayed_movement.Platform(..)
+      | relayed_movement.SplineWalk(..)
       | relayed_movement.TimedPath(..)
       | relayed_movement.Path(..)
       | relayed_movement.Velocity(..)

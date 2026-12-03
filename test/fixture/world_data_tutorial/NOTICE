@@ -5,3 +5,5 @@ are, under that repository's licence, the GNU Affero General Public License, ver
 as this project's). The tests import it as the world database's own rows: the tutorial's
 hologram (73619), one Start Arrow (73707), the four mount displays (74781 to 74784) and a unit beside
 them that has no visibility prerequisite (74787).
+
+test/fixture/world_data_tutorial/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

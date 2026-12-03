@@ -673,6 +673,75 @@ limit $3::int;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_spawn_routes` query
+/// defined in `./src/genesis_prime/root/content/sql/load_spawn_routes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadSpawnRoutesRow {
+  LoadSpawnRoutesRow(
+    spawn_id: Int,
+    world_id: Int,
+    spline_id: Int,
+    mode: Int,
+    speed: Float,
+    offset_x: Float,
+    offset_y: Float,
+    offset_z: Float,
+  )
+}
+
+/// Every spawn's route in spawn order, with the world of its spawn: the load builds the route book from these rows
+/// and the client's splines (genesis_prime/root/content/spawn_route). The checks run on the rows, not in SQL.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_spawn_routes(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadSpawnRoutesRow), pog.QueryError) {
+  let decoder = {
+    use spawn_id <- decode.field(0, decode.int)
+    use world_id <- decode.field(1, decode.int)
+    use spline_id <- decode.field(2, decode.int)
+    use mode <- decode.field(3, decode.int)
+    use speed <- decode.field(4, decode.float)
+    use offset_x <- decode.field(5, decode.float)
+    use offset_y <- decode.field(6, decode.float)
+    use offset_z <- decode.field(7, decode.float)
+    decode.success(LoadSpawnRoutesRow(
+      spawn_id:,
+      world_id:,
+      spline_id:,
+      mode:,
+      speed:,
+      offset_x:,
+      offset_y:,
+      offset_z:,
+    ))
+  }
+
+  "-- Every spawn's route in spawn order, with the world of its spawn: the load builds the route book from these rows
+-- and the client's splines (genesis_prime/root/content/spawn_route). The checks run on the rows, not in SQL.
+select
+  spawn_route.spawn_id,
+  spawn.world_id,
+  spawn_route.spline_id,
+  spawn_route.mode,
+  spawn_route.speed,
+  spawn_route.offset_x,
+  spawn_route.offset_y,
+  spawn_route.offset_z
+from spawn_route
+join spawn on spawn.id = spawn_route.spawn_id
+order by spawn_route.spawn_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_tutorial_quests` query
 /// defined in `./src/genesis_prime/root/content/sql/load_tutorial_quests.sql`.
 ///

@@ -64,6 +64,7 @@ import genesis_prime/data/message/movement_time.{MovementTime}
 import genesis_prime/data/message/movement_velocity.{MovementVelocity}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
@@ -801,6 +802,154 @@ pub fn the_client_message_module_reads_each_by_its_number_test() -> Nil {
         as "the message names its own number"
       assert client_message.encode(message) == Ok(body)
         as "and encodes back to the body"
+    },
+  )
+}
+
+// ---- the server walks a unit along a route: kind 5 in a 0x638 and in a unit's start ----
+
+/// The data of a kind 5 in wire order after its 5 bits (`0x140c1f070`, `movement_command.kind_5.fields`):
+/// the spline id, the speed and the start position as 32-bit floats, the three offset half floats,
+/// the 4-bit walk mode, the 32-bit time offset and the blend bit and the two unread bits, packed here
+/// by the test's own packer, so a field at the wrong width or place shows.
+fn kind_5_data(
+  spline_id spline_id: Int,
+  speed speed: Int,
+  offset offset: #(Int, Int, Int),
+  mode mode: Int,
+  time_offset time_offset: Int,
+) -> List(Bits) {
+  [
+    u32(spline_id),
+    u32(speed),
+    u32(0),
+    half(offset.0),
+    half(offset.1),
+    half(offset.2),
+    #(4, mode),
+    u32(time_offset),
+    bit(0),
+    bit(0),
+    bit(0),
+  ]
+}
+
+/// A 0x638 for unit 0x0102 at server time 0x0A0B holding the commands, each a kind and its data.
+fn unit_movement_body(commands: List(#(Int, List(Bits)))) -> BitArray {
+  message_support.packed([
+    u32(0x0102),
+    u32(0x0A0B),
+    bit(0),
+    bit(1),
+    #(5, list.length(commands)),
+    ..list.flat_map(commands, fn(command) { [#(5, command.0), ..command.1] })
+  ])
+}
+
+/// What a 0x638 holding a kind 5 reads and writes back as: the same bytes. The kinds the server writes
+/// for a unit that walks a route are a time (kind 0) and the walk (kind 5).
+pub fn a_kind_5_in_a_0x638_reads_and_writes_back_the_same_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Speed -1.0 (0xBF800000) is the spline's own timing, and is kept as a 32-bit float; the offsets are
+  // half floats: 4.0 (0x4400), 0.0 and -2.0 (0xC000).
+  let body =
+    unit_movement_body([
+      #(0, [u32(0x0A0B)]),
+      #(
+        5,
+        kind_5_data(
+          spline_id: 14_061,
+          speed: 0xBF800000,
+          offset: #(0x4400, 0, 0xC000),
+          mode: 2,
+          time_offset: 123_456,
+        ),
+      ),
+    ])
+  let assert Ok(movement) = unit_movement.decode(body)
+    as "0x140c1f070: the client's reader takes a kind 5 in a 0x638 (the server may send it)"
+  assert movement.commands
+    == [
+      relayed_movement.Time(MovementTime(time: 0x0A0B)),
+      relayed_movement.SplineWalk(MovementKind5(
+        spline_id: 14_061,
+        speed: 0xBF800000,
+        start_position: 0,
+        offset_x: 0x4400,
+        offset_y: 0,
+        offset_z: 0xC000,
+        mode: 2,
+        time_offset: 123_456,
+        blends: 0,
+        unread_11: 0,
+        unread_12: 0,
+      )),
+    ]
+    as "the commands are a time and the walk, with speed -1.0's bits kept"
+  assert unit_movement.encode(movement) == Ok(body)
+    as "the record writes back to the bytes it was read from"
+}
+
+/// The same record in a unit's start, whose command list is `start_movement`.
+pub fn a_kind_5_in_a_units_start_reads_and_writes_back_the_same_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body =
+    message_support.packed([
+      #(5, 5),
+      ..kind_5_data(
+        spline_id: 7,
+        speed: 0x40A00000,
+        offset: #(0, 0, 0),
+        mode: 8,
+        time_offset: 0xFFFF_FFFF,
+      )
+    ])
+  let assert Ok(#(read, reader)) =
+    start_movement.read(bit_stream.new_reader(body))
+    as "0x140c1f070: the client's reader takes a kind 5 in a unit's command list"
+  assert bit_stream.finish_reading(reader) == Ok(Nil)
+    as "the record takes every bit of its layout"
+  assert read
+    == start_movement.SplineWalk(MovementKind5(
+      spline_id: 7,
+      speed: 0x40A00000,
+      start_position: 0,
+      offset_x: 0,
+      offset_y: 0,
+      offset_z: 0,
+      mode: 8,
+      time_offset: 0xFFFF_FFFF,
+      blends: 0,
+      unread_11: 0,
+      unread_12: 0,
+    ))
+    as "the unit's start reads it as the spline walk"
+  assert start_movement.write(bit_stream.new_writer(), read)
+    |> bit_stream.finish
+    == Ok(body)
+    as "the record writes back to the bytes it was read from"
+}
+
+/// Every field of the record at its widest and narrowest, through the 0x638 reader and writer.
+pub fn a_kind_5_round_trips_over_its_field_ranges_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #(0, 0, #(0, 0, 0), 0, 0),
+      #(0xFFFF_FFFF, 0xFFFFFFFF, #(0xFFFF, 0xFFFF, 0xFFFF), 15, 0xFFFF_FFFF),
+      #(1, 0xBF800000, #(0x7BFF, 0xFBFF, 0x0001), 8, 1),
+      #(3617, 0x3F800000, #(0x4400, 0, 0xC000), 3, 1000),
+    ],
+    fn(row) {
+      let #(spline_id, speed, offset, mode, time_offset) = row
+      let body =
+        unit_movement_body([
+          #(5, kind_5_data(spline_id:, speed:, offset:, mode:, time_offset:)),
+        ])
+      let assert Ok(movement) = unit_movement.decode(body)
+        as "a kind 5 of any field value is read"
+      assert unit_movement.encode(movement) == Ok(body)
+        as "and written back to the same bytes"
     },
   )
 }

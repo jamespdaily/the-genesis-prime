@@ -43,7 +43,6 @@ import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, type SummonChecks, type WorldSpawns, Row,
 }
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
-import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -151,11 +150,7 @@ pub fn import_row(
 /// as text, in the record's order, one row to a line, so a row changed, added or
 /// dropped changes it.
 pub fn rows_digest(rows rows: List(Row)) -> String {
-  rows
-  |> list.map(row_text)
-  |> string.join("\n")
-  |> bit_array.from_string
-  |> digest.sha256
+  digest.of_lines(list.map(rows, row_text))
 }
 
 fn row_text(row: Row) -> String {

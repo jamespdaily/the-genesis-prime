@@ -8,6 +8,51 @@ import gleam/dynamic/decode
 import gleam/option.{type Option}
 import pog
 
+/// A row you get from running the `delete_removed_routes` query
+/// defined in `./dev/tools/import_world_data/sql/delete_removed_routes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteRemovedRoutesRow {
+  DeleteRemovedRoutesRow(removed: Int)
+}
+
+/// Deletes the routes of the world-database spawns whose row id is not among the routes of the
+/// file (`$1` is every row id the route file names), and leaves the routes of any other source
+/// alone. Gives how many were deleted.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_removed_routes(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(DeleteRemovedRoutesRow), pog.QueryError) {
+  let decoder = {
+    use removed <- decode.field(0, decode.int)
+    decode.success(DeleteRemovedRoutesRow(removed:))
+  }
+
+  "-- Deletes the routes of the world-database spawns whose row id is not among the routes of the
+-- file (`$1` is every row id the route file names), and leaves the routes of any other source
+-- alone. Gives how many were deleted.
+with removed as (
+  delete from spawn_route
+  using spawn
+  where spawn_route.spawn_id = spawn.id
+    and spawn.source = 'world_database'
+    and spawn.source_row <> all($1::int[])
+  returning 1
+)
+select count(*)::int as removed from removed;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_removed_spawns` query
 /// defined in `./dev/tools/import_world_data/sql/delete_removed_spawns.sql`.
 ///
@@ -117,6 +162,90 @@ where id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `upsert_spawn_routes` query
+/// defined in `./dev/tools/import_world_data/sql/upsert_spawn_routes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UpsertSpawnRoutesRow {
+  UpsertSpawnRoutesRow(written: Int)
+}
+
+/// Writes one batch of the world database's spawn routes (one array for each column, in the
+/// order of the rows) to the routes of the `world_database` spawns with those row ids: a spawn
+/// with no route gets one, a route whose values differ is updated and keeps its spawn, and a
+/// route that is the same is left alone. A spawn of another source that has an equal row id is
+/// not touched. Gives how many routes were written (inserted or changed). A row the schema
+/// refuses fails the statement, naming the constraint.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn upsert_spawn_routes(
+  db: pog.Connection,
+  arg_1: List(Int),
+  arg_2: List(Int),
+  arg_3: List(Int),
+  arg_4: List(Float),
+  arg_5: List(Float),
+  arg_6: List(Float),
+  arg_7: List(Float),
+) -> Result(pog.Returned(UpsertSpawnRoutesRow), pog.QueryError) {
+  let decoder = {
+    use written <- decode.field(0, decode.int)
+    decode.success(UpsertSpawnRoutesRow(written:))
+  }
+
+  "-- Writes one batch of the world database's spawn routes (one array for each column, in the
+-- order of the rows) to the routes of the `world_database` spawns with those row ids: a spawn
+-- with no route gets one, a route whose values differ is updated and keeps its spawn, and a
+-- route that is the same is left alone. A spawn of another source that has an equal row id is
+-- not touched. Gives how many routes were written (inserted or changed). A row the schema
+-- refuses fails the statement, naming the constraint.
+with incoming as (
+  select *
+  from unnest(
+    $1::int[], $2::int[], $3::smallint[], $4::real[], $5::real[], $6::real[], $7::real[]
+  ) as t (source_row, spline_id, mode, speed, offset_x, offset_y, offset_z)
+),
+mapped as (
+  select spawn.id as spawn_id, incoming.spline_id, incoming.mode, incoming.speed,
+    incoming.offset_x, incoming.offset_y, incoming.offset_z
+  from incoming
+  join spawn on spawn.source = 'world_database' and spawn.source_row = incoming.source_row
+),
+written as (
+  insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z)
+  select spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z from mapped
+  on conflict (spawn_id) do update set
+    spline_id = excluded.spline_id,
+    mode = excluded.mode,
+    speed = excluded.speed,
+    offset_x = excluded.offset_x,
+    offset_y = excluded.offset_y,
+    offset_z = excluded.offset_z
+  where (spawn_route.spline_id, spawn_route.mode, spawn_route.speed, spawn_route.offset_x,
+         spawn_route.offset_y, spawn_route.offset_z)
+    is distinct from
+        (excluded.spline_id, excluded.mode, excluded.speed, excluded.offset_x,
+         excluded.offset_y, excluded.offset_z)
+  returning 1
+)
+select count(*)::int as written from written;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

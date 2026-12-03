@@ -1350,6 +1350,7 @@ fn last_position(
     | relayed_movement.Platform(_)
     | relayed_movement.TimedPath(_)
     | relayed_movement.Path(_)
+    | relayed_movement.SplineWalk(_)
     | relayed_movement.Velocity(_)
     | relayed_movement.VelocityDefault(_)
     | relayed_movement.MoveAsked(_)
@@ -2176,6 +2177,7 @@ fn relayed_kind(command: relayed_movement.RelayedMovement) -> Int {
     relayed_movement.Position(..) -> 2
     relayed_movement.TimedPath(..) -> 3
     relayed_movement.Path(..) -> 4
+    relayed_movement.SplineWalk(..) -> 5
     relayed_movement.Velocity(..) -> 8
     relayed_movement.VelocityDefault(..) -> 10
     relayed_movement.MoveAsked(..) -> 11

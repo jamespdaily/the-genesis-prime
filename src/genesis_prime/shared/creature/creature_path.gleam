@@ -34,12 +34,16 @@
 ////   creature and its viewers' connections read their inputs at.
 
 import genesis_prime/data/world/start_place.{type Facing, type Place}
+import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/creature/creature_route_book.{type RouteKey}
+import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
+import gleam_community/maths
 
 /// A creature's movement: standing at a place, running straight lines from `from`
 /// through each of `via` in order to `to`, started at monotonic time `started_ms`, at
@@ -61,6 +65,13 @@ pub type Path {
     rest: List(#(Int, Place)),
     turned_to: Option(Facing),
   )
+  /// A creature that walks its spawn's route (genesis_prime/shared/creature/creature_route), which the
+  /// key finds in the route book: `home` is the spawn's place, the one place that holds the world and the
+  /// zone, and the places of the walk are made from it. `base_ms` and `cycles` are the route's
+  /// own clock (genesis_prime/shared/creature/creature_route_phase): the monotonic time its elapsed
+  /// time was 0 and the one-way passes done. The client walks it from one kind 5 command, so no point,
+  /// time or arrival is held, and no timer ends it but a one-way route's restart.
+  Routed(key: RouteKey, home: Place, base_ms: Int, cycles: Int)
 }
 
 /// The most points a kind 4 path holds: its count is 10 bits
@@ -90,7 +101,46 @@ pub fn place_at(path path: Path, now_ms now_ms: Int) -> Place {
         Arrived -> to
         On(from:, via:, to:, into:) -> along_leg(from:, via:, to:, into:)
       }
+    Routed(key:, home:, base_ms:, cycles:) ->
+      routed_place(
+        key:,
+        home:,
+        elapsed_ms: routed_elapsed(key:, base_ms:, cycles:, now_ms:),
+      )
   }
+}
+
+/// The route's own elapsed time at `now_ms`.
+fn routed_elapsed(
+  key key: RouteKey,
+  base_ms base_ms: Int,
+  cycles cycles: Int,
+  now_ms now_ms: Int,
+) -> Int {
+  let #(route, _) = creature_route_book.found(key:)
+  creature_route_phase.elapsed_ms(route:, base_ms:, cycles:, now_ms:)
+}
+
+/// The place a route puts the unit at after `elapsed_ms` of it, made from `home`'s world and zone: the drawn
+/// point (offset applied) facing the way it walks, which a fight's turn leaves alone for a walking creature.
+fn routed_place(
+  key key: RouteKey,
+  home home: Place,
+  elapsed_ms elapsed_ms: Int,
+) -> Place {
+  let #(route, _) = creature_route_book.found(key:)
+  let at = creature_route.drawn_at(route:, elapsed_ms:)
+  let heading = creature_route.heading_at(route:, elapsed_ms:)
+  let facing = start_place.facing(home)
+  start_place.moved(place: home, x: at.0, y: at.1, z: at.2)
+  |> start_place.turned(facing: case heading.0 == 0.0 && heading.2 == 0.0 {
+    True -> facing
+    False ->
+      start_place.Facing(
+        ..facing,
+        yaw: maths.atan2(float.negate(heading.0), float.negate(heading.2)),
+      )
+  })
 }
 
 /// The place `into` units along the leg of a run that starts at `from`.
@@ -176,6 +226,18 @@ pub fn end(path path: Path) -> Place {
     Running(to:, ..) -> to
     Timed(first:, rest:, turned_to:) ->
       facing_of_turn(place: last_of(first:, rest:).1, turned_to:)
+    Routed(key:, home:, ..) -> {
+      // The terminal node of a one-way route; the start of every other (the fight never reads it).
+      let #(route, _) = creature_route_book.found(key:)
+      routed_place(
+        key:,
+        home:,
+        elapsed_ms: case creature_route_phase.pass_ms(route:) {
+          option.Some(pass) -> float.truncate(float.ceiling(pass))
+          option.None -> 0
+        },
+      )
+    }
   }
 }
 
@@ -285,6 +347,8 @@ pub fn arrives_ms(path path: Path, now_ms now_ms: Int) -> Int {
       let assert True = runs(speed:) as "a running path has a speed above 0"
       run_over_ms(from:, via:, to:, started_ms:, speed:)
     }
+    // A route that is walked never arrives: a throw from it always counts as a move.
+    Routed(..) -> now_ms + 1
   }
 }
 
@@ -310,7 +374,7 @@ fn run_over_ms(
 /// itself. What a viewer that arrives mid-path is sent.
 pub fn rest_of(path path: Path, now_ms now_ms: Int) -> Path {
   case path {
-    Standing(..) -> path
+    Standing(..) | Routed(..) -> path
     Running(from:, via:, to:, started_ms:, speed:) ->
       case now_ms < started_ms {
         True -> path
@@ -359,7 +423,9 @@ pub fn with_speed(
         True -> Running(from:, via:, to:, started_ms:, speed:)
         False -> Standing(at: place_at(path:, now_ms:))
       }
-    Standing(..) as unchanged | Timed(..) as unchanged -> unchanged
+    Standing(..) as unchanged
+    | Timed(..) as unchanged
+    | Routed(..) as unchanged -> unchanged
   }
 }
 
@@ -383,6 +449,16 @@ pub fn velocity(path path: Path, now_ms now_ms: Int) -> #(Float, Float, Float) {
         }
       }
     Timed(first:, rest:, ..) -> timed_velocity(first:, rest:, now_ms:)
+    Routed(..) -> {
+      // Model, not run: the difference over 50 ms of the walk (zero in a pause and at the end hold).
+      let from = place_at(path:, now_ms:)
+      let to = place_at(path:, now_ms: now_ms + 50)
+      #(
+        { start_place.x(to) -. start_place.x(from) } /. 0.05,
+        { start_place.y(to) -. start_place.y(from) } /. 0.05,
+        { start_place.z(to) -. start_place.z(from) } /. 0.05,
+      )
+    }
   }
 }
 

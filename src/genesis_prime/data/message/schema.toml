@@ -1539,11 +1539,10 @@ variants = [
 [[union]]
 name = "relayed_movement"
 evidence = "opcode.0x637"
-summary = "one movement command of a message about a unit's movement: the kinds of the per-frame batch the client's writer builds after the time command (1 platform, 2 position, 8 velocity, 11 move asked, 14 rotation, 24 state flags, 27 mode), which the server relays to the players who see a unit, every field named, and the nine a server that moves a unit writes itself, 0 (the time its later commands apply at), 3 (a timed path), 4 (a path), 10, 13, 21 and 26 (the velocity, move, rotation and state that follow a path by default), 18 (face a unit) and 19 (face a point)"
+summary = "one movement command of a message about a unit's movement: the kinds of the per-frame batch the client's writer builds after the time command (1 platform, 2 position, 8 velocity, 11 move asked, 14 rotation, 24 state flags, 27 mode), which the server relays to the players who see a unit, every field named, and the ten a server that moves a unit writes itself, 0 (the time its later commands apply at), 3 (a timed path), 4 (a path), 5 (a walk along an authored spline, a patrol), 10, 13, 21 and 26 (the velocity, move, rotation and state that follow a path by default), 18 (face a unit) and 19 (face a point)"
 tag_bits = 5
 refused_from = 30
 open_tags = [
-  { tag = 5, question = "What makes the server send kind 5 (one authored spline) in a message about a unit's movement? Candidate: a new unit follows one Spline2 spline, a patrol (a guess).", named_by = "movement_command.kind_5" },
   { tag = 6, question = "What makes the server send kind 6 (a chain of authored splines) in a message about a unit's movement? Candidate: a new unit flies a chain of Spline2 splines, as a taxi does (a guess).", named_by = "movement_command.kind_6" },
   { tag = 7, question = "What makes the server send kind 7 (a ballistic arc) in a message about a unit's movement? Candidate: a unit leaps or is thrown along an arc to a point.", named_by = "movement_command.kind_7" },
   { tag = 9, question = "What makes the server send kind 9 (timed velocity keys) in a message about a unit's movement? Candidate: a unit's velocity is keyed in time, which kind 10 covers for a path.", named_by = "0x140c1f070" },
@@ -1564,6 +1563,7 @@ variants = [
   { tag = 2, name = "position", record = "unit_position_command", named_by = "0x1400ad350" },
   { tag = 3, name = "timed_path", record = "movement_timed_path", named_by = "movement_command.kind_3" },
   { tag = 4, name = "path", record = "movement_path", named_by = "movement_command.kind_4" },
+  { tag = 5, name = "spline_walk", record = "movement_kind_5", named_by = "movement_command.kind_5" },
   { tag = 8, name = "velocity", record = "movement_velocity", named_by = "movement_command.kind_8" },
   { tag = 10, name = "velocity_default", record = "movement_kind_10", named_by = "movement_command.defaults_with_kind_4_path" },
   { tag = 11, name = "move_asked", record = "movement_move_asked", named_by = "movement_command.kind_11" },
@@ -1580,11 +1580,10 @@ variants = [
 [[union]]
 name = "start_movement"
 evidence = "0x140c1f070"
-summary = "one movement command of a new unit that the server writes: the kind in 5 bits picks the layout of its data, and the server writes only kind 2, the position, and kind 14, the rotation; kinds 0, 1, 3, 4, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts of the relayed movement commands, and the client's reader takes all 30 kinds (movement_command)"
+summary = "one movement command of a new unit that the server writes: the kind in 5 bits picks the layout of its data, and the server writes only kind 2, the position, and kind 14, the rotation; kinds 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts of the relayed movement commands, and the client's reader takes all 30 kinds (movement_command)"
 tag_bits = 5
 refused_from = 30
 open_tags = [
-  { tag = 5, question = "What makes the server send kind 5 (one authored spline) in a new unit's command list? Candidate: a new unit follows one Spline2 spline, a patrol (a guess).", named_by = "movement_command.kind_5" },
   { tag = 6, question = "What makes the server send kind 6 (a chain of authored splines) in a new unit's command list? Candidate: a new unit flies a chain of Spline2 splines, as a taxi does (a guess).", named_by = "movement_command.kind_6" },
   { tag = 7, question = "What makes the server send kind 7 (a ballistic arc) in a new unit's command list? Candidate: a unit leaps or is thrown along an arc to a point.", named_by = "movement_command.kind_7" },
   { tag = 9, question = "What makes the server send kind 9 (timed velocity keys) in a new unit's command list? Candidate: a unit's velocity is keyed in time, which kind 10 covers for a path.", named_by = "0x140c1f070" },
@@ -1605,6 +1604,7 @@ variants = [
   { tag = 2, name = "position", record = "unit_position_command", named_by = "0x1400ad350" },
   { tag = 3, name = "timed_path", record = "movement_timed_path", named_by = "movement_command.kind_3" },
   { tag = 4, name = "path", record = "movement_path", named_by = "movement_command.kind_4" },
+  { tag = 5, name = "spline_walk", record = "movement_kind_5", named_by = "movement_command.kind_5" },
   { tag = 8, name = "velocity", record = "movement_velocity", named_by = "movement_command.kind_8" },
   { tag = 10, name = "velocity_default", record = "movement_kind_10", named_by = "movement_command.defaults_with_kind_4_path" },
   { tag = 11, name = "move_asked", record = "movement_move_asked", named_by = "movement_command.kind_11" },

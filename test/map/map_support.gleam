@@ -106,6 +106,36 @@ pub fn with_summons(
   ))
 }
 
+/// A map of the World table's row 3460 with no players whose world holds these spawns (`spawn.world_spawns`,
+/// `spawn.routed_world_spawns`), run as `incarnation`.
+pub fn with_world(
+  incarnation incarnation: Int,
+  world world: spawn.WorldSpawns,
+) -> State {
+  map.new(map.Settings(
+    map: MapId(world_id: 3460, instance: 0),
+    incarnation:,
+    realm_id:,
+    tables: character_tables.shared(),
+    spawns: world,
+    summons: spawn_support.summon_checks(),
+    kinds: Kinds(
+      default: Kind(
+        respawn_ms:,
+        attack_spell4_id: Spell4Id(5649),
+        alternate_spell4_ids: [],
+        attack_interval_ms: 1500,
+        guard: option.None,
+        specials: [],
+      ),
+      by_creature: dict.new(),
+    ),
+    numbers: spawn_support.numbers,
+    idle_stop_ms:,
+    sweep_ms:,
+  ))
+}
+
 /// A Dominion human male whose id is `number`, with the look of
 /// CharacterCustomization row 10. Its saved place is not the place a Join
 /// carries, which is the place the unit is made at.

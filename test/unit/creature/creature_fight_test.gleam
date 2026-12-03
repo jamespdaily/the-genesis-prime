@@ -221,6 +221,7 @@ fn started_among(
       ),
       kind:,
       numbers: spawn_support.numbers,
+      route: option.None,
     ))
   creature.step(
     state,

@@ -2131,3 +2131,4 @@ Creature2	72074	a creature with a spawn row in the landing worlds 426 and 1387, 
 Creature2	72075	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	72077	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	73334	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
+Spline2	22868	a route of the three spawns of the world-data fixture, which the importer and the content load read	import_world_data_test

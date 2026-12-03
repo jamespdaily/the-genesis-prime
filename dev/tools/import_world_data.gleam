@@ -1,6 +1,8 @@
 //// Imports the world database into the content tables (genesis_prime/root/content/content):
 //// one importer for each file, all sharing one reader and one writer. The spawn
-//// importer reads `spawn.tsv`.
+//// importer reads `spawn.tsv` and `spawn_spline.tsv` (a spawn's route) in the one
+//// transaction: the route file's ids must be rows of the spawn file, a route
+//// is upserted on its spawn, and the routes the file no longer holds are deleted.
 ////
 //// `gleam run -m tools/import_world_data`
 ////
@@ -44,6 +46,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 import pog
 import simplifile
@@ -57,6 +60,9 @@ const spawn_columns = [
   "faction1", "faction2", "quest_checklist_index", "active_prop_id",
   "world_socket_id", "stat_ids", "stat_values",
 ]
+
+/// The columns of `spawn_spline.tsv`, in order.
+const route_columns = ["id", "spline_id", "mode", "speed", "fx", "fy", "fz"]
 
 /// How many rows one statement writes.
 const batch_size = 5000
@@ -85,6 +91,20 @@ type SpawnRecord {
   )
 }
 
+/// One row of `spawn_spline.tsv`, typed: the route of the spawn whose row in
+/// `spawn.tsv` is `source_row`.
+type RouteRecord {
+  RouteRecord(
+    source_row: Int,
+    spline_id: Int,
+    mode: Int,
+    speed: Float,
+    offset_x: Float,
+    offset_y: Float,
+    offset_z: Float,
+  )
+}
+
 /// Why the reader refuses a file: the line (the header is line 1), the column and
 /// the value where there is one.
 pub type Refusal {
@@ -104,6 +124,8 @@ pub type Counts {
     removed: Int,
     stats_written: Int,
     stats_deleted: Int,
+    routes_written: Int,
+    routes_deleted: Int,
   )
 }
 
@@ -115,6 +137,8 @@ pub type Failure {
   Unreadable(file: String, reason: String)
   /// The reader refused the file; nothing was written.
   FileRefused(refusal: Refusal)
+  /// The reader refused `spawn_spline.tsv`; nothing was written.
+  RouteFileRefused(refusal: Refusal)
   /// The schema refused a row: the constraint's name, and the row's id in the
   /// file when the error's detail names it. Nothing was written.
   RowRefused(constraint: String, source_row: Option(Int))
@@ -133,42 +157,99 @@ fn run() -> Result(String, Failure) {
   )
   use db <- result.try(dev_database.connect() |> result.map_error(Database))
   use counts <- result.map(import_spawns(db:, folder:))
-  describe_counts(file: "spawn.tsv", counts:)
+  describe_counts(file: "spawn.tsv and spawn_spline.tsv", counts:)
 }
 
-/// The spawn importer: reads `spawn.tsv` in the folder and imports it on the
-/// database, in one transaction, or gives why it did not.
+/// The spawn importer: reads `spawn.tsv` and `spawn_spline.tsv` in the folder
+/// and imports both on the database, in one transaction, or gives why it did
+/// not.
 pub fn import_spawns(
   db db: pog.Connection,
   folder folder: String,
 ) -> Result(Counts, Failure) {
-  let file = folder <> "/spawn.tsv"
+  use #(spawn_bytes, spawn_text) <- result.try(read_text(
+    folder:,
+    name: "spawn.tsv",
+  ))
+  use #(route_bytes, route_text) <- result.try(read_text(
+    folder:,
+    name: "spawn_spline.tsv",
+  ))
+  use records <- result.try(
+    parse_spawns(text: spawn_text) |> result.map_error(FileRefused),
+  )
+  use routes <- result.try(
+    parse_routes(
+      text: route_text,
+      spawns: set.from_list(list.map(records, fn(record) { record.source_row })),
+    )
+    |> result.map_error(RouteFileRefused),
+  )
+  write_spawns(
+    db:,
+    records:,
+    routes:,
+    spawn_sha256: digest.sha256(spawn_bytes),
+    route_sha256: digest.sha256(route_bytes),
+  )
+}
+
+/// A file of the folder: its bytes and its text.
+fn read_text(
+  folder folder: String,
+  name name: String,
+) -> Result(#(BitArray, String), Failure) {
   use bytes <- result.try(
-    simplifile.read_bits(file)
+    simplifile.read_bits(folder <> "/" <> name)
     |> result.map_error(fn(error) {
-      Unreadable(file: "spawn.tsv", reason: simplifile.describe_error(error))
+      Unreadable(file: name, reason: simplifile.describe_error(error))
     }),
   )
-  use text <- result.try(
+  use text <- result.map(
     bit_array.to_string(bytes)
     |> result.replace_error(Unreadable(
-      file: "spawn.tsv",
+      file: name,
       reason: "it is not UTF-8 text",
     )),
   )
-  use records <- result.try(
-    parse_spawns(text:) |> result.map_error(FileRefused),
-  )
-  write_spawns(db:, records:, sha256: digest.sha256(bytes))
+  #(bytes, text)
 }
 
 /// Parses the text of `spawn.tsv`: the header, then one record for each line.
 fn parse_spawns(text text: String) -> Result(List(SpawnRecord), Refusal) {
+  parse_file(
+    text:,
+    columns: spawn_columns,
+    parse_line:,
+    id_of: fn(record: SpawnRecord) { record.source_row },
+    check: fn(_line, _record) { Ok(Nil) },
+  )
+}
+
+/// Parses the text of a world database file: the header, which must be `columns`, then one record for each line
+/// (`parse_line` reads a line and gives its record), a record's id (`id_of`) held by no other, and `check` of each
+/// record in line order. The first refusal wins.
+fn parse_file(
+  text text: String,
+  columns columns: List(String),
+  parse_line parse_line: fn(String, Int) -> Result(record, Refusal),
+  id_of id_of: fn(record) -> Int,
+  check check: fn(Int, record) -> Result(Nil, Refusal),
+) -> Result(List(record), Refusal) {
   case string.split(text, "\n") {
     [header, ..lines] ->
-      case string.split(header, "\t") == spawn_columns {
+      case string.split(header, "\t") == columns {
         False -> Error(WrongHeader(found: header))
-        True -> parse_lines(lines:, line: 2, seen: dict.new(), parsed: [])
+        True ->
+          parse_lines(
+            lines:,
+            line: 2,
+            seen: dict.new(),
+            parsed: [],
+            parse_line:,
+            id_of:,
+            check:,
+          )
       }
     [] -> Error(WrongHeader(found: ""))
   }
@@ -178,30 +259,35 @@ fn parse_lines(
   lines lines: List(String),
   line line: Int,
   seen seen: dict.Dict(Int, Nil),
-  parsed parsed: List(SpawnRecord),
-) -> Result(List(SpawnRecord), Refusal) {
+  parsed parsed: List(record),
+  parse_line parse_line: fn(String, Int) -> Result(record, Refusal),
+  id_of id_of: fn(record) -> Int,
+  check check: fn(Int, record) -> Result(Nil, Refusal),
+) -> Result(List(record), Refusal) {
   case lines {
     [] | [""] -> Ok(list.reverse(parsed))
     [text, ..rest] -> {
-      use record <- result.try(parse_line(text:, line:))
-      case dict.has_key(seen, record.source_row) {
-        True -> Error(RepeatedId(line:, id: record.source_row))
-        False ->
-          parse_lines(
-            lines: rest,
-            line: line + 1,
-            seen: dict.insert(seen, record.source_row, Nil),
-            parsed: [record, ..parsed],
-          )
-      }
+      use record <- result.try(parse_line(text, line))
+      let id = id_of(record)
+      use <- bool.guard(
+        when: dict.has_key(seen, id),
+        return: Error(RepeatedId(line:, id:)),
+      )
+      use _ <- result.try(check(line, record))
+      parse_lines(
+        lines: rest,
+        line: line + 1,
+        seen: dict.insert(seen, id, Nil),
+        parsed: [record, ..parsed],
+        parse_line:,
+        id_of:,
+        check:,
+      )
     }
   }
 }
 
-fn parse_line(
-  text text: String,
-  line line: Int,
-) -> Result(SpawnRecord, Refusal) {
+fn parse_line(text: String, line: Int) -> Result(SpawnRecord, Refusal) {
   case string.split(text, "\t") {
     [
       id,
@@ -273,6 +359,83 @@ fn parse_line(
         active_prop_id:,
         world_socket_id:,
         stats:,
+      ))
+    }
+    fields -> Error(WrongFieldCount(line:, found: list.length(fields)))
+  }
+}
+
+/// Parses the text of `spawn_spline.tsv`: the header, then one record for each
+/// line. `spawns` is the row ids of `spawn.tsv`: a route of a row the file does
+/// not hold is refused.
+fn parse_routes(
+  text text: String,
+  spawns spawns: Set(Int),
+) -> Result(List(RouteRecord), Refusal) {
+  parse_file(
+    text:,
+    columns: route_columns,
+    parse_line: parse_route_line,
+    id_of: fn(record: RouteRecord) { record.source_row },
+    check: fn(line, record) {
+      case set.contains(spawns, record.source_row) {
+        True -> Ok(Nil)
+        False ->
+          Error(BadField(
+            line:,
+            column: "id",
+            value: int.to_string(record.source_row),
+            wanted: "the id of a row of spawn.tsv",
+          ))
+      }
+    },
+  )
+}
+
+fn parse_route_line(text: String, line: Int) -> Result(RouteRecord, Refusal) {
+  case string.split(text, "\t") {
+    [id, spline_id, mode, speed, fx, fy, fz] -> {
+      use source_row <- result.try(whole(line:, column: "id", value: id))
+      use spline_id <- result.try(whole(
+        line:,
+        column: "spline_id",
+        value: spline_id,
+      ))
+      use mode_number <- result.try(whole(line:, column: "mode", value: mode))
+      use <- bool.guard(
+        when: mode_number < 0 || mode_number > 15,
+        return: Error(BadField(
+          line:,
+          column: "mode",
+          value: mode,
+          wanted: "a mode from 0 to 15",
+        )),
+      )
+      use speed_number <- result.try(finite(
+        line:,
+        column: "speed",
+        value: speed,
+      ))
+      use <- bool.guard(
+        when: speed_number != -1.0 && speed_number <=. 0.0,
+        return: Error(BadField(
+          line:,
+          column: "speed",
+          value: speed,
+          wanted: "-1 or a number above 0",
+        )),
+      )
+      use offset_x <- result.try(finite(line:, column: "fx", value: fx))
+      use offset_y <- result.try(finite(line:, column: "fy", value: fy))
+      use offset_z <- result.try(finite(line:, column: "fz", value: fz))
+      Ok(RouteRecord(
+        source_row:,
+        spline_id:,
+        mode: mode_number,
+        speed: speed_number,
+        offset_x:,
+        offset_y:,
+        offset_z:,
       ))
     }
     fields -> Error(WrongFieldCount(line:, found: list.length(fields)))
@@ -364,22 +527,28 @@ fn stats_of(
   })
 }
 
-/// How long the import's transaction may keep its connection for this many rows:
-/// each statement it runs is allowed pog's own query timeout, 5,000 ms. Each
-/// batch runs four statements (the spawns, the savepoint, the stats, the
-/// release of the savepoint), and two more end the import (the delete of the
-/// removed rows and the record of the import). The transaction grows with the
-/// file, so a deadline that did not would end it under load.
+/// How long the import's transaction may keep its connection for this many rows
+/// of `spawn.tsv`: each statement it runs is allowed pog's own query timeout,
+/// 5,000 ms. Each batch of spawns runs four statements (the spawns, the
+/// savepoint, the stats, the release of the savepoint), and two more end the
+/// spawns (the delete of the removed rows and the record of the import). The
+/// route file has a row only for a row of the spawn file, so its batches are no
+/// more than the spawn file's, each with three statements (the savepoint, the
+/// routes, the release) and the same two at the end. The transaction grows with
+/// the file, so a deadline that did not would end it under load.
 pub fn transaction_deadline_ms(rows rows: Int) -> Int {
   let batches = { rows + batch_size - 1 } / batch_size
-  { batches * 4 + 2 } * dev_database.default_timeout_ms
+  { batches * 7 + 4 } * dev_database.default_timeout_ms
 }
 
-/// Writes the records in one transaction.
+/// Writes the records in one transaction: the spawns, the routes, the removals
+/// and the record of each file.
 fn write_spawns(
   db db: pog.Connection,
   records records: List(SpawnRecord),
-  sha256 sha256: String,
+  routes routes: List(RouteRecord),
+  spawn_sha256 spawn_sha256: String,
+  route_sha256 route_sha256: String,
 ) -> Result(Counts, Failure) {
   dev_database.transaction(
     db:,
@@ -387,7 +556,7 @@ fn write_spawns(
     work: fn(tx) {
       use batches <- result.try(
         list.sized_chunk(records, batch_size)
-        |> list.try_fold(Counts(0, 0, 0, 0, 0, 0), fn(counts, batch) {
+        |> list.try_fold(Counts(0, 0, 0, 0, 0, 0, 0, 0), fn(counts, batch) {
           write_batch(tx:, batch:, counts:)
         }),
       )
@@ -395,14 +564,39 @@ fn write_spawns(
       use removed <- result.try(
         sql.delete_removed_spawns(tx, ids) |> result.map_error(database_failure),
       )
-      use _recorded <- result.map(
-        sql.record_import(tx, "spawn.tsv", sha256, list.length(records))
+      use routes_written <- result.try(
+        list.sized_chunk(routes, batch_size)
+        |> list.try_fold(0, fn(written, batch) {
+          use more <- result.map(write_route_batch(tx:, batch:))
+          written + more
+        }),
+      )
+      use routes_removed <- result.try(
+        sql.delete_removed_routes(
+          tx,
+          list.map(routes, fn(route) { route.source_row }),
+        )
+        |> result.map_error(database_failure),
+      )
+      use _recorded <- result.try(
+        sql.record_import(tx, "spawn.tsv", spawn_sha256, list.length(records))
+        |> result.map_error(database_failure),
+      )
+      use _recorded_routes <- result.map(
+        sql.record_import(
+          tx,
+          "spawn_spline.tsv",
+          route_sha256,
+          list.length(routes),
+        )
         |> result.map_error(database_failure),
       )
       Counts(
         ..batches,
         removed: first_of(removed.rows, fn(row) { row.removed }),
         unchanged: list.length(records) - batches.inserted - batches.changed,
+        routes_written:,
+        routes_deleted: first_of(routes_removed.rows, fn(row) { row.removed }),
       )
     },
   )
@@ -417,6 +611,30 @@ fn write_spawns(
         ))
     }
   })
+}
+
+/// Writes one batch of routes behind a savepoint, so that a route the schema
+/// refuses is named by its row in the route file.
+fn write_route_batch(
+  tx tx: pog.Connection,
+  batch batch: List(RouteRecord),
+) -> Result(Int, Failure) {
+  let column = fn(read: fn(RouteRecord) -> a) { list.map(batch, read) }
+  use written <- result.map(
+    behind_savepoint(tx:, attempt: fn() {
+      sql.upsert_spawn_routes(
+        tx,
+        column(fn(r) { r.source_row }),
+        column(fn(r) { r.spline_id }),
+        column(fn(r) { r.mode }),
+        column(fn(r) { r.speed }),
+        column(fn(r) { r.offset_x }),
+        column(fn(r) { r.offset_y }),
+        column(fn(r) { r.offset_z }),
+      )
+    }),
+  )
+  first_of(written.rows, fn(row) { row.written })
 }
 
 /// A failed query that is not a refused row.
@@ -484,17 +702,13 @@ fn write_batch(
   )
 }
 
-/// Writes the stats of a batch behind a savepoint: a stat the schema refuses rolls
-/// back to it, which leaves the transaction able to look up the refused stat's
-/// spawn by its id and name its row in the file. (pog's own nested transaction
-/// begins no savepoint and would roll the whole import back.)
+/// Writes the stats of a batch behind a savepoint.
 fn write_stats(
   tx tx: pog.Connection,
   triples triples: List(#(Int, Int, Float)),
   batch batch: List(SpawnRecord),
 ) -> Result(pog.Returned(sql.UpsertSpawnStatsRow), Failure) {
-  use _saved <- result.try(execute(tx, "savepoint stats"))
-  let attempt =
+  behind_savepoint(tx:, attempt: fn() {
     sql.upsert_spawn_stats(
       tx,
       list.map(triples, fn(triple) { triple.0 }),
@@ -502,14 +716,26 @@ fn write_stats(
       list.map(triples, fn(triple) { triple.2 }),
       list.map(batch, fn(record) { record.source_row }),
     )
-  case attempt {
-    Ok(stats) -> {
-      use _released <- result.map(execute(tx, "release savepoint stats"))
-      stats
+  })
+}
+
+/// Runs a write of rows behind a savepoint: a row the schema refuses rolls back
+/// to it, which leaves the transaction able to look up the refused row's spawn
+/// by its id and name its row in the file. (pog's own nested transaction begins
+/// no savepoint and would roll the whole import back.)
+fn behind_savepoint(
+  tx tx: pog.Connection,
+  attempt attempt: fn() -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(pog.Returned(row), Failure) {
+  use _saved <- result.try(execute(tx, "savepoint rows"))
+  case attempt() {
+    Ok(written) -> {
+      use _released <- result.map(execute(tx, "release savepoint rows"))
+      written
     }
     Error(pog.ConstraintViolated(constraint:, detail:, ..)) -> {
-      use _rolled_back <- result.try(execute(tx, "rollback to savepoint stats"))
-      use source_row <- result.try(row_of_stat(tx:, detail:))
+      use _rolled_back <- result.try(execute(tx, "rollback to savepoint rows"))
+      use source_row <- result.try(row_of_refused(tx:, detail:))
       Error(RowRefused(constraint:, source_row:))
     }
     Error(error) -> Error(database_failure(error))
@@ -524,11 +750,11 @@ fn execute(tx: pog.Connection, statement: String) -> Result(Nil, Failure) {
   |> result.map_error(database_failure)
 }
 
-/// The row in the file of the spawn a refused stat belongs to, from the detail
-/// `Failing row contains (spawn_id, stat, value)`: the first value is the spawn's
+/// The row in the file of the spawn a refused stat or route belongs to, from the
+/// detail `Failing row contains (spawn_id, ...)`: the first value is the spawn's
 /// id in the table, which the table maps to its row in the file. A detail that does
 /// not read gives no row; a lookup the database fails is that failure.
-fn row_of_stat(
+fn row_of_refused(
   tx tx: pog.Connection,
   detail detail: String,
 ) -> Result(Option(Int), Failure) {
@@ -574,20 +800,34 @@ fn source_row_of(detail: String) -> Option(Int) {
 
 /// A sentence for a refusal of the reader.
 pub fn describe_refusal(refusal refusal: Refusal) -> String {
+  describe_in(file: "spawn.tsv", columns: spawn_columns, refusal:)
+}
+
+fn describe_in(
+  file file: String,
+  columns columns: List(String),
+  refusal refusal: Refusal,
+) -> String {
   case refusal {
     WrongHeader(found:) ->
-      "spawn.tsv line 1: the header is not the 20 columns "
-      <> string.join(spawn_columns, ", ")
+      file
+      <> " line 1: the header is not the "
+      <> int.to_string(list.length(columns))
+      <> " columns "
+      <> string.join(columns, ", ")
       <> ", it is: "
       <> found
     WrongFieldCount(line:, found:) ->
-      "spawn.tsv line "
+      file
+      <> " line "
       <> int.to_string(line)
       <> ": "
       <> int.to_string(found)
-      <> " fields, not 20"
+      <> " fields, not "
+      <> int.to_string(list.length(columns))
     BadField(line:, column:, value:, wanted:) ->
-      "spawn.tsv line "
+      file
+      <> " line "
       <> int.to_string(line)
       <> ", column "
       <> column
@@ -596,13 +836,15 @@ pub fn describe_refusal(refusal refusal: Refusal) -> String {
       <> " is not "
       <> wanted
     RepeatedId(line:, id:) ->
-      "spawn.tsv line "
+      file
+      <> " line "
       <> int.to_string(line)
       <> ", column id: "
       <> int.to_string(id)
       <> " is in the file twice"
     UnequalStats(line:, ids:, values:) ->
-      "spawn.tsv line "
+      file
+      <> " line "
       <> int.to_string(line)
       <> ", columns stat_ids and stat_values: "
       <> int.to_string(ids)
@@ -612,6 +854,11 @@ pub fn describe_refusal(refusal refusal: Refusal) -> String {
   }
 }
 
+/// A sentence for a refusal of the reader of the route file.
+pub fn describe_route_refusal(refusal refusal: Refusal) -> String {
+  describe_in(file: "spawn_spline.tsv", columns: route_columns, refusal:)
+}
+
 fn describe(failure failure: Failure) -> String {
   case failure {
     NoWorldData ->
@@ -619,13 +866,14 @@ fn describe(failure failure: Failure) -> String {
     Unreadable(file:, reason:) ->
       "the file " <> file <> " could not be read: " <> reason
     FileRefused(refusal:) -> describe_refusal(refusal:)
+    RouteFileRefused(refusal:) -> describe_route_refusal(refusal:)
     RowRefused(constraint:, source_row:) ->
       "the database refused row "
       <> case source_row {
         Some(row) -> int.to_string(row)
         None -> "?"
       }
-      <> " of spawn.tsv, under the constraint "
+      <> " of the world database's files, under the constraint "
       <> constraint
       <> ": nothing was written"
     Database(failure:) -> dev_database.describe(failure, "import spawn.tsv")
@@ -647,4 +895,8 @@ fn describe_counts(file file: String, counts counts: Counts) -> String {
   <> int.to_string(counts.stats_written)
   <> ", deleted "
   <> int.to_string(counts.stats_deleted)
+  <> "; routes written "
+  <> int.to_string(counts.routes_written)
+  <> ", deleted "
+  <> int.to_string(counts.routes_deleted)
 }

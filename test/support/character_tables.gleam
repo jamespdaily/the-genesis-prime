@@ -10,13 +10,11 @@
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/character_customization
-import genesis_prime/data/table/creature2_outfit_info
 import genesis_prime/data/table/customization_parameter_map
 import genesis_prime/data/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
-import genesis_prime/data/table/tutorial
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Facing, type Place, Facing}
@@ -82,13 +80,9 @@ pub fn content_over(tables tables: store.Tables) -> store.Tables {
 
 /// The committed files of the content load's own tables.
 pub fn content_files() -> List(#(String, BitArray)) {
-  list.map(
-    [
-      creature2_outfit_info.schema,
-      tutorial.schema,
-    ],
-    fixture_tables.file,
-  )
+  list.map(server_table.content_entries(), fn(entry) {
+    fixture_tables.file(store.schema(entry))
+  })
 }
 
 /// The ids of the client's World rows.

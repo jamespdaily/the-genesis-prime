@@ -4,9 +4,9 @@
 //// A union inside a message body: one movement command of a new unit that the
 //// server writes: the kind in 5 bits picks the layout of its data, and the
 //// server writes only kind 2, the position, and kind 14, the rotation; kinds
-//// 0, 1, 3, 4, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts of
-//// the relayed movement commands, and the client's reader takes all 30 kinds
-//// (movement_command). Its variants are listed in `schema.toml` with the
+//// 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts
+//// of the relayed movement commands, and the client's reader takes all 30
+//// kinds (movement_command). Its variants are listed in `schema.toml` with the
 //// client's evidence, and the fact file's `0x140c1f070` names the union.
 
 import genesis_prime/data/message/bit_stream.{
@@ -18,6 +18,7 @@ import genesis_prime/data/message/movement_kind_10.{type MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{type MovementKind13}
 import genesis_prime/data/message/movement_kind_21.{type MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{type MovementKind26}
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/movement_mode.{type MovementMode}
 import genesis_prime/data/message/movement_move_asked.{type MovementMoveAsked}
 import genesis_prime/data/message/movement_path.{type MovementPath}
@@ -37,10 +38,7 @@ import gleam/result
 /// variant, and the variant's record reads them again as its first field. A
 /// kind no variant has is refused.
 ///
-/// These kinds are open, so no variant holds them and a read refuses them: 5
-/// (What makes the server send kind 5 (one authored spline) in a new unit's
-/// command list? Candidate: a new unit follows one Spline2 spline, a patrol (a
-/// guess).) (layout so far in the fact file's `movement_command.kind_5`); 6
+/// These kinds are open, so no variant holds them and a read refuses them: 6
 /// (What makes the server send kind 6 (a chain of authored splines) in a new
 /// unit's command list? Candidate: a new unit flies a chain of Spline2 splines,
 /// as a taxi does (a guess).) (layout so far in the fact file's
@@ -98,6 +96,9 @@ pub type StartMovement {
   /// Kind 4, read by `movement_path`. The fact file's `movement_command.kind_4`
   /// names the kind.
   Path(MovementPath)
+  /// Kind 5, read by `movement_kind_5`. The fact file's
+  /// `movement_command.kind_5` names the kind.
+  SplineWalk(MovementKind5)
   /// Kind 8, read by `movement_velocity`. The fact file's
   /// `movement_command.kind_8` names the kind.
   Velocity(MovementVelocity)
@@ -141,6 +142,7 @@ pub fn write(writer writer: Writer, record record: StartMovement) -> Writer {
     Position(variant) -> unit_position_command.write(writer, variant)
     TimedPath(variant) -> movement_timed_path.write(writer, variant)
     Path(variant) -> movement_path.write(writer, variant)
+    SplineWalk(variant) -> movement_kind_5.write(writer, variant)
     Velocity(variant) -> movement_velocity.write(writer, variant)
     VelocityDefault(variant) -> movement_kind_10.write(writer, variant)
     MoveAsked(variant) -> movement_move_asked.write(writer, variant)
@@ -173,6 +175,10 @@ pub fn read(reader: Reader) -> Result(#(StartMovement, Reader), DecodeError) {
       |> movement_timed_path.read
       |> result.map(pair.map_first(_, TimedPath))
     4 -> reader |> movement_path.read |> result.map(pair.map_first(_, Path))
+    5 ->
+      reader
+      |> movement_kind_5.read
+      |> result.map(pair.map_first(_, SplineWalk))
     8 ->
       reader
       |> movement_velocity.read

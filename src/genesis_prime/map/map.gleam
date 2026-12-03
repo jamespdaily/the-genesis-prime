@@ -2743,7 +2743,7 @@ fn stored_in_sight(
     case dict.get(spawns.by_id, id), dict.get(spawns.objects, id) {
       Ok(spawn), _ ->
         case
-          sight.sees(place, spawn.place)
+          in_sight_of_spawn(spawns:, id:, spawn:, place:)
           && shown(visibility: spawn.visibility, hidden:)
         {
           True -> #(set.insert(creatures, id), objects)
@@ -2761,6 +2761,22 @@ fn stored_in_sight(
       Error(Nil), Error(Nil) -> found
     }
   })
+}
+
+/// Whether the player at `place` sees the stored creature spawn: it is within sight of the spawn's place, or, for a
+/// creature that walks a route, within sight of the sphere that holds the route (`spawn.RouteBound`), whatever
+/// part of it the creature is at.
+fn in_sight_of_spawn(
+  spawns spawns: WorldSpawns,
+  id id: SpawnId,
+  spawn spawn: creature_spawn.Spawn,
+  place place: Place,
+) -> Bool {
+  case dict.get(spawns.bounds, id) {
+    Ok(bound) ->
+      sight.sees_within(place:, centre: bound.centre, radius: bound.radius)
+    Error(Nil) -> sight.sees(place, spawn.place)
+  }
 }
 
 /// Whether a unit with this visibility prerequisite is shown to a player whose
@@ -3484,9 +3500,10 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
       range:,
     )
     |> list.filter(fn(id) {
-      case dict.get(spawns.by_id, id) {
-        Ok(found) -> holds(found)
-        Error(Nil) -> False
+      // A creature that walks a route is in no ring (it is not where its spawn is): aggro by ring is not decided here.
+      case dict.get(spawns.by_id, id), dict.has_key(spawns.bounds, id) {
+        Ok(found), False -> holds(found)
+        Ok(_), True | Error(Nil), _ -> False
       }
     })
     |> set.from_list

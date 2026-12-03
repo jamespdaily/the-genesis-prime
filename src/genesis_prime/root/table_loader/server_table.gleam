@@ -81,6 +81,8 @@ import genesis_prime/data/table/spell4_valid_targets
 import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill_schematic2
@@ -131,6 +133,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - Spell4 and SpellLevel: a class's level-1 abilities (genesis_prime/shared/item/loadout).
+/// - Spline2 and Spline2Node: the routes creatures walk, with each spawn's route
+///   (genesis_prime/shared/creature/creature_route_book).
 /// - Spell4, Spell4Base, Spell4Conditions, Spell4Effects, Spell4Thresholds,
 ///   SpellPhase, SpellCoolDown and Class: the tree of casts each of those abilities
 ///   starts, the stages of a RapidTap or ChargeRelease one, and whether its caster
@@ -272,9 +276,14 @@ pub fn entries() -> List(store.Entry) {
 /// - Creature2OutfitInfo: the outfit of a spawn (genesis_prime/shared/creature/spawn).
 /// - Tutorial: the category of each row a zone's welcome names
 ///   (genesis_prime/shared/player/zone_welcome).
+/// - Spline2 and Spline2Node: the splines the route book is built from, read once at the load
+///   (genesis_prime/shared/creature/creature_route_book); the book is what play reads, so the
+///   380,576 node rows are not held for the life of the VM.
 pub fn content_entries() -> List(store.Entry) {
   [
     creature2_outfit_info.entry(),
+    spline2.entry(),
+    spline2_node.entry(),
     tutorial.entry(),
   ]
 }

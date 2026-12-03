@@ -594,6 +594,18 @@ pub fn life_of(
   }
 }
 
+/// Whether the picture holds the unit as a creature that walks a route: the client then walks it from a kind 5, so
+/// the first frame that replaces that walk carries the reset bit (genesis_prime/unit/sight/frames).
+pub fn walks_a_route(picture picture: Picture, unit_id unit_id: Int) -> Bool {
+  case dict.get(picture, unit_id) {
+    Ok(ShownCreature(path: creature_path.Routed(..), ..)) -> True
+    Ok(ShownCreature(..))
+    | Ok(ShownPlayer(..))
+    | Ok(ShownObject(..))
+    | Error(Nil) -> False
+  }
+}
+
 /// The picture with the creature running `path` by its owner's news; a unit that
 /// is not a shown creature is as it was.
 pub fn with_path(
@@ -609,7 +621,8 @@ pub fn with_path(
           ShownCreature(..moved, face: None, faced_yaw: None)
         creature_path.Timed(..)
         | creature_path.Standing(..)
-        | creature_path.Running(..) -> moved
+        | creature_path.Running(..)
+        | creature_path.Routed(..) -> moved
       }
       dict.insert(picture, unit_id, moved)
     }

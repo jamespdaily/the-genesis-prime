@@ -11,3 +11,12 @@ pub fn sha256(bytes: BitArray) -> String {
   |> bit_array.base16_encode
   |> string.lowercase
 }
+
+/// The SHA-256 of the lines, one to a line joined by line feeds with none after the last: a line added, dropped or
+/// changed changes it.
+pub fn of_lines(lines: List(String)) -> String {
+  lines
+  |> string.join("\n")
+  |> bit_array.from_string
+  |> sha256
+}

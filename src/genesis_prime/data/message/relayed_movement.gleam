@@ -5,12 +5,13 @@
 //// unit's movement: the kinds of the per-frame batch the client's writer
 //// builds after the time command (1 platform, 2 position, 8 velocity, 11 move
 //// asked, 14 rotation, 24 state flags, 27 mode), which the server relays to
-//// the players who see a unit, every field named, and the nine a server that
+//// the players who see a unit, every field named, and the ten a server that
 //// moves a unit writes itself, 0 (the time its later commands apply at), 3 (a
-//// timed path), 4 (a path), 10, 13, 21 and 26 (the velocity, move, rotation
-//// and state that follow a path by default), 18 (face a unit) and 19 (face a
-//// point). Its variants are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `opcode.0x637` names the union.
+//// timed path), 4 (a path), 5 (a walk along an authored spline, a patrol), 10,
+//// 13, 21 and 26 (the velocity, move, rotation and state that follow a path by
+//// default), 18 (face a unit) and 19 (face a point). Its variants are listed
+//// in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x637` names the union.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -21,6 +22,7 @@ import genesis_prime/data/message/movement_kind_10.{type MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{type MovementKind13}
 import genesis_prime/data/message/movement_kind_21.{type MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{type MovementKind26}
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/movement_mode.{type MovementMode}
 import genesis_prime/data/message/movement_move_asked.{type MovementMoveAsked}
 import genesis_prime/data/message/movement_path.{type MovementPath}
@@ -40,38 +42,35 @@ import gleam/result
 /// variant, and the variant's record reads them again as its first field. A
 /// kind no variant has is refused.
 ///
-/// These kinds are open, so no variant holds them and a read refuses them: 5
-/// (What makes the server send kind 5 (one authored spline) in a message about
-/// a unit's movement? Candidate: a new unit follows one Spline2 spline, a
-/// patrol (a guess).) (layout so far in the fact file's
-/// `movement_command.kind_5`); 6 (What makes the server send kind 6 (a chain of
-/// authored splines) in a message about a unit's movement? Candidate: a new
-/// unit flies a chain of Spline2 splines, as a taxi does (a guess).) (layout so
-/// far in the fact file's `movement_command.kind_6`); 7 (What makes the server
-/// send kind 7 (a ballistic arc) in a message about a unit's movement?
-/// Candidate: a unit leaps or is thrown along an arc to a point.) (layout so
-/// far in the fact file's `movement_command.kind_7`); 9 (What makes the server
-/// send kind 9 (timed velocity keys) in a message about a unit's movement?
-/// Candidate: a unit's velocity is keyed in time, which kind 10 covers for a
-/// path.) (layout so far in the fact file's `0x140c1f070`); 12 (What makes the
-/// server send kind 12 (timed requested-move keys) in a message about a unit's
-/// movement? Candidate: a unit's requested move is keyed in time, which kind 13
-/// covers for a path.) (layout so far in the fact file's `0x140c1f070`); 15
-/// (What makes the server send kind 15 (timed rotation keys) in a message about
-/// a unit's movement? Candidate: a unit's rotation is keyed in time, which
-/// kinds 14, 18 and 21 cover.) (layout so far in the fact file's
-/// `0x140c1f070`); 16 (What makes the server send kind 16 (rotation along one
-/// spline) in a message about a unit's movement? Candidate: a unit's rotation
-/// follows one Spline2 spline, as a pair of kind 5 (a guess).) (layout so far
-/// in the fact file's `0x140c1f070`); 17 (What makes the server send kind 17
-/// (rotation along a chain of splines) in a message about a unit's movement?
-/// Candidate: a unit's rotation follows a chain of Spline2 splines, as a pair
-/// of kind 6 (a guess).) (layout so far in the fact file's `0x140c1f070`); 20
-/// (What makes the server send kind 20 (spin) in a message about a unit's
-/// movement? Candidate: a unit spins, as a whirlwind attack does.) (layout so
-/// far in the fact file's `movement_command.kind_20`); 22 (What makes the
-/// server send kind 22 (movement scale) in a message about a unit's movement?
-/// Candidate: a unit grows or shrinks.) (layout so far in the fact file's
+/// These kinds are open, so no variant holds them and a read refuses them: 6
+/// (What makes the server send kind 6 (a chain of authored splines) in a
+/// message about a unit's movement? Candidate: a new unit flies a chain of
+/// Spline2 splines, as a taxi does (a guess).) (layout so far in the fact
+/// file's `movement_command.kind_6`); 7 (What makes the server send kind 7 (a
+/// ballistic arc) in a message about a unit's movement? Candidate: a unit leaps
+/// or is thrown along an arc to a point.) (layout so far in the fact file's
+/// `movement_command.kind_7`); 9 (What makes the server send kind 9 (timed
+/// velocity keys) in a message about a unit's movement? Candidate: a unit's
+/// velocity is keyed in time, which kind 10 covers for a path.) (layout so far
+/// in the fact file's `0x140c1f070`); 12 (What makes the server send kind 12
+/// (timed requested-move keys) in a message about a unit's movement? Candidate:
+/// a unit's requested move is keyed in time, which kind 13 covers for a path.)
+/// (layout so far in the fact file's `0x140c1f070`); 15 (What makes the server
+/// send kind 15 (timed rotation keys) in a message about a unit's movement?
+/// Candidate: a unit's rotation is keyed in time, which kinds 14, 18 and 21
+/// cover.) (layout so far in the fact file's `0x140c1f070`); 16 (What makes the
+/// server send kind 16 (rotation along one spline) in a message about a unit's
+/// movement? Candidate: a unit's rotation follows one Spline2 spline, as a pair
+/// of kind 5 (a guess).) (layout so far in the fact file's `0x140c1f070`); 17
+/// (What makes the server send kind 17 (rotation along a chain of splines) in a
+/// message about a unit's movement? Candidate: a unit's rotation follows a
+/// chain of Spline2 splines, as a pair of kind 6 (a guess).) (layout so far in
+/// the fact file's `0x140c1f070`); 20 (What makes the server send kind 20
+/// (spin) in a message about a unit's movement? Candidate: a unit spins, as a
+/// whirlwind attack does.) (layout so far in the fact file's
+/// `movement_command.kind_20`); 22 (What makes the server send kind 22
+/// (movement scale) in a message about a unit's movement? Candidate: a unit
+/// grows or shrinks.) (layout so far in the fact file's
 /// `movement_command.kind_22`); 23 (What makes the server send kind 23 (timed
 /// movement scale keys) in a message about a unit's movement? Candidate: a
 /// unit's growing or shrinking is keyed in time.) (layout so far in the fact
@@ -102,6 +101,9 @@ pub type RelayedMovement {
   /// Kind 4, read by `movement_path`. The fact file's `movement_command.kind_4`
   /// names the kind.
   Path(MovementPath)
+  /// Kind 5, read by `movement_kind_5`. The fact file's
+  /// `movement_command.kind_5` names the kind.
+  SplineWalk(MovementKind5)
   /// Kind 8, read by `movement_velocity`. The fact file's
   /// `movement_command.kind_8` names the kind.
   Velocity(MovementVelocity)
@@ -145,6 +147,7 @@ pub fn write(writer writer: Writer, record record: RelayedMovement) -> Writer {
     Position(variant) -> unit_position_command.write(writer, variant)
     TimedPath(variant) -> movement_timed_path.write(writer, variant)
     Path(variant) -> movement_path.write(writer, variant)
+    SplineWalk(variant) -> movement_kind_5.write(writer, variant)
     Velocity(variant) -> movement_velocity.write(writer, variant)
     VelocityDefault(variant) -> movement_kind_10.write(writer, variant)
     MoveAsked(variant) -> movement_move_asked.write(writer, variant)
@@ -177,6 +180,10 @@ pub fn read(reader: Reader) -> Result(#(RelayedMovement, Reader), DecodeError) {
       |> movement_timed_path.read
       |> result.map(pair.map_first(_, TimedPath))
     4 -> reader |> movement_path.read |> result.map(pair.map_first(_, Path))
+    5 ->
+      reader
+      |> movement_kind_5.read
+      |> result.map(pair.map_first(_, SplineWalk))
     8 ->
       reader
       |> movement_velocity.read

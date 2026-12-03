@@ -39,11 +39,13 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/player/zone_welcome
@@ -72,6 +74,7 @@ import support/fixture_tables
 import support/login_support
 import support/place_support
 import support/planted_table
+import support/route_world_data
 import support/spell_tables
 import support/world_content_support
 import tools/log_capture
@@ -927,18 +930,124 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
     as "the ground digest is of the files the load read"
   let changed = content_spawn.rows_digest(rows: list.drop(stored, 1))
   assert changed != found.rows_sha256 as "a row fewer is another digest"
+  assert found.routes_sha256 == content_spawn_route.rows_digest(rows: [])
+    && manifest.is_sha256(found.routes_sha256)
+    as "a database with no route row holds the digest of no rows"
+  let one =
+    SpawnRoute(
+      spawn_id: 1,
+      world_id: 3460,
+      spline_id: 7,
+      mode: 1,
+      speed: 5.0,
+      offset: #(0.0, 0.0, 0.0),
+    )
+  let digests =
+    list.map(
+      [
+        [],
+        [one],
+        [SpawnRoute(..one, spawn_id: 2)],
+        [SpawnRoute(..one, world_id: 51)],
+        [SpawnRoute(..one, spline_id: 8)],
+        [SpawnRoute(..one, mode: 2)],
+        [SpawnRoute(..one, speed: 5.5)],
+        [SpawnRoute(..one, offset: #(1.0, 0.0, 0.0))],
+        [SpawnRoute(..one, offset: #(0.0, 1.0, 0.0))],
+        [SpawnRoute(..one, offset: #(0.0, 0.0, 1.0))],
+        [one, one],
+      ],
+      fn(rows) { content_spawn_route.rows_digest(rows:) },
+    )
+  assert list.length(list.unique(digests)) == list.length(digests)
+    as "a route row added, or any one field of it changed, is another digest"
+}
+
+pub fn a_route_row_whose_spline_the_client_lacks_stops_the_load_naming_its_spawn_and_spline_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let spawn_id =
+    content_support.count(database:, sql: "select min(id) from spawn")
+  content_support.change(
+    database:,
+    sql: "insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) values ("
+      <> int.to_string(spawn_id)
+      <> ", 999999, 1, 5, 0, 0, 0)",
+  )
+  let #(loaded, _key) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = loaded
+    as "a route over a spline the client's tables lack stops the start"
+  assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
+    == [#("spawn_route", refusal.RowId(spawn_id))]
+    as "the one refusal names the table and the spawn"
+  let assert [refused] = refusals as "one refusal"
+  assert string.contains(refused.rule, "999999")
+    && string.contains(refused.rule, "no Spline2 row")
+    as "and the rule names the spline"
+}
+
+pub fn a_route_row_whose_spawn_stands_off_its_spline_stops_the_load_naming_its_spawn_and_spline_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // A spawn of World 3460 that has no route of the fixture, put on the fixture's spline 22868 (of World 3460), whose
+  // nodes are far from it.
+  let spawn_id =
+    content_support.count(
+      database:,
+      sql: "select min(id) from spawn where world_id = 3460 and id not in (29113, 29114, 29115)",
+    )
+  content_support.change(
+    database:,
+    sql: "insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) values ("
+      <> int.to_string(spawn_id)
+      <> ", 22868, 1, 5, 0, 0, 0)",
+  )
+  let #(loaded, _key) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = loaded
+    as "a spawn off its route stops the start"
+  assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
+    == [#("spawn_route", refusal.RowId(spawn_id))]
+    as "the one refusal names the table and the spawn"
+  let assert [refused] = refusals as "one refusal"
+  assert string.contains(refused.rule, "22868")
+    && string.contains(refused.rule, "does not stand on its spline")
+    as "and the rule names the spline and the distance"
+}
+
+pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_holds_their_digest_test() -> Nil {
+  // deadline: the import and the load of the whole world, shared with the test above
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(route_world_data.world_data_present())
+  let content = world_content_support.world_content()
+  let book = creature_route_book.stored(key: content.key)
+  let in_file = list.length(route_world_data.lines_of(file: "spawn_spline.tsv"))
+  assert creature_route_book.size(book:) == in_file
+    as "every row of spawn_spline.tsv is a route of the book: the load refused none and dropped none"
+  let routed_in_426 =
+    content_spawn.world(key: content.key, world_id: 426).by_id
+    |> dict.keys
+    |> list.filter(fn(id) {
+      let SpawnId(number) = id
+      creature_route_book.route(book:, spawn_id: number) != Error(Nil)
+    })
+  assert routed_in_426 != []
+    as "a creature of World 426 started with a route, so the map finds it by the route's sphere"
+  assert manifest.is_sha256(content.manifest.routes_sha256)
+    && content.manifest.routes_sha256 != content.manifest.rows_sha256
+    as "the manifest holds a digest of the route rows beside the spawn rows' digest"
 }
 
 /// The file `session.sh` applies to the run's database before the server starts.
-const empty_world_content_sql = ".claude/skills/playing-live/scripts/empty_world_content.sql"
+const empty_world_content_sql =
+  ".claude/skills/playing-live/scripts/empty_world_content.sql"
 
 pub fn the_run_database_the_script_empties_gives_a_load_with_no_manifest_and_no_spawns_test() -> Nil {
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
-  content_support.plant_import(
-    database:,
-    sha256: content_support.planted_sha,
-  )
+  content_support.plant_import(database:, sha256: content_support.planted_sha)
   assert content_support.count(database:, sql: "select count(*) from spawn") > 0
     as "the migrated database holds spawn rows before the script's file is applied"
   let assert Ok(_) =

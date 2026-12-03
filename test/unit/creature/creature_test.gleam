@@ -146,6 +146,7 @@ fn creature_from(
       specials: [],
     ),
     numbers: spawn_support.numbers,
+    route: option.None,
   ))
 }
 
@@ -3098,6 +3099,7 @@ fn guarded_by_two() -> State {
           specials: [],
         ),
         numbers: spawn_support.numbers,
+        route: option.None,
       )),
       at_ms: 5000,
       event: OwnEvent(Started),
