@@ -17849,12 +17849,6 @@ gap = "Not run. Which name and tooltip a proxy shows (the item info keeps the ow
 
 # Reward properties: the readers of the player's reward property map (0x92c)
 
-["0x1403a6930"]
-statement = "Whether the player may trade: the integer value of reward property Trading (14), data 0, from the reward properties message 0x92c, is not 0; 0 when the message has not set it or set it in a float form."
-proof = "0x1403a6930 mov rdx, qword ptr [rcx + 0x1c00]; the search of the map for key 0xe (cmp dword ptr [rdx + 0x20], 0xe); the entry counts only when its data (the word at 0x24) is 0 and its value type (the word at 0x30) is 1, and the value is the word at 0x34; the result is value != 0. Callers 0x14056a2b0, 0x1403a6a40 and the bag window's button handler 0x1406d34c0, and 0x14062a5f0, 0x14074acc0 and 0x14074ae30 (six in all). The Lua refusal of a trade (P2PTrading.CanInitiateTrade returning MissingEntitlement) rests on the sitting of 2026-12-02 and the Lua of the UI archive."
-grade = "fairly sure"
-gap = "The Lua side (CanInitiateTrade, ContextMenuPlayer, trading.lua, Mail.lua) is read from the archive with a scratch extractor; the live check of the enabled Trade entry is not yet made."
-
 ["0x1403a69b0"]
 statement = "Whether the value of reward property TradeskillMatTrading (12) is set: the integer value of that property, data 0, from the reward properties message 0x92c, is not 0; 0 when unset."
 proof = "0x1403a69b0 reads the map at the player object's offset 0x1c00; the map search for key 0xc, the same entry test as 0x1403a6930 (data 0, value type 1, value read, result value != 0). Its one caller is 0x14056a2b0."
@@ -18079,9 +18073,9 @@ name = "LuaCanInitiateTrade"
 
 ["0x1403a6930"]
 statement = "Says whether the player may trade: true only when the client's reward property map holds Trading (14, data 0) as an integer (type 1) with a value other than 0. That map is filled only by message 0x92c, so a server that never sends Trading makes this false. P2PTrading.CanInitiateTrade then returns MissingEntitlement (19) and the mail send with attachments fails with MailResult 0x9e."
-proof = "Saved C 0x1403a6930: a search of the map at the game object's reward property root for key 14 (the 0xe compares), the node's type word == 1 and value word != 0. The same root is read by GetUnlockedBagSlots 0x1403b4dd0 and 0x1403b4d60 and filled by HandleMessage092C 0x1403ab820 (record 0x1403ab820). AccountItemLib.CodeEnumRewardProperty bytes at 0x140c376b0: name 0x140ab7650 'Trading', value 14. Rows: gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (Hybrid, tier 0, value 1, flags 1) and row 63 (VIP, tier 1, value 1, flags 1); RewardProperty 14: value type 1."
+proof = "Saved C 0x1403a6930: a search of the map at the game object's reward property root for key 14 (the 0xe compares), the node's type word == 1 and value word != 0. The same root is read by GetUnlockedBagSlots 0x1403b4dd0 and 0x1403b4d60 and filled by HandleMessage092C 0x1403ab820 (record 0x1403ab820). AccountItemLib.CodeEnumRewardProperty bytes at 0x140c376b0: name 0x140ab7650 'Trading', value 14. Rows: gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (Hybrid, tier 0, value 1, flags 1) and row 63 (VIP, tier 1, value 1, flags 1); RewardProperty 14: value type 1. Callers (six in all): 0x14056a2b0, 0x1403a6a40, the bag window's button handler 0x1406d34c0, 0x14062a5f0, 0x14074acc0 and 0x14074ae30."
 grade = "fairly sure"
-gap = "The data key's test (the node's data word) is taken as 0 from the search's shape, not read instruction by instruction."
+gap = "The data key's test (the node's data word) is taken as 0 from the search's shape, not read instruction by instruction. The Lua side (CanInitiateTrade, ContextMenuPlayer, trading.lua, Mail.lua) is read from the archive with a scratch extractor; the live check of the enabled Trade entry is not yet made."
 name = "HasTradingRewardProperty"
 
 ["ContextMenuPlayer.BtnTrade"]
