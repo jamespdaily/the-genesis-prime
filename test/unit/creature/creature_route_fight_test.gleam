@@ -162,12 +162,8 @@ fn knockback(from_x from_x: Float) -> creature.Message {
   ))
 }
 
-fn path_of(state state: State) -> creature_path.Path {
-  creature_fight.path_of(state: creature.fight(state))
-}
-
 fn is_routed(state state: State) -> Bool {
-  case path_of(state:) {
+  case route_support.path_of(state:) {
     creature_path.Routed(..) -> True
     creature_path.Standing(..)
     | creature_path.Running(..)
@@ -195,21 +191,6 @@ fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   })
 }
 
-/// The timers the step starts and cancels, one line each.
-fn timers(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
-  list.filter_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.StartServiceTimer(timer: step.TimerId(id), after_ms:)) ->
-        Ok(
-          "start " <> int.to_string(id) <> " after " <> int.to_string(after_ms),
-        )
-      OwnEffect(step.CancelServiceTimer(timer: step.TimerId(id))) ->
-        Ok("cancel " <> int.to_string(id))
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// A patroller of a one-way route struck 5 s in, at x = 50, by a player at `from_x`.
 fn struck_at_50(
   from_x from_x: Float,
@@ -226,7 +207,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
   // (a) A target already within reach (8): the creature stands where it is, the viewers are placed there, the
   // circle is centred there, the route's timer is cancelled and it attacks (its tick starts).
   let #(state, taken) = struck_at_50(from_x: 52.0)
-  let assert creature_path.Standing(at:) = path_of(state:)
+  let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "it stands at its place on the route"
   assert near(x_of(place: at), 50.0) as "at x = 50, where it was struck"
   assert near(
@@ -236,14 +217,14 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
     as "the leash circle is centred where it was first hit"
   assert list.contains(said(taken:), "0x638(placed)")
     as "the viewers are placed where it stands (their reset bit is the viewer's)"
-  assert list.contains(timers(taken:), "cancel 0")
+  assert list.contains(route_support.timer_lines(taken:), "cancel 0")
     as "the route timer is cancelled"
-  assert list.contains(timers(taken:), "start 7 after 1500")
+  assert list.contains(route_support.timer_lines(taken:), "start 7 after 1500")
     as "and the attack tick starts: it fights from where it stands"
   // (b) A target within reach of the route's terminal node (x = 100) while the creature is at x = 50: the same,
   // then a chase from here: `end(Routed)` is never consulted.
   let #(state, taken) = struck_at_50(from_x: 101.0)
-  let assert creature_path.Running(from:, ..) = path_of(state:)
+  let assert creature_path.Running(from:, ..) = route_support.path_of(state:)
     as "out of reach of where it stands, it chases from there"
   assert near(x_of(place: from), 50.0) as "the chase starts at x = 50"
   assert list.contains(said(taken:), "0x638(placed)") as "after a placed"
@@ -293,7 +274,7 @@ pub fn a_first_strike_leaves_the_route_before_any_chase_decision_test() -> Nil {
   let #(state, leashed) = fire(state:, at_ms: 140_000, timer: tick)
   assert list.contains(said(taken: leashed), "0x89a(0)")
     as "the target is out of reach beyond the circle: it leashes"
-  let assert creature_path.Running(to:, ..) = path_of(state:)
+  let assert creature_path.Running(to:, ..) = route_support.path_of(state:)
     as "and walks home"
   assert near(x_of(place: to), 0.0)
     as "straight to the spawn point, 1.3 km away"
@@ -402,7 +383,8 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
         crowd_control_support.stagger_stun(instance_id: 28_673),
       ]),
     )
-  assert list.contains(timers(taken: held), "cancel 0") && !is_routed(state:)
+  assert list.contains(route_support.timer_lines(taken: held), "cancel 0")
+    && !is_routed(state:)
     as "held: the route's timer is cancelled and it stands"
   let #(state, _) =
     tell(
@@ -421,7 +403,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
     )
   let #(state, thrown) =
     tell(state:, at_ms: 6000, message: knockback(from_x: 40.0))
-  let assert creature_path.Timed(..) = path_of(state:)
+  let assert creature_path.Timed(..) = route_support.path_of(state:)
     as "a throw during a fight is a flight"
   assert list.contains(said(taken: thrown), "0x638")
     as "the viewers are sent the flight"
@@ -433,7 +415,8 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
       at_ms: 30_000,
       message: knockback(from_x: 295.0),
     )
-  let assert creature_path.Timed(first:, rest:, ..) = path_of(state:)
+  let assert creature_path.Timed(first:, rest:, ..) =
+    route_support.path_of(state:)
     as "the throw is not refused by a circle around the spawn point"
   assert near(x_of(place: first.1), 300.0) as "it flies from x = 300"
   let assert Ok(last) = list.last(rest) as "to a landing"
@@ -447,10 +430,10 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
       at_ms: 5000,
       message: strike(from_x: 52.0, damage: 1000, controls: []),
     )
-  let assert creature_path.Standing(at:) = path_of(state:)
+  let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "the corpse stands"
   assert near(x_of(place: at), 50.0) as "where it fell"
-  assert list.contains(timers(taken: killed), "cancel 0")
+  assert list.contains(route_support.timer_lines(taken: killed), "cancel 0")
     as "its route timer is cancelled"
   let #(_, late) =
     creature.step(
@@ -496,7 +479,8 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
         ),
       ),
     )
-  assert is_routed(state:) && !list.contains(timers(taken: changed), "cancel 0")
+  assert is_routed(state:)
+    && !list.contains(route_support.timer_lines(taken: changed), "cancel 0")
     as "a snare changes nothing of a walking route"
 }
 
@@ -547,7 +531,7 @@ pub fn route_exit_standing_at_death_leaves_the_corpse_where_it_fell_test() -> Ni
     )
   assert !list.contains(running(steps: [started, killed]), 0)
     as "no route timer runs for a corpse"
-  let assert creature_path.Standing(at:) = path_of(state:)
+  let assert creature_path.Standing(at:) = route_support.path_of(state:)
     as "the corpse stands"
   assert near(x_of(place: at), 50.0) as "where it fell"
   assert list.contains(said(taken: killed), "0x638(placed)")
@@ -580,7 +564,7 @@ pub fn route_exit_timed_at_a_throw_sends_the_flight_from_the_route_place_test() 
   let #(state, started) = patrol_start(book: book_of(mode: 0, length: 100.0))
   let #(state, thrown) =
     tell(state:, at_ms: 5000, message: knockback(from_x: 45.0))
-  let assert creature_path.Timed(first:, ..) = path_of(state:)
+  let assert creature_path.Timed(first:, ..) = route_support.path_of(state:)
     as "a throw is a flight"
   assert near(x_of(place: first.1), 50.0) as "from where the route had put it"
   assert !list.contains(running(steps: [started, thrown]), 0)

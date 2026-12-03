@@ -9,16 +9,22 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/step/step.{CreatureStart}
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, CreatureStart, OwnEffect,
+}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
 }
 import genesis_prime/unit/creature/creature.{type State, Settings}
+import genesis_prime/unit/creature/creature_fight
+import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import map/map_support
 import shared/creature/spawn_support
+import support/connection_rule_support as support
 import support/map_spawn_support
 import support/owned_key
 
@@ -176,4 +182,26 @@ pub fn creature(
     numbers: spawn_support.numbers,
     route: option.map(book, fn(content) { key_of(content:, spawn: 1) }),
   ))
+}
+
+/// The timers a creature's step starts and cancels, one line each (`start 0 after 3000`, `cancel 0`).
+pub fn timer_lines(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
+  list.filter_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.StartServiceTimer(timer: step.TimerId(id), after_ms:)) ->
+        Ok(
+          "start " <> int.to_string(id) <> " after " <> int.to_string(after_ms),
+        )
+      OwnEffect(step.CancelServiceTimer(timer: step.TimerId(id))) ->
+        Ok("cancel " <> int.to_string(id))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The path the creature holds now.
+pub fn path_of(state state: State) -> creature_path.Path {
+  creature_fight.path_of(state: creature.fight(state))
 }

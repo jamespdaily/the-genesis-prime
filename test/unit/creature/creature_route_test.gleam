@@ -21,8 +21,7 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent, ServiceTimerFired,
-  Started,
+  type QuietServiceStep, CreatureStart, OwnEvent, ServiceTimerFired, Started,
 }
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
@@ -82,21 +81,6 @@ fn fired(
       event: OwnEvent(ServiceTimerFired(timer: creature.route_timer)),
     ),
   )
-}
-
-/// The timers a step starts and cancels, one line each.
-fn timers(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
-  list.filter_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.StartServiceTimer(timer: step.TimerId(id), after_ms:)) ->
-        Ok(
-          "start " <> int.to_string(id) <> " after " <> int.to_string(after_ms),
-        )
-      OwnEffect(step.CancelServiceTimer(timer: step.TimerId(id))) ->
-        Ok("cancel " <> int.to_string(id))
-      _ -> Error(Nil)
-    }
-  })
 }
 
 /// Where the creature's own rule puts it at `now_ms`.
@@ -237,10 +221,12 @@ pub fn a_creature_is_created_at_the_effective_phase_through_retirement_respawn_a
     ])
   let #(state, first) =
     started(state: routed(book: one_way, x: 0.0, origin: 5000), at_ms: 22_000)
-  assert timers(first) == ["cancel 0", "start 0 after 3000"]
+  assert route_support.timer_lines(taken: first)
+    == ["cancel 0", "start 0 after 3000"]
     as "the route's timer is armed for the 3 s that are left of the pass"
   let #(state, restarted) = fired(state:, at_ms: 25_000)
-  assert timers(restarted) == ["cancel 0", "start 0 after 10000"]
+  assert route_support.timer_lines(taken: restarted)
+    == ["cancel 0", "start 0 after 10000"]
     as "the restart arms the next pass in full"
   assert creature_news_support.said_to_the_map(restarted) == ["0x638 to all"]
     as "the restart tells the viewers the route again"
@@ -258,10 +244,6 @@ fn started_on(
   started(state: routed(book:, x:, origin: 0), at_ms:)
 }
 
-fn path_of(state state: State) -> creature_path.Path {
-  creature_fight.path_of(state: creature.fight(state))
-}
-
 pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   use <- owned_test.run(60_000)
   // A pass of 300 ms (a leg of 3 at 10 units a second); the restart floor makes the pass 1,000 ms.
@@ -273,9 +255,10 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
       ),
     ])
   let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
-  assert timers(first) == ["cancel 0", "start 0 after 1000"]
+  assert route_support.timer_lines(taken: first)
+    == ["cancel 0", "start 0 after 1000"]
     as "the one deadline is the end of the floored pass"
-  let before = path_of(state:)
+  let before = route_support.path_of(state:)
   // A picture built at 1,020, after the walk ended and before the restart is handled: 1,000 is past the 300 ms
   // pass, so the client holds the end node (not a start 20 ms into a new pass).
   assert kind_5_at(path: before, now_ms: 1020).1.time_offset == 1000
@@ -298,9 +281,10 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
     as "an existing viewer is at the end node on both sides"
   // The restart handled at 1,040: 40 ms into the new pass for every viewer.
   let #(state, restarted) = fired(state:, at_ms: 1040)
-  assert timers(restarted) == ["cancel 0", "start 0 after 960"]
+  assert route_support.timer_lines(taken: restarted)
+    == ["cancel 0", "start 0 after 960"]
     as "the next end is 2,000"
-  let after = path_of(state:)
+  let after = route_support.path_of(state:)
   assert kind_5_at(path: after, now_ms: 1040).1.time_offset == 40
     as "after the restart the frame encodes 40"
   assert near(
@@ -320,10 +304,11 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   // A restart handled several passes late: 3,450 with the first pass started at 0.
   let #(late, _) = started_on(book:, x: 0.0, at_ms: 0)
   let #(late, late_step) = fired(state: late, at_ms: 3450)
-  assert timers(late_step) == ["cancel 0", "start 0 after 550"]
+  assert route_support.timer_lines(taken: late_step)
+    == ["cancel 0", "start 0 after 550"]
     as "the timer is armed for the 550 ms to 4,000, not a deadline in the past"
   let assert creature_path.Routed(cycles: 3, ..) as late_path =
-    path_of(state: late)
+    route_support.path_of(state: late)
     as "three whole passes are counted"
   assert kind_5_at(path: late_path, now_ms: 3450).1.time_offset == 450
     as "started at 3,000, the frame encodes 450"
@@ -350,12 +335,13 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
       list.each(times, fn(time) {
         let #(now_ms, offset, expected) = time
         let label = name <> " at " <> int.to_string(now_ms)
-        assert kind_5_at(path: path_of(state:), now_ms:).1.time_offset == offset
+        assert kind_5_at(path: route_support.path_of(state:), now_ms:).1.time_offset
+          == offset
           as { label <> ": the offset" }
         assert near(
             client_x(
               book: row_book,
-              path: path_of(state:),
+              path: route_support.path_of(state:),
               built_ms: now_ms,
               client_ms: now_ms,
             ),
@@ -376,7 +362,8 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   let #(state, terminal) = started_on(book:, x: 3.0, at_ms: 0)
   assert near(server_x(state:, now_ms: 0), 0.0, 0.001)
     as "a spawn on the terminal node starts at the start of its route (a listed gap)"
-  assert timers(terminal) == ["cancel 0", "start 0 after 1000"]
+  assert route_support.timer_lines(taken: terminal)
+    == ["cancel 0", "start 0 after 1000"]
     as "and its restart is due after a whole pass"
 }
 
@@ -389,7 +376,7 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
         route_support.plain(spawn: 1, mode:, speed: 10.0),
       ])
     let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
-    assert timers(first) == []
+    assert route_support.timer_lines(taken: first) == []
       as { "mode " <> int.to_string(mode) <> " arms no timer" }
     let route = route_support.route_of(content: book, spawn: 1)
     let period = case creature_route.period_ms(route:) {
@@ -402,7 +389,7 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
         _ -> 20_000.0
       }
       as "a loop's period is a pass, a back-and-forth route's two"
-    assert kind_5_at(path: path_of(state:), now_ms: 25_340).1.time_offset
+    assert kind_5_at(path: route_support.path_of(state:), now_ms: 25_340).1.time_offset
       == case mode {
         // Mode 4 starts a pass in, its spawn's node being the far end.
         4 -> 15_340
@@ -415,7 +402,8 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
   let sevens =
     route_support.installed([route_support.plain(spawn: 1, mode: 2, speed: 7.0)])
   let #(state, _) = started_on(book: sevens, x: 0.0, at_ms: 0)
-  assert kind_5_at(path: path_of(state:), now_ms: 20_000).1.time_offset == 5714
+  assert kind_5_at(path: route_support.path_of(state:), now_ms: 20_000).1.time_offset
+    == 5714
     as "the phase is rounded once"
 }
 
@@ -437,8 +425,9 @@ pub fn a_mode_8_route_encodes_the_period_with_each_end_pause_once_test() -> Nil 
   assert creature_route.period_ms(route:) == Some(112_000.0)
     as "2 x 60 - 5 - 3 s"
   let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
-  assert timers(first) == [] as "a back-and-forth route arms no timer"
-  assert kind_5_at(path: path_of(state:), now_ms: 250_000).1.time_offset
+  assert route_support.timer_lines(taken: first) == []
+    as "a back-and-forth route arms no timer"
+  assert kind_5_at(path: route_support.path_of(state:), now_ms: 250_000).1.time_offset
     == 26_000
     as "a late viewer at 250 s encodes 26 s (250 - 224), not the 10 s of a 120 s period"
 }
@@ -452,8 +441,9 @@ pub fn the_phase_of_a_loop_does_not_drift_after_a_hundred_thousand_wraps_test() 
   let #(late, _) = started_on(book:, x: 0.0, at_ms: 1_428_000_000)
   let now_ms = 1_428_571_428 + 5000
   let offset_early =
-    kind_5_at(path: path_of(state: early), now_ms:).1.time_offset
-  let offset_late = kind_5_at(path: path_of(state: late), now_ms:).1.time_offset
+    kind_5_at(path: route_support.path_of(state: early), now_ms:).1.time_offset
+  let offset_late =
+    kind_5_at(path: route_support.path_of(state: late), now_ms:).1.time_offset
   assert offset_early == offset_late
     as "two creatures built at different times send the same offset"
   // The exact phase: (now x 7 mod 100,000) / 7 ms, a rational reference with no float in it.
