@@ -361,6 +361,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/unit_stat_shield.gleam",
       "src/genesis_prime/data/message/unit_stat_value.gleam",
       "src/genesis_prime/data/message/unit_stealth.gleam",
+      "src/genesis_prime/data/message/unit_tag.gleam",
       "src/genesis_prime/data/message/unit_target.gleam",
       "src/genesis_prime/data/message/unit_tether_anchor.gleam",
       "src/genesis_prime/data/message/unit_threat.gleam",

@@ -1,0 +1,170 @@
+//// The collect objectives of the client's quests (`QuestObjective.type.4`) against what the server
+//// gives them (`genesis_prime/character/quest/collect_source`) and the coverage measure's classes
+//// (`tools/coverage/collect_class`). Expected values come from these places.
+//// - The Map artifact of issue 1718 (2026-12-03), read with `table_rows -- QuestObjective type=4`
+////   joined to `Quest2`, `Item2`, `TargetGroup`, `Creature2` and `Prerequisite`: a collect
+////   objective a quest's slot names is of one class by where its item can come from.
+////   - B: a creature is linked to it (`questAnimStateId`, Prerequisite type 43 of comparison 1,
+////     the spell proxy), 49 objectives, 46 with an Item2 row. The Map counted 48 and 45: it
+////     counted objective 3184 (Prerequisite 2123 at comparison 2, creature 9875), which the
+////     server's link (`objective_link`) does not read, and left out objectives 16431 and 16446,
+////     which Prerequisite 23462 and 24235 link to Creature2 53310 and 53449.
+////   - R: no link, a reward pane that lists creatures, 3 (the Map counted 5, with 16431 and
+////     16446).
+////   - A: no Item2 row, 25 (and 3 of the B).
+////   - H: a harvest node or its resource, 15. S: a salvage result, 8.
+////   - Qr: another quest's fixed reward, 9. Rr: a creature only a retail record names, 6.
+////   - M: only a marker circle, 32. N: nothing, 50 (the Map counted 49, without 3184).
+////   The sum is 197 objectives.
+//// - Creature2 23428 has one NonPlayer spawn row, in world 22 only (Jim's world database): the
+////   client's tables hold no spawn, so a pane creature with none is a gap the code lists, not a
+////   load failure.
+//// Skipped where `GENESIS_NO_CLIENT=1`.
+
+import genesis_prime/character/quest/collect_source
+import genesis_prime/data/gap
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/shared/quest/quest_row
+import gleam/int
+import gleam/list
+import gleam/result
+import gleam/string
+import support/client_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
+import tools/coverage/collect_class
+import tools/owned_test
+import unitest
+
+/// Each type 4 objective of a quest's slots with an Item2 row, with its quest and index.
+fn with_an_item_row(
+  tables tables: table_store.Tables,
+) -> List(#(Int, Int, quest_row.Objective)) {
+  quest2.all(tables)
+  |> list.flat_map(fn(quest) {
+    let assert Ok(read) =
+      quest_row.quest_of(tables:, id: quest2.id(quest).value)
+    list.index_map(read.objectives, fn(objective, index) {
+      #(read.id, index, objective)
+    })
+  })
+  |> list.filter(fn(found) {
+    case objective_kind.collected_item({ found.2 }.kind) {
+      Ok(item2_id) -> result.is_ok(item2.get(tables:, id: item2_id))
+      Error(Nil) -> False
+    }
+  })
+}
+
+pub fn every_type_4_objective_with_a_pane_or_link_and_an_item_row_has_a_source_in_the_rule_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let sources =
+    list.map(with_an_item_row(tables:), fn(found) {
+      collect_source.source_of(
+        tables:,
+        quest_id: found.0,
+        index: found.1,
+        objective: found.2,
+      )
+    })
+  let linked =
+    list.count(sources, fn(source) {
+      case source {
+        collect_source.Linked(..) -> True
+        _ -> False
+      }
+    })
+  let pane =
+    list.count(sources, fn(source) {
+      case source {
+        collect_source.Pane(..) -> True
+        _ -> False
+      }
+    })
+  assert linked == 46
+    as "46 objectives with an Item2 row have a creature linked to them (the issue counted 45: Creature2 53310 and 53449 are linked by Prerequisite 23462 and 24235 too, objectives 16431 and 16446, which the issue counted as pane objectives)"
+  assert pane == 3
+    as "3 more have no link and a reward pane that lists creatures: objectives 4859, 8080 and 10224"
+}
+
+pub fn a_pane_group_naming_a_creature_without_a_row_or_a_spawn_is_refused_or_listed_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("gaps")
+  // The load: a pane whose group lists Creature2 99999999, which the table lacks, fails the
+  // load naming the objective's column and the creature.
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "TargetGroup",
+      copy_of: 7534,
+      id: 9_900_001,
+      with: [#("data0", Integer(99_999_999))],
+    )
+  let assert Ok(rows) =
+    fixture_tables.change(rows:, table: "QuestObjective", id: 4859, with: [
+      #("targetGroupIdRewardPane", Integer(9_900_001)),
+    ])
+  assert fixture_tables.load(rows:)
+    == Error(table_store.RowMissing(
+      from_table: "QuestObjective",
+      column: "targetGroupIdRewardPane",
+      to_table: "Creature2",
+      id: 99_999_999,
+    ))
+    as "the pane of objective 4859 lists a creature the Creature2 table lacks"
+  // The fixture's own rows load, and the client's own tables have no such creature.
+  let assert Ok(_) = fixture_tables.load(rows: fixture_tables.rows())
+    as "the unchanged fixture loads"
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  assert list.flat_map(collect_source.requirements(), fn(requirement) {
+      requirement.missing(tables)
+    })
+    == []
+    as "every creature of a collect objective's reward pane has a Creature2 row"
+  // The spawn: the client's tables hold none (a creature has its spawns in the world database),
+  // so a pane creature with none is listed as a gap.
+  assert list.any(collect_source.gaps(), fn(entry: gap.Entry) {
+    string.contains(entry.missing, "reward pane")
+    && string.contains(entry.missing, "spawn")
+  })
+    as "the gaps list a pane creature the world database places in no spawn"
+}
+
+pub fn the_coverage_measure_lists_each_class_with_its_count_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let report = collect_class.measure(tables: client_tables.every_table())
+  let counts = [
+    #(collect_class.Linked, 49),
+    #(collect_class.Pane, 3),
+    #(collect_class.NoItemRow, 25),
+    #(collect_class.Harvest, 15),
+    #(collect_class.Salvage, 8),
+    #(collect_class.QuestReward, 9),
+    #(collect_class.RetailRecord, 6),
+    #(collect_class.Marked, 32),
+    #(collect_class.NoSource, 50),
+  ]
+  list.each(counts, fn(entry) {
+    assert collect_class.count(report:, class: entry.0) == entry.1
+      as { "the objectives of class " <> collect_class.label(entry.0) }
+  })
+  assert list.fold(counts, 0, fn(sum, entry) { sum + entry.1 }) == 197
+  let rendered = collect_class.render(report:)
+  list.each(counts, fn(entry) {
+    assert string.contains(
+      rendered,
+      collect_class.label(entry.0)
+        <> ": "
+        <> int.to_string(entry.1)
+        <> " objectives",
+    )
+      as "the printed measure names each class with its count"
+  })
+}

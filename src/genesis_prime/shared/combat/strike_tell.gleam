@@ -179,12 +179,14 @@ pub type ControlTell {
 pub type Striker {
   /// A player: its unit, the place it struck from and the move sequence number of
   /// that place (genesis_prime/connection/connection), its hit radius (its race's Race row,
-  /// genesis_prime/shared/combat/hit_radius) and its rolls, from its connection's seed.
+  /// genesis_prime/shared/combat/hit_radius), whether it is dead as it tells the strike (a `Died`
+  /// proc's cast, a standing spell's tick) and its rolls, from its connection's seed.
   PlayerStriker(
     unit_id: Int,
     place: Place,
     seq: Int,
     hit_radius: Float,
+    dead: Bool,
     rolls: Rolls,
   )
   /// A creature, which keeps no random state: the struck player's connection

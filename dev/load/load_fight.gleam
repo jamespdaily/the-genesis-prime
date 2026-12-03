@@ -853,6 +853,7 @@ fn strike_fighters(
               place:,
               seq: step,
               hit_radius:,
+              dead: False,
               rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
             ),
             offence: hit.Offence(
@@ -1035,6 +1036,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)

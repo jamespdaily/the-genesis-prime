@@ -48,6 +48,11 @@
 //// is played when the item is used and, for the rest, the reason with the row's id left
 //// out, apart from the proxy items (Item2.flags 0x4000), which the client never sends a use for, and the spells the passed-in value (parameter type 18) opened to the plan.
 ////
+//// It then counts the collect objectives of the quests by where their item comes from
+//// (tools/coverage/collect_class): the creatures a row links and the reward panes the server
+//// gives the item for, and, apart, the objectives whose item has no Item2 row, a harvest node,
+//// a salvage result, another quest's reward, a retail record or no source at all.
+////
 //// It then lists the spells the reached spells' tooltips name that no row reaches, with the
 //// server's Proxies (the play database's server_proxy table) planted into the trees, and a
 //// count line under the totals (tools/coverage/named_unreached). A play database,
@@ -104,6 +109,7 @@ import gleam/string
 import pog
 import simplifile
 import tools/coverage/checklist
+import tools/coverage/collect_class
 import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/item_use
@@ -164,6 +170,8 @@ pub fn main() -> Nil {
       io.println(press_report(tables:))
       io.println("")
       io.println(item_use.render(report: item_use.measure(tables:)))
+      io.println("")
+      io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(case named {
         Ok(#(_, named_list)) -> named_list

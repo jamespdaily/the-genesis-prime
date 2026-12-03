@@ -2069,6 +2069,7 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
           ),
           seq: 1,
           hit_radius: place_support.player_hit_radius,
+          dead: False,
           rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
         ),
         offence: spawn_support.beast_attack().offence,

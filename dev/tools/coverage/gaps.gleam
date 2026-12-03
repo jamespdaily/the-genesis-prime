@@ -18,6 +18,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/interaction
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
@@ -143,6 +144,7 @@ pub fn registry() -> List(Entry) {
     click_objective.gaps(),
     kill_objective.gaps(),
     held_objective.gaps(),
+    collect_source.gaps(),
     class_resource.gaps(),
     dash.gaps(),
     character_select.gaps(),

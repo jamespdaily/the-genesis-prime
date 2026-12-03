@@ -138,6 +138,7 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)

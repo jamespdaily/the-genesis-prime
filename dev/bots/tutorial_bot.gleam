@@ -204,6 +204,13 @@ fn describe_unplayable(reason reason: quest_plan.Reason) -> String {
       <> " is an objective of type "
       <> int.to_string(type_number)
       <> ", which the bot has no action for"
+    quest_plan.NoCollectSource(quest_id:, slot:, class:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " collects an item the server gives no source for: "
+      <> class
     quest_plan.UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)

@@ -4705,6 +4705,12 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile; whether the value is a Spell4 id or a per-cast id is not read."
 name = "SetUnitCast"
 
+["0x140097f70"]
+statement = "The reader of message 0x93e: the unit id (32 bits), the tagging unit id (32 bits) and a group id (64 bits), in that order."
+proof = "Saved C 0x140097f70 (8eb22adb6de47956): ReadBits32 0x14006c090 with width 0x20 at 0x140097f9e into the record's offset 0, again with 0x20 at 0x140097fb4 into offset 4, then ReadUint64 0x14006c120 at 0x140097fc4 into offset 8; each is skipped when the one before returned an error (the record is 16 bytes, registered in 0x14006c290 line 720)."
+grade = "sure"
+name = "ReadMessage093EBody"
+
 ["0x14045bcd0"]
 statement = "Sets who tagged a unit, a unit id and a group id; both 0 also clears the unit's tagged-by-me mark; when the unit is the player it also sets a world flag."
 proof = "Decompiled: unit 0x124 = unit id, 0x128 = group id, 0x130 = 0 when both are 0; unit 0x18a8 = 1; world 0x6f98 = 1 when the unit is the world's player. IsTagged 0x1406612c0 and IsTaggedByMe 0x140661360 read 0x124, 0x128 and 0x130."
@@ -16239,7 +16245,7 @@ gap = "The fill path past the zero check and the shortcut entry's layout are not
 statement = "Message 0x93e (2366), game server to client: sets who tagged a unit. Body record: the unit id (32 bits), the tagging unit id (32 bits) and a group id (64 bits). An unknown unit or the player's own unit does nothing; otherwise SetUnitTagger (both 0 also clears the unit's tagged-by-me mark)."
 proof = "HandleWorldMessage's jump table entry for 2366 is 0x1403ed98f. 0x1403ed98f mov edx, dword ptr [rdi]; 0x1403ed994 call 0x1403d90d0 (FindUnit); 0x1403ed99c je 0x1403ec71b; 0x1403ed9a2 cmp qword ptr [rsi+0x78], rax (the player); 0x1403ed9a6 je 0x1403ec71b; 0x1403ed9ac mov r8, qword ptr [rdi+0x8]; 0x1403ed9b0 mov edx, dword ptr [rdi+0x4]; 0x1403ed9b6 call 0x14045bcd0 (SetUnitTagger)."
 grade = "fairly sure"
-gap = "The reader's widths are not read; a client vector would settle them."
+gap = "No retail capture of a 0x93e has been read; the widths are the reader's (0x140097f70), and the sender's rule for the group id is not known to the client."
 
 ["opcode.0x8f4"]
 statement = "Message 0x8f4 (2292), game server to client: sets one of a unit's 24 32-bit values. Body record: the unit id, an index and a value (32 bits each). An unknown unit or an index of 24 or more does nothing. When the index is 6, the value is non-zero and the unit is the player's current target, the client clears the player's target (SetPlayerTarget with none, which tells the server). What the 24 values mean is not read."

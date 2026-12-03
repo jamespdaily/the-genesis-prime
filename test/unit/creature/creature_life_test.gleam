@@ -91,6 +91,7 @@ fn strike_of(
       ),
       seq: 1,
       hit_radius: place_support.player_hit_radius,
+      dead: False,
       rolls:,
     ),
     controls: [],

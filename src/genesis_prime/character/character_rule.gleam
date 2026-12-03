@@ -13,7 +13,9 @@
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
 ////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
-////        which `Completing` starts
+////        which `Completing` starts; a kill of a creature of an open collect objective's reward
+////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
+////        (`collect_source.owed`), queued after the drop
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
@@ -60,6 +62,7 @@
 //// | Point of a drop | What happens |
 //// |---|---|
 //// | a kill of a creature with no list | nothing is owed |
+//// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it, as a drop is: the same ask, reason 15, no roll |
 //// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
 //// | the bags have no room for the picked item | one info log line, nothing asked, nothing held, no 0x106 and no frame |
 //// | the store saved nothing (`ItemsNotSaved`) or refused the row (`SaveRefused`) | one warning or error log line, items as before, no frame |
@@ -86,6 +89,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_advance
@@ -1369,15 +1373,11 @@ fn event_taken(
 ) -> #(State, List(Out)) {
   case event {
     character_message.Killed(credit:) -> {
-      let #(state, told) =
-        counted_by(
-          state:,
-          rules:,
-          now:,
-          facts:,
-          event: objective_event.Killed(killed_unit(rules:, credit:)),
-        )
+      let event = objective_event.Killed(killed_unit(rules:, credit:))
+      let before = state.quests
+      let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
+      let state = collect_owed_by(state:, rules:, log: before, event:)
       gained(
         state:,
         rules:,
@@ -1394,8 +1394,10 @@ fn event_taken(
       )
     }
     character_message.Counted(event: counted) -> {
+      let before = state.quests
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
+      let state = collect_owed_by(state:, rules:, log: before, event: counted)
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -1997,7 +1999,7 @@ fn completing(
           )
       }
     }
-    [], None, None -> loot_started(state:, facts:)
+    [], None, None -> loot_started(state:, rules:, now:, facts:)
     _, _, _ -> #(state, [])
   }
 }
@@ -2019,33 +2021,78 @@ fn loot_owed_by(
         ..state,
         loot_owed: list.append(
           state.loot_owed,
-          list.repeat(drops, rules.numbers.loot_items_per_kill),
+          list.repeat(
+            character.Rolled(drops:),
+            rules.numbers.loot_items_per_kill,
+          ),
         ),
       )
   }
 }
 
-/// The first owed drop is started: the host is asked for the entropy its pick takes, with the
-/// facts the unit gave at this end of input.
+/// The collect items an event owes the player (`collect_source.owed`), queued behind what
+/// is owed already: each is a grant of 1 with no roll, started at the end of the input. They
+/// are read from the log `log` as it was before the event, because the use that owes an item
+/// is the one that remembers its object.
+fn collect_owed_by(
+  state state: State,
+  rules rules: Rules,
+  log log: quest_log.QuestLog,
+  event event: objective_event.Event,
+) -> State {
+  let owed =
+    collect_source.owed(
+      view: quest_log.view(log:),
+      tables: rules.tables,
+      items: state.items,
+      event:,
+    )
+  State(
+    ..state,
+    loot_owed: list.append(
+      state.loot_owed,
+      list.map(owed, fn(item2_id) { character.Given(item2_id:) }),
+    ),
+  )
+}
+
+/// The first owed item is started. A drop asks the host for the entropy its pick takes, with
+/// the facts the unit gave at this end of input. A collect item is asked of the bags at once,
+/// when an open objective is still short of it; an item the bags filled meanwhile is not given.
 fn loot_started(
   state state: State,
+  rules rules: Rules,
+  now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.loot_owed {
     [] -> #(state, [])
-    [drops, ..rest] ->
+    [character.Rolled(drops:), ..rest] ->
       draws_or(
         state: State(..state, loot_owed: rest),
         count: creature_drop.pick_bytes,
         waiting: character.WaitingLoot(drops:, facts:),
         otherwise: fn(state) { #(state, []) },
       )
+    [character.Given(item2_id:), ..rest] -> {
+      let state = State(..state, loot_owed: rest)
+      case
+        collect_source.short(
+          view: quest_log.view(log: state.quests),
+          tables: rules.tables,
+          items: state.items,
+          item: item2_id,
+        )
+      {
+        True -> loot_granted(state:, rules:, now:, item2_id:, count: 1, facts:)
+        False -> loot_started(state:, rules:, now:, facts:)
+      }
+    }
   }
 }
 
 /// The host drew the entropy of a drop's pick: the item is the list's pick, and the bags are
-/// asked to hold `GameNumbers.loot_stack_count` of it, as for a purchase of no cost. A bag with
-/// no room loses the drop with one log line.
+/// asked to hold `GameNumbers.loot_stack_count` of it.
 fn loot_drawn(
   state state: State,
   rules rules: Rules,
@@ -2054,15 +2101,35 @@ fn loot_drawn(
   facts facts: unit_facts.Facts,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  purchase_decided(
+  loot_granted(
     state: State(..state, rolling: None),
+    rules:,
+    now:,
+    item2_id: Item2Id(creature_drop.pick(list: drops, entropy:)),
+    count: rules.numbers.loot_stack_count,
+    facts:,
+  )
+}
+
+/// The bags are asked to hold `count` of the item, as for a purchase of no cost. A bag with no
+/// room loses the item with one log line.
+fn loot_granted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  purchase_decided(
+    state:,
     rules:,
     facts:,
     seq: None,
     before: [],
     taken: vendor_purchase.looted(
-      item2_id: Item2Id(creature_drop.pick(list: drops, entropy:)),
-      count: rules.numbers.loot_stack_count,
+      item2_id:,
+      count:,
       items: state.items,
       currencies: state.currencies,
       tables: rules.tables,
