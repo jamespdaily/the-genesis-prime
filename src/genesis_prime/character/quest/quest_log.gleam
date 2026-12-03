@@ -1365,6 +1365,24 @@ fn remember_used(
   }
 }
 
+/// The log with the object of the spawn `unit` remembered as used for the quest's objective at
+/// `index`, which takes no progress from a use: a collect objective, whose use gives an item
+/// (`collect_source.linked_uses`) and the client shows the count of the item held. The set is
+/// the one `used` keeps and is saved with the log, and a run-only spawn is not remembered.
+pub fn use_remembered(
+  log log: QuestLog,
+  quest quest: Quest,
+  index index: Int,
+  unit unit: SpawnId,
+) -> QuestLog {
+  remember_used(
+    log:,
+    quest: quest_view.as_logged(view: view(log:), quest:),
+    index:,
+    unit:,
+  )
+}
+
 /// Whether the spawn `unit` is used already for the quest's objective at `index` (`used`):
 /// false for a quest not in the active list. An objective in `reused` and a checklist keep
 /// no set, so they have none.
