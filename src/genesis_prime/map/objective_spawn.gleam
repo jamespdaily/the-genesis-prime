@@ -468,7 +468,9 @@ type RankSpace {
 /// server table but the client's decides a rank. The kill triples come first, each kind in
 /// marker then creature order. A block holds as many ranks as the most any objective deals
 /// that creature at that marker (`slots_of`), which a marker's stand never exceeds: it
-/// takes the largest count of each creature over its objectives, not their sum.
+/// takes the largest count of each creature over its objectives, not their sum. The
+/// collect block (the creatures a type 4 objective links) follows every kill, click and stand
+/// block, so no id of an earlier block moves.
 fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   let every_type_5 =
     quest_objective.all(tables)

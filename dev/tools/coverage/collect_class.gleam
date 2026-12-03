@@ -265,7 +265,7 @@ pub fn group_label(group group: CollectGroup) -> String {
     objective_spawn.CollectPlaced -> "a creature stands at a marker, placed"
     objective_spawn.CollectServed -> "a stored row serves a marker"
     objective_spawn.CollectInEmptyWorld ->
-      "markers only in worlds with no stored spawns, listed and not placed"
+      "markers skipped (a world with no stored spawns, or no marker row), listed and not placed"
     objective_spawn.CollectStoredWithoutMarker ->
       "no marker, a stored row of the creature elsewhere"
     objective_spawn.CollectNoHolder ->

@@ -1167,7 +1167,7 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_917
     as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, and the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
-    as "the objectives whose unit counts again: 864 of types 5 and 32, and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
+    as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
   assert spawn_sha256 == world_content_support.pinned_spawn_sha256
     && spawn_rows == 77_794
