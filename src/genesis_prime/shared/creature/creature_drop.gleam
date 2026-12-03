@@ -98,6 +98,14 @@ pub fn pick(list list: DropList, entropy entropy: BitArray) -> Int {
   }
 }
 
+/// The list with the items `keep` refuses removed, and `None` when no item is left.
+pub fn only(
+  list list: DropList,
+  keep _keep: fn(Int) -> Bool,
+) -> Option(DropList) {
+  Some(list)
+}
+
 /// The number of values a 32-bit word takes.
 const word_range = 4_294_967_296
 

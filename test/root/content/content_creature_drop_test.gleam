@@ -9,6 +9,11 @@
 ////   (the solo ranks Fodder to Prime, the rows of `Creature2Difficulty`). Creature2 10125,
 ////   11705, 16645, 13802 and 12737 have difficulty 1 in the fixture, so 12737 and 13800 are
 ////   edited to difficulty 6 (a Turret row) and 13823 to difficulty 7 (a Group Fodder row).
+//// - Issue 1745: a list item of the client's "Quest Item" family (Item2Family 24) that a type 4
+////   objective names is gated: a drop gives it only to a player who needs it. Item2 16136 is
+////   named by objective 10224; 4861 (a quest start item) and 18062 (named by no row) are of the
+////   family and named by no type 4 objective, so they drop for any player; 14838 and 12078 are
+////   of other families. The row counts each class's distinct items and the lists that hold one.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/root/content/content
@@ -146,6 +151,76 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
   )
   assert !string.contains(text, "10125") && !string.contains(text, "11705")
     as "the row names no creature's reason"
+}
+
+pub fn the_quest_items_on_the_lists_are_counted_by_class_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let measured = database_support.new_database(on: database_support.shared())
+  // Three lists: 28739 holds a vendor item, a gated quest item (16136) and a start item
+  // (4861); 10125 holds the gated item again and an item no row names (18062); 11705 holds
+  // vendor items only. 12737's list is retired by its import and counts nowhere.
+  content_support.change(
+    database: measured,
+    sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
+insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice'), (10125, 10, 'u', '20170902095552', 'server_choice'), (11705, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (12737, 10, 'u', '20170902095552', 'retail_record', 1, 1);
+insert into creature_drop (list_id, kills, source, item2_id, drops) values
+  (1, 10, 'server_choice', 14838, 3), (1, 10, 'server_choice', 16136, 2), (1, 10, 'server_choice', 4861, 1),
+  (2, 10, 'server_choice', 16136, 2), (2, 10, 'server_choice', 18062, 1),
+  (3, 10, 'server_choice', 14838, 3), (3, 10, 'server_choice', 12078, 1),
+  (4, 10, 'retail_record', 4861, 1), (4, 10, 'retail_record', 16136, 1);",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: measured),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  assert string.contains(
+    text,
+    "Quest items on drop lists: gated items 1 (on 2 lists), ungated items 2 (on 2 lists)",
+  )
+    as "16136 is on two lists, and 4861 and 18062 are one list each: a retired list counts nowhere, and a vendor item counts in neither class"
+  // A database with no list with a quest item counts none.
+  let plain = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database: plain,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 14838, 3);",
+  )
+  let assert Ok(none) =
+    loot.row(
+      db: content_support.connect(database: plain),
+      tables: fixture_tables.shared(),
+    )
+  assert string.contains(
+    none,
+    "Quest items on drop lists: gated items 0 (on 0 lists), ungated items 0 (on 0 lists)",
+  )
+    as "no quest item on any list is counted as none"
+}
+
+pub fn the_gap_line_says_what_is_true_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  let about_quest_items =
+    list.filter(creature_drop.gaps(), fn(entry) {
+      string.contains(entry.missing, "quest items")
+    })
+  let assert [entry] = about_quest_items as "one gap line is about quest items"
+  assert entry.area == "Loot drops"
+  // What is still missing, each named: a start or gate item and an item with no client tie roll
+  // for any player (Jim's decision of 2026-12-03), and a quest item's stack is not capped at
+  // the shortage.
+  list.each(
+    ["start", "gate", "no client tie", "any player", "loot_stack_count"],
+    fn(words) {
+      assert string.contains(entry.missing, words)
+        as { "the gap line names: " <> words }
+    },
+  )
+  assert !string.contains(entry.missing, "are not part of a list")
+    as "the old line said a quest item is not part of a list, which a drop list can hold"
 }
 
 pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {

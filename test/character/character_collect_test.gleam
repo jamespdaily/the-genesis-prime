@@ -28,8 +28,8 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
+import genesis_prime/shared/quest/objective_event
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
@@ -81,15 +81,6 @@ fn list_of(item item: Int) -> DropLists {
     )
     as "the list's rows are the tables'"
   lists
-}
-
-/// The item the store is asked for, when the outs end in an ask for one.
-fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
-  case list.last(outs) {
-    Ok(Ask(request: store.Items(store.BuyFromVendor(item2_id:, ..)), ..)) ->
-      Ok(item2_id.value)
-    _ -> Error(Nil)
-  }
 }
 
 fn the_item_is_lost(
@@ -201,7 +192,7 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   // The draw is answered: the drop's item is asked, then it is saved.
   let #(asked, outs) =
     driver.steps(state: waiting, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert asked_item(outs:) == Ok(dropped) as "the drop's item first"
+  assert loot.asked_item(outs:) == Ok(dropped) as "the drop's item first"
   let #(saved, outs) =
     driver.steps(state: asked, rules: listed, messages: [
       loot.answered(
@@ -212,7 +203,7 @@ pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   // The end of that input starts the collect item, with no draw.
   assert !list.any(outs, loot.is_draw)
     as "the collect item takes no draw after the drop's"
-  assert asked_item(outs:) == Ok(collected) as "the collect item second"
+  assert loot.asked_item(outs:) == Ok(collected) as "the collect item second"
   let #(done, outs) =
     driver.steps(state: saved, rules: listed, messages: [
       loot.answered(
@@ -289,7 +280,7 @@ pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() 
       loot.answered(store.Bought(amount: 0, made: [drop])),
       loot.end_of_input(),
     ])
-  assert asked_item(outs:) == Ok(collected)
+  assert loot.asked_item(outs:) == Ok(collected)
   let #(after, outs) =
     driver.steps(state: saved, rules: listed, messages: [no_answer])
   let assert [Ends(level: LogError, text:)] =
@@ -361,7 +352,7 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
     ])
   let #(asked, outs) =
     driver.steps(state: used, rules:, messages: [loot.end_of_input()])
-  assert asked_item(outs:) == Ok(20_785)
+  assert loot.asked_item(outs:) == Ok(20_785)
     as "the first use of spawn 11 asks the store for item 20785"
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
@@ -385,7 +376,7 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
     ])
   let #(_, outs) =
     driver.steps(state: other, rules:, messages: [loot.end_of_input()])
-  assert asked_item(outs:) == Ok(20_785)
+  assert loot.asked_item(outs:) == Ok(20_785)
     as "spawn 12 asks the store for the second item"
   assert quest_support.used_of(log: held.quests, quest_id: 7422) == [#(0, 11)]
     as "spawn 11 is remembered for objective 0, as a type 5 use's is, and saved with the log"

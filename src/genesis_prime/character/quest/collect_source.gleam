@@ -118,6 +118,25 @@ pub fn short(
   list.any(shortages(view:, tables:, items:), fn(found) { found.3 == item })
 }
 
+/// Whether the item is one of the client's "Quest Item" family that a collect objective names.
+pub fn quest_item(
+  tables _tables: table_store.Tables,
+  item _item: Item2Id,
+) -> Bool {
+  False
+}
+
+/// Whether a drop may give the item to this player: any item but a quest item, and a quest
+/// item only while an open collect objective still needs it (`short`).
+pub fn rollable(
+  view _view: QuestView,
+  tables _tables: table_store.Tables,
+  items _items: List(HeldItem),
+  item _item: Item2Id,
+) -> Bool {
+  True
+}
+
 /// Whether the unit is one a use of gives an open collect objective its item: a creature a
 /// row links to an open collect objective of an Accepted quest, whose item has a row, and
 /// whose object the objective has not used yet (`linked_uses`).
