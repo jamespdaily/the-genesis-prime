@@ -1456,11 +1456,20 @@ pub fn frames_without_passive_cast(frames frames: List(Frame)) -> List(Frame) {
 /// The 0x262 among the messages of an entry, decoded: the player the burst
 /// creates.
 pub fn unit_create_player_in(frames frames: List(Frame)) -> UnitCreatePlayer {
-  let assert Ok(Frame(body:, ..)) =
-    list.find(frames, fn(frame) { frame.message_id == 0x0262 })
-    as "the burst holds 0x0262"
-  let assert Ok(player) = unit_create_player.decode(body) as "0x0262 decodes"
+  let assert Ok(player) = player_created_in(frames:)
+    as "the burst holds 0x0262, which decodes"
   player
+}
+
+/// The first 0x262 among the frames, decoded as the player the burst creates; none when the
+/// frames hold no 0x262 or it is not a player's.
+pub fn player_created_in(
+  frames frames: List(Frame),
+) -> Result(UnitCreatePlayer, Nil) {
+  use created <- result.try(
+    list.find(frames, fn(frame) { frame.message_id == 0x0262 }),
+  )
+  unit_create_player.decode(created.body) |> result.replace_error(Nil)
 }
 
 /// The id of the zone channel the entry's burst joins the player to: the channel

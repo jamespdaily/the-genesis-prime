@@ -19,10 +19,10 @@
 ////   (`start_place`).
 
 import bots/bot_frames
+import bots/game_client
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
-import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
@@ -268,12 +268,8 @@ fn after_the_landing(frames frames: List(Frame)) -> List(Frame) {
 
 /// The unit id of the player the first 0x262 of the frames creates, if the frames hold one.
 fn player_unit_in(frames frames: List(Frame)) -> Result(Int, Nil) {
-  use created <- result.try(
-    list.find(frames, fn(frame) { frame.message_id == 0x0262 }),
-  )
-  unit_create_player.decode(created.body)
+  game_client.player_created_in(frames:)
   |> result.map(fn(player) { player.unit_id })
-  |> result.replace_error(Nil)
 }
 
 /// The level the bot's own unit was last told (0x938 stat 10, `game_client.LevelIs`): the

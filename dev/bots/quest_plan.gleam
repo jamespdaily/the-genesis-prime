@@ -273,6 +273,11 @@ pub fn with_level(log log: Log, level level: Int) -> Log {
   Log(..log, level:)
 }
 
+/// The level the log's bot has.
+pub fn level(log log: Log) -> Int {
+  log.level
+}
+
 /// The log of a bot that holds these items.
 pub fn holding_items(log log: Log, items items: List(Int)) -> Log {
   Log(..log, items: set.from_list(items))

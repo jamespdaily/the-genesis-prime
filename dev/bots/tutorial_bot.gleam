@@ -31,6 +31,7 @@ import bots/quest_plan
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -125,7 +126,8 @@ pub fn describe(stop stop: Stop) -> String {
       <> string.join(list.map(struck, int.to_string), " ")
       <> "] and the turret's charge was not broken"
     Unplayable(reason:) -> describe_unplayable(reason:)
-    StuckAfterTheLanding(step:, reason:) -> "stuck at " <> step <> ": " <> reason
+    StuckAfterTheLanding(step:, reason:) ->
+      "stuck at " <> step <> ": " <> reason
   }
 }
 
@@ -401,6 +403,9 @@ pub opaque type Bot {
     held_ms: Int,
     /// What the server told of the quests: every frame read since the entry, in reads.
     log: quest_plan.Log,
+    /// Whether the departure's landing was entered: a step that cannot go on after it is a
+    /// stop of the run, before it a failure.
+    landed: Bool,
   )
 }
 
@@ -590,8 +595,13 @@ fn carry_out(
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
       destroy_a_turret(bot, turret: creature, kind:)
-    quest_plan.Depart(terminal:, window_base:, ..) ->
-      depart(bot, terminal:, window_base:)
+    quest_plan.Depart(terminal:, window_base:, ..) -> {
+      use bot <- result.try(depart(bot, terminal:, window_base:))
+      case bot.env.sources.zone_family {
+        Some(family) -> entered_the_landing(bot, family:)
+        None -> Ok(bot)
+      }
+    }
     quest_plan.TurnIn(quest_id:, receivers:) ->
       turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
@@ -607,7 +617,26 @@ fn heard_since(bot bot: Bot, began began: Int) -> Bot {
     list.take(bot.chunks, list.length(bot.chunks) - began)
     |> list.reverse
     |> list.flatten
-  Bot(..bot, log: quest_plan.hear(log: bot.log, frames:))
+  let log = quest_plan.hear(log: bot.log, frames:)
+  Bot(
+    ..bot,
+    log: quest_plan.with_level(
+      log:,
+      level: level_in(frames:, own: bot.own, or: quest_plan.level(log: bot.log)),
+    ),
+  )
+}
+
+/// The last level the frames tell of the unit (0x938 stat 10), `or` when they tell none.
+fn level_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
+  list.filter_map(game_client.fight_in(frames:), fn(event) {
+    case event {
+      game_client.LevelIs(unit_id:, level:) if unit_id == own -> Ok(level)
+      _ -> Error(Nil)
+    }
+  })
+  |> list.last
+  |> result.unwrap(or:)
 }
 
 /// Goes on once the log shows the change the action was for, reading again while the bound
@@ -637,7 +666,18 @@ fn judged(
         | quest_plan.Depart(..)
         | quest_plan.TurnIn(..)
         | quest_plan.AwaitUpdate(quest_plan.StateOf(..)) ->
-          Error(Blocked(name_of(action:) <> " brought no relevant change"))
+          case bot.landed {
+            True ->
+              Error(Stopped(
+                bot:,
+                stop: StuckAfterTheLanding(
+                  step: name_of(action:),
+                  reason: "brought no relevant change",
+                ),
+              ))
+            False ->
+              Error(Blocked(name_of(action:) <> " brought no relevant change"))
+          }
         quest_plan.Finished | quest_plan.Stop(..) -> Ok(bot)
       }
   }
@@ -686,7 +726,11 @@ fn at_the_entry(
       own: own.unit_id,
       plan: None,
       held_ms: 0,
-      log: quest_plan.hear(log: quest_plan.new(), frames: entry),
+      log: quest_plan.with_level(
+        log: quest_plan.hear(log: quest_plan.new(), frames: entry),
+        level: level_in(frames: entry, own: own.unit_id, or: 1),
+      ),
+      landed: False,
     ),
     frames: entry,
     have:,
@@ -703,7 +747,14 @@ fn step(
   case open_wait.named(name, fn() { run(bot) }) {
     Ok(bot) -> then(bot)
     Error(Blocked(reason:)) ->
-      Error(Stuck(step: name, reason:, frames: frames_of(bot)))
+      case bot.landed {
+        True ->
+          Ok(Played(
+            frames: frames_of(bot),
+            stopped: Some(StuckAfterTheLanding(step: name, reason:)),
+          ))
+        False -> Error(Stuck(step: name, reason:, frames: frames_of(bot)))
+      }
     Error(Stopped(bot: stopped, stop:)) ->
       Ok(Played(frames: frames_of(stopped), stopped: Some(stop)))
   }
@@ -755,9 +806,19 @@ fn ability_of(press press: fight_plan.Press) -> fight_bot.Ability {
 /// The client's answer to the entry: 0x635 for the 0x636 it holds, and the first 0xF2
 /// of the zone, which puts the player in the rings.
 fn entered(bot: Bot) -> Result(Bot, Halt) {
+  answer_the_grant(bot, frames: list.flatten(bot.chunks), what: "the entry")
+}
+
+/// The answer to the first 0x636 among the frames: 0x635 and the 0xF2 of the bot's zone,
+/// then every read the connection wrote in answer.
+fn answer_the_grant(
+  bot: Bot,
+  frames frames: List(Frame),
+  what what: String,
+) -> Result(Bot, Halt) {
   let granted =
     bot_frames.decoded(
-      list.flatten(bot.chunks),
+      frames,
       client_control_granted.message_id,
       client_control_granted.decode,
     )
@@ -768,8 +829,54 @@ fn entered(bot: Bot) -> Result(Bot, Halt) {
       let began = list.length(bot.chunks)
       Ok(heard_since(bot: settle(bot), began:))
     }
-    [] -> Error(Blocked("the entry held no 0x636 to answer"))
+    [] -> Error(Blocked(what <> " held no 0x636 to answer"))
   }
+}
+
+/// The bot in the landing, entered as the first world was: what the bot held of the world it
+/// left (its own unit, position, zone and the units it saw) is dropped for what the landing's
+/// frames, those read since its 0xAD, tell, and its 0x636 is answered with 0x635 and the
+/// terrain of the landing zone loaded with 0xF2. From here a step that cannot go on is a stop.
+fn entered_the_landing(
+  bot: Bot,
+  family family: quest_plan.Family,
+) -> Result(Bot, Halt) {
+  let bot = Bot(..bot, landed: True)
+  let landing =
+    list.fold(list.reverse(bot.chunks), [], fn(after, chunk) {
+      list.fold(chunk, after, fn(after, frame) {
+        case frame.message_id == enter_world.message_id {
+          True -> []
+          False -> [frame, ..after]
+        }
+      })
+    })
+    |> list.reverse
+  use zone <- result.try(
+    list.first(family.zones)
+    |> result.replace_error(Blocked("the zone family names no landing zone")),
+  )
+  use own <- result.try(
+    game_client.player_created_in(frames: landing)
+    |> result.replace_error(Blocked("the landing held no 0x262 of the player")),
+  )
+  let bot =
+    Bot(
+      ..bot,
+      own: own.unit_id,
+      at: game_client.placed_at(unit: own),
+      zone:,
+      units: hear(
+        units: Units(
+          creatures: dict.new(),
+          others: dict.new(),
+          spent: set.new(),
+          dead: set.new(),
+        ),
+        frames: landing,
+      ),
+    )
+  answer_the_grant(bot, frames: landing, what: "the landing")
 }
 
 // Reading
