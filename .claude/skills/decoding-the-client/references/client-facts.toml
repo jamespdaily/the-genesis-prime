@@ -18444,3 +18444,50 @@ statement = "A unit created or told its route mid-way needs nothing special: the
 proof = "SampleSplineSegment 0x140781860: 0x14078186b mov eax, [rcx+0x64] (time offset); 0x140781878 sub eax, [rcx+0x8] (command time); 0x140781883 add eax, r8d (now); 0x1407818a1 cvtsi2sd xmm6, rax (zero-extended 32-bit, so unsigned); the start position is added after the rate (0x14078188f cvtps2pd xmm1, xmm1 from [rcx+0x48]). Blend: movement_command.kind_5.fields (segment word 0xc) and 0x1407142a0."
 grade = "fairly sure"
 gap = "Not run live. A live 0x262 with kind 5 and a time offset of half a pass settles it."
+
+["opcode.0x3be"]
+statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value. The client keeps each entry that it does not hold already, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that. The server's one such message holds no entry."
+proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then 0x14009bd70 per entry: ReadUint64, ReadBits32 0xe, ReadUint64, ReadWideText, ReadBits32 0x4). The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
+grade = "fairly sure"
+gap = "The live client has not shown the list loaded after the message; a sitting that opens Social, Contacts settles it. What each entry's values mean was not traced: the server sends none."
+
+["vector.opcode.0x3be.body"]
+statement = "Message 0x3be's body read by the client: an empty friendship list, the count 0, is the 16 bits 00 00, which the reader takes back as a count of 0 with success (result 0, 136 instructions)."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009be30 run whole with calls followed, the first argument a planted received stream over the 2 bytes and 16 bytes of slack (the chunk's end, the read position and the bit offset set as the reader's fast path reads them), the second a planted record space (a limit of 0x1000 and an empty area), the third a zeroed 16-byte record; the record's count reads back 0 and the stream has moved 16 bits."
+grade = "sure"
+
+["opcode.0x3a6"]
+statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
+proof = "Registered in 0x14006c290 line 866 (saved C hash 8eb22adb6de47956): id 0x3a6, record 24 bytes, reader 0x14009c7a0 (ReadWideText into the record's first word, ReadWideText into its second, ReadBits32 3, ReadBits32 1). The jump table of HandleWorldMessage (0x1403f1344, index id minus 0x61) gives the case 0x1403f0aaf: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405e16c0. Handler 0x1405e16c0 (saved C hash 2580df99bb1ce2aa): copies the first text to the manager's word at +0x298 and the second to +0x2a0, stores the 3-bit value at +0x290 and +0x2f0 and the flag at +0x2a8, and raises 'FriendshipAccountPersonalStatusUpdate'. GetPersonalStatus 0x1405e2d90 (saved C): pushes nPresenceState from +0x2f0, strDisplayName from +0x2a0, then strPublicNote from +0x298, so the second text is the display name. Emulator: vector.opcode.0x3a6.body."
+grade = "fairly sure"
+gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for now. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
+
+["vector.opcode.0x3a6.body"]
+statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
+proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009c7a0 run whole with calls followed, the first argument a planted received stream over the 11 bytes and 16 bytes of slack, the second a planted record space (a limit of 0x1000, taking texts from an empty area), the third a zeroed 24-byte record. The record read back: the first text at the area's start as the 16-bit characters 0048 0069 then 0000, the second at the next 8 bytes as 004a 006f then 0000, the 3-bit value 2 and the flag 1; the stream had moved 84 bits (847 instructions)."
+grade = "sure"
+
+["lua.FriendshipLib.AccountPresenceState"]
+statement = "The constants FriendshipLib.AccountPresenceState_Available = 0, _Away = 1, _Busy = 2 and _Invisible = 3: the values of the presence state that message 0x3a6 carries in 3 bits and that FriendsList.lua colours (green, yellow, red, gray) and names."
+proof = "The registration function 0x14070f700 (saved C hash 8eb22adb6de47956) pushes each value and then registers the name after it: the value 0 before 'AccountPresenceState_Available', 1.0 before '_Away', 2.0 before '_Busy' and 3.0 before '_Invisible' (the doubles 0x3ff0000000000000, 0x4000000000000000 and 0x4008000000000000). FriendsList.lua lines 106 to 112 key karStatusColors on the four."
+grade = "fairly sure"
+gap = "Read from the decompile of the registration, not from the listing; a live sitting that sets another presence would settle it."
+
+["0x14009be30"]
+statement = "Reads message 0x3be's body in the order given in the opcode.0x3be record, taking space for the entries from the record space."
+proof = "Decompiled: 0x14006bf60 width 0x10 at record 0 (the count); AllocateMessageSpace of the count times 0x28 to the record's pointer at 8; 0x14009bd70 per entry. Emulator: vector.opcode.0x3be.body."
+grade = "sure"
+name = "ReadMessage03BEBody"
+
+["0x14009bd70"]
+statement = "Reads one entry of message 0x3be: a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value."
+proof = "Decompiled: 0x14006c120 at entry 0; 0x14006c090 width 0xe at 8; 0x14006c120 at 0x10; 0x140336a40 at 0x18; 0x14006c090 width 4 at 0x20. Only the empty list was run on the emulator (vector.opcode.0x3be.body)."
+grade = "fairly sure"
+gap = "What each value of an entry is was not traced: the list handler 0x1405dfab0 keys its entries on the first value, and no Lua name was found for the others. The server sends no entry."
+name = "ReadFriendshipEntry"
+
+["0x14009c7a0"]
+statement = "Reads message 0x3a6's body in the order given in the opcode.0x3a6 record, taking space for the two texts from the record space."
+proof = "Decompiled: 0x140336a40 at record 0, 0x140336a40 at 8, 0x14006c090 width 3 at 0x10, 0x14006c090 width 1 at 0x14. Emulator: vector.opcode.0x3a6.body."
+grade = "sure"
+name = "ReadMessage03A6Body"
