@@ -107,6 +107,18 @@ class CheckWorkflowTest(unittest.TestCase):
         self.assertEqual(field(guard, "if"), "${{ github.event_name == 'pull_request' }}")
         self.assertEqual(field(guard, "run"), "python3.13 -I scripts/data/migration_base.py HEAD^1")
 
+    def test_the_tools_job_runs_the_cited_things_tool_with_a_token_and_no_scope_condition(self):
+        permissions = re.search(r"(?ms)^permissions:\n(.*?)(?=^\S)", without_comments(WORKFLOW.read_text()))
+        self.assertIn("issues: read", permissions.group(1), "the tool reads the state of each cited issue")
+        tools = steps(job("tools"))
+        step = next((step for step in tools if "scripts/workflow/cited_things.py" in step), None)
+        self.assertIsNotNone(step, "the tools job has a step that runs the cited-things tool")
+        self.assertEqual(field(step, "GH_TOKEN"), "${{ github.token }}")
+        self.assertEqual(field(step, "if"), "", "it runs on every pull request, guidance-only ones too")
+        self.assertIn("python3.13 -I scripts/workflow/cited_things.py", step)
+        tests = next(index for index, each in enumerate(tools) if field(each, "name") == "Tests of the scripts")
+        self.assertGreater(tools.index(step), tests, "it runs after the tests of the scripts")
+
     def test_only_the_gleam_build_leg_saves_the_build_cache(self):
         saves = [step for step in steps(job("part")) if "actions/cache/save" in step]
         self.assertEqual(len(saves), 1, saves)

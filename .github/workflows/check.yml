@@ -9,6 +9,8 @@ permissions:
   contents: read
   # tested reads the check runs of the pull request head a merge came from.
   checks: read
+  # cited_things.py reads the state of each issue and pull request the guidance cites.
+  issues: read
 
 # A newer push to the same branch cancels the run it replaces.
 concurrency:
@@ -75,6 +77,12 @@ jobs:
           for folder in setup workflow data; do
             python3.13 -I -m unittest discover -s "scripts/$folder" -p 'test_*.py'
           done
+      # A thing CLAUDE.md, a skill or an agent file cites that does not exist, or an `open #N` of a
+      # closed issue, fails here on every pull request, whatever files it changes.
+      - name: Guidance cites only what exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3.13 -I scripts/workflow/cited_things.py
 
   # On a pull request: whether the files it changes are all in the light set of ./check
   # (guidance and untested tools), which only the parts of ./check fast read. The checkout
