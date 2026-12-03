@@ -495,6 +495,9 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
     )
   assert list.contains(running(steps: [unmoved]), 0)
-    && !list.contains(news_and_route_timer(taken: unmoved), "cancel 0")
+    && !list.contains(
+      news_and_route_timer(taken: unmoved),
+      "0x638(placed) to all",
+    )
     as "a player out of range of where the rebuilt creature is starts no fight: its route timer runs"
 }

@@ -129,13 +129,16 @@
 ////   stands there.
 //// - **What a patroller's notice does at the edges.**
 ////   - Dead, or a dead life: `alive` is False, so the player is sighted and near and nothing starts; a
-////     message for a life that ended is dropped by its address. The next life takes `RingAtStart` from
-////     the map's `inside` and the same filter applies.
-////   - A process that crashes mid-fight: it is rebuilt from storage at the map clock's phase on its
-////     route, and the map's `RingAtStart` brings back the players it was told of.
+////     message for a life that ended is dropped by its address. A `Respawning` start takes `RingAtStart`
+////     from the map's `inside` and the same filter applies.
+////   - A process that crashes, or one that retires and starts again: it is rebuilt at the map clock's phase
+////     on its route with an empty ring (`Retiring` and `WaitingForRestart` starts), and the map sends one
+////     `Approached` for each player inside its gate, so each is noticed again through the filter.
 ////   - A deadline that passes: a route timer that fires after the fight began finds a path that is not
-////     a one-way `Routed` and does nothing; the fight's `leave_route` cancelled it in the same effects as its
-////     news. A `HomeArrival` of an earlier generation is ignored.
+////     a one-way `Routed` and does nothing; the cancel is made in the same step as the news, after it
+////     (creature.gleam `fought_breaking`). A `HomeArrival` of an earlier generation is ignored.
+////   - Missing, not a bug: a player who sends no movement is not noticed by a patroller whose route
+////     brings it within range, because the map decides only on a player's own event.
 //// - **A dead player is not aggroed** (server choice: the client holds no creature rule,
 ////   and a dead unit is struck by nothing, `Spell4ValidTargets.targetBitmask`). The map
 ////   leaves a dead player out of every ring and sends `PlayerDied` to each creature the
@@ -435,6 +438,7 @@ import genesis_prime/shared/creature/creature_path.{
 }
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
 import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
@@ -1514,13 +1518,18 @@ fn aggro(
 /// where it stands after a fight or a throw), by the map's own `sight.squared_distance`, inclusive.
 /// Every creature that does not patrol (`Fighter.patrols`) is in range of whoever it was told of.
 fn in_aggro_range(
-  state _state: State,
-  fighter _fighter: Fighter,
-  sighting _sighting: Sighting,
-  now_ms _now_ms: Int,
+  state state: State,
+  fighter fighter: Fighter,
+  sighting sighting: Sighting,
+  now_ms now_ms: Int,
 ) -> Bool {
-  // Stub of the shape commit: no distance is read.
-  True
+  use <- bool.guard(when: !fighter.patrols, return: True)
+  let range = fighter.numbers.aggro_range
+  sight.squared_distance(
+    first: sighting.place,
+    second: creature_path.place_at(path: state.path, now_ms:),
+  )
+  <=. range *. range
 }
 
 /// A resting creature starts a fight with these entries: the first is the target

@@ -50,7 +50,7 @@ pub fn creature_route_coverage_counts_routes_and_walkers_test() -> Nil {
     "Routes: 5 of 6 spawns have a route, 2 of them walk, 3 are left out (entity type 5: 1, entity type 11: 2)",
   )
     as "5 routes over 6 spawns; the walkers are the routes of types 0 and 13; the rest are counted by their entity type"
-  assert string.contains(text, "aggro ring")
+  assert string.contains(text, "sends no movement")
     && string.contains(text, "return to its route")
     as "the row states the gaps the walking leaves"
   let none = database_support.new_database(on: database_support.shared())
@@ -74,7 +74,7 @@ pub fn the_coverage_measure_lists_the_route_gaps_once_each_test() -> Nil {
   let missing = list.map(gaps, fn(entry) { entry.missing })
   list.each(
     [
-      "aggro ring",
+      "sends no movement",
       "return to its route",
       "entity type 11",
       "sphere that holds the whole route",

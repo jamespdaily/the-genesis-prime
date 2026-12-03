@@ -1041,7 +1041,8 @@ pub fn a_patroller_ignores_a_player_out_of_range_of_where_it_stands_test() -> Ni
   let #(state, started) =
     creature.step(ringed, support.input_at_ms(ms: 0, event: OwnEvent(Started)))
   let started = creature_news_support.at_each_player(state:, taken: started)
-  assert notice_news(taken: started)
+  // The start also sends the walk's own 0x638 before the stand; it is not the notice.
+  assert list.filter(notice_news(taken: started), fn(name) { name != "0x638" })
     == ["0x638(placed)", "0x908(10, 1)", "0x89a(1)"]
     && creature_fight.threatened(state: creature.fight(state))
     == set.from_list([player])
@@ -1437,9 +1438,10 @@ pub fn two_sights_at_once_test() -> Nil {
     as "T3: one fight; the second notice sends nothing"
   // T4: a strike and a notice together: whichever comes first starts the fight and leaves the route once; the
   // second finds it standing.
+  let one_way = book_of(mode: 0, length: 100.0)
   let #(state, one) =
     tell(
-      state: patrolling(book:),
+      state: patrolling(book: one_way),
       at_ms: 5000,
       message: route_support.strike(from_x: 52.0, damage: 1, controls: []),
     )
@@ -1455,7 +1457,7 @@ pub fn two_sights_at_once_test() -> Nil {
     as "T4: strike first: it leaves the route once; the notice after it only refreshes"
   let #(state, one) =
     tell(
-      state: patrolling(book:),
+      state: patrolling(book: one_way),
       at_ms: 5000,
       message: approached(number: 1, place: at(55.0), seq: 1),
     )
