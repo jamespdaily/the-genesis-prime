@@ -1,0 +1,122 @@
+//// The drop records through the content load and the coverage measure's loot row, on
+//// databases of the test's own. Expected values come from these places.
+//// - CLAUDE.md: game tables load once at start into named records, and a missing row fails
+////   the load; the start stops with each refused row's table, id and rule.
+//// - Creature2 28739 (Supplier Ingavak) and Item2 12078 and 14838 are rows of the committed
+////   fixture; Creature2 200001 is none.
+//// - The measure's population is the creatures with a spawn of unit type 0 or 13
+////   (`creature_unit_type`) whose Creature2 row has a Creature2Difficulty id from 1 to 6
+////   (the solo ranks Fodder to Prime, the rows of `Creature2Difficulty`). Creature2 10125,
+////   11705, 16645, 13802 and 12737 have difficulty 1 in the fixture, so 12737 and 13800 are
+////   edited to difficulty 6 (a Turret row) and 13823 to difficulty 7 (a Group Fodder row).
+
+import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_drop as content_creature_drop
+import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
+import gleam/list
+import gleam/string
+import support/content_support
+import support/database_support
+import support/fixture_tables
+import support/planted_table.{Integer}
+import support/retail_drops_support as support
+import tools/coverage/loot
+import tools/owned_test
+
+pub fn the_server_starts_with_the_drop_records_loaded_and_the_coverage_counts_them_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // rows in a planted database appear in the term for the creature
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'server_choice', 14838, 3), (1, 20, 'server_choice', 12078, 5);",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with a good list loads"
+  assert creature_drop.get(
+      lists: content_creature_drop.lists(key:),
+      creature_id: 28_739,
+    )
+    == Ok(DropList(
+      creature_id: 28_739,
+      observed_kills: 20,
+      drops: [Drop(12_078, 5), Drop(14_838, 3)],
+      total_weight: 8,
+    ))
+    as "the creature's term holds its list in item order with the sum of its weights"
+  // a bad row stops the start with its sentence
+  let bad = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database: bad,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (200001, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'server_choice', 12078, 5);",
+  )
+  let #(refused, _key) = content_support.load(database: bad)
+  let assert Error(content.Refused(refusals:)) = refused
+    as "a list of a creature the client lacks stops the start"
+  assert refusals
+    == [
+      Refusal(
+        table: "creature_drop_list",
+        row: RowId(1),
+        rule: "Creature2 200001 has no row in the client's table",
+      ),
+    ]
+    as "the refusal names the table, the list and the rule"
+  // the coverage row
+  let measured = database_support.new_database(on: database_support.shared())
+  content_support.change(database: measured, sql: "delete from spawn")
+  support.plant_spawns(database: measured, spawns: [
+    #(10_125, 0, 100),
+    #(11_705, 0, 100),
+    #(12_737, 13, 100),
+    #(13_800, 13, 100),
+    #(13_802, 5, 100),
+    #(13_823, 0, 100),
+    #(16_645, 0, 100),
+  ])
+  content_support.change(
+    database: measured,
+    sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
+insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (10125, 10, 'u', '20170902095552', 'server_choice'), (12737, 10, 'u', '20170902095552', 'server_choice'), (28739, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (16645, 10, 'u', '20170902095552', 'retail_record', 1, 1);",
+  )
+  let row =
+    fixture_tables.changes(
+      edits: [
+        #("Creature2", 12_737, [#("creature2DifficultyId", Integer(6))]),
+        #("Creature2", 13_800, [#("creature2DifficultyId", Integer(6))]),
+        #("Creature2", 13_823, [#("creature2DifficultyId", Integer(7))]),
+      ],
+      body: fn(tables) {
+        loot.row(db: content_support.connect(database: measured), tables:)
+      },
+    )
+  let assert Ok(text) = row as "the row is measured"
+  assert string.contains(
+    text,
+    "Loot: 2 of 5 fighting creatures have a drop list, 3 have none",
+  )
+    as "included: a type 0 spawn of difficulty 1 and a Turret of difficulty 6, with and without a list, and a retired list counts as without; excluded: a type 5 spawn only, difficulty 7, and a list of a creature with no spawn"
+  list.each(
+    [
+      "cash",
+      "items per kill",
+      "stack counts",
+      "creatures with no list",
+      "quest items",
+      "groups and tagging",
+      "loot rolls",
+      "loot window",
+      "pickup",
+      "join",
+    ],
+    fn(gap) {
+      assert string.contains(text, gap) as { "the row states the gap: " <> gap }
+    },
+  )
+  assert !string.contains(text, "10125") && !string.contains(text, "11705")
+    as "the row names no creature's reason"
+}

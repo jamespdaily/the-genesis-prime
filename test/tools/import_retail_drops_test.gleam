@@ -1,0 +1,260 @@
+//// The drop import's writes (`tools/retail_drop_import`) over a database of the test's own,
+//// planted with spawn rows. Expected values come from these places.
+//// - The import's header and the spell importer it follows (`tools/import_retail_record`):
+////   a run records itself, retires the lists it no longer produces or has changed and writes
+////   the rest in one transaction; a second run of the same input retires and writes nothing
+////   but still records itself; a read that writes fewer lists than half of the active
+////   `retail_record` lists is refused unless `--accept-smaller-read`; a spawn table with no
+////   row of unit type 0 or 13 refuses the run (`creature_unit_type`).
+//// - A list is the same when its creature, page address, capture stamp, version, kills and
+////   its set of (item, drops) are the same; lists of another source are never counted or
+////   touched, and the table's unique index on an unretired creature refuses a second list.
+//// - A refused file or a failed write leaves the tables as they were: one transaction.
+
+import gleam/option.{None, Some}
+import support/content_support
+import support/database_support
+import support/retail_drops_support as support
+import tools/jabbithole_drops
+import tools/owned_test
+import tools/retail_creature_drops
+import tools/retail_drop_import.{Counts, DryRun, Write}
+
+const ant = 101
+
+const bee = 102
+
+const cat = 103
+
+fn context() -> retail_creature_drops.Inputs {
+  support.context(creatures: [#(ant, "Ant"), #(bee, "Bee"), #(cat, "Cat")])
+}
+
+fn planted() -> String {
+  let database = database_support.new_database(on: database_support.shared())
+  support.plant_spawns(database:, spawns: [
+    #(ant, 0, 100),
+    #(bee, 0, 100),
+    #(cat, 13, 100),
+  ])
+  database
+}
+
+fn run(
+  database database: String,
+  pages pages: List(support.Page),
+  mode mode: retail_drop_import.Mode,
+) -> Result(retail_drop_import.Done, retail_drop_import.Failure) {
+  retail_drop_import.run(
+    db: content_support.connect(database:),
+    text: support.file(pages:),
+    context: context(),
+    mode:,
+  )
+}
+
+fn number(database database: String, sql sql: String) -> Int {
+  content_support.count(database:, sql:)
+}
+
+fn lists(database database: String) -> Int {
+  number(database:, sql: "select count(*) from creature_drop_list")
+}
+
+fn active(database database: String) -> Int {
+  number(
+    database:,
+    sql: "select count(*) from creature_drop_list where retired_by_import is null",
+  )
+}
+
+fn runs(database database: String) -> Int {
+  number(database:, sql: "select count(*) from retail_drop_import")
+}
+
+fn counts_of(done: retail_drop_import.Done) -> retail_drop_import.Counts {
+  done.counts
+}
+
+pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = planted()
+  let write = Write(accept_smaller: False)
+  let both = [
+    support.listed_page(name: "Ant", url: "page/ant", drops: 4),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+  ]
+  // the first run adds both lists and records itself
+  let assert Ok(first) = run(database:, pages: both, mode: write)
+    as "the first run finishes"
+  assert counts_of(first)
+    == Counts(inserted: 2, changed: 0, retired: 0, unchanged: 0)
+    as "two new lists"
+  assert lists(database:) == 2 && runs(database:) == 1
+    as "two lists and one run are in the tables"
+  assert number(
+      database:,
+      sql: "select lists_added * 100 + lists_retired * 10 + lists_kept from retail_drop_import",
+    )
+    == 200
+    as "the run records two added, none retired, none kept"
+  assert number(
+      database:,
+      sql: "select count(*) from creature_drop where source = 'retail_record' and kills = 10",
+    )
+    == 2
+    as "each list's row has the source retail_record and the page's kills"
+  // a second run of the same input adds and retires nothing
+  let assert Ok(second) = run(database:, pages: both, mode: write)
+  assert counts_of(second)
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
+    as "the second run keeps both lists"
+  assert lists(database:) == 2 as "and adds no list"
+  assert runs(database:) == 2 as "it still records itself"
+  // a changed weight retires the list and writes a new one
+  let heavier = [
+    support.listed_page(name: "Ant", url: "page/ant", drops: 5),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+  ]
+  let assert Ok(third) = run(database:, pages: heavier, mode: write)
+  assert counts_of(third)
+    == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 1)
+    as "one list changed"
+  assert lists(database:) == 3 && active(database:) == 2
+    as "the old list is retired and a new one written"
+  assert number(
+      database:,
+      sql: "select count(*) from creature_drop_list where creature_id = 101 and retired_by_import is not null",
+    )
+    == 1
+    as "the retired list is the creature's old one"
+  // a changed page address, capture or version with equal weights does the same
+  let moved = [
+    support.listed_page(name: "Ant", url: "page/ant-moved", drops: 5),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+  ]
+  let assert Ok(fourth) = run(database:, pages: moved, mode: write)
+  assert counts_of(fourth).changed == 1 as "a new page address changes the list"
+  assert number(
+      database:,
+      sql: "select count(*) from creature_drop_list where creature_id = 101 and retired_by_import is null and page_url = 'page/ant-moved'",
+    )
+    == 1
+    as "the new list carries the new address"
+  let recaptured = [
+    support.Page(
+      ..support.listed_page(name: "Ant", url: "page/ant-moved", drops: 5),
+      captured: "20180101000000",
+    ),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+  ]
+  let assert Ok(fifth) = run(database:, pages: recaptured, mode: write)
+  assert counts_of(fifth).changed == 1 as "a new capture changes the list"
+  let reversioned = [
+    support.Page(
+      ..support.listed_page(name: "Ant", url: "page/ant-moved", drops: 5),
+      captured: "20180101000000",
+      drops: Some([
+        support.table(version: "Drop 4", rows: [support.drop(5001, 5, 10)]),
+      ]),
+    ),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+  ]
+  let assert Ok(sixth) = run(database:, pages: reversioned, mode: write)
+  assert counts_of(sixth).changed == 1 as "a new version changes the list"
+  assert number(
+      database:,
+      sql: "select count(*) from creature_drop_list where creature_id = 101 and retired_by_import is null and version = 'Drop 4' and captured = '20180101000000'",
+    )
+    == 1
+    as "the new list carries the new version and capture"
+  // a list of another source is neither counted nor touched
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (103, 10, 'u', '20170902095552', 'server_choice')",
+  )
+  // a read under half of the active retail_record lists is refused: 2 are active, 1 is written
+  let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
+  let before = lists(database:)
+  let runs_before = runs(database:)
+  let assert Error(retail_drop_import.ReadTooSmall(writing: 1, active: 3)) =
+    run(database:, pages: only_bee, mode: write)
+    as "one list written of the two retail lists active and the other source's list not counted"
+  assert lists(database:) == before && runs(database:) == runs_before
+    as "the refused read wrote nothing"
+  // --accept-smaller-read lets it through and leaves the other source's list alone
+  let assert Ok(_) =
+    run(database:, pages: only_bee, mode: Write(accept_smaller: True))
+    as "the smaller read is accepted"
+  assert active(database:) == 2
+    as "the Bee list stays, the Ant list is retired, the other source's list is untouched"
+  assert number(
+      database:,
+      sql: "select count(*) from creature_drop_list where source = 'server_choice' and retired_by_import is null",
+    )
+    == 1
+    as "the list of another source is still active"
+  // --dry-run writes nothing
+  let lists_before = lists(database:)
+  let runs_before = runs(database:)
+  let assert Ok(dry) = run(database:, pages: both, mode: DryRun)
+    as "a dry run finishes"
+  assert dry.run == None as "a dry run records no run"
+  assert dry.counts.inserted == 1 as "it counts the Ant list it would add"
+  assert lists(database:) == lists_before && runs(database:) == runs_before
+    as "and writes nothing"
+  // a spawn query with no row of type 0 or 13 refuses with nothing written
+  let bare = database_support.new_database(on: database_support.shared())
+  content_support.change(database: bare, sql: "delete from spawn")
+  let assert Error(retail_drop_import.NoSpawns(groups_read: 0)) =
+    run(database: bare, pages: both, mode: write)
+    as "no spawn row of a fighting type refuses the run"
+  assert lists(database: bare) == 0 && runs(database: bare) == 0
+    as "nothing was written"
+}
+
+pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = planted()
+  let write = Write(accept_smaller: False)
+  let only_ant = [support.listed_page(name: "Ant", url: "page/ant", drops: 4)]
+  let assert Ok(_) = run(database:, pages: only_ant, mode: write)
+  let lists_before = lists(database:)
+  let runs_before = runs(database:)
+  // a malformed Drops line refuses the file: no run row, no list
+  let malformed =
+    support.file(pages: [
+      support.listed_page(name: "Cat", url: "page/cat", drops: 2),
+    ])
+    <> "{\"zone\": 15, \"variant\": null, \"name\": \"Dog\", \"url\": \"u\", \"captured\": \"20170902095552\", \"info\": {}, \"tabs\": {\"Drops\": [{\"columns\": [], \"rows\": [{\"Name\": {\"id\": 5001}, \"Drop chance\": {\"text\": \"oops\", \"percent\": 1.0, \"drops\": 1, \"kills\": 10}}], \"version\": \"Drop 5\"}]}}\n"
+  let assert Error(retail_drop_import.RecordRefused(jabbithole_drops.Refusal(
+    line: 2,
+    ..,
+  ))) =
+    retail_drop_import.run(
+      db: content_support.connect(database:),
+      text: malformed,
+      context: context(),
+      mode: Write(accept_smaller: False),
+    )
+    as "the malformed Drops line refuses the file, naming its line"
+  assert lists(database:) == lists_before && runs(database:) == runs_before
+    as "the refused file wrote no run and no list"
+  // a failure after the retire step: a list of another source holds Bee, so the insert of
+  // Bee's list is refused after the Ant list was retired
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (102, 10, 'u', '20170902095552', 'server_choice')",
+  )
+  let active_before = active(database:)
+  let runs_before = runs(database:)
+  let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
+  let assert Error(retail_drop_import.RowRefused(constraint:)) =
+    run(database:, pages: only_bee, mode: Write(accept_smaller: True))
+    as "the insert of Bee's list is refused by the table"
+  assert constraint == "creature_drop_list_creature_id_is_unique"
+    as "the unique index on an unretired creature names it"
+  assert active(database:) == active_before
+    as "the Ant list the run retired before the insert is not retired"
+  assert runs(database:) == runs_before as "no run is recorded"
+}

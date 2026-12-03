@@ -118,6 +118,7 @@ effectful_modules = [
   { module = "genesis_prime/root/content/tutorial_quest", reason = "runs the tutorial_quest table's one query on the load's pool and puts the tutorial chain in a persistent term" },
   { module = "genesis_prime/root/content/objective_set", reason = "runs the one query of the content tables whose rows each name a QuestObjective on the load's pool and puts each table's accepted QuestObjective ids in a persistent term" },
   { module = "genesis_prime/root/content/projector_landing", reason = "runs the projector_landing table's one query on the load's pool and puts the projectors' landings in a persistent term" },
+  { module = "genesis_prime/root/content/creature_drop", reason = "runs the creature_drop_list and creature_drop tables' one query on the load's pool and puts the drop lists in a persistent term" },
   { module = "genesis_prime/root/content/vendor", reason = "runs the vendor and vendor_item tables' queries on the load's pool and puts the vendors' stock in a persistent term" },
   { module = "genesis_prime/root/content/sql", reason = "the queries squirrel generates, run on pog's pool" },
 ]
