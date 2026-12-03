@@ -204,9 +204,13 @@ fn import_texts(
   )
 }
 
-/// The fixture with line `line` (1 is the header) replaced by `text`.
-fn fixture_with_line(line line: Int, text text: String) -> String {
-  string.split(fixture(), "\n")
+/// The planted file's text `file` with line `line` (1 is the header) replaced by `text`.
+fn line_replaced(
+  file file: String,
+  line line: Int,
+  text text: String,
+) -> String {
+  string.split(file, "\n")
   |> list.index_map(fn(existing, index) {
     case index + 1 == line {
       True -> text
@@ -214,6 +218,11 @@ fn fixture_with_line(line line: Int, text text: String) -> String {
     }
   })
   |> string.join("\n")
+}
+
+/// The fixture with line `line` (1 is the header) replaced by `text`.
+fn fixture_with_line(line line: Int, text text: String) -> String {
+  line_replaced(file: fixture(), line:, text:)
 }
 
 /// The fixture's line `line` with its tab-separated field `field` (0 is the id)
@@ -228,10 +237,21 @@ fn with_fields(
   line line: Int,
   changes changes: List(#(Int, String)),
 ) -> String {
+  fields_replaced(file: fixture(), line:, changes:)
+}
+
+/// The text `file` with each tab-separated field of `changes` (0 is the id) of its line `line`
+/// replaced by its value.
+fn fields_replaced(
+  file file: String,
+  line line: Int,
+  changes changes: List(#(Int, String)),
+) -> String {
   let assert Ok(existing) =
-    list.first(list.drop(string.split(fixture(), "\n"), line - 1))
-    as "the fixture has the line"
-  fixture_with_line(
+    list.first(list.drop(string.split(file, "\n"), line - 1))
+    as "the file has the line"
+  line_replaced(
+    file:,
     line:,
     text: string.split(existing, "\t")
       |> list.index_map(fn(held, index) {
@@ -406,14 +426,7 @@ pub fn a_stat_the_schema_refuses_is_reported_under_its_constraint_with_the_row_o
 
 /// The route fixture with line `line` (1 is the header) replaced by `text`.
 fn routes_with_line(line line: Int, text text: String) -> String {
-  string.split(route_fixture(), "\n")
-  |> list.index_map(fn(existing, index) {
-    case index + 1 == line {
-      True -> text
-      False -> existing
-    }
-  })
-  |> string.join("\n")
+  line_replaced(file: route_fixture(), line:, text:)
 }
 
 /// The route fixture's line `line` with the tab-separated field `field` (0 is
@@ -423,20 +436,7 @@ fn routes_with_field(
   field field: Int,
   value value: String,
 ) -> String {
-  let assert Ok(existing) =
-    list.first(list.drop(string.split(route_fixture(), "\n"), line - 1))
-    as "the route fixture has the line"
-  routes_with_line(
-    line:,
-    text: string.split(existing, "\t")
-      |> list.index_map(fn(held, index) {
-        case index == field {
-          True -> value
-          False -> held
-        }
-      })
-      |> string.join("\t"),
-  )
+  fields_replaced(file: route_fixture(), line:, changes: [#(field, value)])
 }
 
 /// Evidence for the reader's rules: the file's seven columns (`spawn_spline.tsv`

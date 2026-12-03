@@ -157,7 +157,7 @@ fn run() -> Result(String, Failure) {
   )
   use db <- result.try(dev_database.connect() |> result.map_error(Database))
   use counts <- result.map(import_spawns(db:, folder:))
-  describe_counts(file: "spawn.tsv", counts:)
+  describe_counts(file: "spawn.tsv and spawn_spline.tsv", counts:)
 }
 
 /// The spawn importer: reads `spawn.tsv` and `spawn_spline.tsv` in the folder
@@ -897,4 +897,8 @@ fn describe_counts(file file: String, counts counts: Counts) -> String {
   <> int.to_string(counts.stats_written)
   <> ", deleted "
   <> int.to_string(counts.stats_deleted)
+  <> "; routes written "
+  <> int.to_string(counts.routes_written)
+  <> ", deleted "
+  <> int.to_string(counts.routes_deleted)
 }
