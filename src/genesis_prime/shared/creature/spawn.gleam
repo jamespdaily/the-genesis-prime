@@ -24,7 +24,11 @@
 ////   whatever else it links to. The client lets a player attack a Hostile or a
 ////   Neutral unit and not a Friendly one (`0x1403ad540`), and a faction's level to
 ////   a player faction walks the faction's parents (`0x140787760`, `0x140717560`,
-////   Faction2Relationship). Every other row is counted for the coverage measure.
+////   Faction2Relationship). A creature that fights on sight (`combatant.fights_on_sight`: a
+////   targetable creature a kill objective names, of Friendly To All, with no chosen faction
+////   and no activate spell) is attackable and Hostile to both player factions in the shared
+////   combat (`reach_of`), so it starts and its 0x262 keeps its faction. Every other row is
+////   counted for the coverage measure.
 //// - **Turrets that fight.** A row of entity type 13 (Turret) whose creature has a
 ////   creature_kind row of its own starts as a creature as a NonPlayer row does, with
 ////   its 0x262 of type 13 and no movement (`Spawn.unit_type`); one without such a
@@ -128,6 +132,7 @@ import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, type Attackable, type Combat, type Hostile, Attackable, Combat,
+  Hostile,
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
@@ -638,17 +643,18 @@ pub fn select_routed(
               vendor_creatures:,
               shared:,
               row: with_chosen_faction(factions:, row:),
+              has_override: has_chosen_faction(
+                factions:,
+                creature2_id: row.creature_id,
+              ),
               unit_type: creature_type,
             )
           {
             Error(error) -> #(shared, refused(row, error))
-            Ok(#(checked, shared)) -> #(
-              shared,
-              case left_out_of(catalog:, checked:) {
-                Ok(reason) -> Excluded(row:, reason:)
-                Error(Nil) -> Started(checked:)
-              },
-            )
+            Ok(#(checked, shared)) -> #(shared, case left_out_of(checked:) {
+              Ok(reason) -> Excluded(row:, reason:)
+              Error(Nil) -> Started(checked:)
+            })
           }
         Error(Nil), Ok(unit_type) -> #(
           shared,
@@ -917,13 +923,14 @@ pub fn summoned(
       vendor_creatures:,
       shared: dict.new(),
       row:,
+      has_override: has_chosen_faction(factions:, creature2_id: creature.id),
       unit_type: creature_unit_type.of_creation_type(
         creation_type: creature.creation_type_enum,
       ),
     )
     |> result.map_error(FailsTheChecks),
   )
-  case left_out_of(catalog:, checked:) {
+  case left_out_of(checked:) {
     Ok(reason) -> Error(WouldNotStart(creature_id:, reason:))
     // A summon is a development one, outside the load's index of visibility
     // prerequisites, so it is shown to every player.
@@ -998,6 +1005,38 @@ fn with_chosen_faction(factions factions: Factions, row row: Row) -> Row {
     Ok(chosen) -> Row(..row, faction_id: chosen, base_faction_id: chosen)
     Error(Nil) -> row
   }
+}
+
+/// Whether the creature_faction table has a row for the creature.
+fn has_chosen_faction(
+  factions factions: Factions,
+  creature2_id creature2_id: Int,
+) -> Bool {
+  result.is_ok(creature_faction.chosen_of(factions:, creature2_id:))
+}
+
+/// The coverage lines for the creatures that fight on sight (`combatant.class_report`) over the
+/// tables, the stored spawn rows and the chosen factions: the spawns counted are the stored
+/// NonPlayer rows of each creature.
+pub fn fights_on_sight_report(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  factions factions: Factions,
+) -> List(String) {
+  let spawned =
+    list.filter_map(rows, fn(row) {
+      case creature_unit_type.of_entity_type(entity_type: row.entity_type) {
+        Ok(creature_unit_type.NonPlayer) -> Ok(row.creature_id)
+        Ok(creature_unit_type.Turret) | Error(Nil) -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  combatant.class_report(
+    class: combatant.class_of(tables:, has_override: fn(creature2_id) {
+      has_chosen_faction(factions:, creature2_id:)
+    }),
+    spawned:,
+  )
 }
 
 /// A sentence that says why a summon makes no spawn, which the player's system
@@ -1213,6 +1252,7 @@ fn combat_of(
   bases bases: Bases,
   display_info_id display_info_id: Int,
   faction_id faction_id: Int,
+  has_override has_override: Bool,
   can_move can_move: Bool,
 ) -> Result(#(Combat, CombatContext), SpawnError) {
   let creature_id = Creature2Id(creature.id)
@@ -1286,25 +1326,19 @@ fn combat_of(
       run_land: run_land_of(display:, can_move:),
       difficulty_id: creature.creature2_difficulty_id,
     )
+  let #(attackable, hostile_to) =
+    reach_of(
+      levels: catalog.factions,
+      kill_named: catalog.kill_named,
+      has_override:,
+      creature:,
+      faction_id:,
+    )
   let combat =
     Combat(
       hit_radius: hit_radius.of_creature(display:),
-      attackable: Attackable(
-        exile: attackable_by(
-          catalog:,
-          player: faction_level.exile_faction,
-          unit: faction_id,
-        ),
-        dominion: attackable_by(
-          catalog:,
-          player: faction_level.dominion_faction,
-          unit: faction_id,
-        ),
-      ),
-      hostile_to: faction_level.hostile_to_players(
-        levels: catalog.factions,
-        faction_id:,
-      ),
+      attackable:,
+      hostile_to:,
       fights: combatant.fights(
         kill_named: catalog.kill_named,
         has_attack_row:,
@@ -1832,15 +1866,23 @@ fn bases_of(
   })
 }
 
-/// Whom the creature of the Creature2 row may be attacked by and whom it fights on sight,
-/// at the faction it stands with (stub: its faction's levels alone).
+/// Whom the creature of the Creature2 row may be attacked by and whom it fights on sight, at the
+/// faction it stands with: what the faction's levels say, but for a creature that fights on
+/// sight (`combatant.fights_on_sight`), which is both for both player factions.
 pub fn reach_of(
   levels levels: faction_level.Levels,
-  kill_named _kill_named: Set(Int),
-  has_override _has_override: Bool,
-  creature _creature: Creature2,
+  kill_named kill_named: Set(Int),
+  has_override has_override: Bool,
+  creature creature: Creature2,
   faction_id faction_id: Int,
 ) -> #(Attackable, Hostile) {
+  use <- bool.guard(
+    when: combatant.fights_on_sight(kill_named:, has_override:, creature:),
+    return: #(
+      Attackable(exile: True, dominion: True),
+      Hostile(exile: True, dominion: True),
+    ),
+  )
   #(
     Attackable(
       exile: faction_level.attackable_by(
@@ -1858,35 +1900,19 @@ pub fn reach_of(
   )
 }
 
-/// Whether a player of the faction may attack a unit of the other: the unit is
-/// not Friendly to it (`0x1403ad540`: a Friendly target is refused, a Hostile or a
-/// Neutral one is not).
-fn attackable_by(
-  catalog catalog: Catalog,
-  player player: Int,
-  unit unit: Int,
-) -> Bool {
-  faction_level.attackable_by(levels: catalog.factions, player:, unit:)
-}
-
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
-/// player factions and no quest and no objective link, a service link and no quest,
+/// player factions (no player may attack it, which a creature that fights on sight is not,
+/// `combatant.fights_on_sight`) and no quest and no objective link, a service link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
 /// giver is no target (`0x1403ad540`). A creature with no faction (0) is Neutral
 /// to both player factions and starts like any other (`0x14045a950.faction_zero`).
-fn left_out_of(
-  catalog catalog: Catalog,
-  checked checked: Checked,
-) -> Result(LeftOut, Nil) {
-  let row = checked.row
+fn left_out_of(checked checked: Checked) -> Result(LeftOut, Nil) {
+  let attackable = checked.spawn.combat.attackable
   case
-    faction_level.attackable_by_either(
-      levels: catalog.factions,
-      unit: row.faction_id,
-    ),
+    attackable.exile || attackable.dominion,
     list.any(creature_quest.quest_ids(checked.creature), fn(id) { id != 0 }),
     has_service_link(checked.creature),
     checked.spawn.health == 0,
@@ -2181,6 +2207,7 @@ fn load_checks(
   vendor_creatures vendor_creatures: Set(Creature2Id),
   shared shared: SharedCombats,
   row row: Row,
+  has_override has_override: Bool,
   unit_type unit_type: CreatureUnitType,
 ) -> Result(#(Checked, SharedCombats), SpawnError) {
   let creature_id = Creature2Id(row.creature_id)
@@ -2220,6 +2247,7 @@ fn load_checks(
           bases:,
           display_info_id: row.display_info_id,
           faction_id: row.faction_id,
+          has_override:,
           can_move:,
         )
         |> result.map(fn(worked) {

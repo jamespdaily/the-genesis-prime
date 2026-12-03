@@ -10,8 +10,10 @@
 //// - Dominion 166 and Exile 167 are the two player factions (`start_place`).
 
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
 import genesis_prime/data/table/spell4_base
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
@@ -22,6 +24,7 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_facts
@@ -242,9 +245,27 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
     ShownCreature(..standing, area_pickable: spawn.combat.area_pickable)
   }
   let scrapper = spawn_support.loaded(creature_id: 26_326, level: 1)
-  let lifter = spawn_support.loaded(creature_id: 31_320, level: 1)
-  let picture =
-    dict.from_list([#(1, shown_as(scrapper)), #(2, shown_as(lifter))])
+  let tables = fixture_tables.shared()
+  let assert Ok(lifter_row) = creature2.get(tables, Creature2Id(31_320))
+    as "the committed rows hold the Lifter"
+  let #(lifter_attackable, _) =
+    spawn.reach_of(
+      levels: faction_level.build(tables:),
+      kill_named: combatant.kill_named(tables),
+      has_override: False,
+      creature: lifter_row,
+      faction_id: lifter_row.faction_id,
+    )
+  assert lifter_attackable == Attackable(exile: False, dominion: False)
+    as "a player cannot target the Lifter, so its faction's levels leave it attackable by no one"
+  let assert ShownCreature(..) as lifter_standing =
+    creature(x: 3.0, attackable: lifter_attackable, alive: True)
+  let lifter =
+    ShownCreature(
+      ..lifter_standing,
+      area_pickable: scrapper.combat.area_pickable,
+    )
+  let picture = dict.from_list([#(1, shown_as(scrapper)), #(2, lifter)])
   list.each([Exile, Dominion], fn(faction) {
     assert list.map(
         shown.candidates(picture:, faction:, caster_unit_id: 7, now_ms: 0),

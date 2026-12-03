@@ -86,6 +86,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/readiness
@@ -211,6 +212,28 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     |> result.map(fn(world) { world.started })
     |> result.unwrap(0)
   }
+  // The kill-named creatures of Friendly To All that fight on sight (`combatant.class_of`) were
+  // left out as Friendly to both factions; their stored rows now start, in the worlds they stand.
+  let class =
+    set.from_list(
+      combatant.class_of(tables:, has_override: fn(creature2_id) {
+        result.is_ok(creature_faction.chosen_of(factions: chosen, creature2_id:))
+      }).fighting,
+    )
+  let class_started_in = fn(world_id) {
+    list.count(rows, fn(row) {
+      row.world_id == world_id
+      && creature_unit_type.of_entity_type(entity_type: row.entity_type)
+      == Ok(creature_unit_type.NonPlayer)
+      && set.contains(class, row.creature_id)
+    })
+  }
+  assert list.map(
+      [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
+      class_started_in,
+    )
+    == [26, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+    as "the 28 stored spawns of the 9 creatures that fight on sight and have a world database spawn"
   // The talk, use, choice and receiver stands start beside them, in the training world only.
   let stands_selection =
     spawn.select(
@@ -255,8 +278,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       fn(world_id) { dict.size(content_spawn.world(key:, world_id:).by_id) },
     )
     == [
-      11_847 + 214 + placed_started_in(22) + 40 + 2,
-      13_754 + 180 + placed_started_in(51) + 27 + 3,
+      11_847 + 214 + placed_started_in(22) + 40 + 2 + class_started_in(22),
+      13_754 + 180 + placed_started_in(51) + 27 + 3 + class_started_in(51),
       407 + 20 + placed_started_in(426) + 3,
       702 + placed_started_in(870),
       799 + placed_started_in(990),
@@ -418,8 +441,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       left_out_in_all,
     )
-    == [5510, 33, 215]
-    as "the rows left out in all worlds: Friendly to both, a service link, health 0"
+    == [5482, 33, 215]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight), a service link, health 0"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,

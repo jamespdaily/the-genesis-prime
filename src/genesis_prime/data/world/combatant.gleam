@@ -35,8 +35,13 @@
 ////   group's members. The bodies of the "[CORPSE] Nursery" quest objective (QuestObjective
 ////   18873, Creature2 54312 to 54314, 58 spawns) and of quest giver 11067 (QuestObjective
 ////   18988) are such bodies.
-//// - The creature's faction is not touched: `hostile_to` and `attackable` stay the faction's,
-////   so a click, a quest offer and a refusal code read what they read for any creature.
+//// - The creature's faction is not touched, and `hostile_to` and `attackable` stay the
+////   faction's, so a click, a quest offer and a refusal code read what they read for any
+////   creature, but for the creatures that fight on sight (`fights_on_sight`): a creature a
+////   kill objective names, which a player can target, of Friendly To All (219), with no chosen
+////   faction and no activate spell. Its `hostile_to` and `attackable` are true for both
+////   player factions, so the map aggroes it and an area picks it, while its 0x262 keeps
+////   faction 219.
 
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
@@ -47,6 +52,7 @@ import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}
+import gleam/string
 
 /// The Creature2 uiFlags bit the client draws a lying body by (`Creature2.uiFlags.bit8`).
 const drawn_dead_flag = 0x100
@@ -98,38 +104,107 @@ pub fn fights(
   && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
 }
 
-/// Whether the creature of the Creature2 row fights a player on sight whatever its faction
-/// says (stub: no creature does yet).
-pub fn fights_on_sight(
-  kill_named _kill_named: Set(Int),
-  has_override _has_override: Bool,
-  creature _creature: Creature2,
-) -> Bool {
-  False
+/// The faction "Friendly To All": Friendly to both player factions, so the client refuses a
+/// player's damage spell at a unit of it (`0x1403ad540`).
+const friendly_to_all_faction = 219
+
+/// Whether the creature of the Creature2 row has an activate spell (`spell4IdActivate00` to
+/// `03`).
+fn has_activate_spell(creature: Creature2) -> Bool {
+  list.any(
+    [
+      creature.spell4_id_activate00,
+      creature.spell4_id_activate01,
+      creature.spell4_id_activate02,
+      creature.spell4_id_activate03,
+    ],
+    fn(spell) { spell != 0 },
+  )
 }
 
-/// The creatures that fight on sight in the client's tables, and the kill-named creatures of
-/// the faction kept out by their activate spell (stub: both empty).
+/// Whether the creature is a targetable, kill-named creature of Friendly To All with no chosen
+/// faction (`has_override`, a `creature_faction` row): the creatures that fight on sight but for
+/// the activate-spell guess.
+fn friendly_kill_target(
+  kill_named kill_named: Set(Int),
+  has_override has_override: Bool,
+  creature creature: Creature2,
+) -> Bool {
+  creature.faction_id == friendly_to_all_faction
+  && set.contains(kill_named, creature.id)
+  && !untargetable(creature:)
+  && !has_override
+}
+
+/// Whether the creature of the Creature2 row fights a player on sight whatever its faction
+/// says. A kill objective names the creature and a player can target it, yet its faction is
+/// Friendly To All, so it is neither Hostile (the map sends it no `Approached`) nor attackable
+/// (no area pick reaches it) and no player could fight it. A creature with a chosen faction
+/// keeps that faction's reach. A creature with an activate spell stays out: a server guess,
+/// since the client's data does not say what such a creature does with the spell, so the
+/// creature may be a quest giver or an object (`class_of` counts them).
+pub fn fights_on_sight(
+  kill_named kill_named: Set(Int),
+  has_override has_override: Bool,
+  creature creature: Creature2,
+) -> Bool {
+  friendly_kill_target(kill_named:, has_override:, creature:)
+  && !has_activate_spell(creature)
+}
+
+/// The creatures that fight on sight in the client's tables, and the kill-named, targetable
+/// creatures of Friendly To All that the activate-spell guess leaves out, each by Creature2 id.
 pub type Class {
   Class(fighting: List(Int), left_out_by_activate_spell: List(Int))
 }
 
-/// The class over the tables; `has_override` says whether the creature has a
-/// `creature_faction` row (stub: empty).
+/// The class over the tables; `has_override` says whether a creature has a `creature_faction`
+/// row.
 pub fn class_of(
-  tables _tables: table_store.Tables,
-  has_override _has_override: fn(Int) -> Bool,
+  tables tables: table_store.Tables,
+  has_override has_override: fn(Int) -> Bool,
 ) -> Class {
-  Class(fighting: [], left_out_by_activate_spell: [])
+  let kill_named = kill_named(tables:)
+  let candidates =
+    creature2.all(tables)
+    |> list.filter(fn(creature) {
+      friendly_kill_target(
+        kill_named:,
+        has_override: has_override(creature.id),
+        creature:,
+      )
+    })
+  let #(left_out, fighting) = list.partition(candidates, has_activate_spell)
+  Class(
+    fighting: list.map(fighting, fn(creature) { creature.id }),
+    left_out_by_activate_spell: list.map(left_out, fn(creature) { creature.id }),
+  )
 }
 
-/// The coverage lines for the class, with how many of its creatures the world database spawns
-/// (`spawned` holds the Creature2 ids of its spawn rows) (stub: none).
+/// The coverage lines for the class: how many creatures fight on sight and how many are left
+/// out by the activate-spell guess, each with how many have a spawn row in the world database
+/// (`spawned` holds the Creature2 ids of its spawn rows).
 pub fn class_report(
-  class _class: Class,
-  spawned _spawned: Set(Int),
+  class class: Class,
+  spawned spawned: Set(Int),
 ) -> List(String) {
-  []
+  let counted = fn(ids: List(Int)) {
+    "creatures "
+    <> int.to_string(list.length(ids))
+    <> ", with spawns "
+    <> int.to_string(list.count(ids, set.contains(spawned, _)))
+  }
+  [
+    "Kill-named creatures of Friendly To All that fight on sight: "
+      <> counted(class.fighting),
+    "Kill-named creatures of Friendly To All left out by the activate spell guess: "
+      <> counted(class.left_out_by_activate_spell)
+      <> ", Creature2 ids "
+      <> string.join(
+      list.map(class.left_out_by_activate_spell, int.to_string),
+      ", ",
+    ),
+  ]
 }
 
 /// What the rule leaves undone, for the coverage measure.
@@ -138,6 +213,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creatures that cannot be attacked and strike",
       missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows, and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
+    ),
+    gap.Entry(
+      area: "Creatures that fight on sight",
+      missing: "a kill-named, targetable creature of Friendly To All with an activate spell (Creature2 33030, 38780, 42140 and 48517) does not fight on sight and is not attackable, a guess: the client's data does not say what such a creature does with its spell, so it may be a quest giver or an object; the coverage measure counts them",
+    ),
+    gap.Entry(
+      area: "Creatures that fight on sight",
+      missing: "only a creature of faction 219 fights on sight; a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
     ),
     gap.Entry(
       area: "Creatures drawn dead",

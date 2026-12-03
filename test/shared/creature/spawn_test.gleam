@@ -1523,15 +1523,15 @@ fn selected_choosing(
 
 pub fn a_chosen_faction_is_applied_before_the_left_out_rule_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Creature2 73499 gives faction 219, Friendly to both player factions, which
-  // leaves a row out (a_row_friendly_to_both_player_factions_is_left_out_test);
-  // creature_faction 73499 -> 233 stands it with 233, Hostile to both
-  // (Faction2Relationship 746).
+  // Creature2 73499 gives faction 219, Friendly to both player factions. It is
+  // kill-named and targetable, so with no chosen faction it starts as a creature
+  // that fights on sight at faction 219; creature_faction 73499 -> 233 stands it
+  // with 233, Hostile to both (Faction2Relationship 746).
   let boss = the_boss_row(number: 1, factions: creature_faction.none())
   assert boss.faction_id == 219 && boss.base_faction_id == 219
     as "Creature2 73499's own faction"
-  assert started(selected(rows: [boss])) == []
-    as "with no chosen faction the boss is Friendly to both and left out"
+  assert started(selected(rows: [boss])) == [1]
+    as "with no chosen faction the boss starts as a creature that fights on sight"
   let selection =
     selected_choosing(rows: [boss], factions: the_boss_is_given_233())
   assert started(selection) == [1] as "with the chosen faction it starts"
@@ -1708,8 +1708,9 @@ pub fn a_creature_without_a_chosen_faction_keeps_its_own_test() -> Nil {
 
 pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The summon is checked as a start is, so the boss, whose own faction 219 is
-  // Friendly to both player factions, is summoned only with its chosen 233.
+  // The summon is checked as a start is. The boss's own faction 219 is Friendly to
+  // both player factions; with no chosen faction it is a creature that fights on
+  // sight, and with its chosen 233 it takes that faction.
   let tables = character_tables.content_tables()
   let checks = fn(factions) {
     spawn.summon_checks(
@@ -1737,12 +1738,12 @@ pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
       ),
     )
   }
-  assert summon(creature_faction.none())
-    == Error(spawn.WouldNotStart(
-      creature_id: Creature2Id(73_499),
-      reason: FriendlyToBoth,
-    ))
-    as "with no chosen faction the boss is Friendly to both and would not start"
+  let assert Ok(unchosen) = summon(creature_faction.none())
+    as "with no chosen faction the boss is summoned as a creature that fights on sight"
+  assert unchosen.faction_id == 219
+    && unchosen.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "it keeps faction 219 and fights both factions on sight"
   let assert Ok(summoned) = summon(the_boss_is_given_233())
     as "with the chosen faction the boss is summoned"
   assert summoned.faction_id == 233 && summoned.base_faction_id == 233
@@ -3274,14 +3275,14 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
   assert exile_turret.faction_id == 1441 && dominion_turret.faction_id == 1442
     as "each keeps its chosen faction"
   assert exile_turret.combat.hostile_to
-    == creature_combat.Hostile(exile: False, dominion: True)
-    as "faction 1441 is Hostile to the Dominion only"
-  assert dominion_turret.combat.hostile_to
     == creature_combat.Hostile(exile: True, dominion: False)
-    as "faction 1442 is Hostile to the Exile only"
+    as "faction 1441 fights an Exile on sight and leaves a Dominion player alone"
+  assert dominion_turret.combat.hostile_to
+    == creature_combat.Hostile(exile: False, dominion: True)
+    as "faction 1442 fights a Dominion player on sight and leaves an Exile alone"
   assert exile_turret.combat.attackable
-    == creature_combat.Attackable(exile: False, dominion: True)
-    as "only the Dominion may attack the Exile turret"
+    == creature_combat.Attackable(exile: True, dominion: False)
+    as "only an Exile may attack the Exile turret"
   let assert Ok(boss) =
     spawn.summoned(
       checks: spawn.summon_checks(
@@ -3305,10 +3306,8 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
       ),
     )
     as "the boss is summoned with its chosen faction"
-  assert boss.faction_id == 233
-    && boss.combat.hostile_to
-    != creature_combat.Hostile(exile: True, dominion: True)
-    as "the boss keeps faction 233 and does not fight both factions on sight"
+  assert boss.faction_id == 233 && boss.base_faction_id == 233
+    as "the boss keeps its chosen faction 233, whose own levels make it Hostile to both"
 }
 
 pub fn a_creature_that_fights_on_sight_is_loaded_hostile_to_and_attackable_by_both_player_factions_test() -> Nil {

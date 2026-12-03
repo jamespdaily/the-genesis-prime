@@ -11271,8 +11271,13 @@ pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a
       at_ms: 200,
       message: strike_of(number: 2, cast_id: 2, blows: [#(1, 100_000, 1.0)]),
     )
-  assert list.all(erased, list.contains(said(killed), _))
-    as "the creature's death erases the entry"
+  // `death.combat_flag` ends the fight with 0x89a (C, 0) and `Released`, as for every creature;
+  // the death sends no 0x90a.
+  assert list.all(
+    ["0x89a(0) to 2", "Released(7) to 2"],
+    list.contains(said(killed), _),
+  )
+    as "the creature's death ends the fight and releases the player"
   // The viewer stops seeing it.
   let #(state, _) = aggroed()
   let #(_, unwatched) =
