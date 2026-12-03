@@ -98,6 +98,40 @@ pub fn fights(
   && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
 }
 
+/// Whether the creature of the Creature2 row fights a player on sight whatever its faction
+/// says (stub: no creature does yet).
+pub fn fights_on_sight(
+  kill_named _kill_named: Set(Int),
+  has_override _has_override: Bool,
+  creature _creature: Creature2,
+) -> Bool {
+  False
+}
+
+/// The creatures that fight on sight in the client's tables, and the kill-named creatures of
+/// the faction kept out by their activate spell (stub: both empty).
+pub type Class {
+  Class(fighting: List(Int), left_out_by_activate_spell: List(Int))
+}
+
+/// The class over the tables; `has_override` says whether the creature has a
+/// `creature_faction` row (stub: empty).
+pub fn class_of(
+  tables _tables: table_store.Tables,
+  has_override _has_override: fn(Int) -> Bool,
+) -> Class {
+  Class(fighting: [], left_out_by_activate_spell: [])
+}
+
+/// The coverage lines for the class, with how many of its creatures the world database spawns
+/// (`spawned` holds the Creature2 ids of its spawn rows) (stub: none).
+pub fn class_report(
+  class _class: Class,
+  spawned _spawned: Set(Int),
+) -> List(String) {
+  []
+}
+
 /// What the rule leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [

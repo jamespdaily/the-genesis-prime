@@ -20,6 +20,7 @@ import genesis_prime/shared/creature/creature_combat.{
   type Attackable, Attackable, Hostile,
 }
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
@@ -227,6 +228,31 @@ pub fn an_area_spell_whose_target_group_names_a_creature_that_never_fights_still
     == [1]
   })
     as "an area picks the creature its target group names, for the faction its faction lets attack it"
+}
+
+pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_an_untargetable_one_of_its_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The Skeledroid Scrapper (Creature2 26326) is faction 219, Friendly to both player
+  // factions, kill-named and targetable: the load makes it attackable by both. The Lifter
+  // (Creature2 31320) is faction 219 and kill-named too but a player cannot target it
+  // (flags bit 0), so it stays as its faction leaves it: attackable by no one.
+  let shown_as = fn(spawn: creature_spawn.Spawn) {
+    let assert ShownCreature(..) as standing =
+      creature(x: 3.0, attackable: spawn.combat.attackable, alive: True)
+    ShownCreature(..standing, area_pickable: spawn.combat.area_pickable)
+  }
+  let scrapper = spawn_support.loaded(creature_id: 26_326, level: 1)
+  let lifter = spawn_support.loaded(creature_id: 31_320, level: 1)
+  let picture =
+    dict.from_list([#(1, shown_as(scrapper)), #(2, shown_as(lifter))])
+  list.each([Exile, Dominion], fn(faction) {
+    assert list.map(
+        shown.candidates(picture:, faction:, caster_unit_id: 7, now_ms: 0),
+        fn(candidate) { candidate.unit_id },
+      )
+      == [1]
+      as "an area picks the Scrapper for a player of either faction and not the Lifter"
+  })
 }
 
 pub fn a_shown_static_object_is_never_a_candidate_nor_a_creatures_place_or_life_test() -> Nil {

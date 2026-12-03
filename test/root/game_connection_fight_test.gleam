@@ -58,6 +58,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{Character}
 import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{Kind}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
@@ -87,6 +88,7 @@ import support/place_support
 import support/planted_table
 import support/spell_tables
 import support/world_support
+import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -2744,4 +2746,88 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
       payload:,
     ))
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
+}
+
+pub fn an_exile_in_the_ring_of_a_creature_that_fights_on_sight_is_shown_it_as_friendly_then_targeted_by_it_and_released_at_its_death_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The Skeledroid Scrapper (Creature2 26326, faction 219, Friendly to both player factions) is
+  // shown with its own faction, which the client reads as Friendly; the threat entry of 0x908 is
+  // what makes it Hostile to the player (`GetUnitDispositionTo`), so 0x908 and 0x89a follow the
+  // ring's `Approached`, and its death erases the entry.
+  let scrapper =
+    creature_spawn.Spawn(
+      ..spawn_support.skeledroid_scrapper(number: 1, x: 0.0),
+      place: beast_spawn_place(),
+    )
+  assert scrapper.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "the load makes the Scrapper Hostile to an Exile, so the map sends it the Approached"
+  let #(beast, started) = a_beast_of(scrapper)
+  let #(exile, shown, _) =
+    medic_takes(
+      game_connection_support.in_world_as_exile(),
+      to_the_medic(started),
+    )
+  let assert [created] =
+    game_connection_support.decoded(shown, 0x0262, unit_create_creature.decode)
+    as "the creature is shown to the Exile"
+  assert created.creature_id == 26_326
+    && created.tail.faction_id == 219
+    && created.tail.base_faction_id == 219
+    as "0x262 keeps the faction 219 the client reads as Friendly"
+  let #(beast, aggro) =
+    creature.step(
+      beast,
+      support.input_at_ms(
+        ms: 1000,
+        event: OwnEvent(
+          step.Told(
+            creature.Approached(member: step.RingMember(
+              by: game_connection_support.own_address(),
+              unit_id: medic_unit,
+              place: medic_place(0.0),
+              seq: 1,
+              hit_radius: place_support.player_hit_radius,
+            )),
+          ),
+        ),
+      ),
+    )
+  let #(exile, aggroed, _) = medic_takes(exile, to_the_medic(aggro))
+  assert game_connection_support.decoded(aggroed, 0x0908, unit_target.decode)
+    == [UnitTarget(unit_id: 7, target_unit_id: medic_unit, threat: 1)]
+    as "0x908 names the Exile"
+  assert game_connection_support.decoded(
+      aggroed,
+      0x089A,
+      unit_combat_state.decode,
+    )
+    == [
+      UnitCombatState(unit_id: 7, in_combat: 1),
+      UnitCombatState(unit_id: medic_unit, in_combat: 1),
+    ]
+    as "0x89a (C, 1), then the Exile's own"
+  let #(_, killed) =
+    creature.step(
+      beast,
+      support.input_at_ms(
+        ms: 1100,
+        event: OwnEvent(
+          step.Told(world_watch_support.strike_message(
+            from: game_connection_support.own_address(),
+            unit_id: 7,
+            damage_type: 3,
+            damage: 100_000,
+            cast_id: 1,
+            occasion: strike_tell.AtGo(phase: 0),
+          )),
+        ),
+      ),
+    )
+  let #(_, died, _) = medic_takes(exile, to_the_medic(killed))
+  assert list.contains(
+    game_connection_support.decoded(died, 0x089A, unit_combat_state.decode),
+    UnitCombatState(unit_id: 7, in_combat: 0),
+  )
+    as "0x89a (C, 0) at the creature's death"
 }

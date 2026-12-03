@@ -1097,3 +1097,30 @@ pub fn the_map_relays_a_players_killing_answer_its_death_and_its_wake_to_a_creat
     ]
     as "the relays of a leave come before its Unseens, and the Unseens before the CasterGones"
 }
+
+pub fn a_creature_that_fights_on_sight_gets_an_approached_for_a_player_of_either_faction_in_its_ring_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Skeledroid Scrapper (Creature2 26326) is faction 219, level 10 to both player
+  // factions, and the load makes it Hostile to both, so its ring holds a Dominion player (faction
+  // 166) and an Exile one (faction 167).
+  let scrapper = spawn_support.skeledroid_scrapper(number: 1, x: 100.0)
+  assert scrapper.faction_id == 219
+    && scrapper.combat.hostile_to == Hostile(exile: True, dominion: True)
+    as "the creature stands with faction 219 and is Hostile to both player factions"
+  list.each([166, 167], fn(faction_id) {
+    let state = map_spawn_support.started_with_spawns(spawns: [scrapper])
+    let #(state, _) =
+      map_spawn_support.join_of_faction(
+        state:,
+        at_ms: map_spawn_support.started_at_ms + 1,
+        connection: 1,
+        x: 80.0,
+        faction_id:,
+      )
+    let #(state, _) = ready(state:, connection: 1)
+    let #(_, into) =
+      map_spawn_support.move(state:, at_ms: 6000, connection: 1, x: 92.0)
+    assert map_spawn_support.ring_sends(into) == [#(2, "Approached by 1")]
+      as "92 is 8 from the creature at 100, inside the 10-unit ring: one Approached to the creature (unit 2) for a player of either faction"
+  })
+}

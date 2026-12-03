@@ -127,7 +127,7 @@ import genesis_prime/shared/combat/shield.{Regeneration}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/creature/creature_combat.{
-  type Attack, type Combat, Attackable, Combat,
+  type Attack, type Attackable, type Combat, type Hostile, Attackable, Combat,
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
@@ -1830,6 +1830,32 @@ fn bases_of(
     }
     #(UnitProperty2Id(index), base)
   })
+}
+
+/// Whom the creature of the Creature2 row may be attacked by and whom it fights on sight,
+/// at the faction it stands with (stub: its faction's levels alone).
+pub fn reach_of(
+  levels levels: faction_level.Levels,
+  kill_named _kill_named: Set(Int),
+  has_override _has_override: Bool,
+  creature _creature: Creature2,
+  faction_id faction_id: Int,
+) -> #(Attackable, Hostile) {
+  #(
+    Attackable(
+      exile: faction_level.attackable_by(
+        levels:,
+        player: faction_level.exile_faction,
+        unit: faction_id,
+      ),
+      dominion: faction_level.attackable_by(
+        levels:,
+        player: faction_level.dominion_faction,
+        unit: faction_id,
+      ),
+    ),
+    faction_level.hostile_to_players(levels:, faction_id:),
+  )
 }
 
 /// Whether a player of the faction may attack a unit of the other: the unit is
