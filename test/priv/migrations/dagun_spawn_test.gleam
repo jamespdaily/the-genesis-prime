@@ -4,7 +4,8 @@
 ////   objective circle is WorldLocation2 51739 and the Dominion one 52898, each of
 ////   radius 55; the circle's centre is read from the client's row (planted, and
 ////   guarded against the real row by `character_tables_test`).
-//// - the world database (`spawn.tsv` rows 29113 to 29139, the planted fixture):
+//// - the world database (`spawn.tsv` rows 29113 to 29139, the planted fixture; rows 29113 to 29115 were moved onto
+////   their route's nodes in the fixture (its NOTICE), so the migration's points come from their retail places, `retail_first_three`):
 ////   the 27 points of the Virtual Battle Beast, in the Exile circle. The Dagun has
 ////   no record anywhere, so each of its points is the offset of one of those rows
 ////   from the Exile circle's centre, applied to the Dominion circle's centre, a
@@ -46,6 +47,14 @@ fn number(text: String) -> Float {
   value
 }
 
+/// The retail places of rows 29113, 29114 and 29115 of spawn.tsv, which the fixture moved onto their route; the
+/// migration holds the Daguns made from these.
+const retail_first_three = [
+  #(-146.72833, -874.0647, 358.8417),
+  #(-113.94262, -872.1828, 365.55844),
+  #(-100.09886, -872.86224, 352.56354),
+]
+
 pub fn each_dagun_stands_at_the_offset_of_a_beast_point_from_the_exile_circles_centre_inside_the_dominion_circle_test() -> Nil {
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -61,7 +70,11 @@ pub fn each_dagun_stands_at_the_offset_of_a_beast_point_from_the_exile_circles_c
   let assert Ok(dominion) =
     world_location2.get(tables, WorldLocation2Id(52_898))
     as "the Dominion circle"
-  let beasts = points(database:, source: "world_database")
+  let beasts =
+    list.append(
+      retail_first_three,
+      list.drop(points(database:, source: "world_database"), 3),
+    )
   let daguns = points(database:, source: "server_choice")
   assert list.length(beasts) == 27 && list.length(daguns) == 27
     as "27 beasts of the planted file and 27 Daguns of the migration"
