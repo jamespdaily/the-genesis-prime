@@ -39,7 +39,7 @@ pub fn route(
   let #(travelled, _, _, _) =
     list.fold(stops, #([], first, 0.0, 0.0), fn(held, stop) {
       let #(made, previous, travelled, paused) = held
-      let travelled = travelled +. chord(previous, stop.0) /. 10.0
+      let travelled = travelled +. spaced(previous, stop.0) /. 10.0
       let node =
         creature_route.Node(
           position: stop.0,
@@ -70,7 +70,8 @@ pub fn route(
   route
 }
 
-fn chord(a: Vector, b: Vector) -> Float {
+/// The distance between two places, in three dimensions.
+pub fn spaced(a: Vector, b: Vector) -> Float {
   let assert Ok(length) =
     float.square_root(
       { a.0 -. b.0 }
