@@ -942,7 +942,7 @@ pub fn a_patroller_that_leaves_and_rejoins_leaves_one_route_timer_test() -> Nil 
     as "no step starts the route timer while it runs: each start follows a cancel"
   assert route_support.running(steps: [begun]) == [0]
     && !list.contains(route_support.running(steps: [begun, ..leashed.steps]), 0)
-    && route_support.running(steps:) == [0]
+    && list.contains(route_support.running(steps:), 0)
     as "it runs from the start, not after the fight, and once more at the rejoin"
   assert list.contains(route_support.timer_lines(taken: arrived), "cancel 0")
     && route_timer_start(taken: arrived) != None

@@ -407,10 +407,13 @@ pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
       let passes = fn(at_ms) {
         float.floor(int.to_float(int.max(0, at_ms - drawn.base_ms)) /. length)
       }
-      assert notice.spaced(then, place) <=. 0.05
+      // The offset is drawn in the frame of the route's heading, so a turn (a corner of the spline, the turn of a
+      // back-and-forth route) moves a spawn with an offset by at most twice the offset's length in one millisecond.
+      let turn = 2.0 *. notice.spaced(#(0.0, 0.0, 0.0), drawn.offset)
+      assert notice.spaced(then, place) <=. 0.05 +. turn
         || passes(before) != passes(at_ms)
         as {
-          "a place that jumps in the millisecond is the start of a new pass or loop: "
+          "a place that jumps in the millisecond is the start of a new pass or loop, or a turn of the offset's frame: "
           <> described(drawn)
         }
       Nil

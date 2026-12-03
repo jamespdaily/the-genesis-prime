@@ -119,7 +119,7 @@ fn struck_at_50(
   struck_on(mode: 0, from_x:)
 }
 
-/// The same for a route of this mode (2 goes there and back).
+/// The same for a route of this mode (2 is a loop: each pass of 10 s runs the leg, then the walker jumps back to its start).
 fn struck_on(
   mode mode: Int,
   from_x from_x: Float,
@@ -866,8 +866,8 @@ pub fn after_a_fight_a_patroller_runs_to_its_route_and_walks_on_test() -> Nil {
   let assert creature_path.Running(to:, ..) =
     route_support.path_of(state: leashed.state)
     as "the leash starts a run"
-  // The creature left the circle's edge (105) at 20 s; its route, a leg of 100 there and back at 10 a second,
-  // has the walker at 52.5 when the run ends (25.25 s: 5.25 s into the second pass of 20 s).
+  // The creature left the circle's edge (105) at 20 s; its route, a loop over a leg of 100 at 10 a second
+  // (a pass of 10 s), has the walker at 52.5 when the run ends (25.25 s: 5.25 s into its third pass).
   assert close(x_of(place: to), 52.5)
     && int.absolute_value(leashed.arrives_at_ms - 25_250) <= 2
     as "the run ends where the walker is when it arrives, not at the spawn point"
@@ -906,10 +906,10 @@ pub fn after_a_fight_a_patroller_runs_to_its_route_and_walks_on_test() -> Nil {
         route_support.path_of(state:),
         now_ms: leashed.arrives_at_ms + 1000,
       )),
-      x_of(place: to) -. 10.0,
+      x_of(place: to) +. 10.0,
     )
     && !route_support.fights(state:)
-    as "it walks on from there (back along the leg, 10 a second), at rest"
+    as "it walks on from there (forward along the leg, 10 a second), at rest"
   let steps = [leashed.steps, [arrived]] |> list.flatten
   assert list.filter(
       list.flat_map(steps, fn(taken) { route_support.timer_lines(taken:) }),
@@ -984,12 +984,13 @@ pub fn a_patroller_held_on_the_walk_back_stands_and_is_re_aimed_when_the_hold_en
     && route_support.arrivals_started(taken: leashed) == []
     && near(started_at(state:), 50.0)
     as "leashed while held: it stands where it is and no walk or arrival timer starts"
-  // The hold ends at 7.5 s: the creature is at 50, the walker at 75 going up. The walker turns at 100 (10 s) and
-  // meets the runner, at 10 a second each, at 87.5 (11.25 s), 3.75 s after the run starts.
+  // The hold ends at 7.5 s: the creature is at 50, the walker at 75 going up at the runner's own speed, so no
+  // catch before the pass ends. At 10 s the walker is back at 0 and the runner turns down: they meet at 12.5
+  // (11.25 s), 3.75 s after the run starts.
   let #(state, freed) = route_support.fire(state:, at_ms: 7500, timer: hold)
   let assert creature_path.Running(to:, ..) = route_support.path_of(state:)
     as "when the hold ends it runs"
-  assert close(x_of(place: to), 87.5)
+  assert close(x_of(place: to), 12.5)
     as "to the route's place at the new arrival, aimed from where it stands at the then clock"
   let assert [#(arrival, after_ms)] =
     route_support.arrivals_started(taken: freed)
@@ -1013,7 +1014,7 @@ pub fn a_speed_change_on_the_walk_back_re_aims_the_run_test() -> Nil {
   let #(state, before) = on_its_route(book:)
   let leashed = route_support.leashed_from(state:)
   // At 22 s the runner is at 85 (it left 105 at 20 s) and a snare halves its speed to 5. The walker is 2 s into
-  // its second pass, at 20 going up: 85 - 5 s = 20 + 10 s gives 4.33 s and the place 63.33, not the 52.5 of the
+  // its third pass, at 20 going up: 85 - 5 s = 20 + 10 s gives 4.33 s and the place 63.33, not the 52.5 of the
   // old speed, where the slowed runner would arrive behind the route.
   let #(state, changed) =
     snared(state: leashed.state, at_ms: 22_000, multiplier: 0.5)
@@ -1172,7 +1173,7 @@ pub fn a_patroller_with_no_catch_walks_home_and_stands_as_before_test() -> Nil {
     as "placed at its spawn point, at rest, as before"
 }
 
-/// Two creatures that walk one route (a leg of 100 there and back at 10 a second, the same clock) with their own
+/// Two creatures that walk one route (a loop over a leg of 100 at 10 a second, the same clock) with their own
 /// offsets, 0 and 4 along x. The route book holds one spline per planted spawn, so each creature has a book of
 /// its own over the same shape; the rule knows a route by its key only. A spawn stands on its node (the load refuses
 /// one off it): the offset is applied where the creature is drawn.
@@ -1253,7 +1254,11 @@ pub fn a_patroller_that_has_rejoined_notices_a_still_player_in_range_test() -> N
       route_support.tell(
         state: leashed.state,
         at_ms: leashed.arrives_at_ms - 100,
-        message: route_support.moved(number: 1, x: player_x, seq: 9),
+        message: route_support.approached(
+          number: 1,
+          place: route_support.at(player_x),
+          seq: 9,
+        ),
       )
     route_support.fire(
       state:,
@@ -1264,7 +1269,7 @@ pub fn a_patroller_that_has_rejoined_notices_a_still_player_in_range_test() -> N
   // The player stands 5 from the place it runs to (52.5): it is the target at the arrival.
   let #(state, near_by) = rejoin_with(57.5)
   assert route_support.fights(state:)
-    && list.contains(route_support.said(taken: near_by), "0x908(20, 1)")
+    && list.contains(route_support.said(taken: near_by), "0x908(10, 1)")
     as "a player in range is noticed by the creature back on its route"
   // The player at 80 is 27.5 away; the walker comes within 10 of it at 70, 1.75 s on: the notice timer says so.
   let #(state, far_off) = rejoin_with(80.0)
@@ -1729,10 +1734,18 @@ pub fn kills_at_each_step_of_a_routed_fight_test() -> Nil {
   assert list.contains(route_support.said(taken: fell), "0x89a(0)")
     && !route_support.fights(state:)
     as "K7: the chased player's death ends the fight"
-  // K8: the player wakes in range of the creature, back on its route (Resting), and is noticed.
-  let #(arrival, after_ms) = arrival_of(fell)
-  let #(state, _) =
-    route_support.fire(state:, at_ms: 5300 + after_ms, timer: arrival)
+  // K8: the player wakes in range of the creature, back on its route (Resting), and is noticed. When the chase has
+  // put the creature on the walker's own place, the leash has no walk: it is on its route at once.
+  let #(state, after_ms) = case route_support.arrivals_started(taken: fell) {
+    [#(arrival, after_ms)] -> {
+      let #(state, _) =
+        route_support.fire(state:, at_ms: 5300 + after_ms, timer: arrival)
+      #(state, after_ms)
+    }
+    _ -> #(state, 0)
+  }
+  assert is_routed(state:) && !route_support.fights(state:)
+    as "K7: the creature is back on its route, by its walk or at once"
   let #(state, elsewhere) =
     route_support.tell(
       state:,

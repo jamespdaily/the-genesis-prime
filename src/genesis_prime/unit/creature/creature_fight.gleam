@@ -665,7 +665,15 @@ pub opaque type State {
     leash_centre: Place,
     tagger: Option(Int),
     entries: Dict(UnitAddress, Option(Int)),
+    route: Option(KeptRoute),
+    aim: Option(creature_path.Rejoining),
   )
+}
+
+/// The route a creature walked before its fight took it off, which the walk back runs to: the key and the clock
+/// (`base_ms`) of its `Routed` path, kept for the creature's life.
+pub type KeptRoute {
+  KeptRoute(key: creature_route_book.RouteKey, base_ms: Int)
 }
 
 /// A creature standing still after a special (`Charged.hold_ms`, from the strike's
@@ -823,13 +831,18 @@ pub fn new(home home: Place) -> State {
     leash_centre: home,
     tagger: None,
     entries: dict.new(),
+    route: None,
+    aim: None,
   )
 }
 
 /// A creature that walks `path` from its start: a resting creature at its spawn whose path is the route it
 /// walks (`creature_path.Routed`), or standing when `path` is.
 pub fn on_path(home home: Place, path path: Path) -> State {
-  State(..new(home:), path:)
+  State(..new(home:), path:, route: case path {
+    Routed(key:, base_ms:, ..) -> Some(KeptRoute(key:, base_ms:))
+    Standing(..) | Running(..) | Timed(..) -> None
+  })
 }
 
 /// The creature's path, for the creature's rule (the route's timer follows it) and a test.
@@ -1131,17 +1144,7 @@ fn stepped(
     TimerFired(timer: HomeArrival(generation:)) ->
       case state.status {
         Returning(home:) if home == generation -> {
-          let arrived = case state.path {
-            Running(..) -> [
-              ToViewers(unit_news.CreaturePlaced(
-                place: fighter.home,
-                at_ms: now_ms,
-              )),
-            ]
-            Standing(..) | Timed(..) | Routed(..) -> []
-          }
-          let state =
-            State(..state, status: Resting, path: Standing(at: fighter.home))
+          let #(state, arrived) = walk_ended(state:, fighter:, now_ms:)
           let #(state, turned) = faced(state:, fighter:, now_ms:)
           let #(state, fought) =
             aggro(
@@ -1437,12 +1440,14 @@ fn wanted(
       let here = creature_path.place_at(path: state.path, now_ms:)
       case
         fighter.turn_held,
-        area.point_of(place: here) == area.point_of(place: fighter.home)
+        area.point_of(place: here)
+        == area.point_of(place: walk_target(state:, fighter:))
       {
         True, _ -> frozen()
         False, True ->
           creature_turn.Home(facing: start_place.facing(fighter.home))
-        False, False -> creature_turn.Point(place: fighter.home)
+        False, False ->
+          creature_turn.Point(place: walk_target(state:, fighter:))
       }
     }
     Fighting(threat:, target:, ..) ->
@@ -3259,7 +3264,7 @@ fn leash(
     True -> #(State(..state, status: Resting), [])
     False -> {
       let #(state, home) = generation(state)
-      let state = State(..state, status: Returning(home:))
+      let state = State(..state, status: Returning(home:), aim: None)
       case fighter.still || option.is_some(state.flight) {
         True -> #(state, [])
         False -> walk_home(state:, fighter:, home:, now_ms:)
@@ -3292,10 +3297,13 @@ fn leash(
   )
 }
 
-/// The path home from where the creature stands, sent as 0x638 (or placed, when the path
+/// The path back from where the creature stands, sent as 0x638 (or placed, when the path
 /// it ran ends in standing), with the home timer of generation `home` for its arrival.
-/// The leash starts it, or `ControlEnded` does when a state held the creature at the
-/// leash. A creature that does not run (`creature_path.runs`) and stands away from home
+/// A patroller runs to where its route is when it gets there (`creature_path.rejoining`) and walks on from
+/// there; one with no such place within a minute, and every other creature, walks to its spawn point [guess for the
+/// first: the client has no rule for returning to a route]. A patroller already on the route's place is on its
+/// route at once, with no timer. The leash starts the walk, or `ControlEnded` does when a state held the creature
+/// at the leash. A creature that does not run (`creature_path.runs`) and stands away from home
 /// has no walk and no timer: it goes on walking home when its speed is above 0 again
 /// (`SpeedChanged`).
 fn walk_home(
@@ -3305,38 +3313,72 @@ fn walk_home(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let here = creature_path.place_at(path: state.path, now_ms:)
-  let path =
-    creature_path.straight(
-      from: here,
-      to: fighter.home,
-      speed: fighter.attack.run_speed,
-      now_ms:,
+  let aim = case state.route {
+    Some(KeptRoute(key:, base_ms:)) ->
+      creature_path.rejoining(
+        key:,
+        home: fighter.home,
+        base_ms:,
+        from: here,
+        speed: fighter.attack.run_speed,
+        now_ms:,
+      )
+    None -> None
+  }
+  let #(target, speed) = case aim {
+    Some(creature_path.Rejoining(place:, speed:, ..)) -> #(place, speed)
+    None -> #(fighter.home, fighter.attack.run_speed)
+  }
+  let path = creature_path.straight(from: here, to: target, speed:, now_ms:)
+  let news = path_news(was: state.path, now: path, now_ms:)
+  let on_route = case path, state.route, aim {
+    Standing(..), Some(kept), Some(_) -> Some(kept)
+    Standing(..), _, _
+    | Running(..), _, _
+    | Timed(..), _, _
+    | Routed(..), _, _
+    -> None
+  }
+  case on_route {
+    Some(KeptRoute(key:, base_ms:)) -> {
+      let routed =
+        creature_path.routed_at(key:, home: fighter.home, base_ms:, now_ms:)
+      #(
+        State(..state, status: Resting, path: routed, aim: None),
+        path_news(was: state.path, now: routed, now_ms:),
+      )
+    }
+    None -> #(
+      State(..state, path:, aim:),
+      list.append(news, home_timer(path:, target:, home:, now_ms:)),
     )
-  #(
-    State(..state, path:),
-    list.append(
-      path_news(was: state.path, now: path, now_ms:),
-      home_timer(path:, fighter:, home:, now_ms:),
-    ),
-  )
+  }
 }
 
 /// The timer of generation `home` for the walk's arrival, none for a creature that
-/// stands away from home.
+/// stands away from where it walks to (`target`).
 fn home_timer(
   path path: Path,
-  fighter fighter: Fighter,
+  target target: Place,
   home home: Int,
   now_ms now_ms: Int,
 ) -> List(Effect) {
   case path {
-    Standing(at:) if at != fighter.home -> []
+    Standing(at:) if at != target -> []
     Standing(..) | Running(..) | Timed(..) | Routed(..) -> [
       StartTimer(
         timer: HomeArrival(home),
         after_ms: creature_path.arrives_ms(path:, now_ms:) - now_ms,
       ),
     ]
+  }
+}
+
+/// The place a walk back ends at: the route's place it is aimed at, or the spawn point.
+fn walk_target(state state: State, fighter fighter: Fighter) -> Place {
+  case state.aim {
+    Some(creature_path.Rejoining(place:, ..)) -> place
+    None -> fighter.home
   }
 }
 
@@ -3378,6 +3420,10 @@ fn held(
   let stopped = case state.status, fighter.still {
     Returning(home:), True -> [CancelTimer(timer: HomeArrival(home))]
     Returning(..), False | Resting, _ | Fighting(..), _ -> []
+  }
+  let state = case state.status, fighter.still {
+    Returning(..), True -> State(..state, aim: None)
+    Returning(..), False | Resting, _ | Fighting(..), _ -> state
   }
   let #(state, broken) = charge_broken(state:, fighter:, now_ms:)
   #(state, list.flatten([placed, stopped, broken]))
@@ -3492,8 +3538,8 @@ fn resumed(
     Returning(home: old) -> {
       let #(state, home) = generation(state)
       let state = State(..state, status: Returning(home:))
-      let #(state, turned) = faced(state:, fighter:, now_ms:)
       let #(state, walked) = walk_home(state:, fighter:, home:, now_ms:)
+      let #(state, turned) = faced(state:, fighter:, now_ms:)
       #(state, [
         CancelTimer(timer: HomeArrival(old)),
         ..list.append(turned, walked)
@@ -3521,32 +3567,7 @@ fn speed_changed(
     Running(speed:, ..) as was
       if still_run && speed != fighter.attack.run_speed
     -> {
-      let path =
-        creature_path.with_speed(
-          path: was,
-          speed: fighter.attack.run_speed,
-          now_ms:,
-        )
-      let state = State(..state, path:)
-      let moved = path_news(was:, now: path, now_ms:)
-      case state.status {
-        Returning(home: old) -> {
-          let #(state, home) = generation(state)
-          #(
-            State(..state, status: Returning(home:)),
-            list.flatten([
-              [CancelTimer(timer: HomeArrival(old))],
-              moved,
-              home_timer(path:, fighter:, home:, now_ms:),
-            ]),
-          )
-        }
-        Fighting(..) -> #(
-          state,
-          list.append(moved, chase_arrival(path:, now_ms:)),
-        )
-        Resting -> #(state, moved)
-      }
+      replanned(state:, fighter:, was:, now_ms:)
     }
     Standing(at:) -> {
       use <- bool.guard(
@@ -3554,13 +3575,92 @@ fn speed_changed(
           || !creature_path.runs(speed: fighter.attack.run_speed),
         return: #(state, []),
       )
+      let arrived = at == walk_target(state:, fighter:)
       case state.status {
-        Returning(..) if at == fighter.home -> #(state, [])
+        Returning(..) if arrived -> #(state, [])
         Fighting(..) | Returning(..) | Resting ->
           resumed(state:, fighter:, now_ms:)
       }
     }
     Running(..) | Timed(..) | Routed(..) -> #(state, [])
+  }
+}
+
+/// A run whose speed changed, taken up again at the speed it has now. A walk to the route's place is aimed again:
+/// the place the route is at when the slower or faster runner gets there is not the one the old speed meets.
+/// Any other run keeps its legs and its `to`, at the new speed.
+fn replanned(
+  state state: State,
+  fighter fighter: Fighter,
+  was was: Path,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let path =
+    creature_path.with_speed(
+      path: was,
+      speed: fighter.attack.run_speed,
+      now_ms:,
+    )
+  let moved = path_news(was:, now: path, now_ms:)
+  case state.status, state.aim {
+    Returning(home: old), Some(_) -> {
+      let #(state, home) = generation(state)
+      let state = State(..state, status: Returning(home:))
+      let #(state, walked) = walk_home(state:, fighter:, home:, now_ms:)
+      #(state, [CancelTimer(timer: HomeArrival(old)), ..walked])
+    }
+    Returning(home: old), None -> {
+      let #(state, home) = generation(State(..state, path:))
+      #(
+        State(..state, status: Returning(home:)),
+        list.flatten([
+          [CancelTimer(timer: HomeArrival(old))],
+          moved,
+          home_timer(path:, target: fighter.home, home:, now_ms:),
+        ]),
+      )
+    }
+    Fighting(..), _ -> #(
+      State(..state, path:),
+      list.append(moved, chase_arrival(path:, now_ms:)),
+    )
+    Resting, _ -> #(State(..state, path:), moved)
+  }
+}
+
+/// A walk back ends. A walk to the route's place ends on the route, its passes counted at the arrival; any other
+/// walk ends standing at the spawn point.
+fn walk_ended(
+  state state: State,
+  fighter fighter: Fighter,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case state.aim, state.route {
+    Some(_), Some(KeptRoute(key:, base_ms:)) -> {
+      let routed =
+        creature_path.routed_at(key:, home: fighter.home, base_ms:, now_ms:)
+      #(
+        State(..state, status: Resting, path: routed, aim: None),
+        path_news(was: state.path, now: routed, now_ms:),
+      )
+    }
+    Some(_), None | None, _ -> {
+      let placed = case state.path {
+        Running(..) -> [
+          ToViewers(unit_news.CreaturePlaced(place: fighter.home, at_ms: now_ms)),
+        ]
+        Standing(..) | Timed(..) | Routed(..) -> []
+      }
+      #(
+        State(
+          ..state,
+          status: Resting,
+          path: Standing(at: fighter.home),
+          aim: None,
+        ),
+        placed,
+      )
+    }
   }
 }
 
