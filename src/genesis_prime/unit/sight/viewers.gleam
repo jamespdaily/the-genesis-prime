@@ -547,6 +547,7 @@ pub fn viewer_takes(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)
@@ -897,6 +898,7 @@ pub fn viewer_takes(
         out.Write(Frame(message_id: unit_target.message_id, body:)),
       ])
     }
+    unit_news.Tagged(..) -> #(entered, [])
     unit_news.Threat(other_unit_id:, threat:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let body =
@@ -1379,6 +1381,7 @@ fn creature_news(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)
@@ -1457,6 +1460,7 @@ fn life_news(
     | unit_news.CreaturePlaced(..)
     | unit_news.CreatureFaces(..)
     | unit_news.Targeting(..)
+    | unit_news.Tagged(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
     | unit_news.Shield(..)

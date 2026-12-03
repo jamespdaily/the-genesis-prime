@@ -160,6 +160,14 @@ pub fn with_casts(
   UnitCreateCreature(..unit, tail: UnitCreateTail(..unit.tail, casts:))
 }
 
+/// The creature's 0x262 tagged by the player of unit `tagger_unit_id`, 0 for none.
+pub fn with_tagger(
+  unit unit: UnitCreateCreature,
+  tagger_unit_id _tagger_unit_id: Int,
+) -> UnitCreateCreature {
+  unit
+}
+
 /// The health stat of a creature's 0x262: 0 for a creature that lies dead.
 pub fn health_of(unit unit: UnitCreateCreature) -> Int {
   unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)

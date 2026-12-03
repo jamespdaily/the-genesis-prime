@@ -814,6 +814,11 @@ pub fn path_of(state state: State) -> Path {
   state.path
 }
 
+/// The unit id of the player that tagged the creature, 0 for none.
+pub fn tagger_of(state _state: State) -> Int {
+  0
+}
+
 /// The state with the path of a route's restart: the same route with `path`'s other count of passes.
 pub fn restarted(state state: State, path path: Path) -> State {
   State(..state, path:)

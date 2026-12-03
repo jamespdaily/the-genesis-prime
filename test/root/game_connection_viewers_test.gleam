@@ -4516,3 +4516,86 @@ pub fn a_caster_that_died_between_its_go_and_the_allys_start_is_written_nothing_
     ),
   ])
 }
+
+pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The creature is unit 40. The client's handler of 0x93e finds the unit in its world and
+  // does nothing for one it does not hold (0x1403ed98f), so a viewer writes the tag only
+  // while the unit is shown; the create (0x262) carries the tag the creature holds at that
+  // moment (`tagged_by_unit_id`, 0x140456960).
+  let tag = fn(tagger) {
+    game_connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.Tagged(tagger_unit_id: tagger),
+    )
+  }
+  let created_tagged = fn(tagger) {
+    let assert PeerNews(news: unit_news.CreatureAppeared(..) as appeared, ..) =
+      game_connection_support.beast_news(
+        unit_id: 40,
+        yaw: 0.0,
+        casts: [],
+        as_spawn: fn(beast) { beast },
+      )
+      as "the Beast's news is a creature's"
+    game_connection_support.sent_by_a_peer(PeerNews(
+      unit_id: 40,
+      news: unit_news.CreatureAppeared(
+        ..appeared,
+        unit: creature_unit.with_tagger(
+          unit: appeared.unit,
+          tagger_unit_id: tagger,
+        ),
+      ),
+    ))
+  }
+  let removed =
+    game_connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.Removed,
+    )
+  let heard = fn(taken) {
+    game_connection_support.heard(taken, game_connection_support.keyed())
+  }
+  let tagger_of_create = fn(taken) {
+    let assert [Frame(message_id: 0x0262, body:)] = heard(taken) as "one 0x262"
+    let assert Ok(create) = unit_create_creature.decode(body)
+      as "the creature's 0x262 decodes"
+    #(create.tail.tagged_by_unit_id, create.tail.tagged_by_group_id)
+  }
+  let state = game_connection_support.in_world()
+  let #(state, not_shown) = game_connection_support.feed(state, tag(20))
+  assert support.writes(not_shown) == []
+    as "a unit the client does not show is written no 0x93e"
+  let #(state, shown) = game_connection_support.feed(state, created_tagged(20))
+  assert tagger_of_create(shown) == #(20, 0)
+    as "the create of a unit the creature tagged carries the tagger, group 0"
+  let #(state, tagged) = game_connection_support.feed(state, tag(30))
+  assert heard(tagged)
+    == [
+      Frame(message_id: 0x093E, body: <<
+        40:size(32)-little,
+        30:size(32)-little,
+        0:size(64)-little,
+      >>),
+    ]
+    as "opcode.0x93e: the unit, the tagger's unit and the group, 32, 32 and 64 bits"
+  let #(state, cleared) = game_connection_support.feed(state, tag(0))
+  assert heard(cleared)
+    == [
+      Frame(message_id: 0x093E, body: <<
+        40:size(32)-little,
+        0:size(32)-little,
+        0:size(64)-little,
+      >>),
+    ]
+    as "a tagger of 0 and a group of 0 untag the unit in the client"
+  let #(state, gone) = game_connection_support.feed(state, removed)
+  assert game_connection_support.written_ids(gone) == [0x0355]
+  let #(state, after) = game_connection_support.feed(state, tag(30))
+  assert support.writes(after) == []
+    as "a unit the viewer removed is written no 0x93e"
+  let #(_, again) = game_connection_support.feed(state, created_tagged(30))
+  assert tagger_of_create(again) == #(30, 0)
+    as "shown again, the create carries the tag the creature holds now"
+}

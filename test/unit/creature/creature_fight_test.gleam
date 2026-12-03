@@ -10802,3 +10802,268 @@ pub fn a_strike_told_after_the_players_death_threatens_the_creature_and_its_firs
   assert creature_fight.threatened(state: creature.fight(state:)) == set.new()
     as "and drops it from the threat list"
 }
+
+// The tag: the player whose strike lands first on a creature is its tagger (0x93e), which the
+// client reads to grey the creature for other players. The tag is the fight's own state; the
+// group id is 0 (`creature_fight.gaps`).
+
+/// The 0x93e lines of the step.
+fn tag_lines(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
+  list.filter(said(taken), fn(line) { string.starts_with(line, "0x93e") })
+}
+
+/// The number of lines of `lines` before `line`.
+fn position_of(lines lines: List(String), line line: String) -> Int {
+  assert list.contains(lines, line) as { line <> " is sent" }
+  list.length(list.take_while(lines, fn(other) { other != line }))
+}
+
+/// The unit id the creature's fight holds as its tagger.
+fn tagger(state: State) -> Int {
+  creature_fight.tagger_of(creature.fight(state:))
+}
+
+pub fn the_first_strike_that_lands_tags_its_striker_and_tells_the_viewers_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A landed strike threatens the creature by the damage it left; a strike that left none
+  // (a blocked one: the repo's marked guess in `creature.gleam`) threatens it by 0 all the same,
+  // so it starts the fight and tags.
+  let rows = [
+    #(
+      [#(1, 10, 1.0)],
+      "a strike that left damage starts the fight and tags its striker",
+    ),
+    #(
+      [#(1, 0, 1.0)],
+      "a strike with threat 0 starts the fight and tags its striker",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(blows, reason) = row
+    let #(state, struck) =
+      tell(
+        state: beast(viewers: [2, 5]),
+        at_ms: 0,
+        message: strike_of(number: 5, cast_id: 1, blows:),
+      )
+    assert tag_lines(struck) == ["0x93e(50) to 2", "0x93e(50) to 5"]
+      as { reason <> ": every viewer is told the tagger's unit" }
+    let lines = said(struck)
+    assert position_of(lines:, line: "0x93e(50) to 2")
+      > position_of(lines:, line: "0x89a(1) to 2")
+      as { reason <> ": the tag follows the fight's start (0x89a 1)" }
+    assert tagger(state) == 50 as { reason <> ": the fight holds the tagger" }
+  })
+}
+
+pub fn a_later_striker_or_a_walk_in_aggro_does_not_move_the_tag_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(tagged, _) =
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  let #(state, second) =
+    tell(
+      state: tagged,
+      at_ms: 100,
+      message: strike_of(number: 2, cast_id: 2, blows: [#(1, 30, 1.0)]),
+    )
+  assert tag_lines(second) == [] && tagger(state) == 50
+    as "a second player's strike, even one that takes the target, moves no tag"
+  let #(state, again) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: strike_of(number: 5, cast_id: 3, blows: [#(1, 3, 1.0)]),
+    )
+  assert tag_lines(again) == [] && tagger(state) == 50
+    as "the tagger's own later strike sends nothing"
+  // A fight an approach started has no tagger: the first strike tags its striker, who may be
+  // the player that walked in or another.
+  list.each([2, 5], fn(striker) {
+    let #(walked, approach) =
+      tell(
+        state: beast(viewers: [2, 5]),
+        at_ms: 0,
+        message: approached(number: 2, x: 5.0, seq: 1),
+      )
+    assert tag_lines(approach) == [] && tagger(walked) == 0
+      as "a fight the walk-in started tags no one"
+    let #(state, struck) =
+      tell(
+        state: walked,
+        at_ms: 100,
+        message: strike_of(number: striker, cast_id: 1, blows: [#(1, 3, 1.0)]),
+      )
+    let unit_id = int.to_string(unit_of(striker))
+    assert tag_lines(struck)
+      == ["0x93e(" <> unit_id <> ") to 2", "0x93e(" <> unit_id <> ") to 5"]
+      as "the first strike of the fight tags its striker"
+    assert tagger(state) == unit_of(striker)
+      as "and the fight holds that striker as its tagger"
+  })
+}
+
+/// A creature that player 5's first strike tagged and player 2 also threatens, at 0 ms and 100 ms.
+fn tagged_by_five_and_fought_by_two() -> #(
+  State,
+  QuietServiceStep(creature.Outgoing),
+) {
+  let #(state, _) =
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  tell(
+    state:,
+    at_ms: 100,
+    message: strike_of(number: 2, cast_id: 2, blows: [#(1, 3, 1.0)]),
+  )
+}
+
+pub fn the_tag_clears_when_the_fight_ends_and_tells_the_viewers_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each way the fight ends sends the clear (tagger 0, group 0, which the client reads as untagged)
+  // to the viewers that remain, and leaves the creature with no tagger. Player 5 tags it and
+  // is the only one on the threat list, so each ending is the last release.
+  let alone = fn() {
+    let #(state, _) =
+      tell(
+        state: beast(viewers: [2, 5]),
+        at_ms: 0,
+        message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+      )
+    state
+  }
+  let rows = [
+    #(
+      creature_news_support.unseen(by: ConnectionId(5)),
+      ["0x93e(0) to 2"],
+      "the tagger unseen, the last on the list: the creature leashes",
+    ),
+    #(
+      creature.PlayerDied(by: map_support.address(number: 5)),
+      ["0x93e(0) to 2", "0x93e(0) to 5"],
+      "the tagger dead, the last on the list: the creature leashes",
+    ),
+    #(
+      creature.Despawn(delay_ms: 0, went_at_ms: 5000),
+      ["0x93e(0) to 2", "0x93e(0) to 5"],
+      "a despawn ends the fight",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(message, told, reason) = row
+    let #(state, ended) = tell(state: alone(), at_ms: 100, message:)
+    assert tag_lines(ended) == told as reason
+    assert tagger(state) == 0 as { reason <> ": no tagger is held" }
+  })
+  // The leash by range: the target runs out of the leash circle.
+  let #(state, struck) =
+    tell(
+      state: beast(viewers: [2]),
+      at_ms: 0,
+      message: strike_of(number: 2, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  assert tagger(state) == 20
+  let #(state, chased) =
+    tell(state:, at_ms: 0, message: moved(number: 2, x: 100.0, seq: 2))
+  assert tag_lines(chased) == []
+  let #(state, t1) = fire(state:, at_ms: 1500, timer: timer_for(struck, 1500))
+  let #(state, t2) = fire(state:, at_ms: 3000, timer: timer_for(t1, 1500))
+  let #(state, t3) = fire(state:, at_ms: 4500, timer: timer_for(t2, 1500))
+  let #(state, leashed) = fire(state:, at_ms: 6000, timer: timer_for(t3, 1500))
+  assert tag_lines(leashed) == ["0x93e(0) to 2"]
+    as "the leash by range clears the tag"
+  assert tagger(state) == 0
+  // The tagger released while another stays on the list: the tag stays with the first striker
+  // (a marked guess: no client rule and no retail record says who is tagger then).
+  let #(state, both) = tagged_by_five_and_fought_by_two()
+  assert tagger(state) == 50 && tag_lines(both) == []
+  let #(state, released) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature_news_support.unseen(by: ConnectionId(5)),
+    )
+  assert tag_lines(released) == [] && tagger(state) == 50
+    as "the tagger is unseen while player 2 still fights: the tag stays (marked guess)"
+  // A fight after a leash tags its own first striker: player 5's leash ends, the creature walks
+  // home, and player 2's strike starts the next fight.
+  let #(state, left) =
+    tell(
+      state: alone(),
+      at_ms: 100,
+      message: creature_news_support.unseen(by: ConnectionId(5)),
+    )
+  let assert [#(home, after_ms)] = timers(left)
+    as "the leash starts the walk home's one timer"
+  let #(state, arrived) = fire(state:, at_ms: 100 + after_ms, timer: home)
+  assert tag_lines(arrived) == []
+  let #(state, tagged_again) =
+    tell(
+      state:,
+      at_ms: 200 + after_ms,
+      message: strike_of(number: 2, cast_id: 9, blows: [#(1, 3, 1.0)]),
+    )
+  assert tag_lines(tagged_again) == ["0x93e(20) to 2"]
+    as "a new fight after a leash tags its own first striker"
+  assert tagger(state) == 20
+}
+
+pub fn a_killed_creature_keeps_its_tag_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  let #(state, killed) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: strike_of(number: 2, cast_id: 2, blows: [#(1, 60, 1.0)]),
+    )
+  assert list.contains(said(killed), "0x89a(0) to 2")
+    as "the strike killed the creature: its fight ended"
+  assert tag_lines(killed) == [] as "the corpse is sent no clear"
+  assert tagger(state) == 50 as "and keeps the tag of its first striker"
+}
+
+pub fn a_creature_that_does_not_fight_takes_no_tag_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The same creature with `fights` True is the control: its strike starts the fight and tags.
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let cases = [
+    #(
+      True,
+      "a creature that fights is tagged by the strike that starts its fight",
+    ),
+    #(False, "a creature that does not fight is tagged by no strike"),
+  ]
+  list.each(cases, fn(row) {
+    let #(fights, reason) = row
+    let state =
+      beast_from(
+        source: spawn_source.Stored(id: SpawnId(1)),
+        spawn: Spawn(
+          ..beast,
+          combat: creature_combat.Combat(..beast.combat, fights:),
+        ),
+        viewers: [2],
+        armor: creature_combat.NoArmor,
+      )
+    let #(state, struck) =
+      tell(
+        state:,
+        at_ms: 0,
+        message: strike_of(number: 2, cast_id: 1, blows: [#(1, 5, 1.0)]),
+      )
+    assert { tag_lines(struck) == ["0x93e(20) to 2"] } == fights as reason
+    assert { tagger(state) == 20 } == fights as reason
+  })
+}
