@@ -23,6 +23,7 @@ import support/planted_table.{Integer}
 import support/retail_drops_support as support
 import tools/coverage/loot
 import tools/owned_test
+import unitest
 
 pub fn the_server_starts_with_the_drop_records_loaded_and_the_coverage_counts_them_test() -> Nil {
   use <- owned_test.run(120_000)
@@ -145,4 +146,47 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
   )
   assert !string.contains(text, "10125") && !string.contains(text, "11705")
     as "the row names no creature's reason"
+}
+
+pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  let missing = list.map(creature_drop.gaps(), fn(entry) { entry.missing })
+  let about = fn(words) {
+    list.filter(missing, fn(text) { string.contains(text, words) })
+  }
+  // Each gap the two steps leave is listed once, in the area of the loot drops.
+  list.each(
+    [
+      "cash",
+      "boss drops",
+      "stack counts",
+      "creatures with no list",
+      "quest items",
+      "groups and tagging",
+      "loot rolls",
+      "loot window",
+      "pickup",
+      "join",
+    ],
+    fn(gap) {
+      assert list.length(about(gap)) == 1
+        as { "the measure lists the gap once: " <> gap }
+    },
+  )
+  assert list.all(creature_drop.gaps(), fn(entry) { entry.area == "Loot drops" })
+  // Items per kill and the stack count are the server's choice, in the two game numbers.
+  let assert [per_kill] = about("items per kill")
+  assert string.contains(per_kill, "loot_items_per_kill")
+    as "items per kill are named as the game number the server chose"
+  let assert [stacks] = about("stack counts")
+  assert string.contains(stacks, "loot_stack_count")
+    as "stack counts are named as the game number the server chose"
+  // Where a drop goes now is a stated stand-in, and what a full bag costs is a gap.
+  let assert [window] = about("loot window")
+  assert string.contains(window, "straight into the bags")
+    as "until the loot window step exists, a kill puts the drop straight into the bags"
+  let assert [full] = about("full bag")
+  assert string.contains(full, "lost")
+    as "a drop that finds no room, or is not saved, is lost: no mail, no ground drop"
 }

@@ -32,6 +32,7 @@ import genesis_prime/platform/step/step.{
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
@@ -87,6 +88,10 @@ pub type Settings {
     /// (genesis_prime/root/content/vendor), which a request to open a vendor's window is
     /// answered from (genesis_prime/character/interaction).
     vendors: Vendors,
+    /// What each creature's death can drop, from the content load
+    /// (genesis_prime/root/content/creature_drop), which a kill's credit is answered from
+    /// (genesis_prime/character/character_rule).
+    drops: DropLists,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/root/content/game_number), of which a player entering the world
     /// reads its health regeneration (genesis_prime/unit/life/player_life).
@@ -532,6 +537,7 @@ pub fn character_rules(
     realm_name: session.settings.realm_name,
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
+    drops: session.settings.drops,
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,

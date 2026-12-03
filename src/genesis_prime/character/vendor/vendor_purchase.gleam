@@ -405,6 +405,20 @@ pub fn given(
   )
 }
 
+/// Items a creature's death drops: `count` of an Item2 into the inventory, as a purchase of no
+/// cost. Not built: it is the development command's gift.
+pub fn looted(
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
+  logged logged: Set(String),
+) -> Result(Taken, Refusal) {
+  given(item2_id:, count:, items:, currencies:, tables:, now_unix_ms:, logged:)
+}
+
 /// A buy of `items_bought` of an Item2 for `cost` of a currency that the player may make: the
 /// checks of the currency and the inventory, shared by the buy, the buy back and the items a
 /// command gives.

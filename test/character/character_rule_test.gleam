@@ -51,6 +51,7 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
@@ -2476,6 +2477,7 @@ fn a_player_at_dorian() -> #(Player, Rules, unit_facts.Facts) {
     Rules(
       tables:,
       numbers: spawn_support.numbers,
+      drops: creature_drop.none(),
       loadout: entered.unit.loadout,
       account_id: AccountId(7),
       quests: world_entry_support.quest_rules(),

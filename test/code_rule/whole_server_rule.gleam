@@ -69,8 +69,10 @@ import gleam/string
 /// that spends the item and saves the recipe, the 0x085F, and the refusal of a second copy over
 /// a real connection and a real database. 198 with the replay of a session recorded with no
 /// world content (the one `session.sh` records), the case the replay's legacy path stands on:
-/// it replays through the server tree, which only a replay of a whole copy can show.
-pub const ceiling = 198
+/// it replays through the server tree, which only a replay of a whole copy can show. 199 with
+/// the loot drop of a kill, a new item flow: the character's pick, its store request and the
+/// 0x111 with the loot reason over a real connection and a real database.
+pub const ceiling = 199
 
 /// A function that starts the server's listener or application.
 pub type Starter {

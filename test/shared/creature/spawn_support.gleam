@@ -83,6 +83,8 @@ pub const numbers: GameNumbers =
     weekly_quest_reset_ms: 122_400_000,
     starting_credits: 1000,
     used_object_release_ms: 30_000,
+    loot_items_per_kill: 1,
+    loot_stack_count: 1,
   )
 
 /// The spawn numbered `number` of a Virtual Battle Beast, `x` units along the

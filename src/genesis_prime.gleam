@@ -47,6 +47,7 @@ import genesis_prime/platform/store/worker
 import genesis_prime/root/application
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -692,6 +693,7 @@ fn game(
       server_proxies: content_server_proxy.proxies(key: spawns),
       zone_welcomes: content_zone_welcome.zone_welcomes(key: spawns),
       vendors: content_vendor.vendors(key: spawns),
+      drops: content_creature_drop.lists(key: spawns),
       numbers: content_game_number.numbers(key: spawns),
       visibility: content_spawn.visibility(key: spawns),
       tutorial_chain: content_tutorial_quest.chain(key: spawns),

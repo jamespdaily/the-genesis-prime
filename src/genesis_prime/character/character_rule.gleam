@@ -101,6 +101,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/buyback.{type Buyback}
@@ -144,6 +145,8 @@ pub type Rules {
   Rules(
     tables: table_store.Tables,
     numbers: GameNumbers,
+    /// What each creature's death can drop (genesis_prime/shared/creature/creature_drop).
+    drops: DropLists,
     loadout: Loadout,
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.

@@ -119,6 +119,10 @@ pub type GameNumbers {
     /// every player's sight after a use credited it, in whole milliseconds
     /// (migration 0033).
     used_object_release_ms: Int,
+    /// How many items a kill that has a drop list drops.
+    loot_items_per_kill: Int,
+    /// How many items a dropped stack holds.
+    loot_stack_count: Int,
   )
 }
 
@@ -214,6 +218,8 @@ fn ranges_checked(
       weekly_quest_reset_ms: float.round(value("weekly_quest_reset_ms")),
       starting_credits: float.round(value("starting_credits")),
       used_object_release_ms: float.round(value("used_object_release_ms")),
+      loot_items_per_kill: 0,
+      loot_stack_count: 0,
     )
   let checks = [
     #(

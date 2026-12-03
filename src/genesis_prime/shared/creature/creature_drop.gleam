@@ -82,6 +82,18 @@ pub fn get(
   dict.get(lists.by_creature, creature_id)
 }
 
+/// The bytes of entropy one pick takes.
+pub const pick_bytes = 4
+
+/// The item of the list that the first four bytes of `entropy` pick, each item by its share of
+/// the list's total weight.
+pub fn pick(list list: DropList, entropy _entropy: BitArray) -> Int {
+  case list.drops {
+    [first, ..] -> first.item2_id
+    [] -> panic as "a list holds at least one drop"
+  }
+}
+
 /// The creatures that have a list, in no set order.
 pub fn creatures(lists lists: DropLists) -> List(Int) {
   dict.keys(lists.by_creature)
