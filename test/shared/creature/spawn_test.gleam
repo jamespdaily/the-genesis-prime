@@ -2266,24 +2266,37 @@ pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_t
 
 /// The properties of the spawn's creature with the multiplier of its Physical damage
 /// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
-fn doubling_physical_damage(
-  beast beast: creature_spawn.Spawn,
+/// The creature's properties with UnitProperty2 `property` multiplied by `multiplier`, as an
+/// effect on the creature would.
+fn with_property_times(
+  spawn spawn: creature_spawn.Spawn,
+  property property: Int,
+  multiplier multiplier: Float,
 ) -> unit_properties.Properties {
-  let properties =
-    unit_properties.of_creature(bases: beast.bases, level: beast.level)
-  let #(doubled, _) =
+  let #(changed, _) =
     unit_properties.apply(
-      properties:,
+      properties: unit_properties.of_creature(
+        bases: spawn.bases,
+        level: spawn.level,
+      ),
       source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
       modifier: unit_properties.Change(
-        property: UnitProperty2Id(141),
+        property: UnitProperty2Id(property),
         mode: 1,
-        multiplier: 2.0,
+        multiplier:,
         flat: 0.0,
         per_level: 0.0,
       ),
     )
-  doubled
+  changed
+}
+
+/// The properties of the spawn's creature with the multiplier of its Physical damage
+/// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
+fn doubling_physical_damage(
+  beast beast: creature_spawn.Spawn,
+) -> unit_properties.Properties {
+  with_property_times(spawn: beast, property: 141, multiplier: 2.0)
 }
 
 pub fn a_beast_without_deflect_keeps_no_deflect_after_its_properties_change_test() -> Nil {
@@ -2343,30 +2356,6 @@ fn autos_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   beast
 }
 
-/// The creature's properties with UnitProperty2 `property` (a stat's index) raised a
-/// hundredfold, as an effect on the creature would.
-fn with_a_hundredfold(
-  spawn spawn: creature_spawn.Spawn,
-  property property: Int,
-) -> unit_properties.Properties {
-  let #(raised, _) =
-    unit_properties.apply(
-      properties: unit_properties.of_creature(
-        bases: spawn.bases,
-        level: spawn.level,
-      ),
-      source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
-      modifier: unit_properties.Change(
-        property: UnitProperty2Id(property),
-        mode: 1,
-        multiplier: 100.0,
-        flat: 0.0,
-        per_level: 0.0,
-      ),
-    )
-  raised
-}
-
 /// The lead's one blow of the creature once its properties are worked out again from
 /// `properties`: the effect's row, its damage type and its worked damage.
 fn lead_blow(
@@ -2404,14 +2393,22 @@ pub fn a_creature_strikes_with_the_stats_its_spawn_works_out_for_it_test() -> Ni
   let #(_, _, with_technology) =
     lead_blow(
       spawn: shooter,
-      properties: with_a_hundredfold(spawn: shooter, property: 2),
+      properties: with_property_times(
+        spawn: shooter,
+        property: 2,
+        multiplier: 100.0,
+      ),
     )
   assert with_technology > plain
     as "a hundredfold Technology (UnitProperty2 2) raises the blow: the row's stat is summed"
   let #(_, _, with_strength) =
     lead_blow(
       spawn: shooter,
-      properties: with_a_hundredfold(spawn: shooter, property: 0),
+      properties: with_property_times(
+        spawn: shooter,
+        property: 0,
+        multiplier: 100.0,
+      ),
     )
   assert with_strength == plain
     as "a hundredfold Strength does not: the row names no Strength"
@@ -2433,7 +2430,11 @@ pub fn a_creature_strikes_with_the_stats_its_spawn_works_out_for_it_test() -> Ni
   let #(_, _, with_dexterity) =
     lead_blow(
       spawn: reaper,
-      properties: with_a_hundredfold(spawn: reaper, property: 1),
+      properties: with_property_times(
+        spawn: reaper,
+        property: 1,
+        multiplier: 100.0,
+      ),
     )
   assert with_dexterity > slice_plain
     as "a hundredfold Dexterity raises Slice's blow"
@@ -2453,7 +2454,11 @@ pub fn a_creature_strikes_with_the_stats_its_spawn_works_out_for_it_test() -> Ni
   let #(_, _, punch_with_strength) =
     lead_blow(
       spawn: puncher,
-      properties: with_a_hundredfold(spawn: puncher, property: 0),
+      properties: with_property_times(
+        spawn: puncher,
+        property: 0,
+        multiplier: 100.0,
+      ),
     )
   assert punch_with_strength > punch_plain
     as "and it follows the creature's Strength, as before"
@@ -2496,18 +2501,8 @@ pub fn an_alternate_whose_damage_formula_follows_the_creatures_dexterity_test() 
   let properties =
     unit_properties.of_creature(bases: beast.bases, level: beast.level)
   let before = blow_of(spawn.values_of(spawn: beast, properties:))
-  let #(boosted, _) =
-    unit_properties.apply(
-      properties:,
-      source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
-      modifier: unit_properties.Change(
-        property: UnitProperty2Id(1),
-        mode: 1,
-        multiplier: 100.0,
-        flat: 0.0,
-        per_level: 0.0,
-      ),
-    )
+  let boosted =
+    with_property_times(spawn: beast, property: 1, multiplier: 100.0)
   assert blow_of(spawn.values_of(spawn: beast, properties: boosted)) > before
     as "a hundredfold Dexterity (UnitProperty2 1) raises the blow: the sum reads it"
 }
