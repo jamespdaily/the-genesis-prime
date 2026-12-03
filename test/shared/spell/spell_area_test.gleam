@@ -2032,6 +2032,7 @@ pub fn a_damage_row_that_lasts_until_removed_in_an_aura_gets_an_open_schedule_te
 pub fn the_gaps_name_the_tick_timing_guess_and_the_until_removed_damage_rows_still_open_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_tables")
+  use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // The spells of the damage rows that last until removed and are no aura that ends, by why
@@ -3453,17 +3454,23 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
-  assert selecting == [36_660, 41_369]
-    as "of the beneficial spells that name their target, only Warden's child and Barrier's select units from their area"
-  list.each(selecting, fn(spell4_id) {
-    assert started_as(spell4_id)
-      == [spell_plan.Proxied(target: spell_plan.OnEachAlly)]
-      as {
-        "Spell4 "
-        <> int.to_string(spell4_id)
-        <> " is started by a Proxy on each ally and by no press"
-      }
-  })
+  assert selecting == [36_660, 36_822, 41_369]
+    as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end) and Barrier's select units from their area"
+  assert started_as(36_822)
+    == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
+    as "Pyrokinetic Flame's heal proxy 36822 is started by a Proxy on the primary target (its torch), and by no press"
+  list.each(
+    list.filter(selecting, fn(spell4_id) { spell4_id != 36_822 }),
+    fn(spell4_id) {
+      assert started_as(spell4_id)
+        == [spell_plan.Proxied(target: spell_plan.OnEachAlly)]
+        as {
+          "Spell4 "
+          <> int.to_string(spell4_id)
+          <> " is started by a Proxy on each ally and by no press"
+        }
+    },
+  )
   let centred_on_an_ally =
     list.filter_map(started, fn(entry) {
       let assert Ok(found) =

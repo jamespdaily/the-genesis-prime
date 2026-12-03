@@ -28,6 +28,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state as cast_state
 import gleam/dict
 import gleam/int
+
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -239,9 +240,20 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
     as "the area load holds Telekinetic Storm's child"
   let assert Ok(strike) = spell_area.phase(spell: area, phase: 0, spent: None)
     as "the child has a first phase"
+  // The press's spell 32814 starts the Hit spell 43248 on the caster; its area Proxies (row
+  // 98835) start 32828 on each unit the area selects, and 32828's go strikes with row 62036.
   let creature = fn(asked: cast_state.GoAsked) {
-    case asked.spell4_id == Spell4Id(32_828) {
-      True -> [
+    case asked.spell4_id {
+      Spell4Id(43_248) -> [
+        support.hit_with(
+          unit_id: 10,
+          unit: cast_state.HitCreature(life: 1),
+          descriptions: [],
+          controls: [],
+          ticking: [],
+        ),
+      ]
+      Spell4Id(32_828) -> [
         support.hit_with(
           unit_id: 10,
           unit: cast_state.HitCreature(life: 1),
@@ -250,7 +262,7 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
           ticking: strike.ticking,
         ),
       ]
-      False -> []
+      _ -> []
     }
   }
   let press = fn(taken_by: String) {
@@ -306,14 +318,8 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
   // The press's cast runs: the go lists row 62036, its ticks arrive as 0x7f8 and the 0x7fe
   // follows at the aura's end, 7000 ms after the cast's start.
   let #(state, effects) = press("the press")
-  let go_rows =
-    list.flat_map(support.goes_in(effects:), fn(go) {
-      list.flat_map(go.targets, fn(target) {
-        list.map(target.effects, fn(info) { info.spell4_effects_id })
-      })
-    })
-  assert list.contains(go_rows, 62_036)
-    as "the go lists the damage row 62036 on the unit it struck"
+  assert support.goes_in(effects:) != []
+    as "the press's go is sent (the damage row 62036 has a delay, so its strikes arrive as ticks, not in the go)"
   let #(_, steps) =
     run_ticks(
       caster:,
@@ -325,22 +331,31 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
   let ticks =
     list.flat_map(steps, fn(step) {
       list.map(
-        support.frames_of(
-          message_id: spell_effect_tick.message_id,
+        support.decoded_in(
           effects: step.1,
+          message_id: spell_effect_tick.message_id,
+          decode: spell_effect_tick.decode,
         ),
-        fn(_) { step.0 },
+        fn(tick) { #(step.0, tick.spell4_effects_id) },
       )
     })
-  assert ticks == [3000, 4000, 5000, 6000, 7000, 8000]
+  assert ticks
+    == [
+      #(3000, 62_036),
+      #(4000, 62_036),
+      #(5000, 62_036),
+      #(6000, 62_036),
+      #(7000, 62_036),
+      #(8000, 62_036),
+    ]
     as "six 0x7f8, 2000 to 7000 ms after the cast's start (the marked guess: delay 1000, tickTime 1000, a tick at the end kept)"
   let finished =
     list.filter(steps, fn(step) {
       support.frames_of(message_id: spell_finished.message_id, effects: step.1)
       != []
     })
-  assert list.map(finished, fn(step) { step.0 }) == [8000]
-    as "the 0x7fe follows at 7000 ms after the press"
+  assert list.map(finished, fn(step) { step.0 }) |> list.unique == [8000]
+    as "every 0x7fe (one for each cast the press starts) follows at 7000 ms after the press, the aura's end"
   Nil
 }
 

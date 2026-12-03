@@ -545,17 +545,16 @@ pub fn the_abilities_held_back_only_by_a_flag_8_hit_row_are_planned_test() -> Ni
     spell4_ids: spell_tables.flag_8_abilities,
     left_out_rows: [],
   )
-  let assert Ok(miasma) =
-    list.find(left_out, fn(one) { one.spell4_id == 41_484 })
-    as "Unsteady Miasma stays listed"
-  assert string.contains(
-    spell_plan.describe(error: miasma.error),
-    "periodic damage effect 229624 that lasts until removed",
-  )
-    as {
-      "its child 41491's only damage row, 229624 (tickTime 1000, flags 514), lasts until removed, which no schedule ends, so the sentence names it: "
-      <> spell_plan.describe(error: miasma.error)
-    }
+  // Unsteady Miasma 41484: its child 41491's only damage row, 229624 (tickTime 1000, flags 514),
+  // lasts until removed, and 41491 is an aura that ends, so the row ticks to the aura's end. Its
+  // rows 229625 to 229627 are of effect type 151, which no rule reads, so they are left out.
+  assert !list.contains(unplanned, 41_484)
+    as "Unsteady Miasma is planned: its child's damage row 229624 ticks to the aura's end"
+  assert result.is_ok(spell_plan.in_plans(
+    plans: spell_plan.plans_with_later(tables:),
+    base: base_of(tables:, spell4_id: 41_484),
+  ))
+    as "the plans hold Unsteady Miasma"
   list.each([57_978, 39_157, 42_676], fn(spell4_id) {
     assert !list.contains(unplanned, spell4_id)
       as "Smackdown, Whiplash and Pounce are planned before and after"
@@ -617,10 +616,7 @@ pub fn every_spell_with_an_until_removed_damage_row_in_an_aura_is_checked_withou
   })
   list.each(elsewhere, fn(row) {
     let #(effect, columns, result) = row
-    let refused = case result {
-      Ok(_) -> False
-      Error(_) -> True
-    }
+    let refused = result.is_error(result)
     assert refused
       as {
         "a row of a spell with castMethod "
@@ -714,15 +710,12 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
         as "a spell of its tree holds a hit row with targetTypeFlags 0 or 2"
     },
   )
+  assert !list.any(left_out, fn(one) { one.spell4_id == 36_821 })
+    as "Pyrokinetic Flame is planned: the torch's damage row 100978 (tickTime, flags bit 2) lasts until removed, and its spell 43973 is an aura that ends, so it ticks to the aura's end"
   assert !list.any(left_out, fn(one) { one.spell4_id == 32_814 })
     as "Telekinetic Storm is planned: its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed, and the spell is an aura of 7000 ms that ends it"
   list.each(
     [
-      #(
-        36_821,
-        "periodic damage effect 100978 that lasts until removed",
-        "Pyrokinetic Flame: the torch's damage row 100978 (tickTime, flags bit 2) lasts until removed, which no schedule ends; its heal 181759 reaches the allies its area Proxy 77845 starts 71014 on",
-      ),
       #(
         33_181,
         "placed on another unit or drawn another way",
@@ -1114,7 +1107,7 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
   assert reading_of(228_254)
     == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
     as "Barrier's row 228254 (type 148) is a type no rule reads"
-  // Pyrokinetic Flame, Voidspring (its area 653 is ordered by the
+  // Voidspring (its area 653 is ordered by the
   // lowest health, which no friendly area builds, so its Proxy starts on a creature) and
   // Field Probes keep their own sentences, and Projected Spirit's Proxy 77150 fires at each of
   // the five gos of spell 36696 (phaseFlags -1) while its texts (292646, 488045: "restoring ...
@@ -1125,7 +1118,6 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
         36_233,
         "Proxy effect 77150 that starts a child on each ally in its area at 5 gos",
       ),
-      #(36_821, "periodic damage effect 100978 that lasts until removed"),
       #(
         39_134,
         "Proxy effect 85651 that starts a child on each struck unit, which holds the Heal or HealShields effect 85652",
@@ -1768,6 +1760,32 @@ type NamedDifference {
 }
 
 fn named_differences() -> List(NamedDifference) {
+  list.append(pyrokinetic_flame_tiers(), other_named_differences())
+}
+
+/// Tiers 2 to 9 of Pyrokinetic Flame (base 22282) are left out for an apply prerequisite of
+/// condition type 44, and each names the area row 410 where tier 1 names 398: the two rows
+/// hold the same angle (360), targetCount (1), ranges (0 to 35 m) and targetSelection (1)
+/// (`table_rows -- Spell4AoeTargetConstraints 398 410`).
+fn pyrokinetic_flame_tiers() -> List(NamedDifference) {
+  list.map([2, 3, 4, 5, 6, 7, 8, 9], fn(tier) {
+    NamedDifference(
+      base: 22_282,
+      tier:,
+      reason: "the area row is 410 against 398, rows that hold the same angle, targetCount, ranges and targetSelection",
+      cleared: fn(held, played) {
+        assert held.spell4_aoe_target_constraints_id == 410
+        assert played.spell4_aoe_target_constraints_id == 398
+        #(
+          spell4.Spell4(..held, spell4_aoe_target_constraints_id: 0),
+          spell4.Spell4(..played, spell4_aoe_target_constraints_id: 0),
+        )
+      },
+    )
+  })
+}
+
+fn other_named_differences() -> List(NamedDifference) {
   [
     NamedDifference(
       base: 23_468,

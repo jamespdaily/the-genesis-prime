@@ -1355,7 +1355,8 @@ pub fn plans_with_server_proxies_at(
 /// reading builds: Leap, Bum Rush, Personal Defense Unit, Concentrated Blade, Fissure, Urgency
 /// and Razor Disk (`table_rows -- TelegraphDamage` 3390, 723 to 724, 4029, 4081, 2998, 1721 and
 /// 2123, each `targetTypeFlags` 8). Unsteady Miasma 41484 (row 10954) is not among them: its
-/// child's only damage row lasts until removed, so it stays unplanned.
+/// child's only damage row lasts until removed, and it was planned only once an aura gave that
+/// row an end.
 pub const flag_8_abilities = [
   32_128, 59_080, 44_471, 44_641, 41_843, 41_551, 39_268,
 ]
@@ -1364,7 +1365,8 @@ pub const flag_8_abilities = [
 /// 2), which the player's reading builds: Flash Bang, Bio Shell and Rapid Fire
 /// (`table_rows -- TelegraphDamage` 1766, 15498, 204 and 137, each `targetTypeFlags` 2).
 /// Telekinetic Storm 32814 and Pyrokinetic Flame 36821 are not among them: each holds a damage
-/// row that lasts until removed, so they stay unplanned. Field Probes 41398 is not among them
+/// row that lasts until removed, and each was planned only once an aura gave that row an end.
+/// Field Probes 41398 is not among them
 /// either: its Proxy 92875 casts a beneficial spell on the allies in its field, whom the
 /// server does not find, so it stays unplanned.
 pub const flag_0_or_2_abilities = [32_320, 41_341, 35_356]

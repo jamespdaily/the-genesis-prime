@@ -10,7 +10,9 @@
 ////   rounded down, and only within the row's life (`within_life`).
 //// - **A row with flags bit 2 lasts until removed** (`Spell4Effects.effectType.8.periodic`);
 ////   every periodic row with a durationTime of 0 has the bit. A damage or heal row
-////   that lasts until removed has no schedule (`schedule_of`).
+////   that lasts until removed has no schedule (`schedule_of`), unless its spell is an aura
+////   that ends: the caller then reads it as open (`open_schedule_of`) and the cast cuts it
+////   at the aura's end.
 //// - **A periodic Proxy with flags bit 2 ticks every tickTime until its holder spell is
 ////   removed** (`Spell4Effects.effectType.26.periodic`): its open schedule
 ////   (`open_schedule_of`) has no count, and `ending_with_node` cuts it at the go to the end
@@ -50,7 +52,8 @@ pub type ScheduleError {
 }
 
 /// The schedule of a row whose tickTime is `tick_ms`, from its delay and durationTime.
-/// A row that lasts until removed has none (`open_schedule_of` reads a Proxy's).
+/// A row that lasts until removed has none (`open_schedule_of` reads a Proxy's, and a damage
+/// row's in an aura that ends).
 pub fn schedule_of(
   row row: lasting.LastingRow,
   tick_ms tick_ms: Int,
@@ -80,8 +83,9 @@ pub fn schedule_of(
 /// its delay and tickTime, with no durationTime and no count, since the row ticks until its holder
 /// spell is removed (`Spell4Effects.effectType.26.periodic`). A tickTime of 0 has none, as in
 /// `schedule_of`: a tick due at every moment would never end. The caller decides which rows
-/// are read as open; a damage or heal row that lasts until removed still has none
-/// (`schedule_of`).
+/// are read as open: a periodic Proxy, and a damage row that lasts until removed in an aura
+/// that ends (genesis_prime/shared/spell/spell_area `damage_row_of`). A heal row that lasts
+/// until removed still has none (`schedule_of`).
 pub fn open_schedule_of(
   row row: lasting.LastingRow,
   tick_ms tick_ms: Int,
@@ -182,13 +186,14 @@ pub fn next_tick(schedule schedule: Schedule, tick tick: Int) -> Option(Int) {
 /// The periodic rows' timing the client's code does not show: the client has no tick timer,
 /// so the schedule of a damage or heal tick is the server's guess, and the client's
 /// behaviour for a tick past its node's life is not known. A periodic Proxy that lasts
-/// until removed ticks until its node ends, an aura's at the aura's end; the end of a damage
-/// or heal over time that lasts until removed stays left out.
+/// until removed ticks until its node ends, an aura's at the aura's end, and so does a
+/// damage row that lasts until removed in an aura that ends; the end of a heal over time
+/// that lasts until removed stays left out.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Periodic effects",
-      missing: "the time of each tick of a damage or heal over time and of each cast of a periodic Proxy, which the client does not time and the server schedules by a guess, dropping a tick that would land after its node ends without knowing whether the client shows one; a periodic Proxy that lasts until removed ticks every tickTime until its node ends, and the end of a heal or damage over time that lasts until removed is left out",
+      missing: "the time of each tick of a damage or heal over time and of each cast of a periodic Proxy, which the client does not time and the server schedules by a guess, dropping a tick that would land after its node ends without knowing whether the client shows one; a periodic Proxy that lasts until removed ticks every tickTime until its node ends; the tick times and count of a damage over time that lasts until removed in an aura that ends are the server's guess: the client has no tick timer and ends the aura at the cast's start plus its spellDuration, so the server ticks as follows: first tick at the row's delay plus its tickTime, one more every tickTime, and a tick at the end millisecond is kept; the end of a heal over time that lasts until removed is left out",
     ),
   ]
 }

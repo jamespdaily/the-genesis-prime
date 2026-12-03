@@ -20,7 +20,9 @@
 //// - An instant heal (no delay, no tickTime) is in `PhaseStrike.heals`: aimed at the target,
 ////   or, in an area that finds the caster's allies (`SpellArea.finds_allies`), at the area.
 //// - A periodic damage row strikes once per tick (genesis_prime/shared/spell/ticking); one lasting
-////   until removed (flags bit 2) is left out and `checker` refuses it (`TickingUntilRemoved`).
+////   until removed (flags bit 2) ticks until the end of its spell when that is an aura that ends
+////   (`schedule_of_damage_row`); any other is left out and `checker` refuses it
+////   (`TickingUntilRemoved`).
 //// - A periodic Proxy aimed at the area (`Spell4Effects.effectType.26.periodic`, texts 574032
 ////   and 306769) ticks on the units inside at each tick (`PhaseStrike.ticks_on_area`).
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
@@ -40,7 +42,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Spell4EffectsId, type Spell4Id, Spell4AoeTargetConstraintsId,
-  Spell4EffectsId, TelegraphDamageId,
+  Spell4EffectsId, Spell4Id, TelegraphDamageId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
@@ -195,7 +197,8 @@ pub type SpellArea {
     /// Every damage effect of the spell that strikes once, each with its tag.
     damage: List(DamageEffect),
     /// Every periodic damage effect of the spell, each with its schedule; a row that
-    /// lasts until removed (`TickingUntilRemoved`) is not among them.
+    /// lasts until removed and whose spell is no aura that ends (`TickingUntilRemoved`) is
+    /// not among them.
     ticking: List(TickingDamage),
     /// The spell as the plan holds it, whose Proxies aimed at each struck unit
     /// make a phase select the area.
@@ -264,8 +267,8 @@ pub type AreaError {
   AimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
   /// A damage effect's formula reads a parameter a player's value does not.
   FormulaNotRead(spell4_id: Int, effect_id: Int, parameter_kind: Int)
-  /// A periodic damage effect lasts until removed (flags bit 2), which no schedule
-  /// ends: the load leaves the row out, `checker` refuses its spell and the coverage measure
+  /// A periodic damage effect lasts until removed (flags bit 2) in a spell that is no aura
+  /// that ends, so no schedule ends it: the load leaves the row out, `checker` refuses its spell and the coverage measure
   /// counts it as not read.
   TickingUntilRemoved(spell4_id: Int, effect_id: Int)
   /// A periodic damage effect lives shorter than one tick (genesis_prime/shared/spell/ticking
@@ -1229,8 +1232,8 @@ fn until_removed_damage_row_of(
 
 /// The damage effects of the spell (effect type 8), each with the unit it aims at and
 /// its formula: those that strike once, and the periodic ones with their schedules. A
-/// periodic row that lasts until removed (`TickingUntilRemoved`) is left out and the
-/// load goes on; any other refusal fails it.
+/// periodic row that lasts until removed in a spell that is no aura that ends
+/// (`TickingUntilRemoved`) is left out and the load goes on; any other refusal fails it.
 fn damage_effects_of(
   tables tables: table_store.Tables,
   effects effects: Dict(Int, List(spell4_effects.Spell4Effects)),
@@ -1263,11 +1266,56 @@ fn damage_effects_of(
   })
 }
 
+/// The schedule of a damage row whose tickTime is `tick_ms`. A row that lasts until removed
+/// (flags bit 2) has none of its own (`ticking.schedule_of`), but one in a spell that is an
+/// aura with an end (`spell_plan.spell_ends_as_aura`: castMethod 10 and a spellDuration above
+/// 0) ticks until the aura ends, as an open periodic Proxy does (`ticking.open_schedule_of`):
+/// the client times that aura from the cast's start (`0x1407180c0`), and the cast cuts the
+/// open schedule at the node's end. A spell that never runs out or has no duration keeps
+/// `TickingUntilRemoved`.
+fn schedule_of_damage_row(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+  tick_ms tick_ms: Int,
+) -> Result(ticking.Schedule, AreaError) {
+  let row = spell_plan.lasting_row_of(effect:)
+  let no_tick = fn(error) {
+    case error {
+      ticking.NoTick(tick_ms:, duration_ms:) ->
+        TickingNoTick(spell4_id:, effect_id: effect.id, tick_ms:, duration_ms:)
+      ticking.UntilRemoved ->
+        TickingUntilRemoved(spell4_id:, effect_id: effect.id)
+    }
+  }
+  case ticking.schedule_of(row:, tick_ms:) {
+    Error(ticking.UntilRemoved) ->
+      case ends_as_aura(tables:, spell4_id:) {
+        True ->
+          ticking.open_schedule_of(row:, tick_ms:) |> result.map_error(no_tick)
+        False -> Error(TickingUntilRemoved(spell4_id:, effect_id: effect.id))
+      }
+    schedule -> result.map_error(schedule, no_tick)
+  }
+}
+
+/// Whether the spell's Spell4 row is an aura the client ends (`spell_plan.spell_ends_as_aura`);
+/// a spell with no row is none.
+fn ends_as_aura(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  case spell4.get(tables:, id: Spell4Id(spell4_id)) {
+    Ok(row) -> spell_plan.spell_ends_as_aura(tables:, row:)
+    Error(Nil) -> False
+  }
+}
+
 /// One damage row (effect type 8) of the spell `spell4_id` as a damage effect, or the error
 /// that refuses it: its dataBits00 must be a finite 32-bit float, its targetFlags one the
 /// rule aims by (1 to 7), its formula must read only the parameter types a player's
 /// value reads (genesis_prime/shared/combat/damage `unread`). A row with a tickTime is periodic,
-/// with the schedule of its ticks (genesis_prime/shared/spell/ticking `schedule_of`), read before
+/// with the schedule of its ticks (`schedule_of_damage_row`), read before
 /// its apply gates so that an until-removed row is left out whatever its gates are. Every
 /// refusal but `TickingUntilRemoved` fails the area load, and `TickingUntilRemoved`
 /// leaves the row out. The area load and the coverage measure both read a row through it.
@@ -1300,21 +1348,8 @@ pub fn damage_row_of(
   use schedule <- result.try(case effect.tick_time {
     0 -> Ok(None)
     tick_ms ->
-      ticking.schedule_of(row: spell_plan.lasting_row_of(effect:), tick_ms:)
+      schedule_of_damage_row(tables:, spell4_id:, effect:, tick_ms:)
       |> result.map(Some)
-      |> result.map_error(fn(error) {
-        case error {
-          ticking.UntilRemoved ->
-            TickingUntilRemoved(spell4_id:, effect_id: effect.id)
-          ticking.NoTick(tick_ms:, duration_ms:) ->
-            TickingNoTick(
-              spell4_id:,
-              effect_id: effect.id,
-              tick_ms:,
-              duration_ms:,
-            )
-        }
-      })
   })
   use condition <- result.map(
     spell_plan.row_condition_of(tables:, effect:, aim:)
@@ -1747,7 +1782,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Damage rows that last until removed",
-      missing: "a damage row that lasts until removed (flags bit 2) is never played, so an ability whose tree holds one is refused when its plan is built (Unsteady Miasma, whose child's only damage row, 229624, ticks until removed; Telekinetic Storm, whose 32828 holds 62036; Pyrokinetic Flame, whose 43973 holds 100978) and stays unplanned",
+      missing: "a damage row that lasts until removed (flags bit 2) ticks until its spell's end only when the spell is an aura that ends (castMethod 10 and a spellDuration above 0); every other spell with one is refused when its plan is built and stays unplanned: 0 spells of castMethod 10 with a spellDuration of 0, 147 spells of castMethod 10 with a spellDuration below 0 (it never runs out), and 158 spells of another castMethod (Unsteady Miasma, whose child's only damage row, 229624, ticks until removed; Pyrokinetic Flame, whose 43973 holds 100978)",
     ),
     gap.Entry(
       area: "Creature hit rows by go",
