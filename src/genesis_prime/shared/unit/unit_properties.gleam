@@ -132,6 +132,14 @@ pub const base_health = UnitProperty2Id(7)
 /// HealthRegenMultiplier (8): what a player's health regeneration is multiplied by.
 pub const health_regen_multiplier = UnitProperty2Id(8)
 
+/// Rating_AvoidReduce (32): the rating the strikethrough formula takes, worn gear's sum
+/// (`0x140462ef0`).
+pub const strikethrough_rating = UnitProperty2Id(32)
+
+/// Rating_CritChanceIncrease (34): the rating the critical hit chance formula takes, worn
+/// gear's sum (`0x140463700`).
+pub const crit_chance_rating = UnitProperty2Id(34)
+
 /// AssaultRating (35): the rating the damage formulas read.
 pub const assault_rating = UnitProperty2Id(35)
 
@@ -158,6 +166,10 @@ pub const armor = UnitProperty2Id(42)
 /// InterruptArmor_Threshold (44): the most Interrupt Armor a unit holds, which the client
 /// clamps stat 21 to (`opcode.0x938.interrupt_armor`).
 pub const interrupt_armor_threshold = UnitProperty2Id(44)
+
+/// RatingCritSeverityIncrease (47): the rating the critical hit severity formula takes,
+/// worn gear's sum (`0x140463e80`).
+pub const crit_severity_rating = UnitProperty2Id(47)
 
 /// MoveSpeedMultiplier (100): what a creature's chase speed is multiplied by.
 pub const move_speed_multiplier = UnitProperty2Id(100)
@@ -310,6 +322,8 @@ const named = [
   intensity_base,
   base_health,
   health_regen_multiplier,
+  strikethrough_rating,
+  crit_chance_rating,
   assault_rating,
   support_rating,
   dash_maximum,
@@ -317,6 +331,7 @@ const named = [
   shield_capacity_max,
   armor,
   interrupt_armor_threshold,
+  crit_severity_rating,
   move_speed_multiplier,
   base_crit_chance,
   base_avoid_reduce_chance,
