@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOTS = r"scripts|dev|test|src|priv|\.claude|\.github"
-ISSUE = re.compile(r"(?<![\w&/])(?P<open>open )?(?:(?:issue|pull request|PR) #?|#)(?P<number>\d+)\b")
+ISSUE = re.compile(r"(?<![\w&/])(?P<open>(?i:open) `?)?(?:(?:issue|pull request|PR) `?#?|#)(?P<number>\d+)\b")
 PATH = re.compile(r"(?<![\w/.~<>$-])((?:%s)/[^\s`\"'(),;|\[\]]*)" % ROOTS)
 HOME_PATH = re.compile(r"~/[^\s`\"'(),;|\[\]]*")
 LINE_SUFFIX = re.compile(r":\d+(?::\d+)?$")

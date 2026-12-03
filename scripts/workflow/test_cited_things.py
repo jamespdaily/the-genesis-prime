@@ -81,7 +81,9 @@ class CitationsTest(unittest.TestCase):
     def test_an_open_marked_citation_of_a_closed_issue_is_a_problem(self):
         for cited, state, fails in (
                 ("open #5", "CLOSED", True), ("open #5", "OPEN", False), ("open #5", "MERGED", True),
-                ("open issue #5", "CLOSED", True), ("open issue #5", "OPEN", False)):
+                ("open issue #5", "CLOSED", True), ("open issue #5", "OPEN", False),
+                ("Open #5", "CLOSED", True), ("open `#5`", "CLOSED", True), ("open `#5`", "OPEN", False),
+                ("open issue `#5`", "CLOSED", True)):
             with self.subTest(cited=cited, state=state):
                 problems = found("CLAUDE.md", text_at(2, "Do " + cited + " first"), states={5: state})
                 self.assertEqual(len(problems), 1 if fails else 0, problems)
