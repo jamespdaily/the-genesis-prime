@@ -6,9 +6,9 @@
 
 import bots/quest_plan.{
   type Action, Accept, Accepted, Achieved, AwaitUpdate, Completed, Depart,
-  DestroyTurret, Exhausted, Finished, Grant, NoGiver, NoNextQuest, NoTerminal,
-  Press, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
-  UnhandledObjective, UseUnit, Visit,
+  DestroyTurret, Exhausted, Finished, Grant, NoCollectSource, NoGiver,
+  NoNextQuest, NoTerminal, Press, Project, ReadAgain, Slay, StateOf, Stop, Talk,
+  TurnIn, UnhandledObjective, UseUnit, Visit,
 }
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
@@ -1268,4 +1268,36 @@ pub fn a_quest_whose_prerequisite_row_fails_is_not_offered_test() -> Nil {
   assert offered(log: completed_after_the_first(quests: []), quest: 3480)
     == Ok(Nil)
     as "3480, its alternative with no prerequisite row, is offered"
+}
+
+pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_without_stops_naming_its_class_test() -> Nil {
+  // deadline: 5 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 3777's slot 2 (QuestObjective 4859, type 4, item 6998) has the reward pane 7534 of
+  // Creature2 13120, after slots 0 and 1: the source is a kill of that creature.
+  assert plan(frames: holding(quest: 3777, credits: [#(0, 1), #(1, 1)]))
+    == Slay(3777, 2, [13_120])
+    as "a collect objective with a reward pane is a kill of the pane's creature"
+  // Quest 3089's slot 0 (QuestObjective 4030, type 4, item 5966) is linked by Creature2 9066
+  // (questAnimStateId 3089, index 0): the source is a use of that creature.
+  assert used_creature(action: plan(frames: holding(quest: 3089, credits: [])))
+    == Ok(#(3089, 0, 9066))
+    as "a collect objective with a linked creature is a use of it"
+  // With the link cleared, nothing names a source (no pane, no marker): the stop names the
+  // class the coverage measure lists the objective under.
+  fixture_tables.changed(
+    table: "Creature2",
+    id: 9066,
+    with: [#("questAnimStateId", Integer(0))],
+    body: fn(tables) {
+      assert quest_plan.next(
+          sources: quest_plan_support.sources_over(tables:),
+          log: quest_plan_support.heard(
+            frames: holding(quest: 3089, credits: []),
+          ),
+        )
+        == Stop(NoCollectSource(3089, 0, "nothing names a source"))
+        as "a collect objective with no source is a stop naming its class"
+    },
+  )
 }

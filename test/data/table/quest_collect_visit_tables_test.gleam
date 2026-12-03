@@ -12,6 +12,9 @@
 ////   0 is [0]); objective 6389 is type 17 with data 967, a zone the table lacks, and
 ////   is in no quest.
 
+import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Item2Id, Quest2Id, QuestObjectiveId, TargetGroupId, TradeskillSchematic2Id,
@@ -26,10 +29,15 @@ import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/virtual_item
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/target_group as target_group_rule
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import support/client_tables
+import support/quest_support
+import tools/coverage/collect_class
 import tools/owned_test
 import unitest
 
@@ -252,4 +260,73 @@ pub fn every_named_group_objective_with_a_pane_has_count_1_and_a_creature_list_p
     })
     == []
     as "no pane lists a creature twice: a kill sets one bit for an id, so a repeat would leave the group never full"
+}
+
+pub fn a_type_4_objective_with_no_item_row_gives_nothing_and_is_listed_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("gaps")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let report = collect_class.measure(tables:)
+  // The 28 objectives of `type_4_without_an_item` are of class A (no Item2 row) or, for the
+  // 3 a creature links, of class B: each is listed in one of the two.
+  let listed_as_no_row =
+    collect_class.ids(report:, class: collect_class.NoItemRow)
+  let listed_as_linked = collect_class.ids(report:, class: collect_class.Linked)
+  assert list.filter(type_4_without_an_item, fn(id) {
+      list.contains(listed_as_no_row, id) || list.contains(listed_as_linked, id)
+    })
+    == type_4_without_an_item
+    as "each objective with no Item2 row is listed under no Item2 row or, linked, under its creature"
+  assert list.count(type_4_without_an_item, list.contains(listed_as_no_row, _))
+    == 25
+    as "25 of the 28 are of class A"
+  // The gap is stated where the rule is.
+  assert list.any(collect_source.gaps(), fn(entry: gap.Entry) {
+    string.contains(entry.missing, "no Item2 row")
+  })
+    as "the gaps list a collect objective whose item has no Item2 row"
+  // A use of a linked creature of such an objective owes nothing: no item can be held for it.
+  let found =
+    quest2.all(tables)
+    |> list.flat_map(fn(quest) {
+      let assert Ok(read) =
+        quest_row.quest_of(tables:, id: quest2.id(quest).value)
+      list.index_map(read.objectives, fn(objective, index) {
+        #(read.id, index, objective)
+      })
+    })
+    |> list.filter(fn(entry) {
+      list.contains(type_4_without_an_item, { entry.2 }.objective_id)
+    })
+  list.each(found, fn(entry) {
+    let #(quest_id, index, objective) = entry
+    let view =
+      quest_log.view(log: quest_support.logged(
+        tables:,
+        quest_id:,
+        done: list.take([0, 1, 2, 3, 4, 5], index),
+      ))
+    let creatures = case
+      collect_source.source_of(tables:, quest_id:, index:, objective:)
+    {
+      collect_source.Linked(creatures:) -> creatures
+      collect_source.Pane(..) | collect_source.NoCreature -> []
+    }
+    list.each(creatures, fn(creature) {
+      assert collect_source.owed(
+          view:,
+          tables:,
+          items: [],
+          event: objective_event.Used(
+            target: quest_support.unit_of(creature: creature.value),
+            checklist_index: 0,
+            unit: quest_support.unit_ref(unit_id: 11),
+            by_item: False,
+          ),
+        )
+        == []
+        as "a use of a linked creature gives no item the Item2 table lacks"
+    })
+  })
 }

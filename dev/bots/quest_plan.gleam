@@ -353,6 +353,9 @@ pub type Reason {
   NoGiver(quest_id: Int)
   /// A slot's objective is of a type with no action (`type_number` is the row's type).
   UnhandledObjective(quest_id: Int, slot: Int, type_number: Int)
+  /// A collect slot's item has no source the server gives (`class` is the coverage measure's
+  /// name for where its item would come from).
+  NoCollectSource(quest_id: Int, slot: Int, class: String)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
