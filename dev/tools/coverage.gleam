@@ -61,6 +61,10 @@
 //// database (PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE); when it cannot be
 //// read the tool says so and goes on.
 ////
+//// It ends with the row for loot (tools/coverage/loot): how many of the play database's
+//// fighting creatures with a solo rank have a drop list and how many have none, then the
+//// gaps the lists leave.
+////
 //// The measure's own tests (`test/tools/coverage/coverage_*_test.gleam`) read the client's
 //// tables and are not part of `./check`: whoever changes the measure runs them
 //// with `gleam test -- --tag coverage`.
@@ -102,6 +106,7 @@ import tools/coverage/checklist
 import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/item_use
+import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
 import tools/coverage/standing_root
@@ -164,6 +169,8 @@ pub fn main() -> Nil {
       })
       io.println("")
       io.println(spawns)
+      io.println("")
+      io.println(loot.report(tables:))
       let found = case named {
         Ok(_) -> breaches(measurements)
         Error(why) ->

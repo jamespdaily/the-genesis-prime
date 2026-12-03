@@ -99,6 +99,70 @@ order by creature_id, order_index;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_creature_drops` query
+/// defined in `./src/genesis_prime/root/content/sql/load_creature_drops.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCreatureDropsRow {
+  LoadCreatureDropsRow(
+    creature_id: Int,
+    list_id: Int,
+    kills: Int,
+    rank_guess: Bool,
+    item2_id: Option(Int),
+    drops: Option(Int),
+  )
+}
+
+/// Every drop list no run has retired, with its rows, in creature and item order: one result
+/// row for each item of a list, and one with no item for a list that has no row, so the
+/// load can refuse it. A list's `kills` is the one the page recorded; `rank_guess` says the list is a guess.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_creature_drops(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadCreatureDropsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use list_id <- decode.field(1, decode.int)
+    use kills <- decode.field(2, decode.int)
+    use rank_guess <- decode.field(3, decode.bool)
+    use item2_id <- decode.field(4, decode.optional(decode.int))
+    use drops <- decode.field(5, decode.optional(decode.int))
+    decode.success(LoadCreatureDropsRow(
+      creature_id:,
+      list_id:,
+      kills:,
+      rank_guess:,
+      item2_id:,
+      drops:,
+    ))
+  }
+
+  "-- Every drop list no run has retired, with its rows, in creature and item order: one result
+-- row for each item of a list, and one with no item for a list that has no row, so the
+-- load can refuse it. A list's `kills` is the one the page recorded; `rank_guess` says the list is a guess.
+select
+  l.creature_id,
+  l.id as list_id,
+  l.kills,
+  l.rank_guess,
+  d.item2_id,
+  d.drops
+from creature_drop_list as l
+left join creature_drop as d on d.list_id = l.id
+where l.retired_by_import is null
+order by l.creature_id, d.item2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_creature_factions` query
 /// defined in `./src/genesis_prime/root/content/sql/load_creature_factions.sql`.
 ///
