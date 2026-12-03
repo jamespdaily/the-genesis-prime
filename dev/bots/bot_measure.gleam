@@ -7,10 +7,13 @@
 //// ```
 ////
 //// - A run's progress is the number of leading checkpoints of the route the server's own
-////   frames show (`reached`), never a quest id or a count of quests.
-//// - A run is held to its row's route: fewer checkpoints is a regression, more is a gain
-////   whose baseline line the failure prints, and the same number of checkpoints with another
-////   way of ending is a change (`compare_row`).
+////   frames show (`reached`) and, once the checkpoints are equal, the quests told Completed
+////   after the landing (`finished_after_landing`; Jim, 2026-12-02: the first was written for
+////   the tutorial prefix, where a count of quests meant nothing).
+//// - A run is held to its row's route: fewer checkpoints, or equal checkpoints and fewer
+////   quests after the landing, is a regression; more is a gain whose baseline line the
+////   failure prints; and the same progress with another level, last quest or way of ending
+////   is a change (`compare_row`).
 //// - The rows are the enabled CharacterCreation rows of start 4 (PreTutorial), race 1, sex 1:
 ////   each class of `Class.enumName` once for each faction, 166 the Dominion and 167 the Exile
 ////   (`start_place`).
@@ -19,6 +22,9 @@ import bots/bot_frames
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
@@ -245,19 +251,78 @@ pub type Measured {
   )
 }
 
-/// The level the bot's own unit was last told.
-pub fn level_reached(frames _frames: List(Frame)) -> Int {
-  0
+/// The frames after the landing's 0xAD, which is the second of the run (the first is the
+/// entry's); none for a run that never departed.
+fn after_the_landing(frames frames: List(Frame)) -> List(Frame) {
+  let #(_, rest) =
+    list.fold(frames, #(0, []), fn(held, frame) {
+      let #(entered, after) = held
+      case entered {
+        2 -> #(2, [frame, ..after])
+        _ if frame.message_id == enter_world.message_id -> #(entered + 1, after)
+        _ -> held
+      }
+    })
+  list.reverse(rest)
+}
+
+/// The unit id of the player the first 0x262 of the frames creates, if the frames hold one.
+fn player_unit_in(frames frames: List(Frame)) -> Result(Int, Nil) {
+  use created <- result.try(
+    list.find(frames, fn(frame) { frame.message_id == 0x0262 }),
+  )
+  unit_create_player.decode(created.body)
+  |> result.map(fn(player) { player.unit_id })
+  |> result.replace_error(Nil)
+}
+
+/// The level the bot's own unit was last told (0x938 stat 10, `game_client.LevelIs`): the
+/// unit the entry's 0x262 creates, or the one the landing's creates; 0 when none was told.
+pub fn level_reached(frames frames: List(Frame)) -> Int {
+  let own =
+    [
+      player_unit_in(frames:),
+      player_unit_in(frames: after_the_landing(frames:)),
+    ]
+    |> list.filter_map(fn(unit) { unit })
+  list.filter_map(frames, fn(frame) {
+    use <- bool.guard(
+      when: frame.message_id != unit_stat_changed.message_id,
+      return: Error(Nil),
+    )
+    use told <- result.try(
+      unit_stat_changed.decode(frame.body) |> result.replace_error(Nil),
+    )
+    use <- bool.guard(
+      when: !list.contains(own, told.unit_id),
+      return: Error(Nil),
+    )
+    case told.change {
+      unit_stat_change.Level(level) -> Ok(level.value)
+      _ -> Error(Nil)
+    }
+  })
+  |> list.last
+  |> result.unwrap(or: 0)
+}
+
+/// The quests told Completed (0x35C state 3) in the frames, in the order told.
+fn completed_in(frames frames: List(Frame)) -> List(Int) {
+  bot_frames.decoded(frames, quest_state.message_id, quest_state.decode)
+  |> list.filter(fn(told) { told.state == completed })
+  |> list.map(fn(told) { told.quest_id })
 }
 
 /// The last quest told Completed (0x35C state 3), 0 for none.
-pub fn last_quest(frames _frames: List(Frame)) -> Int {
-  0
+pub fn last_quest(frames frames: List(Frame)) -> Int {
+  list.last(completed_in(frames:)) |> result.unwrap(or: 0)
 }
 
-/// How many quests were told Completed after the landing.
-pub fn finished_after_landing(frames _frames: List(Frame)) -> Int {
-  0
+/// How many quests were told Completed after the landing, each once.
+pub fn finished_after_landing(frames frames: List(Frame)) -> Int {
+  completed_in(frames: after_the_landing(frames:))
+  |> list.unique
+  |> list.length
 }
 
 /// One class-and-faction row of the measure and the CharacterCreation row it creates.
@@ -320,8 +385,8 @@ fn route_named(name name: String) -> List(Checkpoint) {
   |> result.unwrap([])
 }
 
-/// The baseline line of a run: its key, route, checkpoints reached and way of ending, each
-/// after a tab.
+/// The baseline line of a run: its key, route, checkpoints reached, way of ending, level, last
+/// quest and quests finished after the landing, each after a tab.
 pub fn baseline_line(measured measured: Measured) -> String {
   string.join(
     [
@@ -329,6 +394,9 @@ pub fn baseline_line(measured measured: Measured) -> String {
       measured.route,
       int.to_string(measured.reached),
       describe_ending(measured.ended),
+      int.to_string(measured.level),
+      int.to_string(measured.last_quest),
+      int.to_string(measured.after_landing),
     ],
     "\t",
   )
@@ -343,9 +411,10 @@ fn describe_ending(ended: Ended) -> String {
 
 /// Why a baseline file does not parse.
 pub type BaselineError {
-  /// A line has not the four tab-separated fields of a baseline line.
+  /// A line has not the seven tab-separated fields of a baseline line.
   BadLine(line: String)
-  /// The checkpoints of this row are no number.
+  /// A number of this row (checkpoints, level, last quest or quests after the landing) is no
+  /// number.
   NotANumber(key: String)
   /// The ending of this row is neither `finished` nor `stopped: REASON`.
   UnknownEnding(key: String)
@@ -362,10 +431,14 @@ pub fn parse_baseline(
 
 fn parse_line(line: String) -> Result(Measured, BaselineError) {
   case string.split(line, "\t") {
-    [key, route, reached, ended] -> {
-      use reached <- result.try(
-        int.parse(reached) |> result.replace_error(NotANumber(key:)),
-      )
+    [key, route, reached, ended, level, last_quest, after_landing] -> {
+      let number = fn(text) {
+        int.parse(text) |> result.replace_error(NotANumber(key:))
+      }
+      use reached <- result.try(number(reached))
+      use level <- result.try(number(level))
+      use last_quest <- result.try(number(last_quest))
+      use after_landing <- result.try(number(after_landing))
       use ended <- result.try(case ended {
         "finished" -> Ok(Finished)
         "stopped: " <> reason -> Ok(Stopped(reason:))
@@ -376,18 +449,20 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         route:,
         reached:,
         ended:,
-        level: 0,
-        last_quest: 0,
-        after_landing: 0,
+        level:,
+        last_quest:,
+        after_landing:,
       ))
     }
     _ -> Error(BadLine(line:))
   }
 }
 
-/// The table printed for a set of runs: a line for each, with the checkpoints of the route.
+/// The table printed for a set of runs: a line for each, with the checkpoints of the route and
+/// the columns past the landing.
 pub fn table(measured measured: List(Measured)) -> String {
-  let header = "row\troute\treached\tof\tending"
+  let header =
+    "row\troute\treached\tof\tending\tlevel\tlast quest\tquests after the landing"
   let lines =
     list.map(measured, fn(run) {
       string.join(
@@ -397,6 +472,9 @@ pub fn table(measured measured: List(Measured)) -> String {
           int.to_string(run.reached),
           int.to_string(list.length(route_named(run.route))),
           describe_ending(run.ended),
+          int.to_string(run.level),
+          int.to_string(run.last_quest),
+          int.to_string(run.after_landing),
         ],
         "\t",
       )
@@ -408,11 +486,12 @@ pub fn table(measured measured: List(Measured)) -> String {
 pub type Mismatch {
   /// The runs played routes of other names, so their checkpoints do not compare.
   NotComparable(baseline: Measured, measured: Measured)
-  /// The run reached fewer checkpoints.
+  /// The run reached fewer checkpoints, or as many and finished fewer quests after the landing.
   Regression(baseline: Measured, measured: Measured)
-  /// The run reached more: the baseline is to be raised in the same change.
+  /// The run reached more checkpoints, or as many and finished more quests after the landing:
+  /// the baseline is to be raised in the same change.
   Gain(baseline: Measured, measured: Measured)
-  /// The run reached as many checkpoints and ended another way.
+  /// The run went as far and ended another way, or at another level or last quest.
   Changed(baseline: Measured, measured: Measured)
 }
 
@@ -433,24 +512,39 @@ pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
     Regression(baseline:, measured:) ->
       measured.key
       <> ": a regression, "
-      <> int.to_string(measured.reached)
-      <> " checkpoints of the route where the baseline holds "
-      <> int.to_string(baseline.reached)
+      <> progress_of(measured)
+      <> " where the baseline holds "
+      <> progress_of(baseline)
     Gain(baseline:, measured:) ->
       measured.key
       <> ": a gain, "
-      <> int.to_string(measured.reached)
-      <> " checkpoints of the route where the baseline holds "
-      <> int.to_string(baseline.reached)
+      <> progress_of(measured)
+      <> " where the baseline holds "
+      <> progress_of(baseline)
       <> record(measured)
     Changed(baseline:, measured:) ->
       measured.key
-      <> ": at the same checkpoint it ended "
+      <> ": at the same checkpoints and quests after the landing it ended "
       <> describe_ending(measured.ended)
+      <> " at level "
+      <> int.to_string(measured.level)
+      <> " with last quest "
+      <> int.to_string(measured.last_quest)
       <> " where the baseline holds "
       <> describe_ending(baseline.ended)
+      <> " at level "
+      <> int.to_string(baseline.level)
+      <> " with last quest "
+      <> int.to_string(baseline.last_quest)
       <> record(measured)
   }
+}
+
+fn progress_of(run: Measured) -> String {
+  int.to_string(run.reached)
+  <> " checkpoints of the route and "
+  <> int.to_string(run.after_landing)
+  <> " quests finished after the landing"
 }
 
 /// Whether a run of a row holds what its baseline row holds, or how it differs.
@@ -462,10 +556,16 @@ pub fn compare_row(
     when: baseline.route != measured.route,
     return: Error(NotComparable(baseline:, measured:)),
   )
-  case int.compare(measured.reached, baseline.reached) {
+  let by_checkpoints = int.compare(measured.reached, baseline.reached)
+  let by_quests = int.compare(measured.after_landing, baseline.after_landing)
+  case order.break_tie(by_checkpoints, by_quests) {
     order.Lt -> Error(Regression(baseline:, measured:))
     order.Gt -> Error(Gain(baseline:, measured:))
-    order.Eq if baseline.ended == measured.ended -> Ok(Nil)
+    order.Eq
+      if baseline.ended == measured.ended
+      && baseline.level == measured.level
+      && baseline.last_quest == measured.last_quest
+    -> Ok(Nil)
     order.Eq -> Error(Changed(baseline:, measured:))
   }
 }
