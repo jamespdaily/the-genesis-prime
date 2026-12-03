@@ -44,6 +44,7 @@ import pog
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
 import tools/jabbithole_drops
+import tools/jabbithole_page
 import tools/retail_creature_drops.{type Inputs, type Outcome, Gets}
 import tools/retail_drop_import/sql
 
@@ -75,7 +76,7 @@ pub type Done {
 /// Why a run did not finish; nothing was written.
 pub type Failure {
   /// The file was refused.
-  RecordRefused(refusal: jabbithole_drops.Refusal)
+  RecordRefused(refusal: jabbithole_page.Refusal)
   /// The spawn table gave no row of a unit type the server fights with, so the import would
   /// retire every `retail_record` list; `groups_read` is how many creature, world and area
   /// groups the query returned, of any unit type.
@@ -83,9 +84,8 @@ pub type Failure {
   /// The import would write fewer lists than `smallest_read_percent` of the active
   /// `retail_record` lists.
   ReadTooSmall(writing: Int, active: Int)
-  /// The database refused a row, naming the constraint.
-  RowRefused(constraint: String)
-  /// The database failed in another way.
+  /// The database refused a row, naming the constraint (`dev_database.Refused`), or failed
+  /// in another way.
   Database(failure: dev_database.Failure)
 }
 
@@ -142,7 +142,7 @@ fn read_spawned(
 ) -> Result(List(retail_creature_drops.Spawned), Failure) {
   use returned <- result.try(
     spawn_sql.spawned_creatures(db)
-    |> result.map_error(fn(error) { Database(dev_database.failure_of(error:)) }),
+    |> result.map_error(stopped),
   )
   let spawned =
     list.map(returned.rows, fn(row) {
@@ -258,7 +258,7 @@ fn write(
     case failure {
       dev_database.Undone(failure) -> failure
       dev_database.NoConnection -> Database(dev_database.DatabaseDown)
-      dev_database.Failed(error) -> failure_of(error)
+      dev_database.Failed(error) -> stopped(error)
       dev_database.NotAPool ->
         Database(dev_database.NotChanged(
           "the import needs a pool of connections, not one connection",
@@ -356,19 +356,7 @@ fn write_lists(
 }
 
 fn stopped(error: pog.QueryError) -> Failure {
-  failure_of(error)
-}
-
-fn failure_of(error: pog.QueryError) -> Failure {
-  case error {
-    pog.ConstraintViolated(constraint:, ..) -> RowRefused(constraint:)
-    pog.PostgresqlError(..)
-    | pog.UnexpectedArgumentCount(..)
-    | pog.UnexpectedArgumentType(..)
-    | pog.UnexpectedResultType(..)
-    | pog.QueryTimeout
-    | pog.ConnectionUnavailable -> Database(dev_database.failure_of(error:))
-  }
+  Database(dev_database.failure_of(error:))
 }
 
 /// Refuses a read that writes fewer lists than `smallest_read_percent` of the active
@@ -386,7 +374,7 @@ fn read_is_large_enough(counts counts: Counts) -> Result(Nil, Failure) {
 pub fn describe(failure failure: Failure) -> String {
   case failure {
     RecordRefused(refusal:) ->
-      jabbithole_drops.describe(refusal:) <> ": nothing was written"
+      jabbithole_page.describe(refusal:) <> ": nothing was written"
     NoSpawns(groups_read: 0) ->
       "the spawn table holds no rows, so every retail_record list would be retired: run tools/import_world_data first; nothing was written"
     NoSpawns(groups_read:) ->
@@ -401,10 +389,6 @@ pub fn describe(failure failure: Failure) -> String {
       <> "% of the "
       <> int.to_string(active)
       <> " active retail_record lists: nothing was written; pass --accept-smaller-read if the smaller read is right"
-    RowRefused(constraint:) ->
-      "the database refused a row under the constraint "
-      <> constraint
-      <> ": nothing was written"
     Database(failure:) ->
       dev_database.describe(failure, "import the retail record's drops")
   }

@@ -419,7 +419,7 @@ fn matches(
   case in_world, dict.get(geography.zone_world_zone, page.zone) {
     True, Ok(world_zone) if world_zone != 0 ->
       set.contains(
-        areas_of(
+        retail_creature_spell.inside(
           parents: geography.parents,
           area: spawn.area_id,
           areas: set.new(),
@@ -429,25 +429,6 @@ fn matches(
       )
     _, _ -> False
   }
-}
-
-/// Every WorldZone an area is or sits inside.
-fn areas_of(
-  parents parents: Dict(Int, Int),
-  area area: Int,
-  areas areas: Set(Int),
-  steps steps: Int,
-) -> Set(Int) {
-  use <- bool.guard(
-    when: area == 0 || steps == 0 || set.contains(areas, area),
-    return: areas,
-  )
-  areas_of(
-    parents:,
-    area: result.unwrap(dict.get(parents, area), 0),
-    areas: set.insert(areas, area),
-    steps: steps - 1,
-  )
 }
 
 /// The versions in the order a list is taken: the newest game version first, a table with

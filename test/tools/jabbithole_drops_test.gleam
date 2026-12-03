@@ -15,6 +15,7 @@ import gleam/result
 import gleam/string
 import support/retail_drops_support as support
 import tools/jabbithole_drops
+import tools/jabbithole_page
 import tools/owned_test
 
 fn kept_rows(
@@ -91,7 +92,7 @@ pub fn the_drops_reader_keeps_a_page_without_abilities_and_a_page_with_no_tab_te
 /// The reader's refusal of a one-row page, for the line it names and a sentence part.
 fn refusal_of(
   text text: String,
-) -> Result(jabbithole_drops.Reading, jabbithole_drops.Refusal) {
+) -> Result(jabbithole_drops.Reading, jabbithole_page.Refusal) {
   jabbithole_drops.read(text:)
 }
 
@@ -163,7 +164,7 @@ pub fn the_drops_reader_checks_the_percent_to_its_printed_precision_and_refuses_
     )
     as "two kills in one list"
   assert two_kills.line == 2
-  assert string.contains(jabbithole_drops.describe(refusal: two_kills), "kills")
+  assert string.contains(jabbithole_page.describe(refusal: two_kills), "kills")
     as "the sentence names the kills"
   let repeated =
     support.file(pages: [

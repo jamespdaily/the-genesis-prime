@@ -30,6 +30,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import tools/jabbithole_page.{type Refusal, Refusal}
 
 /// One row of a Drops table: an Item2 id and its count of drops.
 pub type Row {
@@ -60,16 +61,6 @@ pub type Page {
 /// What a file holds: its plain pages in file order and how many variant pages it skipped.
 pub type Reading {
   Reading(pages: List(Page), variants_skipped: Int)
-}
-
-/// Why the file is refused: the line (the first is line 1) and what is wrong with it.
-pub type Refusal {
-  Refusal(line: Int, why: String)
-}
-
-/// The sentence for a refusal.
-pub fn describe(refusal refusal: Refusal) -> String {
-  "npcs.jsonl line " <> int.to_string(refusal.line) <> ": " <> refusal.why
 }
 
 /// A row as the file writes it: the item and the cell's text, drops and kills.
@@ -270,7 +261,7 @@ fn parse_share(share: String) -> Result(#(Int, Int), Nil) {
 /// The sentence for a refusal's reason.
 fn why_text(why: Why) -> String {
   case why {
-    NotRead(error:) -> why_not_read(error)
+    NotRead(error:) -> jabbithole_page.why(error)
     RepeatedLabel -> "the page repeats a version label"
     TwoKills -> "the rows of one table hold two kills figures"
     BadCell(text:, problem:) -> {
@@ -287,28 +278,6 @@ fn why_text(why: Why) -> String {
           <> " decimals"
       }
     }
-  }
-}
-
-fn why_not_read(error: json.DecodeError) -> String {
-  case error {
-    json.UnexpectedEndOfInput -> "the line ends inside its JSON"
-    json.UnexpectedByte(byte) -> "the byte " <> byte <> " is not JSON here"
-    json.UnexpectedSequence(sequence) ->
-      "the sequence " <> sequence <> " is not JSON here"
-    json.UnableToDecode(errors) ->
-      "a field the reader needs is missing or of another type: "
-      <> string.join(
-        list.map(errors, fn(error) {
-          "wanted "
-          <> error.expected
-          <> " found "
-          <> error.found
-          <> " at "
-          <> string.join(error.path, ".")
-        }),
-        "; ",
-      )
   }
 }
 

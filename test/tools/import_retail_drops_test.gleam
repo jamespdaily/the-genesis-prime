@@ -16,7 +16,8 @@ import gleam/option.{None, Some}
 import support/content_support
 import support/database_support
 import support/retail_drops_support as support
-import tools/jabbithole_drops
+import tools/dev_database
+import tools/jabbithole_page
 import tools/owned_test
 import tools/retail_creature_drops
 import tools/retail_drop_import.{Counts, DryRun, Write}
@@ -239,7 +240,7 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
       support.listed_page(name: "Cat", url: "page/cat", drops: 2),
     ])
     <> "{\"zone\": 15, \"variant\": null, \"name\": \"Dog\", \"url\": \"u\", \"captured\": \"20170902095552\", \"info\": {}, \"tabs\": {\"Drops\": [{\"columns\": [], \"rows\": [{\"Name\": {\"id\": 5001}, \"Drop chance\": {\"text\": \"oops\", \"percent\": 1.0, \"drops\": 1, \"kills\": 10}}], \"version\": \"Drop 5\"}]}}\n"
-  let assert Error(retail_drop_import.RecordRefused(jabbithole_drops.Refusal(
+  let assert Error(retail_drop_import.RecordRefused(jabbithole_page.Refusal(
     line: 2,
     ..,
   ))) =
@@ -261,7 +262,7 @@ pub fn a_refused_read_or_a_failed_write_leaves_the_previous_import_whole_test() 
   let active_before = active(database:)
   let runs_before = runs(database:)
   let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
-  let assert Error(retail_drop_import.RowRefused(constraint:)) =
+  let assert Error(retail_drop_import.Database(dev_database.Refused(constraint:))) =
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the insert of Bee's list is refused by the table"
   assert constraint == "creature_drop_list_creature_id_is_unique"
