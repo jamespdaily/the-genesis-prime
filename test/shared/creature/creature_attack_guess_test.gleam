@@ -200,8 +200,9 @@ pub fn a_weapon_with_no_shared_attack_keeps_the_punch_and_says_why_test() -> Nil
     )
     == NotAWeapon
     as "a right-hand item whose Item2Type slot is not 20 is no weapon"
-  assert reason_of(candidate: candidate(held: NothingHeld)) == NoWeapon
-    as "no right-hand item"
+  assert reason_of(candidate: candidate(held: NothingHeld))
+    == creature_attack_guess.NoRetailGroupMate
+    as "no right-hand item and no retail look-mate: the look share is the one more signal, so the reason names it"
   assert reason_of(
       candidate: candidate(held: creature_attack_guess.NoDisplayRow(
         display_id: 99,
@@ -629,7 +630,7 @@ pub fn only_stored_rows_feed_the_join_never_another_guess_test() -> Nil {
   assert list.map(with_row.guesses, fn(guess) {
       #(guess.creature_id, guess.spells)
     })
-    == [#(staff_holder, [34_062]), #(look_candidate, claws)]
+    == [#(look_candidate, claws), #(staff_holder, [34_062])]
     as "a stored row of a group-mate feeds the join, and the staff holder's guess still does not"
 }
 

@@ -1854,14 +1854,8 @@ fn left_out_of(
 ) -> Result(LeftOut, Nil) {
   let row = checked.row
   case
-    attackable_by(
-      catalog:,
-      player: faction_level.exile_faction,
-      unit: row.faction_id,
-    )
-    || attackable_by(
-      catalog:,
-      player: faction_level.dominion_faction,
+    faction_level.attackable_by_either(
+      levels: catalog.factions,
       unit: row.faction_id,
     ),
     list.any(creature_quest.quest_ids(checked.creature), fn(id) { id != 0 }),

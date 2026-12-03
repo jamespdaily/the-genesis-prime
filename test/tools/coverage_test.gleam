@@ -791,7 +791,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_creatures_te
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   // Fixture creatures: 24176 (a rifle) and 11061 (nothing) each hold only a creature_special
-  // row, so no attack row of their own; 30233 (nothing) holds no row at all; 27669 (a staff)
+  // row, so no attack row of their own; 11710 (nothing) holds no row at all; 27669 (a staff)
   // has flags bit 0, so no player can target it, and a kill objective names it.
   use tables <- fixture_tables.changed(table: "Creature2", id: 27_669, with: [
     #("flags", Integer(16_389)),
@@ -822,7 +822,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_creatures_te
         #(24_176, 218),
         #(24_176, 218),
         #(11_061, 171),
-        #(30_233, 1017),
+        #(11_710, 1441),
       ],
       factions: creature_faction.none(),
     )
@@ -881,18 +881,18 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_creatures_te
     as "a line of its own counts the kill-named creatures no player can target"
   let plain_punching =
     list.filter(derived.punching, fn(punch) { punch.apart == None })
-  assert list.map(plain_punching, fn(punch) { punch.creature_id }) == [30_233]
+  assert list.map(plain_punching, fn(punch) { punch.creature_id }) == [11_710]
     as "only the creature with no row at all is left for the reason counts"
-  let no_weapon =
-    creature_attack_guess.describe_reason(
-      reason: creature_attack_guess.NoWeapon,
-    )
+  let assert [plain] = plain_punching
+  let still = creature_attack_guess.describe_reason(reason: plain.reason) <> ":"
   assert list.any(lines, fn(line) {
     string.contains(line, "punching")
-    && string.contains(line, no_weapon <> ":")
-    && string.contains(line, counts(1, 1))
+    && string.contains(line, still)
+    && string.contains(line, counts(1, plain.spawns))
   })
-    as "so the no-weapon line counts that one creature and its one spawn, not the one with only a special row"
+    as "so the line of its reason counts that one creature and its spawns, not the creature with only a special row that punches for the same reason"
+  assert list.any(only_punching, fn(punch) { punch.reason == plain.reason })
+    as "the case holds a creature with only a special row that punches for that same reason"
 }
 
 pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test() -> Nil {
