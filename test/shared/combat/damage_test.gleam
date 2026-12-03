@@ -286,7 +286,7 @@ pub fn a_creatures_stat_part_is_summed_and_cut_in_32_bit_floats_test() -> Nil {
   let value =
     damage.creature_value(
       formula: client_formula(id: 115_620),
-      creature: damage.Creature(
+      creature: creature_of(
         level: 25,
         strength: 649.4363403320312,
         assault_power: 649.4363403320312,
@@ -317,7 +317,7 @@ pub fn a_creature_formula_runs_in_32_bit_floats_test() -> Nil {
   // precision, each rounded once). The same steps in 64-bit floats give 2617.83874.
   let formula = client_formula(id: 115_620)
   let beast = fn(assault_power) {
-    damage.Creature(level: 25, strength: 0.0, assault_power:)
+    creature_of(level: 25, strength: 0.0, assault_power:)
   }
   let scaling = fn(divisor) {
     damage.CreatureScaling(
@@ -350,6 +350,28 @@ pub fn a_creature_formula_runs_in_32_bit_floats_test() -> Nil {
     as "under the cap S and R are divided apart, each a 32-bit float"
 }
 
+/// A creature caster at `level` that holds only this Strength and Assault Power: every other
+/// attribute and its Support Power are 0.
+fn creature_of(
+  level level: Int,
+  strength strength: Float,
+  assault_power assault_power: Float,
+) -> damage.Creature {
+  damage.Creature(
+    level:,
+    attributes: Attributes(
+      strength:,
+      dexterity: 0.0,
+      technology: 0.0,
+      magic: 0.0,
+      wisdom: 0.0,
+      stamina: 0.0,
+    ),
+    assault_power:,
+    support_power: 0.0,
+  )
+}
+
 /// A creature at level 10 with the given Strength, GameFormula 712's shipped values
 /// (70, 100, 1, 1) except the divisor, for the cap tests: (10 x 70 + 100) = 800 times the
 /// absolute value of the mean of the formula's stat parameters.
@@ -360,7 +382,7 @@ fn creature_value_of(
 ) -> Float {
   damage.creature_value(
     formula:,
-    creature: damage.Creature(level: 10, strength:, assault_power: 0.0),
+    creature: creature_of(level: 10, strength:, assault_power: 0.0),
     scaling: damage.CreatureScaling(
       per_level: 70.0,
       base: 100.0,
@@ -369,6 +391,74 @@ fn creature_value_of(
     ),
     multiplier: 1.0,
   )
+}
+
+pub fn a_creatures_value_counts_each_stat_the_client_sums_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x140566d40 sums parameter x caster stat for the kinds 1 to 5 and 11 (UnitProperty2 0 to
+  // 4 and 40), 12 (Assault Power) and 13 (Support Power), for a creature caster as for a
+  // player; 0x140565600's creature path calls it. Each stat of this creature holds a
+  // different value, so a kind read from the wrong stat gives a different sum. One
+  // parameter of 1.0 at level 10: the cap is 800 x 1.0, above every sum, and the sum is cut
+  // to a whole number, so the value is the stat (a flat row part of 0).
+  let beast =
+    damage.Creature(
+      level: 10,
+      attributes: Attributes(
+        strength: 11.0,
+        dexterity: 22.0,
+        technology: 33.0,
+        magic: 44.0,
+        wisdom: 55.0,
+        stamina: 66.0,
+      ),
+      assault_power: 77.0,
+      support_power: 88.0,
+    )
+  let kinds = [
+    #(1, 11.0, "Strength"),
+    #(2, 22.0, "Dexterity"),
+    #(3, 33.0, "Technology"),
+    #(4, 44.0, "Magic"),
+    #(5, 55.0, "Wisdom"),
+    #(11, 66.0, "Stamina"),
+    #(12, 77.0, "Assault Power"),
+    #(13, 88.0, "Support Power"),
+  ]
+  list.each(kinds, fn(row) {
+    let #(kind, stat, name) = row
+    assert damage.creature_value(
+        formula: one_parameter(kind:, factor: 1.0),
+        creature: beast,
+        scaling: damage.CreatureScaling(
+          per_level: 70.0,
+          base: 100.0,
+          overflow: 1.0,
+          divisor: 1.0,
+        ),
+        multiplier: 1.0,
+      )
+      == stat
+      as { "kind " <> int.to_string(kind) <> " reads the creature's " <> name }
+  })
+  // Two kinds in one formula add: Dexterity x 2.0 and Technology x 0.5 are 44 + 16.5, which
+  // the client cuts to 60 (0x140566d40 adds 0.5 and drops the fraction).
+  assert damage.creature_value(
+      formula: Formula(multiplier: 1.0, base: 0.0, parameters: [
+        Parameter(kind: 2, value: 2.0),
+        Parameter(kind: 3, value: 0.5),
+      ]),
+      creature: beast,
+      scaling: damage.CreatureScaling(
+        per_level: 70.0,
+        base: 100.0,
+        overflow: 1.0,
+        divisor: 1.0,
+      ),
+      multiplier: 1.0,
+    )
+    == 61.0
+    as "44 + 16.5 = 60.5, plus 0.5, cut to 61"
 }
 
 pub fn a_creatures_cap_averages_every_stat_type_parameter_zero_included_test() -> Nil {
@@ -483,7 +573,7 @@ pub fn a_row_base_is_read_as_an_unsigned_32_bit_integer_test() -> Nil {
     as "a player's row base is unsigned"
   assert damage.creature_value(
       formula:,
-      creature: damage.Creature(level: 25, strength: 0.0, assault_power: 0.0),
+      creature: creature_of(level: 25, strength: 0.0, assault_power: 0.0),
       scaling: damage.CreatureScaling(
         per_level: 70.0,
         base: 100.0,
@@ -598,11 +688,7 @@ pub fn a_stat_part_beyond_16_bits_wraps_as_a_signed_16_bit_number_test() -> Nil 
     as "the caster's side keeps the same whole number"
   assert damage.creature_value(
       formula: strength,
-      creature: damage.Creature(
-        level: 1,
-        strength: 32_768.0,
-        assault_power: 0.0,
-      ),
+      creature: creature_of(level: 1, strength: 32_768.0, assault_power: 0.0),
       scaling: damage.CreatureScaling(
         per_level: 70.0,
         base: 100.0,
@@ -647,7 +733,8 @@ type Question {
 /// the questions answered yes. The weapon kinds 6 and 9 and the passed-in value 18 are read
 /// by neither part, and 20, 24 and the numbers above 26 by no case. The player's formula
 /// reads 0, the stats and the flat kinds; an effect on its caster also 18; a creature's
-/// reads 0, Strength (1), the level (10) and Assault Power (12).
+/// reads 0, the six stats (1 to 5 and 11), the level (10), Assault Power (12) and Support
+/// Power (13): `0x140566d40` sums the same parameter times stat for a creature caster.
 fn kind_table() -> List(#(Int, damage.ParameterKind, List(Question))) {
   [
     #(-1, damage.Other(-1), []),
@@ -658,10 +745,30 @@ fn kind_table() -> List(#(Int, damage.ParameterKind, List(Question))) {
       IsReadOnCaster,
       IsReadForACreature,
     ]),
-    #(2, damage.Stat(damage.Dexterity), [IsStat, IsRead, IsReadOnCaster]),
-    #(3, damage.Stat(damage.Technology), [IsStat, IsRead, IsReadOnCaster]),
-    #(4, damage.Stat(damage.Magic), [IsStat, IsRead, IsReadOnCaster]),
-    #(5, damage.Stat(damage.Wisdom), [IsStat, IsRead, IsReadOnCaster]),
+    #(2, damage.Stat(damage.Dexterity), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
+    #(3, damage.Stat(damage.Technology), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
+    #(4, damage.Stat(damage.Magic), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
+    #(5, damage.Stat(damage.Wisdom), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
     #(6, damage.Weapon, []),
     #(7, damage.Vital(unit: damage.TheTarget, vital: damage.MaximumHealth), [
       IsRead,
@@ -681,14 +788,24 @@ fn kind_table() -> List(#(Int, damage.ParameterKind, List(Question))) {
       IsFlat,
       IsReadForACreature,
     ]),
-    #(11, damage.Stat(damage.Stamina), [IsStat, IsRead, IsReadOnCaster]),
+    #(11, damage.Stat(damage.Stamina), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
     #(12, damage.Stat(damage.AssaultPower), [
       IsStat,
       IsRead,
       IsReadOnCaster,
       IsReadForACreature,
     ]),
-    #(13, damage.Stat(damage.SupportPower), [IsStat, IsRead, IsReadOnCaster]),
+    #(13, damage.Stat(damage.SupportPower), [
+      IsStat,
+      IsRead,
+      IsReadOnCaster,
+      IsReadForACreature,
+    ]),
     #(14, damage.Vital(unit: damage.TheCaster, vital: damage.Shield), [
       IsRead,
       IsReadOnCaster,
@@ -1162,9 +1279,9 @@ pub fn finishing_on_the_caster_equals_the_casters_own_value_property_test() -> N
 
 pub fn a_creatures_formula_still_refuses_a_vital_kind_test() -> Nil {
   use <- owned_test.run(5000)
-  // A creature's formula reads Strength (1), Assault Power (12) and the level (10) only.
-  // The attack spells the server gives creatures today (Spell4 5649, 85469 and 86978)
-  // name no vital kind in any parameter, so no creature row meets this refusal.
+  // A creature's formula reads the stats (1 to 5, 11), Assault and Support Power (12, 13)
+  // and the level (10); the vitals and the weapon kinds stay refused. A creature has no
+  // vital state the formula reads, and no creature attack row names a vital kind.
   assert damage.creature_unread(formula: one_parameter(kind: 7, factor: 0.5))
     == Some(damage.Unread(parameter_kind: 7))
     as "kind 7 is a vital kind and is not read for a creature caster"

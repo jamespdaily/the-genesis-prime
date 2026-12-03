@@ -18,9 +18,9 @@
 //// - The spells the checks name, from `table_rows -- Spell4 <id>` and
 ////   `Spell4Effects spellId=<id>`: 33251 has castTime 0 and damage rows 184751 (difficulty up
 ////   to 6, prerequisite 30526) and 184829 (7 and above, 30527); 55317 has castTime 3000; 6651
-////   has damage rows 185104 and 185116 whose formulas read parameter type 2, which the creature
-////   formula does not (`damage.creature_unread`); Venombite Hatchling is difficulty 2
-////   (`table_rows -- Creature2 24051`).
+////   has damage rows 185104 and 185116 whose formulas read parameter types 2 and 12, both of
+////   which the creature formula sums (`0x140566d40`, `damage.creature_unread`); Venombite
+////   Hatchling is difficulty 2 (`table_rows -- Creature2 24051`).
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/table/id.{Spell4Id}
@@ -243,28 +243,39 @@ pub fn an_auto_attack_the_attack_rule_does_not_evaluate_is_refused_with_its_reas
     as "the refusal names the effect and the tick"
 }
 
-pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_test() -> Nil {
+pub fn an_auto_attack_naming_a_stat_the_client_sums_is_taken_and_a_vital_kind_is_refused_at_the_kind_load_test() -> Nil {
   use <- owned_test.run(60_000)
   // Venombite Hatchling (Creature2 24051, difficulty 2) strikes with Pinch (6651) on the
-  // retail page; its damage row 185104, for difficulties up to 6, reads parameter type 2.
+  // retail page; its damage row 185104, for difficulties up to 6, reads parameter types 2
+  // and 12: the client sums Dexterity and Assault Power for a creature as for a player.
   let hatchling = Row(creature_id: 24_051, spell4_id: 6651, order_index: 0)
-  let rule = rule_of(row: hatchling)
-  assert string.contains(rule, "6651")
-    && string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 2")
-    && string.contains(rule, "difficulty 2")
-    as "the refusal names the spell, the effect, the parameter the creature formula does not read and the difficulty"
-  let assert Ok(kinds) =
-    creature_kind.taken(
-      rows: [default_row],
-      special_rows: [],
-      auto_attack_rows: [hatchling],
-      tables: fixture_tables.shared(),
-    )
-    as "the default row is taken"
+  let kinds = kinds_of(rows: [hatchling])
   assert creature_kind.kind_of(kinds:, creature2_id: 24_051).attack_spell4_id
-    == Spell4Id(5649)
-    as "the creature keeps the default attack"
+    == Spell4Id(6651)
+    as "the creature strikes with its own weapon attack, not the default punch 5649"
+  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
+  // not read (0x140566ad0).
+  let refused_rule = {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 185_104,
+      with: [#("parameterType00", Integer(7))],
+    )
+    let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
+      creature_kind.select(
+        rows: [default_row],
+        special_rows: [],
+        auto_attack_rows: [hatchling],
+        tables:,
+      )
+      as "a row whose formula names a vital kind is refused"
+    rule
+  }
+  assert string.contains(refused_rule, "6651")
+    && string.contains(refused_rule, "185104")
+    && string.contains(refused_rule, "parameter type 7")
+    && string.contains(refused_rule, "difficulty 2")
+    as "the refusal names the spell, the effect, the parameter the creature formula does not read and the difficulty"
 }
 
 pub fn a_creature_with_a_kind_row_and_auto_attack_rows_is_refused_test() -> Nil {
@@ -349,6 +360,7 @@ pub fn the_rows_of_the_acceptance_creatures_load_on_the_clients_tables_test() ->
       #(24_058, 32_761, [32_762], [55_308]),
       #(24_054, 25_870, [25_871], []),
       #(26_026, 6616, [6617], [55_283]),
+      #(24_051, 6651, [6652], [55_327]),
       #(12_212, 33_247, [33_248], [55_317]),
       #(13_118, 33_247, [33_248], [55_317]),
       #(13_549, 33_247, [33_248], [55_317]),
@@ -362,12 +374,6 @@ pub fn the_rows_of_the_acceptance_creatures_load_on_the_clients_tables_test() ->
         as { "the autos and specials of Creature2 " <> string.inspect(row.0) }
     },
   )
-  let hatchling = creature_kind.kind_of(kinds:, creature2_id: 24_051)
-  assert hatchling.attack_spell4_id == Spell4Id(5649)
-    && hatchling.alternate_spell4_ids == []
-    && list.map(hatchling.specials, fn(special) { special.spell4_id })
-    == [55_327]
-    as "Venombite Hatchling's Pinch and Slice name a damage parameter the creature formula does not read, so it holds no auto-attack row and keeps 5649 and its Venomous Mandible"
   assert content_support.psql(
       database:,
       sql: "select count(*) from creature_auto_attack where source <> 'retail_record'",

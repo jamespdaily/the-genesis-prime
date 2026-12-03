@@ -2335,21 +2335,43 @@ fn autos_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   beast
 }
 
-pub fn an_alternate_with_an_unread_damage_formula_refuses_the_spawn_test() -> Nil {
+pub fn an_alternate_whose_damage_formula_sums_dexterity_is_taken_and_follows_the_creatures_dexterity_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Spell4 6651's damage rows 185104 and 185116 read parameter type 2, which the creature
-  // formula does not (`damage.creature_unread`); the Beast, difficulty 1, takes 185104.
-  let assert [Refusal(rule:, ..)] =
-    autos_selection(spell4_ids: [5649, 6651]).refusals
-    as "the spawn whose alternate has an unread formula is refused"
-  assert string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 2")
-    as "the refusal names the effect and the parameter"
-  let assert [Refusal(rule: lead_rule, ..)] =
-    autos_selection(spell4_ids: [6651, 5649]).refusals
-    as "and so is one whose lead has it"
-  assert lead_rule == rule
-    as "the lead and an alternate are refused by one rule"
+  // Spell4 6651's damage rows 185104 and 185116 read parameter types 2 (Dexterity) and 12
+  // (Assault Power); the client sums both for a creature caster (`0x140566d40`), so the spawn
+  // is taken in either order of the two attacks, and the Beast, difficulty 1, takes 185104.
+  assert autos_selection(spell4_ids: [5649, 6651]).refusals == []
+    as "the spawn whose alternate reads Dexterity is taken"
+  assert autos_selection(spell4_ids: [6651, 5649]).refusals == []
+    as "and so is one whose lead reads it"
+  let beast = autos_beast(spell4_ids: [5649, 6651])
+  let blow_of = fn(spawn_values: creature_spawn.CreatureValues) {
+    let assert [alternate] = spawn_values.combat.alternates
+      as "the kind lists one alternate"
+    assert alternate.spell4_id == Spell4Id(6651)
+      as "the alternate is Spell4 6651"
+    let assert [Blow(spell4_effects_id: 185_104, damage: Worked(damage), ..)] =
+      alternate.offence.blows
+      as "its blow is effect 185104"
+    damage
+  }
+  let properties =
+    unit_properties.of_creature(bases: beast.bases, level: beast.level)
+  let before = blow_of(spawn.values_of(spawn: beast, properties:))
+  let #(doubled, _) =
+    unit_properties.apply(
+      properties:,
+      source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
+      modifier: unit_properties.Change(
+        property: UnitProperty2Id(1),
+        mode: 1,
+        multiplier: 100.0,
+        flat: 0.0,
+        per_level: 0.0,
+      ),
+    )
+  assert blow_of(spawn.values_of(spawn: beast, properties: doubled)) > before
+    as "a hundredfold Dexterity (UnitProperty2 1) raises the blow: the sum reads it"
 }
 
 pub fn a_property_change_works_the_alternates_blows_out_again_test() -> Nil {

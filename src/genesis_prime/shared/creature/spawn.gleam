@@ -1669,9 +1669,19 @@ fn blow_damage(
       formula:,
       creature: damage.Creature(
         level:,
-        strength: value(0),
+        attributes: damage.Attributes(
+          strength: value(unit_properties.strength.value),
+          dexterity: value(unit_properties.dexterity.value),
+          technology: value(unit_properties.technology.value),
+          magic: value(unit_properties.magic.value),
+          wisdom: value(unit_properties.wisdom.value),
+          stamina: value(unit_properties.stamina.value),
+        ),
         assault_power: damage.power_of(rating: value(
           unit_properties.assault_rating.value,
+        )),
+        support_power: damage.power_of(rating: value(
+          unit_properties.support_rating.value,
         )),
       ),
       scaling:,

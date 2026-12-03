@@ -1,6 +1,8 @@
 //// The shared check of a creature's spell (`genesis_prime/shared/creature/creature_attack`
 //// `loadable`), on the client's committed rows. Expected values come from these places.
-//// - The creature formula reads parameter types 0, 1, 10 and 12 (`damage.creature_unread`).
+//// - The creature formula reads parameter types 0 to 5, 10 to 13 (`damage.creature_unread`):
+////   `0x140566d40` sums parameter x stat for types 1 to 5, 11, 12 and 13 of a creature as of a
+////   player, and `0x140565600`'s creature path calls it.
 //// - Spell4 34361 (an Asura auto-attack) has damage rows 185278 (parameter types 1 and 12,
 ////   caster prerequisite 30526: difficulty at most 6) and 185298 (parameter types 2 and 12,
 ////   30527: difficulty at least 7) (`table_rows -- Spell4Effects spellId=34361` and
@@ -25,18 +27,31 @@ import support/planted_table.{Integer}
 import tools/owned_test
 import unitest
 
-pub fn loadable_names_an_unread_formula_for_the_creatures_difficulty_test() -> Nil {
+pub fn loadable_reads_the_stat_kinds_a_creatures_formula_sums_and_names_a_vital_kind_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 4)
     == Ok(Nil)
-    as "difficulty 4 takes damage row 185278, whose parameters the creature formula reads"
+    as "difficulty 4 takes damage row 185278 (types 1 and 12)"
   assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 7)
-    == Error(FormulaNotRead(spell4_effects_id: 185_298, parameter_kind: 2))
-    as "difficulty 7 takes row 185298, which reads parameter type 2: the same spell, another difficulty"
+    == Ok(Nil)
+    as "difficulty 7 takes row 185298 (types 2 and 12): Dexterity is summed for a creature"
   assert creature_attack.loadable(tables:, spell4_id: 6651, difficulty: 2)
-    == Error(FormulaNotRead(spell4_effects_id: 185_104, parameter_kind: 2))
-    as "Spell4 6651 reads parameter type 2 in both its rows"
+    == Ok(Nil)
+    as "Spell4 6651 reads types 2 and 12 in both its rows"
+  assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
+    == Ok(Nil)
+    as "Spell4 2764, the rifle attack of Creature2 24691"
+  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
+  // not read (0x140566ad0 reads a vital from the unit's state).
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 185_278,
+    with: [#("parameterType00", Integer(7))],
+  )
+  assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 4)
+    == Error(FormulaNotRead(spell4_effects_id: 185_278, parameter_kind: 7))
+    as "a vital kind is still refused, with its row"
 }
 
 pub fn loadable_names_a_multiplier_that_is_not_finite_test() -> Nil {

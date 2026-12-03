@@ -722,12 +722,17 @@ fn quotient(left left: Float, right right: Float) -> Float {
   float32.rounded(value: left /. right)
 }
 
-/// What the creature formula reads of a creature caster: its level, its Strength
-/// (property 0) and its Assault Power (its AssaultRating, property 35, times 0.25,
-/// GameFormula 1266), each as the content load works out the creature's
-/// properties (genesis_prime/shared/creature/spawn).
+/// What the creature formula reads of a creature caster: its level, its six attributes
+/// (UnitProperty2 0 to 4 and 40) and its Assault Power and Support Power (its AssaultRating,
+/// property 35, and SupportRating, property 36, each times 0.25, GameFormula 1266), each as
+/// the content load works out the creature's properties (genesis_prime/shared/creature/spawn).
 pub type Creature {
-  Creature(level: Int, strength: Float, assault_power: Float)
+  Creature(
+    level: Int,
+    attributes: Attributes,
+    assault_power: Float,
+    support_power: Float,
+  )
 }
 
 /// GameFormula 712's four values, which scale a creature's stat part
@@ -775,7 +780,7 @@ pub fn creature_value(
   let stat_part =
     stat_part_of(parameters: formula.parameters, stat_of: fn(kind) {
       case stat_named_by(parameter_kind(kind)) {
-        Some(Strength) -> creature.strength
+        Some(Strength) -> creature.attributes.strength
         Some(AssaultPower) -> creature.assault_power
         Some(Dexterity)
         | Some(Technology)

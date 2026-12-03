@@ -471,6 +471,44 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     as "Ice Breath's delay row moved to go 2 names a go before its last, go 3"
 }
 
+pub fn a_special_whose_damage_formula_sums_any_stat_the_client_reads_for_a_creature_is_taken_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
+  // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
+  // 5 (Wisdom) and 11 (Stamina) too, for a creature as for a player, so the special is
+  // taken with its first parameter moved to each; type 7, the target's maximum health, is a
+  // vital the creature's formula does not read, and the load refuses it with the row.
+  list.each([2, 3, 4, 5, 11], fn(kind) {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 131_967,
+      with: [#("parameterType00", Integer(kind))],
+    )
+    let assert Ok(kinds) =
+      creature_kind.taken(
+        rows: [default_row],
+        special_rows: [special(spell4_id: 55_317)],
+        auto_attack_rows: [],
+        tables:,
+      )
+      as "the default row is taken"
+    assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
+      == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+      as {
+        "Earthen Roar is taken with parameter type "
+        <> int.to_string(kind)
+        <> " in its damage row"
+      }
+  })
+  let rule =
+    roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
+      #("parameterType00", Integer(7)),
+    ])
+  assert string.contains(rule, "131967")
+    && string.contains(rule, "parameter type 7")
+    as "a vital kind is refused with its row and the parameter"
+}
+
 pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = [

@@ -1100,6 +1100,11 @@ Spell4	6652	Spider auto-attack #2, whose damage formula reads a parameter the cr
 Spell4	55308	Reaching Bite, a cone special of 3000 ms	creature_auto_attack_test
 Spell4	55283	Whirl, a special of 3000 ms	creature_auto_attack_test
 Spell4	34361	Asura auto-attack #1 whose damage effect for difficulty 7 and above reads parameter type 2	creature_attack_test
+Creature2	24691	Vandarin Executioner - Rifle (difficulty 4): its retail attack Plasma Shot 2764 reads Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
+Creature2	24176	Vandarin Reaper - Claws (difficulty 3): its retail attacks Slice 2605 and Dice 2607 read Dexterity	creature_attack_test, creature_auto_attack_test, spawn_test
+Spell4	2764	Humanoid Shared Rifle - Auto-Attack, targetMaxRange 25.0, damage rows read Technology	creature_attack_test, creature_auto_attack_test, spawn_test, creature_fight_test
+Spell4	2605	Humanoid Shared Claws - Auto-Attack #1, damage rows read Dexterity	creature_attack_test, creature_auto_attack_test, spawn_test
+Spell4	2607	Humanoid Shared Claws - Auto-Attack #2, damage rows read Dexterity	creature_auto_attack_test
 Spell4	34658	Engineer Particle Ejector, a channel costing 5 of vital 6	cast_channel_cost_test
 Spell4	39366	Stalker Frenzy, a channel costing 10 of vital 8 whose first go is at 0 ms	cast_channel_cost_test
 Quest2	3667	The Tower: one visible marked unlinked type 5 objective, marker on its receiver	objective_script_place_test

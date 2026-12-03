@@ -828,6 +828,65 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
     as "the go names the player and effect 184741, with the description the player's hit made (raw 12)"
 }
 
+/// Creature2 24691, a rifleman whose attack is Spell4 2764 (damage rows 185022 and 185030,
+/// parameter types 2 and 12), standing at x = 0 with that attack as its kind's lead.
+fn rifleman() -> #(State, creature_combat.Attack) {
+  let spawn =
+    spawn_support.autos_creature(number: 1, creature_id: 24_691, spell4_ids: [
+      2764,
+    ])
+  let kind = Kind(..beast_kind(), attack_spell4_id: Spell4Id(2764))
+  #(
+    started_from(
+      source: spawn_source.Stored(id: SpawnId(1)),
+      spawn:,
+      kind:,
+      viewers: [2],
+      armor: creature_combat.NoArmor,
+    ),
+    spawn.combat.attack,
+  )
+}
+
+pub fn a_creature_with_a_rifle_attack_chases_beyond_its_reach_and_strikes_with_its_weapon_spell_within_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, attack) = rifleman()
+  assert attack.spell4_id == Spell4Id(2764)
+    as "the spawn carries the weapon attack, not the default punch 5649"
+  assert attack.reach >. 5.0
+    as "a rifle reaches past the punch's 5.0 (Spell4 2764's targetMaxRange)"
+  // Out of reach: chased, not struck.
+  let #(_, far) =
+    tell(
+      state:,
+      at_ms: 0,
+      message: approached(number: 2, x: attack.reach +. 10.0, seq: 1),
+    )
+  let assert Running(from:, to:, ..) = path_sent(far)
+    as "a target beyond the reach is chased"
+  assert x_of(from) == 0.0
+    && x_of(to) >. 0.0
+    && x_of(to) <. attack.reach +. 10.0
+    as "the creature runs toward the target and stops short of it"
+  // Within reach, further than the punch's: struck with the rifle's own spell.
+  let #(state, aggro) =
+    tell(
+      state:,
+      at_ms: 0,
+      message: approached(number: 2, x: attack.reach -. 1.0, seq: 1),
+    )
+  let #(_, ticked) = fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  let assert [CastStarted(start:)] = news_to(ticked, 2)
+  assert start.spell4_id == 2764 && start.caster_unit_id == 7
+    as "the creature casts its weapon spell, not 5649"
+  let assert [#(2, Attacks(tell: Strike(offence:, ..)))] = fights_told(ticked)
+  let assert [blow] = offence.blows
+  assert blow.spell4_effects_id == 185_022 || blow.spell4_effects_id == 185_030
+    as "the strike's blow is a damage row of Spell4 2764"
+  let assert Worked(damage) = blow.damage
+  assert damage > 0 as "and it deals damage"
+}
+
 pub fn an_answer_after_the_deadline_is_left_out_of_the_go_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, aggro) =
