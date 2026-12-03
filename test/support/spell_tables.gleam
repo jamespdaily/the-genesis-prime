@@ -30,7 +30,9 @@ import genesis_prime/data/table/unit_property2
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
@@ -1366,3 +1368,45 @@ pub const flag_8_abilities = [
 /// either: its Proxy 92875 casts a beneficial spell on the allies in its field, whom the
 /// server does not find, so it stays unplanned.
 pub const flag_0_or_2_abilities = [32_320, 41_341, 35_356]
+
+/// Every damage row (effect type 8) of the tables that ticks (a tickTime above 0) and lasts
+/// until removed (flags bit 2, `lasting_row_of`): the rows `spell_area.damage_row_of` read as
+/// `TickingUntilRemoved` before an aura gave them an end.
+pub fn until_removed_damage_rows(
+  tables tables: table_store.Tables,
+) -> List(spell4_effects.Spell4Effects) {
+  spell4_effects.all(tables)
+  |> list.filter(fn(effect) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+    && effect.tick_time > 0
+    && spell_plan.lasting_row_of(effect:).lasts == lasts.UntilRemoved
+  })
+}
+
+/// What decides whether the client ends a spell's aura (`0x1407180c0`: castMethod 10 and a
+/// spellDuration above 0), and whose spell it is (`class_id_player` 0 is a creature's).
+pub type AuraColumns {
+  AuraColumns(cast_method: Int, spell_duration: Int, class_id_player: Int)
+}
+
+/// The columns of the Spell4 row and its Spell4Base, `Error(Nil)` for a row the tables lack.
+pub fn aura_columns_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(AuraColumns, Nil) {
+  use row <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+  use base <- result.map(spell4_base.get(
+    tables:,
+    id: id.Spell4BaseId(row.spell4_base_id_base_spell),
+  ))
+  AuraColumns(
+    cast_method: base.cast_method,
+    spell_duration: row.spell_duration,
+    class_id_player: base.class_id_player,
+  )
+}
+
+/// Whether the client ends the aura of this spell: castMethod 10 and a spellDuration above 0.
+pub fn ends_as_aura(columns columns: AuraColumns) -> Bool {
+  columns.cast_method == 10 && columns.spell_duration > 0
+}

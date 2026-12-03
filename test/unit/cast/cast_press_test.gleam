@@ -6,20 +6,32 @@
 //// - The press's own path for an ability is `cast_test`'s
 ////   `a_non_normal_ability_is_refused_285_and_logged_once_test`.
 
+import connection/intent_support
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state as cast_state
+import gleam/dict
+import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
+import shared/spell/ability_book_support
 import support/client_tables
 import support/spell_tables
 import tools/owned_test
@@ -159,4 +171,232 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
         as "a press of the ability is accepted with its class resource full"
     },
   )
+}
+
+/// The level 10 Esper as the recording has it: the ability bag the loadout gives (Telekinetic
+/// Storm, base 19024, at bag index 11), the book, and the class resource full.
+fn level_10_esper(
+  tables tables: table_store.Tables,
+) -> #(cast_state.Caster, Int) {
+  let esper = 3
+  let loadout = ability_book_support.loadout_of(tables:, class_id: esper)
+  let bag = ability_book.bag(loadout:, level: 10)
+  let book = ability_book.book(tables:, loadout:, level: 10)
+  let resource = class_resource_support.resource_of(esper)
+  let caster =
+    cast_state.Caster(
+      ..support.caster(),
+      abilities: bag,
+      book:,
+      resources: class_resource.new(
+        resource: class_resource.Resource(..resource, start: resource.max),
+        properties: class_resource_support.properties_of(
+          class_id: esper,
+          changes: [],
+          level: 10,
+        ),
+      ),
+      player: prerequisite.Player(
+        ..support.caster().player,
+        class_id: esper,
+        level: 10,
+      ),
+      checker: prerequisite.Checker(items: [], book:, world_difficulty: 0),
+    )
+  let assert Ok(index) =
+    list.index_map(bag, fn(base, index) { #(base, index) })
+    |> list.find(fn(entry) { entry.0 == Spell4BaseId(19_024) })
+    as "the level 10 Esper's bag holds Telekinetic Storm"
+  #(caster, index.1)
+}
+
+pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_damage_ticks_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let plans = spell_plan.plans_with_later(tables:)
+  let #(caster, bag_index) = level_10_esper(tables:)
+  assert bag_index == 11
+    as "the recording's loadout puts Telekinetic Storm at bag index 11"
+  let #(_, first) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster:,
+      bag_index:,
+      target: 0,
+      at: 1000,
+    )
+  assert support.refused_in(effects: first) == []
+    as "a press of bag index 11 is not refused with a 0x7fc (SpellUnknown): the ability is built"
+  // The child 32828 holds row 62036: the area rule's ticking row, struck at its go.
+  let assert Ok(area) =
+    spell_area.of_spell(
+      areas: spell_area.areas(tables:),
+      spell4_id: Spell4Id(32_828),
+    )
+    as "the area load holds Telekinetic Storm's child"
+  let assert Ok(strike) = spell_area.phase(spell: area, phase: 0, spent: None)
+    as "the child has a first phase"
+  let creature = fn(asked: cast_state.GoAsked) {
+    case asked.spell4_id == Spell4Id(32_828) {
+      True -> [
+        support.hit_with(
+          unit_id: 10,
+          unit: cast_state.HitCreature(life: 1),
+          descriptions: [],
+          controls: [],
+          ticking: strike.ticking,
+        ),
+      ]
+      False -> []
+    }
+  }
+  let press = fn(taken_by: String) {
+    let intent = case taken_by {
+      "the hold" ->
+        intent_support.held(body: support.hold_body(
+          bag_index:,
+          target: 0,
+          held: 1,
+        ))
+      _ ->
+        intent_support.pressed(body: support.press_body(
+          client_cast_id: 9,
+          bag_index:,
+          target: 0,
+          press: 1,
+        ))
+    }
+    let assert Ok(taken) =
+      cast.take(
+        target_of: support.creature_in_sight,
+        cast: cast_state.new(),
+        asked: intent,
+        caster:,
+        plans:,
+        now: support.at(ms: 1000),
+      )
+      as "a press or a hold that fits the message is taken"
+    let #(state, raw) = support.then_procs(step: taken, caster:, at: 1000)
+    let #(state, effects) =
+      support.answered_each(
+        caster:,
+        state:,
+        effects: raw,
+        at: 1000,
+        struck_of: creature,
+        rolls: [],
+        poses: dict.new(),
+      )
+    #(state, effects)
+  }
+  list.each(["the press", "the hold"], fn(by) {
+    let #(_, effects) = press(by)
+    assert support.refused_in(effects:) == []
+      as { by <> " is not refused with a 0x7fc: the ability is built" }
+    assert list.map(support.writes(effects:), fn(frame) { frame.message_id })
+      |> list.filter(fn(id) {
+        id == spell_started.message_id || id == spell_go.message_id
+      })
+      != []
+      as { by <> " is answered with the cast's 0x7ff and 0x7f4" }
+  })
+  // The press's cast runs: the go lists row 62036, its ticks arrive as 0x7f8 and the 0x7fe
+  // follows at the aura's end, 7000 ms after the cast's start.
+  let #(state, effects) = press("the press")
+  let go_rows =
+    list.flat_map(support.goes_in(effects:), fn(go) {
+      list.flat_map(go.targets, fn(target) {
+        list.map(target.effects, fn(info) { info.spell4_effects_id })
+      })
+    })
+  assert list.contains(go_rows, 62_036)
+    as "the go lists the damage row 62036 on the unit it struck"
+  let #(_, steps) =
+    run_ticks(
+      caster:,
+      state:,
+      pending: support.due_of(effects:, now_ms: 1000),
+      creature:,
+      steps: [],
+    )
+  let ticks =
+    list.flat_map(steps, fn(step) {
+      list.map(
+        support.frames_of(
+          message_id: spell_effect_tick.message_id,
+          effects: step.1,
+        ),
+        fn(_) { step.0 },
+      )
+    })
+  assert ticks == [3000, 4000, 5000, 6000, 7000, 8000]
+    as "six 0x7f8, 2000 to 7000 ms after the cast's start (the marked guess: delay 1000, tickTime 1000, a tick at the end kept)"
+  let finished =
+    list.filter(steps, fn(step) {
+      support.frames_of(message_id: spell_finished.message_id, effects: step.1)
+      != []
+    })
+  assert list.map(finished, fn(step) { step.0 }) == [8000]
+    as "the 0x7fe follows at 7000 ms after the press"
+  Nil
+}
+
+/// Every timer the effects start fires at its time, earliest first, and each timer those
+/// steps start, until none is left: each go strikes the units `creature` gives, and each tick
+/// strike is answered as a landed hit on its unit.
+fn run_ticks(
+  caster caster: cast_state.Caster,
+  state state: cast_state.State,
+  pending pending: List(#(Int, step.TimerId)),
+  creature creature: fn(cast_state.GoAsked) -> List(cast_state.Struck),
+  steps steps: List(#(Int, List(cast_state.Effect))),
+) -> #(cast_state.State, List(#(Int, List(cast_state.Effect)))) {
+  case list.sort(pending, fn(a, b) { int.compare(a.0, b.0) }) {
+    [] -> #(state, steps)
+    [#(due, timer), ..rest] -> {
+      let #(state, raw) = support.fired_raw_as(caster:, state:, timer:, at: due)
+      let #(state, answered) =
+        support.answered_each(
+          caster:,
+          state:,
+          effects: raw,
+          at: due,
+          struck_of: creature,
+          rolls: [],
+          poses: dict.new(),
+        )
+      let #(state, effects) =
+        support.ticks_closed(state:, effects: answered, close: fn(state, asked) {
+          cast.ticked(
+            cast: state,
+            caster:,
+            now: support.at(ms: due),
+            asked:,
+            struck: Some(
+              support.hit_with(
+                unit_id: asked.unit_id,
+                unit: cast_state.HitCreature(life: asked.life),
+                descriptions: [],
+                controls: [],
+                ticking: [],
+              ),
+            ),
+          )
+        })
+      let cancelled = support.cancelled_timers(effects:)
+      run_ticks(
+        caster:,
+        state:,
+        pending: list.append(
+          list.filter(rest, fn(other) { !list.contains(cancelled, other.1) }),
+          support.due_of(effects:, now_ms: due),
+        ),
+        creature:,
+        steps: list.append(steps, [#(due, effects)]),
+      )
+    }
+  }
 }

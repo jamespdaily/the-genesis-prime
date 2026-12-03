@@ -15,6 +15,7 @@
 ////   of Kick, because no spell of a level-1 tree holds the case: the whole tables hold
 ////   such rows, but only for spells outside the trees, which the load never reads.
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{
   Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4EffectsId, Spell4Id,
@@ -1876,6 +1877,221 @@ pub fn until_removed_periodic_rows_are_left_out_test() -> Nil {
       duration_ms: 500,
     ))
     as "the load names the spell, the row, its tickTime and its durationTime"
+}
+
+/// The area load's reading of Mind Burst's damage row 61994 given this tickTime, delay and
+/// flags bit 2 (no durationTime), in a Mind Burst whose Spell4 row 32809 holds this
+/// spellDuration and whose Spell4Base 19019 holds this castMethod. No spell of the fixture holds
+/// a damage row of this shape, so the edits stand in for the client's rows.
+fn until_removed_row_in_mind_burst(
+  cast_method cast_method: Int,
+  spell_duration spell_duration: Int,
+  tick_ms tick_ms: Int,
+  delay_ms delay_ms: Int,
+) -> Result(spell_area.RowDamage, spell_area.AreaError) {
+  fixture_tables.changes(
+    edits: [
+      #("Spell4", 32_809, [#("spellDuration", Integer(spell_duration))]),
+      #("Spell4Base", 19_019, [#("castMethod", Integer(cast_method))]),
+    ],
+    body: fn(tables) {
+      spell_area.damage_row_of(
+        tables:,
+        spell4_id: 32_809,
+        effect: spell4_effects.Spell4Effects(
+          ..fixture_effect(id: 61_994),
+          tick_time: tick_ms,
+          delay_time: delay_ms,
+          duration_time: 0,
+          flags: 2,
+        ),
+      )
+    },
+  )
+}
+
+pub fn a_damage_row_that_lasts_until_removed_in_an_aura_gets_an_open_schedule_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  // Telekinetic Storm's child 32828 holds damage row 62036 (delay 1000, tick 1000,
+  // durationTime 0, flags 514) and a spellDuration of 7000 in a base of castMethod 10: the
+  // client times the aura from the cast's start (`0x1407180c0`), so the row ends with it.
+  let tables = client_tables.shared()
+  let assert Ok(Periodic(effect: storm)) =
+    spell_area.damage_row_of(
+      tables:,
+      spell4_id: 32_828,
+      effect: spell_tables.effect_row_in(tables:, id: 62_036),
+    )
+    as "row 62036 of an aura is read as a periodic damage row"
+  assert storm.schedule
+    == ticking.Schedule(
+      delay_ms: 1000,
+      tick_ms: 1000,
+      duration_ms: 0,
+      count: ticking.UntilTheNodeEnds,
+    )
+    as "delay 1000 and tickTime 1000 from the row, no count: the cast ends it with the aura"
+  // A creature spell (class 0, 262 of the 343 aura spells) is read as the same rule.
+  let assert Ok(creature) =
+    list.find(spell_tables.until_removed_damage_rows(tables:), fn(effect) {
+      case spell_tables.aura_columns_of(tables:, spell4_id: effect.spell_id) {
+        Ok(columns) ->
+          spell_tables.ends_as_aura(columns:) && columns.class_id_player == 0
+        Error(Nil) -> False
+      }
+    })
+    as "the tables hold a damage row of this shape in an aura of class 0"
+  assert spell_area.damage_row_of(
+      tables:,
+      spell4_id: creature.spell_id,
+      effect: creature,
+    )
+    != Error(TickingUntilRemoved(
+      spell4_id: creature.spell_id,
+      effect_id: creature.id,
+    ))
+    as "a creature spell shares the rule (Jim, 2026-12-03): the row is not refused for lasting until removed"
+  list.each(
+    [
+      #(
+        10,
+        7000,
+        1000,
+        0,
+        Ok(ticking.Schedule(
+          delay_ms: 0,
+          tick_ms: 1000,
+          duration_ms: 0,
+          count: ticking.UntilTheNodeEnds,
+        )),
+        "a row of delay 0 in an aura of 7000 ms is open too",
+      ),
+      #(
+        10,
+        0,
+        1000,
+        1000,
+        Error(Nil),
+        "spellDuration 0: the client has no end for the aura, the row stays until removed",
+      ),
+      #(
+        10,
+        -1,
+        1000,
+        1000,
+        Error(Nil),
+        "spellDuration -1 never runs out (147 spells, class 0): the row stays until removed",
+      ),
+      #(
+        0,
+        7000,
+        1000,
+        1000,
+        Error(Nil),
+        "castMethod 0: the client reads spellDuration for method 10 only (0x1407180c0), so the row stays until removed",
+      ),
+    ],
+    fn(row) {
+      let #(cast_method, spell_duration, tick_ms, delay_ms, expected, why) = row
+      let read =
+        until_removed_row_in_mind_burst(
+          cast_method:,
+          spell_duration:,
+          tick_ms:,
+          delay_ms:,
+        )
+      case expected {
+        Ok(schedule) -> {
+          let assert Ok(Periodic(effect:)) = read as why
+          assert effect.schedule == schedule as why
+          Nil
+        }
+        Error(Nil) -> {
+          assert read
+            == Error(TickingUntilRemoved(spell4_id: 32_809, effect_id: 61_994))
+            as why
+          Nil
+        }
+      }
+    },
+  )
+  // A row whose tickTime is 0 is no periodic row, in an aura or not.
+  let assert Ok(Once(..)) =
+    until_removed_row_in_mind_burst(
+      cast_method: 10,
+      spell_duration: 7000,
+      tick_ms: 0,
+      delay_ms: 1000,
+    )
+    as "tickTime 0: one strike, the aura is not read"
+  Nil
+}
+
+pub fn the_gaps_name_the_tick_timing_guess_and_the_until_removed_damage_rows_still_open_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // The spells of the damage rows that last until removed and are no aura that ends, by why
+  // the client gives them no end: castMethod 10 with spellDuration 0, castMethod 10 with a
+  // spellDuration below 0, and any other castMethod (the client reads the column for method
+  // 10 only, 0x1407180c0).
+  let open =
+    spell_tables.until_removed_damage_rows(tables:)
+    |> list.filter_map(fn(effect) {
+      spell_tables.aura_columns_of(tables:, spell4_id: effect.spell_id)
+      |> result.map(fn(columns) { #(effect.spell_id, columns) })
+    })
+    |> list.filter(fn(spell) { !spell_tables.ends_as_aura(columns: spell.1) })
+    |> list.unique
+  let count = fn(keep: fn(spell_tables.AuraColumns) -> Bool) -> Int {
+    list.count(open, fn(spell) { keep(spell.1) })
+  }
+  let no_duration =
+    count(fn(columns) {
+      columns.cast_method == 10 && columns.spell_duration == 0
+    })
+  let never_ends =
+    count(fn(columns) {
+      columns.cast_method == 10 && columns.spell_duration < 0
+    })
+  let other_method = count(fn(columns) { columns.cast_method != 10 })
+  assert no_duration + never_ends + other_method == list.length(open)
+    as "the three groups cover the open spells"
+  let missing_of = fn(area: String) -> String {
+    list.append(spell_area.gaps(), ticking.gaps())
+    |> list.filter(fn(entry: gap.Entry) { entry.area == area })
+    |> list.map(fn(entry: gap.Entry) { entry.missing })
+    |> string.join("\n")
+  }
+  let timing = missing_of("Periodic effects")
+  list.each(
+    [
+      "the tick times and count of a damage over time that lasts until removed in an aura that ends are the server's guess",
+      "first tick at the row's delay plus its tickTime",
+      "a tick at the end millisecond is kept",
+    ],
+    fn(phrase) {
+      assert string.contains(timing, phrase)
+        as { "the timing gap says: " <> phrase }
+    },
+  )
+  let open_rows = missing_of("Damage rows that last until removed")
+  list.each(
+    [
+      int.to_string(no_duration)
+        <> " spells of castMethod 10 with a spellDuration of 0",
+      int.to_string(never_ends)
+        <> " spells of castMethod 10 with a spellDuration below 0 (it never runs out)",
+      int.to_string(other_method) <> " spells of another castMethod",
+    ],
+    fn(phrase) {
+      assert string.contains(open_rows, phrase)
+        as { "the open-rows gap counts from the tables: " <> phrase }
+    },
+  )
 }
 
 pub fn a_spell_with_an_until_removed_damage_row_is_refused_by_the_checker_while_the_load_leaves_it_out_test() -> Nil {

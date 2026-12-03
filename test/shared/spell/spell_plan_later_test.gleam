@@ -34,6 +34,7 @@ import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type PlanError}
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/spell/ticking
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
@@ -576,6 +577,120 @@ fn telegraph_rows_of(
   })
 }
 
+pub fn every_spell_with_an_until_removed_damage_row_in_an_aura_is_checked_without_that_refusal_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+  let sentences =
+    list.map(left_out, fn(one) { spell_plan.describe(error: one.error) })
+  let rows = spell_tables.until_removed_damage_rows(tables:)
+  // A row of a spell with no Spell4 or Spell4Base row belongs to no spell the server plans.
+  let read =
+    list.filter_map(rows, fn(effect) {
+      spell_tables.aura_columns_of(tables:, spell4_id: effect.spell_id)
+      |> result.map(fn(columns) {
+        #(
+          effect,
+          columns,
+          spell_area.damage_row_of(tables:, spell4_id: effect.spell_id, effect:),
+        )
+      })
+    })
+  let #(in_an_aura, elsewhere) =
+    list.partition(read, fn(row) { spell_tables.ends_as_aura(columns: row.1) })
+  list.each(in_an_aura, fn(row) {
+    let #(effect, _, result) = row
+    assert result
+      != Error(spell_area.TickingUntilRemoved(
+        spell4_id: effect.spell_id,
+        effect_id: effect.id,
+      ))
+      as "a row in an aura that ends is no longer refused for lasting until removed"
+    let sentence =
+      "periodic damage effect "
+      <> int.to_string(effect.id)
+      <> " that lasts until removed"
+    assert !list.any(sentences, string.contains(_, sentence))
+      as { "no ability is left out for the row: " <> sentence }
+  })
+  list.each(elsewhere, fn(row) {
+    let #(effect, columns, result) = row
+    let refused = case result {
+      Ok(_) -> False
+      Error(_) -> True
+    }
+    assert refused
+      as {
+        "a row of a spell with castMethod "
+        <> int.to_string(columns.cast_method)
+        <> " and spellDuration "
+        <> int.to_string(columns.spell_duration)
+        <> " is still refused: "
+        <> int.to_string(effect.id)
+      }
+  })
+  let spells_of = fn(
+    rows: List(
+      #(
+        spell4_effects.Spell4Effects,
+        spell_tables.AuraColumns,
+        Result(spell_area.RowDamage, spell_area.AreaError),
+      ),
+    ),
+  ) {
+    list.map(rows, fn(row) { { row.0 }.spell_id }) |> list.unique
+  }
+  let aura_spells = spells_of(in_an_aura)
+  let players =
+    list.filter(in_an_aura, fn(row) { { row.1 }.class_id_player != 0 })
+    |> spells_of
+  assert list.length(rows) == 706
+    as "the tables hold 706 damage rows that tick until removed"
+  assert list.length(aura_spells) == 343
+    as "343 of the spells with such a row are auras that end"
+  assert list.length(players) == 81
+    as "81 of them are a player class's, 262 a creature's"
+  assert list.any(elsewhere, fn(row) {
+    row.2
+    == Error(spell_area.TickingUntilRemoved(
+      spell4_id: { row.0 }.spell_id,
+      effect_id: { row.0 }.id,
+    ))
+  })
+    as "the rows of the other spells still report TickingUntilRemoved"
+}
+
+pub fn telekinetic_storms_plan_holds_row_62036_ticking_for_the_auras_7000_ms_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+  assert !list.any(left_out, fn(one) { one.spell4_id == 32_814 })
+    as "Telekinetic Storm (Spell4 32814, base 19024) is planned"
+  let assert Ok(storm) =
+    spell_area.of_spell(
+      areas: spell_area.areas(tables:),
+      spell4_id: Spell4Id(32_828),
+    )
+    as "the area load holds the spell 32828 of Telekinetic Storm's tree"
+  let assert [row] = storm.ticking
+    as "its one periodic damage row is read, not left out"
+  assert row.damage.effect_id == Spell4EffectsId(62_036) as "the row is 62036"
+  assert row.schedule
+    == ticking.Schedule(
+      delay_ms: 1000,
+      tick_ms: 1000,
+      duration_ms: 0,
+      count: ticking.UntilTheNodeEnds,
+    )
+    as "delay 1000 and tickTime 1000 from the row, no count of its own"
+  assert storm.spell.aura_ms == Some(7000)
+    as "the aura ends 7000 ms after the cast starts (Spell4 32828 spellDuration 7000, castMethod 10; SetBuffTimeFromNode 0x1407180c0)"
+}
+
 pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
@@ -599,13 +714,10 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
         as "a spell of its tree holds a hit row with targetTypeFlags 0 or 2"
     },
   )
+  assert !list.any(left_out, fn(one) { one.spell4_id == 32_814 })
+    as "Telekinetic Storm is planned: its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed, and the spell is an aura of 7000 ms that ends it"
   list.each(
     [
-      #(
-        32_814,
-        "periodic damage effect 62036 that lasts until removed",
-        "Telekinetic Storm: row 1888 is built, its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed",
-      ),
       #(
         36_821,
         "periodic damage effect 100978 that lasts until removed",
