@@ -3,6 +3,7 @@
 
 import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
+import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
@@ -38,6 +39,8 @@ import gleam/list
 /// - GameFormula row 530, the exponent of a quest's credits (genesis_prime/character/quest/quest_turn_in).
 /// - The Creature2, QuestObjective, Quest2 and WorldLocation2 rows of the four departures
 ///   terminals (genesis_prime/shared/player/departures).
+/// - The Creature2 row of each creature a collect objective's reward pane lists
+///   (genesis_prime/character/quest/collect_source).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 pub fn all() -> List(store.Requirement) {
@@ -54,5 +57,6 @@ pub fn all() -> List(store.Requirement) {
     currency.requirements(),
     vendor_sale.requirements(),
     quest_turn_in.requirements(),
+    collect_source.requirements(),
   ])
 }

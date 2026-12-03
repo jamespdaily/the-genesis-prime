@@ -8,7 +8,8 @@
 //// to_fraction(formula, level, base, rating) ─▶ the chance, as a fraction
 //// ```
 ////
-//// - **The curve** is RatingToPercent: with per = f0 / L x f01 and knee =
+//// - **The curve** is RatingToPercent, in 32-bit floats as the client computes it (`float32`),
+////   each step rounded in the client's order: with per = f0 / L x f01 and knee =
 ////   (f02 - int0) / per, a rating below the knee gives p = per x R + int0, and
 ////   any other rating p = f02 + per x (R - knee) x cos(pi / 2 x (R - knee) /
 ////   (R - knee + f03)); the chance is the smaller of p / 100 + base and int01 /
@@ -24,6 +25,7 @@
 ////   callers hand to `to_fraction` as `base`; a Novice's ratings for each are 0
 ////   (`player.level1_gear_properties`).
 
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
@@ -59,20 +61,47 @@ pub type FormulasError {
 }
 
 /// The chance, as a fraction, that the formula gives a unit of `level` with the
-/// base `base` and the rating `rating` (`0x140453b60`).
+/// base `base` and the rating `rating` (`0x140453b60`). The client works in 32-bit
+/// floats (`movss`, `mulss`, the single-precision `cosf`), each step rounded to 32 bits in
+/// the client's order, so a crit severity of 1.75 is exactly 1.75 and not 1.7499999944.
 pub fn to_fraction(
   formula formula: Formula,
   level level: Int,
   base base: Float,
   rating rating: Float,
 ) -> Float {
-  let per = formula.f0 /. int.to_float(int.max(level, 1)) *. formula.f01
-  let percent = percent_of(formula:, per:, rating:)
-  float.min(percent /. 100.0 +. base, int.to_float(formula.int01) /. 100.0)
+  let per =
+    float32.product(
+      left: float32.quotient(
+        left: formula.f0,
+        right: int.to_float(int.max(level, 1)),
+      ),
+      right: formula.f01,
+    )
+  let percent =
+    percent_of(formula:, per:, rating: float32.rounded(value: rating))
+  let chance =
+    float32.sum(
+      left: float32.product(left: percent, right: one_hundredth),
+      right: float32.rounded(value: base),
+    )
+  let cap =
+    float32.product(left: int.to_float(formula.int01), right: one_hundredth)
+  float.min(chance, cap)
 }
 
+/// The 32-bit 0.01 the client multiplies a percentage by (`0x140453c07`, `0x140b79d3c`).
+const one_hundredth = 0.009999999776482582
+
+/// The 32-bit pi the cosine's argument is built from (`0x140c45858`).
+const single_pi = 3.1415927410125732
+
+/// The 32-bit 0.5 the cosine's argument is halved by (`0x140b79e48`).
+const half = 0.5
+
 /// The percentage of the curve: linear below the knee, then the cosine tail
-/// (`0x140453b60`); the formula's intercept when its slope is not positive.
+/// (`0x140453b60`), each step in 32 bits in the client's order; the formula's intercept
+/// when its slope is not positive.
 fn percent_of(
   formula formula: Formula,
   per per: Float,
@@ -80,13 +109,38 @@ fn percent_of(
 ) -> Float {
   let intercept = int.to_float(formula.int0)
   use <- bool.guard(when: per <=. 0.0, return: intercept)
-  let knee = { formula.f02 -. intercept } /. per
-  use <- bool.guard(when: rating <. knee, return: per *. rating +. intercept)
-  let beyond = rating -. knee
-  formula.f02
-  +. per
-  *. beyond
-  *. maths.cos(maths.pi() /. 2.0 *. beyond /. { beyond +. formula.f03 })
+  let knee =
+    float32.quotient(
+      left: float32.difference(left: formula.f02, right: intercept),
+      right: per,
+    )
+  use <- bool.guard(
+    when: rating <. knee,
+    return: float32.sum(
+      left: float32.product(left: per, right: rating),
+      right: intercept,
+    ),
+  )
+  let beyond = float32.difference(left: rating, right: knee)
+  let angle =
+    float32.product(
+      left: float32.product(
+        left: float32.quotient(
+          left: beyond,
+          right: float32.sum(left: beyond, right: formula.f03),
+        ),
+        right: single_pi,
+      ),
+      right: half,
+    )
+  let cosine = float32.rounded(value: maths.cos(angle))
+  float32.sum(
+    left: float32.product(
+      left: float32.product(left: cosine, right: beyond),
+      right: per,
+    ),
+    right: formula.f02,
+  )
 }
 
 /// A mitigation as a fraction, never below 0 (`0x140464240`).

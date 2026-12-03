@@ -22,6 +22,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -65,6 +66,7 @@ import support/place_support
 import support/player_state_support
 import support/properties_support
 import support/spell_tables
+import support/worn_item_support
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
@@ -2323,9 +2325,18 @@ pub fn a_state_aimed_at_the_area_does_not_reach_a_primary_target_outside_it_but_
 
 // ---- the caster's properties ----
 
-/// The offence the strike carries to one unit for a caster with these properties, the
-/// round's one blow of 10 damage.
+/// The offence the strike carries to one unit for a level 1 caster with these properties,
+/// the round's one blow of 10 damage.
 fn offence_of_caster_with(
+  properties properties: unit_properties.Properties,
+) -> Offence {
+  offence_of_player(level: 1, properties:)
+}
+
+/// The offence the strike carries to one unit for a caster of this level with these
+/// properties, the round's one blow of 10 damage.
+fn offence_of_player(
+  level level: Int,
   properties properties: unit_properties.Properties,
 ) -> Offence {
   let blow =
@@ -2348,7 +2359,11 @@ fn offence_of_caster_with(
         acts_on_each_unit: False,
         heals: [],
       ),
-      attacker: Attacker(..strike_support.attacker(), properties:),
+      attacker: Attacker(
+        ..strike_support.attacker(),
+        stats: damage.Attacker(..strike_support.attacker().stats, level:),
+        properties:,
+      ),
       formulas: rating_support.formulas(),
       entropy: entropy(rolls: [#(0, 0, 0)]),
       gate: strike_support.passes_all(),
@@ -2404,7 +2419,326 @@ pub fn a_level_6_players_strike_carries_the_five_percent_crit_chance_of_its_entr
     with: 0.05,
     tolerating: 0.0000001,
   )
-    as "BaseCritChance 102 is CreatureLevel row 101's 0.05 for a player at every level (the server's guess: no archetype, difficulty or tier factor, `0x1404585c0`); the rating is 0, so the chance is the base"
+    as "BaseCritChance 102 is CreatureLevel row 101's 0.05 for a player at every level (the server's guess: no archetype, difficulty or tier factor, `0x1404585c0`); nothing is worn, so the rating 34 is 0 and the chance is the base"
+}
+
+// ---- the ratings the worn gear gives ----
+
+/// Item2 1375, Scout's Thermal Gloves, worn at slot 5: property 34 = 64.125 and no other
+/// rating (`gear_test`, `item_property_test`: ItemBudget 3, ItemStat 4, `0x14040db30`).
+fn gloves_at(location location: Int) -> HeldItem {
+  let assert [gloves] =
+    worn_item_support.held_items(items: [#(1375, location, 5)])
+  gloves
+}
+
+/// Item2 48169 with the random-stat word 0x0100000000030201, worn at slot 10: properties 34,
+/// 47 and 32 at 75.00000762939453, 50 and 125 (`gear_test`, `item_property_test`,
+/// `0x14040e6d0`).
+fn rolled_at(location location: Int) -> HeldItem {
+  let assert [item] =
+    worn_item_support.held_items(items: [#(48_169, location, 10)])
+  HeldItem(
+    ..item,
+    words: ItemWords(..item.words, random_stats: 0x0100000000030201),
+  )
+}
+
+/// The properties of a player of `level` wearing `items`, as its entry makes them.
+fn properties_wearing(
+  items items: List(HeldItem),
+  level level: Int,
+) -> unit_properties.Properties {
+  properties_support.entered(
+    worn: gear.of_items(tables: fixture_tables.shared(), items:, level:),
+    level:,
+  )
+}
+
+/// The rating of property `property` the properties hold, as the strike reads it.
+fn rating_held(
+  properties properties: unit_properties.Properties,
+  property property: Int,
+) -> Float {
+  unit_properties.value(properties:, property: id.UnitProperty2Id(property))
+}
+
+/// A player's crit chance, severity and strikethrough follow what its worn gear gives
+/// (ratings 34, 47 and 32) through GameFormula 1231, 1232 and 1230 at its level
+/// (`0x140463700`, `0x140463e80`, `0x140462ef0`: base property, then rating property), on
+/// the bases 0.05 (the server's guess for BaseCritChance, `gear.gaps`), 1.5 (UnitProperty2
+/// 127's default) and 0 (property 104). Each expected value is the client's
+/// `0x140453b60` run on those words (`rating_test`'s emulation).
+pub fn a_worn_offence_rating_raises_the_chance_a_strike_carries_and_unequipping_returns_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // (reason, items, level, ratings held: 34, 47, 32, chances: crit, severity, strikethrough)
+  let rows = [
+    #(
+      "nothing worn",
+      [],
+      50,
+      #(0.0, 0.0, 0.0),
+      #(0.05000000074505806, 1.5, 0.0),
+    ),
+    #(
+      "the gloves give rating 34 alone, 64.125 at level 50",
+      [gloves_at(location: 0)],
+      50,
+      #(64.125, 0.0, 0.0),
+      #(0.051603127270936966, 1.5, 0.0),
+    ),
+    #(
+      "the gloves in the bag give nothing, as when taken off",
+      [gloves_at(location: 1)],
+      50,
+      #(0.0, 0.0, 0.0),
+      #(0.05000000074505806, 1.5, 0.0),
+    ),
+    #(
+      "the rolled item gives 34, 47 and 32 together",
+      [rolled_at(location: 0)],
+      50,
+      #(75.00000762939453, 50.0, 125.0),
+      #(0.051875002682209015, 1.5049999952316284, 0.0037499999161809683),
+    ),
+    #(
+      "the rolled item in the bag gives nothing",
+      [rolled_at(location: 1)],
+      50,
+      #(0.0, 0.0, 0.0),
+      #(0.05000000074505806, 1.5, 0.0),
+    ),
+    #(
+      "two items add their 34 as 32-bit floats, 64.125 and 75.00000762939453",
+      [gloves_at(location: 0), rolled_at(location: 0)],
+      50,
+      #(139.125, 50.0, 125.0),
+      #(0.05347812548279762, 1.5049999952316284, 0.0037499999161809683),
+    ),
+    #(
+      "at level 1 the same rolled item is worth far more: per = 50 / 1 x f01",
+      [rolled_at(location: 0)],
+      1,
+      #(75.00000762939453, 50.0, 125.0),
+      #(0.14375001192092896, 1.75, 0.1875),
+    ),
+    #(
+      "at level 1 the gloves' 34 alone",
+      [gloves_at(location: 0)],
+      1,
+      #(64.125, 0.0, 0.0),
+      #(0.1301562488079071, 1.5, 0.0),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, items, level, held, chances) = row
+    let properties = properties_wearing(items:, level:)
+    assert rating_held(properties:, property: 34) == held.0
+      && rating_held(properties:, property: 47) == held.1
+      && rating_held(properties:, property: 32) == held.2
+      as { reason <> ": the entry's properties hold the worn ratings" }
+    let offence = offence_of_player(level:, properties:)
+    assert float.loosely_equals(
+      offence.crit_chance,
+      with: chances.0,
+      tolerating: 0.000001,
+    )
+      as { reason <> ": crit chance, GameFormula 1231" }
+    assert float.loosely_equals(
+      offence.crit_severity,
+      with: chances.1,
+      tolerating: 0.000001,
+    )
+      as { reason <> ": crit severity, GameFormula 1232" }
+    assert float.loosely_equals(
+      offence.strikethrough,
+      with: chances.2,
+      tolerating: 0.000001,
+    )
+      as { reason <> ": strikethrough, GameFormula 1230" }
+  })
+}
+
+/// A live modifier of one of the player's properties, as Spell4Effects `effect` makes it
+/// (`table_rows -- Spell4Effects <id>`: effectType 11, dataBits00 the property, dataBits02
+/// 1.0, dataBits03 the flat amount).
+fn modified(
+  properties properties: unit_properties.Properties,
+  effect effect: Int,
+  property property: Int,
+  mode mode: Int,
+  flat flat: Float,
+) -> unit_properties.Properties {
+  properties_support.with_modifier(
+    properties:,
+    source: unit_properties.Source(
+      cast_id: 1,
+      effect_id: Spell4EffectsId(effect),
+    ),
+    modifier: unit_properties.Change(
+      property: id.UnitProperty2Id(property),
+      mode:,
+      multiplier: 1.0,
+      flat:,
+      per_level: 0.0,
+    ),
+  )
+}
+
+/// A live flat modifier on a rating adds to the worn sum before the formula, and one on a
+/// base adds to the base (`unit_properties.value`): Spell4Effects 6384 adds 15 to property
+/// 34 and 6383 adds 15 to property 32 (mode 1, 1.0 and 15.0), 135954 adds 0.08 to property
+/// 102. The expected chances are the client's `0x140453b60` at level 50 with the sum and
+/// the base.
+pub fn a_spell_modifier_on_a_rating_counts_with_the_worn_sum_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let gloves = properties_wearing(items: [gloves_at(location: 0)], level: 50)
+  let bare = properties_wearing(items: [], level: 50)
+  let on_34 =
+    modified(
+      properties: gloves,
+      effect: 6384,
+      property: 34,
+      mode: 1,
+      flat: 15.0,
+    )
+  assert float.loosely_equals(
+    offence_of_player(level: 50, properties: on_34).crit_chance,
+    with: 0.05197812616825104,
+    tolerating: 0.000001,
+  )
+    as "64.125 worn and 15 from the buff make a rating of 79.125 on the base 0.05"
+  let on_32 =
+    modified(properties: bare, effect: 6383, property: 32, mode: 1, flat: 15.0)
+  assert float.loosely_equals(
+    offence_of_player(level: 50, properties: on_32).strikethrough,
+    with: 0.0004500000213738531,
+    tolerating: 0.000001,
+  )
+    as "nothing worn and 15 from the buff make a strikethrough rating of 15 on the base 0"
+  let on_base =
+    modified(
+      properties: gloves,
+      effect: 135_954,
+      property: 102,
+      mode: 3,
+      flat: 0.07999999821186066,
+    )
+  assert float.loosely_equals(
+    offence_of_player(level: 50, properties: on_base).crit_chance,
+    with: 0.13160312175750732,
+    tolerating: 0.000001,
+  )
+    as "a modifier on the base 102 still adds to the base: 0.05 and 0.08, with the worn 64.125"
+  assert float.loosely_equals(
+    offence_of_player(level: 50, properties: gloves).crit_chance,
+    with: 0.051603127270936966,
+    tolerating: 0.000001,
+  )
+    as "the same gloves without a buff are back to their own chance"
+}
+
+/// What `hit.apply` does with the offence a strike carries for a level 1 player: a crit roll
+/// of 0.1 is above the base chance 0.05 and below the gloves' 0.1301562488079071 and the
+/// rolled item's 0.14375001192092896 (`0x140453b60`); a deflect roll of 0.05 is below the
+/// target's deflect chance 0.1, but not below what is left once the rolled item's
+/// strikethrough 0.1875 is taken off it (`hit.apply`: the target's chance less the
+/// strikethrough, never below 0). The rule is `hit_test`'s; this checks the values the strike
+/// hands it.
+pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let outcome = fn(items, rolls) {
+    hit.apply(
+      target: damage.Vitals(
+        health: 100,
+        max_health: 100,
+        shield: 0,
+        max_shield: 0,
+      ),
+      absorbs: [],
+      offence: offence_of_player(
+        level: 1,
+        properties: properties_wearing(items:, level: 1),
+      ),
+      defence: hit.Defence(..hit.unprotected, deflect_chance: 0.1),
+      rolls:,
+    )
+  }
+  let crit_roll = Rolls(crit: 0.1, deflect: 0.5, glance: 0.5)
+  let deflect_roll = Rolls(crit: 0.1, deflect: 0.05, glance: 0.5)
+  let assert hit.Landed(descriptions: [unworn], ..) = outcome([], crit_roll)
+  assert unworn.damage.combat_result == combat_result.Hit
+    as "nothing worn: 0.1 is above the crit chance 0.05"
+  assert unworn.damage.raw_damage == 10
+  let assert hit.Landed(descriptions: [gloved], ..) =
+    outcome([gloves_at(location: 0)], crit_roll)
+  assert gloved.damage.combat_result == combat_result.Critical
+    as "the gloves' rating raises the crit chance to 0.13, above the roll 0.1"
+  assert gloved.damage.raw_damage == 15 as "the severity is the base 1.5"
+  assert outcome([], deflect_roll) == hit.Deflected
+    as "nothing worn: the roll 0.05 is below the deflect chance 0.1"
+  let assert hit.Landed(descriptions: [struck], ..) =
+    outcome([rolled_at(location: 0)], deflect_roll)
+  assert struck.damage.combat_result == combat_result.Critical
+    as "strikethrough 0.1875 takes the whole deflect chance 0.1 off, so the blow lands, and crits at 0.14375"
+  assert struck.damage.raw_damage == 18
+    as "10 at the severity 1.75 (1.5 and rating 50 at level 1), 17.5 rounded"
+}
+
+/// The severity of a rating of 50 times the level is 1.5 + 0.5 x 50 x L / L / 100 = 1.75: the
+/// client's single-precision `0x140453b60` returns exactly 1.75 for it (the 64-bit sum is
+/// 1.7499999944), so a crit on a blow of 10 deals 18 and one on a blow of 102 deals 179, the
+/// halves 17.5 and 178.5 rounded up, at level 1 (rating 50), 10 (500) and 50 (2500).
+pub fn a_crit_at_severity_one_and_three_quarters_deals_the_clients_damage_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let crit_roll = Rolls(crit: 0.0, deflect: 0.5, glance: 0.5)
+  list.each([1, 10, 50], fn(level) {
+    let offence =
+      offence_of_player(
+        level:,
+        properties: modified(
+          properties: properties_wearing(items: [], level:),
+          effect: 6384,
+          property: 47,
+          mode: 1,
+          flat: 50.0 *. int.to_float(level),
+        ),
+      )
+    assert offence.crit_severity == 1.75
+      as {
+        "level " <> int.to_string(level) <> ": the severity is exactly 1.75"
+      }
+    let crit_of = fn(base) {
+      let assert hit.Landed(descriptions: [struck], ..) =
+        hit.apply(
+          target: damage.Vitals(
+            health: 1000,
+            max_health: 1000,
+            shield: 0,
+            max_shield: 0,
+          ),
+          absorbs: [],
+          offence: hit.Offence(
+            ..offence,
+            blows: list.map(offence.blows, fn(blow) {
+              hit.Blow(..blow, damage: hit.Worked(base))
+            }),
+          ),
+          defence: hit.unprotected,
+          rolls: crit_roll,
+        )
+      assert struck.damage.combat_result == combat_result.Critical
+      struck.damage.raw_damage
+    }
+    assert crit_of(10) == 18
+      as {
+        "level " <> int.to_string(level) <> ": 10 at 1.75 is 17.5, rounded up"
+      }
+    assert crit_of(102) == 179
+      as {
+        "level " <> int.to_string(level) <> ": 102 at 1.75 is 178.5, rounded up"
+      }
+  })
 }
 
 pub fn a_planted_100_percent_crit_modifier_makes_every_blow_crit_test() -> Nil {

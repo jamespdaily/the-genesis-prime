@@ -138,8 +138,11 @@
 ////   always and `cast.went` finds no live cast, so nothing is written and the hits stand.
 //// - **The caster's offence** is its blows (each effect's value by the client's formula,
 ////   rounded), and its critical hit chance, severity and strikethrough from the rating
-////   formulas at its level, with the base of a player and a rating of 0: a Novice's gear
-////   gives none of the three (`player.level1_gear_properties`).
+////   formulas at its level (1231, 1232, 1230), each on the base of a player and on the
+////   rating the attacker's properties hold now: the worn gear's sum and the live
+////   modifiers' change (`unit_properties.value` of 34, 47 and 32, as the client's getters
+////   `0x140463700`, `0x140463e80` and `0x140462ef0` read them). A Novice wears nothing
+////   that gives one, so its rating is 0 (`player.level1_gear_properties`).
 //// - **The caster's rolls** come from its seeded random, 12 bytes for each selected unit,
 ////   so a recording replays them and the creature keeps no random state.
 //// - **A creature's health news for a unit of an open round** is held until that round's
@@ -1497,7 +1500,10 @@ fn offence_of(
         properties: attacker.properties,
         property: unit_properties.base_crit_chance,
       ),
-      rating: 0.0,
+      rating: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.crit_chance_rating,
+      ),
     ),
     crit_severity: rating.to_fraction(
       formula: formulas.crit_severity,
@@ -1506,7 +1512,10 @@ fn offence_of(
         properties: attacker.properties,
         property: unit_properties.critical_hit_severity_multiplier,
       ),
-      rating: 0.0,
+      rating: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.crit_severity_rating,
+      ),
     ),
     strikethrough: rating.to_fraction(
       formula: formulas.strikethrough,
@@ -1515,7 +1524,10 @@ fn offence_of(
         properties: attacker.properties,
         property: unit_properties.base_avoid_reduce_chance,
       ),
-      rating: 0.0,
+      rating: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.strikethrough_rating,
+      ),
     ),
   )
 }
@@ -1927,8 +1939,9 @@ fn timer_effects(state state: State, now now: Now) -> #(State, List(Effect)) {
 }
 
 /// What a strike does not do that the client's does, in the areas its entries fall in:
-/// the order of news at a watcher's connection (Strikes), and the heal a go lists for a
-/// player and the gates a heal told to a player reads (Casting).
+/// the order of news at a watcher's connection and the ratings a player's strike does not
+/// read (Strikes), and the heal a go lists for a player and the gates a heal told to a
+/// player reads (Casting).
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -1938,6 +1951,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Strikes",
       missing: "the order of the units a tick of a periodic Proxy aimed at the area finds when its area row picks at random: the client names the order and ranks nothing, so the server seeds it by the cast and the tick; the units of such a tick are those inside the area over the picture at the tick, since the client runs no Proxy",
+    ),
+    gap.Entry(
+      area: "Strikes",
+      missing: "a player's strike reads only the three offence ratings (critical hit chance 34, critical hit severity 47 and strikethrough 32); the other ratings the client's getters read are not read: critical mitigation (37, formula 1242), armor pierce (59, which the strikethrough surplus does not feed), lifesteal (25), multi-hit (29, 60), vigor (57), intensity (56), heal critical hit, crowd control resilience (64), reflect (62, 63) and the PvP rating of an item flagged 0x8000",
+    ),
+    gap.Entry(
+      area: "Strikes",
+      missing: "a spell's property modifier row whose amount takes a passed-in (ItemBudget) parameter is left out of the plan, so it never reaches the rating the strike reads; the client adds its amount to the property",
     ),
     gap.Entry(
       area: "Casting",
