@@ -11,6 +11,7 @@
 //// These tests read the whole files, so they are tagged `world_data` and skipped where either is missing.
 
 import envoy
+import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
@@ -91,17 +92,9 @@ fn spawn_routes(spawns spawns: Spawns) -> List(SpawnRoute) {
   })
 }
 
-/// The client's spline tables, read once for a test.
+/// The client's tables, as the server's start reads them.
 fn tables() -> store.Tables {
-  let assert Ok(tables) =
-    store.read(
-      from: client_tables.folder(),
-      entries: [spline2.entry(), spline2_node.entry()],
-      requirements: [],
-      derivations: [],
-    )
-    as "the client's spline tables load"
-  tables
+  client_tables.shared()
 }
 
 /// The route book of these routes over the client's real splines.
@@ -150,7 +143,7 @@ fn vector_near(a: Vector, b: Vector, within: Float) -> Bool {
 
 /// A hand-made route along a direction: 4 nodes 10 units apart, straight or curved, at speed 10, mode 2.
 fn along(
-  curve curve: creature_route.Curve,
+  curve curve: spline_kind.Kind,
   step step: Vector,
   offset offset: Vector,
 ) -> Route {
@@ -186,42 +179,42 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
     [
       #(
         "type 0 along +x",
-        creature_route.Straight,
+        spline_kind.Straight,
         #(10.0, 0.0, 0.0),
         #(4.0, 0.0, -2.0),
         #(2.0, 0.0, 4.0),
       ),
       #(
         "type 1 along +x",
-        creature_route.Curved,
+        spline_kind.Curved,
         #(10.0, 0.0, 0.0),
         #(4.0, 0.0, -2.0),
         #(2.0, 0.0, 4.0),
       ),
       #(
         "type 0 along +z: F = (0, 0, 1), r = (-1, 0, 0), b = (0, 0, -1)",
-        creature_route.Straight,
+        spline_kind.Straight,
         #(0.0, 0.0, 10.0),
         #(4.0, 0.0, -2.0),
         #(-4.0, 0.0, 2.0),
       ),
       #(
         "a zero offset shifts nothing",
-        creature_route.Straight,
+        spline_kind.Straight,
         #(10.0, 0.0, 0.0),
         #(0.0, 0.0, 0.0),
         #(0.0, 0.0, 0.0),
       ),
       #(
         "a height offset has no lasting effect",
-        creature_route.Straight,
+        spline_kind.Straight,
         #(10.0, 0.0, 0.0),
         #(0.0, 3.0, 0.0),
         #(0.0, 0.0, 0.0),
       ),
       #(
         "a route straight up has no horizontal direction: no shift",
-        creature_route.Straight,
+        spline_kind.Straight,
         #(0.0, 10.0, 0.0),
         #(4.0, 0.0, -2.0),
         #(0.0, 0.0, 0.0),

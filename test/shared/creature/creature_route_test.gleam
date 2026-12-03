@@ -8,12 +8,15 @@
 ////   statement of `movement_command.kind_5.timing` (the route below: pauses 2, 0 and 3 s, legs of 10 and 20
 ////   units at 10 units a second, a pass of 8 s).
 
+import genesis_prime/data/kind/spline_kind
 import genesis_prime/shared/creature/creature_route.{type Route}
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/route_client_runs as runs
+import tools/owned_test
 
 /// The six-node spline the client's sampler was run on: type 0 or 1, the speed and the mode.
 fn planted(curve curve: Int, speed speed: Float, mode mode: Int) -> Route {
@@ -28,8 +31,8 @@ fn planted(curve curve: Int, speed speed: Float, mode mode: Int) -> Route {
   let assert Ok(route) =
     creature_route.build(
       curve: case curve {
-        0 -> creature_route.Straight
-        _ -> creature_route.Curved
+        0 -> spline_kind.Straight
+        _ -> spline_kind.Curved
       },
       nodes:,
       mode_number: mode,
@@ -55,6 +58,7 @@ fn vector_near(
 /// The type 0 rows are E (the client ran the search over its own table); the type 1 rows are the client's search
 /// over the table planted from the reading of `0x1407a4700`, so they are labelled M.
 pub fn the_sampler_agrees_with_the_clients_own_run_on_the_planted_spline_test() -> Nil {
+  use <- owned_test.run(60_000)
   list.each(runs.located_runs, fn(run) {
     let #(curve, speed, mode, p, node, t) = run
     let label = case curve {
@@ -119,7 +123,7 @@ pub fn the_sampler_agrees_with_the_clients_own_run_on_the_planted_spline_test() 
 fn spine(speed speed: Float, mode mode: Int) -> Route {
   let assert Ok(route) =
     creature_route.build(
-      curve: creature_route.Straight,
+      curve: spline_kind.Straight,
       nodes: [
         creature_route.Node(#(-10.0, 0.0, 0.0), 0.0, 0.0),
         creature_route.Node(#(0.0, 0.0, 0.0), 0.0, 2.0),
@@ -139,7 +143,7 @@ fn spine(speed speed: Float, mode mode: Int) -> Route {
 fn paused(delay delay: Float) -> Route {
   let assert Ok(route) =
     creature_route.build(
-      curve: creature_route.Straight,
+      curve: spline_kind.Straight,
       nodes: [
         creature_route.Node(#(-10.0, 0.0, 0.0), 0.0, 0.0),
         creature_route.Node(#(0.0, 0.0, 0.0), 0.0, delay),
@@ -162,6 +166,7 @@ fn x_at(route route: Route, seconds seconds: Float) -> Float {
 /// Each row: the mode, the seconds into the route and the x the unit stands at. Worked from the statement of
 /// `movement_command.kind_5.timing` and `0x1407a3400` for the spine above.
 pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
+  use <- owned_test.run(60_000)
   list.each(
     [
       // Mode 0: stands at the first node through its pause, walks, holds the last node.
@@ -231,7 +236,7 @@ pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
   // Zero-length legs: the first leg has no length but takes its share of the route's time.
   let assert Ok(flat) =
     creature_route.build(
-      curve: creature_route.Straight,
+      curve: spline_kind.Straight,
       nodes: [
         creature_route.Node(#(-10.0, 0.0, 0.0), 0.0, 0.0),
         creature_route.Node(#(0.0, 0.0, 0.0), 0.0, 0.0),
@@ -279,7 +284,7 @@ pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
     let walked =
       creature_route.walk_mode(mode:, p:, first_pause: 0.1, last_pause: 0.2)
     let label =
-      "mode " <> string.inspect(number) <> " at p " <> string.inspect(p)
+      "mode " <> int.to_string(number) <> " at p " <> float.to_string(p)
     assert near(walked.q, q, 0.000001)
       as {
         label
@@ -289,7 +294,7 @@ pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
         <> string.inspect(q)
       }
     assert number >= 11 || walked.sign == sign
-      as { label <> ": the travel sign " <> string.inspect(walked.sign) }
+      as { label <> ": the travel sign " <> float.to_string(walked.sign) }
     assert walked.ended == ended
       as { label <> ": the end flag " <> string.inspect(walked.ended) }
   })
@@ -298,6 +303,7 @@ pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
 /// The model's type 1 points on the planted spline (the decoder's `emu_sampler.py`): speed, mode, raw
 /// position p and the point. The client ran no type 1 tangent build or subdivision.
 pub fn the_curve_subdivision_is_the_models_until_the_client_run_exists_test() -> Nil {
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
@@ -387,6 +393,7 @@ pub fn the_curve_subdivision_is_the_models_until_the_client_run_exists_test() ->
 
 /// A mode of 0, 3, 9, 10 and 11 to 15 is one way and its pass is its restart; the rest never end.
 pub fn modes_11_to_15_are_accepted_as_one_way_and_get_a_restart_test() -> Nil {
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(0, True),
@@ -427,7 +434,7 @@ pub fn modes_11_to_15_are_accepted_as_one_way_and_get_a_restart_test() -> Nil {
   )
   // A mode above 15 is no mode.
   assert creature_route.build(
-      curve: creature_route.Straight,
+      curve: spline_kind.Straight,
       nodes: [],
       mode_number: 16,
       speed: 1.0,

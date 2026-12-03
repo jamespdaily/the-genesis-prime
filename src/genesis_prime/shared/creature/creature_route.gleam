@@ -28,18 +28,20 @@
 //// client reads node data at +0x30, whose layout is not read); a leg that takes no route time holds
 //// the unit at its start (the client divides by zero there); facing and velocity are not sampled.
 
-import gleam/option.{type Option, None}
+import genesis_prime/data/kind/spline_kind.{type Kind, Curved, Straight}
+import genesis_prime/data/message/half_float
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
 
 /// A point or a direction in the spline's own units, which are the world's: x, y (up), z.
 pub type Vector =
   #(Float, Float, Float)
-
-/// How a leg is drawn: Spline2.splineType 0 is straight, anything else a curve
-/// (`0x1407a4700` tests the word against 0).
-pub type Curve {
-  Straight
-  Curved
-}
 
 /// One node of a route's spline, in ordinal order: where it is, its frame time in seconds (the
 /// arrival time counted from the first travelled node, earlier pauses included) and its pause in
@@ -127,106 +129,909 @@ pub type Refusal {
 
 /// A route, ready to sample.
 pub opaque type Route {
-  Route
+  Route(
+    curve: Kind,
+    mode: Mode,
+    points: Dict(Int, Vector),
+    count: Int,
+    tangents: Dict(Int, #(Vector, Vector)),
+    samples: Dict(Int, Sample),
+    sample_count: Int,
+    arrivals: Dict(Int, Float),
+    rate: Float,
+    seconds: Float,
+    first_pause: Float,
+    last_pause: Float,
+    offset: Vector,
+  )
 }
 
-/// What a walk mode makes of a raw position: the parameter q, the travel sign and the end flag.
+/// A sample point of the route: the length from its start, the pause there in seconds, the node
+/// of the spline and the curve parameter within the node's leg (0 at the node itself).
+type Sample {
+  Sample(length: Float, delay: Float, node: Int, t: Float)
+}
+
+/// The smallest squared chord the client takes a direction from (`0x1407a4700`: 0.0001).
+const smallest_chord_squared = 0.0001
+
+/// The chord below which a curve's length is only added, not measured (`0x1407a5230`).
+const smallest_chord = 0.00001
+
+/// How much longer the two half-chords may be than the chord before a curve is split
+/// (`0x1407a5230`).
+const split_excess = 0.1
+
+/// The speed at or below which the client takes the spline's own timing (`0x1407a4ce0`).
+const smallest_speed = 0.00001
+
+/// The route of a spline: its leg type, its nodes in ordinal order, the walk mode, the speed (-1 for
+/// the spline's own timing) and the offset, which is rounded to the half floats a kind 5 carries.
+pub fn build(
+  curve curve: Kind,
+  nodes nodes: List(Node),
+  mode_number mode_number: Int,
+  speed speed: Float,
+  offset offset: Vector,
+) -> Result(Route, Refusal) {
+  use mode <- result.try(
+    mode(number: mode_number) |> result.replace_error(NoSuchMode(mode_number)),
+  )
+  let count = list.length(nodes)
+  use <- bool.guard(when: count < 4, return: Error(TooFewNodes(count:)))
+  let points =
+    list.index_map(nodes, fn(node, index) { #(index, node.position) })
+    |> dict.from_list
+  let delays =
+    list.index_map(nodes, fn(node, index) { #(index, node.delay) })
+    |> dict.from_list
+  let frame_times =
+    list.index_map(nodes, fn(node, index) { #(index, node.frame_time) })
+    |> dict.from_list
+  let tangents = tangents_of(curve:, points:, count:)
+  let #(samples, length) =
+    sample_points(curve:, points:, tangents:, delays:, count:)
+  let sample_count = dict.size(samples)
+  let #(arrivals, rate, seconds) =
+    timing(
+      samples:,
+      sample_count:,
+      delays:,
+      frame_times:,
+      count:,
+      length:,
+      speed:,
+    )
+  use <- bool.guard(when: rate <=. 0.0, return: Error(NoCycle))
+  Ok(Route(
+    curve:,
+    mode:,
+    points:,
+    count:,
+    tangents:,
+    samples:,
+    sample_count:,
+    arrivals:,
+    rate:,
+    seconds:,
+    first_pause: rate *. dict_float(delays, 1),
+    last_pause: rate *. dict_float(delays, count - 2),
+    offset: rounded_offset(offset),
+  ))
+}
+
+/// A float of a dictionary, 0.0 where it has none.
+fn dict_float(held: Dict(Int, Float), key: Int) -> Float {
+  result.unwrap(dict.get(held, key), 0.0)
+}
+
+/// The offset as the half floats the client receives it in.
+fn rounded_offset(offset: Vector) -> Vector {
+  let half = fn(value) {
+    half_float.to_bits(value:)
+    |> result.try(fn(bits) { half_float.client_value(bits:) })
+    |> result.unwrap(value)
+  }
+  #(half(offset.0), half(offset.1), half(offset.2))
+}
+
+// ---------------------------------------------------------------- vectors
+
+/// The whole numbers from `first` to `last`, both included; none when `last` is below `first`.
+fn span(first: Int, last: Int) -> List(Int) {
+  case last < first {
+    True -> []
+    False ->
+      int.range(from: first, to: last + 1, with: [], run: fn(all, number) {
+        [number, ..all]
+      })
+      |> list.reverse
+  }
+}
+
+fn hypot(a: Float, b: Float) -> Float {
+  result.unwrap(float.square_root(a *. a +. b *. b), 0.0)
+}
+
+fn minus(a: Vector, b: Vector) -> Vector {
+  #(a.0 -. b.0, a.1 -. b.1, a.2 -. b.2)
+}
+
+fn plus(a: Vector, b: Vector) -> Vector {
+  #(a.0 +. b.0, a.1 +. b.1, a.2 +. b.2)
+}
+
+fn times(a: Vector, factor: Float) -> Vector {
+  #(a.0 *. factor, a.1 *. factor, a.2 *. factor)
+}
+
+fn dot(a: Vector, b: Vector) -> Float {
+  a.0 *. b.0 +. a.1 *. b.1 +. a.2 *. b.2
+}
+
+fn size(a: Vector) -> Float {
+  result.unwrap(float.square_root(dot(a, a)), 0.0)
+}
+
+fn distance(a: Vector, b: Vector) -> Float {
+  size(minus(a, b))
+}
+
+fn point_of(points: Dict(Int, Vector), index: Int) -> Vector {
+  result.unwrap(dict.get(points, index), #(0.0, 0.0, 0.0))
+}
+
+// ---------------------------------------------------------------- tangents and points
+
+/// The leaving and arriving tangent of each travelled node (`0x1407a4700`): a straight spline keeps
+/// the chords to its neighbours; a curve the direction `|in|^2 out + |out|^2 in` normalised and
+/// scaled by the outgoing chord (leaving) and the incoming chord (arriving), or the plain chords
+/// when either squared chord is under 0.0001.
+fn tangents_of(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  count count: Int,
+) -> Dict(Int, #(Vector, Vector)) {
+  span(1, count - 2)
+  |> list.map(fn(index) {
+    let incoming = minus(point_of(points, index), point_of(points, index - 1))
+    let outgoing = minus(point_of(points, index + 1), point_of(points, index))
+    let squared_in = dot(incoming, incoming)
+    let squared_out = dot(outgoing, outgoing)
+    let tangents = case curve {
+      Straight -> #(outgoing, incoming)
+      Curved ->
+        case
+          squared_in <=. smallest_chord_squared
+          || squared_out <=. smallest_chord_squared
+        {
+          True -> #(outgoing, incoming)
+          False -> {
+            let weighted =
+              plus(times(outgoing, squared_in), times(incoming, squared_out))
+            let length = size(weighted)
+            case length >. 0.0 {
+              False -> #(outgoing, incoming)
+              True -> {
+                let direction = times(weighted, 1.0 /. length)
+                #(
+                  times(
+                    direction,
+                    result.unwrap(float.square_root(squared_out), 0.0),
+                  ),
+                  times(
+                    direction,
+                    result.unwrap(float.square_root(squared_in), 0.0),
+                  ),
+                )
+              }
+            }
+          }
+        }
+    }
+    #(index, tangents)
+  })
+  |> dict.from_list
+}
+
+/// The point of the leg that starts at node `index`, at curve parameter `t` (0 at the node, 1 at the
+/// next): a straight line, or the cubic Hermite curve through the two nodes with the leaving
+/// tangent of the first and the arriving tangent of the second.
+fn leg_point(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  index index: Int,
+  t t: Float,
+) -> Vector {
+  let from = point_of(points, index)
+  let to = point_of(points, index + 1)
+  case curve {
+    Straight -> plus(from, times(minus(to, from), t))
+    Curved -> {
+      let leaving = tangent_out(tangents, index)
+      let arriving = tangent_in(tangents, index + 1)
+      let t2 = t *. t
+      let t3 = t2 *. t
+      plus(
+        plus(
+          times(from, 2.0 *. t3 -. 3.0 *. t2 +. 1.0),
+          times(leaving, t3 -. 2.0 *. t2 +. t),
+        ),
+        plus(times(to, 3.0 *. t2 -. 2.0 *. t3), times(arriving, t3 -. t2)),
+      )
+    }
+  }
+}
+
+fn tangent_out(tangents: Dict(Int, #(Vector, Vector)), index: Int) -> Vector {
+  result.unwrap(dict.get(tangents, index), #(#(0.0, 0.0, 0.0), #(0.0, 0.0, 0.0))).0
+}
+
+fn tangent_in(tangents: Dict(Int, #(Vector, Vector)), index: Int) -> Vector {
+  result.unwrap(dict.get(tangents, index), #(#(0.0, 0.0, 0.0), #(0.0, 0.0, 0.0))).1
+}
+
+/// The slope of the leg that starts at node `index` at parameter `t` (the Hermite derivative; the
+/// chord for a straight leg).
+fn leg_slope(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  index index: Int,
+  t t: Float,
+) -> Vector {
+  let from = point_of(points, index)
+  let to = point_of(points, index + 1)
+  case curve {
+    Straight -> minus(to, from)
+    Curved -> {
+      let leaving = tangent_out(tangents, index)
+      let arriving = tangent_in(tangents, index + 1)
+      let t2 = t *. t
+      plus(
+        plus(
+          times(from, 6.0 *. t2 -. 6.0 *. t),
+          times(leaving, 3.0 *. t2 -. 4.0 *. t +. 1.0),
+        ),
+        plus(
+          times(to, 6.0 *. t -. 6.0 *. t2),
+          times(arriving, 3.0 *. t2 -. 2.0 *. t),
+        ),
+      )
+    }
+  }
+}
+
+// ---------------------------------------------------------------- sample points
+
+/// The route's sample points and its length (`0x1407a4700`): one for each travelled node (with its
+/// pause) and, on a curve, the midpoints `0x1407a5230` adds, each with the length so far.
+fn sample_points(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  delays delays: Dict(Int, Float),
+  count count: Int,
+) -> #(Dict(Int, Sample), Float) {
+  let #(reversed, length) =
+    list.fold(span(1, count - 3), #([], 0.0), fn(held, index) {
+      let #(reversed, length) = held
+      let reversed = [
+        Sample(length:, delay: dict_float(delays, index), node: index, t: 0.0),
+        ..reversed
+      ]
+      let from = point_of(points, index)
+      let to = point_of(points, index + 1)
+      case curve {
+        Straight -> #(reversed, length +. distance(from, to))
+        Curved ->
+          measured(
+            curve:,
+            points:,
+            tangents:,
+            index:,
+            from: #(0.0, from),
+            to: #(1.0, to),
+            chord: distance(from, to),
+            held: #(reversed, length),
+          )
+      }
+    })
+  let samples = [
+    Sample(
+      length:,
+      delay: dict_float(delays, count - 2),
+      node: count - 2,
+      t: 0.0,
+    ),
+    ..reversed
+  ]
+  #(
+    list.reverse(samples)
+      |> list.index_map(fn(sample, position) { #(position, sample) })
+      |> dict.from_list,
+    length,
+  )
+}
+
+/// One piece of a curve leg measured (`0x1407a5230`): when the two half-chords through the midpoint
+/// are longer than the chord by more than 0.1 the piece is split, each half measured the same way
+/// and a sample point added at the midpoint between them; otherwise the chord's length is added.
+fn measured(
+  curve curve: Kind,
+  points points: Dict(Int, Vector),
+  tangents tangents: Dict(Int, #(Vector, Vector)),
+  index index: Int,
+  from from: #(Float, Vector),
+  to to: #(Float, Vector),
+  chord chord: Float,
+  held held: #(List(Sample), Float),
+) -> #(List(Sample), Float) {
+  let #(reversed, length) = held
+  use <- bool.guard(when: chord <. smallest_chord, return: #(
+    reversed,
+    length +. chord,
+  ))
+  let middle_t = { from.0 +. to.0 } *. 0.5
+  let middle = leg_point(curve:, points:, tangents:, index:, t: middle_t)
+  let first = distance(from.1, middle)
+  let second = distance(middle, to.1)
+  use <- bool.guard(when: first +. second <=. chord +. split_excess, return: #(
+    reversed,
+    length +. chord,
+  ))
+  let #(reversed, length) =
+    measured(
+      curve:,
+      points:,
+      tangents:,
+      index:,
+      from:,
+      to: #(middle_t, middle),
+      chord: first,
+      held: #(reversed, length),
+    )
+  measured(
+    curve:,
+    points:,
+    tangents:,
+    index:,
+    from: #(middle_t, middle),
+    to:,
+    chord: second,
+    held: #(
+      [Sample(length:, delay: 0.0, node: index, t: middle_t), ..reversed],
+      length,
+    ),
+  )
+}
+
+// ---------------------------------------------------------------- timing
+
+/// The arrival parameter of every sample point, the rate and the seconds of a pass
+/// (`0x1407a4ce0`, `movement_command.kind_5.timing`).
+fn timing(
+  samples samples: Dict(Int, Sample),
+  sample_count sample_count: Int,
+  delays delays: Dict(Int, Float),
+  frame_times frame_times: Dict(Int, Float),
+  count count: Int,
+  length length: Float,
+  speed speed: Float,
+) -> #(Dict(Int, Float), Float, Float) {
+  let speed = case speed <=. smallest_speed {
+    True -> -1.0
+    False -> speed
+  }
+  let node_samples =
+    span(0, sample_count - 1)
+    |> list.filter(fn(position) { sample_at(samples, position).t == 0.0 })
+  // The raw arrival of each travelled node: its frame time less the pauses before it.
+  let #(raw, pauses) =
+    list.fold(span(1, count - 2), #(dict.new(), 0.0), fn(held, index) {
+      let #(raw, pauses) = held
+      let position = node_sample_position(samples, node_samples, index)
+      #(
+        dict.insert(raw, position, dict_float(frame_times, index) -. pauses),
+        pauses +. dict_float(delays, index),
+      )
+    })
+  let last = sample_count - 1
+  let last_raw = dict_float(raw, last)
+  let travel = case speed == -1.0 {
+    True -> last_raw
+    False -> length /. speed
+  }
+  let scale = case last_raw >. 0.0 {
+    True -> travel /. last_raw
+    False -> 0.0
+  }
+  let seconds = travel +. pauses
+  let rate = case seconds >. smallest_speed {
+    True -> 1.0 /. seconds
+    False -> 0.0
+  }
+  let raw = dict.insert(raw, 0, 0.0)
+  let #(arrivals, _) =
+    list.fold(
+      list.zip(
+        list.take(node_samples, list.length(node_samples) - 1),
+        list.drop(node_samples, 1),
+      ),
+      #(raw, 0.0),
+      fn(held, pair) {
+        let #(arrivals, passed) = held
+        let #(from, to) = pair
+        let from_sample = sample_at(samples, from)
+        let to_sample = sample_at(samples, to)
+        let arrival =
+          clamp(
+            { scale *. dict_float(arrivals, from) +. passed } *. rate,
+            0.0,
+            1.0,
+          )
+        let arrivals = dict.insert(arrivals, from, arrival)
+        let passed = passed +. from_sample.delay
+        case from + 1 < to {
+          False -> #(arrivals, passed)
+          True -> {
+            let leave = from_sample.delay *. rate +. arrival
+            let leg_length = to_sample.length -. from_sample.length
+            let slope = case leg_length >. smallest_chord {
+              True ->
+                {
+                  { scale *. dict_float(arrivals, to) +. passed }
+                  *. rate
+                  -. leave
+                }
+                /. leg_length
+              False -> 0.0
+            }
+            let arrivals =
+              list.fold(span(from + 1, to - 1), arrivals, fn(held, inner) {
+                dict.insert(
+                  held,
+                  inner,
+                  clamp(
+                    {
+                      { sample_at(samples, inner).length -. from_sample.length }
+                      *. slope
+                    }
+                      +. leave,
+                    0.0,
+                    1.0,
+                  ),
+                )
+              })
+            #(arrivals, passed)
+          }
+        }
+      },
+    )
+  #(dict.insert(arrivals, last, 1.0), rate, seconds)
+}
+
+/// The position among the samples of travelled node `index`'s own sample (the one with t 0).
+fn node_sample_position(
+  samples: Dict(Int, Sample),
+  node_samples: List(Int),
+  index: Int,
+) -> Int {
+  list.find(node_samples, fn(position) {
+    sample_at(samples, position).node == index
+  })
+  |> result.unwrap(0)
+}
+
+fn sample_at(samples: Dict(Int, Sample), position: Int) -> Sample {
+  result.unwrap(
+    dict.get(samples, position),
+    Sample(length: 0.0, delay: 0.0, node: 0, t: 0.0),
+  )
+}
+
+fn clamp(value: Float, low: Float, high: Float) -> Float {
+  float.min(high, float.max(low, value))
+}
+
+// ---------------------------------------------------------------- the walk mode
+
+/// What a walk mode makes of a raw position: the parameter q (0 the first travelled node, 1 the last),
+/// the travel sign (+1 forward, -1 backward; 0 where the client leaves it unset) and whether the
+/// end flag is set.
 pub type Walked {
   Walked(q: Float, sign: Float, ended: Bool)
 }
 
-/// Where on its spline a raw position puts the unit.
+/// The walk mode's parameter and sign for the raw position `p` (`0x1407a3400`). `first_pause` and
+/// `last_pause` are the first and last travelled nodes' pauses as a share of a pass, which mode 8
+/// spends once a visit.
+pub fn walk_mode(
+  mode mode: Mode,
+  p p: Float,
+  first_pause first_pause: Float,
+  last_pause last_pause: Float,
+) -> Walked {
+  case mode.course {
+    OnceForward ->
+      case p >. 1.0, p <. 0.0 {
+        True, _ -> Walked(q: 1.0, sign: 1.0, ended: True)
+        _, True -> Walked(q: 0.0, sign: 1.0, ended: True)
+        False, False -> Walked(q: p, sign: 1.0, ended: False)
+      }
+    OnceBackward ->
+      case p >. 1.0, p <. 0.0 {
+        True, _ -> Walked(q: 0.0, sign: -1.0, ended: True)
+        _, True -> Walked(q: 1.0, sign: -1.0, ended: True)
+        False, False -> Walked(q: 1.0 -. p, sign: -1.0, ended: False)
+      }
+    OnceForwardUnflagged -> Walked(q: p, sign: 0.0, ended: False)
+    LoopForward ->
+      Walked(
+        q: case p == 1.0 {
+          True -> 1.0
+          False -> floored(p, 1.0)
+        },
+        sign: 1.0,
+        ended: False,
+      )
+    LoopBackward ->
+      Walked(
+        q: case 1.0 -. p == 1.0 {
+          True -> 1.0
+          False -> floored(1.0 -. p, 1.0)
+        },
+        sign: -1.0,
+        ended: False,
+      )
+    BackAndForth -> folded(folded_to_two(p))
+    BackAndForthFromEnd -> {
+      let folded = folded_to_two(p)
+      case folded <=. 1.0 {
+        True -> Walked(q: 1.0 -. folded, sign: -1.0, ended: False)
+        False -> Walked(q: folded -. 1.0, sign: 1.0, ended: False)
+      }
+    }
+    BackAndForthPausedOnce ->
+      case p <. 0.0 {
+        True -> Walked(q: 0.0, sign: 1.0, ended: False)
+        False -> {
+          let cycle = { 1.0 -. last_pause } +. { 1.0 -. first_pause }
+          let shifted =
+            p
+            +. int.to_float(float.truncate({ p +. 1.0 -. last_pause } /. cycle))
+            *. last_pause
+            +. int.to_float(float.truncate(p /. cycle) + 1)
+            *. first_pause
+          folded(case shifted >. 2.0 {
+            True -> c_fmod(shifted, 2.0)
+            False -> shifted
+          })
+        }
+      }
+  }
+}
+
+/// A position folded into 0 to 2 with the mirror at 0 (the client's back and forth).
+fn folded_to_two(p: Float) -> Float {
+  case p <. 0.0, p >. 2.0 {
+    True, _ -> 2.0 -. c_fmod(-1.0 *. p, 2.0)
+    _, True -> c_fmod(p, 2.0)
+    False, False -> p
+  }
+}
+
+/// A position in 0 to 2 as the parameter: forward up to 1, then back.
+fn folded(position: Float) -> Walked {
+  case position <=. 1.0 {
+    True -> Walked(q: position, sign: 1.0, ended: False)
+    False -> Walked(q: 2.0 -. position, sign: -1.0, ended: False)
+  }
+}
+
+/// The remainder of `value` over `divisor` that takes the sign of the divisor (the loop modes wrap a
+/// position below 0 round to the far end, as the client's runs show).
+fn floored(value: Float, divisor: Float) -> Float {
+  value -. float.floor(value /. divisor) *. divisor
+}
+
+/// C's fmod: the remainder that takes the sign of the dividend (the client calls it with a positive
+/// dividend only).
+fn c_fmod(value: Float, divisor: Float) -> Float {
+  value -. int.to_float(float.truncate(value /. divisor)) *. divisor
+}
+
+// ---------------------------------------------------------------- sampling
+
+/// Where on its spline a raw position puts the unit: the node of the leg, the curve parameter within
+/// it, and the walk mode's parameter, sign and end flag.
 pub type Located {
   Located(node: Int, t: Float, walked: Walked)
 }
+
+/// The leg and curve parameter of the raw position `p` (`SampleSpline`, `0x1407a37c0`): the walk
+/// mode's parameter q is searched among the arrival parameters, the unit stands at a node while q is in
+/// its pause, and moves linearly in q between a leg's ends.
+pub fn locate(route route: Route, p p: Float) -> Located {
+  let walked =
+    walk_mode(
+      mode: route.mode,
+      p:,
+      first_pause: route.first_pause,
+      last_pause: route.last_pause,
+    )
+  let last = route.sample_count - 1
+  let low = search(route.arrivals, walked.q, 0, last)
+  let high = int.min(last, low + 1)
+  let from = sample_at(route.samples, low)
+  let to = sample_at(route.samples, high)
+  let to_t = case to.node == from.node {
+    True -> to.t
+    False -> 1.0
+  }
+  let start = route.rate *. from.delay +. dict_float(route.arrivals, low)
+  let stop =
+    dict_float(route.arrivals, high)
+    -. case high == last {
+      True -> route.rate *. to.delay
+      False -> 0.0
+    }
+  let width = stop -. start
+  let progress = case width >. 0.0 {
+    True -> clamp({ walked.q -. start } /. width, 0.0, 1.0)
+    False ->
+      case walked.q >=. stop {
+        True -> 1.0
+        False -> 0.0
+      }
+  }
+  Located(node: from.node, t: from.t +. { to_t -. from.t } *. progress, walked:)
+}
+
+/// The index of the last sample whose arrival is at or before `q` (the client's binary search: the
+/// first and last samples bound it).
+fn search(arrivals: Dict(Int, Float), q: Float, low: Int, high: Int) -> Int {
+  case low + 1 < high {
+    False -> low
+    True -> {
+      let middle = { low + high } / 2
+      case q <. dict_float(arrivals, middle) {
+        True -> search(arrivals, q, low, middle)
+        False -> search(arrivals, q, middle, high)
+      }
+    }
+  }
+}
+
+/// The point of the spline at node `node` and curve parameter `t`, without the offset
+/// (`SampleSplinePointWithOffset`, `0x1407a5460`).
+pub fn point(route route: Route, node node: Int, t t: Float) -> Vector {
+  leg_point(
+    curve: route.curve,
+    points: route.points,
+    tangents: route.tangents,
+    index: node,
+    t:,
+  )
+}
+
+/// The raw position of a route elapsed time: `elapsed_ms` seconds times the rate (the start position
+/// of a kind 5 is 0).
+pub fn raw_position(route route: Route, elapsed_ms elapsed_ms: Int) -> Float {
+  int.to_float(elapsed_ms) *. 0.001 *. route.rate
+}
+
+/// The place the unit is drawn at after `elapsed_ms` of the route: the sampled point with the offset.
+pub fn drawn_at(route route: Route, elapsed_ms elapsed_ms: Int) -> Vector {
+  let located = locate(route:, p: raw_position(route:, elapsed_ms:))
+  drawn(route:, located:)
+}
+
+/// The place a located unit is drawn at: the point and the offset applied in the frame of the route's
+/// horizontal direction (`movement_command.kind_5.offset_axes`): x along (-F.z, 0, F.x) and z along
+/// -F, F being the route's horizontal direction at the point; the height is the point's.
+pub fn drawn(route route: Route, located located: Located) -> Vector {
+  let at = point(route:, node: located.node, t: located.t)
+  let #(offset_x, _, offset_z) = route.offset
+  use <- bool.guard(when: offset_x == 0.0 && offset_z == 0.0, return: at)
+  let slope = direction_at(route:, located:)
+  let horizontal = hypot(slope.0, slope.2)
+  use <- bool.guard(when: horizontal <=. 0.0, return: at)
+  let forward_x = slope.0 /. horizontal
+  let forward_z = slope.2 /. horizontal
+  // b = -F, r = normalise(up x b) = (-F.z, 0, F.x)
+  #(
+    at.0 +. offset_x *. { 0.0 -. forward_z } +. offset_z *. { 0.0 -. forward_x },
+    at.1,
+    at.2 +. offset_x *. forward_x +. offset_z *. { 0.0 -. forward_z },
+  )
+}
+
+/// The route's direction at a located point: the leg's slope there, or for a leg of no length the
+/// direction of the nearest leg that has one.
+fn direction_at(route route: Route, located located: Located) -> Vector {
+  let slope =
+    leg_slope(
+      curve: route.curve,
+      points: route.points,
+      tangents: route.tangents,
+      index: located.node,
+      t: located.t,
+    )
+  let chord =
+    minus(
+      point_of(route.points, located.node + 1),
+      point_of(route.points, located.node),
+    )
+  case dot(chord, chord) >=. smallest_chord_squared {
+    True -> slope
+    False -> nearest_direction(route:, node: located.node)
+  }
+}
+
+/// The chord of the leg nearest to leg `node` that has a squared chord of at least 0.0001; no
+/// direction when the route has none.
+fn nearest_direction(route route: Route, node node: Int) -> Vector {
+  let legs = span(1, route.count - 3)
+  let valid =
+    list.filter(legs, fn(leg) {
+      let chord =
+        minus(point_of(route.points, leg + 1), point_of(route.points, leg))
+      dot(chord, chord) >=. smallest_chord_squared
+    })
+  case
+    list.sort(valid, fn(first, second) {
+      int.compare(
+        int.absolute_value(first - node),
+        int.absolute_value(second - node),
+      )
+    })
+  {
+    [leg, ..] ->
+      minus(point_of(route.points, leg + 1), point_of(route.points, leg))
+    [] -> #(0.0, 0.0, 0.0)
+  }
+}
+
+// ---------------------------------------------------------------- the route's own numbers
+
+/// The offset the route is drawn beside, as the half floats a kind 5 carries it in.
+pub fn offset_of(route route: Route) -> Vector {
+  route.offset
+}
+
+/// The seconds of one pass of the route, travel and pauses (`T + D`).
+pub fn seconds(route route: Route) -> Float {
+  route.seconds
+}
+
+/// The route's walk mode.
+pub fn mode_of(route route: Route) -> Mode {
+  route.mode
+}
+
+/// The milliseconds after which a loop or a back-and-forth route repeats, or none for a one-way route:
+/// a pass for the loops, two passes for the back-and-forth modes 1, 4, 6 and 7, and
+/// `2 - d1 - dL` passes for mode 8 (each end pause once a visit).
+pub fn period_ms(route route: Route) -> Option(Float) {
+  let pass = route.seconds *. 1000.0
+  case route.mode.course {
+    LoopForward | LoopBackward -> Some(pass)
+    BackAndForth | BackAndForthFromEnd -> Some(2.0 *. pass)
+    BackAndForthPausedOnce ->
+      Some({ 2.0 -. route.first_pause -. route.last_pause } *. pass)
+    OnceForward | OnceBackward | OnceForwardUnflagged -> None
+  }
+}
+
+/// The milliseconds of a one-way route's pass, or none for the others.
+pub fn cycle_ms(route route: Route) -> Option(Float) {
+  case is_one_way(route.mode) {
+    True -> Some(route.seconds *. 1000.0)
+    False -> None
+  }
+}
+
+/// The travelled nodes' places in order (the first and last nodes of the spline only shape it).
+pub fn travelled(route route: Route) -> List(Vector) {
+  span(1, route.count - 2)
+  |> list.map(fn(index) { point_of(route.points, index) })
+}
+
+// ---------------------------------------------------------------- the bound
 
 /// A sphere that holds every place the route's walk reaches, offset included.
 pub type Bound {
   Bound(centre: Vector, radius: Float)
 }
 
-const nowhere = #(0.0, 0.0, 0.0)
-
-/// The route of a spline (a placeholder that samples nothing).
-pub fn build(
-  curve _curve: Curve,
-  nodes _nodes: List(Node),
-  mode_number _mode_number: Int,
-  speed _speed: Float,
-  offset _offset: Vector,
-) -> Result(Route, Refusal) {
-  Ok(Route)
+/// The sphere that holds the route: the box of the travelled nodes, grown on every side by a third of
+/// the longest travelled leg for a curve (a Hermite curve lies in the hull of its Bezier points, which lie
+/// within a third of the chord of the nodes), then the sphere around that box, grown by the
+/// offset's horizontal length. Computed from the nodes, never by sampling.
+pub fn bound(route route: Route) -> Bound {
+  let nodes = travelled(route:)
+  let axis = fn(read: fn(Vector) -> Float) {
+    let values = list.map(nodes, read)
+    #(
+      list.fold(values, 1.0e308, float.min),
+      list.fold(values, -1.0e308, float.max),
+    )
+  }
+  let #(low_x, high_x) = axis(fn(node) { node.0 })
+  let #(low_y, high_y) = axis(fn(node) { node.1 })
+  let #(low_z, high_z) = axis(fn(node) { node.2 })
+  let longest =
+    list.window_by_2(nodes)
+    |> list.fold(0.0, fn(most, leg) { float.max(most, distance(leg.0, leg.1)) })
+  let grow = case route.curve {
+    Straight -> 0.0
+    Curved -> longest /. 3.0
+  }
+  let half_x = { high_x -. low_x } /. 2.0 +. grow
+  let half_y = { high_y -. low_y } /. 2.0 +. grow
+  let half_z = { high_z -. low_z } /. 2.0 +. grow
+  Bound(
+    centre: #(
+      { low_x +. high_x } /. 2.0,
+      { low_y +. high_y } /. 2.0,
+      { low_z +. high_z } /. 2.0,
+    ),
+    radius: size(#(half_x, half_y, half_z))
+      +. hypot(route.offset.0, route.offset.2),
+  )
 }
 
-pub fn walk_mode(
-  mode _mode: Mode,
-  p _p: Float,
-  first_pause _first_pause: Float,
-  last_pause _last_pause: Float,
-) -> Walked {
-  Walked(q: -1.0, sign: 0.0, ended: False)
+/// The route time in milliseconds at which the walk reaches travelled node `node`, before its pause,
+/// by the mode's own timeline (the first time it does, for a mode that returns): the node's arrival
+/// parameter through the inverse of the walk mode. A node of no sample (not travelled) is at 0.
+pub fn arrival_ms(route route: Route, node node: Int) -> Float {
+  let arrival =
+    list.find(span(0, route.sample_count - 1), fn(position) {
+      let sample = sample_at(route.samples, position)
+      sample.node == node && sample.t == 0.0
+    })
+    |> result.map(fn(position) { dict_float(route.arrivals, position) })
+    |> result.unwrap(0.0)
+  let p = case route.mode.course {
+    OnceForward | OnceForwardUnflagged | LoopForward | BackAndForth -> arrival
+    BackAndForthPausedOnce -> float.max(0.0, arrival -. route.first_pause)
+    OnceBackward | BackAndForthFromEnd | LoopBackward -> 1.0 -. arrival
+  }
+  p /. route.rate *. 1000.0
 }
 
-pub fn locate(route _route: Route, p _p: Float) -> Located {
-  Located(node: -1, t: -1.0, walked: Walked(q: -1.0, sign: 0.0, ended: False))
+/// The place of a node of the spline, by its index (0 for an index it has none).
+pub fn node_place(route route: Route, node node: Int) -> Vector {
+  point_of(route.points, node)
 }
 
-pub fn point(route _route: Route, node _node: Int, t _t: Float) -> Vector {
-  nowhere
-}
-
-pub fn raw_position(route _route: Route, elapsed_ms _elapsed_ms: Int) -> Float {
-  0.0
-}
-
-pub fn drawn_at(route _route: Route, elapsed_ms _elapsed_ms: Int) -> Vector {
-  nowhere
-}
-
-pub fn drawn(route _route: Route, located _located: Located) -> Vector {
-  nowhere
-}
-
-pub fn offset_of(route _route: Route) -> Vector {
-  nowhere
-}
-
-pub fn seconds(route _route: Route) -> Float {
-  0.0
-}
-
-pub fn mode_of(route _route: Route) -> Mode {
-  Mode(number: 0, course: OnceForward, facing: ByTravel)
-}
-
-pub fn period_ms(route _route: Route) -> Option(Float) {
-  None
-}
-
-pub fn cycle_ms(route _route: Route) -> Option(Float) {
-  None
-}
-
-pub fn travelled(route _route: Route) -> List(Vector) {
-  []
-}
-
-pub fn bound(route _route: Route) -> Bound {
-  Bound(centre: nowhere, radius: 0.0)
-}
-
-pub fn arrival_ms(route _route: Route, node _node: Int) -> Float {
-  0.0
-}
-
-pub fn node_place(route _route: Route, node _node: Int) -> Vector {
-  nowhere
-}
-
+/// The nearest travelled node to a place, within `within` units: its index in the spline (the lowest
+/// when several are as near), or none.
 pub fn node_at(
-  route _route: Route,
-  place _place: Vector,
-  within _within: Float,
+  route route: Route,
+  place place: Vector,
+  within within: Float,
 ) -> Option(Int) {
-  None
+  let near =
+    span(1, route.count - 2)
+    |> list.map(fn(index) {
+      #(index, distance(point_of(route.points, index), place))
+    })
+    |> list.sort(fn(first, second) {
+      case float.compare(first.1, second.1) {
+        order.Eq -> int.compare(first.0, second.0)
+        order.Lt -> order.Lt
+        order.Gt -> order.Gt
+      }
+    })
+  case near {
+    [] -> None
+    [#(index, far), ..] ->
+      case far <=. within {
+        True -> Some(index)
+        False -> None
+      }
+  }
 }

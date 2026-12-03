@@ -81,6 +81,8 @@ import genesis_prime/data/table/spell4_valid_targets
 import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill_schematic2
@@ -131,6 +133,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - Spell4 and SpellLevel: a class's level-1 abilities (genesis_prime/shared/item/loadout).
+/// - Spline2 and Spline2Node: the routes creatures walk, with each spawn's route
+///   (genesis_prime/shared/creature/creature_route_book).
 /// - Spell4, Spell4Base, Spell4Conditions, Spell4Effects, Spell4Thresholds,
 ///   SpellPhase, SpellCoolDown and Class: the tree of casts each of those abilities
 ///   starts, the stages of a RapidTap or ChargeRelease one, and whether its caster
@@ -255,6 +259,8 @@ pub fn entries() -> List(store.Entry) {
     spell_cool_down.entry(),
     spell_level.entry(),
     spell_phase.entry(),
+    spline2.entry(),
+    spline2_node.entry(),
     target_group.entry(),
     telegraph_damage.entry(),
     tradeskill_schematic2.entry(),

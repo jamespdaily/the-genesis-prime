@@ -15,6 +15,7 @@ import genesis_prime/shared/creature/creature_route_book.{
 }
 import gleam/list
 import gleam/result
+import tools/owned_test
 
 /// A node row of a spline: id, spline, ordinal, the position, frame time and pause.
 fn node(
@@ -71,6 +72,7 @@ fn route(
 
 /// Each refused route fails the whole load and names its spawn and spline; each accepted oddity does not.
 pub fn the_route_book_refuses_an_unusable_route_and_names_it_test() -> Nil {
+  use <- owned_test.run(60_000)
   let straight = Spline2(id: 1, world_id: 51, spline_type: 0)
   let same_point = fn(ordinal_ids: Int) {
     node(ordinal_ids, 1, ordinal_ids - 1, #(5.0, 5.0, 5.0), 0.0, 0.0)
@@ -196,6 +198,7 @@ fn xs(nodes: List(creature_route.Node)) -> List(Float) {
 
 /// Nodes run by ordinal (unsigned), rows of an equal ordinal keep the table's order, and ids and gaps do not matter.
 pub fn nodes_are_ordered_by_ordinal_with_repeats_kept_test() -> Nil {
+  use <- owned_test.run(60_000)
   // Spline 6152 repeats an ordinal with equal positions; 14060 and 14061 repeat one with different positions
   // (the first row of the table stays first); a gap spline skips ordinals; the ids run in another order
   // than the ordinals, as in 135 splines of the client.
