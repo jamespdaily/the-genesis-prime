@@ -1,0 +1,387 @@
+//// The rule of the retail-record import that gives a spawned creature the auto-attacks
+//// and specials of its page (`tools/retail_creature_spell`). Expected values come from
+//// these places.
+//// - The client's Spell4 `description` marks an auto-attack: `[AUTO-ATTACK]` (the shared
+////   attacks: Spell4 44262 "Guard Humanoid Shared Scythe - Auto Attack #1", 44263 "#2",
+////   44267 the rifle's one) and `[DEPR_AUTO-ATTACK]` (Spell4 7504 "Granok_M Rifle - Ranged
+////   Auto-Attack #1", 22659 "Aurin_M - Claws - Auto-Attack #1", 22660 "#2"). The three
+////   deprecated spells have castTime 0.
+//// - 100 Spell4 rows hold the tag `DEPR_AUTO-ATTACK`: 87 start with it (86 with castTime 0,
+////   Spell4 35579 with a cast time) and 13 start `[DEPRECATED]` or `[DEPRECATE]` first
+////   (Spell4 8168, 14898).
+//// - The retail pages (Jabbithole) list Quick Shot (7504) for Corporal Bridgewater,
+////   Radiant Sharpshot, Mistymurk Guard and Dominion Guard, Slice (22659) and Dice (22660)
+////   for Wayward Guardian, Dice for Hungry Thermock Citizen. Mistymurk Guard's page lists
+////   the shared scythe attacks 44262 and 44263 and the rifle 44267 as well.
+//// - Issue 1762, decision 2026-12-03: a `[DEPR_AUTO-ATTACK]` spell is taken only for a
+////   creature with no other auto-attack row; the creatures that have one keep their rows.
+////   The untargetable hostile creatures that gain a row start to attack.
+//// - Creature2 flags bit 0 means a player cannot target the creature
+////   (`combatant.fights`): Creature2 23344 (Hungry Thermock Citizen) and 30280 (Radiant
+////   Sharpshot) have it (flags 16385), 18917 (Corporal Bridgewater) does not (147586).
+//// - The planted zone: a Jabbithole zone is a MapZone id and MapZoneWorldJoin gives its
+////   worlds, which the committed fixture does not hold, so the test puts one row.
+
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/map_zone
+import genesis_prime/data/table/map_zone_world_join
+import genesis_prime/data/table/spell4
+import genesis_prime/data/world/combatant
+import genesis_prime/root/table_loader/derivation
+import genesis_prime/root/table_loader/requirement
+import gleam/dict
+import gleam/list
+import gleam/set
+import gleam/string
+import support/client_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
+import tools/jabbithole_page.{type Page, Ability, Page}
+import tools/owned_test
+import tools/retail_creature_spell.{
+  type Outcome, Auto, AutoAttack, DeprecatedAutoAttack, Matched, NotAnAutoAttack,
+  OtherAutoAttackKept, Refused, Spawned, SpellLeftOut,
+}
+import unitest
+
+const quick_shot = 7504
+
+const slice = 22_659
+
+const dice = 22_660
+
+const savage_rip = 44_262
+
+const savage_tear = 44_263
+
+const focused_plasma_shot = 44_267
+
+const corporal_bridgewater = 18_917
+
+const hungry_thermock_citizen = 23_344
+
+const radiant_sharpshot = 30_280
+
+const wayward_guardian = 38_641
+
+const mistymurk_guard = 35_608
+
+/// The zone and world the planted MapZoneWorldJoin row joins.
+const zone = 15
+
+const world = 1
+
+/// Runs the body on the fixture's tables with MapZone empty and MapZoneWorldJoin holding the
+/// one row, built on the body's heap.
+fn on_tables(body body: fn(store.Tables) -> a) -> a {
+  let rows =
+    fixture_tables.rows()
+    |> dict.insert("MapZone", [])
+    |> dict.insert("MapZoneWorldJoin", [
+      [Integer(1), Integer(zone), Integer(world)],
+    ])
+  case
+    fixture_tables.edited(
+      rows:,
+      entries: [map_zone.entry(), map_zone_world_join.entry()],
+      requirements: requirement.all(),
+      derivations: derivation.all(),
+    )
+  {
+    Ok(edited) -> body(edited)
+    Error(error) ->
+      panic as { "the tables did not load: " <> store.describe(error) }
+  }
+}
+
+fn spell(id id: Int) -> spell4.Spell4 {
+  let assert Ok(row) =
+    spell4.get(tables: fixture_tables.shared(), id: Spell4Id(id))
+    as "the fixture holds the spell"
+  row
+}
+
+/// A page of the planted zone listing the spells in order, each at tier 1.
+fn page(name name: String, url url: String, spells spells: List(Int)) -> Page {
+  Page(
+    zone:,
+    name:,
+    url:,
+    abilities: list.map(spells, fn(id) { Ability(spell4_id: id, tier: 1) }),
+  )
+}
+
+/// The outcome of planning one creature that has its page.
+fn outcome_of(
+  tables tables: store.Tables,
+  creature_id creature_id: Int,
+  page page: Page,
+  kind_creature_ids kind_creature_ids: List(Int),
+) -> Outcome {
+  let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(creature_id))
+    as "the fixture holds the creature"
+  let outcomes =
+    retail_creature_spell.plan(
+      inputs: retail_creature_spell.Inputs(
+        tables:,
+        texts: dict.from_list([#(creature.localized_text_id_name, page.name)]),
+        pages: [page],
+        kind_creature_ids: set.from_list(kind_creature_ids),
+      ),
+      spawned: [
+        Spawned(creature_id:, world_id: world, area_id: 0, spawns: 1),
+      ],
+    )
+  let assert [outcome] = outcomes as "one creature gives one outcome"
+  outcome
+}
+
+fn matched(outcome: Outcome) -> retail_creature_spell.Outcome {
+  let assert Matched(..) = outcome as "the creature's page matched"
+  outcome
+}
+
+pub fn the_deprecated_auto_attack_spells_of_retail_pages_are_auto_attacks_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([quick_shot, slice, dice], fn(id) {
+    assert retail_creature_spell.auto_role(row: spell(id:))
+      == DeprecatedAutoAttack
+      as {
+        "Spell4 "
+        <> string.inspect(id)
+        <> " starts [DEPR_AUTO-ATTACK] and has castTime 0"
+      }
+  })
+  assert retail_creature_spell.auto_role(row: spell(id: focused_plasma_shot))
+    == AutoAttack
+    as "a [AUTO-ATTACK] spell with castTime 0 stays an auto-attack"
+}
+
+pub fn a_deprecated_auto_attack_with_a_cast_time_is_not_an_auto_attack_test() -> Nil {
+  use <- owned_test.run(5000)
+  // the same row with castTime 0 is one, so the cast time alone decides
+  assert retail_creature_spell.auto_role(row: spell(id: quick_shot))
+    == DeprecatedAutoAttack
+    as "Spell4 7504 has castTime 0"
+  fixture_tables.changed(
+    table: "Spell4",
+    id: quick_shot,
+    with: [#("castTime", Integer(1500))],
+    body: fn(edited) {
+      let assert Ok(row) = spell4.get(tables: edited, id: Spell4Id(quick_shot))
+      assert retail_creature_spell.auto_role(row:) == NotAnAutoAttack
+        as "an auto-attack strikes at once, so a cast time makes the spell a special"
+    },
+  )
+}
+
+pub fn only_a_description_that_starts_with_the_deprecated_tag_is_a_deprecated_auto_attack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tag = "DEPR_AUTO-ATTACK"
+  let tagged =
+    list.filter(spell4.all(client_tables.shared()), fn(row) {
+      string.contains(row.description, tag)
+    })
+  let starting =
+    list.filter(tagged, fn(row) {
+      string.starts_with(row.description, "[" <> tag <> "]")
+    })
+  let prefixed =
+    list.filter(tagged, fn(row) {
+      string.starts_with(row.description, "[DEPRECATED]")
+      || string.starts_with(row.description, "[DEPRECATE]")
+    })
+  assert prefixed != []
+    as "rows start [DEPRECATED] or [DEPRECATE] before the tag"
+  assert list.length(starting) + list.length(prefixed) == list.length(tagged)
+    as "every tagged row starts with the tag or with a deprecation mark"
+  list.each(prefixed, fn(row) {
+    assert retail_creature_spell.auto_role(row:) == NotAnAutoAttack
+      as { "a row starting a deprecation mark: " <> row.description }
+  })
+  list.each(starting, fn(row) {
+    let expected = case row.cast_time {
+      0 -> DeprecatedAutoAttack
+      _ -> NotAnAutoAttack
+    }
+    assert retail_creature_spell.auto_role(row:) == expected
+      as { "a row starting the tag: " <> row.description }
+  })
+}
+
+pub fn a_creature_with_another_auto_attack_keeps_its_rows_and_order_and_leaves_the_deprecated_one_out_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // Mistymurk Guard's page lists Quick Shot between the shared attacks
+  let outcome =
+    outcome_of(
+      tables:,
+      creature_id: mistymurk_guard,
+      page: page(name: "Mistymurk Guard", url: "mistymurk-guard-7", spells: [
+        focused_plasma_shot,
+        quick_shot,
+        savage_tear,
+        savage_rip,
+      ]),
+      kind_creature_ids: [],
+    )
+    |> matched
+  let assert Matched(autos:, left_out:, ..) = outcome
+  assert autos
+    == [
+      Auto(creature_id: mistymurk_guard, spell4_id: savage_rip, order_index: 0),
+      Auto(creature_id: mistymurk_guard, spell4_id: savage_tear, order_index: 1),
+      Auto(
+        creature_id: mistymurk_guard,
+        spell4_id: focused_plasma_shot,
+        order_index: 2,
+      ),
+    ]
+    as "the numbers #1, #2 then the unnumbered one, as without the deprecated spell"
+  assert left_out == [SpellLeftOut(quick_shot, OtherAutoAttackKept)]
+    as "the deprecated spell is left out for the creature that has other rows"
+}
+
+pub fn a_creature_with_only_a_deprecated_auto_attack_gets_it_as_its_row_from_its_page_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let url = "http://www.jabbithole.com/npcs/corporal-bridgewater-16"
+  let outcome =
+    outcome_of(
+      tables:,
+      creature_id: corporal_bridgewater,
+      page: page(name: "Corporal Bridgewater", url:, spells: [quick_shot]),
+      kind_creature_ids: [],
+    )
+    |> matched
+  let assert Matched(autos:, pages:, left_out:, ..) = outcome
+  assert autos
+    == [
+      Auto(
+        creature_id: corporal_bridgewater,
+        spell4_id: quick_shot,
+        order_index: 0,
+      ),
+    ]
+    as "Quick Shot is Corporal Bridgewater's one row"
+  assert list.map(pages, fn(page) { page.url }) == [url]
+    as "the row's source is the retail page"
+  assert left_out == [] as "nothing is left out"
+}
+
+pub fn wayward_guardians_deprecated_claws_keep_the_number_order_of_their_descriptions_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // the page lists Dice (#2) before Slice (#1)
+  let outcome =
+    outcome_of(
+      tables:,
+      creature_id: wayward_guardian,
+      page: page(
+        name: "Wayward Guardian",
+        url: "http://www.jabbithole.com/npcs/wayward-guardian-53",
+        spells: [dice, slice],
+      ),
+      kind_creature_ids: [],
+    )
+    |> matched
+  let assert Matched(autos:, ..) = outcome
+  assert autos
+    == [
+      Auto(creature_id: wayward_guardian, spell4_id: slice, order_index: 0),
+      Auto(creature_id: wayward_guardian, spell4_id: dice, order_index: 1),
+    ]
+    as "Auto-Attack #1 (Slice) is struck first, then #2 (Dice)"
+}
+
+pub fn a_creature_that_gains_a_deprecated_row_fights_only_when_the_fight_rule_allows_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let cases = [
+    #(hungry_thermock_citizen, "Hungry Thermock Citizen", dice),
+    #(radiant_sharpshot, "Radiant Sharpshot", quick_shot),
+  ]
+  list.each(cases, fn(entry) {
+    let #(creature_id, name, spell4_id) = entry
+    let assert Ok(creature) =
+      creature2.get(tables:, id: Creature2Id(creature_id))
+    assert !combatant.fights(
+      kill_named: set.new(),
+      has_attack_row: False,
+      creature:,
+    )
+      as { name <> " is untargetable and holds no row, so it does not fight" }
+    let outcome =
+      outcome_of(
+        tables:,
+        creature_id:,
+        page: page(name:, url: "page/" <> name, spells: [spell4_id]),
+        kind_creature_ids: [],
+      )
+      |> matched
+    let assert Matched(autos:, ..) = outcome
+    assert autos != [] as { name <> " gets its deprecated spell as a row" }
+    assert combatant.fights(
+      kill_named: set.new(),
+      has_attack_row: autos != [],
+      creature:,
+    )
+      as { name <> " fights once it holds the row" }
+    // uiFlags bit 8 draws the body dead (combatant.area_pickable): a row does not wake it
+    assert !combatant.fights(
+      kill_named: set.new(),
+      has_attack_row: True,
+      creature: creature2.Creature2(..creature, ui_flags: 256),
+    )
+      as { name <> " drawn dead still does not fight with a row" }
+  })
+}
+
+pub fn a_deprecated_auto_attack_the_load_refuses_is_left_out_with_the_loads_sentence_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // a creature with a creature_kind row of its own may hold no auto-attack row
+  let deprecated =
+    outcome_of(
+      tables:,
+      creature_id: corporal_bridgewater,
+      page: page(name: "Corporal Bridgewater", url: "page/c", spells: [
+        quick_shot,
+      ]),
+      kind_creature_ids: [corporal_bridgewater],
+    )
+    |> matched
+  let strict =
+    outcome_of(
+      tables:,
+      creature_id: mistymurk_guard,
+      page: page(name: "Mistymurk Guard", url: "page/m", spells: [
+        focused_plasma_shot,
+      ]),
+      kind_creature_ids: [mistymurk_guard],
+    )
+    |> matched
+  let assert Matched(autos: deprecated_autos, left_out: deprecated_left, ..) =
+    deprecated
+  let assert Matched(autos: strict_autos, left_out: strict_left, ..) = strict
+  assert deprecated_autos == [] && strict_autos == []
+    as "neither creature gets a row"
+  let assert [
+    SpellLeftOut(spell4_id: 7504, why: Refused(sentence: deprecated_why)),
+  ] = deprecated_left
+  let assert [SpellLeftOut(why: Refused(sentence: strict_why), ..)] =
+    strict_left
+  assert string.contains(
+    deprecated_why,
+    "has a creature_kind row naming its attack",
+  )
+    as "the load's own sentence for a creature with a kind row"
+  assert string.contains(
+    strict_why,
+    "has a creature_kind row naming its attack",
+  )
+    as "the same sentence as for an [AUTO-ATTACK] spell"
+}
