@@ -13,14 +13,22 @@
 ////   twentieth of the pairs over their first 60 s, as the full scan of a 30,000 s route cannot run.
 //// The test reads the whole files, so it is tagged `world_data` and skipped where they are missing.
 
+import genesis_prime/platform/step/step.{OwnEvent, Started, Told}
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_fight
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import map/map_support
+import shared/creature/spawn_support
+import support/connection_rule_support as support
 import support/route_notice_support as notice
+import support/route_walk_support as route_support
 import support/route_world_data
 import tools/owned_test
 import unitest
@@ -191,5 +199,76 @@ pub fn one_approached_on_the_longest_route_and_every_real_route_cost_what_the_ga
       <> " queries is "
       <> int.to_string(p99)
       <> " microseconds, the gate is 700"
+    }
+}
+
+/// The microseconds of one `Approached` to the patroller of a loop (100 units in 10 s) at 1 s, with forty near
+/// players who all stand out of range and hold an entry: the mean of 2,000 runs from the same state.
+pub fn one_input_with_forty_near_players_who_stay_still_costs_what_the_gate_allows_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(route_world_data.world_data_present())
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+    ])
+  let numbers =
+    int.range(from: 40, to: 0, with: [], run: fn(all, number) {
+      [number, ..all]
+    })
+  let #(started, _) =
+    creature.step(
+      route_support.creature_of(
+        spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+        book: Some(book),
+        unit_id: 7,
+        origin_ms: 0,
+        viewers: numbers,
+      ),
+      support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+    )
+  // Player n stands at x = 50.255 + n: 40 to 80 units from the patroller, never in its range at 1 s.
+  let state =
+    list.fold(numbers, started, fn(state, number) {
+      route_support.tell(
+        state:,
+        at_ms: 1000,
+        message: route_support.approached(
+          number:,
+          place: route_support.at(50.255 +. int.to_float(number)),
+          seq: 1,
+        ),
+      ).0
+    })
+  assert list.all(numbers, fn(number) {
+    case
+      dict.get(
+        creature_fight.entries(state: creature.fight(state)),
+        map_support.address(number:),
+      )
+    {
+      Ok(Some(_)) -> True
+      _ -> False
+    }
+  })
+    as "each of the forty holds an entry"
+  let input =
+    route_support.approached(number: 1, place: route_support.at(51.255), seq: 2)
+  let runs = 2000
+  let before = notice.microseconds()
+  list.each(list.repeat(Nil, runs), fn(_) {
+    let _ =
+      creature.step(
+        state,
+        support.input_at_ms(ms: 1000, event: OwnEvent(Told(input))),
+      )
+    Nil
+  })
+  let mean = int.to_float(notice.microseconds() - before) /. int.to_float(runs)
+  assert float.compare(mean, 40.0) == order.Lt
+    as {
+      "one input with forty near players costs "
+      <> float.to_string(mean)
+      <> " microseconds a run, the gate is 40"
     }
 }
