@@ -3344,7 +3344,15 @@ fn walk_home(
       let routed =
         creature_path.routed_at(key:, home: fighter.home, base_ms:, now_ms:)
       #(
-        State(..state, status: Resting, path: routed, aim: None),
+        // The turn is what a creature that starts on its route holds, so no turn follows the route command: the
+        // client keeps a later point turn as its rotation and the patroller would walk its route facing the spawn.
+        State(
+          ..state,
+          status: Resting,
+          path: routed,
+          aim: None,
+          turn: Fixed(facing: start_place.facing(fighter.home)),
+        ),
         path_news(was: state.path, now: routed, now_ms:),
       )
     }
@@ -3640,7 +3648,15 @@ fn walk_ended(
       let routed =
         creature_path.routed_at(key:, home: fighter.home, base_ms:, now_ms:)
       #(
-        State(..state, status: Resting, path: routed, aim: None),
+        // The turn is what a creature that starts on its route holds, so no turn follows the route command: the
+        // client keeps a later point turn as its rotation and the patroller would walk its route facing the spawn.
+        State(
+          ..state,
+          status: Resting,
+          path: routed,
+          aim: None,
+          turn: Fixed(facing: start_place.facing(fighter.home)),
+        ),
         path_news(was: state.path, now: routed, now_ms:),
       )
     }

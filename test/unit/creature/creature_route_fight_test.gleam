@@ -920,6 +920,27 @@ pub fn after_a_fight_a_patroller_runs_to_its_route_and_walks_on_test() -> Nil {
   Nil
 }
 
+/// The arrival on the route sends the route command and no turn after it: the client keeps a later turn command
+/// (kind 19, a point) as the current rotation, so a patroller would walk its route looking at its spawn point
+/// (the client read in the review of the route-return pull request, finding 2).
+pub fn the_arrival_on_the_route_sends_no_turn_after_the_route_command_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let book = book_of(mode: 2, length: 100.0)
+  let #(state, _) = on_its_route(book:)
+  let leashed = route_support.leashed_from(state:)
+  let #(_, arrived) =
+    route_support.fire(
+      state: leashed.state,
+      at_ms: leashed.arrives_at_ms,
+      timer: leashed.arrival,
+    )
+  let said = route_support.said(taken: arrived)
+  assert list.contains(said, "0x638") as "the arrival sends the route command"
+  assert list.filter(said, fn(line) { string.starts_with(line, "turn(") }) == []
+    as { "no turn follows the route command, but " <> string.inspect(said) }
+  Nil
+}
+
 /// The same message the map sends when player `number` leaves the creature's sight.
 fn died(number number: Int) -> creature.Message {
   creature.PlayerDied(by: map_support.address(number:))
