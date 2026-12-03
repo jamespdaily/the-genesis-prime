@@ -15,6 +15,7 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/content/manifest.{type Manifest, Manifest}
+import genesis_prime/platform/digest
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
@@ -528,11 +529,18 @@ pub fn a_header_without_a_manifest_or_settings_reads_as_none_and_the_defaults_an
       ",\"routes_sha256\":\"" <> good_sha <> "\"",
       "",
     )
-  let assert Error(NotALine(line: 0, ..)) =
+  // The 2026-12-02 sitting's five recordings were made before the route rows were
+  // digested: their manifest has no routes_sha256. They must stay readable
+  // (the dump tools read them); the replay refuses them as other content.
+  let assert Ok(old) =
     wire_recording.read(
       without_routes <> wire_recording.encode_closing(closing),
     )
-    as "a header recorded before the route rows were digested holds no manifest the replay could compare, so it is refused"
+    as "a header recorded before the route rows were digested still reads"
+  let assert Some(old_manifest) = old.header.content
+    as "its manifest is still there"
+  assert old_manifest.routes_sha256 == digest.of_lines([])
+    as "no recorded routes read as the digest of no route rows"
   let dev_other =
     string.replace(
       wire_recording.encode_header(whole),
