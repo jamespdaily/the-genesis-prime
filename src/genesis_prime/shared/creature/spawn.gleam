@@ -812,6 +812,24 @@ pub opaque type SummonChecks {
   )
 }
 
+/// The checks without the tables of these entries that they hold on their own heap
+/// (`table_store.without`). The checks are kept for the life of the VM in a persistent term, which
+/// holds every table they hold, so the tables only the content load reads
+/// (`server_table.content_entries`) are dropped from them: a summon reads none of them, and a
+/// read of one stops the caller.
+pub fn without_tables(
+  checks checks: SummonChecks,
+  of entries: List(table_store.Entry),
+) -> SummonChecks {
+  SummonChecks(
+    ..checks,
+    catalog: Catalog(
+      ..checks.catalog,
+      tables: table_store.without(tables: checks.catalog.tables, entries:),
+    ),
+  )
+}
+
 /// The checks a summon is made with.
 pub fn summon_checks(
   tables tables: table_store.Tables,

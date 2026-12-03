@@ -25,6 +25,8 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/spawn_source.{Summoned}
@@ -71,6 +73,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/literal_area
 import support/login_support
 import support/place_support
 import support/planted_table
@@ -1257,4 +1260,20 @@ pub fn a_table_of_exactly_one_page_and_an_empty_table_both_load_test() -> Nil {
   plant_spawns(database:, keys: [#(1, 1), #(1, 2), #(2, 3), #(2, 4), #(2, 5)])
   assert list.map(paged_keys(database:, page_size: 4), list.length) == [4, 1]
     as "a table of one page and a row gives two pages"
+}
+
+pub fn a_content_load_over_unstored_tables_holds_checks_smaller_by_the_route_tables_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let tables = character_tables.content_over(tables: character_tables.shared())
+  let #(loaded, key) = content_support.load_over(database:, tables:)
+  assert loaded == Ok(Nil) as "a migrated database loads"
+  let held = content_spawn.summon_checks(key:)
+  let undropped =
+    spawn_support.summon_checks_over(tables: character_tables.shared())
+  let route_tables = [spline2.entry(), spline2_node.entry()]
+  assert literal_area.flat_size(held)
+    + spawn_support.size_of_read(entries: route_tables)
+    < literal_area.flat_size(undropped)
+    as "the checks of the load are smaller than the checks over the same tables by more than the two route tables take, so they hold neither"
 }
