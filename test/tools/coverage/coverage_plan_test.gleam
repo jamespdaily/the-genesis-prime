@@ -18,6 +18,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -239,7 +240,7 @@ pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_re
     as "no starting ability holds a Proxy row that is not read"
 }
 
-pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read_test() -> Nil {
+pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read_unless_it_is_a_damage_row_in_an_aura_that_ends_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
@@ -255,19 +256,35 @@ pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read
     })
   assert until_removed != []
     as "the client holds periodic rows of these types that last until removed (Spell4Effects.flags bit 2)"
-  list.each(until_removed, fn(row) {
-    assert !effect_row_read.is_read(
+  let is_read = fn(row: spell4_effects.Spell4Effects) {
+    effect_row_read.is_read(
       tables:,
       sources:,
       place: place_of(row.spell_id),
       effect: row,
     )
+  }
+  // A damage row (type 8) of an aura that ends ticks to the aura's end (spell_area
+  // `damage_row_of`); every other such row has no schedule, so it is not read.
+  let #(damage_in_aura, others) =
+    list.partition(until_removed, fn(row) {
+      row.effect_type == 8
+      && result.map(
+        spell_tables.aura_columns_of(tables, row.spell_id),
+        spell_tables.ends_as_aura,
+      )
+      == Ok(True)
+    })
+  list.each(others, fn(row) {
+    assert !is_read(row)
       as {
         "row "
         <> int.to_string(row.id)
-        <> " ticks until removed, which no schedule ends, so it is not read"
+        <> " ticks until removed with no aura that ends it, so it is not read"
       }
   })
+  assert list.any(damage_in_aura, is_read)
+    as "a damage row that lasts until removed in an aura that ends is read (Telekinetic Storm's 62036 is one)"
 }
 
 pub fn a_row_aimed_by_3_5_or_7_is_never_refused_for_its_aim_test() -> Nil {

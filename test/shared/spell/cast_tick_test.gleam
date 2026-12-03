@@ -26,6 +26,7 @@ import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
@@ -52,8 +53,11 @@ import gleam/order
 import gleam/set
 import gleam/string
 import shared/quest/prerequisite_support as prerequisites
+import support/client_tables
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
+import unitest
 
 /// The planted base 3 is bag index 11 (`cast_support.abilities`).
 const bag_of_base_3 = 11
@@ -575,6 +579,119 @@ pub fn ticks_stop_at_the_node_life_of_a_spell_whose_life_is_its_longer_time_test
     == [spell_effect_tick.message_id, spell_finished.message_id]
     as "tick 3's 0x7f8 comes before the 0x7fe in the step the node ends"
   no_tick_after_finish(run:)
+}
+
+/// The damage row of Telekinetic Storm's shape (row 62036: tickTime 1000, flags bit 2, in the
+/// aura of Spell4 32828), ticking until its aura's node ends, with the delay given: the
+/// schedule is the one the area rule reads from the client's row (`spell_area.damage_row_of`),
+/// not one written here.
+fn open_damage_ticking(
+  delay_ms delay_ms: Int,
+) -> List(spell_area.TickingDamage) {
+  let tables = client_tables.shared()
+  let assert Ok(spell_area.Periodic(effect: read)) =
+    spell_area.damage_row_of(
+      tables:,
+      spell4_id: 32_828,
+      effect: spell4_effects.Spell4Effects(
+        ..spell_tables.effect_row_in(tables:, id: 62_036),
+        delay_time: delay_ms,
+      ),
+    )
+    as "the area rule reads row 62036 as a periodic damage row"
+  [
+    TickingDamage(
+      damage: DamageEffect(..surge_blow(), delay_ms:),
+      schedule: read.schedule,
+    ),
+  ]
+}
+
+/// A press of an aura of 7000 ms (`Spell4.spellDuration`, `0x1407180c0`) whose go hits creature
+/// 10 with the open damage row of this delay, run to `until_ms`.
+fn open_damage_run(delay_ms delay_ms: Int, until_ms until_ms: Int) -> Run {
+  surge_ran(
+    spell: spell_plan.Spell(..surge(), aura_ms: Some(7000)),
+    ticking: open_damage_ticking(delay_ms:),
+    answer: landed(killed: 0),
+    until_ms:,
+  )
+}
+
+pub fn an_until_removed_damage_row_in_an_aura_ticks_to_the_auras_end_and_the_node_end_follows_the_last_tick_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  // The tick times are the server's marked guess (ticking.gaps): tick k lands delay plus k
+  // times tickTime after the go, and a tick at the aura's end millisecond is kept.
+  let storm = open_damage_run(delay_ms: 1000, until_ms: 20_000)
+  assert list.map(all_ticks(run: storm), fn(tick) { tick.0 })
+    == [
+      press_ms + 2000,
+      press_ms + 3000,
+      press_ms + 4000,
+      press_ms + 5000,
+      press_ms + 6000,
+      press_ms + 7000,
+    ]
+    as "row 62036 (delay 1000, tick 1000) in a 7000 ms aura: six ticks, at 2000 to 7000 after the go, none after the aura's end"
+  let #(finished_at, effects) = finish_step(run: storm)
+  assert finished_at == press_ms + 7000
+    as "the node ends with the aura, 7000 ms after the cast's start"
+  assert ticks_and_finish(effects:)
+    == [spell_effect_tick.message_id, spell_finished.message_id]
+    as "the last tick's 0x7f8 comes before the 0x7fe in the step the node ends"
+  no_tick_after_finish(run: storm)
+  let undelayed = open_damage_run(delay_ms: 0, until_ms: 20_000)
+  assert list.map(all_ticks(run: undelayed), fn(tick) { tick.0 })
+    == [
+      press_ms + 1000,
+      press_ms + 2000,
+      press_ms + 3000,
+      press_ms + 4000,
+      press_ms + 5000,
+      press_ms + 6000,
+      press_ms + 7000,
+    ]
+    as "a row of delay 0 in the same aura: seven ticks, at 1000 to 7000 after the go"
+  // The node's end timer fires 3000 ms late: each tick due within the aura lands, in order,
+  // and none past its end.
+  let early = open_damage_run(delay_ms: 1000, until_ms: press_ms + 5500)
+  let assert Ok(#(_, last_early)) = list.last(early.steps)
+  let assert [_, #(node_end, _)] = support.started_timers(effects: last_early)
+    as "the tick that lands last arms the next tick and the node's end"
+  let #(state, raw) =
+    support.fired_raw_as(
+      caster: support.caster(),
+      state: early.state,
+      timer: node_end,
+      at: press_ms + 10_000,
+    )
+  let #(state, late_effects, _) =
+    settled(
+      caster: support.caster(),
+      state:,
+      effects: raw,
+      at: press_ms + 10_000,
+      struck: [
+        hit_ticking(unit_id: 10, ticking: open_damage_ticking(delay_ms: 1000)),
+      ],
+      answer: landed(killed: 0),
+    )
+  let late =
+    Run(
+      ..early,
+      state:,
+      steps: list.append(early.steps, [#(press_ms + 10_000, late_effects)]),
+    )
+  assert list.map(strikes_of(run: late), fn(strike) { strike.2 })
+    == [1, 2, 3, 4, 5, 6]
+    as "the late node end fires the tick due within the aura and no seventh"
+  assert ticks_and_finish(effects: late_effects)
+    |> list.last
+    == Ok(spell_finished.message_id)
+    as "the 0x7fe is the late step's last tick-or-finish frame"
+  no_tick_after_finish(run: late)
 }
 
 pub fn a_late_node_end_sends_no_tick_past_the_node_life_test() -> Nil {
