@@ -948,8 +948,11 @@ pub fn creature_row(
 ) -> Row {
   let facing = start_place.facing(place)
   let chosen =
-    creature_faction.chosen_of(factions:, creature2_id: creature.id)
-    |> result.unwrap(creature.faction_id)
+    creature_faction.faction_for(
+      factions:,
+      creature2_id: creature.id,
+      own: creature.faction_id,
+    )
   Row(
     id:,
     entity_type: creature_unit_type.entity_type(
@@ -1854,14 +1857,8 @@ fn left_out_of(
 ) -> Result(LeftOut, Nil) {
   let row = checked.row
   case
-    attackable_by(
-      catalog:,
-      player: faction_level.exile_faction,
-      unit: row.faction_id,
-    )
-    || attackable_by(
-      catalog:,
-      player: faction_level.dominion_faction,
+    faction_level.attackable_by_either(
+      levels: catalog.factions,
       unit: row.faction_id,
     ),
     list.any(creature_quest.quest_ids(checked.creature), fn(id) { id != 0 }),

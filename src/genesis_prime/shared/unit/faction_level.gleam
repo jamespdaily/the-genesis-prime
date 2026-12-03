@@ -184,6 +184,13 @@ pub fn attackable_by(
   !friendly_to(levels:, player:, unit:)
 }
 
+/// Whether a player of either faction may attack a unit of the faction: a unit Friendly to
+/// both player factions has no player to strike it (`attackable_by`).
+pub fn attackable_by_either(levels levels: Levels, unit unit: Int) -> Bool {
+  attackable_by(levels:, player: exile_faction, unit:)
+  || attackable_by(levels:, player: dominion_faction, unit:)
+}
+
 /// Which player factions a unit of the faction fights on sight: its level toward the
 /// player's faction is Hostile, 0 to 2 (`world_data.creature_disposition`).
 pub fn hostile_to_players(

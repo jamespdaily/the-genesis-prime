@@ -158,6 +158,7 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
       kind_rows: [],
       special_rows: [],
       auto_attack_rows: [],
+      retail_rows: [],
       spawns:,
       factions: creature_faction.none(),
     )

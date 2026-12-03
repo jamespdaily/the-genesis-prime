@@ -315,6 +315,15 @@ fn read(
       )
     }),
   )
+  use retail_rows <- result.try(
+    content_creature_auto_attack.retail_rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_creature_auto_attack.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   use faction_rows <- result.try(
     content_creature_faction.rows(db)
     |> result.map_error(fn(error) {
@@ -467,14 +476,16 @@ fn read(
     Error(..) -> creature_faction.taken_of(rows: faction_rows, tables:)
   }
   // A creature with no attack row of its own, that fights and has a spawn a player can
-  // attack, strikes with the shared attack of the weapon it holds: a guess built here from
-  // the tables, handed to the kinds as auto-attack rows after the table's and never stored.
+  // attack, strikes with the shared attack of the weapon it holds, else the one set the retail
+  // rows of its look hold: a guess built here from the tables and the retail rows, handed to
+  // the kinds as auto-attack rows after the table's and never stored.
   let guessed =
     creature_attack_guess.plan_of_rows(
       tables:,
       kind_rows:,
       special_rows:,
       auto_attack_rows:,
+      retail_rows:,
       spawn_rows: rows,
       factions: factions_for_spawns,
     )

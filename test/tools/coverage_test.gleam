@@ -28,13 +28,17 @@ import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
-import genesis_prime/shared/creature/creature_attack_guess
+import genesis_prime/shared/creature/creature_attack_guess.{
+  type Guess, GroupHoldsSeveralSets, Guess, HeldWeapon, LookShare,
+  NoRetailGroupMate, Punch,
+}
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_special
 import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -608,6 +612,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
       kind_rows: [],
       special_rows: [],
       auto_attack_rows: [],
+      retail_rows: [],
       spawns: [
         #(27_669, 248),
         #(27_669, 248),
@@ -665,6 +670,286 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
   })
 }
 
+pub fn the_coverage_measure_counts_look_share_guesses_by_group_size_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Look-share guesses with 1, 1, 2, 4, 5 and 9 retail group-mates (the buckets are 1, 2 to
+  // 4 and 5 or more), one held-weapon guess, and creatures that punch for the two new
+  // reasons; every count the lines must show is worked out from these values.
+  let look = fn(creature, mates, spawns) {
+    Guess(
+      creature_id: creature,
+      spells: [2605],
+      basis: LookShare(group_id: 28_300, mates:),
+      spawns:,
+      apart: None,
+    )
+  }
+  let looks = [
+    look(1, 1, 3),
+    look(2, 1, 5),
+    look(3, 2, 7),
+    look(4, 4, 11),
+    look(5, 5, 13),
+    look(6, 9, 17),
+  ]
+  let weapon =
+    Guess(
+      creature_id: 7,
+      spells: [34_062],
+      basis: HeldWeapon(creature_attack_guess.Staff),
+      spawns: 19,
+      apart: None,
+    )
+  let punches = [
+    Punch(creature_id: 8, reason: NoRetailGroupMate, spawns: 23),
+    Punch(creature_id: 9, reason: NoRetailGroupMate, spawns: 29),
+    Punch(creature_id: 10, reason: GroupHoldsSeveralSets, spawns: 31),
+  ]
+  let lines =
+    creature_attack_guess.report(derived: creature_attack_guess.Derived(
+      guesses: [weapon, ..looks],
+      punching: punches,
+    ))
+  let counts = fn(creatures: Int, spawns: Int) {
+    "creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  let in_group_of = fn(low, high) {
+    list.filter(looks, fn(guess) {
+      let assert LookShare(mates:, ..) = guess.basis
+      mates >= low && mates <= high
+    })
+  }
+  let spawns_of = fn(guesses) {
+    list.fold(guesses, 0, fn(sum, guess: creature_attack_guess.Guess) {
+      sum + guess.spawns
+    })
+  }
+  let buckets = [
+    #("1 retail group-mate", in_group_of(1, 1)),
+    #("2 to 4 retail group-mates", in_group_of(2, 4)),
+    #("5 or more retail group-mates", in_group_of(5, 1_000_000)),
+  ]
+  list.each(buckets, fn(bucket) {
+    let #(label, guesses) = bucket
+    assert guesses != []
+      as { "the case holds a creature in the bucket " <> label }
+    assert list.any(lines, fn(line) {
+      string.contains(line, "look share")
+      && string.contains(line, "(a marked guess)")
+      && string.contains(line, label <> ":")
+      && string.contains(line, counts(list.length(guesses), spawns_of(guesses)))
+    })
+      as {
+        "a line names the look share, the bucket '"
+        <> label
+        <> "' and its counts"
+      }
+  })
+  assert list.fold(buckets, 0, fn(sum, bucket) { sum + list.length(bucket.1) })
+    == list.length(looks)
+    as "the buckets hold every look-share guess once"
+  assert list.any(lines, fn(line) {
+    string.contains(line, "held weapon")
+    && string.contains(line, counts(1, weapon.spawns))
+  })
+    as "the held-weapon line counts only the held-weapon guess"
+  let punch_line = fn(reason, matching) {
+    let spawns =
+      list.fold(matching, 0, fn(sum, punch: creature_attack_guess.Punch) {
+        sum + punch.spawns
+      })
+    list.any(lines, fn(line) {
+      string.contains(line, "punching")
+      && string.contains(
+        line,
+        creature_attack_guess.describe_reason(reason:) <> ":",
+      )
+      && string.contains(line, counts(list.length(matching), spawns))
+    })
+  }
+  assert punch_line(
+    NoRetailGroupMate,
+    list.filter(punches, fn(punch) { punch.reason == NoRetailGroupMate }),
+  )
+    as "a line counts the creatures whose look group holds no retail creature"
+  assert punch_line(
+    GroupHoldsSeveralSets,
+    list.filter(punches, fn(punch) { punch.reason == GroupHoldsSeveralSets }),
+  )
+    as "a line counts the creatures whose look group holds several sets"
+}
+
+pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_basis_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Fixture creatures: 24176 (a rifle) and 11061 (nothing) each hold only a creature_special
+  // row, so no attack row of their own; 11710 (nothing) holds no row at all; 27669 (a staff)
+  // has flags bit 0, so no player can target it, and a kill objective names it.
+  use tables <- fixture_tables.changed(table: "Creature2", id: 27_669, with: [
+    #("flags", Integer(16_389)),
+  ])
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.from_list([27_669]),
+      kind_rows: [],
+      special_rows: [
+        creature_special.Row(
+          creature_id: 24_176,
+          spell4_id: 5649,
+          order_index: 0,
+          cooldown_ms: 1000,
+        ),
+        creature_special.Row(
+          creature_id: 11_061,
+          spell4_id: 5649,
+          order_index: 0,
+          cooldown_ms: 1000,
+        ),
+      ],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: [
+        #(27_669, 248),
+        #(24_176, 218),
+        #(24_176, 218),
+        #(11_061, 171),
+        #(11_710, 1441),
+      ],
+      factions: creature_faction.none(),
+    )
+  // Beside them, hand-made candidates for the cases the fixture cannot give: a creature with
+  // only a special row that takes the look share, and a kill-named creature no player can
+  // target that has an attack row of its own.
+  let claws = [2605, 2607]
+  let candidate = fn(creature_id, held, mates, has_row, apart) {
+    creature_attack_guess.Candidate(
+      creature_id:,
+      held:,
+      fights: True,
+      has_own_attack_row: has_row,
+      spawn_factions: [218],
+      look: creature_attack_guess.Look(group_id: 28_300, mates:),
+      apart:,
+    )
+  }
+  let by_hand =
+    creature_attack_guess.judge(
+      candidates: [
+        candidate(
+          12_487,
+          creature_attack_guess.NothingHeld,
+          [claws, claws],
+          False,
+          Some(creature_attack_guess.SpecialsOnly),
+        ),
+        candidate(
+          12_537,
+          creature_attack_guess.NothingHeld,
+          [],
+          True,
+          Some(creature_attack_guess.KillNamedUntargetable),
+        ),
+      ],
+      tables:,
+    )
+  let guesses = list.append(derived.guesses, by_hand.guesses)
+  let punching = list.append(derived.punching, by_hand.punching)
+  let apart_of = fn(kind, basis_is) {
+    list.filter(guesses, fn(guess) {
+      guess.apart == Some(kind) && basis_is(guess.basis)
+    })
+  }
+  let by_weapon = fn(basis) {
+    case basis {
+      HeldWeapon(..) -> True
+      LookShare(..) -> False
+    }
+  }
+  let by_look = fn(basis) { !by_weapon(basis) }
+  let ids = fn(guesses: List(Guess)) {
+    list.map(guesses, fn(guess) { guess.creature_id })
+  }
+  assert ids(apart_of(creature_attack_guess.SpecialsOnly, by_weapon))
+    == [24_176]
+    as "a guessed creature with only a special row is marked apart, by the held weapon"
+  assert ids(apart_of(creature_attack_guess.SpecialsOnly, by_look)) == [12_487]
+    as "and by the look share"
+  assert ids(apart_of(creature_attack_guess.KillNamedUntargetable, by_weapon))
+    == [27_669]
+    as "the guessed kill-named creature no player can target is marked apart"
+  assert list.sort(
+      list.map(punching, fn(punch) { punch.creature_id }),
+      int.compare,
+    )
+    == [11_061, 11_710, 12_537]
+    as "every creature that punches is left on a reason line, whatever it holds"
+  let lines =
+    creature_attack_guess.report(derived: creature_attack_guess.Derived(
+      guesses:,
+      punching:,
+    ))
+  let counts = fn(creatures: Int, spawns: Int) {
+    "creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  let spawns = fn(guesses: List(Guess)) {
+    list.fold(guesses, 0, fn(sum, guess) { sum + guess.spawns })
+  }
+  let apart_line = fn(label, basis, found) {
+    list.any(lines, fn(line) {
+      string.contains(line, label)
+      && string.contains(line, basis)
+      && string.ends_with(line, counts(list.length(found), spawns(found)))
+    })
+  }
+  assert apart_line(
+    "only a special row",
+    "the held weapon",
+    apart_of(creature_attack_guess.SpecialsOnly, by_weapon),
+  )
+    as "a line counts the special-only guesses by the held weapon, with their spawns"
+  assert apart_line(
+    "only a special row",
+    "the look share",
+    apart_of(creature_attack_guess.SpecialsOnly, by_look),
+  )
+    as "a line counts the special-only guesses by the look share"
+  assert apart_line(
+    "kill objective",
+    "the held weapon",
+    apart_of(creature_attack_guess.KillNamedUntargetable, by_weapon),
+  )
+    as "a line counts the kill-named guesses by the held weapon"
+  assert apart_line("kill objective", "the look share", [])
+    as "and a line shows none by the look share"
+  let basis_lines =
+    list.filter(lines, fn(line) {
+      string.contains(line, "not counted on the basis lines")
+    })
+  assert list.length(basis_lines) == 4 as "two kinds, each split by two bases"
+  let reason_line = fn(reason, creatures, spawns) {
+    list.any(lines, fn(line) {
+      string.contains(line, "punching")
+      && string.contains(
+        line,
+        creature_attack_guess.describe_reason(reason:) <> ":",
+      )
+      && string.ends_with(line, counts(creatures, spawns))
+    })
+  }
+  assert reason_line(creature_attack_guess.HasRow, 1, 1)
+    as "the kill-named creature with an attack row of its own stays on its line"
+  assert reason_line(NoRetailGroupMate, 2, 2)
+    as "the creature with only a special row that punches counts with the other for the same reason, 11061 with 1 spawn and 11710 with 1"
+}
+
 pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("gaps")
@@ -688,6 +973,9 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
       "no stored spawn",
       "kill objective",
       "summoned",
+      "look",
+      "retail record",
+      "two or more",
     ],
     fn(part) {
       assert string.contains(text, part) as { "the gap names '" <> part <> "'" }
