@@ -1,13 +1,16 @@
 //// What the tests of a patroller's notice share: a route built from stops, and the one-millisecond scan of
-//// `drawn_at` that the search for the next entry is checked against.
+//// `drawn_at` that the search for the next entry is checked against, and the place the route's clock has brought a
+//// walker to.
 
 import genesis_prime/data/kind/spline_kind.{type Kind}
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
+import genesis_prime/shared/creature/creature_route_phase
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import qcheck
 
 /// A route through these stops, each a place and the seconds the walk pauses there, at `speed` units a second
 /// (nodes 0 and n+1 only shape the spline: the first and last stops mirrored; a frame time is the arrival at an
@@ -135,4 +138,72 @@ fn scan_from(
     True -> Some(at_ms)
     False -> scan_from(route:, at_ms: at_ms + 1, until_ms:, target:, range:)
   }
+}
+
+/// The place the route's clock has brought the walker to at monotonic time `at_ms`: the drawn place at the elapsed
+/// time of the pass `cycles_at` counts there (the offset applied).
+pub fn walker(
+  route route: Route,
+  base_ms base_ms: Int,
+  at_ms at_ms: Int,
+) -> Vector {
+  let cycles = creature_route_phase.cycles_at(route:, base_ms:, now_ms: at_ms)
+  creature_route.drawn_at(
+    route:,
+    elapsed_ms: creature_route_phase.elapsed_ms(
+      route:,
+      base_ms:,
+      cycles:,
+      now_ms: at_ms,
+    ),
+  )
+}
+
+/// A straight leg of 100 along x from the origin, no pause.
+pub fn leg() -> List(#(Vector, Float)) {
+  [#(#(0.0, 0.0, 0.0), 0.0), #(#(100.0, 0.0, 0.0), 0.0)]
+}
+
+/// The steps a generated route is built from: along x 5 to 30, y and z either way, a pause of 0 to 2 seconds.
+pub type Step =
+  #(Int, Int, Int, Int)
+
+/// A generated route shape: the first pause in tenths of a second, one to three steps, and 1 for a curved spline.
+pub fn shapes() -> qcheck.Generator(#(Int, List(Step), Int)) {
+  let step =
+    qcheck.tuple4(
+      qcheck.bounded_int(from: 5, to: 30),
+      qcheck.bounded_int(from: -10, to: 10),
+      qcheck.bounded_int(from: -20, to: 20),
+      qcheck.bounded_int(from: 0, to: 20),
+    )
+  qcheck.tuple3(
+    qcheck.bounded_int(from: 0, to: 20),
+    qcheck.generic_list(step, qcheck.bounded_int(from: 1, to: 3)),
+    qcheck.bounded_int(from: 0, to: 1),
+  )
+}
+
+/// The stops of a generated shape: the origin with the first pause, then each step's place and pause (tenths of a
+/// second) from the one before.
+pub fn stops_of(
+  first_pause first_pause: Int,
+  steps steps: List(Step),
+) -> List(#(Vector, Float)) {
+  let origin = #(0.0, 0.0, 0.0)
+  let #(_, stops) =
+    list.fold(
+      steps,
+      #(origin, [#(origin, int.to_float(first_pause) /. 10.0)]),
+      fn(held, step) {
+        let #(at, stops) = held
+        let next = #(
+          at.0 +. int.to_float(step.0),
+          at.1 +. int.to_float(step.1),
+          at.2 +. int.to_float(step.2),
+        )
+        #(next, list.append(stops, [#(next, int.to_float(step.3) /. 10.0)]))
+      },
+    )
+  stops
 }

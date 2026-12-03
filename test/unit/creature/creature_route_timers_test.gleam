@@ -830,3 +830,121 @@ pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_i
     })
   assert last_ms >= 1000 as "the clock moved on"
 }
+
+/// The milliseconds after which the first line `start 0 after N` of the step starts the route timer, or none.
+fn route_timer_start(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> Option(Int) {
+  let prefix = "start 0 after "
+  list.find_map(route_support.timer_lines(taken:), fn(line) {
+    case string.starts_with(line, prefix) {
+      True -> int.parse(string.drop_start(line, string.length(prefix)))
+      False -> Error(Nil)
+    }
+  })
+  |> option.from_result
+}
+
+pub fn a_one_way_patroller_that_rejoins_has_its_route_timer_armed_for_the_pass_end_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A one-way route (mode 0) of a leg of 100 at 10 a second restarts every 10 s. Struck at 5 s and leashed at 20 s,
+  // the creature runs back and reaches the walker at 25.25 s (52.5); the pass ends at 30 s, 4,750 ms later.
+  // A route that loops (mode 2) repeats by itself, so it needs no timer.
+  list.each(
+    [
+      #("one-way, mode 0", 0, Some(4750)),
+      #("back and forth, mode 2", 2, None),
+    ],
+    fn(row) {
+      let #(label, mode, expected) = row
+      let book =
+        route_support.installed([
+          route_support.plain(spawn: 1, mode:, speed: 10.0),
+        ])
+      let #(state, _) = started(book: Some(book))
+      let leashed = route_support.leashed_from(state:)
+      let #(state, arrived) =
+        route_support.fire(
+          state: leashed.state,
+          at_ms: leashed.arrives_at_ms,
+          timer: leashed.arrival,
+        )
+      let assert creature_path.Routed(..) =
+        creature_fight.path_of(state: creature.fight(state))
+        as { label <> ": it is on its route" }
+      case expected, route_timer_start(taken: arrived) {
+        Some(due), Some(after_ms) -> {
+          assert int.absolute_value(after_ms - due) <= 5
+            && list.take_while(
+              route_support.timer_lines(taken: arrived),
+              fn(line) { !string.starts_with(line, "start 0 ") },
+            )
+            == ["cancel 0"]
+            as {
+              label
+              <> ": the route timer is started for the pass end, after one cancel (the shell may not start a running id)"
+            }
+        }
+        None, None -> Nil
+        _, _ ->
+          panic as {
+            label <> ": the route timer is armed or not as the mode says"
+          }
+      }
+    },
+  )
+}
+
+pub fn a_patroller_that_leaves_and_rejoins_leaves_one_route_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+    ])
+  let #(state, begun) = started(book: Some(book))
+  let leashed = route_support.leashed_from(state:)
+  let #(_, arrived) =
+    route_support.fire(
+      state: leashed.state,
+      at_ms: leashed.arrives_at_ms,
+      timer: leashed.arrival,
+    )
+  let steps = list.flatten([[begun], leashed.steps, [arrived]])
+  // The timer is cancelled at the first strike, started at the rejoin, and runs once at the end.
+  let #(_, _, wrong) =
+    list.fold(steps, #(False, 0, []), fn(held, taken) {
+      let #(running, index, wrong) = held
+      let lines = route_support.timer_lines(taken:)
+      let started_without_cancel =
+        list.any(lines, fn(line) { string.starts_with(line, "start 0 ") })
+        && running
+        && list.take_while(lines, fn(line) {
+          !string.starts_with(line, "start 0 ")
+        })
+        != ["cancel 0"]
+      let running =
+        list.fold(lines, running, fn(running, line) {
+          case line {
+            "cancel 0" -> False
+            _ ->
+              case string.starts_with(line, "start 0 ") {
+                True -> True
+                False -> running
+              }
+          }
+        })
+      #(running, index + 1, case started_without_cancel {
+        True -> [index, ..wrong]
+        False -> wrong
+      })
+    })
+  assert wrong == []
+    as "no step starts the route timer while it runs: each start follows a cancel"
+  assert route_support.running(steps: [begun]) == [0]
+    && !list.contains(route_support.running(steps: [begun, ..leashed.steps]), 0)
+    && list.contains(route_support.running(steps:), 0)
+    as "it runs from the start, not after the fight, and once more at the rejoin"
+  assert list.contains(route_support.timer_lines(taken: arrived), "cancel 0")
+    && route_timer_start(taken: arrived) != None
+    as "the rejoin cancels and starts it in one step"
+}
