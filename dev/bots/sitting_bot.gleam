@@ -868,7 +868,9 @@ fn events_of(frame: Frame) -> List(Event) {
         game_client.PlayerCreated(unit:) -> [
           UnitShown(unit_id: unit.unit_id, name: unit.name),
         ]
-        game_client.CreatureCreated(..) | game_client.ObjectCreated(..) -> []
+        game_client.GhostCreated(..)
+        | game_client.CreatureCreated(..)
+        | game_client.ObjectCreated(..) -> []
       }
     }
     0x0638 -> {

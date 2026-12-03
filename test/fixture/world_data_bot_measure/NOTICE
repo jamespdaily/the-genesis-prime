@@ -1,0 +1,8 @@
+test/fixture/world_data_bot_measure/spawn.tsv holds the header, the rows of
+test/fixture/world_data_tutorial_path/spawn.tsv (see the NOTICE beside them), and every row of
+spawn.tsv of the wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge,
+path world-data/spawn.tsv) whose world_id is 426 (738 rows, the Northern Wilds landing world of
+the Exile) or 1387 (1,586 rows, the Levian Bay landing world of the Dominion), copied as they
+are, in the file's order, under that repository's licence, the GNU Affero General Public License,
+version 3 (the same as this project's). The bot measure's server loads them so that the bots
+that play on past the landing meet the world's own creatures.

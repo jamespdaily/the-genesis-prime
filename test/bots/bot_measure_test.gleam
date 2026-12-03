@@ -9,6 +9,7 @@
 ////   is a change; a route of another name is not comparable.
 
 import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
+import bots/game_client
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
@@ -19,6 +20,7 @@ import simplifile
 import support/fixture_tables
 import support/game_wire_support
 import support/quest_plan_support
+import support/tutorial_bot_support
 import tools/owned_test
 
 fn medic(reached reached: Int) -> bot_measure.Measured {
@@ -27,6 +29,9 @@ fn medic(reached reached: Int) -> bot_measure.Measured {
     route: "tutorial_script",
     reached:,
     ended: Finished,
+    level: 1,
+    last_quest: 0,
+    after_landing: 0,
   )
 }
 
@@ -39,6 +44,9 @@ fn warrior(
     route: "tutorial_script",
     reached:,
     ended: Stopped(reason:),
+    level: 1,
+    last_quest: 0,
+    after_landing: 0,
   )
 }
 
@@ -313,4 +321,172 @@ pub fn a_row_is_measured_against_its_factions_route_test() -> Nil {
   assert bot_measure.route_name(faction_id: bot_measure.dominion_faction)
     != bot_measure.route_name(faction_id: bot_measure.exile_faction)
     as "a Dominion line is not comparable with an Exile's"
+}
+
+/// A Medic Exile run that reached all 56 checkpoints, with the columns past the landing.
+fn past_the_landing(
+  level level: Int,
+  last_quest last_quest: Int,
+  after_landing after_landing: Int,
+  ended ended: bot_measure.Ended,
+) -> bot_measure.Measured {
+  Measured(..medic(reached: 56), level:, last_quest:, after_landing:, ended:)
+}
+
+pub fn a_run_is_less_far_by_checkpoints_then_quests_finished_after_the_landing_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Decision 2026-12-02: once the checkpoints are equal, a quest finished after the landing
+  // is progress.
+  let baseline =
+    past_the_landing(
+      level: 3,
+      last_quest: 3741,
+      after_landing: 5,
+      ended: Finished,
+    )
+  let stopped = Stopped(reason: "no spawn row of Creature2 12737")
+  let cases = [
+    #(
+      Measured(..baseline, reached: 55, after_landing: 9),
+      Error(bot_measure.Regression(
+        baseline:,
+        measured: Measured(..baseline, reached: 55, after_landing: 9),
+      )),
+      "fewer checkpoints, whatever follows",
+    ),
+    #(
+      Measured(..baseline, after_landing: 4),
+      Error(bot_measure.Regression(
+        baseline:,
+        measured: Measured(..baseline, after_landing: 4),
+      )),
+      "equal checkpoints and fewer quests after the landing",
+    ),
+    #(
+      Measured(..baseline, level: 4),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, level: 4),
+      )),
+      "equal checkpoints and quests and another level",
+    ),
+    #(
+      Measured(..baseline, last_quest: 3480),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, last_quest: 3480),
+      )),
+      "another last quest",
+    ),
+    #(
+      Measured(..baseline, ended: stopped),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, ended: stopped),
+      )),
+      "another stop",
+    ),
+    #(baseline, Ok(Nil), "equal in everything"),
+    #(
+      Measured(..baseline, after_landing: 6),
+      Error(bot_measure.Gain(
+        baseline:,
+        measured: Measured(..baseline, after_landing: 6),
+      )),
+      "more quests after the landing",
+    ),
+    #(
+      Measured(..baseline, route: "dominion_tutorial_script", after_landing: 9),
+      Error(bot_measure.NotComparable(
+        baseline:,
+        measured: Measured(
+          ..baseline,
+          route: "dominion_tutorial_script",
+          after_landing: 9,
+        ),
+      )),
+      "another route name",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(measured, expected, why) = row
+    assert bot_measure.compare_row(baseline:, measured:) == expected as why
+  })
+  let gain = Measured(..baseline, after_landing: 6)
+  let text =
+    bot_measure.describe_mismatch(bot_measure.Gain(baseline:, measured: gain))
+  assert string.contains(text, "\t3\t3741\t6")
+    as {
+      "the line printed for a gain holds the level, last quest and quests: "
+      <> text
+    }
+}
+
+pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
+  use <- owned_test.run(5000)
+  let finished =
+    past_the_landing(
+      level: 3,
+      last_quest: 3741,
+      after_landing: 5,
+      ended: Finished,
+    )
+  let stopped =
+    Measured(
+      ..finished,
+      ended: Stopped(reason: "10528: turn in at 53532 or 53533"),
+    )
+  let text =
+    bot_measure.baseline_line(finished)
+    <> "\n"
+    <> bot_measure.baseline_line(stopped)
+    <> "\n"
+  assert string.contains(
+    bot_measure.baseline_line(finished),
+    "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5",
+  )
+    as "the columns come after the ending, in order: level, last quest, quests after the landing"
+  assert bot_measure.parse_baseline(text) == Ok([finished, stopped])
+    as "the lines round-trip"
+  assert bot_measure.parse_baseline(
+      "Medic Exile\ttutorial_script\t56\tfinished\n",
+    )
+    == Error(bot_measure.BadLine("Medic Exile\ttutorial_script\t56\tfinished"))
+    as "a line of the old four columns is refused"
+}
+
+pub fn the_levels_and_the_last_quest_come_from_the_frames_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x938 stat 10 is the level (`game_client.LevelIs`); only the bot's own unit counts, the
+  // unit of the player the entry's 0x262 creates. 0x35C state 3 tells a quest Completed.
+  let entry =
+    tutorial_bot_support.entry_with(
+      quest_id: 10_513,
+      bag: tutorial_bot_support.medic_bag,
+    )
+  let own = game_client.unit_create_player_in(frames: entry).unit_id
+  let frames =
+    list.flatten([
+      [quest_plan_support.entered_world()],
+      entry,
+      [
+        quest_plan_support.level_told(unit: own, level: 1),
+        quest_plan_support.told(quest: 10_513, state: 3),
+        quest_plan_support.entered_world(),
+        quest_plan_support.told(quest: 10_528, state: 3),
+        quest_plan_support.level_told(unit: own, level: 2),
+        quest_plan_support.level_told(unit: own + 1, level: 9),
+        quest_plan_support.told(quest: 3479, state: 3),
+        quest_plan_support.told(quest: 3479, state: 3),
+        quest_plan_support.told(quest: 3480, state: 1),
+      ],
+    ])
+  assert bot_measure.level_reached(frames:) == 2
+    as "the last level told of the bot's own unit, not another unit's"
+  assert bot_measure.last_quest(frames:) == 3479
+    as "the last quest told Completed, not one told Accepted"
+  assert bot_measure.finished_after_landing(frames:) == 2
+    as "10528 and 3479 after the landing's 0xAD, 3479 once"
+  assert bot_measure.finished_after_landing(frames: entry) == 0
+    as "no landing, none after it"
 }
