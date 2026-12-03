@@ -326,6 +326,7 @@ pub fn advance(
       advanced:,
       tables:,
       event:,
+      reused:,
       credited: credited_a_new_unit,
     )
   case event, credited_a_new_unit {
@@ -355,11 +356,15 @@ pub fn advance(
 /// The log after a use of a creature linked to open collect objectives remembered the object
 /// for each (`collect_source.linked_uses`), and whether it did for any: the use gives the
 /// item once for each object, as a type 5 use counts once, and the object is released after
-/// it. A collect objective takes no progress from a use, so it sends none (`quest_log.use_remembered`).
+/// it. A collect objective in `reused` (`objective_units.reused`) has fewer creatures than its
+/// count, so its object is neither remembered nor released: it gives its item at each use, as
+/// a type 5 objective in `reused` counts again. A collect objective takes no progress from a
+/// use, so it sends none (`quest_log.use_remembered`).
 fn collect_uses_remembered(
   advanced advanced: Advanced,
   tables tables: table_store.Tables,
   event event: Event,
+  reused reused: Set(Int),
   credited credited: Bool,
 ) -> #(Advanced, Bool) {
   case event {
@@ -371,6 +376,10 @@ fn collect_uses_remembered(
           target:,
           spawn: unit.spawn_id,
         )
+        |> list.filter(fn(found) {
+          let #(_, _, objective, _) = found
+          !set.contains(reused, objective.objective_id)
+        })
       let log =
         list.fold(linked, advanced.log, fn(log, found) {
           let #(quest_id, index, _, _) = found
@@ -383,10 +392,10 @@ fn collect_uses_remembered(
         })
       #(Advanced(..advanced, log:), credited || linked != [])
     }
-    Used(by_item: True, ..)
-    | TalkedTo(..)
-    | Killed(..)
-    | Cast(..) -> #(advanced, credited)
+    Used(by_item: True, ..) | TalkedTo(..) | Killed(..) | Cast(..) -> #(
+      advanced,
+      credited,
+    )
   }
 }
 

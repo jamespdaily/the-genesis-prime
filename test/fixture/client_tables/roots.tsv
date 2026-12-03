@@ -2239,3 +2239,61 @@ Prerequisite	23712	class and base faction of a reward track milestone row	contra
 Prerequisite	23713	class and base faction of a reward track milestone row	contract_track_test
 Prerequisite	23714	class and base faction of a reward track milestone row	contract_track_test
 Prerequisite	23715	class and base faction of a reward track milestone row	contract_track_test
+Quest2	3503	collect quest, objective 4511 (item 6497, count 1), linked by Creature2 11277, marker 7751 in World 22	objective_spawn_test, character_collect_test
+Quest2	3663	collect quest, objective 4742 (idx 1, item 6891) linked by Creature2 12392, markers 8741 to 8743 in World 22	objective_spawn_test, character_collect_test
+Quest2	3619	collect quest, objective 4664 (idx 3, item 6876, count 10) linked by Creature2 12209 and 12328, markers 8406 to 8408 in World 22	objective_spawn_test, character_collect_test
+Quest2	3626	collect quest, objectives 4652 to 4654 linked by Creature2 11898 to 11900, marker 8527 in World 22 and instance 860 markers	objective_spawn_test, character_collect_test
+Quest2	3185	collect quest, objective 4130 linked by Creature2 9695, markers 6935 and 6936 in World 790 (no stored spawn)	objective_spawn_test, character_collect_test
+Quest2	9083	collect quest, objective 16431 (item 34058, count 1) linked to Creature2 53310 through Prerequisite 23462, marker 42009 in World 51	objective_spawn_test, character_collect_test
+Quest2	9102	collect quest, objective 16446 (item 34058, count 1) linked to Creature2 53449 through Prerequisite 24235, marker 42773 in World 22	objective_spawn_test, character_collect_test
+Quest2	3292	collect quest, objective 4275 linked by Creature2 10218 (factionId 539), marker 7151 in World 790	objective_spawn_test, character_collect_test
+Quest2	4645	collect quest, objective 6372 linked by Creature2 17129 (factionId 170), markers 12668 and 12669 in World 825	objective_spawn_test, character_collect_test
+Quest2	6646	collect quest, objective 11552 (item 17646, count 5) linked by Creature2 31760, marker 24485 in World 22	objective_spawn_test, character_collect_test
+Quest2	4943	collect quest, objective 6985 (item 12601, count 5) linked by Creature2 18854, marker 13677 in World 426	objective_spawn_test, character_collect_test
+Creature2	11277	creature linked to a collect objective of quest 3503 objective 0	objective_spawn_test, character_collect_test
+Creature2	12209	creature linked to a collect objective of quest 3619 objective 3	objective_spawn_test, character_collect_test
+Creature2	12328	creature linked to a collect objective of quest 3619 objective 3	objective_spawn_test, character_collect_test
+Creature2	11898	creature linked to a collect objective of quest 3626 objective 0	objective_spawn_test, character_collect_test
+Creature2	11899	creature linked to a collect objective of quest 3626 objective 1	objective_spawn_test, character_collect_test
+Creature2	11900	creature linked to a collect objective of quest 3626 objective 2	objective_spawn_test, character_collect_test
+Creature2	12392	creature linked to a collect objective of quest 3663 objective 1	objective_spawn_test, character_collect_test
+Creature2	31760	creature linked to a collect objective of quest 6646 objective 0	objective_spawn_test, character_collect_test
+Creature2	18854	creature linked to a collect objective of quest 4943 objective 0	objective_spawn_test, character_collect_test
+Creature2	9695	creature linked to a collect objective of quest 3185 objective 0	objective_spawn_test, character_collect_test
+Creature2	10218	creature linked to a collect objective of quest 3292 objective 0	objective_spawn_test, character_collect_test
+Creature2	17129	creature linked to a collect objective of quest 4645 objective 0	objective_spawn_test, character_collect_test
+Creature2	53310	creature linked to a collect objective of quest 9083 objective 0 through Prerequisite 23462	objective_spawn_test, character_collect_test
+Creature2	53449	creature linked to a collect objective of quest 9102 objective 0 through Prerequisite 24235	objective_spawn_test, character_collect_test
+Item2	6497	the item of objective 4511 (quest 3503)	character_collect_test
+Item2	6876	the item of objective 4664 (quest 3619)	character_collect_test
+Item2	6891	the item of objective 4742 (quest 3663)	character_collect_test
+Item2	6875	the item of objective 4652 (quest 3626)	character_collect_test
+Item2	6752	the item of objective 4653 (quest 3626)	character_collect_test
+Item2	6753	the item of objective 4654 (quest 3626)	character_collect_test
+Item2	6053	the item of objective 4130 (quest 3185)	objective_spawn_test
+Item2	6217	the item of objective 4275 (quest 3292)	objective_spawn_test
+Item2	12406	the item of objective 6372 (quest 4645)	objective_spawn_test
+Item2	34058	the item of objectives 16431 and 16446 (quests 9083 and 9102)	character_collect_test
+Item2	17646	the item of objective 11552 (quest 6646)	character_collect_test
+Item2	12601	the item of objective 6985 (quest 4943)	character_collect_test
+WorldLocation2	7751	marker of the collect objective of quest 3503 in World 22	objective_spawn_test
+WorldLocation2	8741	marker of the collect objective of quest 3663 in World 22	objective_spawn_test
+WorldLocation2	8742	marker of the collect objective of quest 3663 in World 22	objective_spawn_test
+WorldLocation2	8743	marker of the collect objective of quest 3663 in World 22	objective_spawn_test
+WorldLocation2	8406	marker of the collect objective of quest 3619 in World 22	objective_spawn_test
+WorldLocation2	8407	marker of the collect objective of quest 3619 in World 22	objective_spawn_test
+WorldLocation2	8408	marker of the collect objective of quest 3619 in World 22	objective_spawn_test
+WorldLocation2	8527	marker of the collect objective of quest 3626 in World 22	objective_spawn_test
+WorldLocation2	8652	marker of the collect objective of quest 3626 in instance 860	objective_spawn_test
+WorldLocation2	8653	marker of the collect objective of quest 3626 in instance 860	objective_spawn_test
+WorldLocation2	8654	marker of the collect objective of quest 3626 in instance 860	objective_spawn_test
+WorldLocation2	6935	marker of the collect objective of quest 3185 in World 790	objective_spawn_test
+WorldLocation2	6936	marker of the collect objective of quest 3185 in World 790	objective_spawn_test
+WorldLocation2	42009	marker of the collect objective of quest 9083 in World 51	objective_spawn_test
+WorldLocation2	42773	marker of the collect objective of quest 9102 in World 22	objective_spawn_test
+WorldLocation2	7151	marker of the collect objective of quest 3292 in World 790	objective_spawn_test
+WorldLocation2	12668	marker of the collect objective of quest 4645 in World 825	objective_spawn_test
+WorldLocation2	12669	marker of the collect objective of quest 4645 in World 825	objective_spawn_test
+WorldLocation2	24485	marker of the collect objective of quest 6646 in World 22	objective_spawn_test
+WorldLocation2	13677	marker of the collect objective of quest 4943 in World 426	objective_spawn_test
+WorldLocation2	29763	marker of the collect objective of quest 7422 (served by a stored row)	objective_spawn_test
