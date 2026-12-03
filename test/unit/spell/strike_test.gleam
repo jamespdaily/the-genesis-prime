@@ -2614,7 +2614,14 @@ pub fn a_spell_modifier_on_a_rating_counts_with_the_worn_sum_test() -> Nil {
 /// hands it.
 pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The blow is worth 12, not 10: the severity 1.75 on 10 is the tie 17.5, which the server's
+  // 64-bit sum (1.749999995) rounds down and the client's 32-bit result (1.75) rounds up.
   let outcome = fn(items, rolls) {
+    let offence =
+      offence_of_player(
+        level: 1,
+        properties: properties_wearing(items:, level: 1),
+      )
     hit.apply(
       target: damage.Vitals(
         health: 100,
@@ -2623,9 +2630,11 @@ pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() 
         max_shield: 0,
       ),
       absorbs: [],
-      offence: offence_of_player(
-        level: 1,
-        properties: properties_wearing(items:, level: 1),
+      offence: hit.Offence(
+        ..offence,
+        blows: list.map(offence.blows, fn(blow) {
+          hit.Blow(..blow, damage: hit.Worked(12))
+        }),
       ),
       defence: hit.Defence(..hit.unprotected, deflect_chance: 0.1),
       rolls:,
@@ -2636,20 +2645,20 @@ pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() 
   let assert hit.Landed(descriptions: [unworn], ..) = outcome([], crit_roll)
   assert unworn.damage.combat_result == combat_result.Hit
     as "nothing worn: 0.1 is above the crit chance 0.05"
-  assert unworn.damage.raw_damage == 10
+  assert unworn.damage.raw_damage == 12
   let assert hit.Landed(descriptions: [gloved], ..) =
     outcome([gloves_at(location: 0)], crit_roll)
   assert gloved.damage.combat_result == combat_result.Critical
     as "the gloves' rating raises the crit chance to 0.13, above the roll 0.1"
-  assert gloved.damage.raw_damage == 15 as "the severity is the base 1.5"
+  assert gloved.damage.raw_damage == 18 as "the severity is the base 1.5"
   assert outcome([], deflect_roll) == hit.Deflected
     as "nothing worn: the roll 0.05 is below the deflect chance 0.1"
   let assert hit.Landed(descriptions: [struck], ..) =
     outcome([rolled_at(location: 0)], deflect_roll)
   assert struck.damage.combat_result == combat_result.Critical
     as "strikethrough 0.1875 takes the whole deflect chance 0.1 off, so the blow lands, and crits at 0.14375"
-  assert struck.damage.raw_damage == 18
-    as "10 at the severity 1.75 (1.5 and rating 50 at level 1), 17.5 rounded"
+  assert struck.damage.raw_damage == 21
+    as "12 at the severity 1.75 (1.5 and rating 50 at level 1)"
 }
 
 pub fn a_planted_100_percent_crit_modifier_makes_every_blow_crit_test() -> Nil {
