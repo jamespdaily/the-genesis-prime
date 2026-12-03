@@ -4085,8 +4085,9 @@ pub fn a_viewer_that_arrives_mid_fight_is_created_with_the_tag_and_sent_no_0x93e
     })
       as { name <> ": the arrival news holds no 0x93e" }
   })
-  // A creature rebuilt after its process crashed is Resting with no tag: its viewers get a new
-  // create with none.
+  // A new creature process (`Started`: what a crash rebuilds, since the map sends `Gone` to each
+  // viewer and starts a unit) holds no tag, so the create it sends each viewer carries none. This
+  // row proves the create of a new state; the crash itself is the map's (`creature.gleam`).
   let #(rebuilt, started) =
     feed(
       state: creature_for(viewers: [ConnectionId(2), ConnectionId(5)]),

@@ -11061,6 +11061,16 @@ pub fn the_tag_clears_when_the_fight_ends_and_tells_the_viewers_test() -> Nil {
     )
   assert tag_lines(released) == [] && tagger(state) == 50
     as "the tagger is unseen while player 2 still fights: the tag stays (marked guess)"
+  let #(state, both) = tagged_by_five_and_fought_by_two()
+  assert tagger(state) == 50 && tag_lines(both) == []
+  let #(state, died) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.PlayerDied(by: map_support.address(number: 5)),
+    )
+  assert tag_lines(died) == [] && tagger(state) == 50
+    as "the tagger dies while player 2 still fights: the tag stays (marked guess)"
   // A fight after a leash tags its own first striker: player 5's leash ends, the creature walks
   // home, and player 2's strike starts the next fight.
   let #(state, left) =
