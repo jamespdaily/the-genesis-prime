@@ -117,17 +117,17 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
   let entered = world_entry.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
   let rows = [
-    #("the friend invites", "no friend is stored"),
-    #("the account friends", "no friend is stored"),
-    #("achievements", "empty list changes nothing"),
-    #("mail", "empty inbox"),
+    #("friend invites", "no friend is stored"),
+    #("account friends", "no friend is stored"),
+    #("achievements", "stores no progress"),
+    #("mail", "stores no mail"),
     #("challenge", "Challenge table"),
-    #("path", "PathEpisode"),
-    #("collectibles", "no message the window waits for"),
-    #("costume", "0xD9"),
-    #("professions", "0x856"),
-    #("display name", "account's name"),
-    #("reward track", "Contracts"),
+    #("path log", "PathEpisode"),
+    #("collectibles", "the client waits for no message"),
+    #("costume", "decompile of it failed"),
+    #("professions", "a tradeskill step owns it"),
+    #("display name", "no account name"),
+    #("reward track", "RewardTrack tables"),
   ]
   list.each(rows, fn(row) {
     let #(list_name, reason) = row

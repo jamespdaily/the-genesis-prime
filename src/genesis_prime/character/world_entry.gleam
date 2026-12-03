@@ -165,6 +165,9 @@ import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/friendship_list.{FriendshipList}
+import genesis_prime/data/message/friendship_presence
+import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_path.{PlayerPath}
@@ -1487,11 +1490,35 @@ fn character_state_sent(entry entry: Entry) -> List(Effect) {
   }
 }
 
-/// The friends list and the player's own status for a play, and nothing for a join from inside
-/// the world.
+/// 0x3BE and 0x3A6 for a play, and nothing for a join from inside the world. The client keeps
+/// the friendship lists in its game object, which a play makes new and the Holocrypt's join
+/// keeps (`opcode.0x3be`, `opcode.0x3a6`). The list is empty, a count of 0, which is all the
+/// Social window waits for; the status has no note or display name (no account name is stored),
+/// presence Available and the stranger-invite flag off. The status goes with the list because
+/// the Add Friend button formats its display name (a text of no characters is not nil).
 fn login_lists_sent(entry entry: Entry) -> List(Effect) {
   case entry {
-    PlayEntry(..) -> []
+    PlayEntry(..) -> [
+      Send(Frame(
+        message_id: friendship_list.message_id,
+        body: bit_stream.must(
+          FriendshipList(entries: []),
+          friendship_list.encode,
+        ),
+      )),
+      Send(Frame(
+        message_id: friendship_status.message_id,
+        body: bit_stream.must(
+          FriendshipStatus(
+            public_note: "",
+            display_name: "",
+            presence: friendship_presence.Available,
+            ignore_stranger_invites: 0,
+          ),
+          friendship_status.encode,
+        ),
+      )),
+    ]
     InWorldEntry(..) -> []
   }
 }
@@ -1753,6 +1780,46 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "that the reward properties (0x92C) belong right after the player's creation (0x19B): the client's code does not show it, so the place is the server's",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F, 0x3A5): the server sends none, since no friend is stored and the client's lists start empty",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the achievements list (0xAE): an empty list changes nothing in the client, and the server stores no progress to send",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the mail list (0x5A3): the client's empty inbox needs no message, and the server stores no mail",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the challenge records (0xC7): they need the Challenge table, which the server does not load, and a state of the player's challenges",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the path log episodes (0x6B4, 0x6B5): they need the PathEpisode table, which the server does not load, and a state of the player's episodes",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the collectibles lists (datacubes, the galactic archive, pet flair, fortune cards): the client waits for no message and the server stores no unlock",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the professions list (0x856): it was not read to the field, and a tradeskill step owns it",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the display name and the public note of the player's own status (0x3A6): both are sent blank, since the server holds no account name or note to send and the source of the name is not decided",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "the reward track slots of Contracts (0x7D3): the window needs an active PvP and an active PvE track, which need the RewardTrack tables and a stored state, so Contracts still raises its add-on error",
     ),
   ]
 }
