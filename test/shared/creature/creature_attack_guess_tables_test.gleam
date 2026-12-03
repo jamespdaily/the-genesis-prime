@@ -13,14 +13,11 @@
 //// Skipped where the client's tables are not on the machine.
 
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{
-  Creature2Id, Item2TypeId, ItemDisplayId, Spell4Id,
-}
+import genesis_prime/data/table/id.{Item2TypeId, ItemDisplayId, Spell4Id}
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
-import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_attack_guess.{
   Claws, OneHandSword, Pistols, Rifle, ShockPaddles, Staff, TwoHandSword,
 }
@@ -166,23 +163,21 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
     )
   assert derived.guesses != []
     as "the real tables give some creature a held-weapon guess"
-  list.each(derived.guesses, fn(guess) {
-    let assert Ok(creature) =
-      creature2.get(tables:, id: Creature2Id(guess.creature_id))
-    list.each(guess.spells, fn(spell4_id) {
-      assert creature_attack.loadable(
-          tables:,
-          spell4_id:,
-          difficulty: creature.creature2_difficulty_id,
-        )
-        == Ok(Nil)
-        as {
-          "Spell4 "
+  // A guess the creature cannot strike with is moved to the punching list as
+  // `GuessRefused`, so a guess that stays has already loaded at its difficulty.
+  list.each(derived.punching, fn(punched) {
+    case punched.reason {
+      creature_attack_guess.GuessRefused(spell4_id:, rule:) ->
+        panic as {
+          "Creature2 "
+          <> int.to_string(punched.creature_id)
+          <> " has its guessed Spell4 "
           <> int.to_string(spell4_id)
-          <> " loads for Creature2 "
-          <> int.to_string(guess.creature_id)
+          <> " refused: "
+          <> rule
         }
-    })
+      _ -> Nil
+    }
   })
   assert list.length(derived.guesses) + list.length(derived.punching)
     == list.length(list.unique(list.map(spawns, fn(spawn) { spawn.0 })))

@@ -495,7 +495,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures with no attack row of their own",
-      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature, and the coverage measure counts each such creature by reason. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell. A creature that fights only through a look it shares, a species word, a turret or a no-strike rule is not read for a guess",
+      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature, and the coverage measure counts each such creature by reason. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell. A creature that fights only through a look it shares, a species word, a turret or a no-strike rule is not read for a guess. A creature with no stored spawn, one placed only by a kill objective or summoned, is not read for a guess either, so it punches",
     ),
   ]
 }

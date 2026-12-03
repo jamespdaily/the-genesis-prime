@@ -685,6 +685,9 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
       "no shared attack",
       "punch",
       "marked guess",
+      "no stored spawn",
+      "kill objective",
+      "summoned",
     ],
     fn(part) {
       assert string.contains(text, part) as { "the gap names '" <> part <> "'" }
