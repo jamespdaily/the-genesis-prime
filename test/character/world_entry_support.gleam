@@ -649,8 +649,8 @@ pub fn entry_with_reward_tracks(
   character character: Character,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
 ) -> List(world_entry.Effect) {
-  let Played(effects:, ..) =
-    played_in(answered_holding(
+  let #(joined, before_the_map) =
+    answered_holding_warned(
       tables:,
       character:,
       items: novice_items(character:),
@@ -659,8 +659,9 @@ pub fn entry_with_reward_tracks(
       reputations: [],
       reward_tracks:,
       now: now(),
-    ))
-  effects
+    )
+  let Played(effects:, ..) = played_in(joined)
+  list.append(before_the_map, effects)
 }
 
 /// `entry_at` with the character the entry builds beside the unit.
@@ -709,7 +710,33 @@ fn answered_holding(
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   now now: Now,
 ) -> world_entry.Joined {
-  let assert #(_, world_entry.Join(state:, ..)) =
+  let #(joined, _) =
+    answered_holding_warned(
+      tables:,
+      character:,
+      items:,
+      quests:,
+      currencies:,
+      reputations:,
+      reward_tracks:,
+      now:,
+    )
+  joined
+}
+
+/// `answered_holding` with the effects the load's answer gave before the map was asked: the
+/// warnings of rows the entry dropped.
+fn answered_holding_warned(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
+  now now: Now,
+) -> #(world_entry.Joined, List(world_entry.Effect)) {
+  let assert #(_, world_entry.Join(state:, effects:)) =
     loaded_answer(
       tables:,
       character:,
@@ -727,7 +754,10 @@ fn answered_holding(
       reward_tracks:,
     )
     as "the store holds the character, its place and its level's row"
-  joined_state(state:, tables:, character:, place: join_place(), now:)
+  #(
+    joined_state(state:, tables:, character:, place: join_place(), now:),
+    effects,
+  )
 }
 
 /// The place the tests' map gives a joining character.

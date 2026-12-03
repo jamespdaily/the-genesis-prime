@@ -13,10 +13,13 @@
 ////   number modulo the count of candidates.
 
 import genesis_prime/character/reward/contract_track.{
-  CostBelowThePrevious, MoreThanTenCosts, NoFirstCost, TrackOwner,
+  type TrackOwner, CostBelowThePrevious, MoreThanTenCosts, NoFirstCost,
+  TrackOwner,
 }
 import genesis_prime/data/gap
-import genesis_prime/data/message/reward_track_entry.{RewardTrackEntry}
+import genesis_prime/data/message/reward_track_entry.{
+  type RewardTrackEntry, RewardTrackEntry,
+}
 import genesis_prime/data/table/id.{
   PrerequisiteId, RewardTrackId, RewardTrackRewardsId,
 }
@@ -25,7 +28,7 @@ import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
-import genesis_prime/platform/store/store.{HeldRewardTrack}
+import genesis_prime/platform/store/store.{type HeldRewardTrack, HeldRewardTrack}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/faction_level
 import gleam/int
@@ -114,12 +117,23 @@ fn fresh_entries(
   number number: Int,
   class_id class_id: Int,
   faction_id faction_id: Int,
-) {
-  contract_track.entries(
+) -> List(RewardTrackEntry) {
+  entries_of(
     tables:,
     owner: TrackOwner(character_number: number, class_id:, faction_id:),
     held: [],
   )
+}
+
+/// The entries of a character the tables prove a candidate for.
+fn entries_of(
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  held held: List(HeldRewardTrack),
+) -> List(RewardTrackEntry) {
+  let assert Ok(entries) = contract_track.entries(tables:, owner:, held:)
+    as "the load proved a candidate for every class and faction a player can make"
+  entries
 }
 
 type Edit {
@@ -378,7 +392,7 @@ pub fn held_rows_become_the_entries_test() -> Nil {
       class_id: 1,
       faction_id: faction_level.exile_faction,
     )
-  let fresh = contract_track.entries(tables:, owner:, held: [])
+  let fresh = entries_of(tables:, owner:, held: [])
   // The held rows, the points and claimed mask of each track's entry, and why.
   let rows = [
     #([], [#(0, 0), #(0, 0)], "no held row: 0 points and nothing claimed"),
@@ -409,7 +423,7 @@ pub fn held_rows_become_the_entries_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(held, expected, why) = row
-    let entries = contract_track.entries(tables:, owner:, held:)
+    let entries = entries_of(tables:, owner:, held:)
     assert list.map(entries, fn(entry) {
         #(entry.points, entry.claimed_milestones)
       })

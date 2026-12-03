@@ -1426,6 +1426,57 @@ order by faction2_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_reward_tracks` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_reward_tracks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterRewardTracksRow {
+  LoadCharacterRewardTracksRow(
+    reward_track_id: Int,
+    points: Int,
+    claimed_mask: Int,
+  )
+}
+
+/// The reward tracks of the Contracts window a character holds, one row each, by RewardTrack id.
+/// A track with no row has no points and nothing claimed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_reward_tracks(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterRewardTracksRow), pog.QueryError) {
+  let decoder = {
+    use reward_track_id <- decode.field(0, decode.int)
+    use points <- decode.field(1, decode.int)
+    use claimed_mask <- decode.field(2, decode.int)
+    decode.success(LoadCharacterRewardTracksRow(
+      reward_track_id:,
+      points:,
+      claimed_mask:,
+    ))
+  }
+
+  "-- The reward tracks of the Contracts window a character holds, one row each, by RewardTrack id.
+-- A track with no row has no points and nothing claimed.
+select
+  reward_track_id::int as reward_track_id,
+  points,
+  claimed_mask
+from character_reward_track
+where character_id = $1
+order by reward_track_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_schematics` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_schematics.sql`.
 ///

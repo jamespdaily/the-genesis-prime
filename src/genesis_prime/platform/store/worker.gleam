@@ -1388,9 +1388,14 @@ fn load_character(
           sql.load_character_action_amps(connection, character_id)
         }),
       )
-      use schematic_rows <- result.map(
+      use schematic_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_schematics(connection, character_id)
+        }),
+      )
+      use reward_track_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_reward_tracks(connection, character_id)
         }),
       )
       pog.Returned(
@@ -1406,6 +1411,7 @@ fn load_character(
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
             schematics: schematic_rows.rows,
+            reward_tracks: reward_track_rows.rows,
           )
         }),
       )
@@ -1424,6 +1430,7 @@ fn load_character(
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
         schematics: schematic_rows,
+        reward_tracks: reward_track_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -1476,7 +1483,13 @@ fn load_character(
         schematics: list.map(schematic_rows, fn(row) {
           row.tradeskill_schematic2_id
         }),
-        reward_tracks: [],
+        reward_tracks: list.map(reward_track_rows, fn(row) {
+          store.HeldRewardTrack(
+            reward_track_id: row.reward_track_id,
+            points: row.points,
+            claimed_mask: row.claimed_mask,
+          )
+        }),
       )
     }
     [] -> NotTheAccounts
@@ -1485,7 +1498,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs and learned recipes.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes and reward tracks.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1497,6 +1510,7 @@ type LoadRow {
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
+    reward_tracks: List(sql.LoadCharacterRewardTracksRow),
   )
 }
 

@@ -1423,7 +1423,9 @@ pub fn standing(
 /// (`lua.Abilities.UpdateInterfaceMenuAlerts`); 0x19B before the character's own state (0x25E,
 /// opcode.0x25e.entry_order), the friends list and the player's own status (0x3BE and 0x3A6,
 /// opcode.0x3be and opcode.0x3a6: the server's place), the quest log (0x35F, opcode.0x35f.entry_order),
-/// the six armor items, the weapon, the three
+/// the reward tracks of the Contracts window and the day's Good contract (0x7D3 and 0x252,
+/// opcode.0x7d3.body and opcode.0x252.body: the server's place right after the quest log, whose
+/// contracts they sit beside), the six armor items, the weapon, the three
 /// abilities and the innate (0x111, opcode.0x111.ability_bag,
 /// opcode.0x111.equipped_set), their tiers (0x1A0, opcode.0x1a0), the action
 /// set (0x19D, opcode.0x19d), 0x19F, which points the innate button
@@ -1441,6 +1443,8 @@ pub const world_entry_ids = [
   0x03BE,
   0x03A6,
   0x035F,
+  0x07D3,
+  0x0252,
   0x0111,
   0x0111,
   0x0111,
@@ -1489,10 +1493,17 @@ fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
 /// 0x25E, since the join is a 0xAD in the world on the client's same game object
 /// (0x1403b6de0), where a second copy would add its items and pets again
 /// (opcode.0x25e.entry_order), no 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
-/// belongs to that same object and the quests are unchanged by the join.
+/// belongs to that same object and the quests are unchanged by the join, and no 0x7D3 or 0x252
+/// either, which the server sends only at a play (the Holocrypt's own 0x252 is a question for a
+/// live sitting).
 pub fn holocrypt_entry_ids() -> List(Int) {
   list.filter(world_entry_ids, fn(id) {
-    id != 0x025E && id != 0x03BE && id != 0x03A6 && id != 0x035F
+    id != 0x025E
+    && id != 0x03BE
+    && id != 0x03A6
+    && id != 0x035F
+    && id != 0x07D3
+    && id != 0x0252
   })
 }
 
