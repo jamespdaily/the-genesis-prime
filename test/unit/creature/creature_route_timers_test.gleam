@@ -22,11 +22,14 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import map/map_support
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/inbound_support
+import support/map_spawn_support
+import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 
@@ -382,4 +385,116 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
     as "nor does the shield's"
   assert !list.contains(running(steps: [started, struck, refilled, shield]), 0)
     as "no route timer starts again"
+}
+
+/// The player of connection 1, ready at x = `x`, as the map's ring names it.
+fn player_at(x x: Float) -> step.RingMember {
+  step.RingMember(
+    by: map_support.address(number: 1),
+    unit_id: 10,
+    place: map_spawn_support.at(x),
+    seq: 1,
+    hit_radius: place_support.player_hit_radius,
+  )
+}
+
+/// What the step does in order: the news the creature sends the map (by name) and the route timer's own start and
+/// cancel (`start 0 after ..`, `cancel 0`); the other timers are left out.
+fn news_and_route_timer(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
+  list.flat_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Send(to: step.Map(..), ..)) ->
+        creature_news_support.said_to_the_map(step.Effects([effect]))
+      OwnEffect(step.StartServiceTimer(timer: TimerId(0), after_ms:)) -> [
+        "start 0 after " <> int.to_string(after_ms),
+      ]
+      OwnEffect(step.CancelServiceTimer(timer: TimerId(0))) -> ["cancel 0"]
+      _ -> []
+    }
+  })
+}
+
+pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A one-way route of 100 units (10 s): a notice at 5 s, with the creature at x = 50 and the player at 55.
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+    ])
+  let #(state, begun) = started(book: Some(book))
+  assert running(steps: [begun]) == [0] as "walking: the route's timer runs"
+  let #(state, noticed) =
+    creature.step(
+      state,
+      support.input_at_ms(
+        ms: 5000,
+        event: OwnEvent(Told(creature.Approached(member: player_at(x: 55.0)))),
+      ),
+    )
+  // The news first (the viewers placed at the walked place with the reset, the threat, the combat state), the
+  // timer's cancel after it, once, in the one step.
+  let lines = news_and_route_timer(taken: noticed)
+  let assert [first, ..] = lines as "the notice sends news"
+  assert first == "0x638(placed) to all"
+    as "the first news stands the viewers at the walked place"
+  assert list.filter(lines, fn(line) { string.starts_with(line, "cancel") })
+    == ["cancel 0"]
+    as "the route timer is cancelled once"
+  let assert Ok(last_news) =
+    list.last(
+      list.filter(lines, fn(line) { !string.starts_with(line, "cancel") }),
+    )
+  assert list.last(lines) == Ok("cancel 0") && last_news != "cancel 0"
+    as "and last: after the news, in the same step"
+  assert !list.contains(running(steps: [begun, noticed]), 0)
+    as "no route timer runs after the fight (G-8)"
+  // Rows: a route timer that fires late, a fight timer of the first generation that fires late.
+  list.each([#("the route timer", 0), #("a home arrival", 8)], fn(row) {
+    let #(_, late) = fired(state:, at_ms: 12_000, timer: row.1)
+    assert creature_news_support.said_to_the_map(late) == []
+      && !list.contains(running(steps: [begun, noticed, late]), 0)
+      as {
+        row.0 <> " that fires late changes nothing and starts no route timer"
+      }
+  })
+  // A creature the map rebuilds after a crash (a clock phase of 5 s) with the player in its ring: it fights from
+  // its start, and no route timer runs when the step ends.
+  let rebuilt =
+    route_support.creature_ringed(
+      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+      book: Some(book),
+      unit_id: 7,
+      origin_ms: 0,
+      viewers: [1],
+      ring: [player_at(x: 55.0)],
+    )
+  let #(_, restarted) =
+    creature.step(
+      rebuilt,
+      support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
+    )
+  assert !list.contains(running(steps: [restarted]), 0)
+    && list.contains(
+      news_and_route_timer(taken: restarted),
+      "0x638(placed) to all",
+    )
+    as "a rebuilt creature with a player in range starts its fight and leaves no route timer running"
+  // The same creature with the player 50 from where it is: no fight, and the route timer keeps running.
+  let #(_, unmoved) =
+    creature.step(
+      route_support.creature_ringed(
+        spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+        book: Some(book),
+        unit_id: 7,
+        origin_ms: 0,
+        viewers: [1],
+        ring: [player_at(x: 100.0)],
+      ),
+      support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
+    )
+  assert list.contains(running(steps: [unmoved]), 0)
+    && !list.contains(news_and_route_timer(taken: unmoved), "cancel 0")
+    as "a player out of range of where the rebuilt creature is starts no fight: its route timer runs"
 }
