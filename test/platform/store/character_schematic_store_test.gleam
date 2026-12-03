@@ -19,27 +19,11 @@ import gleam/list
 import gleam/result
 import platform/store/account_store_support.{type Store}
 import pog
-import support/character_support
 import tools/owned_test
 
 const recipe = 374
 
 const id_check = "character_schematic_id_is_positive"
-
-fn characters(store store: Store) -> #(AccountId, Int, Int) {
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let insert = fn(name) {
-    character_support.insert(
-      pool: store.pool,
-      account:,
-      name:,
-      class_id: 4,
-      path: 2,
-    )
-  }
-  #(account, insert("Zed Qu"), insert("Abe Cd"))
-}
 
 /// What a load of the character gives: the epoch it raised and the recipes the rows hold.
 fn loaded(
@@ -80,7 +64,8 @@ fn learn(
 pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, theirs) = characters(store:)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 4)
   let #(epoch, held) = loaded(store:, account:, character_id: mine)
   assert held == [] as "a character that learned none loads none"
   let #(their_epoch, _) = loaded(store:, account:, character_id: theirs)
@@ -134,7 +119,8 @@ pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
 pub fn a_learn_of_a_character_a_later_login_holds_is_not_held_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, _) = characters(store:)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 4)
   let #(first_epoch, _) = loaded(store:, account:, character_id: mine)
   let #(_, _) = loaded(store:, account:, character_id: mine)
   assert learn(
@@ -165,7 +151,8 @@ pub fn character_schematic_id_check_is_a_mapped_constraint_test() -> Nil {
   assert list.contains(worker.mapped_constraints(), id_check)
     as "the worker maps the check by its name, which a test reads from the catalogue"
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, _) = characters(store:)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 4)
   let #(epoch, _) = loaded(store:, account:, character_id: mine)
   let refused = learn(store:, account:, character_id: mine, epoch:, recipe: 0)
   assert refused == SchematicRefused(constraint: id_check)

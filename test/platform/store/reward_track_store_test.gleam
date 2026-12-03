@@ -17,23 +17,7 @@ import gleam/list
 import gleam/result
 import platform/store/account_store_support.{type Store}
 import pog
-import support/character_support
 import tools/owned_test
-
-fn characters(store store: Store) -> #(AccountId, Int, Int) {
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let insert = fn(name) {
-    character_support.insert(
-      pool: store.pool,
-      account:,
-      name:,
-      class_id: 1,
-      path: 2,
-    )
-  }
-  #(account, insert("Zed Qu"), insert("Abe Cd"))
-}
 
 /// A row planted in the table, or the error the database gave.
 fn plant(
@@ -72,7 +56,8 @@ fn loaded(
 pub fn the_reward_track_table_keeps_its_checks_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, theirs) = characters(store:)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
   // The row planted as (track, points, claimed mask), the check that refuses it and why.
   let refused = [
     #(
@@ -179,7 +164,8 @@ pub fn the_reward_track_table_keeps_its_checks_test() -> Nil {
 pub fn reward_tracks_load_with_the_character_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, _) = characters(store:)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 1)
   assert plant(
       store:,
       character_id: mine,

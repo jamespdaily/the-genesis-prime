@@ -1016,13 +1016,21 @@ fn joining_a_play(
                       lost:,
                     ),
                     list.append(
-                      dropped_schematics_warned(
+                      dropped_rows_warned(
                         character:,
+                        holds: "stored recipes",
                         dropped: schematics.dropped,
+                        named: fn(dropped) {
+                          schematic_book.dropped_text(dropped:)
+                        },
                       ),
-                      dropped_reward_tracks_warned(
+                      dropped_rows_warned(
                         character:,
+                        holds: "stored reward tracks the tables do not allow, which it drops",
                         dropped: reward_tracks.dropped,
+                        named: fn(dropped) {
+                          contract_track.dropped_text(dropped:)
+                        },
                       ),
                     ),
                   ),
@@ -1321,11 +1329,13 @@ fn dropped_amps_warned(
   })
 }
 
-/// One warning that names the learned recipes the character's rows hold and the table has no
-/// row for, which the entry drops, or none when there are none.
-fn dropped_schematics_warned(
+/// One warning that names the stored rows of a kind the character's play drops, with the
+/// words that name each, or none when there are none.
+fn dropped_rows_warned(
   character character: Character,
-  dropped dropped: List(Int),
+  holds holds: String,
+  dropped dropped: List(row),
+  named named: fn(List(row)) -> String,
 ) -> List(Effect) {
   case dropped {
     [] -> []
@@ -1333,27 +1343,10 @@ fn dropped_schematics_warned(
       Warn(
         text: "a play of character "
         <> int.to_string(character_number(character))
-        <> " holds stored recipes: "
-        <> schematic_book.dropped_text(dropped:),
-      ),
-    ]
-  }
-}
-
-/// One warning that names the reward tracks the character's rows hold and the tables do not
-/// allow, which the entry drops, or none when there are none.
-fn dropped_reward_tracks_warned(
-  character character: Character,
-  dropped dropped: List(contract_track.Dropped),
-) -> List(Effect) {
-  case dropped {
-    [] -> []
-    _ -> [
-      Warn(
-        text: "a play of character "
-        <> int.to_string(character_number(character))
-        <> " holds stored reward tracks the tables do not allow, which it drops: "
-        <> contract_track.dropped_text(dropped:),
+        <> " holds "
+        <> holds
+        <> ": "
+        <> named(dropped),
       ),
     ]
   }
