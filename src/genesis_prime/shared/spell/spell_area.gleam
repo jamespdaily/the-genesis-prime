@@ -1782,7 +1782,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Damage rows that last until removed",
-      missing: "a damage row that lasts until removed (flags bit 2) ticks until its spell's end only when the spell is an aura that ends (castMethod 10 and a spellDuration above 0); every other spell with one is refused when its plan is built and stays unplanned: 0 spells of castMethod 10 with a spellDuration of 0, 147 spells of castMethod 10 with a spellDuration below 0 (it never runs out), and 158 spells of another castMethod (Unsteady Miasma, whose child's only damage row, 229624, ticks until removed; Pyrokinetic Flame, whose 43973 holds 100978)",
+      missing: "a damage row that lasts until removed (flags bit 2) ticks until its spell's end only when the spell is an aura that ends (castMethod 10 and a spellDuration above 0); every other spell with one is refused when its plan is built and stays unplanned: 0 spells of castMethod 10 with a spellDuration of 0, 147 spells of castMethod 10 with a spellDuration below 0 (it never runs out), and 158 spells of another castMethod (the client reads spellDuration for castMethod 10 only); no spell of a player's ability tree is held back by one",
     ),
     gap.Entry(
       area: "Creature hit rows by go",
