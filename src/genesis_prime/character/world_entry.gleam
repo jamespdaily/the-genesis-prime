@@ -1495,7 +1495,8 @@ fn character_state_sent(entry entry: Entry) -> List(Effect) {
 /// keeps (`opcode.0x3be`, `opcode.0x3a6`). The list is empty, a count of 0, which is all the
 /// Social window waits for; the status has no note or display name (no account name is stored),
 /// presence Available and the stranger-invite flag off. The status goes with the list because
-/// the Add Friend button formats its display name (a text of no characters is not nil).
+/// the friends window keeps the player's own status beside it; what raised the Add Friend
+/// error of the 2026-12-02 sitting is open until a live sitting records its text.
 fn login_lists_sent(entry entry: Entry) -> List(Effect) {
   case entry {
     PlayEntry(..) -> [

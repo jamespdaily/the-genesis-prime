@@ -5,9 +5,11 @@
 //// account status in the friendship lists: the public note, the display name,
 //// the presence state and whether stranger invites are ignored; the client
 //// keeps them for FriendshipLib.GetPersonalStatus, whose strDisplayName the
-//// Add Friend button formats (a status never sent leaves it nil and the button
-//// raises an add-on error). Its fields are listed in `schema.toml` with the
-//// client's evidence, and the fact file's `opcode.0x3a6` names the message.
+//// Add Friend button formats (what an Add Friend error of 2026-12-02 was
+//// caused by is open: the client hands Lua a text of no characters when this
+//// message never arrives, so the unset name is not the cause). Its fields are
+//// listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x3a6` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}

@@ -3687,7 +3687,7 @@ id = 0x03A6
 name = "friendship_status"
 direction = "server_to_client"
 evidence = "opcode.0x3a6"
-summary = "the player's own account status in the friendship lists: the public note, the display name, the presence state and whether stranger invites are ignored; the client keeps them for FriendshipLib.GetPersonalStatus, whose strDisplayName the Add Friend button formats (a status never sent leaves it nil and the button raises an add-on error)"
+summary = "the player's own account status in the friendship lists: the public note, the display name, the presence state and whether stranger invites are ignored; the client keeps them for FriendshipLib.GetPersonalStatus, whose strDisplayName the Add Friend button formats (what an Add Friend error of 2026-12-02 was caused by is open: the client hands Lua a text of no characters when this message never arrives, so the unset name is not the cause)"
 fields = [
   { name = "public_note", kind = "wide_text", evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
   { name = "display_name", kind = "wide_text", evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
