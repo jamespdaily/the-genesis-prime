@@ -217,11 +217,39 @@ fn read_text(
 
 /// Parses the text of `spawn.tsv`: the header, then one record for each line.
 fn parse_spawns(text text: String) -> Result(List(SpawnRecord), Refusal) {
+  parse_file(
+    text:,
+    columns: spawn_columns,
+    parse_line:,
+    id_of: fn(record: SpawnRecord) { record.source_row },
+    check: fn(_line, _record) { Ok(Nil) },
+  )
+}
+
+/// Parses the text of a world database file: the header, which must be `columns`, then one record for each line
+/// (`parse_line` reads a line and gives its record), a record's id (`id_of`) held by no other, and `check` of each
+/// record in line order. The first refusal wins.
+fn parse_file(
+  text text: String,
+  columns columns: List(String),
+  parse_line parse_line: fn(String, Int) -> Result(record, Refusal),
+  id_of id_of: fn(record) -> Int,
+  check check: fn(Int, record) -> Result(Nil, Refusal),
+) -> Result(List(record), Refusal) {
   case string.split(text, "\n") {
     [header, ..lines] ->
-      case string.split(header, "\t") == spawn_columns {
+      case string.split(header, "\t") == columns {
         False -> Error(WrongHeader(found: header))
-        True -> parse_lines(lines:, line: 2, seen: dict.new(), parsed: [])
+        True ->
+          parse_lines(
+            lines:,
+            line: 2,
+            seen: dict.new(),
+            parsed: [],
+            parse_line:,
+            id_of:,
+            check:,
+          )
       }
     [] -> Error(WrongHeader(found: ""))
   }
@@ -231,30 +259,35 @@ fn parse_lines(
   lines lines: List(String),
   line line: Int,
   seen seen: dict.Dict(Int, Nil),
-  parsed parsed: List(SpawnRecord),
-) -> Result(List(SpawnRecord), Refusal) {
+  parsed parsed: List(record),
+  parse_line parse_line: fn(String, Int) -> Result(record, Refusal),
+  id_of id_of: fn(record) -> Int,
+  check check: fn(Int, record) -> Result(Nil, Refusal),
+) -> Result(List(record), Refusal) {
   case lines {
     [] | [""] -> Ok(list.reverse(parsed))
     [text, ..rest] -> {
-      use record <- result.try(parse_line(text:, line:))
-      case dict.has_key(seen, record.source_row) {
-        True -> Error(RepeatedId(line:, id: record.source_row))
-        False ->
-          parse_lines(
-            lines: rest,
-            line: line + 1,
-            seen: dict.insert(seen, record.source_row, Nil),
-            parsed: [record, ..parsed],
-          )
-      }
+      use record <- result.try(parse_line(text, line))
+      let id = id_of(record)
+      use <- bool.guard(
+        when: dict.has_key(seen, id),
+        return: Error(RepeatedId(line:, id:)),
+      )
+      use _ <- result.try(check(line, record))
+      parse_lines(
+        lines: rest,
+        line: line + 1,
+        seen: dict.insert(seen, id, Nil),
+        parsed: [record, ..parsed],
+        parse_line:,
+        id_of:,
+        check:,
+      )
     }
   }
 }
 
-fn parse_line(
-  text text: String,
-  line line: Int,
-) -> Result(SpawnRecord, Refusal) {
+fn parse_line(text: String, line: Int) -> Result(SpawnRecord, Refusal) {
   case string.split(text, "\t") {
     [
       id,
@@ -339,62 +372,27 @@ fn parse_routes(
   text text: String,
   spawns spawns: Set(Int),
 ) -> Result(List(RouteRecord), Refusal) {
-  case string.split(text, "\n") {
-    [header, ..lines] ->
-      case string.split(header, "\t") == route_columns {
-        False -> Error(WrongHeader(found: header))
-        True ->
-          parse_route_lines(
-            lines:,
-            line: 2,
-            spawns:,
-            seen: set.new(),
-            parsed: [],
-          )
+  parse_file(
+    text:,
+    columns: route_columns,
+    parse_line: parse_route_line,
+    id_of: fn(record: RouteRecord) { record.source_row },
+    check: fn(line, record) {
+      case set.contains(spawns, record.source_row) {
+        True -> Ok(Nil)
+        False ->
+          Error(BadField(
+            line:,
+            column: "id",
+            value: int.to_string(record.source_row),
+            wanted: "the id of a row of spawn.tsv",
+          ))
       }
-    [] -> Error(WrongHeader(found: ""))
-  }
+    },
+  )
 }
 
-fn parse_route_lines(
-  lines lines: List(String),
-  line line: Int,
-  spawns spawns: Set(Int),
-  seen seen: Set(Int),
-  parsed parsed: List(RouteRecord),
-) -> Result(List(RouteRecord), Refusal) {
-  case lines {
-    [] | [""] -> Ok(list.reverse(parsed))
-    [text, ..rest] -> {
-      use record <- result.try(parse_route_line(text:, line:))
-      use <- bool.guard(
-        when: set.contains(seen, record.source_row),
-        return: Error(RepeatedId(line:, id: record.source_row)),
-      )
-      use <- bool.guard(
-        when: !set.contains(spawns, record.source_row),
-        return: Error(BadField(
-          line:,
-          column: "id",
-          value: int.to_string(record.source_row),
-          wanted: "the id of a row of spawn.tsv",
-        )),
-      )
-      parse_route_lines(
-        lines: rest,
-        line: line + 1,
-        spawns:,
-        seen: set.insert(seen, record.source_row),
-        parsed: [record, ..parsed],
-      )
-    }
-  }
-}
-
-fn parse_route_line(
-  text text: String,
-  line line: Int,
-) -> Result(RouteRecord, Refusal) {
+fn parse_route_line(text: String, line: Int) -> Result(RouteRecord, Refusal) {
   case string.split(text, "\t") {
     [id, spline_id, mode, speed, fx, fy, fz] -> {
       use source_row <- result.try(whole(line:, column: "id", value: id))

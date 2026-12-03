@@ -9,30 +9,31 @@
 ////   and one frame to each viewer, 579 frames, whatever the clock.
 //// The real-data test reads the whole files, so it is tagged `world_data` and skipped where they are missing.
 
-import character/world_entry_support
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{OwnEvent, ServiceTimerFired, Started}
-import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/spawn_cell
 import genesis_prime/shared/unit/sight
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_fight
-import genesis_prime/unit/sight/frames
-import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/game_connection_support
 import support/route_walk_support as route_support
 import support/route_world_data
 import tools/owned_test
 import unitest
 
 const world = 51
+
+/// The unit id before the first creature a connection shows (a player's own unit has a low one).
+const shown_from = 1000
 
 pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() -> Nil {
   use <- owned_test.run(300_000)
@@ -120,10 +121,6 @@ pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() 
     }
 }
 
-fn entered() -> unit_state.State {
-  world_entry_support.entered_after(clock_origin_ms: 0)
-}
-
 pub fn every_one_way_creature_restarting_in_one_millisecond_sends_one_news_and_one_frame_per_viewer_test() -> Nil {
   use <- owned_test.run(60_000)
   let book =
@@ -163,28 +160,31 @@ pub fn every_one_way_creature_restarting_in_one_millisecond_sends_one_news_and_o
       [creature_fight.path_of(state: creature.fight(state))]
     })
   assert list.length(news) == 193 as "193 restart news"
+  // Each of 3 viewers' connections, which show the 193 creatures, writes the one frame of each news.
   let frames_written =
-    list.flat_map(news, fn(path) {
-      list.filter_map([1, 2, 3], fn(_) {
-        case path {
-          creature_path.Routed(..) ->
-            option.to_result(
-              frames.path_frame(
-                entered: entered(),
-                unit_id: 7,
-                path:,
-                face: None,
-                now_ms: 10_000,
-                replaces_route: False,
-              ),
-              Nil,
-            )
-          _ -> Error(Nil)
-        }
+    list.fold([1, 2, 3], 0, fn(written, _viewer) {
+      let state =
+        game_connection_support.showing_beasts(
+          units: list.map(numbers(193), fn(unit) { shown_from + unit }),
+        )
+      list.index_fold(news, written, fn(written, path, index) {
+        let #(_, taken) =
+          game_connection_support.feed(
+            state,
+            game_connection_support.news_sent_by_a_peer(
+              unit_id: shown_from + index + 1,
+              news: unit_news.CreatureMoved(path:),
+            ),
+          )
+        written
+        + list.length(game_connection_support.heard(
+          taken,
+          game_connection_support.keyed(),
+        ))
       })
     })
-  assert list.length(frames_written) == 579
-    as "and 579 frames, one for each viewer of each creature"
+  assert frames_written == 579
+    as "and 579 frames written by the viewers' connections, one for each viewer of each creature"
   Nil
 }
 

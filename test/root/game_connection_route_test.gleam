@@ -12,13 +12,9 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange.{FromGame} as _
 import genesis_prime/platform/socket/frame.{Frame}
-import genesis_prime/platform/step/step
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/unit/exchange.{FromMap}
 import gleam/list
 import gleam/option.{None}
 import support/game_connection_support
@@ -32,41 +28,7 @@ fn at(x x: Float) -> Place {
 
 /// A connection (the map's clock starts at 600) whose client shows creature 40.
 fn with_a_creature() -> game_connection.State {
-  let #(state, taken) = game_connection_support.joining()
-  let assert map_message.Joined(
-    unit: entered,
-    loadout:,
-    address:,
-    incarnation:,
-    ..,
-  ) = game_connection_support.map_answer(taken)
-    as "the map answers the join"
-  let #(state, _) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromGame(
-          FromMap(map_message.Joined(
-            unit: entered,
-            loadout:,
-            address:,
-            incarnation:,
-            clock_origin_ms: 600,
-          )),
-        ),
-      ),
-    )
-  let #(state, _) =
-    game_connection_support.feed(
-      state,
-      game_connection_support.creature_of_beast_appears_facing(
-        unit_id: 40,
-        creature_id: 11_070,
-        yaw: 0.7,
-      ),
-    )
-  state
+  game_connection_support.showing_beasts(units: [40])
 }
 
 /// The frame the creature's news writes, decoded, and the connection after it.

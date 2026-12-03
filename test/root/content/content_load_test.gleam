@@ -38,8 +38,8 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
-import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -73,8 +73,8 @@ import support/database_support
 import support/fixture_tables
 import support/login_support
 import support/place_support
-import support/route_world_data
 import support/planted_table
+import support/route_world_data
 import support/spell_tables
 import support/world_content_support
 import tools/log_capture
@@ -986,6 +986,34 @@ pub fn a_route_row_whose_spline_the_client_lacks_stops_the_load_naming_its_spawn
     as "and the rule names the spline"
 }
 
+pub fn a_route_row_whose_spawn_stands_off_its_spline_stops_the_load_naming_its_spawn_and_spline_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // A spawn of World 3460 that has no route of the fixture, put on the fixture's spline 22868 (of World 3460), whose
+  // nodes are far from it.
+  let spawn_id =
+    content_support.count(
+      database:,
+      sql: "select min(id) from spawn where world_id = 3460 and id not in (29113, 29114, 29115)",
+    )
+  content_support.change(
+    database:,
+    sql: "insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, offset_z) values ("
+      <> int.to_string(spawn_id)
+      <> ", 22868, 1, 5, 0, 0, 0)",
+  )
+  let #(loaded, _key) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = loaded
+    as "a spawn off its route stops the start"
+  assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
+    == [#("spawn_route", refusal.RowId(spawn_id))]
+    as "the one refusal names the table and the spawn"
+  let assert [refused] = refusals as "one refusal"
+  assert string.contains(refused.rule, "22868")
+    && string.contains(refused.rule, "does not stand on its spline")
+    as "and the rule names the spline and the distance"
+}
+
 pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_holds_their_digest_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the test above
   use <- owned_test.run(600_000)
@@ -1013,15 +1041,13 @@ pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_h
 }
 
 /// The file `session.sh` applies to the run's database before the server starts.
-const empty_world_content_sql = ".claude/skills/playing-live/scripts/empty_world_content.sql"
+const empty_world_content_sql =
+  ".claude/skills/playing-live/scripts/empty_world_content.sql"
 
 pub fn the_run_database_the_script_empties_gives_a_load_with_no_manifest_and_no_spawns_test() -> Nil {
   use <- owned_test.run(120_000)
   let database = database_support.new_database(on: database_support.shared())
-  content_support.plant_import(
-    database:,
-    sha256: content_support.planted_sha,
-  )
+  content_support.plant_import(database:, sha256: content_support.planted_sha)
   assert content_support.count(database:, sql: "select count(*) from spawn") > 0
     as "the migrated database holds spawn rows before the script's file is applied"
   let assert Ok(_) =

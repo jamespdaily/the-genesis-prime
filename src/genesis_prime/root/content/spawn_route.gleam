@@ -158,10 +158,10 @@ fn describe_route(refusal: creature_route.Refusal) -> String {
     creature_route.NoSuchMode(number:) ->
       "the walk mode " <> int.to_string(number) <> " is above 15"
     creature_route.NoCycle -> "a pass of it takes no time"
-    creature_route.OffsetNotAHalfFloat(offset:) ->
-      "its offset "
-      <> string.inspect(offset)
-      <> " has a component the client's 16-bit float cannot carry"
+    creature_route.OffsetNotAHalfFloat(offset: #(x, y, z)) ->
+      "its offset ("
+      <> string.join(list.map([x, y, z], float.to_string), ", ")
+      <> ") has a component the client's 16-bit float cannot carry"
   }
 }
 

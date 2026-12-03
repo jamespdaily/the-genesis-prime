@@ -2699,6 +2699,41 @@ pub fn creature_of_beast_appears_facing(
   creature_of_beast_appears_listing(unit_id:, creature_id:, yaw:, casts: [])
 }
 
+/// A connection (the map's clock starts at 600) whose client shows a Beast for each of `units`.
+pub fn showing_beasts(units units: List(Int)) -> game_connection.State {
+  let #(state, taken) = joining()
+  let assert map_message.Joined(
+    unit: entered,
+    loadout:,
+    address:,
+    incarnation:,
+    ..,
+  ) = map_answer(taken)
+    as "the map answers the join"
+  let #(state, _) =
+    answer(
+      state:,
+      taken:,
+      outcome: step.Answer(
+        FromGame(
+          FromMap(map_message.Joined(
+            unit: entered,
+            loadout:,
+            address:,
+            incarnation:,
+            clock_origin_ms: 600,
+          )),
+        ),
+      ),
+    )
+  list.fold(units, state, fn(state, unit_id) {
+    feed(
+      state,
+      creature_of_beast_appears_facing(unit_id:, creature_id: 11_070, yaw: 0.7),
+    ).0
+  })
+}
+
 /// The news of the Beast `unit_id` standing where `beast_appears` puts it, its 0x262
 /// giving it the yaw `yaw` and listing these casts.
 pub fn beast_appears_listing(

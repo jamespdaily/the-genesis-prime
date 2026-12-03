@@ -85,6 +85,17 @@
 //// ModifierEnds(source) ─────────▶ remove(source)          Broadcast(PropertiesChanged(changed entries))
 //// CasterGone(c0) ───────────────▶ remove every source of c0, each as ModifierEnds does
 ////
+//// a creature whose spawn has a route row (genesis_prime/shared/creature/creature_route_book)
+//// Started
+////                         the path is the route, started at the spawn's node (`first_path`:
+////                                    `creature_route_book.start_elapsed_ms`), the passes done counted (`route_started`)
+////                                    one-way route: CancelServiceTimer(route_timer), StartServiceTimer(route_timer, the end of the pass)
+////                                    a loop or a back and forth route: no timer, the client repeats it
+//// route_timer fires ──────▶ the pass ended: the next begins
+////                                    Broadcast(CreatureMoved(Routed)), then the timer again for the next pass's end
+//// a strike, a hold, a throw, the death or a despawn changes the path (`fought_breaking`)
+////                         ─▶ the path is no route: CancelServiceTimer(route_timer)
+////
 //// caster's connection c0, a ForcedMove effect of its spell
 //// Thrown(move, draws, reference)
 ////                         dead: dropped
