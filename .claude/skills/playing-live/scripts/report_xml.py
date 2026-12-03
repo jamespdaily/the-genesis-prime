@@ -2,6 +2,7 @@
 
     python3 -I report_xml.py <file.xml>
     python3 -I report_xml.py --timeline <report.json> <installed_at>
+    python3 -I report_xml.py --errors <report.json>
 
 The first form's JSON goes to standard output. The format is the one SaveAddonObject writes (fact 0x140185f30):
 a <Document> holding one <N> per table entry; K="key" gives a string key and F="n" a number key;
@@ -29,8 +30,24 @@ addon installed now, so the report is from this install and not an earlier one, 
 never go back and none is before nInstalledAt or after nReportedAt (the addon's os.time() at its
 save).
 
-Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, and
-on a timeline the second form does not accept (the reason on standard error).
+The third form reads the JSON of a GenesisErrors save (report.sh install --errors-only) and prints
+one line per error entry, in the order the add-on met them:
+
+    <UTC first>..<UTC last> x<count> <addon>: <text>
+
+(a newline in the text prints as \\n), a line "dropped <n> more errors past the add-on's 200 entries" when
+nDropped is above 0, and the end line
+
+    saved <UTC nSavedAt>
+
+or, with no entry, "no errors met; saved <UTC nSavedAt>". It accepts a save with nSaveVersion 1, a
+nSavedAt and a list of entries (an empty table converts to {}, which counts as an empty list), each
+with text strAddon and strError, a boolean bCarbine, a whole nCount of at least 1 and numbers
+nFirstAt and nLastAt with nFirstAt not after nLastAt.
+
+Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, on a
+timeline the second form does not accept and on an errors save the third form does not accept (the
+reason on standard error).
 """
 
 import datetime
@@ -164,12 +181,75 @@ def main_timeline(arguments):
     return 0
 
 
+def check_errors(report):
+    """Raises ValueError, saying why, unless the report is a GenesisErrors save; returns its entries."""
+    if not isinstance(report, dict) or report.get("nSaveVersion") != 1:
+        raise ValueError("not a GenesisErrors save (no nSaveVersion = 1); install with --errors-only")
+    if not isinstance(report.get("nSavedAt"), (int, float)):
+        raise ValueError("the save has no nSavedAt")
+    entries = report.get("arErrors")
+    if entries == {}:
+        entries = []
+    if not isinstance(entries, list):
+        raise ValueError("the save has no arErrors list")
+    dropped = report.get("nDropped", 0)
+    if not isinstance(dropped, (int, float)) or isinstance(dropped, bool) or dropped < 0:
+        raise ValueError("nDropped is not a number of at least 0")
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            raise ValueError(f"entry {index} is not a table")
+        for name in ("strAddon", "strError"):
+            if not isinstance(entry.get(name), str):
+                raise ValueError(f"entry {index} has no text {name}")
+        if not isinstance(entry.get("bCarbine"), bool):
+            raise ValueError(f"entry {index} has no boolean bCarbine")
+        count = entry.get("nCount")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            raise ValueError(f"entry {index} has an nCount that is not a whole number of at least 1")
+        first, last = entry.get("nFirstAt"), entry.get("nLastAt")
+        if not all(isinstance(moment, (int, float)) and not isinstance(moment, bool) for moment in (first, last)):
+            raise ValueError(f"entry {index} has no numbers nFirstAt and nLastAt")
+        if first > last:
+            raise ValueError(f"entry {index} has nFirstAt {first} after nLastAt {last}")
+    return entries
+
+
+def errors_lines(report, entries):
+    """One line per error entry, a line for errors dropped past the cap, then the end line."""
+    lines = [
+        f"{utc_text(entry['nFirstAt'])}..{utc_text(entry['nLastAt'])} x{entry['nCount']} "
+        f"{entry['strAddon']}: {entry['strError'].replace(chr(10), chr(92) + 'n')}"
+        for entry in entries
+    ]
+    dropped = int(report.get("nDropped", 0))
+    if dropped > 0:
+        lines.append(f"dropped {dropped} more errors past the add-on's 200 entries")
+    saved = f"saved {utc_text(report['nSavedAt'])}"
+    lines.append(saved if entries else f"no errors met; {saved}")
+    return lines
+
+
+def main_errors(arguments):
+    try:
+        with open(arguments[2], encoding="utf-8") as saved:
+            report = json.load(saved)
+        lines = errors_lines(report, check_errors(report))
+    except (OSError, ValueError) as error:
+        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
 def main(arguments):
     if len(arguments) == 4 and arguments[1] == "--timeline":
         return main_timeline(arguments)
+    if len(arguments) == 3 and arguments[1] == "--errors":
+        return main_errors(arguments)
     if len(arguments) != 2:
         print("usage: python3 -I report_xml.py <file.xml>\n"
-              "       python3 -I report_xml.py --timeline <report.json> <installed_at>", file=sys.stderr)
+              "       python3 -I report_xml.py --timeline <report.json> <installed_at>\n"
+              "       python3 -I report_xml.py --errors <report.json>", file=sys.stderr)
         return 2
     try:
         with open(arguments[1], encoding="utf-8") as saved:
