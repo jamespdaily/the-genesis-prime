@@ -6,12 +6,14 @@ import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{RaceId, WorldLocation2Id}
+import genesis_prime/data/table/id.{ClassId, RaceId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/unit/movement/projector
 import gleam/list
 import gleam/option.{None, Some}
@@ -176,8 +178,19 @@ pub fn zone_sources_over(
   Sources(
     ..sources_over(tables:),
     zone_family: Some(Family(
-      zones: quest_plan.zone_family(tables:, zone: 648),
+      zones: top_zone.chain_or_zone(tables:, world_zone_id: 648),
       spawned:,
+      player: prerequisite.player_of(
+        tables:,
+        race_id: RaceId(1),
+        class_id: ClassId(4),
+        path: 1,
+        gender: 0,
+        world_id: 426,
+        zone: 648,
+        level: 1,
+      ),
+      factions: prerequisite.Factions(current: exile, base: exile),
     )),
   )
 }

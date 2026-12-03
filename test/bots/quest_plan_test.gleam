@@ -17,6 +17,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
@@ -1095,8 +1096,15 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
   assert offered(log: held, quest: 3479)
     == Error(quest_plan.Excluded(3479, 3480))
     as "3479 is not taken while 3480 is held"
-  assert offered(log: first, quest: 3479) == Ok(Nil)
-    as "3479 is taken when 3480 is not held"
+  let held_the_other =
+    quest_plan.hear(log: first, frames: [
+      quest_plan_support.told(quest: 3479, state: 1),
+    ])
+  assert offered(log: held_the_other, quest: 3480)
+    == Error(quest_plan.Excluded(3480, 3479))
+    as "3480 is not taken while 3479 is held"
+  assert offered(log: first, quest: 3480) == Ok(Nil)
+    as "3480 is taken when 3479 is not held"
   assert offered(log: first, quest: 3783)
     == Error(quest_plan.ItemMissing(3783, 6954))
     as "3783 is not taken without item 6954"
@@ -1187,9 +1195,9 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
       action: AwaitUpdate(Grant),
       reads: quest_plan.awaiting_reads + 1,
     )
-  let assert Accept(quest_id: 3479, ..) =
+  let assert Accept(quest_id: 3480, ..) =
     quest_plan.next(sources: family, log: done)
-    as "the zone's lowest quest that is level 1 with a giver is next"
+    as "the zone's lowest quest that is level 1 with a giver is next (3479 has a Prerequisite that never holds)"
   // A zone whose quests have no giver in the world has nothing left: the plan finishes, and
   // with no family the same log is a stop.
   let nobody = quest_plan_support.zone_sources_over(tables:, spawned: set.new())
@@ -1207,9 +1215,30 @@ pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   // WorldZone 648 has parentZoneId 35, 1411 has 1305, and 1305 has 1304; 35 and 1304 have none
-  // (`table_rows -- WorldZone 648 1411 1305 1304 35`).
+  // (`table_rows -- WorldZone 648 1411 1305 1304 35`). The family is the chain the client's own
+  // zone check walks (`top_zone.chain_or_zone`), and the sources of the Exile hold it.
   let tables = fixture_tables.shared()
-  assert quest_plan.zone_family(tables:, zone: 648) == [648, 35]
-  assert quest_plan.zone_family(tables:, zone: 1411) == [1411, 1305, 1304]
-  assert quest_plan.zone_family(tables:, zone: 35) == [35]
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 648) == [648, 35]
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 1411)
+    == [1411, 1305, 1304]
+  assert top_zone.chain_or_zone(tables:, world_zone_id: 35) == [35]
+  let assert Some(family) =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
+    as "the sources hold a zone family"
+  assert family.zones == [648, 35]
+}
+
+pub fn a_quest_whose_prerequisite_row_fails_is_not_offered_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3479 names prerequisiteId 4106: Prerequisite 4106 holds one condition, type 1 (the
+  // unit's level) compared with relation 5 (less) to 1, which no player passes
+  // (`table_rows -- Quest2 3479` and `-- Prerequisite 4106`); the server refuses the accept
+  // with code 12 (`quest.prerequisite_met`).
+  assert offered(log: completed_after_the_first(quests: []), quest: 3479)
+    == Error(quest_plan.PrerequisiteUnmet(3479))
+    as "3479 is not offered: its Prerequisite row never holds"
+  assert offered(log: completed_after_the_first(quests: []), quest: 3480)
+    == Ok(Nil)
+    as "3480, its alternative with no prerequisite row, is offered"
 }

@@ -1014,7 +1014,7 @@ fn departure_run(
         }
         False, False -> {
           // The talk to the receiver in the landing (unit 0x2200) is answered with the
-          // completion that its turn-in reads for.
+          // completion that its turn-in then reads.
           let talked_to_the_receiver =
             list.any(sent, fn(frame) {
               case interaction_request.decode(frame.body) {
@@ -1024,13 +1024,9 @@ fn departure_run(
               }
             })
           case talked_to_the_receiver {
-            True ->
-              tutorial_bot_support.write_frames(peer:, frames: [
-                quest_plan_support.told(quest:, state: 3),
-              ])
-            False -> Nil
+            True -> [quest_plan_support.told(quest:, state: 3)]
+            False -> []
           }
-          []
         }
       }
     },
@@ -1039,7 +1035,7 @@ fn departure_run(
 
 /// The frames the landing of the Exile's departure writes that the bot answers: the player's
 /// 0x262, the control grant (0x636, echo 9), the receiver of 10528 (Creature2 53532, unit
-/// 0x2200) and the giver of 3479 (Creature2 11062, unit 0x2300) standing beside the player.
+/// 0x2200) and the giver of 3480 (Creature2 11061, unit 0x2300) standing beside the player.
 fn exile_landing() -> List(Frame) {
   let assert [player, ..] =
     tutorial_bot_support.entry_with(
@@ -1064,7 +1060,7 @@ fn exile_landing() -> List(Frame) {
       ),
       tutorial_bot_support.standing_beside_the_player(
         unit_id: 0x2300,
-        creature_id: 11_062,
+        creature_id: 11_061,
       ),
     )
   ]
@@ -1083,7 +1079,7 @@ fn run_past_the_exile_landing() -> PeerRun {
       spawned: quest_plan_support.everyone_spawned(tables:),
     ),
     landing: exile_landing(),
-    spawned: [73_606, 53_532, 11_062],
+    spawned: [73_606, 53_532, 11_061],
   )
 }
 
@@ -1143,7 +1139,7 @@ pub fn a_stuck_step_past_the_landing_is_a_recorded_stop_and_one_before_it_fails_
   let assert Error(stuck) = first_visit_run().ended
     as "a blocked step before the landing fails the run"
   assert string.contains(stuck.reason, "brought no relevant change")
-  // Past it the same kind of step, the accept of 3479 (the lowest quest the zone offers) at
+  // Past it the same kind of step, the accept of 3480 (the lowest quest the zone offers) at
   // its giver that nothing answers with a quest state, is a stop of the run, with the step and
   // its reason.
   let run = run_past_the_exile_landing()
@@ -1151,7 +1147,7 @@ pub fn a_stuck_step_past_the_landing_is_a_recorded_stop_and_one_before_it_fails_
     as "a blocked step past the landing ends the run played, not failed"
   let assert Some(stop) = played.stopped as "and records a stop"
   let words = tutorial_bot.describe(stop:)
-  assert string.starts_with(words, "stuck at 3479: accept from 11062")
+  assert string.starts_with(words, "stuck at 3480: accept from 11061")
     as { "the stop names the step: " <> words }
   assert string.contains(words, "gave no quest state")
     as { "and the reason: " <> words }

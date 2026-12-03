@@ -47,13 +47,12 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, WorldZoneId,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -62,6 +61,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
@@ -92,32 +92,16 @@ pub type Sources {
 }
 
 /// The starting zone the plan goes on in: the WorldZone ids of the landing zone and its
-/// parents (`zone_family`), and the Creature2 ids that have a spawn in the landing world.
+/// parents (`top_zone.chain_or_zone`, the zone first), the Creature2 ids that have a spawn in
+/// the landing world, and what a Prerequisite row reads of the bot besides its level and its
+/// log: its race, class, path, gender and factions.
 pub type Family {
-  Family(zones: List(Int), spawned: Set(Int))
-}
-
-/// The WorldZone ids of a zone and its parents, the zone first (`WorldZone.parentZoneId`, 0
-/// for none); a zone the table lacks is alone, and a parent seen twice ends the chain.
-pub fn zone_family(
-  tables tables: table_store.Tables,
-  zone zone: Int,
-) -> List(Int) {
-  zone_chain(tables:, zone:, seen: [])
-  |> list.reverse
-}
-
-fn zone_chain(
-  tables tables: table_store.Tables,
-  zone zone: Int,
-  seen seen: List(Int),
-) -> List(Int) {
-  use <- bool.guard(when: zone == 0 || list.contains(seen, zone), return: seen)
-  let seen = [zone, ..seen]
-  case world_zone.get(tables:, id: WorldZoneId(zone)) {
-    Ok(row) -> zone_chain(tables:, zone: row.parent_zone_id, seen:)
-    Error(Nil) -> seen
-  }
+  Family(
+    zones: List(Int),
+    spawned: Set(Int),
+    player: prerequisite.Player,
+    factions: prerequisite.Factions,
+  )
 }
 
 /// Why a quest is not offered to the bot past the landing.
@@ -134,6 +118,9 @@ pub type Refusal {
   LevelTooLow(quest_id: Int, needs: Int, has: Int)
   /// The log holds this quest that the quest excludes.
   Excluded(quest_id: Int, by: Int)
+  /// The Prerequisite row the quest names does not hold for the bot, or the server cannot read
+  /// it.
+  PrerequisiteUnmet(quest_id: Int)
   /// The quest needs an item the bot does not hold.
   ItemMissing(quest_id: Int, item: Int)
   /// No creature that gives the quest has a spawn in the landing world.
@@ -178,10 +165,50 @@ pub fn offered(
     when: row.preq_item != 0 && !set.contains(log.items, row.preq_item),
     return: Error(ItemMissing(quest_id:, item: row.preq_item)),
   )
+  use Nil <- result.try(prerequisite_holds(sources:, family:, log:, row:))
   let givers = givers_of(tables: sources.tables, quest_id:)
   case list.any(givers, set.contains(family.spawned, _)) {
     True -> Ok(Nil)
     False -> Error(GiverNotSpawned(quest_id:, givers:))
+  }
+}
+
+/// The Prerequisite row the quest names (`prerequisiteId`, 0 for none) holds for the bot
+/// (`quest.prerequisite_holds`, the server's own check 12): at its level, in the family's
+/// zones, with the quests the log holds completed. What the bot does not track (items, spells,
+/// quests held but not completed) is not there for the row to read.
+fn prerequisite_holds(
+  sources sources: Sources,
+  family family: Family,
+  log log: Log,
+  row row: quest2.Quest2,
+) -> Result(Nil, Refusal) {
+  use <- bool.guard(when: row.prerequisite_id == 0, return: Ok(Nil))
+  let completed =
+    list.filter(log.quests, fn(held) { held.state == Completed })
+    |> list.map(fn(held) { store.CompletedRow(quest_id: held.quest_id, at: 0) })
+  case quest_log.from_rows(rows: completed, tables: sources.tables) {
+    Error(..) -> Error(PrerequisiteUnmet(quest_id: row.id))
+    Ok(held) ->
+      case
+        quest_rule.prerequisite_holds(
+          tables: sources.tables,
+          prerequisite_id: row.prerequisite_id,
+          asker: quest_rule.Asker(
+            player: prerequisite.Player(..family.player, level: log.level),
+            factions: family.factions,
+            log: held,
+            checker: prerequisite.Checker(
+              items: [],
+              book: [],
+              world_difficulty: prerequisite.world_difficulty,
+            ),
+          ),
+        )
+      {
+        Ok(Nil) -> Ok(Nil)
+        Error(..) -> Error(PrerequisiteUnmet(quest_id: row.id))
+      }
   }
 }
 
@@ -680,20 +707,22 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
 
 /// The accept of the eligible quest with the lowest level, then id: with no zone family a
 /// quest of the faction, not in the log, whose prerequisites are all completed quests, and
-/// at least one; with one, a quest `offered` for the log. None eligible is a stop, or with a
-/// zone family the end of the zone's quests.
+/// at least one; once the departure came and there is a zone family, a quest `offered` for
+/// the log. None eligible is a stop, or past the landing with a zone family the end of the
+/// zone's quests.
 fn candidate(
   sources sources: Sources,
   log log: Log,
   faction_enum faction_enum: Int,
 ) -> Action {
+  let in_the_zone = option.is_some(sources.zone_family) && log.departed
   let eligible =
-    case sources.zone_family {
-      Some(..) ->
+    case in_the_zone {
+      True ->
         list.filter(quest2.all(sources.tables), fn(row) {
           offered(sources:, log:, quest_id: row.id) == Ok(Nil)
         })
-      None -> completed_successors(sources:, log:, faction_enum:)
+      False -> completed_successors(sources:, log:, faction_enum:)
     }
     |> list.sort(fn(left, right) {
       case int.compare(left.preq_level, right.preq_level) {
@@ -701,9 +730,9 @@ fn candidate(
         other -> other
       }
     })
-  case eligible, sources.zone_family {
-    [], Some(..) -> Finished
-    [], None -> Stop(NoNextQuest)
+  case eligible, in_the_zone {
+    [], True -> Finished
+    [], False -> Stop(NoNextQuest)
     [row, ..], _ ->
       case unplayable(sources:, quest_id: row.id) {
         Some(stop) -> stop

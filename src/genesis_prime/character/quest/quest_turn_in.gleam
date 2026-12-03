@@ -184,6 +184,19 @@ fn rewards_of(
   result.unwrap(dict.get(by_quest, quest_id), [])
 }
 
+/// The Quest2Reward rows of a quest the player chooses among (the choice flag), in record
+/// order: a turn-in names one of them by its id.
+pub fn choices_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Quest2Reward) {
+  list.filter(rewards_of(tables:, quest_id:), is_choice)
+}
+
+fn is_choice(reward reward: Quest2Reward) -> Bool {
+  int.bitwise_and(reward.flags, choice_flag) != 0
+}
+
 /// What the tables must hold at load for the credits: GameFormula 530.
 pub fn requirements() -> List(table_store.Requirement) {
   [
@@ -547,10 +560,7 @@ fn rewarded(
 ) -> Result(#(TurnIn, List(#(String, String))), Stop) {
   let quest_id = row.id
   let rows = rewards_of(tables:, quest_id:)
-  let #(choices, fixed) =
-    list.partition(rows, fn(reward) {
-      int.bitwise_and(reward.flags, choice_flag) != 0
-    })
+  let #(choices, fixed) = list.partition(rows, is_choice)
   use chosen <- result.try(case choosing {
     FixedRewardsOnly -> Ok(None)
     Chosen(reward_id:) ->

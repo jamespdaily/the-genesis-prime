@@ -24,6 +24,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -190,6 +191,7 @@ pub fn env_with(
     settled: fn(_) { Nil },
     reading:,
     spawns:,
+    places: dict.new(),
     sources:,
   )
 }

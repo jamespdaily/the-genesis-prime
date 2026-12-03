@@ -28,6 +28,7 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
@@ -69,6 +70,10 @@ pub type Env {
     reading: quest_bot.Reading,
     /// The Creature2 ids the loaded spawn rows hold, or None where the caller cannot say.
     spawns: Option(Set(Int)),
+    /// Where each creature's loaded spawns stand in the world the bot lands in (x, y, z):
+    /// past the landing the bot goes to them when no unit of the creature stands within
+    /// its sight.
+    places: Dict(Int, List(#(Float, Float, Float))),
     /// The tables, projector landings and creature kinds the plan reads.
     sources: quest_plan.Sources,
   )
@@ -102,6 +107,9 @@ pub type Stop {
   ChargeNotBroken(client_cast_id: Int, struck: List(Int))
   /// The plan ends in a stop: a quest or slot the tables give no action for.
   Unplayable(reason: quest_plan.Reason)
+  /// Past the landing, no unit of these creatures stood within sight of any of the nearest of
+  /// their spawn rows' places the bot went to.
+  NoUnitStands(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
 }
@@ -126,6 +134,10 @@ pub fn describe(stop stop: Stop) -> String {
       <> string.join(list.map(struck, int.to_string), " ")
       <> "] and the turret's charge was not broken"
     Unplayable(reason:) -> describe_unplayable(reason:)
+    NoUnitStands(creature_ids:) ->
+      "no unit of Creature2 "
+      <> string.join(list.map(creature_ids, int.to_string), " or ")
+      <> " stands within sight of its spawn rows"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
   }
@@ -629,12 +641,7 @@ fn heard_since(bot bot: Bot, began began: Int) -> Bot {
 
 /// The last level the frames tell of the unit (0x938 stat 10), `or` when they tell none.
 fn level_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
-  list.filter_map(game_client.fight_in(frames:), fn(event) {
-    case event {
-      game_client.LevelIs(unit_id:, level:) if unit_id == own -> Ok(level)
-      _ -> Error(Nil)
-    }
-  })
+  game_client.levels_in(frames:, units: [own])
   |> list.last
   |> result.unwrap(or:)
 }
@@ -1016,6 +1023,7 @@ fn find(
     Error(Nil) ->
       case source, missing_spawn(spawns: bot.env.spawns, creatures:) {
         StoredSpawn, Some(stop) -> Error(Stopped(bot:, stop:))
+        _, _ if bot.landed -> find_by_walking(bot, creatures)
         StoredSpawn, None | PlacedByObjective, _ ->
           find(
             read_until(
@@ -1030,6 +1038,48 @@ fn find(
             source,
           )
       }
+  }
+}
+
+/// How many of the nearest spawn places of a creature the bot goes to before it stops.
+const places_tried = 6
+
+/// Past the landing the units of the world stand where their spawn rows put them, far from the
+/// bot: it goes to the nearest places of the creatures' rows, one at a time and reads what the
+/// connection wrote there, until a unit of one of them stands within sight; with none it ends
+/// the path with the stop that names the creatures.
+fn find_by_walking(
+  bot: Bot,
+  creatures: List(Int),
+) -> Result(#(Bot, Int, Point), Halt) {
+  let places =
+    list.flat_map(creatures, fn(creature) {
+      dict.get(bot.env.places, creature) |> result.unwrap(or: [])
+    })
+    |> list.sort(fn(left, right) {
+      float.compare(
+        squared_distance(left, bot.at),
+        squared_distance(right, bot.at),
+      )
+    })
+    |> list.take(places_tried)
+  walk_to_places(bot, creatures:, places:)
+}
+
+fn walk_to_places(
+  bot: Bot,
+  creatures creatures: List(Int),
+  places places: List(Point),
+) -> Result(#(Bot, Int, Point), Halt) {
+  case places {
+    [] -> Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
+    [place, ..rest] -> {
+      let bot = move(bot, to: place)
+      case nearest(units: bot.units, from: bot.at, creatures:) {
+        Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
+        Error(Nil) -> walk_to_places(bot, creatures:, places: rest)
+      }
+    }
   }
 }
 
@@ -1191,8 +1241,25 @@ fn turn_in(
       unit_id:,
     )
   let bot = took(bot:, frames: talked.frames, have:)
-  let #(turned, have) =
-    quest_bot.turn_in(game: bot.game, have: bot.have, quest_id:, reward_id: 0)
+  // The reward the bot chooses is the first choice row the quest has, none when it has none.
+  let reward_id =
+    quest_turn_in.choices_of(tables: bot.env.sources.tables, quest_id:)
+    |> list.first
+    |> result.map(fn(reward) { reward.id })
+    |> result.unwrap(or: 0)
+  // Past the landing a turn-in the server refuses is a step that changed nothing, not a wait.
+  let #(turned, have) = case bot.landed {
+    True ->
+      quest_bot.turn_in_settled(
+        game: bot.game,
+        have: bot.have,
+        read: bot.env.reading,
+        quest_id:,
+        reward_id:,
+      )
+    False ->
+      quest_bot.turn_in(game: bot.game, have: bot.have, quest_id:, reward_id:)
+  }
   Ok(took(bot:, frames: turned.frames, have:))
 }
 

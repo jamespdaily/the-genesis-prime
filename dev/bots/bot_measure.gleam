@@ -23,8 +23,6 @@ import bots/game_client
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
-import genesis_prime/data/message/unit_stat_change
-import genesis_prime/data/message/unit_stat_changed
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
@@ -281,23 +279,7 @@ pub fn level_reached(frames frames: List(Frame)) -> Int {
       player_unit_in(frames: after_the_landing(frames:)),
     ]
     |> list.filter_map(fn(unit) { unit })
-  list.filter_map(frames, fn(frame) {
-    use <- bool.guard(
-      when: frame.message_id != unit_stat_changed.message_id,
-      return: Error(Nil),
-    )
-    use told <- result.try(
-      unit_stat_changed.decode(frame.body) |> result.replace_error(Nil),
-    )
-    use <- bool.guard(
-      when: !list.contains(own, told.unit_id),
-      return: Error(Nil),
-    )
-    case told.change {
-      unit_stat_change.Level(level) -> Ok(level.value)
-      _ -> Error(Nil)
-    }
-  })
+  game_client.levels_in(frames:, units: own)
   |> list.last
   |> result.unwrap(or: 0)
 }

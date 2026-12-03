@@ -28,11 +28,16 @@ import genesis_prime/data/message/quest_objective_progress.{
 }
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{
+  type Creature2Id, CharacterCreationId, ClassId,
+}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -162,6 +167,33 @@ fn loaded_creatures(
   )
 }
 
+/// Where the spawns the server loaded in a world stand, by creature: the places of its
+/// creatures and of its static objects.
+fn spawn_places(
+  started started: login_support.Started,
+  world_id world_id: Int,
+) -> dict.Dict(Int, List(#(Float, Float, Float))) {
+  let world = content_spawn.world(key: started.settings.world.spawns, world_id:)
+  let standing = fn(creature_id: Creature2Id, place) {
+    #(creature_id.value, [
+      #(start_place.x(place), start_place.y(place), start_place.z(place)),
+    ])
+  }
+  list.append(
+    list.map(dict.values(world.by_id), fn(spawn) {
+      standing(spawn.creature_id, spawn.place)
+    }),
+    list.map(dict.values(world.objects), fn(object) {
+      standing(object.creature_id, object.place)
+    }),
+  )
+  |> list.fold(dict.new(), fn(places, entry) {
+    dict.upsert(places, entry.0, fn(held) {
+      list.append(option.unwrap(held, []), entry.1)
+    })
+  })
+}
+
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
 /// measured. A step the bot cannot tell from a stop fails the test.
 fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
@@ -171,6 +203,9 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
   let loaded = loaded_creatures(started:, world_id: 3460)
+  let assert Ok(creation) =
+    creation_table.get(tables:, id: CharacterCreationId(row.creation_id))
+    as "the tables hold the CharacterCreation row"
   let landing =
     tutorial_bot_support.veteran_landing_of(
       tables:,
@@ -196,6 +231,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
         spawns: Some(set.union(loaded, in_the_landing_world)),
+        places: spawn_places(started:, world_id: start_place.world_id(landing)),
         sources: quest_plan.Sources(
           ..game_wire_support.quest_sources(
             tables:,
@@ -203,11 +239,25 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
             veteran_landing: landing,
           ),
           zone_family: Some(quest_plan.Family(
-            zones: quest_plan.zone_family(
+            zones: top_zone.chain_or_zone(
               tables:,
-              zone: start_place.world_zone_id(landing),
+              world_zone_id: start_place.world_zone_id(landing),
             ),
             spawned: in_the_landing_world,
+            player: prerequisite.player_of(
+              tables:,
+              race_id: creation_table.race_id(creation),
+              class_id: ClassId(row.class_id),
+              path: 1,
+              gender: creation.sex,
+              world_id: start_place.world_id(landing),
+              zone: start_place.world_zone_id(landing),
+              level: 1,
+            ),
+            factions: prerequisite.Factions(
+              current: row.faction_id,
+              base: row.faction_id,
+            ),
           )),
         ),
       ),

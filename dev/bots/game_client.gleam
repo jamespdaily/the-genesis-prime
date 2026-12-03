@@ -2001,6 +2001,23 @@ pub type Blow {
   )
 }
 
+/// The levels the frames tell of these units (0x938 stat 10), in the order told.
+pub fn levels_in(
+  frames frames: List(Frame),
+  units units: List(Int),
+) -> List(Int) {
+  list.filter_map(fight_in(frames:), fn(event) {
+    case event {
+      LevelIs(unit_id:, level:) ->
+        case list.contains(units, unit_id) {
+          True -> Ok(level)
+          False -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
 /// The fight's frames among the frames, in order.
 pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
   list.filter_map(frames, fn(frame) {
