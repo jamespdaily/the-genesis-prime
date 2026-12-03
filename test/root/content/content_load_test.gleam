@@ -1558,8 +1558,8 @@ pub fn the_load_writes_no_look_share_guess_to_the_database_test() -> Nil {
 
 pub fn a_retail_row_retired_by_an_import_does_not_feed_the_look_share_test() -> Nil {
   use <- owned_test.run(60_000)
-  // `load_creature_auto_attacks.sql` leaves out the rows an import retired, so a retired row
-  // is never one a creature's look-mates hold (the real databases hold none, so only a test
+  // `load_retail_record_auto_attacks.sql` leaves out the rows an import retired, so a retired
+  // row is never one a creature's look-mates hold (the real databases hold none, so only a test
   // shows the path).
   let all_retired = database_support.new_database(on: database_support.shared())
   content_support.change(database: all_retired, sql: look_candidate_row())

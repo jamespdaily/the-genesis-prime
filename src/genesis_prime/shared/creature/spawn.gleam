@@ -948,8 +948,11 @@ pub fn creature_row(
 ) -> Row {
   let facing = start_place.facing(place)
   let chosen =
-    creature_faction.chosen_of(factions:, creature2_id: creature.id)
-    |> result.unwrap(creature.faction_id)
+    creature_faction.faction_for(
+      factions:,
+      creature2_id: creature.id,
+      own: creature.faction_id,
+    )
   Row(
     id:,
     entity_type: creature_unit_type.entity_type(

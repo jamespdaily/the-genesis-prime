@@ -25,7 +25,7 @@ import genesis_prime/shared/creature/creature_attack_guess.{
   type Candidate, type Held, type Reason, Candidate, GroupHoldsSeveralSets,
   Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Look,
   LookShare, NoDisplayRowFor, NoPlayerCanAttack, NoRetailGroupMate,
-  NoSharedAttack, NoWeapon, NotAWeapon, NothingHeld, Punch, TakesNoPartInCombat,
+  NoSharedAttack, NotAWeapon, NothingHeld, Punch, TakesNoPartInCombat,
 }
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
@@ -206,7 +206,6 @@ pub fn a_weapon_with_no_shared_attack_keeps_the_punch_and_says_why_test() -> Nil
         HammerScytheSpear(folder: "Scythe"),
         NoSharedAttack(folder: Some("Mace")),
         NotAWeapon,
-        NoWeapon,
       ],
       fn(reason) { creature_attack_guess.describe_reason(reason:) },
     )
@@ -216,7 +215,6 @@ pub fn a_weapon_with_no_shared_attack_keeps_the_punch_and_says_why_test() -> Nil
       "scythe",
       "mace",
       "not a weapon",
-      "no weapon",
     ])
     |> list.all(fn(pair) { string.contains(pair.0, pair.1) })
     as "and each names what sets it apart"
@@ -422,7 +420,6 @@ pub fn a_guess_the_creature_cannot_strike_with_is_dropped_and_counted_test() -> 
         creature_id: 27_669,
         reason: GuessRefused(spell4_id: 34_062, rule:),
         spawns: 1,
-        apart: None,
       ),
     ],
   ) = derived
@@ -489,8 +486,7 @@ pub fn a_group_whose_mates_hold_two_sets_gives_nothing_and_says_why_test() -> Ni
   let derived = judged(candidate: looking(mates: [claws, [5649]]))
   assert derived.guesses == []
     as "one mate holds the claws' pair and another the punch: no set is the group's"
-  let assert [Punch(creature_id: 11_710, reason:, spawns: 1, apart: None)] =
-    derived.punching
+  let assert [Punch(creature_id: 11_710, reason:, spawns: 1)] = derived.punching
     as "the creature is counted as punching"
   assert reason == GroupHoldsSeveralSets
   assert reason_of(candidate: looking(mates: [claws, list.reverse(claws)]))
@@ -653,7 +649,6 @@ pub fn a_look_share_set_a_creature_cannot_strike_with_is_dropped_and_counted_tes
         creature_id: 11_710,
         reason: GuessRefused(spell4_id: 34_062, rule:),
         spawns: 1,
-        apart: None,
       ),
     ],
   ) = derived
@@ -662,6 +657,19 @@ pub fn a_look_share_set_a_creature_cannot_strike_with_is_dropped_and_counted_tes
     as "the refusal's sentence names the spell too"
   assert creature_attack_guess.guess_rows(derived:) == []
     as "no row reaches the kinds, so the load's start does not fail"
+  // A held-weapon guess that is refused does not fall through to the look share (first fit:
+  // the weapon fits, and only its spell is refused), though the mates hold a set it could take.
+  let staff_with_mates =
+    Candidate(
+      ..candidate(held: weapon(folder: "Staff")),
+      look: Look(group_id: look_group, mates: [claws, claws]),
+    )
+  let assert creature_attack_guess.Derived(
+    guesses: [],
+    punching: [Punch(reason: GuessRefused(spell4_id: 34_062, ..), ..)],
+  ) = creature_attack_guess.judge(candidates: [staff_with_mates], tables:)
+    as "a staff holder whose own guess is refused keeps the punch and does not take the claws of its look group"
+  Nil
 }
 
 pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {

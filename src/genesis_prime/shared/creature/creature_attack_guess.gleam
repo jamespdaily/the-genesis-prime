@@ -135,7 +135,6 @@ pub type Reason {
   HasRow
   TakesNoPartInCombat
   NoPlayerCanAttack
-  NoWeapon
   NoDisplayRowFor(display_id: Int)
   NotAWeapon
   HammerScytheSpear(folder: String)
@@ -147,7 +146,7 @@ pub type Reason {
 
 /// A creature that keeps the punch.
 pub type Punch {
-  Punch(creature_id: Int, reason: Reason, spawns: Int, apart: Option(Apart))
+  Punch(creature_id: Int, reason: Reason, spawns: Int)
 }
 
 /// The rule's result.
@@ -301,22 +300,24 @@ pub fn candidate_of(
 /// The weapon folders whose shared attack the retail record does not support.
 const unsupported_folders = ["Hammer_2H", "Scythe", "Spear_2H"]
 
-/// The family of what the candidate holds, or the reason it gives none.
-fn family_held(held held: Held) -> Result(Family, Reason) {
+/// The family of what the candidate holds, or the reason it gives none; a candidate that
+/// holds nothing gives no reason, since its look tells it.
+fn family_held(held held: Held) -> Result(Family, Option(Reason)) {
   case held {
-    NothingHeld -> Error(NoWeapon)
-    NoDisplayRow(display_id:) -> Error(NoDisplayRowFor(display_id:))
-    Held(item_slot_id:, ..) if item_slot_id != weapon_slot -> Error(NotAWeapon)
+    NothingHeld -> Error(None)
+    NoDisplayRow(display_id:) -> Error(Some(NoDisplayRowFor(display_id:)))
+    Held(item_slot_id:, ..) if item_slot_id != weapon_slot ->
+      Error(Some(NotAWeapon))
     Held(model:, ..) ->
       case folder_of(model:) {
-        None -> Error(NoSharedAttack(folder: None))
+        None -> Error(Some(NoSharedAttack(folder: None)))
         Some(folder) ->
           case family_of_folder(folder:) {
             Ok(family) -> Ok(family)
             Error(Nil) ->
               case list.contains(unsupported_folders, folder) {
-                True -> Error(HammerScytheSpear(folder:))
-                False -> Error(NoSharedAttack(folder: Some(folder)))
+                True -> Error(Some(HammerScytheSpear(folder:)))
+                False -> Error(Some(NoSharedAttack(folder: Some(folder))))
               }
           }
       }
@@ -354,12 +355,7 @@ fn judge_one(
 ) -> Result(Guess, Punch) {
   let spawns = list.length(candidate.spawn_factions)
   let punch = fn(reason) {
-    Punch(
-      creature_id: candidate.creature_id,
-      reason:,
-      spawns:,
-      apart: candidate.apart,
-    )
+    Punch(creature_id: candidate.creature_id, reason:, spawns:)
   }
   use <- bool.guard(candidate.has_own_attack_row, Error(punch(HasRow)))
   use <- bool.guard(!candidate.fights, Error(punch(TakesNoPartInCombat)))
@@ -401,12 +397,7 @@ fn judge_one(
             [] -> NoRetailGroupMate
             _ -> GroupHoldsSeveralSets
           }
-          Error(
-            punch(case weapon_reason == NoWeapon {
-              True -> no_share
-              False -> weapon_reason
-            }),
-          )
+          Error(punch(option.unwrap(weapon_reason, no_share)))
         }
       }
   }
@@ -531,7 +522,6 @@ pub fn describe_reason(reason reason: Reason) -> String {
     HasRow -> "has an attack row of its own"
     TakesNoPartInCombat -> "takes no part in combat"
     NoPlayerCanAttack -> "no player faction can attack it"
-    NoWeapon -> "holds no weapon"
     NoDisplayRowFor(display_id:) ->
       "its weapon's display row "
       <> int.to_string(display_id)
@@ -572,16 +562,14 @@ const group_sizes = [
   #("5 or more retail group-mates", 5, 1_000_000_000),
 ]
 
-/// The lines that count the guessed and punching creatures by basis and reason. A creature
-/// that holds only a special row, and a kill-named creature no player can target, are counted
-/// on a line each, not in the basis and reason counts: the retail record holds an attack for
-/// neither kind in the way the other creatures' rows are read.
+/// The lines that count the guessed and punching creatures by basis and reason. A guessed
+/// creature that holds only a special row, and a guessed kill-named creature no player can
+/// target, are counted on a line each by basis, not on the basis lines: the retail record's
+/// agreement with the held weapon covers only creatures whose retail page lists an attack.
+/// Every creature that punches is counted by its reason.
 pub fn report(derived derived: Derived) -> List(String) {
   let guesses_of = fn(apart) {
     list.filter(derived.guesses, fn(guess) { guess.apart == apart })
-  }
-  let punches_of = fn(apart) {
-    list.filter(derived.punching, fn(punch) { punch.apart == apart })
   }
   let spawns_of_guesses = fn(guesses: List(Guess)) {
     list.fold(guesses, 0, fn(sum, guess) { sum + guess.spawns })
@@ -619,7 +607,7 @@ pub fn report(derived derived: Derived) -> List(String) {
       )
     })
   let by_reason =
-    list.fold(punches_of(None), dict.new(), fn(found, punch) {
+    list.fold(derived.punching, dict.new(), fn(found, punch) {
       dict.upsert(found, describe_reason(reason: punch.reason), fn(held) {
         let #(creatures, spawns) = option.unwrap(held, #(0, 0))
         #(creatures + 1, spawns + punch.spawns)
@@ -634,29 +622,49 @@ pub fn report(derived derived: Derived) -> List(String) {
       <> ": "
       <> counts(creatures: reason.1.0, spawns: reason.1.1)
     })
-  let apart_line = fn(label, apart) {
+  let apart_lines = fn(label, apart) {
     let guesses = guesses_of(Some(apart))
-    let punches = punches_of(Some(apart))
-    "attack guess, "
-    <> label
-    <> ", not counted by reason: "
-    <> counts(
-      creatures: list.length(guesses) + list.length(punches),
-      spawns: spawns_of_guesses(guesses)
-        + list.fold(punches, 0, fn(sum, punch) { sum + punch.spawns }),
+    let by_held_weapon =
+      list.filter(guesses, fn(guess) {
+        case guess.basis {
+          HeldWeapon(..) -> True
+          LookShare(..) -> False
+        }
+      })
+    let by_look_share =
+      list.filter(guesses, fn(guess) {
+        case guess.basis {
+          LookShare(..) -> True
+          HeldWeapon(..) -> False
+        }
+      })
+    list.map(
+      [
+        #("the held weapon", by_held_weapon),
+        #("the look share of the retail record", by_look_share),
+      ],
+      fn(basis) {
+        "attack guess, "
+        <> label
+        <> ", guessed from "
+        <> basis.0
+        <> ", not counted on the basis lines: "
+        <> counts(
+          creatures: list.length(basis.1),
+          spawns: spawns_of_guesses(basis.1),
+        )
+      },
     )
   }
   list.flatten([
     [guessed],
     looked,
     punching,
-    [
-      apart_line("creatures that hold only a special row", SpecialsOnly),
-      apart_line(
-        "creatures a kill objective names that no player can target",
-        KillNamedUntargetable,
-      ),
-    ],
+    apart_lines("creatures that hold only a special row", SpecialsOnly),
+    apart_lines(
+      "creatures a kill objective names that no player can target",
+      KillNamedUntargetable,
+    ),
   ])
 }
 
