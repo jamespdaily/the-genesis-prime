@@ -126,6 +126,13 @@ type Step {
   End
 }
 
+/// An empty look, and the verdict of the wait for quiet it started: no socket is read
+/// meanwhile, so the rows need no look after it.
+fn looked_and_judged() -> Nil {
+  open_wait.looked_and_found_nothing()
+  open_wait.await_judgement()
+}
+
 const waiting_for = "a frame the server never writes"
 
 /// How a test body ended: `None` when it passed, else the text it failed with. The body
@@ -165,7 +172,7 @@ fn failure_after(steps: List(Step)) -> Option(String) {
           Input -> read_by(participant)
           Busy -> busy_until_the_judgement_waits(participant, time)
           End -> ended(participant)
-          EmptyLook -> open_wait.looked_and_found_nothing()
+          EmptyLook -> looked_and_judged()
         }
       })
     })
