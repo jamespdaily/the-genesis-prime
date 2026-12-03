@@ -19,11 +19,13 @@
 ////   (`opcode.0x262.creature`); a server choice, so a summon starts only what a
 ////   spawn starts.
 
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_faction
@@ -40,6 +42,7 @@ import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import support/literal_area
 import support/map_spawn_support
 import support/planted_table.{Float, Integer}
 import tools/owned_test
@@ -438,4 +441,49 @@ pub fn a_summoned_crash_site_body_never_fights_test() -> Nil {
   let assert Ok(creature) = summoned_from_client(creature_id: beast)
     as "the Beast passes the checks of a spawn"
   assert creature.combat.fights as "an ordinary enemy fights"
+}
+
+pub fn summon_checks_without_the_content_only_tables_are_smaller_by_their_size_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let checks = spawn_support.summon_checks_over(tables: fixture_tables.shared())
+  let dropped =
+    spawn.without_tables(checks:, of: server_table.content_entries())
+  let size = spawn_support.size_of_read(entries: server_table.content_entries())
+  assert size > 0 as "the committed rows hold the content-only tables"
+  assert literal_area.flat_size(checks) - literal_area.flat_size(dropped)
+    == size
+    as "the checks held the content-only tables whole, in the words a copy of them takes, and now hold none of them"
+}
+
+pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  let checks =
+    spawn.summon_checks(
+      tables:,
+      formulas: rating.formulas(tables:),
+      kinds: spawn_support.kinds(),
+      factions: creature_faction.none(),
+      vendor_creatures: set.new(),
+    )
+  let dropped =
+    spawn.without_tables(checks:, of: server_table.content_entries())
+  let summon = fn(checks, row: creature2.Creature2) {
+    spawn.summoned(
+      checks:,
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(row.id),
+        level: None,
+        place: summoned_place(),
+      ),
+    )
+  }
+  let rows = creature2.all(tables)
+  assert rows != [] as "the client's Creature2 table holds rows"
+  let differing =
+    list.filter(rows, fn(row) { summon(checks, row) != summon(dropped, row) })
+  assert list.map(differing, fn(row) { row.id }) == []
+    as "a creature's summon, spawn or refusal, is the same over the checks that hold the content-only tables and over the checks that hold none"
 }

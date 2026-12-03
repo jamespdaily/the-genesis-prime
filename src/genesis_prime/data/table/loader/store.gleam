@@ -498,6 +498,13 @@ pub fn edit(
   )
 }
 
+/// The tables without the tables of these entries that their edits hold: a table in a
+/// stored value is left, since the term holds it whatever this value does. A read of a
+/// dropped table stops the caller, never gives an empty one.
+pub fn without(tables tables: Tables, entries _entries: List(Entry)) -> Tables {
+  tables
+}
+
 /// Checks the requirements of the tables and then builds each derivation, in
 /// the order given: a derivation that reads another's value comes after it.
 fn check_and_derive(

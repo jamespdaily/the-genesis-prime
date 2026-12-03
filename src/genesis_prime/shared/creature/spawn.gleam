@@ -812,6 +812,15 @@ pub opaque type SummonChecks {
   )
 }
 
+/// The checks without the tables of these entries that they hold on their own heap: what a
+/// summon reads of a table stays, and a read of a dropped table stops the caller.
+pub fn without_tables(
+  checks _checks: SummonChecks,
+  of _entries: List(table_store.Entry),
+) -> SummonChecks {
+  panic as "the drop is not written"
+}
+
 /// The checks a summon is made with.
 pub fn summon_checks(
   tables tables: table_store.Tables,

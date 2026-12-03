@@ -36,8 +36,10 @@
 ////   of the VM, so the tables a rule's settings hold are the same value in
 ////   every run (genesis_prime/data/table/loader/store).
 
+import exception
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_outfit_info
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
@@ -57,6 +59,7 @@ import gleam/result
 import root/ask_support
 import simplifile
 import support/already_there
+import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/fresh_node
@@ -859,4 +862,33 @@ pub fn a_derived_value_is_not_built_when_a_required_row_is_missing_test() -> Nil
     )
     == Error(Nil)
     as "a derivation reads tables the requirements have vouched for, so it is not built when one fails"
+}
+
+/// An edit table of the client's committed rows, Creature2OutfitInfo (a table only the content
+/// load reads: `server_table.content_entries`), and a stored one, Creature2, are dropped
+/// together: the edit table goes, and the stored table stays, since the term holds it whatever
+/// the value does.
+pub fn without_drops_an_edit_table_and_keeps_a_stored_one_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let stored = fixture_tables.shared()
+  let with_content = character_tables.content_over(tables: stored)
+  assert creature2_outfit_info.all(with_content) != []
+    as "the committed rows hold Creature2OutfitInfo, in the edits beside the stored tables"
+  let dropped =
+    store.without(tables: with_content, entries: [
+      creature2_outfit_info.entry(),
+      creature2.entry(),
+    ])
+  assert result.is_error(
+    exception.rescue(fn() { creature2_outfit_info.all(dropped) }),
+  )
+    as "a read of a dropped edit table stops the caller, and does not give an empty table"
+  assert creature2.all(dropped) == creature2.all(stored)
+    as "Creature2 is in the stored value, which a drop leaves"
+  assert store.digest(dropped) == store.digest(with_content)
+    as "a drop leaves the digest"
+  let left_alone = store.without(tables: with_content, entries: [])
+  assert creature2_outfit_info.all(left_alone)
+    == creature2_outfit_info.all(with_content)
+    as "no entry drops no table"
 }
