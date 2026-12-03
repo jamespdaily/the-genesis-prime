@@ -1197,6 +1197,7 @@ pub fn joined(
               asking: None,
               leaving: None,
               rolling: None,
+              loot_owed: [],
               logged: set.new(),
             ),
             told: told_after(entry:),

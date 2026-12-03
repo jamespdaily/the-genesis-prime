@@ -15,6 +15,10 @@
 ////                                   ├─ no room ─▶ Refused([one system line])
 ////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 4, then one system line, no 0x919
 ////                                      ItemsNotSaved, SaveRefused: the log and one system line, no 0x106
+//// a creature's drop ─▶ looted(item2_id, count, items, currencies) ─▶ the same ask at cost 0 (Kind.Looted)
+////                                   ├─ no room ─▶ Refused([one log line]): the drop is lost
+////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 15, nothing else
+////                                      ItemsNotSaved, SaveRefused: one log line, no 0x106, no system line
 //// ```
 ////
 //// - **The client checks neither stock nor cash in code** (`opcode.0xbe`): only the addon
@@ -67,6 +71,11 @@
 ////   which the client shows as a loot-channel notice (`opcode.0x111.reason_cheat`), and no
 ////   credit frame is written since the credits do not change. A chat command shows no 0x106,
 ////   so a full bag and a failed save are each one system line.
+//// - **Looted items** are the same purchase of no cost for the items a creature's death drops
+////   (genesis_prime/character/character_rule, `looted`): the reason is 15 (Loot, which the client
+////   shows as "You receive [item]" in the loot channel), no credit frame and no system line is
+////   written, and a bag with no room, a store that saved nothing or one that refused the row is
+////   one log line with no 0x106: the drop is lost.
 //// - **The roll.** A bought item with random stat entries is made with a word rolled when
 ////   the store is asked (`entropy_needed`, `rolled`, `genesis_prime/character/item/random_stat`), one
 ////   roll for each made stack. A buy back makes no roll: the entry's word returns with the item.
@@ -89,7 +98,7 @@ import genesis_prime/character/item/random_stat
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade.{
-  type Effect, type Refusal, NoItemRow, Refuse, Send,
+  type Effect, type Refusal, Log, NoItemRow, Refuse, Send,
 }
 import genesis_prime/data/gap
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -97,6 +106,7 @@ import genesis_prime/data/message/vendor_purchase.{type VendorPurchase} as vendo
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/step/step.{LogInfo}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused,
@@ -130,6 +140,10 @@ pub type Kind {
   /// Items a development command gives: a purchase of no cost with no vendor, shown with
   /// the Cheat reason, whose answer writes no credit frame and ends in a system line.
   Given
+  /// Items a creature's death drops into the killer's bags (a stand-in until the loot window
+  /// step exists): a purchase of no cost with no vendor, shown with the Loot reason, whose answer
+  /// writes no credit frame and no system line, and whose failures are log lines only.
+  Looted
 }
 
 /// A buy the rule accepted and the store is asked for: its kind, the unit it was made at, the
@@ -205,6 +219,10 @@ const buyback_reason = 16
 /// The reason a given item is shown for (Item.CodeEnumItemUpdateReason 4, Cheat): the
 /// client raises one loot-channel notice for it (`opcode.0x111.reason_cheat`).
 const cheat_reason = 4
+
+/// The reason a dropped item is shown for (Item.CodeEnumItemUpdateReason 15, Loot): the client
+/// raises one loot-channel notice for it ("You receive [item]").
+const loot_reason = 15
 
 /// What the client's 0x00BE is answered with: a refusal with the code of the first check it
 /// breaks, or the store's ask.
@@ -385,12 +403,37 @@ pub fn given(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
+  free(
+    kind: Given,
+    item2_id:,
+    count:,
+    items:,
+    currencies:,
+    tables:,
+    now_unix_ms:,
+    logged:,
+  )
+}
+
+/// `count` of an Item2 as a purchase of no cost in credits and no vendor, of the kind `kind`
+/// (`Given` or `Looted`): the checks of the inventory, shared by the items a command gives and
+/// the items a death drops.
+fn free(
+  kind kind: Kind,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
+  logged logged: Set(String),
+) -> Result(Taken, Refusal) {
   use charges <- result.try(
     item_property.max_charges(tables:, item2_id: item2_id.value)
     |> result.replace_error(NoItemRow(item2_id:)),
   )
   asked(
-    kind: Given,
+    kind:,
     unit_id: 0,
     item2_id:,
     items_bought: count,
@@ -405,8 +448,9 @@ pub fn given(
   )
 }
 
-/// Items a creature's death drops: `count` of an Item2 into the inventory, as a purchase of no
-/// cost. Not built: it is the development command's gift.
+/// Items a creature's death drops: `count` of an Item2 into the inventory as a purchase of no
+/// cost in credits, with the checks of the inventory and no vendor. A bag that cannot hold them
+/// is one log line and nothing is asked: the drop is lost.
 pub fn looted(
   item2_id item2_id: Item2Id,
   count count: Int,
@@ -416,7 +460,16 @@ pub fn looted(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  given(item2_id:, count:, items:, currencies:, tables:, now_unix_ms:, logged:)
+  free(
+    kind: Looted,
+    item2_id:,
+    count:,
+    items:,
+    currencies:,
+    tables:,
+    now_unix_ms:,
+    logged:,
+  )
 }
 
 /// A buy of `items_bought` of an Item2 for `cost` of a currency that the player may make: the
@@ -497,7 +550,7 @@ pub fn entropy_needed(
 ) -> Int {
   case purchase.kind {
     BoughtBack(..) -> 0
-    Bought | Given ->
+    Bought | Given | Looted ->
       random_stat.stacks_bytes(
         tables:,
         item2_id: { purchase.item2_id }.value,
@@ -514,7 +567,7 @@ pub fn rolled(
 ) -> Purchase {
   case purchase.kind {
     BoughtBack(..) -> purchase
-    Bought | Given -> {
+    Bought | Given | Looted -> {
       let #(make, _) =
         random_stat.roll_stacks(
           tables:,
@@ -549,6 +602,18 @@ fn full(
             text: "bag full: no room for "
             <> quantity_text(items_bought:, item2_id:),
           )),
+        ],
+        logged:,
+      )
+    Looted ->
+      Refused(
+        effects: [
+          Log(
+            level: LogInfo,
+            text: "the drop of "
+              <> quantity_text(items_bought:, item2_id:)
+              <> " was lost: the bags have no room for it",
+          ),
         ],
         logged:,
       )
@@ -608,9 +673,10 @@ pub fn answered(
         Bought -> vendor_reason
         BoughtBack(..) -> buyback_reason
         Given -> cheat_reason
+        Looted -> loot_reason
       }
       let #(buyback, removal) = case purchase.kind {
-        Bought | Given -> #(buyback, [])
+        Bought | Given | Looted -> #(buyback, [])
         BoughtBack(buyback_id:) -> #(
           Buyback(
             ..buyback,
@@ -631,7 +697,7 @@ pub fn answered(
         buyback,
         list.flatten([
           case purchase.kind {
-            Given -> []
+            Given | Looted -> []
             Bought | BoughtBack(..) -> [
               Send(currency.changed_frame(
                 currency_type_id: purchase.currency_type_id,
@@ -660,12 +726,13 @@ pub fn answered(
                 ),
               )),
             ]
-            Bought | BoughtBack(..) -> []
+            Bought | BoughtBack(..) | Looted -> []
           },
         ]),
       )
     }
     ItemsNotSaved -> #(items, currencies, buyback, case purchase.kind {
+      Looted -> [vendor_trade.not_saved_log(what: not_bought(purchase:))]
       Given -> [
         vendor_trade.not_saved_log(what: not_bought(purchase:)),
         not_given(purchase:),
@@ -678,6 +745,12 @@ pub fn answered(
       currencies,
       buyback,
       case purchase.kind {
+        Looted -> [
+          vendor_trade.save_refused_log(
+            what: not_bought(purchase:),
+            constraint:,
+          ),
+        ]
         Given -> [
           vendor_trade.save_refused_log(
             what: not_bought(purchase:),
@@ -729,6 +802,7 @@ pub fn not_bought(purchase purchase: Purchase) -> String {
       <> what
       <> priced
     Given -> "the gift of " <> what
+    Looted -> "the drop of " <> what
   }
   <> " was not saved"
 }

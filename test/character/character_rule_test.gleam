@@ -1903,22 +1903,6 @@ fn a_hunter() -> #(Player, Rules) {
   )
 }
 
-fn a_kill_of(
-  creature creature: Int,
-  from from: unit_address.UnitAddress,
-) -> character_message.Message {
-  character_message.Event(
-    from:,
-    facts: facts_support.none(),
-    event: character_message.Killed(credit: Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(0),
-      level: 1,
-    )),
-  )
-}
-
 pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_its_legal_order_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_hunter()
@@ -1954,7 +1938,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   // 1. A kill after the answer is counted at once: the experience, then the objective.
   let #(_, outs) =
     driver.steps(state: after_a_save, rules:, messages: [
-      a_kill_of(creature: the_scientist, from: unit),
+      driver.a_kill_of(creature: the_scientist, from: unit),
     ])
   assert driver.written_ids(outs:) == [0x01AC, 0x0361]
     as "a kill taken after a save's answer gives its experience and its objective's progress"
@@ -2020,7 +2004,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert after_a_turn_in.asking == None as "the answer ends the ask"
   let #(_, outs) =
     driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
-      a_kill_of(creature: 73_464, from: dorian.unit.address),
+      driver.a_kill_of(creature: 73_464, from: dorian.unit.address),
     ])
   assert driver.written_ids(outs:) == [0x01AC]
     as "a kill after a turn-in's answer gives its experience"
@@ -2060,7 +2044,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
       facts: facts_support.none(),
     )
   }
-  let kill = a_kill_of(creature: the_scientist, from: unit)
+  let kill = driver.a_kill_of(creature: the_scientist, from: unit)
   let #(kill_first, outs) =
     driver.steps(state: after_a_save, rules:, messages: [kill, abandon()])
   assert list.contains(
@@ -2355,7 +2339,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
   let state = character.State(..entered.character, experience: 2859)
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [
-      a_kill_of(creature: the_scientist, from: entered.unit.address),
+      driver.a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
   let assert [
     ToUnit(unit_message.Copy(
@@ -2373,7 +2357,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
   // Without a rise the objective frames are the character's own.
   let #(_, outs) =
     driver.steps(state: entered.character, rules:, messages: [
-      a_kill_of(creature: the_scientist, from: entered.unit.address),
+      driver.a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
   assert list.take(driver.written_ids(outs:), 2) == [0x01AC, 0x0361]
     as "no rise: 0x1ac, then 0x361"

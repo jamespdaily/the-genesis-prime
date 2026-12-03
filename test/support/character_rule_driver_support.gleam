@@ -14,12 +14,15 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
+import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/unit/message as unit_message
@@ -27,6 +30,7 @@ import genesis_prime/unit/state as unit_state
 import gleam/list
 import support/character_intent_support
 import support/character_tables
+import support/facts_support
 import unit/cast/cast_support
 
 const medic = 4
@@ -96,6 +100,24 @@ pub fn steps(
       message:,
     )
   })
+}
+
+/// A kill of the creature Creature2 `creature`, told by the unit `from`: the event the unit
+/// tells the character when a blow of the player killed it.
+pub fn a_kill_of(
+  creature creature: Int,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.Killed(credit: Credit(
+      unit_id: 7,
+      creature_id: Creature2Id(creature),
+      faction_id: Faction2Id(0),
+      level: 1,
+    )),
+  )
 }
 
 /// The ids of the frames the outs write to the link, in order.
