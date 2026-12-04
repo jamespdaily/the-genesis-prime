@@ -1401,6 +1401,14 @@ pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_wea
     guess(18, creature_attack_guess.TurretRace, 5),
     guess(19, creature_attack_guess.TurretRace, 0),
   ]
+  // Creature 14 (the Squirg with 39 spawns) stands at the critter faction; the other
+  // Squirg, 15, does not.
+  let squirg_critter = fn(creature_id: Int) -> creature_attack_guess.PunchClass {
+    case creature_id {
+      14 -> creature_attack_guess.Critter
+      _ -> creature_attack_guess.StruckOnly
+    }
+  }
   let report = fn(guesses) {
     creature_attack_guess.report(
       derived: creature_attack_guess.Derived(
@@ -1409,7 +1417,7 @@ pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_wea
         no_strike: [],
       ),
       kill_named: set.new(),
-      class_of: struck_only,
+      class_of: squirg_critter,
     )
   }
   let lines = report([held, looked, ..kin])
@@ -1436,17 +1444,22 @@ pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_wea
     lines,
     line(
       "the species word Squirg",
-      ", the weakest: the client links no retail page to it",
+      ", the weakest: no retail page holds this family's attack",
       1,
       39,
     ),
   )
-    as "the Squirg is on its own line, marked the weakest guess"
+    as "the Squirg critter is on its own line, marked the weakest guess"
+  assert list.contains(
+    lines,
+    line("the species word Squirg", ", with no stored spawn", 1, 0),
+  )
+    as "a Squirg that is not the critter is on an unmarked line of its own"
   assert list.contains(
     lines,
     line(
       "the species word Vind",
-      ", with no stored spawn, the weakest: the client links no retail page to it",
+      ", with no stored spawn, the weakest: no retail page holds this family's attack",
       1,
       0,
     ),
@@ -1471,6 +1484,72 @@ pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_wea
   assert basis_lines(lines) == basis_lines(only_weapon_and_look)
     as "the held weapon and look share lines, the no-spawn ones among them, do not move when the species and turret guesses are added"
   assert basis_lines(lines) != [] as "the lines compared are not empty"
+}
+
+pub fn only_a_squirg_that_stands_at_the_critter_faction_and_every_vind_carry_the_weakest_mark_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let guess = fn(id, species, spawns) {
+    Guess(
+      creature_id: id,
+      spells: [1],
+      basis: creature_attack_guess.SpeciesWord(species),
+      spawns:,
+      apart: None,
+    )
+  }
+  let class_of = fn(creature_id: Int) -> creature_attack_guess.PunchClass {
+    case creature_id {
+      2 -> creature_attack_guess.Critter
+      _ -> creature_attack_guess.HostileOnSight
+    }
+  }
+  let lines =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [
+          guess(1, creature_attack_guess.Squirg, 5),
+          guess(2, creature_attack_guess.Squirg, 39),
+          guess(3, creature_attack_guess.Vind, 86),
+        ],
+        punching: [],
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+      class_of:,
+    )
+  let squirg = fn(mark: String) {
+    "attack guess, guessed from the species word Squirg (a marked guess" <> mark
+  }
+  assert list.contains(lines, squirg("") <> "): creatures 1, spawns 5")
+    as "a Squirg that stands at no critter faction carries no weakest mark"
+  assert list.contains(
+    lines,
+    squirg(", the weakest: no retail page holds this family's attack")
+      <> "): creatures 1, spawns 39",
+  )
+    as "the Squirg critter carries it, counted apart"
+  assert list.contains(
+    lines,
+    "attack guess, guessed from the species word Vind (a marked guess, the weakest: no retail page holds this family's attack): creatures 1, spawns 86",
+  )
+    as "every Vind carries it"
+}
+
+pub fn the_report_counts_the_creatures_whose_name_text_the_file_lacks_with_their_spawns_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // Creatures 7 and 8 hold a name text id the file lacks; 7 stands twice as a NonPlayer, 8 not
+  // at all. The line gives the reason, as the other lines do.
+  assert creature_attack_guess.lacking_name_line(
+      lacking: [#(7, 1001), #(8, 1002)],
+      spawns: [#(7, 248), #(7, 248), #(9, 248)],
+    )
+    == "attack guess, name text the client's file lacks, so the species word is read from the description alone: creatures 2, spawns 2"
+    as "2 creatures, the spawns of those two only"
+  assert creature_attack_guess.lacking_name_line(lacking: [], spawns: [])
+    == "attack guess, name text the client's file lacks, so the species word is read from the description alone: creatures 0, spawns 0"
+    as "no creature lacks one: the line says 0"
 }
 
 pub fn the_report_counts_the_still_punching_creatures_by_reason_and_by_class_test() -> Nil {
@@ -1612,6 +1691,7 @@ pub fn the_gaps_text_names_the_species_and_turret_rules_their_marks_and_the_reje
       "35002",
       "23121",
       "weakest",
+      "no retail page holds this family's attack",
     ],
     fn(part) {
       assert string.contains(text, part)
@@ -1619,11 +1699,13 @@ pub fn the_gaps_text_names_the_species_and_turret_rules_their_marks_and_the_reje
         as { "the gap names '" <> part <> "'" }
     },
   )
+  assert !string.contains(lowered, "the client links no retail page")
+    as "the client links no retail page to anything; the retail record is a sample the server holds"
   assert !string.contains(lowered, "is not read for a guess")
     as "it no longer says a species-word or turret creature is not read for a guess"
 }
 
-pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test() -> Nil {
+pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the_turret_and_select_their_spells_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   // Creature2 51597 (Augmented Spiderling, archetype 11), 24066 (a Squirg), 24051 (a

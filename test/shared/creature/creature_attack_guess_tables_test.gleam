@@ -5,7 +5,7 @@
 ////   ("[AUTO-ATTACK](ct) Humanoid Shared 2H Staff - Auto-Attack - Tier 1" is Spell4 34062);
 ////   a pair is "#1" and "#2", the 1H Sword's one spell is "#1", and the rifle's and the
 ////   staff's one spell has no number. The client links no
-////   weapon to a spell, so the join is a marked guess (issue 1740).
+////   weapon to a spell, so the join is a marked guess.
 //// - A creature's weapon is the ItemDisplay `objectModel` of `Creature2.itemIdDisplayItemRight`
 ////   whose Item2Type `itemSlotId` is 20; the folder after `Weapon` in its path is the family.
 //// - A guess the load takes is a spell `creature_attack.loadable` reads at the creature's
@@ -33,6 +33,7 @@ import genesis_prime/shared/creature/creature_attack_guess.{
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_special
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -654,6 +655,15 @@ pub fn the_creatures_of_spells_22659_and_22660_keep_their_rows_test() -> Nil {
 fn planned_named(
   tables tables: table_store.Tables,
 ) -> creature_attack_guess.Derived {
+  planned_named_with(tables:, special_rows: [])
+}
+
+/// `planned_named` with these stored special rows, which a creature that has no attack row needs
+/// to take part in combat (`combatant.fights`).
+fn planned_named_with(
+  tables tables: table_store.Tables,
+  special_rows special_rows: List(creature_special.Row),
+) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
     names: client_tables.creature_names(tables:),
     tables:,
@@ -661,7 +671,7 @@ fn planned_named(
     named: set.new(),
     summoned: creature_attack_guess.summoned_creatures(tables:),
     kind_rows: [],
-    special_rows: [],
+    special_rows:,
     auto_attack_rows: [],
     retail_rows: [],
     spawns: list.map(creature2.all(tables), fn(creature) {
@@ -732,7 +742,7 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
     assert result.is_ok(creature_attack_guess.species_of(
-      name: result.unwrap(dict.get(names, creature_id), or: ""),
+      name: option.from_result(dict.get(names, creature_id)),
       description: creature.description,
     ))
       as {
@@ -766,6 +776,31 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
   let assert Ok(third) = creature2.get(tables, Creature2Id(35_397))
     as "the third turret has a Creature2 row"
   assert third.unit_race_id == 267 as "the third attackable turret is race 267"
+  // The third turret holds only a special row in the real run, and takes part in combat only
+  // through it: with none here the plan leaves it out; with its special row it gets the spell.
+  assert list.any(derived.punching, fn(punch) {
+    punch.creature_id == 35_397
+    && punch.reason == creature_attack_guess.TakesNoPartInCombat
+  })
+    as "with no stored row the third turret takes no part in combat"
+  assert list.find_map(
+      planned_named_with(tables:, special_rows: [
+        creature_special.Row(
+          creature_id: 35_397,
+          spell4_id: 1,
+          order_index: 0,
+          cooldown_ms: 1000,
+        ),
+      ]).guesses,
+      fn(guess) {
+        case guess.creature_id == 35_397 {
+          True -> Ok(guess.spells)
+          False -> Error(Nil)
+        }
+      },
+    )
+    == Ok([23_121])
+    as "the plan gives the third turret, which holds a special row, the turret spell (the coverage run counts it on the special-row line)"
   // Here every Creature2 row stands once at its own faction, so the race also reaches turrets
   // the real run does not (those with a stored attack row, no stored spawn or objective, no
   // part in combat or no player who can attack them). The count pins the rule.
@@ -891,7 +926,7 @@ pub fn a_species_word_creature_with_a_spawn_is_of_the_family_race_test() -> Nil 
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
     assert creature_attack_guess.species_of(
-        name: result.unwrap(dict.get(names, creature_id), or: ""),
+        name: option.from_result(dict.get(names, creature_id)),
         description: creature.description,
       )
       == Ok(species)
@@ -940,7 +975,7 @@ pub fn the_word_agrees_with_the_look_share_for_every_creature_both_reach_test() 
       as "the creature has a Creature2 row"
     let assert Ok(species) =
       creature_attack_guess.species_of(
-        name: result.unwrap(dict.get(names, creature_id), or: ""),
+        name: option.from_result(dict.get(names, creature_id)),
         description: creature.description,
       )
       as "the creature holds a species word"

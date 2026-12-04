@@ -5,7 +5,7 @@
 //// - The client's Spell4 text names the shared attacks by weapon family and number
 ////   (Spell4 34062: "Humanoid Shared 2H Staff - Auto-Attack - Tier 1"), so a family with two
 ////   spells gives the pair, #1 then #2. The client links no weapon to a spell
-////   (`creature.ai_data`), so the join is a guess, marked (issue 1740).
+////   (`creature.ai_data`), so the join is a guess, marked.
 //// - The weapon is `Creature2.itemIdDisplayItemRight`, an ItemDisplay row whose `objectModel`
 ////   path holds the family as its folder (`Art\Item\Weapon\<Folder>\...`); Item2Type
 ////   `itemSlotId` 20 is a weapon.
@@ -180,7 +180,7 @@ fn class_row(race race: Int, archetype archetype: Int) -> Creature2 {
 /// The candidate of `class_row` at one spawn of the hostile faction 248, no retail look-mate.
 fn class_candidate(race race: Int, archetype archetype: Int) -> Candidate {
   creature_attack_guess.candidate_of(
-    name: "",
+    name: None,
     creature: class_row(race:, archetype:),
     tables: fixture_tables.shared(),
     kill_named: set.new(),
@@ -450,7 +450,7 @@ pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_doe
     as "Creature2 27669 is a fixture row"
   let candidate_with = fn(factions) {
     creature_attack_guess.candidate_of(
-      name: "",
+      name: None,
       creature: row,
       tables:,
       kill_named: set.new(),
@@ -504,7 +504,7 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
       creature_attack_guess.judge(
         candidates: [
           creature_attack_guess.candidate_of(
-            name: "",
+            name: None,
             creature: row,
             tables:,
             kill_named:,
@@ -2051,7 +2051,7 @@ fn assert_word_guesses(kin kin: Kin) -> Nil {
 /// Auto-Attack #1", 35002 "Spider (Ranged) - Auto-Attack", 7267 "Gronyx - Auto-Attack #1", 6909
 /// "Frizlet - Auto-Attack #1", 32651 "Squirg (Ranged) - Auto-Attack #1", 339 "Vind -
 /// Auto-Attack #1", 23121 "Turret - Auto-Attack"). The client links no creature to a spell, so
-/// the join of a species word to them is a marked guess (issue 1740); the retail record holds
+/// the join of a species word to them is a marked guess; the retail record holds
 /// the Spider spells for 29 of 37 spiders outside archetype 11, Gronyx 22 of 22, Frizlet 4 of 4,
 /// Squirg 7 of 11, and no sample of Vind.
 const species_spells = [
@@ -2065,7 +2065,7 @@ const species_spells = [
 pub fn a_species_word_is_found_as_a_whole_word_with_an_optional_plural_in_the_name_or_the_description_test() -> Nil {
   use <- owned_test.run(60_000)
   let name_only = fn(name) {
-    creature_attack_guess.species_of(name:, description: "")
+    creature_attack_guess.species_of(name: Some(name), description: "")
   }
   assert name_only("Singed Vind") == Ok(Vind) as "a word of the name"
   assert name_only("Squirgs") == Ok(Squirg) as "an s makes a plural"
@@ -2073,13 +2073,13 @@ pub fn a_species_word_is_found_as_a_whole_word_with_an_optional_plural_in_the_na
   assert name_only("Frizlet Gronyx") == Ok(Frizlet)
     as "the first word of the text wins"
   assert creature_attack_guess.species_of(
-      name: "Venombite",
+      name: Some("Venombite"),
       description: "Spider - Deradune",
     )
     == Ok(Spider)
     as "a word of the description when the name holds none"
   assert creature_attack_guess.species_of(
-      name: "Augmented Spiderling",
+      name: Some("Augmented Spiderling"),
       description: "Spider - Algoroc",
     )
     == Ok(Spider)
@@ -2092,7 +2092,16 @@ pub fn a_species_word_is_found_as_a_whole_word_with_an_optional_plural_in_the_na
   assert name_only("gronyx's den") == Ok(Gronyx)
     as "a mark between letters ends the word"
   assert name_only("") == Error(Nil) as "an empty text holds none"
-  assert creature_attack_guess.species_of(name: "Skug", description: "")
+  assert creature_attack_guess.species_of(
+      name: None,
+      description: "Spider - Deradune",
+    )
+    == Ok(Spider)
+    as "a creature with no name text is read from its description alone"
+  assert creature_attack_guess.species_of(name: None, description: "")
+    == Error(Nil)
+    as "and with neither, names none"
+  assert creature_attack_guess.species_of(name: Some("Skug"), description: "")
     == Error(Nil)
     as "a text with no species word names none"
 }
@@ -2103,13 +2112,19 @@ pub fn a_word_of_a_rejected_family_names_no_species_test() -> Nil {
   // family's spells, Protector 19 of 33, Eldan 53 of 54 with 10 different spells so no one spell,
   // Augmentor 14 of 14 (an attack no species of this list names); Lopp 12 of 12 are creatures no
   // player can attack.
-  assert creature_attack_guess.species_of(name: "Pell Spider", description: "")
+  assert creature_attack_guess.species_of(
+      name: Some("Pell Spider"),
+      description: "",
+    )
     == Ok(Spider)
     as "a rejected word beside a species word does not hide it"
   list.each(
     ["Pell", "Protector", "Eldan", "Augmentor", "Lopp", "Eldan Protector"],
     fn(word) {
-      assert creature_attack_guess.species_of(name: word, description: word)
+      assert creature_attack_guess.species_of(
+          name: Some(word),
+          description: word,
+        )
         == Error(Nil)
         as { word <> " names no species" }
     },

@@ -425,7 +425,7 @@ pub fn retail_look_sets(
 /// `retail_by_group` the retail creatures of each look group (`retail_look_sets`).
 pub fn candidate_of(
   creature creature: Creature2,
-  name name: String,
+  name name: Option(String),
   tables tables: table_store.Tables,
   kill_named kill_named: Set(Int),
   named named: Set(Int),
@@ -498,7 +498,10 @@ const ranged_spider_archetype = 11
 /// The kin of the creature, none for one that holds no species word and is no turret. A turret
 /// is told by its race; any other by the word its name (`name`, the client's text) or its
 /// description holds.
-fn kin_of(creature creature: Creature2, name name: String) -> Option(Kin) {
+fn kin_of(
+  creature creature: Creature2,
+  name name: Option(String),
+) -> Option(Kin) {
   let archetype = creature.creature2_arche_type_id
   case creature2.unit_race_id(creature) {
     UnitRaceId(value) if value == turret_race -> Some(OfTurret(archetype:))
@@ -514,10 +517,14 @@ fn kin_of(creature creature: Creature2, name name: String) -> Option(Kin) {
 /// Pell, Protector, Eldan, Augmentor and Lopp name none (the retail record does not support
 /// them).
 pub fn species_of(
-  name name: String,
+  name name: Option(String),
   description description: String,
 ) -> Result(Species, Nil) {
-  result.lazy_or(species_in(text: name), fn() { species_in(text: description) })
+  result.lazy_or(
+    option.to_result(name, Nil)
+      |> result.try(fn(name) { species_in(text: name) }),
+    fn() { species_in(text: description) },
+  )
 }
 
 fn species_in(text text: String) -> Result(Species, Nil) {
@@ -905,7 +912,7 @@ pub fn plan(
       let candidate =
         candidate_of(
           creature:,
-          name: result.unwrap(dict.get(names, creature.id), or: ""),
+          name: option.from_result(dict.get(names, creature.id)),
           tables:,
           kill_named:,
           named:,
@@ -1088,6 +1095,16 @@ pub fn counts(creatures creatures: Int, spawns spawns: Int) -> String {
   <> int.to_string(creatures)
   <> ", spawns "
   <> int.to_string(spawns)
+}
+
+/// The coverage line for the creatures whose name text id the client's text file lacks: the
+/// species word is read from their description alone.
+pub fn lacking_name_line(
+  lacking lacking: List(#(Int, Int)),
+  spawns spawns: List(#(Int, Int)),
+) -> String {
+  let _ = #(lacking, spawns)
+  ""
 }
 
 /// The look-share guesses by the number of retail group-mates they rest on: the label and

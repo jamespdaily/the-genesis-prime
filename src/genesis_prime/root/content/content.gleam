@@ -156,10 +156,10 @@ import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
-import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
@@ -525,7 +525,7 @@ fn read(
   )
   let guessed =
     creature_attack_guess.plan_of_rows(
-      names:,
+      names: names.named,
       tables:,
       kills:,
       kind_rows:,

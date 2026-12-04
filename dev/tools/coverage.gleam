@@ -793,7 +793,7 @@ fn spawn_coverage_kinds(
           spawn_rows: rows,
           objectives:,
           factions:,
-          names:,
+          names: names.named,
         )
       {
         Error(error) ->
@@ -811,6 +811,7 @@ fn spawn_coverage_kinds(
             kinds:,
             factions:,
             guessed:,
+            lacking: names.lacking,
           )
       }
   }
@@ -825,6 +826,7 @@ fn spawn_coverage_text(
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
   guessed guessed: creature_attack_guess.Derived,
+  lacking lacking: List(#(Int, Int)),
 ) -> String {
   let started =
     spawn.select(
@@ -865,6 +867,13 @@ fn spawn_coverage_text(
         ),
         fn(line) { "- " <> line },
       ),
+      [
+        "- "
+        <> creature_attack_guess.lacking_name_line(
+          lacking:,
+          spawns: creature_attack_guess.nonplayer_spawns(rows:),
+        ),
+      ],
     ]),
     "\n",
   )

@@ -476,3 +476,42 @@ fn scaled(reversed_digits: String, unit: Int) -> Int {
     Error(Nil) -> 0
   }
 }
+
+pub fn the_image_is_checked_against_the_client_files_folder_env_sh_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  update.prepare(scene:, installed_edits: [], server: update.ComesUp)
+  // The start mounts the folder `GENESIS_CLIENT_FILES_DIR` names (`lib.sh`), so the check that
+  // no image holds a file of the client's must read that folder, not `client-files` under the
+  // home.
+  let folder = scene.folder <> "/elsewhere"
+  let assert Ok(Nil) = simplifile.create_directory_all(folder)
+  let assert Ok(Nil) = simplifile.write(folder <> "/en-US.bin", "text file\n")
+  let assert Ok(env) = simplifile.read(scene.home <> "/env.sh")
+    as "env.sh was planted"
+  support.plant_home_file(
+    scene:,
+    name: "env.sh",
+    text: env <> "GENESIS_CLIENT_FILES_DIR=" <> folder <> "\n",
+  )
+  update.push_commit(
+    scene:,
+    files: update.commit_files(folder: scripts, edits: []),
+  )
+  let ran = update.run_update(scene)
+  let story = update.story(scene, ran)
+  assert ran.status == 0 as story
+  assert string.contains(
+    story,
+    "files in "
+      <> scene.home
+      <> "/tables "
+      <> scene.home
+      <> "/terrain "
+      <> folder,
+  )
+    as {
+      "the image check read the tables, the terrain and the folder env.sh names: "
+      <> story
+    }
+}

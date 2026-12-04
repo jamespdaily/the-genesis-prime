@@ -3,9 +3,9 @@
 //// tests skip; anywhere else a missing table fails the test with the fix.
 
 import envoy
-import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/root/table_loader/table
 import gleam/dict.{type Dict}
@@ -200,16 +200,15 @@ fn the_other_tables() -> store.Tables {
 /// The name of every Creature2 row that has one, by its id, as the client's text file
 /// `en-US.bin` gives it. A missing or refused file stops the test naming it.
 pub fn creature_names(tables tables: store.Tables) -> Dict(Int, String) {
-  let assert Ok(file) =
-    language_file.read_file(file: table_folder.language_path())
+  let assert Ok(names) =
+    creature_names.names_in(
+      file: table_folder.language_path(),
+      ids: creature2.all(tables)
+        |> list.map(fn(creature) {
+          #(creature.id, creature.localized_text_id_name)
+        })
+        |> dict.from_list,
+    )
     as "the client's en-US.bin is missing or refused; run python3.13 -I scripts/setup/extract_tables.py"
-  creature2.all(tables)
-  |> list.filter_map(fn(creature) {
-    case language_file.text(file:, text_id: creature.localized_text_id_name) {
-      Ok(Some(name)) -> Ok(#(creature.id, name))
-      Ok(None) -> Error(Nil)
-      Error(refusal) -> panic as language_file.describe(refusal:)
-    }
-  })
-  |> dict.from_list
+  names.named
 }

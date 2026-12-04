@@ -34,7 +34,7 @@ fn read_with(
   texts texts: List(#(Int, String)),
   named named: set.Set(Int),
   spawn_rows spawn_rows: List(spawn.Row),
-) -> Result(dict.Dict(Int, String), creature_names.Failure) {
+) -> Result(creature_names.Names, creature_names.Failure) {
   use file <- language_file_support.with_texts(texts:)
   creature_names.read(
     file:,
@@ -54,21 +54,29 @@ pub fn only_the_names_of_the_creatures_the_plan_reaches_are_read_test() -> Nil {
   assert read_with(texts:, named: set.new(), spawn_rows: [
       spawn_of(number: 1, creature_id: 24_066),
     ])
-    == Ok(dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]))
+    == Ok(
+      creature_names.Names(
+        named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
+        lacking: [],
+      ),
+    )
     as "a spawned creature is read; the file's other texts are not"
   assert read_with(texts:, named: set.from_list([51_597]), spawn_rows: [
       spawn_of(number: 1, creature_id: 24_066),
     ])
     == Ok(
-      dict.from_list([
-        #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
-        #(51_597, "Augmented Spiderling"),
-      ]),
+      creature_names.Names(
+        named: dict.from_list([
+          #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+          #(51_597, "Augmented Spiderling"),
+        ]),
+        lacking: [],
+      ),
     )
     as "a creature an objective names is read too"
 }
 
-pub fn a_creature_with_no_text_in_the_file_or_no_row_has_no_name_test() -> Nil {
+pub fn a_creature_with_a_text_id_the_file_lacks_or_no_row_has_no_name_and_the_first_is_counted_test() -> Nil {
   use <- owned_test.run(60_000)
   assert read_with(
       texts: [#(spiderling_text, "Augmented Spiderling")],
@@ -78,8 +86,10 @@ pub fn a_creature_with_no_text_in_the_file_or_no_row_has_no_name_test() -> Nil {
         spawn_of(number: 2, creature_id: 987_654_321),
       ],
     )
-    == Ok(dict.new())
-    as "24066's text is not in the file and 987654321 has no Creature2 row"
+    == Ok(
+      creature_names.Names(named: dict.new(), lacking: [#(24_066, squirg_text)]),
+    )
+    as "24066's text is not in the file, so it is counted with its text id; 987654321 has no Creature2 row, so it is not reached"
 }
 
 pub fn a_missing_text_file_is_a_failure_that_names_the_file_test() -> Nil {
@@ -136,4 +146,33 @@ pub fn a_name_text_that_is_not_utf_16_is_a_failure_that_names_the_creature_test(
       text_id: squirg_text,
       refusal: language_file.NotUtf16(text_id: squirg_text),
     ))
+}
+
+pub fn text_id_0_is_no_name_by_design_and_a_nonzero_id_the_file_lacks_is_counted_with_its_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result = {
+    use file <- language_file_support.with_texts(texts: [#(5, "Five")])
+    creature_names.names_in(
+      file:,
+      ids: dict.from_list([#(30, 5), #(20, 0), #(10, 99), #(40, 99)]),
+    )
+  }
+  assert result
+    == Ok(
+      creature_names.Names(named: dict.from_list([#(30, "Five")]), lacking: [
+        #(10, 99),
+        #(40, 99),
+      ]),
+    )
+    as "creature 20's text id 0 is neither named nor counted; 10 and 40 hold id 99, which the file lacks, counted in creature order"
+}
+
+pub fn text_id_0_is_not_looked_up_in_the_file_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result = {
+    use file <- language_file_support.with_texts(texts: [#(0, "Entry zero")])
+    creature_names.names_in(file:, ids: dict.from_list([#(20, 0)]))
+  }
+  assert result == Ok(creature_names.Names(named: dict.new(), lacking: []))
+    as "a file that holds a text under id 0 still gives a creature of text id 0 no name"
 }
