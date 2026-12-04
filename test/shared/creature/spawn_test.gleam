@@ -3019,8 +3019,13 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
     51_819, 52_047, 52_071, 56_341, 57_141, 59_214, 63_302, 63_304, 75_201,
     75_203,
   ]
-  assert list.length(retail_strikers) == 64
+  assert list.length(retail_strikers) == 71
     as "the retail record's strikers among the creatures a player cannot target"
+  assert list.all(
+    [23_344, 23_345, 23_346, 23_347, 23_349, 23_350, 30_280],
+    list.contains(retail_strikers, _),
+  )
+    as "the seven creatures the import of the deprecated auto attacks gave a row are listed"
   let fights = fn(creature_id, kinds) {
     let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"

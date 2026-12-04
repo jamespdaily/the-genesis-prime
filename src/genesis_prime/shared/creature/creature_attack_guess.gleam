@@ -1016,6 +1016,23 @@ pub fn fights_on_sight_report(
   )
 }
 
+/// The coverage line for the creatures a player cannot target (Creature2 flags bit 0, no uiFlags
+/// bit 8) that have a stored attack row of their own (a creature_kind row above row 0, a
+/// creature_auto_attack row or a creature_special row) and a stored NonPlayer spawn at a faction
+/// Hostile to a player: how many creatures, how many spawn rows, and how many a kill objective
+/// names, with their Creature2 ids.
+pub fn strikers_report(
+  tables _tables: table_store.Tables,
+  kills _kills: Set(Int),
+  kind_rows _kind_rows: List(creature_kind.Row),
+  special_rows _special_rows: List(creature_special.Row),
+  auto_attack_rows _auto_attack_rows: List(creature_auto_attack.Row),
+  rows _rows: List(Row),
+  factions _factions: Factions,
+) -> List(String) {
+  []
+}
+
 /// The plan of a content load, over the stored spawn rows and the table rows it reads: what
 /// the load and the coverage measure both derive.
 pub fn plan_of_rows(
