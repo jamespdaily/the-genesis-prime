@@ -50,6 +50,7 @@ import gleam/dict
 import gleam/option
 import gleam/set
 import gleam/string
+import shared/creature/spawn_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
@@ -495,6 +496,34 @@ pub fn a_simple_unit_hostile_to_the_player_is_refused_test() -> Nil {
     ),
     words: "Hostile",
     what: "a Simple unit Hostile to an Exile, whose objective is open and which is in reach (0x14047a060 drops the quest kinds for it)",
+  )
+}
+
+/// Creature2 26326, the Skeledroid Scrapper, is faction 219 (Friendly to both player
+/// factions), but the load makes a creature a kill objective names Hostile to both, so a
+/// request to talk to it is refused as one to any Hostile creature is.
+pub fn a_creature_that_fights_on_sight_is_refused_a_talk_as_a_hostile_one_is_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let hostile_to =
+    spawn_support.loaded(creature_id: 26_326, level: 1).combat.hostile_to
+  assert hostile_to == Hostile(exile: True, dominion: True)
+    as "the load makes the Scrapper Hostile to both player factions"
+  assert_declined(
+    taken: taken_in(
+      tables:,
+      log: quest_support.log_of(rows: []),
+      picture: simple_unit_support.picture(
+        creature_id: 26_326,
+        faction_id: 219,
+        checklist_index: 5,
+        gap: 1.0,
+        hostile_to:,
+      ),
+      offer: interaction.Offered,
+    ),
+    words: "Hostile",
+    what: "a creature that fights on sight, in reach, as for any Hostile creature",
   )
 }
 

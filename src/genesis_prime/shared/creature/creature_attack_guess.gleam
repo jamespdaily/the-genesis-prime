@@ -550,6 +550,24 @@ pub fn nonplayer_spawns(rows rows: List(Row)) -> List(#(Int, Int)) {
   })
 }
 
+/// The coverage lines for the creatures that fight on sight (`combatant.class_report`) over the
+/// tables, the stored spawn rows and the chosen factions: the spawns counted are the stored
+/// NonPlayer rows of each creature.
+pub fn fights_on_sight_report(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  factions factions: Factions,
+) -> List(String) {
+  combatant.class_report(
+    class: combatant.class_of(tables:, has_override: fn(creature2_id) {
+      result.is_ok(creature_faction.chosen_of(factions:, creature2_id:))
+    }),
+    spawned: nonplayer_spawns(rows:)
+      |> list.map(fn(spawn) { spawn.0 })
+      |> set.from_list,
+  )
+}
+
 /// The plan of a content load, over the stored spawn rows and the table rows it reads: what
 /// the load and the coverage measure both derive.
 pub fn plan_of_rows(

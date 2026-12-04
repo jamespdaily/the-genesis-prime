@@ -11547,3 +11547,120 @@ pub fn a_creature_with_no_ground_handle_keeps_the_straight_path_test() -> Nil {
     as "and so is the walk home"
   assert x_of(to) == 0.0 as "to the spawn point"
 }
+
+// A creature that fights on sight, though its faction is Friendly to both player factions: the
+// Skeledroid Scrapper (Creature2 26326, faction 219). The creature's rule does not read
+// `hostile_to` (the map's ring does), so each row asserts the load's reach as its premise.
+
+/// A Skeledroid Scrapper at x = 0 started for these viewers, `Started` taken, after the check
+/// that the load makes it Hostile to both player factions.
+fn scrapper(viewers viewers: List(Int)) -> State {
+  let spawn = spawn_support.skeledroid_scrapper(number: 1, x: 0.0)
+  assert spawn.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "the load makes the Scrapper Hostile to both player factions, which is why the map sends it an Approached"
+  started_from(
+    source: spawn_source.Stored(id: SpawnId(1)),
+    spawn:,
+    kind: beast_kind(),
+    viewers:,
+    armor: creature_combat.NoArmor,
+  )
+}
+
+pub fn a_creature_that_fights_on_sight_takes_an_approached_at_rest_and_the_viewer_gets_0x908_and_0x89a_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, aggro) =
+    tell(
+      state: scrapper(viewers: [2]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  assert said(aggro)
+    == [
+      "0x908(20, 1) to 2", "0x89a(1) to 2", "Threatened(7, 3) to 2",
+      "turn(kind 18, unit 20) to 2",
+    ]
+    as "0x908 (C, P, threat 1) and 0x89a (C, 1) to the viewer, then Threatened to P and the turn to P's unit"
+}
+
+pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a_players_death_at_its_own_death_and_at_an_unwatch_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let erased = ["0x90a(20, 0) to 2", "0x89a(0) to 2", "Released(7) to 2"]
+  let aggroed = fn() {
+    tell(
+      state: scrapper(viewers: [2]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  }
+  // The player's death.
+  let #(state, _) = aggroed()
+  let #(_, died) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert list.all(erased, list.contains(said(died), _))
+    as "the player's death erases the entry: 0x90a (C, P, 0), 0x89a (C, 0) and Released"
+  // The creature's own death.
+  let #(state, _) = aggroed()
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: strike_of(number: 2, cast_id: 2, blows: [#(1, 100_000, 1.0)]),
+    )
+  // `death.combat_flag` ends the fight with 0x89a (C, 0) and `Released`, as for every creature;
+  // the death sends no 0x90a.
+  assert list.all(["0x89a(0) to 2", "Released(7) to 2"], list.contains(
+    said(killed),
+    _,
+  ))
+    as "the creature's death ends the fight and releases the player"
+  // The viewer stops seeing it.
+  let #(state, _) = aggroed()
+  let #(_, unwatched) =
+    tell(
+      state:,
+      at_ms: 1000,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert fights_told(unwatched) == [#(2, Released(unit_id: unit))]
+    as "an unwatch releases the player"
+  // The leash: the target runs out of reach and the creature's chase ends at the circle.
+  let #(state, aggro) = aggroed()
+  let #(state, _) =
+    tell(state:, at_ms: 0, message: moved(number: 2, x: 100.0, seq: 2))
+  let leashed = ticks_until_erased(state:, taken: aggro, at_ms: 0, left: 40)
+  assert list.all(["0x90a(20, 0) to 2", "0x89a(0) to 2"], list.contains(
+    leashed,
+    _,
+  ))
+    as "the leash erases the entry"
+}
+
+/// The lines of the creature's attack ticks, from the step `taken`, up to the first that erases
+/// the entry of player 2 or `left` more ticks.
+fn ticks_until_erased(
+  state state: State,
+  taken taken: QuietServiceStep(creature.Outgoing),
+  at_ms at_ms: Int,
+  left left: Int,
+) -> List(String) {
+  let lines = said(taken)
+  case list.contains(lines, "0x90a(20, 0) to 2"), left {
+    True, _ | False, 0 -> lines
+    False, _ -> {
+      let #(state, next) =
+        fire(state:, at_ms: at_ms + 1500, timer: timer_for(taken, 1500))
+      ticks_until_erased(
+        state:,
+        taken: next,
+        at_ms: at_ms + 1500,
+        left: left - 1,
+      )
+    }
+  }
+}
