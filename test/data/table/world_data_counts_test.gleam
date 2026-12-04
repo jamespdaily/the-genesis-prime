@@ -114,7 +114,6 @@ import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/database_support
-import support/language_file_support
 import support/owned_key
 import tools/import_world_data
 import tools/owned_test
@@ -159,7 +158,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
   let before = runtime.now().monotonic_ms
   let loaded =
-    language_file_support.with_no_texts(fn(file) {
+    client_tables.with_language_file(fn(file) {
       content.load(
         tables:,
         migrations: genesis_prime.load_migrations(),

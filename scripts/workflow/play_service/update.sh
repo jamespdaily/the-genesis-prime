@@ -216,7 +216,7 @@ build_image() {
   podman build --quiet --build-arg "REVISION=$commit" \
     -t "genesis-play:$commit" -f "$context/release/Containerfile" "$context" >/dev/null || return 1
   local client_folders=("$tables" "$terrain")
-  [ ! -d "$home/client-files" ] || client_folders+=("$home/client-files")
+  [ ! -d "$client_files" ] || client_folders+=("$client_files")
   "$here/check_image.sh" "genesis-play:$commit" "${client_folders[@]}"
 }
 

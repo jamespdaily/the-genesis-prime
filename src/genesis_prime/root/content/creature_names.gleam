@@ -66,13 +66,28 @@ pub fn names_in(
   use language <- result.try(
     language_file.read_file(file:) |> result.map_error(File),
   )
-  list.try_fold(dict.to_list(ids), Names(dict.new(), []), fn(found, entry) {
+  dict.to_list(ids)
+  |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
+  |> list.try_fold(Names(dict.new(), []), fn(found, entry) {
     let #(creature_id, text_id) = entry
-    case language_file.text(file: language, text_id:) {
-      Error(refusal) -> Error(Text(creature_id:, text_id:, refusal:))
-      Ok(None) -> Ok(found)
-      Ok(Some(name)) ->
-        Ok(Names(..found, named: dict.insert(found.named, creature_id, name)))
+    case text_id {
+      // Text id 0 is no text: the creature has no name by design.
+      0 -> Ok(found)
+      _ ->
+        case language_file.text(file: language, text_id:) {
+          Error(refusal) -> Error(Text(creature_id:, text_id:, refusal:))
+          Ok(None) ->
+            Ok(
+              Names(..found, lacking: [#(creature_id, text_id), ..found.lacking]),
+            )
+          Ok(Some(name)) ->
+            Ok(
+              Names(..found, named: dict.insert(found.named, creature_id, name)),
+            )
+        }
     }
+  })
+  |> result.map(fn(found) {
+    Names(..found, lacking: list.reverse(found.lacking))
   })
 }

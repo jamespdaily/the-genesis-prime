@@ -10,10 +10,10 @@ import genesis_prime/root/table_loader/server_table
 import genesis_prime/root/table_loader/table
 import gleam/dict.{type Dict}
 import gleam/list
-import gleam/option.{None, Some}
 import simplifile
 import support/database_support
 import support/genesis_home
+import support/language_file_support
 import support/table_cache
 import tools/table_folder
 
@@ -211,4 +211,13 @@ pub fn creature_names(tables tables: store.Tables) -> Dict(Int, String) {
     )
     as "the client's en-US.bin is missing or refused; run python3.13 -I scripts/setup/extract_tables.py"
   names.named
+}
+
+/// Runs `body` with the path of the client's own text file `en-US.bin`; without the client
+/// (`GENESIS_NO_CLIENT=1`) it runs with a file holding no texts, as no creature has a name then.
+pub fn with_language_file(body body: fn(String) -> a) -> a {
+  case present() {
+    True -> body(table_folder.language_path())
+    False -> language_file_support.with_no_texts(body)
+  }
 }

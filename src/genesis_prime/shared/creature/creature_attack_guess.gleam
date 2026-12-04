@@ -70,8 +70,8 @@
 ////   (`plan`'s `names`, which the shell reads from the client's text file for the ids `name_ids`
 ////   gives) or else its Creature2 `description`; Pell, Protector, Eldan, Augmentor
 ////   and Lopp are refused. A turret is race 267. The spells are the retail record's for the
-////   family (`species_spells`, `turret_spells`); Vind and the Squirg critter have no retail
-////   page, so they are the weakest marks and the report counts them apart. A turret of an
+////   family (`species_spells`, `turret_spells`); no retail page holds the family's attack for
+////   Vind or the Squirg critter, so they are the weakest marks and the report counts them apart. A turret of an
 ////   archetype with no spell keeps the punch (`NoTurretSpell`).
 //// - **Nothing is stored**: the guesses are in-memory auto-attack rows. The load and the
 ////   coverage run take the kinds from `attack_rows`: the stored rows that are not set aside,
@@ -558,8 +558,8 @@ fn is_letter(grapheme grapheme: String) -> Bool {
 
 /// The spells of a species for a creature of this archetype, in turn: the client names each in
 /// its Spell4 text ("[AUTO-ATTACK](ct) Spider"), and a marked guess says the family's
-/// creatures strike with them (the retail record: Spider 37 of 37, Gronyx 22 of 22, Frizlet 4
-/// of 4; Squirg and Vind have no retail sample).
+/// creatures strike with them (the retail record: Spider 29 of 37, Gronyx 22 of 22, Frizlet 4
+/// of 4; no retail page holds the attack of Vind or of the Squirg critter).
 pub fn species_spells(
   species species: Species,
   archetype archetype: Int,
@@ -1103,8 +1103,13 @@ pub fn lacking_name_line(
   lacking lacking: List(#(Int, Int)),
   spawns spawns: List(#(Int, Int)),
 ) -> String {
-  let _ = #(lacking, spawns)
-  ""
+  let lacking_ids =
+    set.from_list(list.map(lacking, fn(creature) { creature.0 }))
+  "attack guess, name text the client's file lacks, so the species word is read from the description alone: "
+  <> counts(
+    creatures: list.length(lacking),
+    spawns: list.count(spawns, fn(spawn) { set.contains(lacking_ids, spawn.0) }),
+  )
 }
 
 /// The look-share guesses by the number of retail group-mates they rest on: the label and
@@ -1123,8 +1128,8 @@ fn by_weapon(guess guess: Guess) -> Bool {
   }
 }
 
-/// What a species line says of a species with no retail sample.
-const weakest_mark = ", the weakest: the client links no retail page to it"
+/// What a species line says of a guess that no retail page holds the family's attack for.
+const weakest_mark = ", the weakest: no retail page holds this family's attack"
 
 /// Whether a guess rests on the look share of the retail record.
 fn by_look_share(guess guess: Guess) -> Bool {
@@ -1148,12 +1153,24 @@ fn describe_species(species species: Species) -> String {
   }
 }
 
-/// Whether the retail record has no sample of the species' family: the weakest guess of the
-/// species lines (Jim's decision of 2026-12-04: they keep their guess, counted apart).
-fn weakest(species species: Species) -> Bool {
+/// Whether no retail page holds the attack of the creature's family: every Vind, and a Squirg
+/// only at the critter faction (Jim's decision of 2026-12-04: they keep their guess, marked and
+/// counted apart).
+fn weakest(species species: Species, class class: PunchClass) -> Bool {
+  case species, class {
+    Vind, _ -> True
+    Squirg, Critter -> True
+    Squirg, HostileOnSight | Squirg, StruckOnly -> False
+    Spider, _ | Gronyx, _ | Frizlet, _ -> False
+  }
+}
+
+/// The marks a species has a line for: a Squirg has one line unmarked and one marked.
+fn weakest_flags(species species: Species) -> List(Bool) {
   case species {
-    Squirg | Vind -> True
-    Spider | Gronyx | Frizlet -> False
+    Squirg -> [False, True]
+    Vind -> [True]
+    Spider | Gronyx | Frizlet -> [False]
   }
 }
 
@@ -1261,7 +1278,7 @@ pub fn report(
     )
   // One line for each species and one for the turrets, with a stored spawn and with none: the
   // creatures of the plain guesses, which the weapon and look-share lines do not count. A
-  // species with no retail sample is marked the weakest guess.
+  // guess that no retail page holds the family's attack for is marked the weakest.
   let kin_line = fn(what: String, guesses: List(Guess), mark: String, none) {
     "attack guess, guessed from "
     <> what
@@ -1284,14 +1301,19 @@ pub fn report(
   }
   let species_lines =
     list.flat_map(species_in_order, fn(species) {
-      kin_lines(
-        "the species word " <> describe_species(species:),
-        list.filter(plain, fn(guess) { guess.basis == SpeciesWord(species) }),
-        case weakest(species:) {
-          True -> weakest_mark
-          False -> ""
-        },
-      )
+      list.flat_map(weakest_flags(species:), fn(marked) {
+        kin_lines(
+          "the species word " <> describe_species(species:),
+          list.filter(plain, fn(guess) {
+            guess.basis == SpeciesWord(species)
+            && weakest(species:, class: class_of(guess.creature_id)) == marked
+          }),
+          case marked {
+            True -> weakest_mark
+            False -> ""
+          },
+        )
+      })
     })
   let turret_lines =
     kin_lines(
@@ -1419,7 +1441,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures with no attack row of their own",
-      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) takes the one spell set the retail creatures of its look hold, when at least one retail creature shares its Creature2 display group and they all hold the same set. A creature whose look group holds no retail creature, or retail creatures holding two or more sets, and that is no prop, Jabbit or Splorg, still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature and links no look to one, so the look share rests on the retail record (the stored retail_record rows of the creature_auto_attack table), and the coverage measure counts each creature that keeps the punch by reason. A creature whose only stored auto attack is a spell that gives every caster nothing (a stored auto attack that is worth nothing to every caster: every damage effect that applies at its difficulty has no stat parameter with a value and a multiplier of 0, or a base of 0 with no flat parameter either, as the one effect of Spell4 7504 has for five rifle holders) would strike for 0, so the row is set aside, and the creature takes the guess as a creature with no row does, by its held weapon, then its look share; when neither gives one it keeps the punch, but an untargetable creature that no kill objective names has no attack row then and never strikes, and the coverage measure counts it on its own line; a set aside row is no retail evidence either, so it gives no look share, and a look share that is worth 0 at the creature's own difficulty is refused, so the creature keeps the punch. The coverage measure counts these creatures on a line of their own, apart from the lines of their basis. A prop (a creature of race 37 or 269, or of archetype 29), a Jabbit (race 259) or a Splorg (race 260) that no guess reaches never strikes instead: the retail pages list no auto attack for props in 12 of 13 and for Jabbits and Splorgs in 11 of 11 matched creatures, and the client refuses an attack on a Friendly target, so the creature fights no one and a player can still attack and kill it; the coverage measure counts each such creature by class and splits off the ones a kill objective names. This is a marked guess of the retail pages, which are a sample. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell, and so is the look share, which has no vote or chain between groups. A creature that no weapon, look share or class reaches and that an attackable species word or a turret names takes its family's attack, a marked guess of the retail record: the client links no attack to a creature, and the retail pages list one for the family. The species word is Spider, Gronyx, Frizlet, Squirg or Vind, a whole word with an optional s, in the creature name or its description; Pell, Protector, Eldan, Augmentor and Lopp name no family and are refused. Spider takes Spell4 6651 and 6652, a ranged Spider (archetype 11) 35002, Gronyx 7267 and 7270, Frizlet 6909 and 6910, Squirg 32651 and Vind 339. A turret is a creature of race 267 and takes Spell4 23121 for archetype 13 or 14; a turret of another archetype keeps the punch, and the coverage measure counts it. Vind and the Squirg critter have no retail page for the family at all, so they are the weakest guesses and the coverage measure counts them apart. The coverage measure counts each family on its own line, and a creature that still punches by the class of its faction (hostile on sight, struck only or critter). A creature that a kill objective, or a click, collect or talk objective, names with no stored spawn is judged by its own faction like a spawned one, and is counted by its reason with no stored spawn. A creature that only a SummonPet effect names keeps the punch (a summoned player pet's real attack is a class spell) and is counted as summoned, with no stored spawn. A creature that no objective or summon names and no stored spawn stands is not read, since no run places it",
+      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) takes the one spell set the retail creatures of its look hold, when at least one retail creature shares its Creature2 display group and they all hold the same set. A creature whose look group holds no retail creature, or retail creatures holding two or more sets, and that is no prop, Jabbit or Splorg, still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature and links no look to one, so the look share rests on the retail record (the stored retail_record rows of the creature_auto_attack table), and the coverage measure counts each creature that keeps the punch by reason. A creature whose only stored auto attack is a spell that gives every caster nothing (a stored auto attack that is worth nothing to every caster: every damage effect that applies at its difficulty has no stat parameter with a value and a multiplier of 0, or a base of 0 with no flat parameter either, as the one effect of Spell4 7504 has for five rifle holders) would strike for 0, so the row is set aside, and the creature takes the guess as a creature with no row does, by its held weapon, then its look share; when neither gives one it keeps the punch, but an untargetable creature that no kill objective names has no attack row then and never strikes, and the coverage measure counts it on its own line; a set aside row is no retail evidence either, so it gives no look share, and a look share that is worth 0 at the creature's own difficulty is refused, so the creature keeps the punch. The coverage measure counts these creatures on a line of their own, apart from the lines of their basis. A prop (a creature of race 37 or 269, or of archetype 29), a Jabbit (race 259) or a Splorg (race 260) that no guess reaches never strikes instead: the retail pages list no auto attack for props in 12 of 13 and for Jabbits and Splorgs in 11 of 11 matched creatures, and the client refuses an attack on a Friendly target, so the creature fights no one and a player can still attack and kill it; the coverage measure counts each such creature by class and splits off the ones a kill objective names. This is a marked guess of the retail pages, which are a sample. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell, and so is the look share, which has no vote or chain between groups. A creature that no weapon, look share or class reaches and that an attackable species word or a turret names takes its family's attack, a marked guess of the retail record: the client links no attack to a creature, and the retail pages list one for the family. The species word is Spider, Gronyx, Frizlet, Squirg or Vind, a whole word with an optional s, in the creature name or its description; Pell, Protector, Eldan, Augmentor and Lopp name no family and are refused. Spider takes Spell4 6651 and 6652, a ranged Spider (archetype 11) 35002, Gronyx 7267 and 7270, Frizlet 6909 and 6910, Squirg 32651 and Vind 339. A turret is a creature of race 267 and takes Spell4 23121 for archetype 13 or 14; a turret of another archetype keeps the punch, and the coverage measure counts it. no retail page holds this family's attack for Vind or the Squirg critter, so they are the weakest guesses and the coverage measure counts them apart. The coverage measure counts each family on its own line, and a creature that still punches by the class of its faction (hostile on sight, struck only or critter). A creature that a kill objective, or a click, collect or talk objective, names with no stored spawn is judged by its own faction like a spawned one, and is counted by its reason with no stored spawn. A creature that only a SummonPet effect names keeps the punch (a summoned player pet's real attack is a class spell) and is counted as summoned, with no stored spawn. A creature that no objective or summon names and no stored spawn stands is not read, since no run places it",
     ),
   ]
 }
