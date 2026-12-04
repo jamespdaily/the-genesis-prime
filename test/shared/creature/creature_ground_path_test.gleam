@@ -234,6 +234,31 @@ pub fn more_than_1023_points_gives_the_straight_path_test() -> Nil {
     as "2000 units of teeth would need 2001 points: straight"
 }
 
+/// A ridge of 8 whose top is between two of the samples a unit apart, both 4 under it: the
+/// path goes over the top, so it is never more than the tolerance below the ground there.
+pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() -> Nil {
+  use <- owned_test.run(5000)
+  let ridge =
+    support.by_x(points: [
+      #(0.0, 0.0),
+      #(8.0, 0.0),
+      #(10.0, 8.0),
+      #(12.0, 0.0),
+      #(20.0, 0.0),
+    ])
+  let via =
+    creature_ground_path.via(
+      height: ridge,
+      from: at(x: 0.5, y: 0.0, z: 0.0),
+      to: at(x: 20.5, y: 0.0, z: 0.0),
+    )
+  assert list.any(via, fn(point) {
+    float.absolute_value(start_place.x(point) -. 10.0) <. 0.01
+    && float.absolute_value(start_place.y(point) -. 8.0) <. 0.01
+  })
+    as "a point is at the top of the ridge, which the samples at 9.5 and 10.5 are under"
+}
+
 pub fn at_most_about_sixty_lookups_per_55_unit_chord_test() -> Nil {
   use <- owned_test.run(5000)
   // A diagonal chord of 55 (33 along x, 44 along z) over the hills, with every lookup counted.
