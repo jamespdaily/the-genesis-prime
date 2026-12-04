@@ -18,6 +18,7 @@ import genesis_prime/platform/step/step.{
   Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
   Told,
 }
+import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
@@ -119,6 +120,34 @@ pub fn join(
   x x: Float,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_as(state:, at_ms:, connection:, x:, alive: True)
+}
+
+/// A join of connection `connection` at `x`, at time `at_ms`, of a player of the faction
+/// `faction_id` (the Exile's 167 or the Dominion's 166), with its unit started.
+pub fn join_of_faction(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+  faction_id faction_id: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, first) =
+    join_unstarted_of(
+      state:,
+      at_ms:,
+      connection:,
+      character: Character(
+        ..map_support.character(100 + connection),
+        faction_id:,
+      ),
+      place: at(x),
+      alive: True,
+      hidden: set.new(),
+      writer: None,
+    )
+  with_unit_started(state:, first:, take: fn(state, event) {
+    feed(state:, at_ms:, event:)
+  })
 }
 
 /// A join of connection `connection` at `x`, at time `at_ms`, of a player that enters
@@ -269,6 +298,30 @@ pub fn join_unstarted_at(
   hidden hidden: Set(PrerequisiteId),
   writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  join_unstarted_of(
+    state:,
+    at_ms:,
+    connection:,
+    character: map_support.character(100 + connection),
+    place:,
+    alive:,
+    hidden:,
+    writer:,
+  )
+}
+
+/// A join of connection `connection` of this character at `place`, at time `at_ms`: its own
+/// step only, which ends in the unit's `StartUnit`, and no outcome.
+pub fn join_unstarted_of(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  character character: Character,
+  place place: Place,
+  alive alive: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  writer writer: Option(Writer),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -276,7 +329,7 @@ pub fn join_unstarted_at(
       caller: CallerId(connection),
       message: Join(
         joiner: ConnectionId(connection),
-        character: map_support.character(100 + connection),
+        character:,
         place:,
         alive:,
         hidden:,

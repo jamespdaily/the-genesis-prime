@@ -1523,15 +1523,15 @@ fn selected_choosing(
 
 pub fn a_chosen_faction_is_applied_before_the_left_out_rule_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Creature2 73499 gives faction 219, Friendly to both player factions, which
-  // leaves a row out (a_row_friendly_to_both_player_factions_is_left_out_test);
-  // creature_faction 73499 -> 233 stands it with 233, Hostile to both
-  // (Faction2Relationship 746).
+  // Creature2 73499 gives faction 219, Friendly to both player factions. It is
+  // kill-named and targetable, so with no chosen faction it starts as a creature
+  // that fights on sight at faction 219; creature_faction 73499 -> 233 stands it
+  // with 233, Hostile to both (Faction2Relationship 746).
   let boss = the_boss_row(number: 1, factions: creature_faction.none())
   assert boss.faction_id == 219 && boss.base_faction_id == 219
     as "Creature2 73499's own faction"
-  assert started(selected(rows: [boss])) == []
-    as "with no chosen faction the boss is Friendly to both and left out"
+  assert started(selected(rows: [boss])) == [1]
+    as "with no chosen faction the boss starts as a creature that fights on sight"
   let selection =
     selected_choosing(rows: [boss], factions: the_boss_is_given_233())
   assert started(selection) == [1] as "with the chosen faction it starts"
@@ -1708,8 +1708,9 @@ pub fn a_creature_without_a_chosen_faction_keeps_its_own_test() -> Nil {
 
 pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The summon is checked as a start is, so the boss, whose own faction 219 is
-  // Friendly to both player factions, is summoned only with its chosen 233.
+  // The summon is checked as a start is. The boss's own faction 219 is Friendly to
+  // both player factions; with no chosen faction it is a creature that fights on
+  // sight, and with its chosen 233 it takes that faction.
   let tables = character_tables.content_tables()
   let checks = fn(factions) {
     spawn.summon_checks(
@@ -1737,12 +1738,12 @@ pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
       ),
     )
   }
-  assert summon(creature_faction.none())
-    == Error(spawn.WouldNotStart(
-      creature_id: Creature2Id(73_499),
-      reason: FriendlyToBoth,
-    ))
-    as "with no chosen faction the boss is Friendly to both and would not start"
+  let assert Ok(unchosen) = summon(creature_faction.none())
+    as "with no chosen faction the boss is summoned as a creature that fights on sight"
+  assert unchosen.faction_id == 219
+    && unchosen.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "it keeps faction 219 and fights both factions on sight"
   let assert Ok(summoned) = summon(the_boss_is_given_233())
     as "with the chosen faction the boss is summoned"
   assert summoned.faction_id == 233 && summoned.base_faction_id == 233
@@ -3205,4 +3206,223 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
     as "and the interval of the default kind"
   assert attack_of(11_061).0 == Spell4Id(5649)
     as "a creature with no guess holds the punch 5649 as before"
+}
+
+/// Whether the creature fights on sight over the committed rows, with or without a
+/// `creature_faction` row of its own.
+fn fights_on_sight_in(
+  creature_id creature_id: Int,
+  has_override has_override: Bool,
+) -> Bool {
+  let tables = fixture_tables.shared()
+  let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+    as "the committed rows hold the creature"
+  combatant.fights_on_sight(
+    kill_named: combatant.kill_named(tables),
+    has_override:,
+    creature:,
+  )
+}
+
+pub fn a_kill_named_targetable_creature_of_faction_219_with_no_activate_spell_or_chosen_faction_fights_on_sight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 26326, 32983 and 8125 are faction 219 ("Friendly To All"), a flags bit 0 clear,
+  // no activate spell and the creature of a kill objective (QuestObjective 17740, 12606 and 4034).
+  // 11070 Trapped Survivor is not named by a kill objective, 27768 Bramble Trap (flags 0x11)
+  // neither, 31320 Lifter is named but has flags bit 0 (a player cannot target it), and 33030,
+  // 42140 and 48517 are named and targetable but each has an activate spell: a stated guess,
+  // since a creature a player starts by an activate spell is not one that attacks. 28483 is
+  // faction 709 (Hostile to both player factions) and 27760 faction 1013 (Neutral to both):
+  // their factions already say what they do.
+  let cases = [
+    #(26_326, True, "Skeledroid Scrapper is kill-named, targetable and 219"),
+    #(32_983, True, "Augmented Spider is kill-named, targetable and 219"),
+    #(8125, True, "First Mate Krogu is kill-named, targetable and 219"),
+    #(11_070, False, "Trapped Survivor is not named by a kill objective"),
+    #(27_768, False, "Bramble Trap is not named by a kill objective"),
+    #(31_320, False, "Lifter is named but a player cannot target it"),
+    #(33_030, False, "true grimvoid spy has an activate spell"),
+    #(42_140, False, "Dormant Securitybot has an activate spell"),
+    #(48_517, False, "Professor Goldbough has an activate spell"),
+    #(28_483, False, "Darkspur Destroyerbot is faction 709, not 219"),
+    #(27_760, False, "Equalizer Security Probe is faction 1013, not 219"),
+  ]
+  list.each(cases, fn(row) {
+    let #(creature_id, fights, reason) = row
+    assert fights_on_sight_in(creature_id:, has_override: False) == fights
+      as reason
+  })
+}
+
+pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73494, 74862 and 73499 are faction 219 and kill-named; creature_faction (migrations
+  // 0029 and 0027) gives them 1441, 1442 and 233.
+  list.each([73_494, 74_862, 73_499], fn(creature_id) {
+    assert fights_on_sight_in(creature_id:, has_override: False)
+      as "without its chosen faction the creature would fight on sight"
+    assert !fights_on_sight_in(creature_id:, has_override: True)
+      as "with its chosen faction it is out"
+  })
+  let selection =
+    selected_with_the_turrets_kinds(rows: [
+      turret_row(number: 1, creature: 73_494),
+      turret_row(number: 2, creature: 74_862),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(exile_turret) = dict.get(world.by_id, SpawnId(1))
+    as "the Exile turret starts"
+  let assert Ok(dominion_turret) = dict.get(world.by_id, SpawnId(2))
+    as "the Dominion turret starts"
+  assert exile_turret.faction_id == 1441 && dominion_turret.faction_id == 1442
+    as "each keeps its chosen faction"
+  assert exile_turret.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: False)
+    as "faction 1441 fights an Exile on sight and leaves a Dominion player alone"
+  assert dominion_turret.combat.hostile_to
+    == creature_combat.Hostile(exile: False, dominion: True)
+    as "faction 1442 fights a Dominion player on sight and leaves an Exile alone"
+  assert exile_turret.combat.attackable
+    == creature_combat.Attackable(exile: True, dominion: False)
+    as "only an Exile may attack the Exile turret"
+  let assert Ok(boss) =
+    spawn.summoned(
+      checks: spawn.summon_checks(
+        tables: character_tables.content_tables(),
+        formulas: rating_support.formulas(),
+        kinds: spawn_support.kinds(),
+        factions: the_boss_is_given_233(),
+        vendor_creatures: set.new(),
+      ),
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(73_499),
+        level: Some(1),
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: 0,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ),
+    )
+    as "the boss is summoned with its chosen faction"
+  assert boss.faction_id == 233 && boss.base_faction_id == 233
+    as "the boss keeps its chosen faction 233, whose own levels make it Hostile to both"
+}
+
+pub fn a_creature_that_fights_on_sight_is_loaded_hostile_to_and_attackable_by_both_player_factions_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Faction 219 is level 10 to both player factions (Friendly to both), so its own levels
+  // make a creature neither Hostile nor attackable.
+  let creature = spawn_support.loaded(creature_id: 26_326, level: 1)
+  assert creature.faction_id == 219 as "Skeledroid Scrapper keeps faction 219"
+  assert creature.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "it fights a player of either faction on sight"
+  assert creature.combat.attackable
+    == creature_combat.Attackable(exile: True, dominion: True)
+    as "a player of either faction may attack it"
+  let neutral = spawn_support.loaded(creature_id: 27_760, level: 1)
+  assert neutral.combat.hostile_to
+    == creature_combat.Hostile(exile: False, dominion: False)
+    as "a kill-named creature of a Neutral faction is unchanged"
+  let hostile = spawn_support.loaded(creature_id: 28_483, level: 1)
+  assert hostile.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "a kill-named creature of a Hostile faction is unchanged"
+  assert hostile.faction_id == 709 as "Darkspur Destroyerbot keeps faction 709"
+}
+
+pub fn over_the_clients_tables_only_twenty_creatures_change_and_each_is_hostile_and_attackable_to_both_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let levels = faction_level.build(tables:)
+  let kill_named = combatant.kill_named(tables)
+  let chosen = [73_494, 74_862, 73_499]
+  let own = fn(creature: creature2.Creature2) {
+    spawn.reach_of(
+      levels:,
+      kill_named: set.new(),
+      has_override: False,
+      creature:,
+      faction_id: creature.faction_id,
+    )
+  }
+  let changed =
+    list.filter(creature2.all(tables), fn(creature) {
+      spawn.reach_of(
+        levels:,
+        kill_named:,
+        has_override: list.contains(chosen, creature.id),
+        creature:,
+        faction_id: creature.faction_id,
+      )
+      != own(creature)
+    })
+  let ids = list.map(changed, fn(creature) { creature.id })
+  assert list.length(changed) == 20
+    as "20 of Creature2.tbl's rows change: kill-named, targetable, faction 219, no activate spell, no chosen faction"
+  assert list.all(changed, fn(creature) {
+    creature.faction_id == 219 && set.contains(kill_named, creature.id)
+  })
+    as "each is faction 219 and kill-named"
+  assert list.all(changed, fn(creature) {
+    spawn.reach_of(
+      levels:,
+      kill_named:,
+      has_override: False,
+      creature:,
+      faction_id: 219,
+    )
+    == #(
+      creature_combat.Attackable(exile: True, dominion: True),
+      creature_combat.Hostile(exile: True, dominion: True),
+    )
+  })
+    as "each is attackable by and hostile to both player factions"
+  assert list.all([26_326, 32_983, 8125], list.contains(ids, _))
+    as "the Skeledroid Scrapper, the Augmented Spider and First Mate Krogu are among them"
+  assert !list.any(
+    [73_494, 74_862, 73_499, 33_030, 42_140, 48_517, 38_780, 11_070, 27_768],
+    list.contains(ids, _),
+  )
+    as "the three with a chosen faction, the four with an activate spell, Trapped Survivor and Bramble Trap are not"
+}
+
+pub fn a_creature_that_fights_on_sight_starts_and_one_left_out_by_the_activate_spell_guess_is_still_left_out_as_friendly_to_both_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 26326 is Friendly To All with no quest, no service link and no objective link, so
+  // the load's left-out check read its faction alone and left it out. 33030 is the same but for
+  // an activate spell.
+  let summon = fn(creature_id) {
+    spawn.summoned(
+      checks: spawn_support.summon_checks(),
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(creature_id),
+        level: option.Some(1),
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: 5968,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ),
+    )
+  }
+  let assert Ok(scrapper) = summon(26_326)
+    as "the creature that fights on sight starts"
+  assert scrapper.faction_id == 219 && scrapper.base_faction_id == 219
+    as "it keeps its own faction"
+  assert summon(33_030)
+    == Error(spawn.WouldNotStart(
+      creature_id: Creature2Id(33_030),
+      reason: FriendlyToBoth,
+    ))
+    as "a creature with an activate spell is left out as before"
 }

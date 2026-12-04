@@ -342,3 +342,33 @@ pub fn the_focus_pool_gap_names_the_flat_pool_test() -> Nil {
   assert string.contains(sentence, "worn items")
     as "it says worn items add to the flat pool"
 }
+
+pub fn the_registry_states_the_activate_spell_guess_of_the_creatures_that_fight_on_sight_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  assert list.any(gaps.registry(), fn(entry) {
+    string.contains(entry.missing, "activate spell")
+    && string.contains(entry.missing, "fight on sight")
+  })
+    as "an entry says the kill-named creatures of Friendly To All with an activate spell stay out of the fight-on-sight class, as a guess"
+}
+
+pub fn the_registry_states_that_the_unprovoked_strike_of_the_creatures_that_fight_on_sight_is_a_guess_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  assert list.any(gaps.registry(), fn(entry) {
+    string.contains(entry.missing, "unprovoked")
+    && string.contains(entry.missing, "server choice")
+  })
+    as "an entry says that a creature of Friendly To All that a kill objective names fights a player unprovoked by a server choice, a guess"
+}
+
+pub fn the_registry_states_that_a_creatures_death_sends_no_threat_erase_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  assert list.any(gaps.registry(), fn(entry) {
+    string.contains(entry.missing, "0x90a")
+    && string.contains(entry.missing, "death")
+  })
+    as "an entry says a creature's death sends no 0x90a, so the killer's client keeps the corpse Hostile"
+}
