@@ -138,6 +138,23 @@ pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
   loaded_over(checks: summon_checks(), creature_id:, level:)
 }
 
+/// The Skeledroid Scrapper (Creature2 26326, faction 219, named by QuestObjective 17740) as
+/// the load builds it at level 1, as spawn `number` standing at `x` of Warfare Woods: a
+/// creature that fights on sight whatever its Friendly faction says.
+pub fn skeledroid_scrapper(number number: Int, x x: Float) -> Spawn {
+  Spawn(
+    ..loaded(creature_id: 26_326, level: 1),
+    id: SpawnId(number),
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: warfare_woods,
+      x:,
+      y: 0.0,
+      z: 0.0,
+    ),
+  )
+}
+
 /// The Megatech Battlebot (Creature2 24099) at level 3 as the live sighting showed it: 357
 /// health, the world database's recorded value (`world_data.spawn_health`), and a maximum shield
 /// of 58 (`creature.shield_max`), as spawn 1.

@@ -630,6 +630,14 @@ fn read(
       list.each(objective_spawn.report(placed:), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
+      list.each(
+        creature_attack_guess.fights_on_sight_report(
+          tables:,
+          rows:,
+          factions: factions_for_spawns,
+        ),
+        fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
+      )
       list.each(creature_attack_guess.report(derived: guessed), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })

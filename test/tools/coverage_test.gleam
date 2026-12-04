@@ -28,6 +28,7 @@ import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Guess, GroupHoldsSeveralSets, Guess, HeldWeapon, LookShare,
   NoRetailGroupMate, Punch,
@@ -989,6 +990,62 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
   )
   assert !string.contains(text, "#") && !string.contains(text, "issue")
     as "the gap names no issue"
+}
+
+pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_four_left_out_by_the_activate_spell_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Fixture creatures: 26326, 32983 and 8125 are kill-named, targetable, of faction 219, with no
+  // activate spell; 33030, 42140 and 48517 are the same but for an activate spell.
+  let tables = fixture_tables.shared()
+  let class = combatant.class_of(tables:, has_override: fn(_) { False })
+  assert list.all([8125, 26_326, 32_983], list.contains(class.fighting, _))
+    as "a kill-named, targetable, Friendly To All creature with no activate spell fights on sight"
+  assert list.all([33_030, 42_140, 48_517], list.contains(
+    class.left_out_by_activate_spell,
+    _,
+  ))
+    as "one with an activate spell is left out, and counted"
+  assert list.all(class.left_out_by_activate_spell, fn(id) {
+    !list.contains(class.fighting, id)
+  })
+    as "no creature is in both lists"
+  let overridden =
+    combatant.class_of(tables:, has_override: fn(id) { id == 26_326 })
+  assert !list.contains(overridden.fighting, 26_326)
+    as "a creature with a chosen faction is out"
+  let lines =
+    combatant.class_report(class:, spawned: set.from_list([26_326, 8125]))
+  let counted = fn(what: String, creatures: Int, spawns: Int) {
+    list.any(lines, fn(line) {
+      string.contains(line, what)
+      && string.contains(line, "creatures " <> int.to_string(creatures))
+      && string.contains(line, "with spawns " <> int.to_string(spawns))
+    })
+  }
+  assert counted("fight on sight", list.length(class.fighting), 2)
+    as "a line counts the class and those of its creatures with spawns"
+  assert counted(
+    "activate spell",
+    list.length(class.left_out_by_activate_spell),
+    0,
+  )
+    as "a line counts the creatures the activate-spell guess leaves out"
+}
+
+pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left_out_by_the_activate_spell_guess_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tags(["coverage", "real_tables"])
+  use <- unitest.guard(client_tables.present())
+  let class =
+    combatant.class_of(tables: client_tables.shared(), has_override: fn(id) {
+      list.contains([73_494, 74_862, 73_499], id)
+    })
+  assert list.length(class.fighting) == 20
+    as "the class is the 20 kill-named, targetable creatures of faction 219 with no activate spell or chosen faction"
+  assert list.sort(class.left_out_by_activate_spell, int.compare)
+    == [33_030, 38_780, 42_140, 48_517]
+    as "the four kill-named creatures with an activate spell are counted apart"
 }
 
 pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_spawn_test() -> Nil {

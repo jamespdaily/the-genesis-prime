@@ -2316,6 +2316,24 @@ Spell4	33433	Humanoid Shared Shock Paddles - Auto-Attack #2	creature_attack_gues
 Creature2	27669	Blackheart Enchanter (faction 248, holds the staff of ItemDisplay 144)	creature_attack_guess_test, creature_attack_guess_tables_test, content_load_test, spawn_test
 ItemDisplay	144	WPN_Staff_Generic_003, the staff of Creature2 27669 (Item2Type 50, slot 20)	creature_attack_guess_test, content_load_test, spawn_test
 ItemDisplay	149	WPN_Rifle2H_Generic_001, the rifle of Creature2 24691 (Item2Type 49, slot 20)	spawn_test
+Creature2	26326	Skeledroid Scrapper (faction 219, targetable, kill-named by QuestObjective 17740)	spawn_test, game_connection_fight_test
+Creature2	32983	Augmented Spider (faction 219, targetable, kill-named by QuestObjective 12606)	spawn_test, game_connection_fight_test
+Creature2	8125	First Mate Krogu (faction 219, targetable, kill-named by QuestObjective 4034)	spawn_test, game_connection_fight_test
+Creature2	31320	Lifter (faction 219, flags bit 0, kill-named by QuestObjective 13428)	spawn_test, game_connection_fight_test
+Creature2	33030	true grimvoid spy (faction 219, targetable, activate spell 1817, kill-named by QuestObjective 12628)	spawn_test, game_connection_fight_test
+Creature2	42140	Dormant Securitybot (faction 219, targetable, activate spell 42702, kill-named by QuestObjective 15021)	spawn_test, game_connection_fight_test
+Creature2	48517	Professor Goldbough (faction 219, targetable, activate spell 50235, kill-named by QuestObjective 17836)	spawn_test, game_connection_fight_test
+Creature2	28483	Darkspur Destroyerbot (faction 709, Hostile to both player factions, kill-named by QuestObjective 10000)	spawn_test, game_connection_fight_test
+Creature2	27760	Equalizer Security Probe (faction 1013, Neutral to both player factions, kill-named by QuestObjective 10072)	spawn_test, game_connection_fight_test
+QuestObjective	17740	type 8 over TargetGroup 3816, kills Creature2 26326	spawn_test, game_connection_fight_test
+QuestObjective	12606	type 8 over TargetGroup 3796, kills Creature2 32983	spawn_test, game_connection_fight_test
+QuestObjective	4034	type 8 over TargetGroup 820, kills Creature2 8125	spawn_test, game_connection_fight_test
+QuestObjective	13428	type 2, kills Creature2 31320	spawn_test, game_connection_fight_test
+QuestObjective	12628	type 2, kills Creature2 33030	spawn_test, game_connection_fight_test
+QuestObjective	15021	type 2, kills Creature2 42140	spawn_test, game_connection_fight_test
+QuestObjective	17836	over TargetGroup 8674, kills Creature2 48517	spawn_test, game_connection_fight_test
+QuestObjective	10000	type 2, kills Creature2 28483	spawn_test, game_connection_fight_test
+QuestObjective	10072	over TargetGroup 3220, kills Creature2 27760	spawn_test, game_connection_fight_test
 Spell4	7504	[DEPR_AUTO-ATTACK] Granok_M Rifle - Ranged Auto-Attack #1 (Quick Shot)	retail_creature_spell_test
 Spell4	22659	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #1 (Slice)	retail_creature_spell_test
 Spell4	22660	[DEPR_AUTO-ATTACK] Aurin_M - Claws - Auto-Attack #2 (Dice)	retail_creature_spell_test
