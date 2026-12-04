@@ -1710,6 +1710,46 @@ pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -
     as "the load reports the guesses"
 }
 
+pub fn the_kill_table_names_a_creature_to_the_start_and_the_attack_guess_alike_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("serial")
+  let tables = character_tables.content_tables()
+  // QuestObjectives 14676 and 14681 are kill rows whose reward pane names Creature2 28256: a
+  // creature with flags bit 0, faction 962 and no attack row, so it fights only as kill-named.
+  // Their marker 32650 is in World 22, which the stored spawn makes a world with spawns.
+  let without_the_kills = {
+    let database = database_support.new_database(on: database_support.shared())
+    content_support.change(database:, sql: the_world_of_the_kill())
+    content_support.change(
+      database:,
+      sql: "delete from kill_objective where objective_id in (14676, 14681)",
+    )
+    let #(loaded, _, lines) = load_logging(database:, tables:)
+    assert loaded == Ok(Nil) as "the database without the two rows loads"
+    punching_with_no_spawn(
+      lines:,
+      reason: creature_attack_guess.TakesNoPartInCombat,
+    )
+  }
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: the_world_of_the_kill())
+  let #(loaded, key, lines) = load_logging(database:, tables:)
+  assert loaded == Ok(Nil) as "the database loads"
+  let placed =
+    list.filter(
+      dict.values(content_spawn.world(key:, world_id: 22).by_id),
+      fn(one) { one.creature_id == Creature2Id(28_256) },
+    )
+  assert list.map(placed, fn(one) { one.combat.fights }) == [True]
+    as "the kill row's pane names the creature, so the start places it as fighting"
+  assert punching_with_no_spawn(
+      lines:,
+      reason: creature_attack_guess.TakesNoPartInCombat,
+    )
+    == without_the_kills
+    as "and the attack guess reads the same set: the creature is not left to punch as taking no part"
+}
+
 pub fn a_creature_with_a_retail_page_keeps_its_retail_attack_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("serial")

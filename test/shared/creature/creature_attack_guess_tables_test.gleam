@@ -12,8 +12,11 @@
 ////   difficulty (the load's refusal of an auto-attack row, `creature_auto_attack.refusal_of`).
 //// Skipped where the client's tables are not on the machine.
 
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Item2TypeId, ItemDisplayId, Spell4Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, Item2TypeId, ItemDisplayId, Spell4Id,
+}
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/loader/store as table_store
@@ -199,13 +202,13 @@ pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
   // type 5 objectives of the migrated database's kill_objective set) and the click table add
   // their pane groups' and linked creatures; a SummonPet effect names 67 more (measured on
   // the client's tables on 2026-12-03).
-  let kill_named = combatant.kill_named(tables:)
+  let kill_named = combatant.kill_named(tables:, kills: set.new())
   assert set.size(kill_named) == 2945
     as "the kill objectives of types 2, 8 and 16 name 2945 creatures"
   let named =
     objective_spawn.named_creatures(
       tables:,
-      kills: content_support.objective_ids(table: "kill_objective"),
+      kills: content_support.objective_ids(table: kill_objective.table),
       clicks: content_support.objective_ids(table: "click_objective"),
     )
   let unnamed =
@@ -220,4 +223,83 @@ pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
     list.any(creature2.all(tables), fn(row) { row.id == creature })
   })
     as "each of them has a Creature2 row"
+}
+
+/// The 11 creatures the kill table's type 5 rows add to the kill set through their reward
+/// panes (measured on the client's tables and the migrated kill rows on 2026-12-04).
+const pane_creatures = [
+  9633, 9634, 15_756, 23_427, 23_588, 23_589, 26_037, 28_256, 29_639, 33_767,
+  61_532,
+]
+
+/// The kill table's QuestObjective ids the migrated database holds.
+const kill_table = [8010, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996]
+
+pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let kills = content_support.objective_ids(table: kill_objective.table)
+  assert list.sort(set.to_list(kills), int.compare) == kill_table
+    as "the 9 type 5 kill rows the migrations hold"
+  let without = combatant.kill_named(tables:, kills: set.new())
+  let with = combatant.kill_named(tables:, kills:)
+  assert set.size(without) == 2945 as "types 2, 8 and 16 name 2945 creatures"
+  assert set.size(with) == 2956 as "the panes of the 9 kill rows add 11: 2956"
+  assert list.sort(set.to_list(set.difference(with, without)), int.compare)
+    == pane_creatures
+    as "the added creatures are the 11 the panes of TargetGroups 2451, 2539, 5256, 7021, 5243 and 6336 name that no type 2, 8 or 16 objective names"
+  assert set.is_subset(without, with) as "nothing is taken out"
+}
+
+pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let others = list.filter(pane_creatures, fn(id) { id != 28_256 })
+  assert list.length(others) == 10
+  let kills = content_support.objective_ids(table: kill_objective.table)
+  let without = combatant.kill_named(tables:, kills: set.new())
+  let with = combatant.kill_named(tables:, kills:)
+  list.each(others, fn(creature_id) {
+    let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+      as "the creature has a Creature2 row"
+    let fights = fn(kill_named) {
+      combatant.fights(kill_named:, has_attack_row: False, creature:)
+    }
+    assert fights(with) == fights(without)
+      as { "fights, creature " <> int.to_string(creature_id) }
+    assert fights(with) as "all ten fight today, so the pane changes none"
+    let on_sight = fn(kill_named) {
+      combatant.fights_on_sight(kill_named:, has_override: False, creature:)
+    }
+    assert on_sight(with) == on_sight(without)
+      as { "fights_on_sight, creature " <> int.to_string(creature_id) }
+  })
+  let plan = fn(kills) {
+    let derived =
+      creature_attack_guess.plan_of_rows(
+        tables:,
+        kills:,
+        kind_rows: [],
+        special_rows: [],
+        auto_attack_rows: [],
+        retail_rows: [],
+        spawn_rows: [],
+        named: set.from_list(others),
+        factions: creature_faction.none(),
+      )
+    #(
+      list.filter(derived.guesses, fn(guess) {
+        list.contains(others, guess.creature_id)
+      }),
+      list.filter(derived.punching, fn(punch) {
+        list.contains(others, punch.creature_id)
+      }),
+    )
+  }
+  assert plan(kills) == plan(set.new())
+    as "the attack guess judges each of the ten as it did"
 }

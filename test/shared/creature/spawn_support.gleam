@@ -359,6 +359,7 @@ fn loaded_attack() -> Attack {
 /// the kinds of `kinds`.
 pub fn summon_checks() -> spawn.SummonChecks {
   spawn.summon_checks(
+    kills: set.new(),
     tables: character_tables.content_tables(),
     formulas: rating_support.formulas(),
     kinds: kinds(),
@@ -374,6 +375,7 @@ pub fn summon_checks_over(
   tables tables: table_store.Tables,
 ) -> spawn.SummonChecks {
   spawn.summon_checks(
+    kills: set.new(),
     tables: character_tables.content_over(tables:),
     formulas: rating_support.formulas(),
     kinds: kinds(),
@@ -481,6 +483,7 @@ fn summoned_over(
 ) -> Result(Spawn, spawn.SummonRefusal) {
   spawn.summoned(
     checks: spawn.summon_checks(
+      kills: set.new(),
       tables:,
       formulas: rating_support.formulas(),
       kinds:,
@@ -666,6 +669,7 @@ pub fn sim_turret_over(
     )
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [row],
       tables:,
       formulas: rating_support.formulas(),
@@ -840,6 +844,7 @@ pub fn started_over_kinds(
 ) -> List(Spawn) {
   let selection =
     spawn.select(
+      kills: set.new(),
       rows:,
       tables:,
       formulas: rating_support.formulas(),

@@ -19,6 +19,7 @@
 ////   645 ids with a case (fact 0x1403f1344; fact 0x1403ec6a0: "645 of those
 ////   ids have a handler").
 
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
@@ -44,6 +45,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/content_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/coverage
@@ -998,7 +1000,8 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
   // Fixture creatures: 26326, 32983 and 8125 are kill-named, targetable, of faction 219, with no
   // activate spell; 33030, 42140 and 48517 are the same but for an activate spell.
   let tables = fixture_tables.shared()
-  let class = combatant.class_of(tables:, has_override: fn(_) { False })
+  let class =
+    combatant.class_of(tables:, kills: set.new(), has_override: fn(_) { False })
   assert list.all([8125, 26_326, 32_983], list.contains(class.fighting, _))
     as "a kill-named, targetable, Friendly To All creature with no activate spell fights on sight"
   assert list.all([33_030, 42_140, 48_517], list.contains(
@@ -1011,7 +1014,9 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
   })
     as "no creature is in both lists"
   let overridden =
-    combatant.class_of(tables:, has_override: fn(id) { id == 26_326 })
+    combatant.class_of(tables:, kills: set.new(), has_override: fn(id) {
+      id == 26_326
+    })
   assert !list.contains(overridden.fighting, 26_326)
     as "a creature with a chosen faction is out"
   let lines =
@@ -1038,9 +1043,11 @@ pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left
   use <- unitest.tags(["coverage", "real_tables"])
   use <- unitest.guard(client_tables.present())
   let class =
-    combatant.class_of(tables: client_tables.shared(), has_override: fn(id) {
-      list.contains([73_494, 74_862, 73_499], id)
-    })
+    combatant.class_of(
+      tables: client_tables.shared(),
+      kills: content_support.objective_ids(table: kill_objective.table),
+      has_override: fn(id) { list.contains([73_494, 74_862, 73_499], id) },
+    )
   assert list.length(class.fighting) == 20
     as "the class is the 20 kill-named, targetable creatures of faction 219 with no activate spell or chosen faction"
   assert list.sort(class.left_out_by_activate_spell, int.compare)

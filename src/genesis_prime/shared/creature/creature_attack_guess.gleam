@@ -555,11 +555,12 @@ pub fn nonplayer_spawns(rows rows: List(Row)) -> List(#(Int, Int)) {
 /// NonPlayer rows of each creature.
 pub fn fights_on_sight_report(
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   rows rows: List(Row),
   factions factions: Factions,
 ) -> List(String) {
   combatant.class_report(
-    class: combatant.class_of(tables:, has_override: fn(creature2_id) {
+    class: combatant.class_of(tables:, kills:, has_override: fn(creature2_id) {
       result.is_ok(creature_faction.chosen_of(factions:, creature2_id:))
     }),
     spawned: nonplayer_spawns(rows:)
@@ -572,6 +573,7 @@ pub fn fights_on_sight_report(
 /// the load and the coverage measure both derive.
 pub fn plan_of_rows(
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   kind_rows kind_rows: List(creature_kind.Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
@@ -582,7 +584,7 @@ pub fn plan_of_rows(
 ) -> Derived {
   plan(
     tables:,
-    kill_named: combatant.kill_named(tables:),
+    kill_named: combatant.kill_named(tables:, kills:),
     named:,
     summoned: summoned_creatures(tables:),
     kind_rows:,
