@@ -1878,3 +1878,35 @@ pub fn a_summoned_creature_stays_punching_and_is_counted_test() -> Nil {
   assert summoned == before + 1
     as "and the load counts it by its reason, summoned with no stored spawn"
 }
+
+pub fn a_stored_auto_attack_worth_nothing_does_not_stop_the_start_and_the_creature_strikes_with_its_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 18917 (Corporal Bridgewater) holds a Rifle_2H (ItemDisplay 149) at difficulty 12
+  // and shows a display of its look group 29794 (Creature2DisplayGroupEntry 28630: display
+  // 25726). The stored retail row Spell4 7504 is worth 0 to every caster (Spell4Effects 13347:
+  // base 0, no stat); a refusal of it would stop the start, so the load sets it aside, and the
+  // creature strikes with the rifle's shared attack, Spell4 2764.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: row_showing(world: 3460, row: 902, creature: 18_917, display: 25_726),
+  )
+  insert_retail_row(
+    database:,
+    creature: 18_917,
+    spell4: 7504,
+    order: 0,
+    retired: False,
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+    as "a database with a stored auto-attack worth nothing loads"
+  assert spells_of_load(key:, creature: 18_917) == [2764]
+    as "the creature strikes with the rifle's guess, Spell4 2764"
+  let kinds = content_creature_kind.kinds(key:)
+  assert !list.any([kinds.default, ..dict.values(kinds.by_creature)], fn(kind) {
+    kind.attack_spell4_id == Spell4Id(7504)
+    || list.contains(kind.alternate_spell4_ids, Spell4Id(7504))
+  })
+    as "no kind row names Spell4 7504"
+}
