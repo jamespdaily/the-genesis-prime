@@ -446,6 +446,8 @@ fn read(
   let tutorials = tutorial.select(rows: tutorial_rows, tables:)
   let tutorial_refusals = result.unwrap_error(tutorials, or: [])
   let objectives = objective_set.check(rows: objective_rows, tables:)
+  let kills =
+    objective_set.accepted(checked: objectives, table: kill_objective.table)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
@@ -482,6 +484,7 @@ fn read(
   let guessed =
     creature_attack_guess.plan_of_rows(
       tables:,
+      kills:,
       kind_rows:,
       special_rows:,
       auto_attack_rows:,
@@ -489,10 +492,7 @@ fn read(
       spawn_rows: rows,
       named: objective_spawn.named_creatures(
         tables:,
-        kills: objective_set.accepted(
-          checked: objectives,
-          table: kill_objective.table,
-        ),
+        kills:,
         clicks: objective_set.accepted(
           checked: objectives,
           table: click_objective.table,
@@ -556,10 +556,7 @@ fn read(
         stored: rows,
         factions: factions_for_spawns,
         kinds:,
-        kills: objective_set.accepted(
-          checked: objectives,
-          table: kill_objective.table,
-        ),
+        kills:,
         clicks: objective_set.accepted(
           checked: objectives,
           table: click_objective.table,
@@ -582,6 +579,7 @@ fn read(
       spawn.select_routed(
         rows: list.append(rows, objective_spawn.rows_of(placed)),
         tables:,
+        kills:,
         formulas: rating.formulas(tables:),
         kinds:,
         factions: factions_for_spawns,
@@ -633,6 +631,7 @@ fn read(
       list.each(
         creature_attack_guess.fights_on_sight_report(
           tables:,
+          kills:,
           rows:,
           factions: factions_for_spawns,
         ),
@@ -688,6 +687,7 @@ fn read(
         key:,
         checks: spawn.summon_checks(
           tables:,
+          kills:,
           formulas: rating.formulas(tables:),
           kinds: kinds_of_summons,
           factions: factions_for_spawns,

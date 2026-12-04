@@ -593,6 +593,7 @@ type Catalog {
 pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   factions factions: Factions,
@@ -601,6 +602,7 @@ pub fn select(
   select_routed(
     rows:,
     tables:,
+    kills:,
     formulas:,
     kinds:,
     factions:,
@@ -613,13 +615,14 @@ pub fn select(
 pub fn select_routed(
   rows rows: List(Row),
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
 ) -> Selection {
-  let catalog = catalog(tables:, kinds:)
+  let catalog = catalog(tables:, kinds:, kills:)
   let refused = fn(row: Row, error) {
     let SpawnId(number) = row.id
     Refused(refusal.Refusal(
@@ -839,13 +842,14 @@ pub fn without_tables(
 /// The checks a summon is made with.
 pub fn summon_checks(
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> SummonChecks {
   SummonChecks(
-    catalog: catalog(tables:, kinds:),
+    catalog: catalog(tables:, kinds:, kills:),
     formulas:,
     kinds:,
     factions:,
@@ -1104,7 +1108,11 @@ pub fn looks(tables tables: table_store.Tables) -> Looks {
 }
 
 /// The tables' lookups by something other than an id, built once.
-fn catalog(tables tables: table_store.Tables, kinds kinds: Kinds) -> Catalog {
+fn catalog(
+  tables tables: table_store.Tables,
+  kinds kinds: Kinds,
+  kills kills: Set(Int),
+) -> Catalog {
   Catalog(
     tables:,
     overrides: list.fold(
@@ -1145,7 +1153,7 @@ fn catalog(tables tables: table_store.Tables, kinds kinds: Kinds) -> Catalog {
     ),
     run_stopped_by: crowd_control.stopping_mask(tables:),
     special_plans: special_plans(tables:, kinds:),
-    kill_named: combatant.kill_named(tables:),
+    kill_named: combatant.kill_named(tables:, kills:),
   )
 }
 

@@ -27,6 +27,7 @@
 ////   and the difficulty multiplies by 1.0.
 //// Every test loads the client's committed rows, so it runs in CI.
 
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/creature2
@@ -71,6 +72,7 @@ import shared/combat/rating_support
 import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
+import support/content_support
 import support/fixture_tables
 import support/place_support
 import support/planted_table.{Float, Integer}
@@ -89,6 +91,7 @@ fn selected_selling(
   vendors vendors: vendor.Vendors,
 ) -> Selection {
   spawn.select(
+    kills: set.new(),
     rows:,
     tables: character_tables.content_tables(),
     formulas: rating_support.formulas(),
@@ -105,6 +108,7 @@ fn selected_over(
   rows rows: List(Row),
 ) -> Selection {
   spawn.select(
+    kills: set.new(),
     rows:,
     tables: character_tables.content_over(tables:),
     formulas: rating_support.formulas(),
@@ -1512,6 +1516,7 @@ fn selected_choosing(
   factions factions: Factions,
 ) -> Selection {
   spawn.select(
+    kills: set.new(),
     rows:,
     tables: character_tables.content_tables(),
     formulas: rating_support.formulas(),
@@ -1593,6 +1598,7 @@ fn turret_row(number number: Int, creature creature: Int) -> Row {
 /// The selection of the rows with the Sim-Turrets' kinds and chosen factions.
 fn selected_with_the_turrets_kinds(rows rows: List(Row)) -> Selection {
   spawn.select(
+    kills: set.new(),
     rows:,
     tables: character_tables.content_tables(),
     formulas: rating_support.formulas(),
@@ -1714,6 +1720,7 @@ pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
   let tables = character_tables.content_tables()
   let checks = fn(factions) {
     spawn.summon_checks(
+      kills: set.new(),
       tables:,
       formulas: rating_support.formulas(),
       kinds: spawn_support.kinds(),
@@ -1876,6 +1883,7 @@ pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_ob
 fn special_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [spawn_support.beast_row(number: 1)],
       tables: character_tables.content_tables(),
       formulas: rating_support.formulas(),
@@ -2034,6 +2042,7 @@ pub fn an_auto_attack_with_a_cast_time_has_one_go_though_another_kind_lists_its_
     spawn_support.kinds_with_specials(creature_id: 1, spell4_ids: [55_317])
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [spawn_support.beast_row(number: 1)],
       tables: character_tables.content_tables(),
       formulas: rating_support.formulas(),
@@ -2340,6 +2349,7 @@ fn autos_selection_in(
   spell4_ids spell4_ids: List(Int),
 ) -> spawn.Selection {
   spawn.select(
+    kills: set.new(),
     rows: [spawn_support.beast_row(number: 1)],
     tables: content,
     formulas: rating_support.formulas(),
@@ -2907,7 +2917,11 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = creature2.all(tables)
-  let kill_named = combatant.kill_named(tables)
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
   // Creature2 8047 is given a row of its own, so it is the one bit 0 creature with a row.
   let kinds =
     spawn_support.kinds_with_autos(creature_id: 8047, spell4_ids: [5649])
@@ -2932,8 +2946,8 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
       !set.contains(kill_named, row.id) && row.id != 8047
     })
   let stopped_count = list.length(stopped)
-  assert stopped_count == 30_894
-    as "30,954 less the 59 a kill objective names and Creature2 8047, which has a row of its own"
+  assert stopped_count == 30_893
+    as "30,954 less the 60 a kill objective names and Creature2 8047, which has a row of its own"
   assert list.all(stopped, fn(row) { !fights(row) }) as "each stops fighting"
   let stopped_ids = set.from_list(list.map(stopped, fn(row) { row.id }))
   let others = list.filter(rows, fn(row) { !set.contains(stopped_ids, row.id) })
@@ -2953,7 +2967,11 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let kill_named = combatant.kill_named(tables)
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
   // The creatures of Creature2 flags bit 0 and no uiFlags bit 8 that the retail record gives a
   // row (genesis_929r: `creature_kind` above row 0, `creature_auto_attack` or
   // `creature_special`, rows not retired) and that the world database (genesis_play `spawn`)
@@ -3010,7 +3028,11 @@ pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_o
     list.partition(rows, fn(row) { int.bitwise_and(row.ui_flags, 0x100) != 0 })
   assert list.length(bodies) == 969
     as "Creature2.tbl: 969 of its 56,369 rows have uiFlags bit 8 (the bit the client draws a lying body by)"
-  let kill_named = combatant.kill_named(tables)
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
   let fights = fn(row: creature2.Creature2) {
     combatant.fights(kill_named:, has_attack_row: True, creature: row)
   }
@@ -3184,8 +3206,7 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
     )
     as "the kinds with the guess are taken"
   let attack_of = fn(creature_id) {
-    let creature =
-      spawn_support.summoned_with(number: 1, creature_id:, kinds:)
+    let creature = spawn_support.summoned_with(number: 1, creature_id:, kinds:)
     let attack =
       spawn.values_of(
         spawn: creature,
@@ -3218,7 +3239,7 @@ fn fights_on_sight_in(
   let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
     as "the committed rows hold the creature"
   combatant.fights_on_sight(
-    kill_named: combatant.kill_named(tables),
+    kill_named: combatant.kill_named(tables, kills: set.new()),
     has_override:,
     creature:,
   )
@@ -3288,6 +3309,7 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
   let assert Ok(boss) =
     spawn.summoned(
       checks: spawn.summon_checks(
+        kills: set.new(),
         tables: character_tables.content_tables(),
         formulas: rating_support.formulas(),
         kinds: spawn_support.kinds(),
@@ -3341,7 +3363,11 @@ pub fn over_the_clients_tables_only_twenty_creatures_change_and_each_is_hostile_
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let levels = faction_level.build(tables:)
-  let kill_named = combatant.kill_named(tables)
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
   let chosen = [73_494, 74_862, 73_499]
   let own = fn(creature: creature2.Creature2) {
     spawn.reach_of(

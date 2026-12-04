@@ -92,6 +92,7 @@ pub fn the_committed_creature_and_faction_rows_select_the_spawns_the_clients_row
   let kinds = spawn_support.kinds()
   let planted =
     spawn.select(
+      kills: set.new(),
       rows:,
       tables: character_tables.content_tables(),
       formulas:,
@@ -101,6 +102,7 @@ pub fn the_committed_creature_and_faction_rows_select_the_spawns_the_clients_row
     )
   let real =
     spawn.select(
+      kills: set.new(),
       rows:,
       tables: client_tables.every_table(),
       formulas:,

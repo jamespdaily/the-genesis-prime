@@ -111,6 +111,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     as "the spawn rows read back"
   let selection =
     spawn.select(
+      kills: set.new(),
       rows:,
       tables:,
       formulas: rating.formulas(tables:),
