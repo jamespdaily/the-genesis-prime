@@ -37,6 +37,7 @@ import genesis_prime/shared/item/look
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
@@ -116,6 +117,8 @@ pub type State {
     /// (genesis_prime/unit/sight/held_changes).
     held: held_changes.Held,
     resources: class_resource.Resources,
+    /// The out-of-combat sprint (genesis_prime/shared/spell/sprint).
+    sprint: sprint.State,
     camp: camp.Camp,
     cast: cast_state.State,
     strike: strike.State,
@@ -206,6 +209,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     look: derived.look,
     held: held_changes.new(),
     resources: derived.resources,
+    sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
     cast: cast_state.new(),
     strike: strike.new(),
@@ -297,6 +301,7 @@ pub fn carried(entered entered: State) -> unit_carried.Carried {
     move_seq: entered.move_seq,
     report_seq: entered.report_seq,
     unrelayed_logged: entered.unrelayed_logged,
+    sprint_setting: sprint.setting(state: entered.sprint),
     moving: movement.is_moving(state: entered.movement),
   )
 }

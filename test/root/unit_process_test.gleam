@@ -589,6 +589,20 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
     as "a unit that was never begun sends its host nothing as it stops on its deadline"
 }
 
+/// A living player enters out of combat at the default Sprint setting, so right after its burst
+/// the unit tells the map its own sprint cast for the viewers: the cast's start and go, then
+/// the property 100 change its modifier makes (`sprint.out_of_combat`).
+fn the_sprint_start_reaches_the_map(
+  sink: Subject(#(Address, Outgoing)),
+) -> Nil {
+  list.each([1, 2, 3], fn(_) {
+    let #(_, told) = process.receive_forever(sink)
+    let assert mail.ToMap(message: map_message.PlayerBroadcast(..)) = told
+      as "the unit's own sprint cast follows the burst, told to the map"
+    Nil
+  })
+}
+
 pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   use <- owned_test.run(20_000)
   // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
@@ -614,6 +628,7 @@ pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   let #(_, sent) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
     as "the burst reaches the host first"
+  the_sprint_start_reaches_the_map(world.sink)
   driven_time.advance(time:, ms: 10_000)
   let #(_, sent) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Wrote(frames:, ..), ..) = sent
@@ -1246,6 +1261,7 @@ pub fn the_host_ending_ends_its_unit_and_frees_the_maps_slot_test() -> Nil {
   let #(_, entered) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
+  the_sprint_start_reaches_the_map(world.sink)
   let assert Ok(unit) =
     unit_registry.find(world.registry, launch.placement.address)
   let gone = process.monitor(unit)
@@ -1387,6 +1403,7 @@ pub fn a_units_timer_input_is_written_through_its_connections_writer_test() -> N
   let #(_, entered) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
+  the_sprint_start_reaches_the_map(world.sink)
   driven_time.advance(time:, ms: 10_000)
   let #(_, written) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Wrote(..), ..) = written

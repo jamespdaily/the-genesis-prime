@@ -79,6 +79,7 @@ import genesis_prime/platform/store/store.{
   ForMove, NothingSaved, PlaceRefused, PlaceSaved, Unavailable,
 }
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/intent/unit as intent_unit
@@ -453,12 +454,14 @@ fn taken(
   message_id message_id: Int,
   body body: BitArray,
 ) -> #(unit_state.State, List(out.Out)) {
-  movement_step.take(
-    entered:,
-    rules: world_entry_support.unit_rules(),
-    now: world_entry_support.now(),
-    movement: intent_support.movement(message_id:, body:),
-  )
+  let #(state, outs, _) =
+    movement_step.take(
+      entered:,
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+      movement: intent_support.movement(message_id:, body:),
+    )
+  #(state, outs)
 }
 
 /// Whether the unit wrote to the client, logged or ended the connection.
@@ -691,6 +694,7 @@ fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       moving: False,
     ),
     report: None,

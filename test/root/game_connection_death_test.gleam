@@ -316,7 +316,8 @@ pub fn a_viewer_writes_a_players_death_and_coming_back_as_the_clients_frames_tes
     == [CombatLog(entry: combat_log_entry.Death(CombatLogDeath(9)))]
     as "opcode.0x247.death: type 22"
   let back = written(game_connection_support.news_broadcast(woke))
-  assert cast_support.ids(frames: back) == [0x0937, 0x0938, 0x088C, 0x0247]
+  assert cast_support.ids(frames: back)
+    == [0x0937, 0x0938, 0x088C, 0x0247, 0x07FF, 0x07F4, 0x093A]
   assert game_connection_support.decoded(back, 0x0937, unit_health.decode)
     == [UnitHealth(unit_id: 9, health: 736, dead: 0)]
     as "full health, 736 (player.level1_base_health)"
@@ -573,7 +574,10 @@ pub fn wake_here_writes_the_coming_back_in_the_clients_order_where_the_body_lies
   let frames =
     game_connection_support.heard(taken, game_connection_support.keyed())
   assert list.map(frames, fn(frame) { frame.message_id })
-    == [0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247]
+    == [
+      0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247, 0x07FF, 0x07F4,
+      0x093A,
+    ]
     as "0x92f full, the shield, 0x88c (P, 0), 0x1b3 dead 0, the ghost's 0x355, 0x636 for the body, 0x247 type 23, in that order"
   assert game_connection_support.decoded(frames, 0x092F, player_health.decode)
     == [
@@ -648,7 +652,7 @@ pub fn wake_here_writes_the_coming_back_in_the_clients_order_where_the_body_lies
         )),
       ),
     ]
-  assert game_connection_support.news_broadcast(taken)
+  assert game_connection_support.news_broadcast_but_the_sprint(taken)
     == [
       unit_news.Health(health: 736, dead: False),
       unit_news.Shield(shield: 450),
@@ -682,9 +686,12 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
   use <- owned_test.run(10_000)
   let #(_, chosen) = game_connection_support.holocrypt_chosen()
   assert game_connection_support.written_ids(chosen)
-    == [0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247]
+    == [
+      0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247, 0x07FF, 0x07F4,
+      0x093A,
+    ]
     as "the coming back as Wake Here writes it, where the body lies"
-  assert game_connection_support.news_broadcast(chosen)
+  assert game_connection_support.news_broadcast_but_the_sprint(chosen)
     == [
       unit_news.Health(health: 736, dead: False),
       unit_news.Shield(shield: 450),
@@ -1362,7 +1369,10 @@ pub fn a_player_that_entered_dead_wakes_here_as_after_a_death_in_the_world_test(
   let frames =
     game_connection_support.heard(taken, game_connection_support.keyed())
   assert cast_support.ids(frames:)
-    == [0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247]
+    == [
+      0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247, 0x07FF, 0x07F4,
+      0x093A,
+    ]
     as "the coming back a death in the world writes (the wake here test above): full health, 0x88c (P, 0), 0x1b3 dead 0, the ghost removed, the body's control, the log"
   assert game_connection_support.decoded(frames, 0x092F, player_health.decode)
     == [
@@ -1427,7 +1437,10 @@ pub fn a_player_that_entered_dead_chooses_the_holocrypt_and_joins_there_alive_an
   let #(_, chosen) =
     game_connection_support.read(dead, game_connection_support.holocrypt())
   assert game_connection_support.written_ids(chosen)
-    == [0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247]
+    == [
+      0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247, 0x07FF, 0x07F4,
+      0x093A,
+    ]
     as "the coming back as Wake Here writes it"
   assert game_connection_support.ask_request(chosen)
     == game_connection_support.leave_asked()
@@ -1555,11 +1568,22 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
       ),
     ]
     as "Wake Here tells the map True once"
-  assert game_connection_support.writes_or_viewer_tells_after_the_map_tell(
-      taken: woke,
-    )
-    == []
-    as "after the coming back's frames and the viewers' news: the tell is the last effect"
+  let #(_, after_the_tell) =
+    game_connection_support.written_around_the_map_tell(taken: woke)
+  assert list.map(after_the_tell, fn(frame) { frame.message_id })
+    == [0x07FF, 0x07F4, 0x093A]
+    as "after the coming back's frames and the viewers' news the tell is followed by the sprint's start alone: its 0x7ff, 0x7f4 and the 0x93a of property 100"
+  assert case
+    game_connection_support.news_told_after_the_map_tell(taken: woke)
+  {
+    [
+      unit_news.CastStarted(start:),
+      unit_news.CastWent(..),
+      unit_news.PropertiesChanged(..),
+    ] -> start.spell4_id == game_connection_support.sprint_spell
+    _ -> False
+  }
+    as "and each of the three is told to the viewers as the cast of Spell4 80529 starts, goes and changes property 100"
   let #(_, chosen) = game_connection_support.holocrypt_chosen()
   assert game_connection_support.told_the_map_decisions(chosen) == []
     as "the Holocrypt tells the map no life: the Leave follows at once"

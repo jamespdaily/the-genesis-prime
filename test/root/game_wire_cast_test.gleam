@@ -123,8 +123,8 @@ pub fn a_viewer_joining_beside_a_casting_player_shows_its_cast_bar_and_writes_it
   assert list.map(created.tail.casts, fn(entry) {
       #(entry.caster_unit_id, entry.cast_id, entry.spell4_id, entry.started)
     })
-    == [#(1, cast_id, 29_874, 1)]
-    as "opcode.0x262.casts: the create lists the cast the Medic holds the bar of, not yet gone (state 2, bit 1)"
+    == [#(1, cast_id - 1, 80_529, 0), #(1, cast_id, 29_874, 1)]
+    as "opcode.0x262.casts: the create lists the sprint the Medic started as it entered (Spell4 80529, gone) and the cast the Medic holds the bar of, not yet gone (state 2, bit 1)"
   assert created.tail.cast_id == cast_id
     as "and names it as the cast in progress, which the client looks up in that list (SetUnitCast 0x1404697a0)"
   driven_time.advance(time:, ms: 1250)

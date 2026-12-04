@@ -40,6 +40,7 @@ import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -281,6 +282,12 @@ fn rows() -> List(Row) {
       encoded: dash_press.encode(DashPress(direction: 2)),
       expected: unit.Dashing(kind: unit.Press, direction: 2),
       why: "0x00DE is the dash key press",
+    ),
+    row(
+      message_id: 0x017E,
+      encoded: sprint.encode(Sprint(start: 1)),
+      expected: unit.Sprinting(sprint: Sprint(start: 1)),
+      why: "0x017E is the sprint key",
     ),
   ]
 }

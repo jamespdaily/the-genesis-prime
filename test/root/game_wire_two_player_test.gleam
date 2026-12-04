@@ -89,7 +89,9 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
   let #(left, second_have) = game_client.next(game: second, have: second_have)
   assert left.message_id == 0x0594
     as "the camp returns the client to character select"
-  let #(gone, first_have) = game_client.next(game: first, have: first_have)
+  // The camp ends the second's sprint cast, which the first reads (0x7fe) before the unit goes.
+  let #(gone, first_have) =
+    game_client.read_message(game: first, have: first_have, message_id: 0x0355)
   assert gone.message_id == 0x0355 as "opcode.0x355: the unit is removed"
   let assert Ok(destroyed) = unit_destroyed.decode(gone.body)
   assert destroyed.unit_id == 2
@@ -106,6 +108,8 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
     game_client.read_entry_kept(game: second, have: second_have)
   let #(back, first_have) = game_client.next(game: first, have: first_have)
   assert unit_of(back) == 3 as "a new unit, never an id given before"
+  let #(_sprint_property, first_have) =
+    game_client.read_message(game: first, have: first_have, message_id: 0x093A)
   // The first's 0x262 of it shows the second's connection knows the first sees
   // it, so this move is sent to the first.
   game_client.send_world(
@@ -122,7 +126,8 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
   // The second player's client drops: its connection ends, sends nothing, and
   // the map tells the first's connection the unit is gone.
   game_client.close(game: second)
-  let #(dropped, _first_have) = game_client.next(game: first, have: first_have)
+  let #(dropped, _first_have) =
+    game_client.read_message(game: first, have: first_have, message_id: 0x0355)
   assert dropped.message_id == 0x0355
   let assert Ok(destroyed) = unit_destroyed.decode(dropped.body)
   assert destroyed.unit_id == 3
