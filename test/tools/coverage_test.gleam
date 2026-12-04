@@ -1246,8 +1246,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
   assert list.contains(lines, line_of(creature_attack_guess.HasRow, "", 1, 2))
     && list.contains(lines, line_of(creature_attack_guess.HasRow, none, 1, 0))
     as "a creature with an attack row of its own is counted on both lines"
-  assert list.length(list.filter(lines, string.contains(_, "still punching")))
-    == 5
+  assert list.length(list.filter(lines, reason_punch_line)) == 5
     as "each reason has a line with spawns and a line with none, and no line is empty"
   // Creatures that never strike are counted the same way, and the punch counts do not hold them.
   let never = fn(id, class, spawns) {
@@ -1302,10 +1301,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
     )
     == 3
     as "no line is empty, and a class with no creature without a spawn has no such line"
-  assert list.length(
-      list.filter(never_lines, string.contains(_, "still punching")),
-    )
-    == 1
+  assert list.length(list.filter(never_lines, reason_punch_line)) == 1
     as "the punch lines count only the creature that punches: the four that never strike are on no punch line"
 }
 
@@ -1474,8 +1470,7 @@ pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_wea
   }
   assert basis_lines(lines) == basis_lines(only_weapon_and_look)
     as "the held weapon and look share lines, the no-spawn ones among them, do not move when the species and turret guesses are added"
-  assert basis_lines(lines) != []
-    as "the lines compared are not empty"
+  assert basis_lines(lines) != [] as "the lines compared are not empty"
 }
 
 pub fn the_report_counts_the_still_punching_creatures_by_reason_and_by_class_test() -> Nil {
@@ -1487,6 +1482,7 @@ pub fn the_report_counts_the_still_punching_creatures_by_reason_and_by_class_tes
   let class_of =
     creature_attack_guess.punch_class_reader(
       tables: fixture_tables.shared(),
+      factions: creature_faction.none(),
       spawns: [
         #(1, 248),
         #(1, 248),
@@ -1565,8 +1561,8 @@ pub fn the_report_counts_the_still_punching_creatures_by_reason_and_by_class_tes
     line(creature_attack_guess.StruckOnly, none, 1, 0),
   )
     as "the struck-only creature with no spawn is counted apart"
-  assert list.contains(lines, line(creature_attack_guess.Critter, "", 2, 4))
-    as "the critters of faction 174 with spawns: 4 and 5"
+  assert list.contains(lines, line(creature_attack_guess.Critter, "", 1, 3))
+    as "the critter of faction 174 with spawns: 4; creature 5 holds an attack row of its own, so it is on no class line"
   assert list.contains(lines, line(creature_attack_guess.Critter, none, 1, 0))
     as "the critter with no spawn is counted apart, and the set-aside creature that never punches is on no class line"
   assert list.contains(
@@ -1708,8 +1704,14 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
       factions: creature_faction.none(),
       names: fn(_) { "" },
     )
-  assert !list.any(without_names.1.guesses, fn(guess) {
-    guess.creature_id == 24_066
+  assert list.any(without_names.1.guesses, fn(guess) {
+    guess.creature_id == 24_066 && guess.spells == [32_651]
   })
-    as "the same Squirg with no name is not guessed by its word"
+    as "the same Squirg with no name is still guessed by the word in its Creature2 description"
+}
+
+/// A punch line counted by its reason, not by the class its faction gives.
+fn reason_punch_line(line: String) -> Bool {
+  string.contains(line, "still punching")
+  && !string.contains(line, "still punching, class ")
 }

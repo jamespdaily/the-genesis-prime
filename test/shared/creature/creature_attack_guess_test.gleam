@@ -1988,7 +1988,10 @@ pub fn an_untargetable_creature_set_aside_with_no_guess_never_punches_and_the_re
       <> creature_attack_guess.counts(creatures: 1, spawns: 1),
     ]
     as "the report says it never punches"
-  assert lines_with(lines:, label: "still punching") == []
+  assert list.filter(lines_with(lines:, label: "still punching"), fn(line) {
+      !string.contains(line, "still punching, class ")
+    })
+    == []
     as "and no creature is counted as still punching"
 }
 

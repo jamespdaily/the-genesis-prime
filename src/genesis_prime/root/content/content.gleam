@@ -668,6 +668,7 @@ fn read(
           class_of: creature_attack_guess.punch_class_reader(
             tables:,
             spawns: creature_attack_guess.nonplayer_spawns(rows:),
+            factions: factions_for_spawns,
           ),
         ),
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },

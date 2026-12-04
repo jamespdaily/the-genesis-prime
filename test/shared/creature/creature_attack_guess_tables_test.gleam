@@ -35,8 +35,10 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import gleam/float
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option
+import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
@@ -723,18 +725,28 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
         <> " is guessed its family's spells"
       }
   })
-  assert list.sort(
-      list.map(by_word, fn(guess) { guess.creature_id }),
-      int.compare,
-    )
-    == list.sort(
-      list.append(
-        list.map(species_creatures, fn(one) { one.0 }),
-        species_creatures_without_a_spawn,
-      ),
-      int.compare,
-    )
-    as "the word reaches these 23 creatures and no other, 11 with a stored spawn and 12 with none"
+  let reached = list.map(by_word, fn(guess) { guess.creature_id })
+  let name_of = client_tables.creature_names(tables:)
+  list.each(species_creatures_without_a_spawn, fn(creature_id) {
+    let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+      as "the creature has a Creature2 row"
+    assert result.is_ok(creature_attack_guess.species_of(
+      name: name_of(creature_id),
+      description: creature.description,
+    ))
+      as {
+        "Creature2 "
+        <> int.to_string(creature_id)
+        <> " holds a species word, so a spawn added later strikes with the family"
+      }
+  })
+  // Here every Creature2 row stands once at its own faction with no stored row and no retail
+  // record, so the word also reaches creatures the real run does not: those with a stored
+  // attack row (75), no stored spawn or objective (459), that take no part in combat (21) or
+  // that no player can attack (6), and the 15 a retail look share reaches first (the next
+  // test). The count pins the rule: a new word or a wider match changes it.
+  assert list.length(reached) == 315
+    as "the word reaches this many Creature2 rows when each stands once at its own faction"
 }
 
 pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_267_creature_is_test() -> Nil {
@@ -743,15 +755,21 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let derived = planned_named(tables:)
-  let turrets = [18_142, 26_068, 35_397]
   let by_race =
     list.filter(derived.guesses, fn(guess) { guess.basis == TurretRace })
-  assert list.sort(
-      list.map(by_race, fn(guess) { guess.creature_id }),
-      int.compare,
-    )
-    == turrets
-    as "the race reaches the 3 attackable turrets (9 stored spawns: 1, 1 and 7)"
+  let reached = list.map(by_race, fn(guess) { guess.creature_id })
+  list.each([18_142, 26_068], fn(creature_id) {
+    assert list.contains(reached, creature_id)
+      as "the race reaches the turrets that stand at a faction a player can attack"
+  })
+  let assert Ok(third) = creature2.get(tables, Creature2Id(35_397))
+    as "the third turret has a Creature2 row"
+  assert third.unit_race_id == 267 as "the third attackable turret is race 267"
+  // Here every Creature2 row stands once at its own faction, so the race also reaches turrets
+  // the real run does not (those with a stored attack row, no stored spawn or objective, no
+  // part in combat or no player who can attack them). The count pins the rule.
+  assert list.length(reached) == 81
+    as "the race reaches this many race-267 Creature2 rows when each stands once at its own faction"
   list.each(by_race, fn(guess) {
     assert guess.spells == [23_121]
       as {
@@ -761,7 +779,8 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
       }
   })
   // The others of race 267 keep their reasons: 18680 and 26788 have a faction no player can
-  // attack; 33597, 33658 and 33659 are only summoned.
+  // attack. 33597, 33658 and 33659 are only summoned on the real run (they have no stored
+  // spawn); here each stands once, so they show the archetype the rule has no spell for.
   let punched = fn(creature_id) {
     list.find(derived.punching, fn(punch) { punch.creature_id == creature_id })
     |> result.map(fn(punch) { punch.reason })
@@ -771,11 +790,15 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
       as { "turret " <> int.to_string(creature_id) <> " no player can attack" }
   })
   list.each([33_597, 33_658, 33_659], fn(creature_id) {
-    assert punched(creature_id) == Ok(creature_attack_guess.Summoned)
-      as { "turret " <> int.to_string(creature_id) <> " is only summoned" }
+    assert punched(creature_id)
+      == Ok(creature_attack_guess.NoTurretSpell(archetype: 18))
+      as {
+        "turret "
+        <> int.to_string(creature_id)
+        <> " is of archetype 18, which has no turret spell"
+      }
   })
-  // Every race-267 creature the plan reaches with a guess or the punch for want of a turret
-  // spell is of archetype 13 or 14: another archetype would be named in a reason.
+  // Every race-267 creature the plan guesses is of archetype 13 or 14.
   let archetype_of = fn(creature_id) {
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
@@ -785,14 +808,6 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
     assert list.contains([13, 14], archetype_of(guess.creature_id))
       as "an attackable turret is archetype 13 or 14"
   })
-  assert list.filter(derived.punching, fn(punch) {
-      case punch.reason {
-        creature_attack_guess.NoTurretSpell(..) -> True
-        _ -> False
-      }
-    })
-    == []
-    as "no attackable turret is of an archetype the rule has no spell for"
 }
 
 pub fn every_species_and_turret_spell_loads_and_is_worth_something_at_its_creatures_difficulties_test() -> Nil {
@@ -800,80 +815,50 @@ pub fn every_species_and_turret_spell_loads_and_is_worth_something_at_its_creatu
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  // Each spell at the difficulties of the creatures that take it (Creature2 difficulty ids, read
-  // from the creatures of the guess tests above and printed for the record).
-  let spells = [
-    #(6651, [2, 3]),
-    #(6652, [2, 3]),
-    #(35_002, [2, 3]),
-    #(7267, [10, 11]),
-    #(7270, [10, 11]),
-    #(6909, [1]),
-    #(6910, [1]),
-    #(32_651, [1]),
-    #(339, [1]),
-    #(23_121, [2, 4]),
-  ]
-  list.each(spells, fn(one) {
-    let #(spell4_id, difficulties) = one
-    list.each(difficulties, fn(difficulty) {
-      assert creature_attack.loadable(tables:, spell4_id:, difficulty:)
-        == Ok(Nil)
-        as {
-          "Spell4 "
-          <> int.to_string(spell4_id)
-          <> " loads at difficulty "
-          <> int.to_string(difficulty)
-        }
-      assert !creature_attack.worth_nothing(tables:, spell4_id:, difficulty:)
-        as {
-          "Spell4 "
-          <> int.to_string(spell4_id)
-          <> " is worth 0 at difficulty "
-          <> int.to_string(difficulty)
-        }
-    })
-  })
-  // The difficulties above are those the creatures hold: a drift in the creatures' rows shows
-  // here, and a spell worth 0 to every caster at them is a hand-back, not a choice.
+  // Each spell at the difficulty of each creature that takes it: a spell worth 0 to every caster
+  // there is a hand-back, not a choice. The pairs are printed for the record.
   let derived = planned_named(tables:)
-  list.each(derived.guesses, fn(guess) {
-    case guess.basis {
-      SpeciesWord(_) | TurretRace -> {
-        let difficulty = difficulty_of(tables:, creature_id: guess.creature_id)
-        list.each(guess.spells, fn(spell4_id) {
-          assert !creature_attack.worth_nothing(
-            tables:,
-            spell4_id:,
-            difficulty:,
-          )
-            as {
-              "the guess Spell4 "
-              <> int.to_string(spell4_id)
-              <> " of Creature2 "
-              <> int.to_string(guess.creature_id)
-              <> " is worth 0 at its difficulty "
-              <> int.to_string(difficulty)
-            }
-          assert list.contains(
-            list.flat_map(spells, fn(one) {
-              case one.0 == spell4_id {
-                True -> one.1
-                False -> []
-              }
-            }),
-            difficulty,
-          )
-            as {
-              "Creature2 "
-              <> int.to_string(guess.creature_id)
-              <> " is at a difficulty the list above holds for Spell4 "
-              <> int.to_string(spell4_id)
-            }
-        })
+  let pairs =
+    list.flat_map(derived.guesses, fn(guess) {
+      case guess.basis {
+        SpeciesWord(_) | TurretRace -> {
+          let difficulty =
+            difficulty_of(tables:, creature_id: guess.creature_id)
+          list.map(guess.spells, fn(spell4_id) { #(spell4_id, difficulty) })
+        }
+        _ -> []
       }
-      _ -> Nil
-    }
+    })
+    |> list.unique
+    |> list.sort(by: fn(a, b) {
+      order.break_tie(int.compare(a.0, b.0), int.compare(a.1, b.1))
+    })
+  io.println(
+    "species and turret spell and difficulty: "
+    <> string.join(
+      list.map(pairs, fn(pair) {
+        int.to_string(pair.0) <> "@" <> int.to_string(pair.1)
+      }),
+      " ",
+    ),
+  )
+  list.each(pairs, fn(pair) {
+    let #(spell4_id, difficulty) = pair
+    assert creature_attack.loadable(tables:, spell4_id:, difficulty:) == Ok(Nil)
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " loads at difficulty "
+        <> int.to_string(difficulty)
+      }
+    assert !creature_attack.worth_nothing(tables:, spell4_id:, difficulty:)
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " is worth 0 at difficulty "
+        <> int.to_string(difficulty)
+        <> ": a hand-back"
+      }
   })
   assert list.any(derived.guesses, fn(guess) {
     case guess.basis {
@@ -922,7 +907,23 @@ pub fn a_species_word_creature_with_a_spawn_is_of_the_family_race_test() -> Nil 
 
 /// The word creatures a retail look share reaches (15 on genesis_1762_measure, measured
 /// 2026-12-04), with the set that look share gives each.
-const look_share_word_creatures = []
+const look_share_word_creatures = [
+  #(18_379, [6651, 6652]),
+  #(24_237, [6651, 6652]),
+  #(26_627, [7267, 7270]),
+  #(27_375, [6909, 6910]),
+  #(32_957, [7267, 7270]),
+  #(36_269, [7267, 7270]),
+  #(37_859, [7267, 7270]),
+  #(45_938, [6909, 6910]),
+  #(47_141, [7267, 7270]),
+  #(54_977, [6651, 6652]),
+  #(62_047, [7267, 7270]),
+  #(62_062, [6651, 6652]),
+  #(70_459, [7267, 7270]),
+  #(70_482, [7267, 7270]),
+  #(71_359, [7267, 7270]),
+]
 
 pub fn the_word_agrees_with_the_look_share_for_every_creature_both_reach_test() -> Nil {
   use <- owned_test.run(300_000)

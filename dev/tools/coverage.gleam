@@ -832,6 +832,7 @@ fn spawn_coverage_text(
           class_of: creature_attack_guess.punch_class_reader(
             tables:,
             spawns: creature_attack_guess.nonplayer_spawns(rows:),
+            factions:,
           ),
         ),
         fn(line) { "- " <> line },
