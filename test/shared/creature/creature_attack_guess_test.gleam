@@ -931,6 +931,52 @@ pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
     as "it is counted as taking no part in combat, with no spawn"
 }
 
+pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 28256 (flags bit 0, faction 962) is the creature of the reward pane of the kill
+  // table's QuestObjective 14676 and 14681: with the row accepted it is kill-named, so it takes
+  // part in combat and the guess judges it; with no row it takes no part (a player cannot
+  // target it, and no retail row gives it an attack).
+  let tables = fixture_tables.shared()
+  let planned = fn(kills, rows) {
+    creature_attack_guess.plan_of_rows(
+      tables:,
+      kills:,
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: rows,
+      retail_rows: rows,
+      spawn_rows: [],
+      named: set.from_list([28_256]),
+      factions: creature_faction.none(),
+    )
+  }
+  assert planned(set.new(), [])
+    == creature_attack_guess.Derived(guesses: [], punching: [
+      Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
+    ])
+    as "with no kill row it is reported as taking no part in combat"
+  let judged = planned(set.from_list([14_676]), [])
+  assert !list.contains(
+    judged.punching,
+    Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
+  )
+    as "with the kill row accepted it is no longer reported as taking no part in combat"
+  assert list.any(judged.punching, fn(punch) { punch.creature_id == 28_256 })
+    || list.any(judged.guesses, fn(guess) { guess.creature_id == 28_256 })
+    as "it is judged: a guess or a reason to keep the punch"
+  let with_row =
+    list.flat_map([28_256], fn(creature_id) {
+      creature_attack_guess.rows_of(creature_id:, spells: claws)
+    })
+  assert planned(set.from_list([14_676]), with_row).punching
+    == [Punch(creature_id: 28_256, reason: HasRow, spawns: 0)]
+    as "with a retail row it stays HasRow, as before"
+  assert planned(set.new(), with_row).punching
+    == [Punch(creature_id: 28_256, reason: HasRow, spawns: 0)]
+    as "and with no kill row too: no change"
+}
+
 pub fn a_turret_with_no_spawn_gets_the_turret_outcome_test() -> Nil {
   use <- owned_test.run(60_000)
   // CreationTypeEnum 13 stands as a Turret, which starts as a fighting Turret only for a

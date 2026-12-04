@@ -36,6 +36,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/set
 import shared/creature/spawn_support
 import support/character_tables
 import support/facts_support
@@ -251,7 +252,7 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
   let #(lifter_attackable, _) =
     spawn.reach_of(
       levels: faction_level.build(tables:),
-      kill_named: combatant.kill_named(tables),
+      kill_named: combatant.kill_named(tables, kills: set.new()),
       has_override: False,
       creature: lifter_row,
       faction_id: lifter_row.faction_id,

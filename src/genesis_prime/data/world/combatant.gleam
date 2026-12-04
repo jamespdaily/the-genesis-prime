@@ -63,7 +63,10 @@ const untargetable_flag = 0x1
 
 /// The Creature2 ids the kill objectives of the tables name, for `fights`, read once for a
 /// load.
-pub fn kill_named(tables tables: table_store.Tables) -> Set(Int) {
+pub fn kill_named(
+  tables tables: table_store.Tables,
+  kills _kills: Set(Int),
+) -> Set(Int) {
   quest_objective.all(tables)
   |> list.filter_map(fn(row) {
     objective_kind.placed_target(objective_kind.of_row(row))
@@ -164,9 +167,10 @@ pub type Class {
 /// row.
 pub fn class_of(
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   has_override has_override: fn(Int) -> Bool,
 ) -> Class {
-  let kill_named = kill_named(tables:)
+  let kill_named = kill_named(tables:, kills:)
   let candidates =
     creature2.all(tables)
     |> list.filter(fn(creature) {

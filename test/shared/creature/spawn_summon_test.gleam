@@ -144,6 +144,7 @@ pub fn a_summon_has_what_a_stored_spawn_of_the_same_creature_and_place_has_test(
     )
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [row],
       tables: character_tables.content_tables(),
       formulas: rating_support.formulas(),
@@ -295,6 +296,7 @@ pub fn commander_durek_summons_with_the_client_rows_faction_display_and_outfit_t
   let assert Ok(spawn) =
     spawn.summoned(
       checks: spawn.summon_checks(
+        kills: set.new(),
         tables: client_tables.every_table(),
         formulas: rating.formulas(tables: client_tables.every_table()),
         kinds: spawn_support.kinds(),
@@ -326,6 +328,7 @@ fn real_summon_at(
 ) -> Result(Spawn, spawn.SummonRefusal) {
   spawn.summoned(
     checks: spawn.summon_checks(
+      kills: set.new(),
       tables: client_tables.every_table(),
       formulas: rating.formulas(tables: client_tables.every_table()),
       kinds: spawn_support.kinds(),
@@ -461,6 +464,7 @@ pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let checks =
     spawn.summon_checks(
+      kills: set.new(),
       tables:,
       formulas: rating.formulas(tables:),
       kinds: spawn_support.kinds(),
