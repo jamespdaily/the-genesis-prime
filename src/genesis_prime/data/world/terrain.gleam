@@ -75,6 +75,11 @@ const chunk_size = 722
 /// A chunk's row: 19 vertices of 2 bytes.
 const row_size = 38
 
+/// How wide a cell is: a chunk of 32 units holds 16 of them. The blend is flat inside each
+/// of a cell's four triangles, whose edges are the cell's sides and its two diagonals, so
+/// along a straight line the height bends only where the line crosses one of them.
+pub const cell_width = 2.0
+
 /// The ground with no area.
 pub fn empty() -> Ground {
   Ground(areas: dict.new())

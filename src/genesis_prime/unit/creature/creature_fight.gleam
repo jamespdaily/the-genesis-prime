@@ -436,6 +436,7 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, type Special, Charged, Instant,
 }
+import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path.{
   type Circle, type Path, Circle, Routed, Running, Standing, Timed,
 }
@@ -484,6 +485,8 @@ import gleam/set.{type Set}
 ///   leave it turning, since they only stop its run).
 /// - `fights`: the creature takes part in combat (`creature_combat.Combat.fights`); one that does
 ///   not starts no fight, whoever approaches or strikes it.
+/// - `ground`: the height of the ground of the creature's world, which its chase and its walk home follow
+///   (genesis_prime/shared/creature/creature_ground_path); none keeps their straight lines.
 /// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is
 ///   centred where it was first hit and not at `home` (`State.leash_centre`); every other creature leashes
 ///   around `home`, as it always did.
@@ -507,6 +510,7 @@ pub type Fighter {
     turn_held: Bool,
     fights: Bool,
     patrols: Bool,
+    ground: Option(Height),
   )
 }
 
@@ -3172,19 +3176,31 @@ fn chase_to(
       <=. reach,
     return: #(state, []),
   )
-  let path =
+  let here = creature_path.place_at(path: state.path, now_ms:)
+  let circle = circle_of(state:, fighter:, here:)
+  let straight =
     creature_path.toward(
-      from: creature_path.place_at(path: state.path, now_ms:),
+      from: here,
       target: target_place,
       stop_short: fighter.numbers.chase_stop_fraction *. reach,
-      circle: circle_of(
-        state:,
-        fighter:,
-        here: creature_path.place_at(path: state.path, now_ms:),
-      ),
+      circle:,
       speed: fighter.attack.run_speed,
       now_ms:,
     )
+  let path = case
+    on_the_ground(
+      path: ending_on_the_ground(path: straight, target: target_place, fighter:),
+      fighter:,
+    )
+  {
+    // A via point is on the ground, so it can lie outside a leash circle that the straight chord stays inside.
+    Running(via: [_, ..] as via, ..) as followed ->
+      case list.all(via, within(circle:, place: _)) {
+        True -> followed
+        False -> straight
+      }
+    Running(..) | Standing(..) | Timed(..) | Routed(..) -> straight
+  }
   #(
     State(..state, path:),
     list.append(
@@ -3192,6 +3208,56 @@ fn chase_to(
       chase_arrival(path:, now_ms:),
     ),
   )
+}
+
+/// Whether the place is inside the circle.
+fn within(circle circle: Circle, place place: Place) -> Bool {
+  creature_path.distance(from: circle.centre, to: place) <=. circle.radius
+}
+
+/// A straight run whose end is put on the ground under it when the target stands on the
+/// ground, so a chase down a slope or into a hollow, which stops short of the target on the
+/// line to it, in the air over the ground, can follow the ground to a stop on it. Any other
+/// path, a creature with no ground, and a target off the ground (a creature that flies to a
+/// player in the air) are as they were.
+fn ending_on_the_ground(
+  path path: Path,
+  target target: Place,
+  fighter fighter: Fighter,
+) -> Path {
+  case path, fighter.ground {
+    Running(from:, via: [], to:, started_ms:, speed:), Some(height) ->
+      case creature_ground_path.on_the_ground(height:, place: target) {
+        True ->
+          Running(
+            from:,
+            via: [],
+            to: creature_ground_path.put_on_the_ground(height:, place: to),
+            started_ms:,
+            speed:,
+          )
+        False -> path
+      }
+    Running(..), _ | Standing(..), _ | Timed(..), _ | Routed(..), _ -> path
+  }
+}
+
+/// A straight run that follows the ground instead: the same run through the via points of
+/// `creature_ground_path`, at the same speed from the same start. A path that is not a straight run, a creature
+/// with no ground, and a run that stays straight (an end off the ground, or too many points) are as they were.
+fn on_the_ground(path path: Path, fighter fighter: Fighter) -> Path {
+  case path, fighter.ground {
+    Running(from:, via: [], to:, started_ms:, speed:), Some(height) ->
+      creature_path.through(
+        from:,
+        via: creature_ground_path.via(height:, from:, to:),
+        to:,
+        speed:,
+        now_ms: started_ms,
+      )
+      |> result.unwrap(path)
+    Running(..), _ | Standing(..), _ | Timed(..), _ | Routed(..), _ -> path
+  }
 }
 
 /// The timer that tells the viewers the creature stands when a chase path is run, started
@@ -3329,7 +3395,12 @@ fn walk_home(
     Some(creature_path.Rejoining(place:, speed:, ..)) -> #(place, speed)
     None -> #(fighter.home, fighter.attack.run_speed)
   }
-  let path = creature_path.straight(from: here, to: target, speed:, now_ms:)
+  let straight = creature_path.straight(from: here, to: target, speed:, now_ms:)
+  let path = case aim {
+    Some(creature_path.Rejoining(at_ms:, ..)) ->
+      rejoined(straight:, fighter:, wait_ms: at_ms - now_ms, now_ms:)
+    None -> on_the_ground(path: straight, fighter:)
+  }
   let news = path_news(was: state.path, now: path, now_ms:)
   let on_route = case path, state.route, aim {
     Standing(..), Some(kept), Some(_) -> Some(kept)
@@ -3362,6 +3433,39 @@ fn walk_home(
     )
   }
 }
+
+/// The walk to the route's place along the ground. It must arrive when the route's walker does (`wait_ms` from
+/// now), so it runs at its length over that wait: up to 25 percent faster than the straight run when the ground
+/// is hilly [guess, marked: Jim, 2026-12-03]. Over that, the straight run is kept. The arrival is aimed half a
+/// millisecond early, since a run's arrival is rounded up to the millisecond (`creature_path.arrives_ms`).
+fn rejoined(
+  straight straight: Path,
+  fighter fighter: Fighter,
+  wait_ms wait_ms: Int,
+  now_ms now_ms: Int,
+) -> Path {
+  case on_the_ground(path: straight, fighter:) {
+    Running(from:, via: [_, ..] as via, to:, ..) -> {
+      let length = creature_path.total_length(from:, via:, to:)
+      let in_time =
+        wait_ms > 0
+        && length <=. max_hill_ratio *. creature_path.distance(from:, to:)
+      use <- bool.guard(when: !in_time, return: straight)
+      Running(
+        from:,
+        via:,
+        to:,
+        started_ms: now_ms,
+        speed: length /. { { int.to_float(wait_ms) -. 0.5 } /. 1000.0 },
+      )
+    }
+    Running(..) | Standing(..) | Timed(..) | Routed(..) -> straight
+  }
+}
+
+/// How much longer than the straight run a walk back along the ground may be and still rejoin the route on
+/// time [guess, marked: Jim, 2026-12-03].
+const max_hill_ratio = 1.25
 
 /// The timer of generation `home` for the walk's arrival, none for a creature that
 /// stands away from where it walks to (`target`).
@@ -3725,7 +3829,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "the walk home of a patroller to a routed path is not here: after a fight it stands at its spawn point and notices no player until its route is walked again",
+      missing: "a creature whose spawn is on a bridge or an object is put on the ground below it when it walks home or chases: only the terrain is read, so a creature that strikes from a bridge walks down to the ground and is drawn there",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a patroller's walk back to its route runs at most 25 percent faster than its run speed on a hilly way [guess: Jim, 2026-12-03]; a way whose ground is more than 1.25 times its straight distance keeps the straight line through the air, so the client draws that creature above the ground",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a chase whose path along the ground has a point outside the leash circle stays a straight line, which the circle clips: a chase cut at the circle's edge on a slope runs through the air over it",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a ridge or a hollow that is narrower than a unit, between two places a unit apart that are alike in height and not beside a steep one, is not read: the walk can leave the ground there by more than the 2 at which the client lifts a unit to it",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a patroller whose route has no meeting place within a minute walks to its spawn point and stands there; it does not take up its route again",
     ),
   ]
 }
