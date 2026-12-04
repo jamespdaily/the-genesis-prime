@@ -279,3 +279,23 @@ fn float_after(text: String) -> String {
     Error(Nil) -> ""
   }
 }
+
+/// The fields of a message's text the client's reader requires, as the message's
+/// kind and each field's name and value: not yet written.
+pub fn required(
+  text _text: String,
+  names _names: Names,
+) -> Result(#(String, List(#(String, String))), Nil) {
+  Error(Nil)
+}
+
+/// Whether a field's name is one the schema gives a field the client's reader
+/// reads and discards: not yet written.
+pub fn is_unread(name _name: String) -> Bool {
+  False
+}
+
+/// Each field of the schema that `required` leaves out: none yet.
+pub fn unread_fields(names _names: Names) -> List(#(String, String)) {
+  []
+}

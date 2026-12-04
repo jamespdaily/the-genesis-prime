@@ -19,7 +19,26 @@
 //// real time (`wire_replay_support.give_up_wait_ms`), which they prove; every
 //// other replay's waits cannot end within a test.
 
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/content/manifest.{type Manifest, Manifest}
+import genesis_prime/data/message/character_list.{CharacterList}
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/message/held_item.{HeldItem}
+import genesis_prime/data/message/item_added.{ItemAdded}
+import genesis_prime/data/message/server_hello.{ServerHello}
+import genesis_prime/data/message/server_message
+import genesis_prime/data/message/shared_item.{SharedItem}
+import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_started.{SpellStarted}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_stat.{type UnitStat, UnitStat}
+import genesis_prime/data/message/unit_stat_integer.{UnitStatInteger}
+import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/table/class
 import genesis_prime/data/table/localized_text
 import genesis_prime/platform/recording/wire_recording.{
@@ -58,10 +77,10 @@ import tools/owned_test
 import tools/replay_rule_planted
 import tools/stand_in_shell
 import tools/wire_replay.{
-  AwaitEnd, AwaitTaken, CloseClientSocket, Connect, Difference, Differs,
+  AwaitEnd, AwaitTaken, Changed, CloseClientSocket, Connect, Difference, Differs,
   EndedEarly, Expect, Fire, FixtureFailed, Message, NeverTaken, NotConnected,
   Refused, Send, Silent, StillOpen, TableLost, TimerNeverStarted, TookOutOfOrder,
-  TookUnrecordedInput, Undecoded, Unexpected,
+  TookUnrecordedInput, Typed, Undecoded, Unexpected,
 }
 import tools/wire_replay/table as replay_table
 import tools/wire_replay_support as support
@@ -702,13 +721,13 @@ pub fn the_two_sequences_of_frames_are_compared_each_in_order_test() -> Nil {
     #(
       bit_array.concat([envelope(1), pong(16)]),
       bit_array.concat([pong(16), envelope(1)]),
-      Ok(Nil),
+      Ok([]),
       "a pong elsewhere among the game frames passes",
     ),
     #(
       bit_array.concat([pong(16), envelope(1), envelope(2)]),
       bit_array.concat([envelope(1), pong(16), envelope(2)]),
-      Ok(Nil),
+      Ok([]),
       "a pong between two game frames where the recording holds it first passes",
     ),
     #(
@@ -766,8 +785,605 @@ pub fn the_two_sequences_of_frames_are_compared_each_in_order_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(recorded, written, expected, reason) = row
-    assert wire_replay.compare_frames(recorded:, written:) == expected as reason
+    assert wire_replay.compare_frames(recorded:, written:, reader: None)
+      == expected
+      as reason
   })
+}
+
+// ---- comparing what the client's reader requires ----
+
+// The frames here are the committed session's own (the game connection's
+// writes, opened under the key the replay reads them under) and the same frames
+// with a message re-encoded by the test, compared as `compare_frames` does under
+// a `Reader`: a frame equals another when the fields the client reads are equal,
+// whatever its other fields hold (`named_fields.required`).
+
+/// The frames the committed session's game connection wrote after the client's
+/// 0x058F, whole and in order, with how the replay reads them (under the session
+/// key).
+fn entry() -> #(List(BitArray), wire_replay.Reader) {
+  let rule = game_connection.rule_name
+  let hello = support.committed_hello_line()
+  let frames =
+    support.committed_written(rule)
+    |> list.filter(fn(written) { written.0 > hello })
+    |> list.map(fn(written) { written.1 })
+  #(frames, support.committed_readers(rule:)(hello + 1))
+}
+
+/// The kind of the message a frame holds as the replay reads it, or "" when it
+/// reads as no server message.
+fn kind_of(frame: BitArray, reader: wire_replay.Reader) -> String {
+  case wire_replay.frame_read(frame, reader) {
+    Typed(kind:, ..) -> kind
+    Message(name:, ..) -> name
+    Changed(..) | Undecoded(..) -> ""
+  }
+}
+
+/// The places of the frames of kind `kind` among `frames`.
+fn places_of(
+  frames: List(BitArray),
+  kind: String,
+  reader: wire_replay.Reader,
+) -> List(Int) {
+  list.index_map(frames, fn(frame, place) { #(place, kind_of(frame, reader)) })
+  |> list.filter_map(fn(found) {
+    case found.1 == kind {
+      True -> Ok(found.0)
+      False -> Error(Nil)
+    }
+  })
+}
+
+fn first_place(
+  frames: List(BitArray),
+  kind: String,
+  reader: wire_replay.Reader,
+) -> Int {
+  let assert [place, ..] = places_of(frames, kind, reader)
+    as { "the committed session's game connection wrote a " <> kind }
+  place
+}
+
+fn last_place(
+  frames: List(BitArray),
+  kind: String,
+  reader: wire_replay.Reader,
+) -> Int {
+  let assert [place, ..] = list.reverse(places_of(frames, kind, reader))
+    as { "the committed session's game connection wrote a " <> kind }
+  place
+}
+
+/// `frames` with the frame at `place` replaced by what `change` makes of it.
+fn with_frame_at(
+  frames: List(BitArray),
+  place: Int,
+  change: fn(BitArray) -> List(BitArray),
+) -> List(BitArray) {
+  list.index_map(frames, fn(frame, at) {
+    case at == place {
+      True -> change(frame)
+      False -> [frame]
+    }
+  })
+  |> list.flatten
+}
+
+fn without(frames: List(BitArray), place: Int) -> List(BitArray) {
+  with_frame_at(frames, place, fn(_) { [] })
+}
+
+fn compared(
+  recorded recorded: List(BitArray),
+  written written: List(BitArray),
+  reader reader: wire_replay.Reader,
+) -> Result(List(wire_replay.Decoded), wire_replay.Difference) {
+  wire_replay.compare_frames(
+    recorded: bit_array.concat(recorded),
+    written: bit_array.concat(written),
+    reader: Some(reader),
+  )
+}
+
+fn size_of(frames: List(BitArray)) -> Int {
+  bit_array.byte_size(bit_array.concat(frames))
+}
+
+/// The message re-encoded with `change` made to it.
+fn edited(
+  body body: BitArray,
+  decode decode: fn(BitArray) -> Result(message, error),
+  change change: fn(message) -> message,
+  encode encode: fn(message) -> Result(BitArray, encoding),
+) -> BitArray {
+  let assert Ok(message) = decode(body) as "the body reads as its message"
+  let assert Ok(changed) = encode(change(message))
+    as "the changed message encodes"
+  changed
+}
+
+/// A frame of a server message the committed session lacks, under the key of
+/// `reader`.
+fn spell_started_frame(reader: wire_replay.Reader) -> BitArray {
+  let assert Ok(body) =
+    spell_started.encode(SpellStarted(
+      cast_id: 1,
+      spell4_id: 1000,
+      root_spell4_id: 1000,
+      parent_spell4_id: 0,
+      caster_unit_id: 1,
+      caster_item_level: 0,
+      primary_target_unit_id: 0,
+      position: SpellPosition(x: 0, y: 0, z: 0),
+      yaw: 0,
+      initial_positions: [],
+      telegraph_positions: [],
+      own_cast: 1,
+      creature_activate: 0,
+    ))
+    as "the spell start encodes"
+  support.server_frame(
+    id: spell_started.message_id,
+    body:,
+    cipher: reader.cipher,
+  )
+}
+
+fn spell_go_frame(reader: wire_replay.Reader) -> BitArray {
+  let assert Ok(body) =
+    spell_go.encode(SpellGo(
+      cast_id: 1,
+      ignore_cooldown: 0,
+      destination: SpellPosition(x: 0, y: 0, z: 0),
+      targets: [],
+      initial_positions: [],
+      telegraph_positions: [],
+      missiles: [],
+      phase: 0,
+    ))
+    as "the spell go encodes"
+  support.server_frame(id: spell_go.message_id, body:, cipher: reader.cipher)
+}
+
+fn properties_frame(reader: wire_replay.Reader) -> BitArray {
+  let assert Ok(body) =
+    unit_properties_changed.encode(
+      UnitPropertiesChanged(unit_id: 1, properties: [
+        UnitProperty(property_id: 1, base: 0, value: 0),
+      ]),
+    )
+    as "the properties encode"
+  support.server_frame(
+    id: unit_properties_changed.message_id,
+    body:,
+    cipher: reader.cipher,
+  )
+}
+
+/// The message ids of what `compare_frames` listed as tolerated.
+fn ids_of(listed: List(wire_replay.Decoded)) -> List(Int) {
+  list.map(listed, fn(decoded) {
+    case decoded {
+      Typed(message_id:, ..) -> message_id
+      Changed(..) | Message(..) | Undecoded(..) -> -1
+    }
+  })
+}
+
+pub fn a_frame_the_recording_lacks_that_decodes_as_a_server_message_leaves_the_compare_green_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  // The three frames the sprint step added after the 0x00F1 at world entry.
+  let after_interval =
+    first_place(recorded, "movement_send_interval", reader) + 1
+  let added = [
+    spell_started_frame(reader),
+    spell_go_frame(reader),
+    properties_frame(reader),
+  ]
+  let written =
+    list.flatten([
+      list.take(recorded, after_interval),
+      added,
+      list.drop(recorded, after_interval),
+    ])
+  let assert Ok(listed) = compared(recorded:, written:, reader:)
+    as "frames the recording lacks that decode as server messages are tolerated"
+  assert ids_of(listed) == [0x07FF, 0x07F4, 0x093A]
+    as "each of the three is listed, in the order written, for a review to see"
+}
+
+pub fn a_frame_the_recording_lacks_that_decodes_as_no_server_message_fails_naming_its_id_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let unknown = 0x0FFF
+  assert server_message.decode(unknown, <<1, 2>>)
+    == Error(server_message.UnknownMessage(unknown))
+    as "no message the server sends has this id"
+  let extra =
+    support.server_frame(id: unknown, body: <<1, 2>>, cipher: reader.cipher)
+  let written =
+    list.flatten([list.take(recorded, 3), [extra], list.drop(recorded, 3)])
+  assert compared(recorded:, written:, reader:)
+    == Error(Difference(
+      offset: size_of(list.take(recorded, 3)),
+      recorded: Undecoded(<<>>),
+      written: Message(
+        message_id: unknown,
+        name: frame.message_text(message_id: unknown),
+        text: "0102",
+      ),
+    ))
+    as "the frame is no message the client reads, so it fails at its offset, naming its id"
+}
+
+pub fn a_recorded_frame_the_server_no_longer_writes_fails_naming_its_kind_and_line_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  // (the kind, of which the last frame is dropped: an earlier frame of the kind
+  // cannot stand for it, as they are all matched first)
+  list.each(["server_tutorial", "chat_zone_named", "item_added"], fn(kind) {
+    let written = without(recorded, last_place(recorded, kind, reader))
+    let assert Error(Difference(offset:, recorded: missing, written: ended)) =
+      compared(recorded:, written:, reader:)
+      as { "the server no longer writes a " <> kind <> " the recording holds" }
+    assert offset == size_of(written)
+      as { kind <> ": the frame is wanted where the written frames end" }
+    assert ended == Undecoded(<<>>)
+    let assert Typed(kind: named, ..) = missing
+    assert named == kind
+      as "the failure names the kind of the frame the recording holds"
+  })
+}
+
+pub fn a_required_field_that_changed_fails_naming_the_message_and_the_field_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  // (the kind, how its first frame changes in one field the client reads, the
+  // field the failure names)
+  let rows = [
+    #(
+      "character_list",
+      fn(body) {
+        edited(
+          body:,
+          decode: character_list.decode,
+          change: fn(message) {
+            CharacterList(..message, server_time: message.server_time + 1)
+          },
+          encode: character_list.encode,
+        )
+      },
+      "server_time",
+    ),
+    #(
+      "enter_world",
+      fn(body) {
+        edited(
+          body:,
+          decode: enter_world.decode,
+          change: fn(message) {
+            EnterWorld(..message, world_id: message.world_id + 1)
+          },
+          encode: enter_world.encode,
+        )
+      },
+      "world_id",
+    ),
+    #(
+      "unit_create_player",
+      fn(body) {
+        edited(
+          body:,
+          decode: unit_create_player.decode,
+          change: fn(message) {
+            UnitCreatePlayer(
+              ..message,
+              tail: UnitCreateTail(
+                ..message.tail,
+                stats: bump_first_stat(message.tail.stats),
+              ),
+            )
+          },
+          encode: unit_create_player.encode,
+        )
+      },
+      "tail.value",
+    ),
+    #(
+      "item_added",
+      fn(body) {
+        edited(
+          body:,
+          decode: item_added.decode,
+          change: fn(message) {
+            ItemAdded(
+              held_item: HeldItem(
+                ..message.held_item,
+                item: SharedItem(
+                  ..message.held_item.item,
+                  durability: message.held_item.item.durability + 1,
+                ),
+              ),
+            )
+          },
+          encode: item_added.encode,
+        )
+      },
+      "held_item.durability",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(kind, change, field) = row
+    let place = first_place(recorded, kind, reader)
+    let written =
+      with_frame_at(recorded, place, fn(frame) {
+        [support.re_encoded(written: frame, cipher: reader.cipher, change:)]
+      })
+    let assert Error(Difference(recorded: said, written: held, ..)) =
+      compared(recorded:, written:, reader:)
+      as { kind <> ": a field the client reads changed" }
+    let assert Changed(
+      message_id: _,
+      kind: said_kind,
+      field: said_field,
+      value: was,
+    ) = said
+    let assert Changed(
+      message_id: _,
+      kind: held_kind,
+      field: held_field,
+      value: is,
+    ) = held
+    assert #(said_kind, said_field, held_kind, held_field)
+      == #(kind, field, kind, field)
+      as { kind <> ": the failure names the message and the field" }
+    assert was != is as { kind <> ": and the two values it holds there" }
+  })
+}
+
+fn bump_first_stat(stats: List(UnitStat)) -> List(UnitStat) {
+  case stats {
+    [
+      UnitStat(
+        stat_id:,
+        value: unit_stat_value.Integer(UnitStatInteger(value:)),
+      ),
+      ..rest
+    ] -> [
+      UnitStat(
+        stat_id:,
+        value: unit_stat_value.Integer(UnitStatInteger(value: value + 1)),
+      ),
+      ..rest
+    ]
+    [other, ..rest] -> [other, ..bump_first_stat(rest)]
+    [] -> panic as "the player's create message holds an integer stat"
+  }
+}
+
+pub fn a_field_the_client_reads_and_discards_may_change_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let rule = game_connection.rule_name
+  let readers = support.committed_readers(rule:)
+  let frames = support.committed_written(rule)
+  // (the kind, how its first frame changes in a field the client reads and
+  // discards: opcode.0x3.unread_fields, opcode.0x117.character_unread, and
+  // opcode.0x1bc.unread_values)
+  let rows = [
+    #("server_hello", fn(body) {
+      edited(
+        body:,
+        decode: server_hello.decode,
+        change: fn(message) {
+          ServerHello(..message, unread_3: message.unread_3 + 1)
+        },
+        encode: server_hello.encode,
+      )
+    }),
+    #("character_list", fn(body) {
+      edited(
+        body:,
+        decode: character_list.decode,
+        change: fn(message) {
+          CharacterList(..message, unread_11: message.unread_11 + 1)
+        },
+        encode: character_list.encode,
+      )
+    }),
+    #("enter_world", fn(body) {
+      edited(
+        body:,
+        decode: enter_world.decode,
+        change: fn(message) {
+          EnterWorld(..message, unread_5: message.unread_5 + 1)
+        },
+        encode: enter_world.encode,
+      )
+    }),
+    #("chat_channel_joined", fn(body) {
+      edited(
+        body:,
+        decode: chat_channel_joined.decode,
+        change: fn(message) {
+          ChatChannelJoined(..message, unread_4: message.unread_4 + 1)
+        },
+        encode: chat_channel_joined.encode,
+      )
+    }),
+  ]
+  list.each(rows, fn(row) {
+    let #(kind, change) = row
+    let assert Ok(#(line, frame)) =
+      list.find(frames, fn(written) {
+        kind_of(written.1, readers(written.0)) == kind
+      })
+      as { "the committed session wrote a " <> kind }
+    let reader = readers(line)
+    let changed =
+      support.re_encoded(written: frame, cipher: reader.cipher, change:)
+    assert changed != frame as { kind <> ": the bytes differ" }
+    assert compared(recorded: [frame], written: [changed], reader:) == Ok([])
+      as { kind <> ": a field the client reads and discards is not compared" }
+  })
+}
+
+pub fn the_recorded_frames_are_matched_in_their_recorded_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let first = first_place(recorded, "unit_is_player", reader)
+  assert kind_of(
+      list.drop(recorded, first + 1) |> list.first |> result.unwrap(<<>>),
+      reader,
+    )
+    == "reward_properties"
+    as "the two frames are neighbours in the recording"
+  let written =
+    list.flatten(
+      list.index_map(recorded, fn(frame, place) {
+        case place == first {
+          True -> []
+          False if place == first + 1 -> [
+            frame,
+            list.drop(recorded, first) |> list.first |> result.unwrap(<<>>),
+          ]
+          False -> [frame]
+        }
+      }),
+    )
+  let assert Error(Difference(recorded: missing, written: ended, ..)) =
+    compared(recorded:, written:, reader:)
+    as "the same frames in another order are red"
+  let assert Typed(kind:, ..) = missing
+  assert kind == "reward_properties"
+    as "the frame wanted second is not found after the one wanted first"
+  assert ended == Undecoded(<<>>)
+}
+
+pub fn a_changed_frame_beside_an_added_frame_names_the_changed_field_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let place = first_place(recorded, "character_list", reader)
+  let change = fn(body) {
+    edited(
+      body:,
+      decode: character_list.decode,
+      change: fn(message) {
+        CharacterList(..message, server_time: message.server_time + 1)
+      },
+      encode: character_list.encode,
+    )
+  }
+  let written =
+    with_frame_at(recorded, place, fn(frame) {
+      [
+        support.re_encoded(written: frame, cipher: reader.cipher, change:),
+        spell_started_frame(reader),
+      ]
+    })
+  let assert Error(Difference(recorded: said, ..)) =
+    compared(recorded:, written:, reader:)
+    as "a changed frame is red, though a frame is added beside it"
+  let assert Changed(kind:, field:, ..) = said
+  assert #(kind, field) == #("character_list", "server_time")
+    as "it reads as a change of the field, not as a missing frame"
+}
+
+pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rule = game_connection.rule_name
+  let hello = support.committed_hello_line()
+  let readers = support.committed_readers(rule:)
+  let frames = support.committed_written(rule)
+  let read =
+    list.map(frames, fn(written) {
+      #(written.0, wire_replay.frame_read(written.1, readers(written.0)))
+    })
+  let enveloped =
+    list.filter(read, fn(frame) {
+      case frame.1 {
+        Message(message_id: 0x0001, ..) -> False
+        _ -> True
+      }
+    })
+  assert list.length(enveloped) == 48
+    as "the game connection wrote 48 enveloped frames (and 52 bare pongs)"
+  assert list.filter(enveloped, fn(frame) {
+      case frame.1 {
+        Typed(..) -> False
+        _ -> True
+      }
+    })
+    == []
+    as "each decodes as a server message, none is undecodable"
+  assert list.any(enveloped, fn(frame) { frame.0 < hello })
+    && list.any(enveloped, fn(frame) { frame.0 > hello })
+    as "frames on both sides of the client's 0x058F are among them"
+  let assert Ok(#(line, after)) =
+    list.find(frames, fn(written) { written.0 > hello })
+    as "a frame comes after the client's 0x058F"
+  assert kind_of(after, readers(hello - 1)) != kind_of(after, readers(line))
+    as "read under the base key it is not what it is under the session key"
+}
+
+pub fn bare_frames_are_still_compared_byte_for_byte_in_their_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let pongs = places_of(recorded, "0x0001", reader)
+  assert list.length(pongs) > 3 as "the session holds pongs after the 0x058F"
+  let assert [first, second, ..] = pongs
+  let at = fn(place) {
+    let assert [frame, ..] = list.drop(recorded, place)
+    frame
+  }
+  // The pongs are compared as bytes while the frames between them are compared
+  // by what the client reads: a field it discards, changed in one of those
+  // frames, leaves the stream green with every pong as recorded.
+  let joined = first_place(recorded, "chat_channel_joined", reader)
+  let with_a_discarded_field_changed =
+    with_frame_at(recorded, joined, fn(frame) {
+      [
+        support.re_encoded(
+          written: frame,
+          cipher: reader.cipher,
+          change: fn(body) {
+            edited(
+              body:,
+              decode: chat_channel_joined.decode,
+              change: fn(message) {
+                ChatChannelJoined(..message, unread_4: message.unread_4 + 1)
+              },
+              encode: chat_channel_joined.encode,
+            )
+          },
+        ),
+      ]
+    })
+  assert compared(recorded:, written: with_a_discarded_field_changed, reader:)
+    == Ok([])
+    as "the pongs are as recorded, and a discarded field is not compared"
+  let assert Ok(head) =
+    bit_array.slice(at(second), 0, bit_array.byte_size(at(second)) - 1)
+  let changed_pong = <<head:bits, 0xFF>>
+  let written = with_frame_at(recorded, second, fn(_) { [changed_pong] })
+  let assert Error(Difference(
+    recorded: Message(message_id: 1, text: was, ..),
+    written: Message(message_id: 1, text: is, ..),
+    ..,
+  )) = compared(recorded:, written:, reader:)
+    as "a pong with another number is red, as its bytes are compared"
+  assert was != is
+  let swapped =
+    with_frame_at(
+      with_frame_at(recorded, first, fn(_) { [at(second)] }),
+      second,
+      fn(_) { [at(first)] },
+    )
+  assert result.is_error(compared(recorded:, written: swapped, reader:))
+    as "two pongs in the other order are red"
 }
 
 // ---- the plan ----

@@ -1,6 +1,7 @@
 //// The committed session (`test/wire_recording/2026-12-03-select-gear-session`)
 //// replayed through the real server tree on a database of its own, with the
-//// recorded seed, times and fixture, and compared byte for byte. Expected
+//// recorded seed, times and fixture, and compared by the fields the client's
+//// reader requires (`wire_replay.compare_frames`). Expected
 //// values come from these places.
 //// - The recordings: a live login of the real client through the STS, auth and
 ////   game servers, played into the world with a level-6 Medic character
@@ -180,11 +181,11 @@ fn reseeded(path: String, seed: Seed) -> Nil {
 }
 
 /// The game connection's seed is the root of every draw its rule makes. The
-/// committed session holds no byte that depends on it: replayed under two other
-/// seeds (a draw that reached a byte would change it), each writes the bytes
-/// the live session did. This says no sub-seed reaches a byte, not that no draw
+/// committed session holds no required field that depends on it: replayed under
+/// two other seeds (a draw that reached a field the client reads would change
+/// it), each writes the required fields the live session did. This says no sub-seed reaches a byte, not that no draw
 /// is made.
-pub fn no_byte_of_the_committed_session_depends_on_the_game_connections_seed_test() -> Nil {
+pub fn no_required_field_of_the_committed_session_depends_on_the_game_connections_seed_test() -> Nil {
   use <- owned_test.run(240_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
@@ -200,11 +201,11 @@ pub fn no_byte_of_the_committed_session_depends_on_the_game_connections_seed_tes
     reseeded(game, seed)
     let #(result, _logged) = support.replay_tree(folder: copy)
     assert result == Ok(Nil)
-      as "the bytes of every connection are the live session's under another game seed"
+      as "the required fields of every connection are the live session's under another game seed"
   })
 }
 
-pub fn the_committed_session_replays_to_its_recorded_bytes_with_the_recorded_seed_and_times_test() -> Nil {
+pub fn the_committed_session_replays_to_its_required_fields_with_the_recorded_seed_and_times_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let session = support.load(support.committed_session)
@@ -232,7 +233,149 @@ pub fn the_committed_session_replays_to_its_recorded_bytes_with_the_recorded_see
   let #(result, _logged) =
     support.replay_tree(folder: support.committed_session)
   assert result == Ok(Nil)
-    as "every connection wrote the bytes the live session did, the character list's FILETIME included"
+    as "every connection wrote the required fields the live session did, the character list's FILETIME included"
+}
+
+/// The frame of kind `kind` the committed game connection wrote last, held whole
+/// alone by its recording's line `line` (from 1, the header being 0): the line to
+/// change in a copy of the session, and the frame it holds.
+fn last_frame_of(kind: String) -> #(Int, BitArray) {
+  let rule = game_connection.rule_name
+  let readers = support.committed_readers(rule:)
+  let assert [found, ..] =
+    support.committed_written(rule)
+    |> list.filter(fn(written) {
+      case wire_replay.frame_read(written.1, readers(written.0)) {
+        wire_replay.Typed(kind: read, ..) -> read == kind
+        wire_replay.Message(..)
+        | wire_replay.Undecoded(..)
+        | wire_replay.Changed(..) -> False
+      }
+    })
+    |> list.reverse
+    as { "the committed game connection wrote a " <> kind }
+  found
+}
+
+/// `lines` with line `number` (from 1) replaced by what `change` makes of it, the
+/// line having to be a write of exactly `frame`.
+fn with_written_line(
+  lines: List(Line),
+  number: Int,
+  frame: BitArray,
+  change: fn(Line) -> List(Line),
+) -> List(Line) {
+  list.index_map(lines, fn(line, index) {
+    case index + 1 == number {
+      True -> {
+        assert case line {
+          Wrote(bytes:, ..) -> bytes == frame
+          Took(..) | wire_recording.TookBy(..) -> False
+        }
+          as "the line holds the frame alone"
+        change(line)
+      }
+      False -> [line]
+    }
+  })
+  |> list.flatten
+}
+
+/// A copy of the committed session whose game recording is changed by `change`
+/// at the last frame of kind `kind`, replayed (giving up after the replay's wait
+/// where the server writes nothing).
+fn replayed_with_the_last(
+  kind: String,
+  change: fn(Line, BitArray) -> List(Line),
+) -> Result(Nil, wire_replay.Failure) {
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  let #(number, frame) = last_frame_of(kind)
+  changed(game, fn(lines) {
+    with_written_line(lines, number, frame, change(_, frame))
+  })
+  let #(result, _logged) = support.replay_tree_giving_up(folder: copy)
+  result
+}
+
+pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_copy_of_it_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  // The frame the recording lacks is one the server writes, and it decodes as a
+  // server message: it is listed, not failed.
+  assert replayed_with_the_last("server_tutorial", fn(_line, _frame) { [] })
+    == Ok(Nil)
+    as "a frame the server writes and the recording lacks leaves the replay green"
+}
+
+pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_not_write_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  // The recording holds the frame twice, the server writes it once.
+  let result =
+    replayed_with_the_last("server_tutorial", fn(line, _frame) {
+      case line {
+        Wrote(sequence:, bytes:) -> [
+          line,
+          Wrote(sequence: sequence + 1, bytes:),
+        ]
+        Took(..) | wire_recording.TookBy(..) -> [line]
+      }
+    })
+  let assert Error(wire_replay.Silent(expected:, ..)) = result
+    as "a recorded frame the server never writes is red"
+  let assert wire_replay.Typed(kind:, ..) = expected
+  assert kind == "server_tutorial"
+    as "it names the kind of the frame it waited for"
+}
+
+pub fn the_committed_session_goes_red_when_a_copy_has_one_required_field_changed_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  let reader = support.committed_readers(rule: game_connection.rule_name)
+  let #(number, _) = last_frame_of("character_list")
+  let result =
+    replayed_with_the_last("character_list", fn(line, frame) {
+      case line {
+        Wrote(sequence:, ..) -> [
+          Wrote(
+            sequence:,
+            bytes: support.re_encoded(
+              written: frame,
+              cipher: reader(number).cipher,
+              change: fn(body) {
+                let assert Ok(list) = character_list.decode(body)
+                  as "the character list reads"
+                let assert Ok(changed) =
+                  character_list.encode(
+                    character_list.CharacterList(
+                      ..list,
+                      server_time: list.server_time + 1,
+                    ),
+                  )
+                  as "the changed list encodes"
+                changed
+              },
+            ),
+          ),
+        ]
+        Took(..) | wire_recording.TookBy(..) -> [line]
+      }
+    })
+  let assert Error(Differs(
+    difference: wire_replay.Difference(recorded:, ..),
+    ..,
+  )) = result
+    as "a changed field the client reads is red"
+  let assert wire_replay.Changed(kind:, field:, ..) = recorded
+  assert #(kind, field) == #("character_list", "server_time")
+    as "it names the message and the field"
 }
 
 pub fn a_read_of_a_table_the_server_does_not_load_has_the_digest_the_committed_session_was_recorded_on_test() -> Nil {
@@ -243,13 +386,16 @@ pub fn a_read_of_a_table_the_server_does_not_load_has_the_digest_the_committed_s
     as "the digest is of the client's files, so a read of any one table, one the server's tables hold or not, has the digest the server's tables have, which the committed session's header holds"
 }
 
-pub fn every_recorded_session_replays_to_its_recorded_bytes_test() -> Nil {
+pub fn every_recorded_session_replays_to_its_required_fields_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   list.each(support.recorded_sessions(), fn(folder) {
     let #(result, _logged) = support.replay_tree(folder:)
     assert result == Ok(Nil)
-      as { folder <> ": every connection wrote the bytes the live session did" }
+      as {
+        folder
+        <> ": every connection wrote the required fields the live session did"
+      }
   })
 }
 

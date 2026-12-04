@@ -73,7 +73,10 @@
 //// the connection and the recorded line. A replay whose table process ends or
 //// stops answering (tools/wire_replay/table) fails as `TableLost`.
 
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/content/manifest.{type Manifest}
+import genesis_prime/data/message/client_message
+import genesis_prime/link/link as game_link
 import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
@@ -81,6 +84,7 @@ import genesis_prime/platform/recording/wire_recording.{
   TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/network_message
 import genesis_prime/platform/socket/script.{
@@ -106,6 +110,8 @@ import mug
 import pog
 import simplifile
 import tools/log_capture.{type Capture}
+import tools/named_fields.{type Names}
+import tools/recorded_message
 import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
 
 /// One recorded connection: the name of its file and what it holds.
@@ -190,6 +196,12 @@ pub type Decoded {
   Message(message_id: Int, name: String, text: String)
   /// A frame whose id has no decoder, or bytes that are not a whole frame.
   Undecoded(bytes: BitArray)
+  /// A server message as the client's reader requires it: its id, its kind in the
+  /// schema and the fields the client reads, written out.
+  Typed(message_id: Int, kind: String, text: String)
+  /// A required field of a server message that differs: the message, the field
+  /// and the value this side holds in it.
+  Changed(message_id: Int, kind: String, field: String, value: String)
 }
 
 /// Where two byte streams first differ: the offset of the first different byte
@@ -1612,7 +1624,7 @@ fn settle_frames(
 /// `Undecoded(<<>>)` at the offset where the written bytes end) and a frame the
 /// recorded bytes lack. Bytes that are not whole frames are compared as
 /// streams (`compare`).
-pub fn compare_frames(
+fn compare_frame_bytes(
   recorded recorded: BitArray,
   written written: BitArray,
 ) -> Result(Nil, Difference) {
@@ -2010,4 +2022,80 @@ fn message_of(found: frame.Frame) -> Decoded {
     name: frame.message_text(message_id: found.message_id),
     text: wire_recording.hex(found.body),
   )
+}
+
+/// Compares the frames recorded with the frames written (`compare_frame_bytes`),
+/// each as bytes: the reader and the extras of a frame the recording lacks are
+/// not yet part of it.
+pub fn compare_frames(
+  recorded recorded: BitArray,
+  written written: BitArray,
+  reader _reader: Option(Reader),
+) -> Result(List(Decoded), Difference) {
+  compare_frame_bytes(recorded:, written:)
+  |> result.replace([])
+}
+
+/// How the replay reads a frame: the cipher the server's wrapper is opened under
+/// and the schema's field names.
+pub type Reader {
+  Reader(cipher: Cipher, names: Names)
+}
+
+fn reader_in(
+  names: Names,
+  keys keys: Dict(String, #(Int, Cipher)),
+  connection connection: String,
+  line line: Int,
+) -> Reader {
+  let cipher = case dict.get(keys, connection) {
+    Ok(#(hello_line, session_cipher)) if line > hello_line -> session_cipher
+    Ok(_) | Error(Nil) -> cipher.base()
+  }
+  Reader(cipher:, names:)
+}
+
+/// How the replay reads the frames the server writes on a line of a connection
+/// of the session, given the connection's file and the line: under the base key
+/// until the line of the client's 0x058F read, under its session key after it.
+pub fn readers_of(
+  session session: Session,
+  names names: Names,
+) -> fn(String, Int) -> Reader {
+  let keys = session_keys_of(session:)
+  fn(connection, line) { reader_in(names, keys:, connection:, line:) }
+}
+
+/// The message a whole frame is: for now what `decode` makes of it.
+pub fn frame_read(bytes bytes: BitArray, reader _reader: Reader) -> Decoded {
+  decode(bytes:)
+}
+
+/// For each game connection whose client read holds a 0x058F, the line of that
+/// read and the cipher of its session key (`recorded_message.rekey` makes the
+/// same cipher, from the same message).
+fn session_keys_of(session session: Session) -> Dict(String, #(Int, Cipher)) {
+  list.filter_map(session.connections, fn(connection) {
+    let sent =
+      recorded_message.read(
+        name: connection.name,
+        recording: connection.recording,
+      )
+    case connection.recording.header.rule == game_connection.rule_name, sent {
+      True, Ok(Some(recorded_message.FramesRead(messages:, ..))) ->
+        list.find_map(messages, fn(received) {
+          case received.message {
+            client_message.GameHelloReply(message:) ->
+              game_link.rekeyed(session_key: message.session_key)
+              |> result.map(fn(session_cipher) {
+                #(connection.name, #(received.line, session_cipher))
+              })
+              |> result.replace_error(Nil)
+            _ -> Error(Nil)
+          }
+        })
+      _, _ -> Error(Nil)
+    }
+  })
+  |> dict.from_list
 }

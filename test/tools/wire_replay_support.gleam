@@ -7,6 +7,7 @@ import data/world/terrain_support
 import envoy
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/client_message
 import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/loader/store.{type Key} as table_store
 import genesis_prime/platform/client_archive
@@ -43,6 +44,7 @@ import support/client_tables
 import support/driven_time
 import support/login_support
 import support/world_content_support
+import tools/named_fields
 import tools/recorded_message.{type Received, type Unread, FramesRead}
 import tools/wire_replay.{type Action, type Failure, type Session}
 
@@ -575,6 +577,22 @@ pub fn session_settings(
 pub fn replay_tree(
   folder folder: String,
 ) -> #(Result(Nil, Failure), List(wire_replay.Logged)) {
+  replay_tree_waiting(folder:, wait_ms: ask_support.beyond_the_test_ms)
+}
+
+/// As `replay_tree`, with every wait of the replay ending after `give_up_wait_ms`
+/// of real time (`run_giving_up`): for a test whose copy of a recorded session
+/// holds a frame the server never writes, which the replay fails by waiting for.
+pub fn replay_tree_giving_up(
+  folder folder: String,
+) -> #(Result(Nil, Failure), List(wire_replay.Logged)) {
+  replay_tree_waiting(folder:, wait_ms: give_up_wait_ms)
+}
+
+fn replay_tree_waiting(
+  folder folder: String,
+  wait_ms wait_ms: Int,
+) -> #(Result(Nil, Failure), List(wire_replay.Logged)) {
   let session = load(folder)
   let digest = Some(table_store.digest(client_tables.shared()))
   let refused = case
@@ -596,14 +614,14 @@ pub fn replay_tree(
     Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
     Ok(Nil) ->
       case wire_replay.recorded_content(session) {
-        None -> replay_over(session:, content: None)
+        None -> replay_over(session:, content: None, wait_ms:)
         Some(_) -> {
           let content = world_content_support.world_content()
           case
             wire_replay.refuse_other_content(session, loaded: content.manifest)
           {
             Error(refusal) -> #(Error(wire_replay.Refused(refusal)), [])
-            Ok(Nil) -> replay_over(session:, content: Some(content))
+            Ok(Nil) -> replay_over(session:, content: Some(content), wait_ms:)
           }
         }
       }
@@ -612,12 +630,13 @@ pub fn replay_tree(
 
 /// Replays the session against the real server tree on a database of its own, over
 /// the content given (none: no spawns and the recorded welcomes), with no check of the
-/// session against it.
+/// session against it, with every wait of the replay ending after `wait_ms`.
 pub fn replay_over(
   session session: Session,
   content content: Option(world_content_support.WorldContent),
+  wait_ms wait_ms: Int,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
-  let replay = start_replay(session)
+  let replay = start_replay_waiting(session:, wait_ms:)
   let time = driven_time.new()
   let servers = case content {
     Some(content) ->
@@ -676,4 +695,101 @@ pub fn carried(id id: Int, body body: BitArray) -> BitArray {
     world_message.encode(WorldMessage(send_kind: 3, inner_frame: inner))
     as "the carrier encodes"
   sent(id: 0x038C, body: carrier)
+}
+
+/// The frames the server wrote on the committed session's connection of `rule`,
+/// each whole as it crossed the wire, with the number of the recording's line
+/// that held its last byte (from 1, the header being 0, as the replay counts).
+pub fn committed_written(rule: String) -> List(#(Int, BitArray)) {
+  let #(_, recording) = committed(rule)
+  let #(found, rest, _) =
+    list.fold(recording.lines, #([], <<>>, 1), fn(state, line) {
+      let #(found, held, number) = state
+      case line {
+        Wrote(bytes:, ..) -> {
+          let #(more, rest) =
+            whole_frames(held: bit_array.append(held, bytes), line: number)
+          #(list.append(found, more), rest, number + 1)
+        }
+        Took(..) | TookBy(..) -> #(found, held, number + 1)
+      }
+    })
+  assert rest == <<>> as "the recording's writes end on a whole frame"
+  found
+}
+
+fn whole_frames(
+  held held: BitArray,
+  line line: Int,
+) -> #(List(#(Int, BitArray)), BitArray) {
+  let assert Ok(taken) = frame.take(received: held)
+    as "the recording's writes are frames"
+  case taken {
+    Some(#(Frame(message_id:, body:), rest)) -> {
+      let assert Ok(bytes) = frame.encode(message_id:, body:)
+        as "a frame read whole encodes again"
+      let #(more, left) = whole_frames(held: rest, line:)
+      #([#(line, bytes), ..more], left)
+    }
+    None -> #([], held)
+  }
+}
+
+/// How the replay reads the frames the server writes on a line of the committed
+/// session's connection of `rule` (`wire_replay.readers_of`), over the schema's
+/// own names.
+pub fn committed_readers(rule rule: String) -> fn(Int) -> wire_replay.Reader {
+  let #(name, _) = committed(rule)
+  let assert Ok(names) = named_fields.from_schema_file()
+    as "the schema file reads"
+  let readers = wire_replay.readers_of(session: load(committed_session), names:)
+  fn(line) { readers(name, line) }
+}
+
+/// A server message of id `id` with the body `body`, in the game server's
+/// wrapper under `cipher`, as the connection writes it.
+pub fn server_frame(
+  id id: Int,
+  body body: BitArray,
+  cipher cipher: cipher.Cipher,
+) -> BitArray {
+  let assert Ok(bytes) =
+    encrypted_frame.wrap(
+      encrypted_frame.GameWrapper,
+      Frame(message_id: id, body:),
+      cipher,
+    )
+    as "the frame is within the size limit"
+  bytes
+}
+
+/// The frame `written` (a message in the game server's wrapper under `cipher`)
+/// with its body replaced by what `change` makes of it: the same message id, the
+/// body re-encoded by the test.
+pub fn re_encoded(
+  written written: BitArray,
+  cipher cipher: cipher.Cipher,
+  change change: fn(BitArray) -> BitArray,
+) -> BitArray {
+  let assert Ok(outer) = frame.parse(whole: written)
+    as "the written frame is whole"
+  let assert Ok(inner) = encrypted_frame.unwrap(outer:, cipher:)
+    as "the written frame opens under the cipher"
+  server_frame(id: inner.message_id, body: change(inner.body), cipher:)
+}
+
+/// The line of the recording where the client's 0x058F is read on the committed
+/// session's game connection: the frames the server writes after it are under
+/// the session key.
+pub fn committed_hello_line() -> Int {
+  let #(messages, _) = committed_frames(game_connection.rule_name)
+  let assert Ok(received) =
+    list.find(messages, fn(received) {
+      case received.message {
+        client_message.GameHelloReply(..) -> True
+        _ -> False
+      }
+    })
+    as "the game connection's client sends a 0x058F"
+  received.line
 }
