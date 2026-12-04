@@ -1060,6 +1060,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x017E
+name = "sprint"
+direction = "client_to_server"
+evidence = "opcode.0x17e"
+summary = "the player starts (1) or stops (0) a sprint: sent at the Run setting while the sprint key and a movement key are held, and at its release; at the Sprint setting out of combat the client sends none"
+fields = [
+  { name = "start", kind = "unsigned", bits = 1, evidence = "opcode.0x17e", named_by = "opcode.0x17e" },
+]
+
+[[message]]
 id = 0x00FB
 name = "impact_severity"
 direction = "client_to_server"

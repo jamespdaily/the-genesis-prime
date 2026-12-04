@@ -33,6 +33,7 @@
 ////   n vectors after n values).
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type Reader}
+import genesis_prime/data/message/sprint.{Sprint}
 import gleam/bit_array
 import gleam/bool
 import gleam/float
@@ -93,6 +94,22 @@ const shape_kind_bits = 5
 pub fn an_unsigned_value_of_any_width_reads_back_as_written_test() -> Nil {
   use <- owned_test.run(60_000)
   reads_back(unsigned_field())
+}
+
+pub fn codec_property_tests_cover_a_one_bit_field_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Message 0x017E's body is one 1-bit field (`opcode.0x17e`, writer 0x14007e610): a 1-bit field
+  // reads back at every offset, and so does the message made of one.
+  reads_back(one_bit_field())
+  list.each([0, 1], fn(start) {
+    let assert Ok(body) = sprint.encode(Sprint(start:))
+      as "a 0 or a 1 fits the one bit"
+    assert sprint.decode(body) == Ok(Sprint(start:))
+      as "the generated codec of the 1-bit message reads back what it wrote"
+  })
+  assert sprint.encode(Sprint(start: 2))
+    == Error(bit_stream.ValueDoesNotFit(field: "start", bits: 1, value: 2))
+    as "a 2 does not fit the one bit"
 }
 
 pub fn an_unsigned_value_below_a_limit_reads_back_as_written_test() -> Nil {
@@ -891,6 +908,11 @@ fn unsigned_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
   use value <- qcheck.map(unsigned_of(bits))
   Unsigned(bits:, value:)
+}
+
+fn one_bit_field() -> Generator(Field) {
+  use value <- qcheck.map(qcheck.bounded_int(from: 0, to: 1))
+  Unsigned(bits: 1, value:)
 }
 
 fn unsigned_below_field() -> Generator(Field) {

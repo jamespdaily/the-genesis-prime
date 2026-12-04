@@ -137,44 +137,34 @@ pub fn life_effects(
   entered entered: unit_state.State,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out)) {
-  list.fold(effects, #(entered, []), fn(so_far, effect) {
-    let #(entered, written) = so_far
-    let apply = fn(change) {
-      let #(entered, more) = stepped(entered:, change:, fired: False)
+  list.fold(
+    player_life.life_events(effects:),
+    #(entered, []),
+    fn(so_far, event) {
+      let #(entered, written) = so_far
+      let #(entered, more) = case event {
+        player_life.Died ->
+          stepped(
+            entered:,
+            change: fn(resources) { class_resource.died(resources:) },
+            fired: False,
+          )
+        player_life.CameBack ->
+          stepped(
+            entered:,
+            change: fn(resources) { class_resource.came_back(resources:) },
+            fired: False,
+          )
+        player_life.CombatChanged(in_combat:) ->
+          stepped(
+            entered:,
+            change: class_resource.combat_changed(resources: _, in_combat:),
+            fired: False,
+          )
+      }
       #(entered, list.append(written, more))
-    }
-    case effect {
-      player_life.ToClient(written:) ->
-        case written {
-          player_life.OwnDeathState(dead: True) ->
-            apply(fn(resources) { class_resource.died(resources:) })
-          player_life.OwnDeathState(dead: False) ->
-            apply(fn(resources) { class_resource.came_back(resources:) })
-          player_life.OwnCombatState(in_combat:) ->
-            apply(class_resource.combat_changed(resources: _, in_combat:))
-          player_life.OwnShield(..)
-          | player_life.OwnInterruptArmor(..)
-          | player_life.OwnAbsorption(..)
-          | player_life.OwnHealth(..)
-          | player_life.OwnDeathLogged
-          | player_life.OwnCameBackLogged
-          | player_life.GhostCreated(..)
-          | player_life.OwnResurrectionWindow(..)
-          | player_life.GhostRemoved
-          | player_life.ControlGiven(..) -> so_far
-        }
-      player_life.ToViewers(..)
-      | player_life.Answer(..)
-      | player_life.StreamTo(..)
-      | player_life.BlowTaken(..)
-      | player_life.CombatLeft
-      | player_life.EndCasts
-      | player_life.GoToHolocrypt
-      | player_life.TellMap(..)
-      | player_life.StartTimer(..)
-      | player_life.CancelTimer(..) -> so_far
-    }
-  })
+    },
+  )
 }
 
 /// The player leaves its stay in the world: the rule's timers are cancelled.

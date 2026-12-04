@@ -31,6 +31,7 @@ import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/quest_view
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{Report}
@@ -47,6 +48,7 @@ import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/casting as connection_casting
+import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{Placement, UnitStart}
 import genesis_prime/unit/state as unit_state
@@ -782,6 +784,15 @@ pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test()
     connection_casting.standing_changed(entered: begun, rules:, now:)
   assert standing != []
     as "an Engineer has a standing spell to start at its begin"
+  let #(arrived, sprinting) =
+    sprint_step.took(
+      entered: standing_started,
+      rules:,
+      now:,
+      input: sprint_rule.Arrived(in_combat: False),
+    )
+  assert sprinting != []
+    as "and the arrival out of combat at the Sprint setting starts the sprint"
   let begin =
     from_character(unit_message.Begin(
       from: entering.character,
@@ -789,10 +800,9 @@ pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test()
       quests: entering.copies.quests,
     ))
   let #(after, outs) = unit_take_support.take(state: entering, input: begin)
-  assert outs == list.append(burst, standing)
-    as "the standing spells follow the burst in the step of the Begin"
-  assert after == standing_started
-    as "and the unit holds the cast state they made"
+  assert outs == list.flatten([burst, standing, sprinting])
+    as "the standing spells and the sprint follow the burst in the step of the Begin"
+  assert after == arrived as "and the unit holds the cast state they made"
   // A Begin the unit drops starts nothing.
   let #(again, outs) = unit_take_support.take(state: after, input: begin)
   assert again == after as "a second Begin changes nothing"
@@ -967,6 +977,7 @@ fn joining_with(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       seed: <<1, 2, 3>>,
       ordinal: 1,
       stamp: world_entry_support.now(),

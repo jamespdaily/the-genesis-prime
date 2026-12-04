@@ -88,11 +88,12 @@ pub type UnitStart {
     gear: Gear,
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence
-    /// number, the number of its last report and the movement kinds already logged as not
-    /// relayed.
+    /// number, the number of its last report, the movement kinds already logged as not
+    /// relayed and the move speed setting the client last chose.
     move_seq: Int,
     report_seq: Int,
     unrelayed_logged: Set(Int),
+    sprint_setting: Int,
     /// The seed of the unit's random stream (the Design of #1483, 6.5).
     seed: BitArray,
   )

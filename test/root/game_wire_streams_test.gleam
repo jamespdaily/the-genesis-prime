@@ -20,8 +20,8 @@ import shared/creature/legal_order_support
 import support/client_tables
 import support/driven_time
 import support/game_wire_support.{
-  TwoEntered, started_with_the_maps_sends_delayed, two_players_enter, unit_of,
-  walk_to,
+  TwoEntered, started_with_the_maps_sends_delayed,
+  two_players_enter_with_late_sends, unit_of, walk_to,
 }
 import support/login_support
 import tools/owned_test
@@ -82,7 +82,7 @@ pub fn a_viewer_is_written_every_move_a_walking_player_makes_after_its_0x262_wit
     first_have:,
     second_have:,
     ..,
-  ) = two_players_enter(started:, first_class: 4, level: 1)
+  ) = two_players_enter_with_late_sends(started:, first_class: 4, level: 1)
   let walker = 1
   assert unit_of(seen_second) == 2 as "the Medic is the second unit"
   // The walker leaves the viewer's sight and comes back, and walks on while the map's sight

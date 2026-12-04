@@ -23,7 +23,7 @@ import gleam/result
 import gleam/set
 import support/client_tables
 import support/fixture_tables
-import support/planted_table.{Integer}
+import support/planted_table.{Float, Integer}
 import tools/owned_test
 import unitest
 
@@ -156,4 +156,111 @@ pub fn the_derived_damage_effects_of_every_spell_are_its_type_8_rows_in_order_te
     )
     == [#(141_368, -1)]
     as "Spell4Effects 141368 (phaseFlags 1 in the table) is read as every pulse"
+}
+
+pub fn a_spell_whose_damage_gives_every_caster_nothing_is_worth_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Spell4 7504 holds one damage row, 13347: Physical, multiplier 1.0, base 0, no stat, so it
+  // is 0 whatever the caster's stats. The creatures of 18917 and 30280 are at difficulty 12
+  // and 9 (Creature2 `creature2DifficultyId`).
+  assert creature_attack.worth_nothing(tables:, spell4_id: 7504, difficulty: 12)
+    as "Spell4 7504 at difficulty 12 is worth 0 to every caster"
+  assert creature_attack.worth_nothing(tables:, spell4_id: 7504, difficulty: 9)
+    as "Spell4 7504 at difficulty 9 is worth 0 to every caster"
+}
+
+pub fn a_spell_that_gives_a_caster_something_is_not_worth_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // 2764: row 185030 at difficulty 12 is Technology 0.8 + Assault Power 0.8; 44267: row 101888,
+  // 2.0 + 2.0; 22659 and 22660 hit for Dexterity + Assault Power.
+  list.each([2764, 44_267, 22_659, 22_660], fn(spell4_id) {
+    assert !creature_attack.worth_nothing(tables:, spell4_id:, difficulty: 12)
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " at difficulty 12 gives a caster something"
+      }
+  })
+  assert creature_attack.worth_nothing(tables:, spell4_id: 7504, difficulty: 12)
+    != creature_attack.worth_nothing(tables:, spell4_id: 2764, difficulty: 12)
+    as "the rule tells the spell worth 0 from the rifle's attack"
+}
+
+pub fn a_spell_is_worth_nothing_only_when_every_applying_effect_gives_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 2764 holds row 185022 (caster prerequisite 30526: difficulty at most 6) and row
+  // 185030 (30527: difficulty at least 7), each Technology and Assault Power.
+  let nothing = [
+    #("parameterValue00", Float(0.0)),
+    #("parameterValue01", Float(0.0)),
+  ]
+  // The row of difficulty 7 or more gives nothing: a creature of difficulty 12 is worth 0 even
+  // though the other row, gated to difficulty 6 or less, still has a value.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 185_030,
+    with: nothing,
+  )
+  assert creature_attack.worth_nothing(tables:, spell4_id: 2764, difficulty: 12)
+    as "the one applying row at difficulty 12 gives nothing; the valued row of another difficulty does not count"
+  assert !creature_attack.worth_nothing(tables:, spell4_id: 2764, difficulty: 4)
+    as "at difficulty 4 the valued row 185022 applies"
+  // Row 185022 made unconditional, so both rows apply at difficulty 12: one valued row among
+  // a zero one is something, and two zero rows are nothing.
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Effects", 185_030, nothing),
+    #("Spell4Effects", 185_022, [#("prerequisiteIdCasterApply", Integer(0))]),
+  ])
+  assert !creature_attack.worth_nothing(
+    tables:,
+    spell4_id: 2764,
+    difficulty: 12,
+  )
+    as "a valued applying row among a zero one is worth something"
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Effects", 185_030, nothing),
+    #("Spell4Effects", 185_022, [
+      #("prerequisiteIdCasterApply", Integer(0)),
+      ..nothing
+    ]),
+  ])
+  assert creature_attack.worth_nothing(tables:, spell4_id: 2764, difficulty: 12)
+    as "every applying row of zero is worth nothing"
+}
+
+pub fn a_spell_with_no_applying_damage_effect_or_an_unreadable_one_is_not_worth_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4Effects 185030 made a non-damage effect (type 9), so a creature of
+  // difficulty 12 has no applying damage row of Spell4 2764.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 185_030,
+    with: [#("effectType", Integer(9))],
+  )
+  assert creature_attack.formulas(tables:, spell4_id: 2764, difficulty: 12)
+    == Ok([])
+    as "no damage row applies"
+  assert !creature_attack.worth_nothing(
+    tables:,
+    spell4_id: 2764,
+    difficulty: 12,
+  )
+    as "a spell with no applying damage effect is not worth nothing"
+  // Synthetic: row 185030's first parameter (value 0.8) a vital kind (7) the creature formula
+  // does not read: the row is unreadable and stays `loadable`'s refusal. A parameter with value
+  // 0 is not read, so the value stays.
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Effects", 185_030, [#("parameterType00", Integer(7))]),
+  ])
+  assert !creature_attack.worth_nothing(
+    tables:,
+    spell4_id: 2764,
+    difficulty: 12,
+  )
+    as "an unreadable formula is not worth nothing"
+  assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 12)
+    == Error(FormulaNotRead(spell4_effects_id: 185_030, parameter_kind: 7))
+    as "the load still refuses the unreadable row"
 }

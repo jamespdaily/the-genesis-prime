@@ -31,6 +31,7 @@ fn origin() -> world_entry.Origin {
     move_seq: 7,
     report_seq: 3,
     unrelayed_logged: set.from_list([4]),
+    sprint_setting: 0,
     seed: <<1, 2, 3>>,
     ordinal: 1,
     stamp: world_entry_support.now(),
@@ -87,9 +88,14 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
   assert start.revisions
     == copy.Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0)
     as "a play starts every revision at 0"
-  assert #(start.move_seq, start.report_seq, start.unrelayed_logged)
-    == #(7, 3, set.from_list([4]))
-    as "the counters of the connection's life are the origin's"
+  assert #(
+      start.move_seq,
+      start.report_seq,
+      start.unrelayed_logged,
+      start.sprint_setting,
+    )
+    == #(7, 3, set.from_list([4]), 0)
+    as "the counters of the connection's life and the move speed setting its client chose are the origin's"
   assert start.seed == <<1, 2, 3>>
     as "the base seed is the origin's, not derived here"
   // A join from inside the world (the Holocrypt, a departures landing, a `!go`): the character

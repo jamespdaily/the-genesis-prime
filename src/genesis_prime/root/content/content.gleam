@@ -486,7 +486,8 @@ fn read(
   // A creature with no attack row of its own, that fights and has a spawn a player can
   // attack, strikes with the shared attack of the weapon it holds, else the one set the retail
   // rows of its look hold: a guess built here from the tables and the retail rows, handed to
-  // the kinds as auto-attack rows after the table's and never stored.
+  // the kinds as auto-attack rows after the table's and never stored. A stored row that gives
+  // every caster nothing is left out of the kinds' rows, and its creature is guessed the same.
   let guessed =
     creature_attack_guess.plan_of_rows(
       tables:,
@@ -507,9 +508,10 @@ fn read(
       factions: factions_for_spawns,
     )
   let auto_attack_rows =
-    list.append(
-      auto_attack_rows,
-      creature_attack_guess.guess_rows(derived: guessed),
+    creature_attack_guess.attack_rows(
+      stored: auto_attack_rows,
+      derived: guessed,
+      tables:,
     )
   let kinds =
     creature_kind.select(

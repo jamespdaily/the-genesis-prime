@@ -43,6 +43,7 @@ import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_damage_description.{
   SpellDamageDescription,
 }
+import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_position
 import genesis_prime/data/message/spell_started
@@ -58,6 +59,7 @@ import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -114,6 +116,7 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -1618,6 +1621,11 @@ pub fn started_spells(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+/// Spell4 80529, "Sprint - Tier 2": the cast a living player starts out of combat at the default
+/// Sprint setting, which a begin's frames hold after the cast of the class's passive and of the
+/// worn items.
+pub const sprint_spell = 80_529
+
 /// The item level of each `spell_started` (0x07FF) among the frames, in order, with the Spell4
 /// id of its spell: what the start tells the client's buff tooltip in place of the player's level
 /// (`opcode.0x7ff.caster_item_level`).
@@ -1695,7 +1703,7 @@ pub fn created_for(
       ).1,
     )
     as "the player's connection builds the arriving viewer its unit_create_player"
-  unit
+  without_the_sprint_cast(unit:)
 }
 
 /// The `unit_create_player` (0x0262) the tests' player's connection builds for the arriving viewer
@@ -1717,7 +1725,23 @@ pub fn created_at(
     )
   let assert [PeerNews(news: Appeared(unit:, ..), ..)] = snapshot_items(taken)
     as "the player's connection builds the arriving viewer its unit_create_player"
-  unit
+  without_the_sprint_cast(unit:)
+}
+
+/// The unit without the sprint's cast in its list of live casts: a player out of combat at the
+/// default Sprint setting holds that cast, and the tests of other casts read the list without it.
+pub fn without_the_sprint_cast(
+  unit unit: UnitCreatePlayer,
+) -> UnitCreatePlayer {
+  UnitCreatePlayer(
+    ..unit,
+    tail: UnitCreateTail(
+      ..unit.tail,
+      casts: list.filter(unit.tail.casts, fn(cast) {
+        cast.spell4_id != sprint_spell
+      }),
+    ),
+  )
 }
 
 /// A viewer connection that shows the unit 9.
@@ -2125,6 +2149,130 @@ pub fn broadcasts(
 /// The news a step tells the map to relay to the player's viewers, in order.
 pub fn news_broadcast(taken: ConnectionStep(Request)) -> List(News) {
   list.map(broadcasts(taken), fn(broadcast) { { broadcast.1 }.news })
+}
+
+/// The cast id of the sprint the tests' player starts at its entry, which stands lingering in its
+/// unit's cast state (the sprint never ends by time).
+pub fn entry_sprint_cast_id() -> Int {
+  let assert Some(unit) = unit_driver.unit_of(state: in_world())
+    as "the tests' player stands in the world"
+  let assert [cast_id] =
+    unit.cast.lingering
+    |> dict.to_list
+    |> list.filter_map(fn(held) {
+      case { held.1 }.spell.spell4_id == Spell4Id(sprint_spell) {
+        True -> Ok(held.0)
+        False -> Error(Nil)
+      }
+    })
+    as "the tests' player enters holding one sprint cast"
+  cast_id
+}
+
+/// Whether the news is the sprint's own: the start of a cast of Spell4 80529, the go and the end
+/// of a cast in `sprint_cast_ids`, and the change of property 100 to 1.5 or back to 1, which
+/// its modifier makes. News of any other cast or property is not.
+pub fn is_the_sprints_news(
+  news news: News,
+  sprint_cast_ids sprint_cast_ids: List(Int),
+) -> Bool {
+  case news {
+    unit_news.CastStarted(start:) -> start.spell4_id == sprint_spell
+    unit_news.CastWent(go:) -> list.contains(sprint_cast_ids, go.cast_id)
+    unit_news.CastFinished(cast_id:) -> list.contains(sprint_cast_ids, cast_id)
+    unit_news.PropertiesChanged(properties:) ->
+      list.all(properties, fn(property) {
+        property.property_id == 100
+        && list.contains(
+          [float32.to_bits(1.0), float32.to_bits(1.5)],
+          property.value,
+        )
+      })
+    _ -> False
+  }
+}
+
+/// The ids of the sprint's casts in the news: the entry's, and each start of Spell4 80529.
+pub fn sprint_cast_ids(news news: List(News)) -> List(Int) {
+  [
+    entry_sprint_cast_id(),
+    ..list.filter_map(news, fn(news) {
+      case news {
+        unit_news.CastStarted(start:) if start.spell4_id == sprint_spell ->
+          Ok(start.cast_id)
+        _ -> Error(Nil)
+      }
+    })
+  ]
+}
+
+/// The frames but the sprint's own: the 0x7ff of Spell4 80529, the 0x7f4 and the 0x7fe of a
+/// cast in `sprint_cast_ids` (the entry's, and each 0x7ff of Spell4 80529 among the frames), and
+/// a 0x93A of property 100 to 1.5 or back to 1 (`is_the_sprints_news`). A frame of any other
+/// cast or property is left in.
+pub fn frames_but_the_sprint(frames frames: List(Frame)) -> List(Frame) {
+  let started =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == spell_started.message_id {
+        True -> {
+          let assert Ok(start) = spell_started.decode(frame.body)
+            as "a 0x7ff the connection wrote decodes"
+          Ok(start)
+        }
+        False -> Error(Nil)
+      }
+    })
+  let ids = [
+    entry_sprint_cast_id(),
+    ..list.filter_map(started, fn(start) {
+      case start.spell4_id == sprint_spell {
+        True -> Ok(start.cast_id)
+        False -> Error(Nil)
+      }
+    })
+  ]
+  list.filter(frames, fn(frame) {
+    let news = case frame.message_id {
+      0x07FF -> {
+        let assert Ok(start) = spell_started.decode(frame.body)
+        Ok(unit_news.CastStarted(start:))
+      }
+      0x07F4 -> {
+        let assert Ok(go) = spell_go.decode(frame.body)
+          as "a 0x7f4 the connection wrote decodes"
+        Ok(unit_news.CastWent(go:))
+      }
+      0x07FE -> {
+        let assert Ok(finished) = spell_finished.decode(frame.body)
+          as "a 0x7fe the connection wrote decodes"
+        Ok(unit_news.CastFinished(cast_id: finished.cast_id))
+      }
+      0x093A -> {
+        let assert Ok(changed) = unit_properties_changed.decode(frame.body)
+          as "a 0x93a the connection wrote decodes"
+        Ok(unit_news.PropertiesChanged(properties: changed.properties))
+      }
+      _ -> Error(Nil)
+    }
+    case news {
+      Ok(news) -> !is_the_sprints_news(news:, sprint_cast_ids: ids)
+      Error(Nil) -> True
+    }
+  })
+}
+
+/// The news a step tells the map to relay, in order, but for the sprint's own (`is_the_sprints_news`).
+/// A player out of combat at the Sprint setting starts the cast and combat or a death ends it, so
+/// the step that does either tells the viewers those too; the sprint's tests hold them, and the
+/// news of any other cast or property change is left in.
+pub fn news_broadcast_but_the_sprint(
+  taken: ConnectionStep(Request),
+) -> List(News) {
+  let news = news_broadcast(taken)
+  let ids = sprint_cast_ids(news)
+  list.filter(news, fn(news) {
+    !is_the_sprints_news(news:, sprint_cast_ids: ids)
+  })
 }
 
 /// The effects of a step that are no log line: what the step does beyond saying something.
@@ -2553,27 +2701,6 @@ fn is_the_map_tell(
     OwnEffect(step.Tell(to: Map(..), ..)) -> True
     OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
   }
-}
-
-/// The step's effects after the first tell to the map, kept to those that write to the
-/// client or tell a viewer, the news the map relays included.
-pub fn writes_or_viewer_tells_after_the_map_tell(
-  taken taken: ConnectionStep(Request),
-) -> List(step.Effect(step.ConnectionEffect(Request))) {
-  support.effects_of(taken)
-  |> list.drop_while(fn(effect) { !is_the_map_tell(effect) })
-  |> list.drop(1)
-  |> list.filter(fn(effect) {
-    case effect {
-      OwnEffect(step.Write(..))
-      | OwnEffect(step.Tell(to: step.Connection(..), ..))
-      | OwnEffect(step.Tell(
-          to: Map(..),
-          request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
-        )) -> True
-      OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
-    }
-  })
 }
 
 /// The frames the step writes before and after its tell to the map, each in order. The
@@ -4172,6 +4299,7 @@ pub fn session_in(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       moving: False,
     ),
     plays: 0,

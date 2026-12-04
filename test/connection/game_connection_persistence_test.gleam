@@ -237,6 +237,10 @@ const combat_state = 0x089A
 
 const failed_then_finished = [0x07F9, 0x07FE]
 
+/// The sprint's end that combat's start brings: the player at the default Sprint setting holds
+/// the sprint cast, whose property change (0x93A) and end (0x7FE) follow the combat flag.
+const sprint_ended = [0x093A, 0x07FE]
+
 pub fn a_press_in_combat_of_a_cast_that_needs_the_player_out_of_it_is_confirmed_then_ended_test() -> Nil {
   use <- owned_test.run(120_000)
   use state, bag_index <- engineer()
@@ -253,8 +257,9 @@ pub fn the_combat_flag_setting_ends_a_cast_that_needs_the_player_out_of_combat_a
     pressed_at(state:, bag_index:, client_cast_id: 9, ms: 1000)
   assert ids(taken: pressed) == press_written as "out of combat the cast holds"
   let #(_, taken) = threatened_at(state:, ms: 1100)
-  assert ids(taken:) == [combat_state, ..failed_then_finished]
-    as "the combat flag's own news, 0x89a, comes first; then 0x7f9 and 0x7fe end the cast"
+  assert ids(taken:)
+    == [combat_state, ..list.append(sprint_ended, failed_then_finished)]
+    as "the combat flag's own news, 0x89a, comes first; then the sprint's end, then 0x7f9 and 0x7fe end the cast"
 }
 
 pub fn a_cast_timer_that_starts_a_held_press_in_combat_ends_its_cast_after_the_timers_own_writes_test() -> Nil {

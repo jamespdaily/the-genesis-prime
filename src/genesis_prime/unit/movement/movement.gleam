@@ -299,6 +299,10 @@ pub type Taken {
   /// The message changes what the rule keeps, or nothing, and has nothing to
   /// relay: the state it leaves.
   Kept(state: State)
+  /// An accepted 0x063B: the state it leaves, which it does not change, and the setting the
+  /// client chose, 0 to 2 (a setting above 2 is the refusal), which the sprint follows
+  /// (genesis_prime/unit/spell/sprint_step).
+  Chosen(state: State, setting: Int)
   /// An accepted 0xF2 or 0x63A: the state it leaves, whose place is in the zone
   /// reported, and the WorldZone id the client reports the player stands in (0xF2's, or
   /// 0x63A's new id; opcode.0xf2, opcode.0x63a), which zone chat takes
@@ -417,7 +421,7 @@ pub fn take(
     }
     intent_unit.SpeedChosen(setting: decoded) ->
       speed_setting(setting: decoded.move_speed)
-      |> result.replace(Kept(state))
+      |> result.replace(Chosen(state:, setting: decoded.move_speed))
     intent_unit.ZoneChanged(change: decoded) ->
       Ok(Reported(
         state: in_zone(state:, world_zone_id: decoded.new_world_zone_id),

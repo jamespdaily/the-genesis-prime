@@ -48,10 +48,12 @@ type ZoneReport {
   ZoneReport(world_zone_id: Int, by: movement.ReportedBy)
 }
 
-/// What the unit's movement rule decided for one message: the unit it leaves, what it does before
-/// the character follows the zone the client reported, that zone, and what it does after.
+/// What the unit's movement rule decided for one message: the move speed setting it accepted,
+/// the unit it leaves, what it does before the character follows the zone the client reported,
+/// that zone, and what it does after.
 type Taken {
   Taken(
+    chosen: Option(Int),
     state: unit_state.State,
     before: List(Out),
     zone: Option(ZoneReport),
@@ -62,13 +64,14 @@ type Taken {
 /// What the player's movement messages do, taken from inside 0x038C, in the world
 /// (genesis_prime/unit/movement/movement): the movement keeps the place or refuses, and a refusal ends
 /// the connection. A zone the client reported is told to the character between what the unit does
-/// before and after it, with the facts the unit read before the message.
+/// before and after it, with the facts the unit read before the message. The third value is
+/// the move speed setting the movement rule accepted from a 0x063B, which the sprint follows.
 pub fn take(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
   movement movement: intent_unit.Movement,
-) -> #(unit_state.State, List(Out)) {
+) -> #(unit_state.State, List(Out), Option(Int)) {
   let taken = decided(entered:, rules:, now:, movement:)
   #(
     taken.state,
@@ -77,6 +80,7 @@ pub fn take(
       zone_told(entered:, rules:, now:, zone: taken.zone),
       taken.after,
     ]),
+    taken.chosen,
   )
 }
 
@@ -143,6 +147,15 @@ fn body_moving(
   case movement.take(state: entered.movement, movement:) {
     Ok(movement.Kept(state:)) ->
       Taken(
+        chosen: None,
+        state: moving(entered:, now:, state:),
+        before: [],
+        zone: None,
+        after: [],
+      )
+    Ok(movement.Chosen(state:, setting:)) ->
+      Taken(
+        chosen: Some(setting),
         state: moving(entered:, now:, state:),
         before: [],
         zone: None,
@@ -150,6 +163,7 @@ fn body_moving(
       )
     Ok(movement.Echoed(state:, echo_value:)) ->
       Taken(
+        chosen: None,
         state: moving(
           entered: unit_state.State(
             ..entered,
@@ -201,6 +215,7 @@ fn body_moving(
           )
       }
       Taken(
+        chosen: None,
         state: told_ready,
         before: ready,
         zone: Some(ZoneReport(world_zone_id:, by:)),
@@ -233,6 +248,7 @@ fn body_moving(
           state:,
         )
       Taken(
+        chosen: None,
         state: moved,
         before: [],
         zone: None,
@@ -314,6 +330,7 @@ fn refused(
   refusal refusal: movement.Refusal,
 ) -> Taken {
   Taken(
+    chosen: None,
     state: entered,
     before: [out.End(text: movement.describe(refusal), notice: None)],
     zone: None,
@@ -341,7 +358,8 @@ fn dropped_moving(
   moves moves: PlayerMovement,
 ) -> Taken {
   case movement.dropped_moved(state: entered.movement, moves:) {
-    Ok(Nil) -> Taken(state: entered, before: [], zone: None, after: [])
+    Ok(Nil) ->
+      Taken(chosen: None, state: entered, before: [], zone: None, after: [])
     Error(refusal) -> refused(entered:, refusal:)
   }
 }
