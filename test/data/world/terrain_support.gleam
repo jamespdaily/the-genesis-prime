@@ -27,6 +27,13 @@ pub const file_size = 184_864
 /// The raw value of a flat chunk: any value without the hole bit will do.
 pub const flat_raw = 16_384
 
+/// The length of a horizontal offset.
+pub fn distance(across across: Float, down down: Float) -> Float {
+  let assert Ok(root) = float.square_root(across *. across +. down *. down)
+    as "a sum of squares has a root"
+  root
+}
+
 /// The client's height of one raw unit, 4096 / 32767 (0x14037d790, the float at
 /// 0x140c41b9c).
 pub fn step() -> Float {

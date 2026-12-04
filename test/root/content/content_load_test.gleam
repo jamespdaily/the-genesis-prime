@@ -1209,8 +1209,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
   assert dict.size(world.objects) == 207
     as "the static objects standing in World 426: the 206 of the click objectives, and the one creature of a collect objective placed there"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_917
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, and the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_916
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, and the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

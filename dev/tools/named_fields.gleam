@@ -33,6 +33,7 @@ import gleam/string
 import simplifile
 import tools/message_generator.{type ReadFailure, NotASchema, NotRead}
 import tools/message_schema.{type Kind, type Schema}
+import tools/table_generator/naming
 
 /// The fields of each generated message and record type, by its type name:
 /// each field's name and how its value is shown.
@@ -119,9 +120,89 @@ fn names(schema: Schema) -> Names {
 /// module's variant, as its argument's text with its fields named.
 pub fn inside(text text: String, names names: Names) -> String {
   case value(string.to_graphemes(text)) {
-    Ok(#(Call(arguments: [argument], ..), [])) -> render(argument, names)
+    Ok(#(Call(arguments: [argument], ..), [])) ->
+      render(argument, names, Everything)
     Ok(#(_, _)) | Error(Nil) -> text
   }
+}
+
+/// What a message's fields are, as far as the client's reader requires them:
+/// the name of the message's record and each of its fields in order, with its
+/// value as `inside` shows it, but with every field the client reads and
+/// discards (`unread_N`, here and in every record inside) left out. `Error(Nil)`
+/// when the text is no dispatch variant of one record.
+pub fn required(
+  text text: String,
+  names names: Names,
+) -> Result(#(String, List(#(String, String))), Nil) {
+  case value(string.to_graphemes(text)) {
+    Ok(#(Call(arguments: [Call(head:, arguments:)], ..), [])) -> {
+      let named = case paired(head:, arguments:, names:) {
+        Ok(pairs) ->
+          list.map(pairs, fn(pair) { #({ pair.0 }.name, pair.1, pair.0) })
+        Error(Nil) ->
+          list.index_map(arguments, fn(argument, index) {
+            #(
+              "argument_" <> int.to_string(index),
+              argument,
+              Shown(name: "", form: Plain),
+            )
+          })
+      }
+      Ok(#(
+        head,
+        list.filter_map(named, fn(entry) {
+          let #(name, argument, field) = entry
+          case is_unread(name) {
+            True -> Error(Nil)
+            False ->
+              Ok(#(
+                name,
+                render_field(
+                  node: argument,
+                  form: field.form,
+                  names:,
+                  detail: Required,
+                ),
+              ))
+          }
+        }),
+      ))
+    }
+    Ok(#(Call(arguments: [Word(text: head)], ..), [])) -> Ok(#(head, []))
+    Ok(#(_, _)) | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// Whether a field's name is one the schema gives a field the client's reader
+/// reads and discards: `unread_` and the number of its place.
+pub fn is_unread(name name: String) -> Bool {
+  case string.split_once(name, "unread_") {
+    Ok(#("", digits)) ->
+      digits != "" && list.all(string.to_graphemes(digits), naming.is_digit)
+    Ok(#(_, _)) | Error(Nil) -> False
+  }
+}
+
+/// Each field of a message or record the schema holds that `required` leaves
+/// out, as the generated type's name and the field's name, sorted.
+pub fn unread_fields(names names: Names) -> List(#(String, String)) {
+  dict.to_list(names.by_type)
+  |> list.flat_map(fn(entry) {
+    list.filter_map(entry.1, fn(field) {
+      case is_unread(field.name) {
+        True -> Ok(#(entry.0, field.name))
+        False -> Error(Nil)
+      }
+    })
+  })
+  |> list.sort(fn(a, b) { string.compare(a.0 <> "." <> a.1, b.0 <> "." <> b.1) })
+}
+
+/// How much of a record is shown.
+type Detail {
+  Everything
+  Required
 }
 
 /// A value of the inspected text, read.
@@ -217,21 +298,48 @@ fn word(
   }
 }
 
-fn render(node: Node, names: Names) -> String {
+/// The schema's field of each argument of a record's variant, in order; `Error(Nil)`
+/// when the schema holds no list of fields as long as the arguments.
+fn paired(
+  head head: String,
+  arguments arguments: List(Node),
+  names names: Names,
+) -> Result(List(#(Shown, Node)), Nil) {
+  let fields = dict.get(names.by_type, head) |> result.unwrap([])
+  case list.length(fields) == list.length(arguments) {
+    True ->
+      Ok(
+        list.map2(fields, arguments, fn(field, argument) { #(field, argument) }),
+      )
+    False -> Error(Nil)
+  }
+}
+
+fn render(node: Node, names: Names, detail: Detail) -> String {
   case node {
     Word(text:) -> text
     ListOf(items:) ->
-      "[" <> string.join(list.map(items, render(_, names)), ", ") <> "]"
+      "[" <> string.join(list.map(items, render(_, names, detail)), ", ") <> "]"
     Call(head:, arguments:) -> {
-      let fields = dict.get(names.by_type, head) |> result.unwrap([])
-      let shown = case list.length(fields) == list.length(arguments) {
-        True ->
-          list.map2(fields, arguments, fn(field, argument) {
-            field.name
-            <> ": "
-            <> render_field(node: argument, form: field.form, names:)
+      let shown = case paired(head:, arguments:, names:) {
+        Ok(pairs) ->
+          list.filter(pairs, fn(pair) {
+            case detail {
+              Everything -> True
+              Required -> !is_unread({ pair.0 }.name)
+            }
           })
-        False -> list.map(arguments, render(_, names))
+          |> list.map(fn(pair) {
+            { pair.0 }.name
+            <> ": "
+            <> render_field(
+              node: pair.1,
+              form: { pair.0 }.form,
+              names:,
+              detail:,
+            )
+          })
+        Error(Nil) -> list.map(arguments, render(_, names, detail))
       }
       head <> "(" <> string.join(shown, ", ") <> ")"
     }
@@ -244,6 +352,7 @@ fn render_field(
   node node: Node,
   form form: Form,
   names names: Names,
+  detail detail: Detail,
 ) -> String {
   case form, node {
     FloatBits, Word(text:) -> text <> float_after(text)
@@ -251,7 +360,7 @@ fn render_field(
       "["
       <> string.join(
         list.map(items, fn(item) {
-          render_field(node: item, form: FloatBits, names:)
+          render_field(node: item, form: FloatBits, names:, detail:)
         }),
         ", ",
       )
@@ -263,7 +372,7 @@ fn render_field(
     | Plain, Word(..)
     | Plain, Call(..)
     | Plain, ListOf(..)
-    -> render(node, names)
+    -> render(node, names, detail)
   }
 }
 
