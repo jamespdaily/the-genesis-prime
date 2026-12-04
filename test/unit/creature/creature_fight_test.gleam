@@ -80,6 +80,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/set
 import gleam/string
 import gleam_community/maths
@@ -1949,6 +1950,56 @@ pub fn a_kill_erases_every_entry_for_every_viewer_in_the_order_of_the_list_test(
     as "each of the three entries, in the order of the list, is erased for every viewer (the client reads each entry singly), then 0x89a (C, 0), then each player's Released: the order of the leash"
 }
 
+pub fn a_release_a_leash_and_a_kill_write_the_same_erase_for_one_entry_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Player 2 (unit 20) leaves the list three ways: a release with player 5's entry still held,
+  // a leash (its entry is the last), and the kill. Each erases it with the one 0x90a of 0 to
+  // every viewer (`0x14045bdc0`: a threat of 0 erases the entry).
+  let one_entry = fn() {
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  }
+  let entries_of_20 = fn(taken) {
+    list.filter(erase_lines(taken), string.starts_with(_, "0x90a(20, "))
+  }
+  let expected = ["0x90a(20, 0) to 2", "0x90a(20, 0) to 5"]
+  let #(state, _) = one_entry()
+  let #(both, _) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  let #(_, released) =
+    tell(
+      state: both,
+      at_ms: 150,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert entries_of_20(released) == expected
+    as "a release with another entry held erases the entry for every viewer"
+  let #(alone, _) = one_entry()
+  let #(_, leashed) =
+    tell(
+      state: alone,
+      at_ms: 150,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert entries_of_20(leashed) == expected
+    as "a release of the last entry, which leashes the creature, erases it the same way"
+  let #(_, killed) =
+    tell(
+      state: both,
+      at_ms: 200,
+      message: killing_strike(number: 5, cast_id: 2),
+    )
+  assert entries_of_20(killed) == expected
+    as "the kill erases the entry the same way"
+}
+
 pub fn a_kill_does_not_erase_an_entry_that_was_already_erased_test() -> Nil {
   use <- owned_test.run(5000)
   let both_listed = fn() {
@@ -2134,18 +2185,20 @@ type Op {
   Unsee(Int)
   Near(Int)
   Hit(Int)
+  Died(Int)
   Tick
   Wait
 }
 
 fn op_of(numbers: #(Int, Int)) -> Op {
   let player = numbers.1 % 3 + 2
-  case numbers.0 % 6 {
+  case numbers.0 % 7 {
     0 -> See(player)
     1 -> Unsee(player)
     2 -> Near(player)
     3 -> Hit(player)
     4 -> Tick
+    5 -> Died(player)
     _ -> Wait
   }
 }
@@ -2160,17 +2213,17 @@ fn breaches(
   replayed(ops:, viewers_of:).2
 }
 
-/// The creature after the operations, the time of the last one and the breaches of
-/// `threat ⊆ viewers` found along the way.
+/// The creature after the operations, the time of the last one, the breaches of
+/// `threat ⊆ viewers` found along the way and every line the creature said, in order.
 fn replayed(
   ops ops: List(Op),
   viewers_of viewers_of: fn(State) -> set.Set(UnitAddress),
-) -> #(State, Int, List(String)) {
-  let #(state, _, at_ms, found) =
-    list.fold(ops, #(beast(viewers: []), [], 0, []), fn(held, op) {
-      let #(state, pending, at_ms, found) = held
+) -> #(State, Int, List(String), List(String)) {
+  let #(state, _, at_ms, found, lines) =
+    list.fold(ops, #(beast(viewers: []), [], 0, [], []), fn(held, op) {
+      let #(state, pending, at_ms, found, lines) = held
       let at_ms = at_ms + 100
-      let #(state, taken_timers) = case op {
+      let #(state, taken_timers, said_now) = case op {
         See(n) -> {
           let #(state, taken) =
             tell(
@@ -2178,7 +2231,7 @@ fn replayed(
               at_ms:,
               message: creature_news_support.seen(by: ConnectionId(n)),
             )
-          #(state, timers(taken))
+          #(state, timers(taken), said(taken))
         }
         Unsee(n) -> {
           let #(state, taken) =
@@ -2187,7 +2240,12 @@ fn replayed(
               at_ms:,
               message: creature_news_support.unseen(by: ConnectionId(n)),
             )
-          #(state, timers(taken))
+          #(
+            state,
+            timers(taken),
+            [said(taken), ["viewer " <> int.to_string(n) <> " left"]]
+              |> list.flatten,
+          )
         }
         Near(n) -> {
           let #(state, taken) =
@@ -2196,7 +2254,7 @@ fn replayed(
               at_ms:,
               message: approached(number: n, x: 4.0, seq: at_ms),
             )
-          #(state, timers(taken))
+          #(state, timers(taken), said(taken))
         }
         Hit(n) -> {
           let #(state, taken) =
@@ -2207,23 +2265,36 @@ fn replayed(
                 #(1, 1, 1.0),
               ]),
             )
-          #(state, timers(taken))
+          #(state, timers(taken), said(taken))
+        }
+        Died(n) -> {
+          let #(state, taken) =
+            tell(
+              state:,
+              at_ms:,
+              message: creature.PlayerDied(by: map_support.address(number: n)),
+            )
+          #(state, timers(taken), said(taken))
         }
         Tick ->
           list.fold(
             pending,
-            #(state, []),
+            #(state, [], []),
             fn(so_far, timer: #(step.TimerId, Int)) {
-              let #(state, started) = so_far
+              let #(state, started, lines) = so_far
               let #(state, taken) = fire(state:, at_ms:, timer: timer.0)
-              #(state, list.append(started, timers(taken)))
+              #(
+                state,
+                list.append(started, timers(taken)),
+                list.append(lines, said(taken)),
+              )
             },
           )
-        Wait -> #(state, [])
+        Wait -> #(state, [], [])
       }
       let pending = case op {
         Tick -> taken_timers
-        See(..) | Unsee(..) | Near(..) | Hit(..) | Wait ->
+        See(..) | Unsee(..) | Near(..) | Hit(..) | Died(..) | Wait ->
           list.append(pending, taken_timers)
       }
       let threat = creature_fight.threatened(state: creature.fight(state:))
@@ -2236,9 +2307,54 @@ fn replayed(
           ..found
         ]
       }
-      #(state, pending, at_ms, found)
+      #(state, pending, at_ms, found, list.append(lines, said_now))
     })
-  #(state, at_ms, found)
+  #(state, at_ms, found, lines)
+}
+
+/// The entries the lines leave on a viewer's client, each as the unit and the viewer, sorted: a
+/// 0x908 or a 0x90a above 0 adds the unit to the viewer, and a 0x90a of 0 erases it (the client
+/// erases an entry only so, `0x14045bdc0`). A line "viewer N left" drops what the client of N
+/// held: it forgets a creature it stops seeing, and the creature sends it no erase.
+fn on_the_clients(lines lines: List(String)) -> List(#(Int, Int)) {
+  // "0x90a(20, 0) to 2" holds the unit 20, the threat 0 and the viewer 2.
+  let numbers = fn(line: String, opening: String) -> List(Int) {
+    line
+    |> string.drop_start(string.length(opening))
+    |> string.replace(")", "")
+    |> string.replace(" to ", ", ")
+    |> string.replace(" left", "")
+    |> string.split(", ")
+    |> list.filter_map(int.parse)
+  }
+  list.fold(lines, set.new(), fn(held, line) {
+    case
+      string.starts_with(line, "0x908("),
+      string.starts_with(line, "0x90a("),
+      string.starts_with(line, "viewer ")
+    {
+      True, _, _ -> {
+        let assert [unit, _, viewer] = numbers(line, "0x908(")
+        set.insert(held, #(unit, viewer))
+      }
+      _, True, _ ->
+        case numbers(line, "0x90a(") {
+          [unit, 0, viewer] -> set.delete(held, #(unit, viewer))
+          [unit, _, viewer] -> set.insert(held, #(unit, viewer))
+          _ -> panic as "a 0x90a line names a unit, a threat and a viewer"
+        }
+      _, _, True -> {
+        let assert [viewer] = numbers(line, "viewer ")
+        set.filter(held, fn(entry) { entry.1 != viewer })
+      }
+      False, False, False -> held
+    }
+  })
+  |> set.to_list
+  |> list.sort(fn(first, second) {
+    int.compare(first.0, second.0)
+    |> order.break_tie(int.compare(first.1, second.1))
+  })
 }
 
 pub fn over_random_sights_rings_strikes_and_ticks_the_threat_list_stays_within_the_viewers_test() -> Nil {
@@ -2260,11 +2376,11 @@ pub fn every_entry_added_in_a_fight_is_erased_by_the_kill_or_before_it_test() ->
     qcheck.tuple2(qcheck.bounded_int(0, 1000), qcheck.bounded_int(0, 1000)),
     qcheck.bounded_int(from: 1, to: 40),
   ))
-  // The operations add entries (a ring, a strike), drop them (a sight that ends) and tick the
-  // fight; then player 2's blow kills the creature, whoever is on its list. The entries the
-  // list holds then are exactly the ones the kill erases: an entry dropped earlier was erased
-  // when it was dropped, and the kill erases it no more.
-  let #(state, at_ms, _) =
+  // The operations add entries (a ring, a strike), drop them (a sight that ends, a player's
+  // death) and tick the fight; then player 2's blow kills the creature, whoever is on its list.
+  // The entries the list holds then are exactly the ones the kill erases: an entry dropped
+  // earlier was erased when it was dropped, and the kill erases it no more.
+  let #(state, at_ms, _, lines) =
     replayed(ops: list.map(numbers, op_of), viewers_of: fn(state) {
       creature.viewers(state:)
     })
@@ -2283,6 +2399,24 @@ pub fn every_entry_added_in_a_fight_is_erased_by_the_kill_or_before_it_test() ->
       }
     })
     as "the kill erases the entries the list holds, each once, and none that was gone"
+  assert on_the_clients(lines: list.append(lines, said(killed))) == []
+    as "every entry a line adds (0x908, or a 0x90a above 0) is erased (0x90a of 0) by the kill or before it, by whatever way it left the list"
+}
+
+pub fn the_ledger_names_an_entry_dropped_without_its_erase_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, _, _, lines) =
+    replayed(ops: [See(2), Near(2), Died(2)], viewers_of: fn(state) {
+      creature.viewers(state:)
+    })
+  assert on_the_clients(lines:) == []
+    as "the player's death erased the one entry the ring added"
+  // The planted bug: the entry is dropped and its erase effect with it.
+  assert on_the_clients(
+      lines: list.filter(lines, fn(line) { !string.starts_with(line, "0x90a(") }),
+    )
+    == [#(20, 2)]
+    as "an entry dropped without its 0x90a stays in the ledger"
 }
 
 pub fn the_harness_names_a_threat_entry_that_is_not_a_viewer_test() -> Nil {
