@@ -2,7 +2,7 @@
 //// play service's scene (`play_service_support`: a planted `GENESIS_HOME`, fake tools, a run
 //// through `/usr/bin/env -i` with a `PATH` of the fakes then `/usr/bin:/bin`) with the
 //// launcher's own tools added as copies of the same fake (`play_service_fake_tool.sh`): `createdb`,
-//// `dropdb`, `git`, `gleam`, `erl` and `launchctl`, and the repository's migration script as
+//// `dropdb`, `git`, `gleam`, `erl`, `psql` and `launchctl`, and the repository's migration script as
 //// `migrate`. The real `lib.sh` is planted where the installer puts it, so the launcher
 //// sources the code the play service runs.
 ////
@@ -51,7 +51,16 @@ pub fn with_soak_scene(body body: fn(Scene) -> a) -> a {
     )
     as "the fake tool's script is in the repository"
   list.each(
-    ["createdb", "dropdb", "git", "gleam", "erl", "launchctl", "migrate"],
+    [
+      "createdb",
+      "dropdb",
+      "git",
+      "gleam",
+      "erl",
+      "launchctl",
+      "migrate",
+      "psql",
+    ],
     fn(name) {
       let path = scene.fakes <> "/" <> name
       let assert Ok(Nil) = simplifile.write(path, tool)
@@ -223,30 +232,75 @@ pub fn plant_bot(
   }
 }
 
-/// Runs the launcher in a process of its own and waits until `condition` holds, then plants
-/// the live lock (the launcher stops its bots and server for it) and waits for the launcher to end.
-/// The launcher's output and status are the run's.
-pub fn run_until_stopped(
+/// Runs the launcher in a process of its own and waits until `condition` holds or the launcher
+/// has ended, then does `then` (the row's stop: the live lock, or the end of the server) and
+/// waits for the launcher to end. A launcher that ended before the state the row waits for
+/// fails the row with its output, so a regression does not hang the test. The launcher's output
+/// and status are the run's.
+pub fn run_until(
   scene scene: Scene,
   extra extra: List(#(String, String)),
   condition condition: fn() -> Bool,
+  then then: fn() -> Nil,
 ) -> Ran {
   let ended = scene.folder <> "/ended"
+  let has_ended = fn() { result.unwrap(simplifile.is_file(ended), False) }
   process.spawn_unlinked(fn() {
     let Ran(output:, status:) = run(scene:, extra:)
     let assert Ok(Nil) = simplifile.write(ended <> ".out", output)
     let assert Ok(Nil) = simplifile.write(ended, int.to_string(status))
     Nil
   })
-  event_wait.until("the launcher's state the row waits for", condition)
-  support.plant_live_lock(scene:, record: None)
-  event_wait.until("the launcher to end", fn() {
-    result.unwrap(simplifile.is_file(ended), False)
+  event_wait.until("the launcher's state the row waits for, or its end", fn() {
+    condition() || has_ended()
   })
+  case condition() {
+    True -> then()
+    False -> {
+      let output = result.unwrap(simplifile.read(ended <> ".out"), "")
+      panic as {
+        "the launcher ended before the state the row waits for; it printed "
+        <> output
+      }
+    }
+  }
+  event_wait.until("the launcher to end", has_ended)
   let assert Ok(status) = simplifile.read(ended)
   let assert Ok(output) = simplifile.read(ended <> ".out")
   let assert Ok(status) = int.parse(status)
   Ran(output:, status:)
+}
+
+/// Runs the launcher as `run_until` does and ends it with the live lock (it stops its bots
+/// and server for it).
+pub fn run_until_stopped(
+  scene scene: Scene,
+  extra extra: List(#(String, String)),
+  condition condition: fn() -> Bool,
+) -> Ran {
+  run_until(scene:, extra:, condition:, then: fn() {
+    support.plant_live_lock(scene:, record: None)
+  })
+}
+
+/// Ends the process with this id as its owner's `kill` would (SIGTERM), so the launcher that
+/// started it takes its status.
+pub fn end_process(pid: Int) -> Nil {
+  let assert Ok(_) =
+    shellout.command(
+      run: "kill",
+      with: ["-TERM", int.to_string(pid)],
+      in: ".",
+      opt: [],
+    )
+  Nil
+}
+
+/// Whether each of these fakes (keys of `plant_serving_server` and `plant_bot`) has started and
+/// recorded its process id: a row that expects the launcher to end a process waits for this
+/// first, so the process it ends is one that exists.
+pub fn processes_started(scene scene: Scene, keys keys: List(String)) -> Bool {
+  list.all(keys, fn(key) { support.blocked_pids(scene:, key:) != [] })
 }
 
 /// The number of calls so far with these words.
@@ -254,20 +308,20 @@ pub fn call_count(scene scene: Scene, words words: String) -> Int {
   list.count(support.calls(scene), string.contains(_, words))
 }
 
-/// Makes the file or folder at `path` this many days old.
-pub fn make_days_old(path path: String, days days: Int) -> Nil {
+/// Makes the file or folder at `path` this many hours old.
+pub fn make_hours_old(path path: String, hours hours: Int) -> Nil {
   let assert Ok(_) =
     shellout.command(
       run: "touch",
-      with: ["-t", days_ago_stamp(days), path],
+      with: ["-t", hours_ago_stamp(hours), path],
       in: ".",
       opt: [],
     )
   Nil
 }
 
-@external(erlang, "soak_support_ffi", "days_ago_stamp")
-fn days_ago_stamp(days: Int) -> String
+@external(erlang, "soak_support_ffi", "hours_ago_stamp")
+fn hours_ago_stamp(hours: Int) -> String
 
 /// The scene's user home, where the launchd agent's plist goes.
 pub fn user_home(scene: Scene) -> String {

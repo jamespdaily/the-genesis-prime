@@ -93,8 +93,9 @@ else
 fi
 
 # What the server container's start would find in its environment: the exported GENESIS_
-# variables of the call, one per line, in $fakes/server.env.
-if [ "$key" = server ]; then env | grep '^GENESIS_' >"$fakes/server.env" || true; fi
+# variables of the call, and (for the soak launcher's server) the Postgres address and the
+# crash dump file, one per line, in $fakes/server.env. No password is written.
+if [ "$key" = server ]; then env | grep -E '^(GENESIS_|PGHOST=|PGPORT=|PGUSER=|PGDATABASE=|ERL_CRASH_DUMP=)' >"$fakes/server.env" || true; fi
 
 if [ ! -e "$answers/$key.exit" ] && [ ! -e "$answers/$key.out" ] && [ ! -e "$answers/$key.err" ] && [ ! -e "$answers/$key.block" ]; then
   echo "fake $tool: no answer planted for $key" >&2

@@ -132,7 +132,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       soak.plant_bot(scene:, number: 1, hold: True, status: 0)
       let ran =
         soak.run_until_stopped(scene:, extra: [], condition: fn() {
-          update.called(scene:, text: "--prepared")
+          soak.processes_started(scene:, keys: ["server", "bot.1"])
         })
       exited(ran:, status: 0, row:)
       event(scene:, words: "stop asked: live lock", row:)
@@ -225,20 +225,28 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
     }),
     Row("server ends by itself", fn(scene) {
       let row = "server ends by itself"
-      support.plant(
-        scene:,
-        key: "server",
-        answer: Answer(exits: [3], output: soak.ready_line, error: ""),
-      )
+      soak.plant_serving_server(scene:)
       soak.plant_bot(scene:, number: 1, hold: True, status: 0)
       support.plant_home_file(
         scene:,
         name: "soak/runs/" <> soak.run_id <> "/erl_crash.dump",
         text: "=erl_crash_dump:0.5\n",
       )
-      let ran = soak.run(scene:, extra: [])
+      let ran =
+        soak.run_until(
+          scene:,
+          extra: [],
+          condition: fn() {
+            soak.processes_started(scene:, keys: ["server", "bot.1"])
+          },
+          then: fn() {
+            list.each(support.blocked_pids(scene:, key: "server"), fn(pid) {
+              soak.end_process(pid)
+            })
+          },
+        )
       exited(ran:, status: 1, row:)
-      event(scene:, words: "server ended (status 3)", row:)
+      event(scene:, words: "server ended (status 143)", row:)
       assert string.contains(
         soak.run_file(scene:, name: "server.log"),
         "serves the STS login",
@@ -246,6 +254,17 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
         as { row <> ": the server's log is kept" }
       assert soak.run_file(scene:, name: "erl_crash.dump") != ""
         as { row <> ": the crash dump is kept" }
+      let started =
+        result.unwrap(simplifile.read(scene.fakes <> "/server.env"), "")
+      assert string.contains(
+        started,
+        "ERL_CRASH_DUMP=" <> soak.run_folder(scene) <> "/erl_crash.dump",
+      )
+        as {
+          row
+          <> ": the server's crash dump goes into the run folder; its environment is "
+          <> started
+        }
       every_process_ended(
         pids: support.blocked_pids(scene:, key: "bot.1"),
         row:,
@@ -358,6 +377,46 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
           as { row <> ": one copy" }
       },
     ),
+    Row(
+      "the server runs against the Postgres the soak names, whatever env.sh exports",
+      fn(scene) {
+        let row = "the server's Postgres"
+        soak.plant_bot(scene:, number: 1, hold: False, status: 0)
+        soak.plant_env(
+          scene:,
+          text: soak.env_text(source: True, near: True)
+            <> "export PGHOST=/tmp\nexport PGPORT=5433\nexport PGUSER=postgres\n",
+        )
+        let ran =
+          run_to_the_copy(scene:, extra: [
+            #("GENESIS_SOAK_PGHOST", "soak.example"),
+            #("GENESIS_SOAK_PGPORT", "5555"),
+            #("GENESIS_SOAK_PGUSER", "soaker"),
+          ])
+        exited(ran:, status: 1, row:)
+        let started =
+          result.unwrap(simplifile.read(scene.fakes <> "/server.env"), "")
+        let lines = string.split(started, "\n")
+        list.each(
+          [
+            "PGHOST=soak.example",
+            "PGPORT=5555",
+            "PGUSER=soaker",
+            "PGDATABASE=gp_soak_run",
+          ],
+          fn(line) {
+            assert list.contains(lines, line)
+              as {
+                row
+                <> ": the server's environment holds "
+                <> line
+                <> "; it holds "
+                <> string.join(lines, " ")
+              }
+          },
+        )
+      },
+    ),
     Row("no source named in env.sh refuses", fn(scene) {
       let row = "no source named"
       soak.plant_env(scene:, text: soak.env_text(source: False, near: True))
@@ -411,12 +470,12 @@ pub fn the_soak_launcher_deletes_recordings_older_than_three_days_and_keeps_newe
   let recordings = runs <> "/earlier/recordings"
   support.plant_home_file(
     scene:,
-    name: "soak/runs/earlier/recordings/four-days/connection",
+    name: "soak/runs/earlier/recordings/three-and-a-half-days/connection",
     text: "x\n",
   )
   support.plant_home_file(
     scene:,
-    name: "soak/runs/earlier/recordings/two-days/connection",
+    name: "soak/runs/earlier/recordings/two-and-a-half-days/connection",
     text: "x\n",
   )
   support.plant_home_file(
@@ -426,12 +485,18 @@ pub fn the_soak_launcher_deletes_recordings_older_than_three_days_and_keeps_newe
   )
   support.plant_home_file(
     scene:,
-    name: "soak/runs/ancient/server.log",
+    name: "soak/runs/fourteen-and-a-half-days/server.log",
     text: "an old log\n",
   )
-  soak.make_days_old(path: recordings <> "/four-days", days: 4)
-  soak.make_days_old(path: recordings <> "/two-days", days: 2)
-  soak.make_days_old(path: runs <> "/ancient", days: 15)
+  support.plant_home_file(
+    scene:,
+    name: "soak/runs/thirteen-and-a-half-days/server.log",
+    text: "a log\n",
+  )
+  soak.make_hours_old(path: recordings <> "/three-and-a-half-days", hours: 84)
+  soak.make_hours_old(path: recordings <> "/two-and-a-half-days", hours: 60)
+  soak.make_hours_old(path: runs <> "/fourteen-and-a-half-days", hours: 348)
+  soak.make_hours_old(path: runs <> "/thirteen-and-a-half-days", hours: 324)
   support.plant(
     scene:,
     key: support.connections,
@@ -443,13 +508,70 @@ pub fn the_soak_launcher_deletes_recordings_older_than_three_days_and_keeps_newe
   )
   let ran = soak.run(scene:, extra: [])
   assert ran.status == 1 as { "the run ended at the held port; " <> ran.output }
-  assert simplifile.is_directory(recordings <> "/four-days") == Ok(False)
-    as "a recording folder 4 days old goes"
-  assert simplifile.is_directory(recordings <> "/two-days") == Ok(True)
-    as "a recording folder 2 days old stays"
+  assert simplifile.is_directory(recordings <> "/three-and-a-half-days")
+    == Ok(False)
+    as "a recording folder 3.5 days old goes"
+  assert simplifile.is_directory(recordings <> "/two-and-a-half-days")
+    == Ok(True)
+    as "a recording folder 2.5 days old stays"
   assert simplifile.is_file(runs <> "/earlier/server.log") == Ok(True)
     as "the run folder and its log stay"
-  assert simplifile.is_directory(runs <> "/ancient") == Ok(False)
-    as "a run folder 15 days old goes with its log"
+  assert simplifile.is_directory(runs <> "/fourteen-and-a-half-days")
+    == Ok(False)
+    as "a run folder 14.5 days old goes with its log"
+  assert simplifile.is_directory(runs <> "/thirteen-and-a-half-days")
+    == Ok(True)
+    as "a run folder 13.5 days old stays"
+  Nil
+}
+
+/// The number of times the play service's `alert` ran, which with no Discord channel set
+/// in env.sh (as in a scene) logs "no alert sent".
+fn alerts(scene: Scene) -> Int {
+  list.length(string.split(soak.log_of(scene), "no alert sent")) - 1
+}
+
+pub fn the_soak_launcher_alerts_a_lasting_failure_once_until_it_clears_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use scene <- soak.with_soak_scene
+  let broken = Answer(exits: [1], output: "", error: "error: unknown type\n")
+  support.plant(scene:, key: "build", answer: broken)
+  let first = soak.run(scene:, extra: [])
+  exited(ran: first, status: 1, row: "the build fails")
+  assert alerts(scene) == 1
+    as {
+      "the first failure is alerted once; the log is " <> soak.log_of(scene)
+    }
+  let second = soak.run(scene:, extra: [])
+  exited(ran: second, status: 1, row: "the build fails again")
+  assert alerts(scene) == 1
+    as {
+      "the same failure at the next start is not alerted again; the log is "
+      <> soak.log_of(scene)
+    }
+  support.plant(scene:, key: "build", answer: support.quiet)
+  let past = run_to_the_copy(scene:, extra: [])
+  exited(ran: past, status: 1, row: "the run gets past the build")
+  let assert Ok(Nil) = simplifile.delete(soak.soak_folder(scene) <> "/cooldown")
+  support.plant(scene:, key: "build", answer: broken)
+  let again = soak.run(scene:, extra: [])
+  exited(ran: again, status: 1, row: "the build fails after it had cleared")
+  assert alerts(scene) == 2
+    as {
+      "a failure that came back after a run got past its step is alerted again; the log is "
+      <> soak.log_of(scene)
+    }
+  Nil
+}
+
+pub fn the_soak_launcher_refuses_to_start_when_a_tool_it_calls_is_not_on_the_path_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- soak.with_soak_scene
+  let assert Ok(Nil) = simplifile.delete(scene.fakes <> "/erl")
+  let ran = soak.run(scene:, extra: [])
+  exited(ran:, status: 1, row: "erl is not on the path")
+  says(scene:, words: "erl is not on the PATH", row: "erl is not on the path")
+  assert !update.called(scene:, text: "createdb")
+    as "nothing is copied by a launcher that cannot start the server"
   Nil
 }
