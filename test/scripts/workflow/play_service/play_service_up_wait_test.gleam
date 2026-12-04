@@ -16,7 +16,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
-import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
+import scripts/workflow/play_service/play_service_support.{type Scene} as support
 import scripts/workflow/play_service/play_service_update_support as update
 import simplifile
 import tools/owned_test

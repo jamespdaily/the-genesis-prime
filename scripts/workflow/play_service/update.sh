@@ -86,8 +86,9 @@
 # it has none) or of $state/held; the once-marker is $state/stale_lock_alerted or
 # stale_hold_alerted, removed when the lock or hold is gone.
 #
-# GENESIS_PLAY_UP_ATTEMPTS (default 300) and GENESIS_PLAY_POLL_SECONDS (default 1)
-# set how long a new container has to say its ready line; GENESIS_PLAY_WAIT_SECONDS
+# GENESIS_PLAY_UP_SECONDS (default 900, by the clock) and GENESIS_PLAY_POLL_SECONDS
+# (default 1, the sleep between asks) set how long a new container has to say its ready
+# line; the log says "came up after N s", how long it took; GENESIS_PLAY_WAIT_SECONDS
 # (default 10800) sets how long a deploy waits for game connections to close.
 #
 # Usage: update.sh
@@ -348,7 +349,7 @@ deploy() {
   run_server "genesis-play:$commit" "$commit" "$address"
   if wait_up; then
     echo "$commit" >"$state/good"
-    log "$commit came up"
+    log "$commit came up after $up_seconds s"
     prune_images "$commit" "$commit"
     return 0
   fi
