@@ -280,7 +280,7 @@ pub fn run_update(scene: Scene) -> Ran {
     scene:,
     script: installed_folder(scene) <> "/update.sh",
     extra: [
-      #("GENESIS_PLAY_UP_ATTEMPTS", "2"),
+      #("GENESIS_PLAY_UP_SECONDS", "2"),
       #("GENESIS_PLAY_POLL_SECONDS", "0"),
     ],
   )
