@@ -1016,6 +1016,77 @@ pub fn fights_on_sight_report(
   )
 }
 
+/// The coverage line for the creatures a player cannot target (Creature2 flags bit 0, no uiFlags
+/// bit 8) that have a stored attack row of their own (a creature_kind row above row 0, a
+/// creature_auto_attack row or a creature_special row) and a stored NonPlayer spawn at a faction
+/// Hostile to a player: how many creatures, how many spawn rows, and how many a kill objective
+/// names, with their Creature2 ids.
+pub fn strikers_report(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+  kind_rows kind_rows: List(creature_kind.Row),
+  special_rows special_rows: List(creature_special.Row),
+  auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  rows rows: List(Row),
+  factions factions: Factions,
+) -> List(String) {
+  // The default creature_kind row 0 names no Creature2 row, so it arms no creature.
+  let armed =
+    set.from_list(
+      list.flatten([
+        list.map(kind_rows, fn(row) { row.creature_id }),
+        list.map(special_rows, fn(row) { row.creature_id }),
+        list.map(auto_attack_rows, fn(row) { row.creature_id }),
+      ]),
+    )
+  let levels = faction_level.build(tables:)
+  let hostile_spawns =
+    list.filter(nonplayer_spawns(rows:), fn(spawn) {
+      let #(creature_id, own) = spawn
+      let hostile =
+        faction_level.hostile_to_players(
+          levels:,
+          faction_id: creature_faction.faction_for(
+            factions:,
+            creature2_id: creature_id,
+            own:,
+          ),
+        )
+      hostile.exile || hostile.dominion
+    })
+  let spawned = set.from_list(list.map(hostile_spawns, fn(spawn) { spawn.0 }))
+  let kill_named = combatant.kill_named(tables:, kills:)
+  let ids =
+    creature2.all(tables)
+    |> list.filter(fn(creature) {
+      combatant.untargetable(creature:)
+      && !combatant.drawn_dead(creature:)
+      && set.contains(armed, creature.id)
+      && set.contains(spawned, creature.id)
+    })
+    |> list.map(fn(creature) { creature.id })
+    |> list.sort(int.compare)
+  let named = list.filter(ids, set.contains(kill_named, _))
+  let id_list = fn(ids: List(Int)) {
+    "Creature2 ids " <> string.join(list.map(ids, int.to_string), ", ")
+  }
+  let ours = set.from_list(ids)
+  [
+    "Creatures a player cannot target that the retail record gives an attack row and that spawn at a faction Hostile to a player: creatures "
+    <> int.to_string(list.length(ids))
+    <> ", spawns "
+    <> int.to_string(
+      list.count(hostile_spawns, fn(spawn) { set.contains(ours, spawn.0) }),
+    )
+    <> ", kill-named "
+    <> int.to_string(list.length(named))
+    <> " ("
+    <> id_list(named)
+    <> "), "
+    <> id_list(ids),
+  ]
+}
+
 /// The plan of a content load, over the stored spawn rows and the table rows it reads: what
 /// the load and the coverage measure both derive.
 pub fn plan_of_rows(

@@ -84,8 +84,13 @@ pub fn area_pickable(
   kill_named kill_named: Set(Int),
   creature creature: Creature2,
 ) -> Bool {
-  int.bitwise_and(creature.ui_flags, drawn_dead_flag) == 0
-  || set.contains(kill_named, creature.id)
+  !drawn_dead(creature:) || set.contains(kill_named, creature.id)
+}
+
+/// Whether the client draws the creature of the Creature2 row as a lying body (its uiFlags have
+/// bit 8).
+pub fn drawn_dead(creature creature: Creature2) -> Bool {
+  int.bitwise_and(creature.ui_flags, drawn_dead_flag) != 0
 }
 
 /// Whether a player cannot target the creature of the Creature2 row (its flags have bit 0).
@@ -224,7 +229,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures that cannot be attacked and strike",
-      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows (unless a prop, Jabbit or Splorg, which never strikes), and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
+      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to such creatures that are hostile to a player and spawned in the world database; the coverage run counts them, with those a kill objective names, which fight whatever the rows (unless a prop, Jabbit or Splorg, which never strikes), and the test over them lists them by Creature2 id; in a database without the retail rows the others strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
