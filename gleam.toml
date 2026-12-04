@@ -109,6 +109,7 @@ effectful_modules = [
   { module = "genesis_prime/root/content/terrain", reason = "reads each asset's ground files from the terrain folder and puts the worlds' grounds in persistent terms" },
   { module = "genesis_prime/root/content/creature_kind", reason = "runs the creature_kind table's one query on the load's pool and puts the kinds in a persistent term" },
   { module = "genesis_prime/root/content/creature_special", reason = "runs the creature_special table's one query on the load's pool" },
+  { module = "genesis_prime/root/content/creature_names", reason = "reads the client's text file in a process of its own that ends with the lookups, so the 52 MB file is not kept" },
   { module = "genesis_prime/root/content/creature_auto_attack", reason = "runs the creature_auto_attack table's one query on the load's pool" },
   { module = "genesis_prime/root/content/creature_faction", reason = "runs the creature_faction table's one query on the load's pool and puts the factions in a persistent term" },
   { module = "genesis_prime/root/content/game_number", reason = "runs the game_number table's one query on the load's pool and puts the numbers in a persistent term" },

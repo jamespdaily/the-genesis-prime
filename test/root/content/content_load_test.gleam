@@ -1946,23 +1946,23 @@ pub fn a_species_word_creature_and_a_turret_with_no_row_start_with_their_family_
 
 pub fn a_name_only_the_language_file_holds_gives_the_species_attack_at_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Creature2 1939 (a Jabbit, race 259) has no species word in its description and no retail
-  // look, so the plan judges it to never strike; a name text with the word, as the client's
-  // en-US.bin holds for the Vinds, gives it the Vind's attack. One spawn of it a player can attack.
+  // Creature2 24051 (a Venombite Hatchling, race 149, archetype 10) holds no species word in its
+  // description and no weapon, and no retail creature shares its look; its name text, "Venombite
+  // Spider", is the client's (en-US.bin). One spawn of it a player can attack.
   let database = database_support.new_database(on: database_support.shared())
   content_support.change(
     database:,
-    sql: row_showing(world: 3460, row: 914, creature: 1939, display: 21_502),
+    sql: row_showing(world: 3460, row: 914, creature: 24_051, display: 21_687),
   )
   let #(unnamed, unnamed_key) = content_support.load_named(database:, names: [])
   assert unnamed == Ok(Nil) as "a database with the spawn loads"
-  assert spells_of_load(key: unnamed_key, creature: 1939) == [5649]
-    as "with no name, the creature has only the default kind's punch"
+  assert spells_of_load(key: unnamed_key, creature: 24_051) == [5649]
+    as "with no name, the creature keeps the default punch"
   let #(named, named_key) =
-    content_support.load_named(database:, names: [#(1939, "Singed Vind")])
+    content_support.load_named(database:, names: [#(24_051, "Venombite Spider")])
   assert named == Ok(Nil) as "the same database loads with the name"
-  assert spells_of_load(key: named_key, creature: 1939) == [339]
-    as "with the name the file gives, it strikes with the Vind's attack"
+  assert spells_of_load(key: named_key, creature: 24_051) == [6651, 6652]
+    as "with the name the file gives, it strikes with the Spider's attack"
 }
 
 pub fn a_missing_language_file_stops_the_load_with_its_path_test() -> Nil {

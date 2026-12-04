@@ -147,6 +147,7 @@ load_environment() {
   require_value GENESIS_PLAY_PGPASSWORD "set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres) in $home/env.sh; scripts/workflow/play_service/install.sh makes it"
   tables=${GENESIS_TABLE_DIR:-$home/tables}
   terrain=${GENESIS_TERRAIN_DIR:-$home/terrain}
+  client_files=${GENESIS_CLIENT_FILES_DIR:-$home/client-files}
   PGPASSWORD=$GENESIS_PLAY_PGPASSWORD
   POSTGRES_PASSWORD=$GENESIS_PLAY_PGPASSWORD
   export PGPASSWORD POSTGRES_PASSWORD GENESIS_PLAY_ACCOUNT GENESIS_RECORD_ACCOUNTS
@@ -513,7 +514,7 @@ run_server() {
   podman run -d --replace --name "$server_container" --network "$network" \
     --restart=on-failure:5 --memory "$server_memory_limit" --stop-timeout 60 \
     -p 6600:6600 -p 23115:23115 -p "$game_port:$game_port" \
-    -v "$tables:/tables:ro" -v "$terrain:/terrain:ro" -v "$home/sittings:/sittings" \
+    -v "$tables:/tables:ro" -v "$terrain:/terrain:ro" -v "$client_files:/client-files:ro" -v "$home/sittings:/sittings" \
     --label "genesis.revision=$revision" --label "genesis.address=$address" \
     -e PGHOST="$postgres_container" -e PGPORT=5432 -e PGUSER=postgres \
     -e PGDATABASE="$play_database" -e PGPASSWORD \

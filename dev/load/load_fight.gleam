@@ -32,7 +32,8 @@
 //// The environment is the server's own: PGHOST, PGPORT, PGUSER, PGPASSWORD and
 //// PGDATABASE name a migrated database, whose 27 Virtual Defense Daguns (Creature2
 //// 73465) of migration 0008 stand in World 3460; GENESIS_TABLE_DIR names the client's
-//// tables and GENESIS_TERRAIN_DIR the ground's. The server listens on no port of its
+//// tables, GENESIS_TERRAIN_DIR the ground's and GENESIS_CLIENT_FILES_DIR the folder of the
+//// client's en-US.bin. The server listens on no port of its
 //// own (port 0), so another server may be running.
 ////
 //// The server's whole tree runs in this node, with the strike deadlines recorded

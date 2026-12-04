@@ -3,9 +3,14 @@
 
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
+import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/dict.{type Dict}
+import gleam/erlang/process
 import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// Why the names cannot be read.
@@ -31,12 +36,34 @@ pub fn describe(failure failure: Failure) -> String {
 }
 
 /// The names of the creatures the plan reaches, by Creature2 id, from the language file at
-/// `file`; a creature the file has no text for is left out.
+/// `file`; a creature the file has no text for is left out. The file is read inside a process
+/// of its own that ends with the lookups, so the 52 MB binary is not kept past them; only the
+/// few names come back.
 pub fn read(
-  file _file: String,
-  tables _tables: store.Tables,
-  named _named: Set(Int),
-  spawn_rows _spawn_rows: List(Row),
+  file file: String,
+  tables tables: store.Tables,
+  named named: Set(Int),
+  spawn_rows spawn_rows: List(Row),
 ) -> Result(Dict(Int, String), Failure) {
-  Ok(dict.new())
+  let ids = creature_attack_guess.name_ids(tables:, named:, spawn_rows:)
+  let reply = process.new_subject()
+  process.spawn(fn() { process.send(reply, names_in(file:, ids:)) })
+  process.receive_forever(reply)
+}
+
+fn names_in(
+  file file: String,
+  ids ids: Dict(Int, Int),
+) -> Result(Dict(Int, String), Failure) {
+  use language <- result.try(
+    language_file.read_file(file:) |> result.map_error(File),
+  )
+  list.try_fold(dict.to_list(ids), dict.new(), fn(found, entry) {
+    let #(creature_id, text_id) = entry
+    case language_file.text(file: language, text_id:) {
+      Error(refusal) -> Error(Text(creature_id:, text_id:, refusal:))
+      Ok(None) -> Ok(found)
+      Ok(Some(name)) -> Ok(dict.insert(found, creature_id, name))
+    }
+  })
 }

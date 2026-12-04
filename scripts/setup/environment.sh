@@ -7,7 +7,8 @@
 # Where the client is installed it also names GENESIS_TABLE_DIR, the folder
 # scripts/setup/extract_tables.py fills with the client's game tables (default
 # $GENESIS_HOME/tables), and GENESIS_TERRAIN_DIR, the folder scripts/data/terrain_extract.py fills
-# with the ground files (default $GENESIS_HOME/terrain); env.sh may set either first.
+# with the ground files (default $GENESIS_HOME/terrain), and GENESIS_CLIENT_FILES_DIR, the folder
+# that holds the client's en-US.bin (default $GENESIS_HOME/client-files); env.sh may set any first.
 genesis_home=${GENESIS_HOME:-$HOME/.genesis-prime}
 if [ -f "$genesis_home/env.sh" ]; then
   . "$genesis_home/env.sh"
@@ -17,6 +18,8 @@ if [ "${GENESIS_NO_CLIENT:-}" != 1 ]; then
   export GENESIS_TABLE_DIR
   GENESIS_TERRAIN_DIR=${GENESIS_TERRAIN_DIR:-$genesis_home/terrain}
   export GENESIS_TERRAIN_DIR
+  GENESIS_CLIENT_FILES_DIR=${GENESIS_CLIENT_FILES_DIR:-$genesis_home/client-files}
+  export GENESIS_CLIENT_FILES_DIR
 fi
 # Every VM started from a shell that loaded this file (the test VMs and the development
 # servers) keeps each process's message queue off its heap (+hmqd off_heap): the VM's abort

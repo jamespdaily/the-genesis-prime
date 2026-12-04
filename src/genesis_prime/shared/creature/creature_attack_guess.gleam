@@ -883,9 +883,11 @@ pub fn plan(
       })
     })
   let candidates =
-    set.union(set.from_list(dict.keys(spawn_factions)), named)
-    |> set.union(summoned)
-    |> set.to_list
+    reached(
+      spawned: set.from_list(dict.keys(spawn_factions)),
+      named:,
+      summoned:,
+    )
     |> list.sort(int.compare)
     |> list.filter_map(fn(creature_id) {
       creature2.get(tables:, id: id.Creature2Id(creature_id))
@@ -946,11 +948,34 @@ pub fn plan(
 /// has a Creature2 row. The shell reads exactly these texts from the client's text file and
 /// hands them to `plan_of_rows` as `names`.
 pub fn name_ids(
-  tables _tables: table_store.Tables,
-  named _named: Set(Int),
-  spawn_rows _spawn_rows: List(Row),
+  tables tables: table_store.Tables,
+  named named: Set(Int),
+  spawn_rows spawn_rows: List(Row),
 ) -> Dict(Int, Int) {
-  dict.new()
+  reached(
+    spawned: set.from_list(
+      list.map(nonplayer_spawns(rows: spawn_rows), fn(spawn) { spawn.0 }),
+    ),
+    named:,
+    summoned: summoned_creatures(tables:),
+  )
+  |> list.filter_map(fn(creature_id) {
+    creature2.get(tables:, id: id.Creature2Id(creature_id))
+    |> result.map(fn(creature) {
+      #(creature.id, creature.localized_text_id_name)
+    })
+  })
+  |> dict.from_list
+}
+
+/// The Creature2 ids the plan can judge, before the Creature2 table drops the ones with no row:
+/// the creatures with a stored spawn, those `named` and those `summoned`.
+fn reached(
+  spawned spawned: Set(Int),
+  named named: Set(Int),
+  summoned summoned: Set(Int),
+) -> List(Int) {
+  set.union(spawned, named) |> set.union(summoned) |> set.to_list
 }
 
 /// The Creature2 id and faction of each stored spawn row the server starts as a NonPlayer, the

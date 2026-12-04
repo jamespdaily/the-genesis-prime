@@ -28,6 +28,7 @@
 ////   (`genesis_prime/shared/combat/area.faces`).
 
 import bots/sitting_bot/sql
+import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type ClassId, ClassId, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
@@ -43,7 +44,6 @@ import gleam/result
 import gleam/string
 import pog
 import tools/dev_database
-import genesis_prime/data/language_file.{type LanguageFile}
 import tools/table_folder
 
 /// The client's tables as the server loads them, and the language file that

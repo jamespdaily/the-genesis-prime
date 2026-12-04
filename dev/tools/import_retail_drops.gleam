@@ -22,6 +22,7 @@
 
 import argv
 import envoy
+import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id}
@@ -39,7 +40,6 @@ import gleam/set
 import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
-import genesis_prime/data/language_file
 import tools/retail_creature_drops
 import tools/retail_creature_spell
 import tools/retail_drop_import.{DryRun, Write}
