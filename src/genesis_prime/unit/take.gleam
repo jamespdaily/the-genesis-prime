@@ -40,12 +40,14 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/life as connection_life
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
@@ -63,6 +65,7 @@ import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/sight/visibility_check
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
+import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_timer
@@ -351,7 +354,8 @@ fn begun(
     Entering(..), Entered -> {
       let #(unit, standing) =
         connection_casting.standing_changed(entered: unit, rules:, now:)
-      #(unit, list.append(burst, standing))
+      let #(unit, sprinting) = arrived(entered: unit, rules:, now:)
+      #(unit, list.flatten([burst, standing, sprinting]))
     }
     Entering(..), Entering(..)
     | Entering(..), Ended
@@ -360,6 +364,25 @@ fn begun(
     | Ended, _
     | Stopped, _
     -> #(unit, burst)
+  }
+}
+
+/// The player entered the world: a living player is out of combat, and its sprint rule starts
+/// (genesis_prime/shared/spell/sprint). A player that enters dead has no sprint.
+fn arrived(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case player_life.state(life: entered.life) {
+    player_life.Alive ->
+      sprint_step.took(
+        entered:,
+        rules:,
+        now:,
+        input: sprint_rule.Arrived(in_combat: False),
+      )
+    player_life.Dead -> #(entered, [])
   }
 }
 
@@ -390,7 +413,7 @@ fn intended(
       // The procs follow the movement's outs. A movement's `Moved`, `ZoneChanged` or
       // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
       // `chat.take` does) and no objective rule asks on them.
-      let #(moved, outs) =
+      let #(moved, outs, chosen) =
         movement_step.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =
         connection_casting.moved(
@@ -399,7 +422,17 @@ fn intended(
           now:,
           from: state.movement,
         )
-      #(raised, list.append(outs, procs))
+      let #(sprinting, sprint_outs) = case chosen {
+        Some(setting) ->
+          sprint_step.took(
+            entered: raised,
+            rules:,
+            now:,
+            input: sprint_rule.SettingChosen(setting:),
+          )
+        None -> #(raised, [])
+      }
+      #(sprinting, list.flatten([outs, procs, sprint_outs]))
     }
     intent_unit.Camping(camp:) -> camped(state:, rules:, asked: camp)
     intent_unit.Casting(cast:) ->
@@ -442,6 +475,13 @@ fn intended(
       }
     intent_unit.Dashing(kind:, direction:) ->
       dash_step.take_message(entered: state, rules:, kind:, direction:)
+    intent_unit.Sprinting(sprint:) ->
+      sprint_step.took(
+        entered: state,
+        rules:,
+        now:,
+        input: sprint_rule.KeyChanged(start: sprint.start == 1),
+      )
   }
 }
 

@@ -80,6 +80,7 @@ import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
@@ -323,6 +324,7 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(0x015C, client_message.Dash(message: Dash(direction: 4))),
     #(0x00DE, client_message.DashPress(message: DashPress(direction: 3))),
+    #(0x017E, client_message.Sprint(message: Sprint(start: 1))),
     #(
       0x00FB,
       client_message.ImpactSeverity(message: ImpactSeverity(

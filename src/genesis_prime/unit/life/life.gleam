@@ -90,6 +90,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting as connection_casting
+import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None}
@@ -291,8 +292,14 @@ pub fn carried(
     })
   let #(entered, resource_written) =
     connection_resource.life_effects(entered:, effects:)
+  let #(entered, sprint_written) =
+    sprint_step.life_followed(entered:, rules:, now:, effects:)
   let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
-  #(entered, list.flatten([written, resource_written, fired]), to_the_holocrypt)
+  #(
+    entered,
+    list.flatten([written, resource_written, sprint_written, fired]),
+    to_the_holocrypt,
+  )
 }
 
 /// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the

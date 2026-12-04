@@ -141,15 +141,16 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     list.filter(support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Write(..)) -> False
-        // The entry's passive cast tells the map each cast's news; the map relays it to the
-        // viewers (none here), and the cast's own tests hold it. Any other broadcast stays.
+        // The entry's passive cast and sprint cast tell the map each cast's news and the
+        // sprint's property 100 change; the map relays them to the viewers (none here), and
+        // the casts' own tests hold them. Any other broadcast stays.
         OwnEffect(step.Tell(
           request: connection_exchange.AskGame(exchange.TellBroadcast(
             news: unit_news.PeerNews(news:, ..),
             ..,
           )),
           ..,
-        )) -> !is_a_cast_news(news:)
+        )) -> !is_a_cast_news(news:) && !is_a_properties_change(news:)
         OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
           True
       }
@@ -165,6 +166,14 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
   assert support.asked(taken) == None
   assert !support.stops(taken)
+}
+
+/// Whether the news is a change of the unit's properties, which a cast's modifiers send.
+fn is_a_properties_change(news news: unit_news.News) -> Bool {
+  case news {
+    unit_news.PropertiesChanged(..) -> True
+    _ -> False
+  }
 }
 
 /// Whether the news is one of a cast's life: its start, go, misses, ticks, stack, targets

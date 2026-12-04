@@ -367,6 +367,7 @@ const owners = [
   #(InsideWorldMessage, 0x015A, Unit, []),
   #(InsideWorldMessage, 0x015C, Unit, []),
   #(InsideWorldMessage, 0x00DE, Unit, []),
+  #(InsideWorldMessage, 0x017E, Unit, []),
   #(InsideWorldMessage, 0x016F, Unit, []),
   // The fanfare of a level reads only the level, the unit's stat 10: the unit's.
   #(InsideWorldMessage, 0x07A5, Unit, []),

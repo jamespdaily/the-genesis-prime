@@ -199,3 +199,29 @@ pub fn two_deliveries_to_one_receiver_that_commute_at_a_scene_are_taken_in_one_o
   assert list.length(commuting) < 6
     as "A and B commute, so the orders that differ only in theirs are walked once"
 }
+
+pub fn the_walk_by_receiver_alone_merges_scenes_of_one_state_and_ends_in_the_states_of_every_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let scheduler =
+    scheduler_with(same_state: fn(first: Scene, second: Scene) {
+      state_of(scene: first) == state_of(scene: second)
+    })
+  let start =
+    Scene(
+      mail: [
+        plain(to: "R", from: "A", name: "from A"),
+        plain(to: "R", from: "B", name: "from B"),
+        plain(to: "R", from: "C", name: "from C"),
+      ],
+      taken: [],
+    )
+  let states = fn(scenes) {
+    list.map(scenes, fn(scene) { state_of(scene:) }) |> set.from_list
+  }
+  let merged = order_explorer.states_by_receiver(scheduler:, scene: start)
+  assert states(merged)
+    == states(order_explorer.orders_by_receiver(scheduler:, scene: start))
+    as "the merged walk ends in the states of every order of R's three messages"
+  assert list.length(merged) == 3
+    as "the six orders end in three states, A and B being one to R's state, so the walk keeps one scene for each"
+}

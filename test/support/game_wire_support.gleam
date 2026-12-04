@@ -70,6 +70,7 @@ import support/connection_rule_support as support
 import support/content_support
 import support/driven_time
 import support/fixture_tables
+import support/game_connection_support
 import support/late_sends_support
 import support/login_support
 import support/owned_key
@@ -468,6 +469,46 @@ pub fn two_players_enter_saved_each(
   first_acts first_acts: fn(game_client.Game, BitArray) ->
     #(List(Frame), BitArray),
 ) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health:,
+    second_health:,
+    first_acts:,
+    reads_the_sprint: True,
+  )
+}
+
+/// As `two_players_enter`, for a server whose maps hold their sends back until the test lets
+/// them go: the second player's sprint reaches the first only then, so the entry does not wait
+/// for it.
+pub fn two_players_enter_with_late_sends(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health: None,
+    second_health: None,
+    first_acts: fn(_, have) { #([], have) },
+    reads_the_sprint: False,
+  )
+}
+
+fn two_players_enter_reading(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+  first_health first_health: Option(Int),
+  second_health second_health: Option(Int),
+  first_acts first_acts: fn(game_client.Game, BitArray) ->
+    #(List(Frame), BitArray),
+  reads_the_sprint reads_the_sprint: Bool,
+) -> TwoEntered {
   let #(first, first_character) =
     new_player_at_level(
       started:,
@@ -516,6 +557,23 @@ pub fn two_players_enter_saved_each(
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
     game_client.next(game: first, have: first_have)
+  // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
+  // enters. Whether that start reaches the first before or after the map's create of the second
+  // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
+  // beyond the create; before it, the create lists the sprint among its casts and no start
+  // follows.
+  let first_have = case reads_the_sprint && !lists_the_sprint(seen_second) {
+    True -> {
+      let #(_sprint_property, first_have) =
+        game_client.read_message(
+          game: first,
+          have: first_have,
+          message_id: 0x093A,
+        )
+      first_have
+    }
+    False -> first_have
+  }
   TwoEntered(
     started:,
     first:,
@@ -528,6 +586,17 @@ pub fn two_players_enter_saved_each(
     first_have:,
     second_have:,
   )
+}
+
+/// Whether the frame is the create of a player that lists the sprint among its casts.
+fn lists_the_sprint(frame: Frame) -> Bool {
+  case game_client.player_created_in(frames: [frame]) {
+    Ok(created) ->
+      list.any(created.tail.casts, fn(cast) {
+        cast.spell4_id == game_connection_support.sprint_spell
+      })
+    Error(Nil) -> False
+  }
 }
 
 /// The results of the refusals (0x7fc) among the frames, in order.
