@@ -1462,7 +1462,9 @@ pub fn died(resources resources: Resources) -> #(Resources, List(Effect)) {
 }
 
 /// The player came back: the slot is set to its start, Focus to its pool and the dash and
-/// sprint energy to their maximum, each with a change when it moved.
+/// sprint energy to their maximum, each with a change when it moved. The fill of the dash
+/// and sprint energy on coming back is a guess, as the class slot's and Focus's is: no
+/// client row or record says what the client's unit holds after a return.
 pub fn came_back(resources resources: Resources) -> #(Resources, List(Effect)) {
   let #(resources, slot) =
     changed_to(
@@ -1496,11 +1498,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Dash energy",
-      missing: "the refill of the dash energy, 25 points a second in 250 ms ticks, and the factor of 1 a new player's refill is multiplied by are guesses, as the client's tables hold no refill rate and its default for the factor is 0; the maximum of 200 is read from the rows that disable a dash or add one",
+      missing: "the refill of the dash energy, 25 points a second in 250 ms ticks, and the factor of 1 a new player's refill is multiplied by are guesses, as the client's tables hold no refill rate and its default for the factor is 0; the maximum of 200 is read from the rows that disable a dash or add one; that a player who comes back holds the full dash energy is a guess too; a prerequisite of type 64 that names slot 7 reads 0 in place of the dash energy the client's unit holds",
     ),
     gap.Entry(
       area: "Sprint energy",
-      missing: "the maximum of 1000 a new player holds in full, the refill of 50 points a second in 250 ms ticks and the factor of 1 it is multiplied by are guesses, as the client's tables hold no value for property 9, no refill rate and its default for property 16 is 0; the combat sprint's cost of 25 and its stop of the refill (Spell4 1316) are not planned",
+      missing: "the maximum of 1000 a new player holds in full, the refill of 50 points a second in 250 ms ticks and the factor of 1 it is multiplied by are guesses, as the client's tables hold no value for property 9, no refill rate and its default for property 16 is 0; that a player who comes back holds the full sprint energy is a guess too; the combat sprint's cost of 25 and its stop of the refill (Spell4 1316) are not planned, so the energy refills in combat as well; a prerequisite of type 73 on vital 5 is not read and one of type 64 that names slot 0 reads 0 in place of the sprint energy the client's unit holds",
     ),
   ]
 }
