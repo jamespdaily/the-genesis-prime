@@ -14,6 +14,7 @@
 ////   (`CasterChangeStarts`, `CasterChangeEnds`).
 
 import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_news.{CastFinished}
 import genesis_prime/shared/unit/unit_properties
@@ -21,10 +22,10 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/spell/sprint_spell
 import gleam/dict
-import gleam/float
 import gleam/list
 import gleam/option.{None}
 import support/fixture_tables
+import support/place_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -94,10 +95,6 @@ fn speed_changes(effects effects: List(Effect)) -> List(#(Int, Float)) {
   })
 }
 
-fn near(value value: Float, wanted wanted: Float) -> Bool {
-  float.absolute_value(value -. wanted) <. 0.000001
-}
-
 pub fn sprint_cast_starts_as_0x7ff_without_0x7fd_and_no_global_cooldown_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, effects) = started(state: cast_state.new(), at: 1000)
@@ -143,7 +140,7 @@ pub fn sprint_cast_raises_property_100_by_half_and_its_end_restores_1_test() -> 
     as "x becomes x * 1.0 + 0.5: the 1.0 of a unit is 1.5"
   let #(_, ended) =
     cast.sprint_ended(cast: state, spell: sprint(), now: support.at(ms: 9000))
-  assert support.caster_change_ends(effects: ended) == [source]
+  assert list.contains(support.caster_change_ends(effects: ended), source)
     as "the end takes the modifier off, so property 100 is 1.0 again"
 }
 
@@ -153,7 +150,7 @@ pub fn sprint_cast_with_the_sprinter_prerequisite_raises_it_by_0_65_test() -> Ni
   let assert [#(effect_id, flat)] = speed_changes(effects:)
   assert effect_id == 213_333
     as "Prerequisite 22422 (type 129, comparison 1): the row for a caster holding the Sprinter special"
-  assert near(value: flat, wanted: 0.65)
+  assert place_support.near(left: flat, right: 0.65)
     as "sprint.spell_effects: dataBits03 1059481190 is 0.65"
   let #(_, without) = started(state: cast_state.new(), at: 1000)
   assert speed_changes(effects: without) == [#(213_328, 0.5)]
@@ -182,8 +179,8 @@ pub fn sprint_cast_ends_with_0x7fe_and_leaves_no_lingering_node_test() -> Nil {
 
 pub fn sprint_cast_replaces_another_of_stack_group_26_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert list.contains(sprint().groups, 26)
-    as "Spell4Base 1316's stack group is 26, whose cap is 1"
+  assert sprint().stack == lasting.Stack(group_id: 26, cap: 1)
+    as "Spell4 80529's stack group is 26, whose cap is 1"
   let #(state, first) = started(state: cast_state.new(), at: 1000)
   let assert [first_start] = support.started_in(effects: first)
   let #(state, second) = started(state:, at: 2000)
@@ -192,8 +189,10 @@ pub fn sprint_cast_replaces_another_of_stack_group_26_test() -> Nil {
   assert support.removed_targets(support.writes(effects: second))
     == [#(first_start.cast_id, [caster_unit])]
     as "a second cast of the group takes the first off the caster with a 0x811"
-  assert support.caster_change_ends(effects: second)
-    == [support.source_of(cast_id: first_start.cast_id, effect_id: 213_328)]
+  assert list.contains(
+    support.caster_change_ends(effects: second),
+    support.source_of(cast_id: first_start.cast_id, effect_id: 213_328),
+  )
     as "and the first's property change ends"
   assert dict.size(state.casts) + dict.size(state.lingering) == 1
     as "one sprint cast stands"

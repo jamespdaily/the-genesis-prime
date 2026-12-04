@@ -1617,6 +1617,11 @@ pub fn started_spells(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+/// Spell4 80529, "Sprint - Tier 2": the cast a living player starts out of combat at the default
+/// Sprint setting, which a begin's frames hold after the cast of the class's passive and of the
+/// worn items.
+pub const sprint_spell = 80_529
+
 /// The item level of each `spell_started` (0x07FF) among the frames, in order, with the Spell4
 /// id of its spell: what the start tells the client's buff tooltip in place of the player's level
 /// (`opcode.0x7ff.caster_item_level`).
@@ -1694,7 +1699,7 @@ pub fn created_for(
       ).1,
     )
     as "the player's connection builds the arriving viewer its unit_create_player"
-  unit
+  without_the_sprint_cast(unit:)
 }
 
 /// The `unit_create_player` (0x0262) the tests' player's connection builds for the arriving viewer
@@ -1716,7 +1721,23 @@ pub fn created_at(
     )
   let assert [PeerNews(news: Appeared(unit:, ..), ..)] = snapshot_items(taken)
     as "the player's connection builds the arriving viewer its unit_create_player"
-  unit
+  without_the_sprint_cast(unit:)
+}
+
+/// The unit without the sprint's cast in its list of live casts: a player out of combat at the
+/// default Sprint setting holds that cast, and the tests of other casts read the list without it.
+pub fn without_the_sprint_cast(
+  unit unit: UnitCreatePlayer,
+) -> UnitCreatePlayer {
+  UnitCreatePlayer(
+    ..unit,
+    tail: UnitCreateTail(
+      ..unit.tail,
+      casts: list.filter(unit.tail.casts, fn(cast) {
+        cast.spell4_id != sprint_spell
+      }),
+    ),
+  )
 }
 
 /// A viewer connection that shows the unit 9.
@@ -2124,6 +2145,24 @@ pub fn broadcasts(
 /// The news a step tells the map to relay to the player's viewers, in order.
 pub fn news_broadcast(taken: ConnectionStep(Request)) -> List(News) {
   list.map(broadcasts(taken), fn(broadcast) { { broadcast.1 }.news })
+}
+
+/// The news a step tells the map to relay, in order, but for the sprint's own: its cast's start,
+/// go and finish, and the change of property 100 its modifier makes. A player out of combat at
+/// the Sprint setting starts the cast and combat or a death ends it, so the step that does either
+/// tells the viewers those too; the sprint's tests hold them.
+pub fn news_broadcast_but_the_sprint(
+  taken: ConnectionStep(Request),
+) -> List(News) {
+  list.filter(news_broadcast(taken), fn(news) {
+    case news {
+      unit_news.CastStarted(..)
+      | unit_news.CastWent(..)
+      | unit_news.CastFinished(..)
+      | unit_news.PropertiesChanged(..) -> False
+      _ -> True
+    }
+  })
 }
 
 /// The effects of a step that are no log line: what the step does beyond saying something.

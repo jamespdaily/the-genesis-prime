@@ -92,6 +92,6 @@ pub fn shell_carries_out_the_sprint_effects_in_order_0x7ff_then_0x93a_test() -> 
   assert sprint_frames(outs: started) == [0x07FF, 0x093A]
     as "the cast starts, then the change of property 100 follows"
   let #(_, ended) = key(state: unit, start: 0)
-  assert sprint_frames(outs: ended) == [0x07FE, 0x093A]
-    as "the release ends the cast, then the change comes off"
+  assert sprint_frames(outs: ended) == [0x093A, 0x07FE]
+    as "the release takes the change off, then ends the cast, as the cast rule ends a cast (`live_ended`: modifiers first)"
 }

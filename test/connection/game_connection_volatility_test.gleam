@@ -548,6 +548,9 @@ fn is_cast_or_combat_news(news: unit_news.News) -> Bool {
     | unit_news.CastStackRemoved(..)
     | unit_news.CastInterrupted(..)
     | unit_news.CombatState(..) -> True
+    // Combat ends the sprint cast, which gives the speed property (100) back.
+    unit_news.PropertiesChanged(properties:) ->
+      list.all(properties, fn(property) { property.property_id == 100 })
     _ -> False
   }
 }
@@ -573,7 +576,7 @@ pub fn a_viewer_of_the_engineer_is_told_42148s_cast_and_never_the_volatility_tes
   })
     as "the map is told 42148's start to relay to the viewer, which writes it as 0x7ff for a caster it shows (opcode.0x7ff)"
   assert list.all(told_viewer, is_cast_or_combat_news)
-    as "everything the map is told of the Engineer's blast is a cast's news or the combat flag's: no news carries a class resource, which 0x935 sets for the player's own client alone (class_resource header)"
+    as "everything the map is told of the Engineer's blast is a cast's news, the combat flag's or the sprint's speed property: no news carries a class resource, which 0x935 sets for the player's own client alone (class_resource header)"
   assert list.length(changes(steps)) == 1
     as "the one 0x935 of the run is written to the player's own client"
 }

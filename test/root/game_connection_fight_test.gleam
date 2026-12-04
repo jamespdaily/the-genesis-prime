@@ -681,7 +681,7 @@ pub fn a_creatures_threat_sets_the_combat_flag_and_streams_the_place_now_and_eac
     )
   assert combat_states(threatened) == [#(5, 1)]
     as "0x89a (P, 1) to the player's own client: its unit 5, in combat"
-  assert game_connection_support.news_broadcast(threatened)
+  assert game_connection_support.news_broadcast_but_the_sprint(threatened)
     == [unit_news.CombatState(in_combat: True)]
     as "and to the map, for its viewers"
   assert game_connection_support.told_creatures(threatened)
@@ -739,17 +739,20 @@ pub fn the_map_reporting_a_fighter_gone_clears_the_combat_flag_test() -> Nil {
     as "the creature crashed mid-fight: its Gone is its release, and 0x89a (P, 0) follows with no fighter left"
 }
 
-/// The 0x89a the step writes, as the unit and its in-combat bit.
+/// The 0x89a the step writes, as the unit and its in-combat bit. The sprint's own cast frames
+/// (0x7ff, 0x7f4, 0x7fe, 0x93a) ride beside them and are left out.
 fn combat_states(taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
-  list.map(
-    game_connection_support.heard(taken, game_connection_support.keyed()),
-    fn(frame) {
-      let assert Frame(message_id: 0x089A, body:) = frame
-        as "only 0x89a written"
-      let assert Ok(state) = unit_combat_state.decode(body) as "0x89a decodes"
-      #(state.unit_id, state.in_combat)
-    },
-  )
+  let frames =
+    game_connection_support.heard(taken, game_connection_support.keyed())
+  let sprint_frames = [0x07FF, 0x07F4, 0x07FE, 0x093A]
+  frames
+  |> list.filter(fn(frame) { !list.contains(sprint_frames, frame.message_id) })
+  |> list.map(fn(frame) {
+    let assert Frame(message_id: 0x089A, body:) = frame
+      as "only 0x89a written besides the sprint's cast frames"
+    let assert Ok(state) = unit_combat_state.decode(body) as "0x89a decodes"
+    #(state.unit_id, state.in_combat)
+  })
 }
 
 pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connections_sequence_number_test() -> Nil {
@@ -2168,7 +2171,10 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
     let #(alive, woke) =
       game_connection_support.read(dead, game_connection_support.wake_here())
     assert game_connection_support.written_ids(woke)
-      == [0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247]
+      == [
+        0x092F, 0x0938, 0x088C, 0x01B3, 0x0355, 0x0636, 0x0247, 0x07FF, 0x07F4,
+        0x093A,
+      ]
       as { "class " <> int.to_string(class_id) <> " comes back by Wake Here" }
     let #(_, struck) =
       game_connection_support.feed(
@@ -2216,7 +2222,9 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
       taken:,
       outcome: step.Answer(FromGame(FromMap(joined))),
     )
-  assert game_connection_support.written_ids(burst)
+  assert game_client.without_passive_cast(
+      ids: game_connection_support.written_ids(burst),
+    )
     == game_client.holocrypt_entry_ids()
     as "the Spellslinger comes back at the Holocrypt: the entry burst, with no second 0x25E (opcode.0x25e.entry_order)"
 }

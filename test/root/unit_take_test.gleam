@@ -30,6 +30,7 @@ import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
@@ -37,7 +38,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{LogDebug, TimerId}
+import genesis_prime/platform/step/step.{type Now, LogDebug, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
@@ -49,6 +50,7 @@ import genesis_prime/shared/player/character_address.{
 }
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -70,10 +72,11 @@ import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report
-import genesis_prime/unit/rules.{UnitRules}
+import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
+import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
@@ -536,6 +539,19 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       ),
     ),
     #(
+      "Sprinting",
+      unit,
+      unit_input.Intended(
+        intent: intent_unit.Sprinting(sprint: Sprint(start: 1)),
+      ),
+      sprint_step.took(
+        entered: unit,
+        rules:,
+        now:,
+        input: sprint_rule.KeyChanged(start: True),
+      ),
+    ),
+    #(
       "Copy",
       unit,
       from_character(unit_message.Copy(
@@ -600,10 +616,14 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
         block: [],
         quests: unit_take_support.loaded_quests(),
       )),
-      unit_entry.begin(
-        state: starting,
-        from: unit_take_support.the_character(),
-        block: [],
+      with_the_standing_and_the_sprint(
+        begun: unit_entry.begin(
+          state: starting,
+          from: unit_take_support.the_character(),
+          block: [],
+          rules:,
+          now:,
+        ),
         rules:,
         now:,
       ),
@@ -1113,16 +1133,40 @@ fn the_matrix() -> List(
       )),
       Burst,
       fn(unit: unit_state.State) {
-        unit_entry.begin(
-          state: unit,
-          from: unit_take_support.the_character(),
-          block: [],
+        with_the_standing_and_the_sprint(
+          begun: unit_entry.begin(
+            state: unit,
+            from: unit_take_support.the_character(),
+            block: [],
+            rules:,
+            now:,
+          ),
           rules:,
           now:,
         )
       },
     ),
   ]
+}
+
+/// What `take` makes of a `Begin` that ends the entry: the burst, then the standing spells and
+/// the sprint of the arrival.
+fn with_the_standing_and_the_sprint(
+  begun begun: #(unit_state.State, List(Out)),
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let #(unit, burst) = begun
+  let #(unit, standing) =
+    connection_casting.standing_changed(entered: unit, rules:, now:)
+  let #(unit, sprinting) =
+    sprint_step.took(
+      entered: unit,
+      rules:,
+      now:,
+      input: sprint_rule.Arrived(in_combat: False),
+    )
+  #(unit, list.flatten([burst, standing, sprinting]))
 }
 
 /// Each kind of input in each stage: an `Entering` unit changes its state as an entered one does

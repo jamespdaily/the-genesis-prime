@@ -35,8 +35,8 @@ pub fn connection_routes_0x17e_to_the_sprint_rule_test() -> Nil {
         body: message_support.packed([#(1, 1)]),
       ),
     )
-  assert connection_support.written_ids(pressed) == [0x07FF, 0x093A]
-    as "at Run the 0x17E 1 writes the cast's start and the change of property 100"
+  assert connection_support.written_ids(pressed) == [0x07FF, 0x07F4, 0x093A]
+    as "at Run the 0x17E 1 writes the cast's start, its go (castTime 0) and the change of property 100"
   let #(_, released) =
     connection_support.read(
       state:,
@@ -45,6 +45,6 @@ pub fn connection_routes_0x17e_to_the_sprint_rule_test() -> Nil {
         body: message_support.packed([#(1, 0)]),
       ),
     )
-  assert connection_support.written_ids(released) == [0x07FE, 0x093A]
-    as "the 0x17E 0 writes the cast's end and the change taken off"
+  assert connection_support.written_ids(released) == [0x093A, 0x07FE]
+    as "the 0x17E 0 writes the change taken off, then the cast's end, as the cast rule ends a cast (`live_ended`: modifiers first)"
 }

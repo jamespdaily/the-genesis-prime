@@ -468,6 +468,46 @@ pub fn two_players_enter_saved_each(
   first_acts first_acts: fn(game_client.Game, BitArray) ->
     #(List(Frame), BitArray),
 ) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health:,
+    second_health:,
+    first_acts:,
+    reads_the_sprint: True,
+  )
+}
+
+/// As `two_players_enter`, for a server whose maps hold their sends back until the test lets
+/// them go: the second player's sprint reaches the first only then, so the entry does not wait
+/// for it.
+pub fn two_players_enter_with_late_sends(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health: None,
+    second_health: None,
+    first_acts: fn(_, have) { #([], have) },
+    reads_the_sprint: False,
+  )
+}
+
+fn two_players_enter_reading(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+  first_health first_health: Option(Int),
+  second_health second_health: Option(Int),
+  first_acts first_acts: fn(game_client.Game, BitArray) ->
+    #(List(Frame), BitArray),
+  reads_the_sprint reads_the_sprint: Bool,
+) -> TwoEntered {
   let #(first, first_character) =
     new_player_at_level(
       started:,
@@ -516,6 +556,21 @@ pub fn two_players_enter_saved_each(
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
     game_client.next(game: first, have: first_have)
+  // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
+  // enters, which the first reads right after the second's unit appears (0x7ff, 0x7f4, then
+  // the 0x93a of property 100).
+  let first_have = case reads_the_sprint {
+    True -> {
+      let #(_sprint_property, first_have) =
+        game_client.read_message(
+          game: first,
+          have: first_have,
+          message_id: 0x093A,
+        )
+      first_have
+    }
+    False -> first_have
+  }
   TwoEntered(
     started:,
     first:,
