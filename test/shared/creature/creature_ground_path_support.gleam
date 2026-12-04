@@ -1,0 +1,65 @@
+//// What the tests of a creature's walk on the ground share
+//// (`genesis_prime/shared/creature/creature_ground_path`): a way to measure how far a path
+//// leaves the ground, and grounds of a plain shape.
+
+import data/world/terrain_support
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/terrain.{type NoGround}
+import genesis_prime/shared/creature/creature_ground_path.{type Height}
+import genesis_prime/shared/creature/creature_path
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/result
+
+/// A height that answers the same at every x and z.
+pub fn level(y y: Float) -> Height {
+  fn(_, _) { Ok(y) }
+}
+
+/// A height that depends on x alone and is linear between the points (x, y) given, in
+/// order of x; the first y before the first x and the last y after the last.
+pub fn by_x(points points: List(#(Float, Float))) -> Height {
+  fn(x, _z) { Ok(linear(points:, x:)) }
+}
+
+fn linear(points points: List(#(Float, Float)), x x: Float) -> Float {
+  case points {
+    [] -> 0.0
+    [#(_, y)] -> y
+    [#(x0, y0), #(x1, y1), ..rest] ->
+      case x <. x0 {
+        True -> y0
+        False ->
+          case x <=. x1 {
+            True -> y0 +. { y1 -. y0 } *. { x -. x0 } /. { x1 -. x0 }
+            False -> linear(points: [#(x1, y1), ..rest], x:)
+          }
+      }
+  }
+}
+
+/// The farthest the path through `places` is above or below the ground, over the path read
+/// every unit or less along each leg (the 3D length, so a steep leg is read as often as a flat
+/// one); the places with no ground are left out.
+pub fn worst_off(height height: Height, places places: List(Place)) -> Float {
+  list.window_by_2(places)
+  |> list.flat_map(fn(leg) {
+    let length = creature_path.distance(from: leg.0, to: leg.1)
+    let steps = int.max(1, float.truncate(float.ceiling(length)))
+    list.map(terrain_support.span(from: 0, to: steps), fn(step) {
+      creature_path.along(
+        from: leg.0,
+        to: leg.1,
+        fraction: int.to_float(step) /. int.to_float(steps),
+      )
+    })
+  })
+  |> list.filter_map(fn(at) { off(height:, at:) })
+  |> list.fold(0.0, float.max)
+}
+
+fn off(height height: Height, at at: Place) -> Result(Float, NoGround) {
+  height(start_place.x(at), start_place.z(at))
+  |> result.map(fn(ground) { float.absolute_value(start_place.y(at) -. ground) })
+}

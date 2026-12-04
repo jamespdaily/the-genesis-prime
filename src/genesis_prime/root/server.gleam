@@ -118,6 +118,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/connection/tell_route
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/terrain
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
@@ -151,6 +152,7 @@ import genesis_prime/platform/store/worker.{type Job}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
@@ -1150,6 +1152,7 @@ fn start_creature_process(
           ),
           numbers: content_game_number.numbers(world.spawns),
           route: route_of_start(world:, wanted:),
+          ground: ground_of_start(world:, wanted:),
         ),
         reach: creature_reach(world:, reach:, start:),
         directory: service.no_asks,
@@ -1202,6 +1205,19 @@ fn route_of_start(
   case wanted.spawn {
     spawn_source.Stored(id: spawn_id.SpawnId(id)) ->
       creature_route_book.key_of(content: world.spawns, spawn_id: id)
+    spawn_source.RunOnly(..) -> None
+  }
+}
+
+/// The ground a creature walks on: its world's, as the load put it, for a stored spawn; none for a
+/// run-only spawn (a development command's), which walks straight lines.
+fn ground_of_start(
+  world world: World,
+  wanted wanted: step.CreatureStart,
+) -> Option(terrain.Ground) {
+  case wanted.spawn {
+    spawn_source.Stored(..) ->
+      Some(content_terrain.world(key: world.spawns, world_id: wanted.map.world_id))
     spawn_source.RunOnly(..) -> None
   }
 }

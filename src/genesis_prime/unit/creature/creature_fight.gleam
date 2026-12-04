@@ -436,6 +436,7 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, type Special, Charged, Instant,
 }
+import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path.{
   type Circle, type Path, Circle, Routed, Running, Standing, Timed,
 }
@@ -484,6 +485,8 @@ import gleam/set.{type Set}
 ///   leave it turning, since they only stop its run).
 /// - `fights`: the creature takes part in combat (`creature_combat.Combat.fights`); one that does
 ///   not starts no fight, whoever approaches or strikes it.
+/// - `ground`: the height of the ground of the creature's world, which its chase and its walk home follow
+///   (genesis_prime/shared/creature/creature_ground_path); none keeps their straight lines.
 /// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is
 ///   centred where it was first hit and not at `home` (`State.leash_centre`); every other creature leashes
 ///   around `home`, as it always did.
@@ -507,6 +510,7 @@ pub type Fighter {
     turn_held: Bool,
     fights: Bool,
     patrols: Bool,
+    ground: Option(Height),
   )
 }
 
