@@ -15,7 +15,12 @@
 //// - **A creature whose ends are not on the ground keeps the straight path.** A start or an
 ////   end more than 2 off the ground, or with no ground under it, gives none: a flyer or a swimmer.
 //// - **The tolerance is 1 unit** [guess: the client names none; it keeps the path within 1 of
-////   the ground, under the 2 at which the client lifts].
+////   the ground at the places the ground is read, under the 2 at which the client lifts]. The
+////   ground is read once a unit along the chord and, where two neighbours differ by more than
+////   the tolerance (and beside such a pair), at each side and diagonal of a cell the chord
+////   crosses, where the terrain bends: there the path is within the tolerance all along it.
+////   Between two other samples the ground is not read, and the path can be farther from it
+////   (`creature_fight.gaps()`).
 //// - **A bridge or an object is not here.** The terrain alone is read
 ////   (genesis_prime/data/world/terrain): a spawn on a bridge or an object is put on the
 ////   ground below it, and `creature_fight.gaps()` states it.
@@ -133,12 +138,15 @@ fn bends(
   to to: Place,
   samples samples: List(Sample),
 ) -> List(Sample) {
-  let x = start_place.x(from)
-  let z = start_place.z(from)
-  let across = start_place.x(to) -. x
-  let down = start_place.z(to) -. z
-  let sides = [#(x, across), #(z, down)]
-  let diagonals = [#(x +. z, across +. down), #(x -. z, across -. down)]
+  let start_across = start_place.x(from)
+  let start_down = start_place.z(from)
+  let across = start_place.x(to) -. start_across
+  let down = start_place.z(to) -. start_down
+  let sides = [#(start_across, across), #(start_down, down)]
+  let diagonals = [
+    #(start_across +. start_down, across +. down),
+    #(start_across -. start_down, across -. down),
+  ]
   let pairs = list.window_by_2(samples)
   let steep =
     list.map(pairs, fn(pair) {
@@ -211,8 +219,20 @@ fn multiples(
   })
 }
 
+/// The place with its height put on the ground under it; the place as it is where there is no
+/// ground under it.
+pub fn put_on_the_ground(height height: Height, place place: Place) -> Place {
+  let across = start_place.x(place)
+  let down = start_place.z(place)
+  height(across, down)
+  |> result.map(fn(ground) {
+    start_place.moved(place:, x: across, y: ground, z: down)
+  })
+  |> result.unwrap(place)
+}
+
 /// Whether the place is within 2 of the ground under it; no ground under it is not.
-fn on_the_ground(height height: Height, place place: Place) -> Bool {
+pub fn on_the_ground(height height: Height, place place: Place) -> Bool {
   height(start_place.x(place), start_place.z(place))
   |> result.map(fn(ground) {
     float.absolute_value(start_place.y(place) -. ground) <=. lift_reach

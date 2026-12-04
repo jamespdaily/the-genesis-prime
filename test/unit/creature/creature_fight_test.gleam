@@ -11343,6 +11343,40 @@ pub fn a_chase_chord_is_a_polyline_and_the_stop_and_the_leash_clip_hold_on_the_l
     as "a via point outside the leash circle keeps the straight chase"
 }
 
+pub fn a_chase_down_into_a_hollow_stops_on_the_ground_and_follows_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The player stands at x = 25, 4 up the far side of a hollow that is 12 deep at x = 15, over ground that is
+  // 0 under the beast. The point 4 short of the player, on the line to it, is 3.9 over the ground there: with
+  // its end in the air the chase stayed a straight line through it.
+  let hollow = fn(x) {
+    case x <. 15.0 {
+      True -> -12.0 *. float.max(x, 0.0) /. 15.0
+      False -> -12.0 +. 8.0 *. { x -. 15.0 } /. 10.0
+    }
+  }
+  let ground = terrain_support.ground_along_x(height: hollow, areas: 1)
+  let #(_, aggro) =
+    tell(
+      state: beast_over(Some(ground)),
+      at_ms: 0,
+      message: creature.Approached(member: step.RingMember(
+        by: map_support.address(number: 2),
+        unit_id: unit_of(2),
+        place: map_spawn_support.standing(x: 25.0, y: -4.0),
+        seq: 1,
+        hit_radius: place_support.player_hit_radius,
+      )),
+    )
+  let assert Running(via: [_, ..], to:, ..) = path_sent(aggro)
+    as "the hollow makes the chase a polyline"
+  assert x_of(to) >. 20.0 && x_of(to) <. 25.0
+    as "which stops short of the player"
+  let assert Ok(under) =
+    terrain.height_at(ground:, x: x_of(to), z: start_place.z(to))
+    as "the ground is there"
+  assert start_place.y(to) == under as "and its end is on the ground"
+}
+
 pub fn leash_walk_route_return_and_fallback_each_send_via_points_test() -> Nil {
   use <- owned_test.run(60_000)
   // The leash walk of a beast with no route: from the circle's edge, 55 from its spawn point, home over a hill.
@@ -11499,7 +11533,9 @@ pub fn a_rejoin_arrives_at_the_route_walkers_time_and_a_ratio_over_1_25_keeps_th
   let ridge = route_return(ground: hilly(from: 60.0, to: 105.0, height: 40.0))
   let assert Running(via: [], speed: kept_speed, to: kept_to, ..) = ridge.path
     as "a ratio over 1.25 keeps the straight path"
-  assert kept_speed == straight_speed
+  // The chase now ends on the ground (0.125 up at the circle's edge), so it lasts 1 ms
+  // longer and the rejoin's speed, length over wait, is 9.996 where the level run had 10.
+  assert float.absolute_value(kept_speed -. straight_speed) <=. 0.01
     && float.absolute_value(
       x_of(creature_path.place_at(ridge.before, now_ms: ridge.arrives_at_ms))
       -. x_of(kept_to),

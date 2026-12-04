@@ -1,7 +1,9 @@
 //// The via points of a creature's chord over random smooth ground
 //// (`genesis_prime/shared/creature/creature_ground_path`): whatever the ground and the chord,
-//// the path through them stays within the tolerance of the ground, which is under the 2 at which
-//// the client lifts a unit to it (`unit.ground_lift` of the client facts).
+//// the path through them stays within the tolerance of the ground at the places it is read, a
+//// unit along each leg; the ground between two of those places is not read here. The tolerance
+//// is under the 2 at which the client lifts a unit to the ground (`unit.ground_lift` of the
+//// client facts).
 
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/creature_ground_path
@@ -34,6 +36,8 @@ fn corner() -> qcheck.Generator(#(Float, Float, Float)) {
   )
 }
 
+/// A random smooth ground and chord: the path is within 1 of the ground at the places a unit
+/// apart along its legs, and its points are on the ground.
 pub fn random_ground_and_chords_stay_within_one_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   use #(along_x, along_z, start, end) <- qcheck.given(qcheck.tuple4(
@@ -62,7 +66,7 @@ pub fn random_ground_and_chords_stay_within_one_unit_test() -> Nil {
   // 1 for the tolerance and 0.05 for the bend of the ground between two samples, which
   // is at most (8 * 0.15^2 * 2) / 8 for samples 1 apart.
   assert support.worst_off(height:, places:) <=. 1.05
-    as "the path stays within 1 unit of the ground: the creature is drawn on it"
+    as "the path stays within 1 unit of the ground at the places a unit apart"
   assert list.all(via, fn(point) {
     height(start_place.x(point), start_place.z(point))
     == Ok(start_place.y(point))

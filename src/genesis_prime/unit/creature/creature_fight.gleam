@@ -3187,14 +3187,19 @@ fn chase_to(
       speed: fighter.attack.run_speed,
       now_ms:,
     )
-  let path = case on_the_ground(path: straight, fighter:) {
+  let path = case
+    on_the_ground(
+      path: ending_on_the_ground(path: straight, target: target_place, fighter:),
+      fighter:,
+    )
+  {
     // A via point is on the ground, so it can lie outside a leash circle that the straight chord stays inside.
-    Running(via:, ..) as followed ->
+    Running(via: [_, ..] as via, ..) as followed ->
       case list.all(via, within(circle:, place: _)) {
         True -> followed
         False -> straight
       }
-    Standing(..) | Timed(..) | Routed(..) -> straight
+    Running(..) | Standing(..) | Timed(..) | Routed(..) -> straight
   }
   #(
     State(..state, path:),
@@ -3208,6 +3213,33 @@ fn chase_to(
 /// Whether the place is inside the circle.
 fn within(circle circle: Circle, place place: Place) -> Bool {
   creature_path.distance(from: circle.centre, to: place) <=. circle.radius
+}
+
+/// A straight run whose end is put on the ground under it when the target stands on the
+/// ground, so a chase down a slope or into a hollow, which stops short of the target on the
+/// line to it, in the air over the ground, can follow the ground to a stop on it. Any other
+/// path, a creature with no ground, and a target off the ground (a creature that flies to a
+/// player in the air) are as they were.
+fn ending_on_the_ground(
+  path path: Path,
+  target target: Place,
+  fighter fighter: Fighter,
+) -> Path {
+  case path, fighter.ground {
+    Running(from:, via: [], to:, started_ms:, speed:), Some(height) ->
+      case creature_ground_path.on_the_ground(height:, place: target) {
+        True ->
+          Running(
+            from:,
+            via: [],
+            to: creature_ground_path.put_on_the_ground(height:, place: to),
+            started_ms:,
+            speed:,
+          )
+        False -> path
+      }
+    Running(..), _ | Standing(..), _ | Timed(..), _ | Routed(..), _ -> path
+  }
 }
 
 /// A straight run that follows the ground instead: the same run through the via points of
@@ -3805,7 +3837,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "the walk home of a patroller to a routed path is not here: after a fight it stands at its spawn point and notices no player until its route is walked again",
+      missing: "a chase whose path along the ground has a point outside the leash circle stays a straight line, which the circle clips: a chase cut at the circle's edge on a slope runs through the air over it",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a ridge or a hollow that is narrower than a unit, between two places a unit apart that are alike in height and not beside a steep one, is not read: the walk can leave the ground there by more than the 2 at which the client lifts a unit to it",
+    ),
+    gap.Entry(
+      area: "Creature fights",
+      missing: "a patroller whose route has no meeting place within a minute walks to its spawn point and stands there; it does not take up its route again",
     ),
   ]
 }
