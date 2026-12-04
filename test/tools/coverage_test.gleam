@@ -1626,9 +1626,12 @@ pub fn the_gaps_text_names_the_species_and_turret_rules_their_marks_and_the_reje
 pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
-  // Creature2 51597 (Augmented Spiderling, archetype 11), 24066 (a Squirg) and 26068 (a
-  // turret, archetype 14) each stand once at a Hostile faction. The run reads the creatures'
-  // names through `names`, as the load does, and takes the rows the load reads.
+  // Creature2 51597 (Augmented Spiderling, archetype 11), 24066 (a Squirg), 24051 (a
+  // Venombite Hatchling) and 26068 (a turret, archetype 14) each stand once at a Hostile
+  // faction. The run reads the creatures' names through `names`, as the load does, and takes
+  // the rows the load reads. The Spiderling and the Squirg hold their word in their Creature2
+  // description (the Spiderling's name holds only "Spiderling", no whole-word match); only the
+  // Hatchling's word is in its name text alone.
   let tables = fixture_tables.shared()
   let row = fn(number, creature_id) {
     spawn_support.beast_row(number:)
@@ -1638,6 +1641,7 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
     dict.from_list([
       #(51_597, "Augmented Spiderling"),
       #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+      #(24_051, "Venombite Spider"),
       #(26_068, "Seismic Suppression Emitter"),
     ])
   let #(selected, derived) =
@@ -1655,7 +1659,12 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
       special_rows: [],
       auto_attack_rows: [],
       retail_rows: [],
-      spawn_rows: [row(1, 51_597), row(2, 24_066), row(3, 26_068)],
+      spawn_rows: [
+        row(1, 51_597),
+        row(2, 24_066),
+        row(3, 26_068),
+        row(4, 24_051),
+      ],
       kills: set.new(),
       clicks: set.new(),
       factions: creature_faction.none(),
@@ -1667,9 +1676,11 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
     |> result.map(fn(guess) { guess.spells })
   }
   assert spells(51_597) == Ok([35_002])
-    as "the run guesses the Augmented Spiderling's ranged spider attack from its name"
+    as "the run guesses the Augmented Spiderling's ranged spider attack from its description"
   assert spells(24_066) == Ok([32_651])
-    as "the run guesses the Squirg from its name, markup and all"
+    as "the run guesses the Squirg from its name, markup and all, which its description repeats"
+  assert spells(24_051) == Ok([6651, 6652])
+    as "the run guesses the Hatchling by the word only its name text holds"
   assert spells(26_068) == Ok([23_121])
     as "the run guesses the turret from its race"
   assert creature_kind.kind_of(kinds:, creature2_id: 51_597).attack_spell4_id
@@ -1696,16 +1707,16 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
       special_rows: [],
       auto_attack_rows: [],
       retail_rows: [],
-      spawn_rows: [row(1, 24_066)],
+      spawn_rows: [row(1, 24_051)],
       kills: set.new(),
       clicks: set.new(),
       factions: creature_faction.none(),
       names: dict.new(),
     )
-  assert list.any(without_names.1.guesses, fn(guess) {
-    guess.creature_id == 24_066 && guess.spells == [32_651]
+  assert !list.any(without_names.1.guesses, fn(guess) {
+    guess.creature_id == 24_051
   })
-    as "the same Squirg with no name is still guessed by the word in its Creature2 description"
+    as "the same Hatchling with no name text is no species guess: its description holds no word"
 }
 
 /// A punch line counted by its reason, not by the class its faction gives.
