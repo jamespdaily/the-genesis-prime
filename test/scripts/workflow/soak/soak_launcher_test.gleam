@@ -185,7 +185,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       let assert Ok(Nil) =
         simplifile.write(scene.fakes <> "/answers/server.hold", "")
       soak.plant_bot(scene:, number: 1, hold: True, status: 0)
-      let ran = soak.run(scene:, extra: [#("GENESIS_SOAK_READY_SECONDS", "1")])
+      let ran = soak.run(scene:, extra: [#("GENESIS_SOAK_READY_SECONDS", "3")])
       exited(ran:, status: 1, row:)
       event(scene:, words: "server not ready", row:)
       every_process_ended(
@@ -550,6 +550,7 @@ pub fn the_soak_launcher_alerts_a_lasting_failure_once_until_it_clears_test() ->
       <> soak.log_of(scene)
     }
   support.plant(scene:, key: "build", answer: support.quiet)
+  soak.plant_bot(scene:, number: 1, hold: False, status: 0)
   let past = run_to_the_copy(scene:, extra: [])
   exited(ran: past, status: 1, row: "the run gets past the build")
   let assert Ok(Nil) = simplifile.delete(soak.soak_folder(scene) <> "/cooldown")

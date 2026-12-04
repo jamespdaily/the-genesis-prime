@@ -6,7 +6,9 @@
 # One run, in order:
 #   1. reads ~/.genesis-prime/env.sh; refuses (the log says which name) when
 #      GENESIS_SOAK_SOURCE_DATABASE or GENESIS_SOAK_NEAR is not set, when the source is the play
-#      database genesis_play, or when GENESIS_SOAK_PGPORT is 5434 (the play Postgres container)
+#      database genesis_play, when GENESIS_SOAK_PGPORT is 5434 (the play Postgres container), or
+#      when erl, gleam, git, createdb, dropdb, psql or lsof is not on the PATH (launchd's PATH is
+#      the one install.sh wrote)
 #   2. ends with status 0, doing nothing, while a live session holds ~/.genesis-prime/live.lock
 #      or for an hour after a server that ended on its own (the file `cooldown`)
 #   3. takes the lock $soak/run.lock (a folder, its owner file the process id): a running
@@ -21,7 +23,8 @@
 #      source database, on the host Postgres (GENESIS_SOAK_PGHOST, default 127.0.0.1, and
 #      GENESIS_SOAK_PGPORT, default 5433, as GENESIS_SOAK_PGUSER, default postgres, with the
 #      password of $home/dev-postgres-ipv4-password), then migrates the copy; the source is never
-#      migrated, and a failed migration ends the run before any server
+#      migrated, and a failed migration ends the run before any server. The server and the bots
+#      use the same host and port, whatever env.sh exports as PGHOST, PGPORT and PGUSER
 #   8. prepares each sitting bot (`--prepare`) so the server can record its account, starts the
 #      server (soak/soak_server) with its output in server.log and waits for its ready line
 #      (GENESIS_SOAK_READY_SECONDS, default 900: the trial took 291 s); no line in time is the
@@ -44,7 +47,8 @@
 # recordings/, bot-N.log, alerted/}. The alarm rule's lines go to alarms.log once each, and one
 # line per alarm kind per run to Discord through the play service's `alert` (lib.sh), which
 # logs "no alert sent" when env.sh sets no channel. A failure of the launcher itself (a held
-# port, a failed build, copy or migration, no ready line) is alerted the same way, once.
+# port, a failed checkout, build, copy or migration, no ready line) is alerted once for each
+# step that fails (the file $soak/failure holds the step), until a later run gets past that step.
 #
 # Values a test sets, each a guess marked so: GENESIS_SOAK_RUN_ID, GENESIS_SOAK_BOT_COUNT (2),
 # GENESIS_SOAK_BOT_MINUTES (30), GENESIS_SOAK_POLL_SECONDS (5, may be fractional),
@@ -84,10 +88,20 @@ log() {
   if [ -t 1 ]; then printf '%s\n' "$line"; fi
 }
 
-# fail MESSAGE: logs it once, alerts once, and ends the run with status 1.
+# fail KIND MESSAGE: ends the run with status 1 and alerts the failure once. The message holds
+# the run's name and so is new at each start; the kind (the step that failed) is what is
+# kept, in $soak/failure, until `passed KIND` finds the step done. An alert Discord did not
+# take is tried again at the next start.
 fail() {
-  if [ "$(cat "$state/last_line" 2>/dev/null || true)" != "$1" ]; then alert "soak: $1" || true; fi
-  refuse "$1"
+  if [ "$(cat "$soak/failure" 2>/dev/null || true)" != "$1" ] && alert "soak: $2"; then
+    mkdir -p "$soak" && printf '%s' "$1" >"$soak/failure"
+  fi
+  refuse "$2"
+}
+
+# passed KIND: the step KIND is done, so a failure of it later is alerted again.
+passed() {
+  if [ "$(cat "$soak/failure" 2>/dev/null || true)" = "$1" ]; then rm -f "$soak/failure"; fi
 }
 
 now() { date +%s; }
@@ -116,6 +130,9 @@ early_slack=30
 [ -n "$near" ] || refuse "GENESIS_SOAK_NEAR is not set in $home/env.sh: name the character the bots stand near"
 [ "$source_database" != genesis_play ] || refuse "GENESIS_SOAK_SOURCE_DATABASE names genesis_play, the play server's database: the soak copies a host scratch database, never that one"
 [ "$pgport" != 5434 ] || refuse "GENESIS_SOAK_PGPORT is 5434, the play Postgres container's port: the soak uses the host Postgres, never that one"
+for tool in erl gleam git createdb dropdb psql lsof; do
+  command -v "$tool" >/dev/null 2>&1 || refuse "$tool is not on the PATH ($PATH): scripts/workflow/soak/install.sh puts the folders of the tools it finds on the agent's PATH"
+done
 read_config || refuse "$config_problem"
 checkout=$soak/repository
 
@@ -256,27 +273,30 @@ on_signal() {
 trap on_signal TERM INT
 
 # cleanup_old: recordings older than 3 days and run folders older than 14 days.
-find "$soak/runs" -mindepth 3 -maxdepth 3 -path '*/recordings/*' -mtime +3 -exec rm -rf {} + 2>/dev/null
-find "$soak/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
+find "$soak/runs" -mindepth 3 -maxdepth 3 -path '*/recordings/*' -mmin +4320 -exec rm -rf {} + 2>/dev/null
+find "$soak/runs" -mindepth 1 -maxdepth 1 -type d -mmin +20160 -exec rm -rf {} + 2>/dev/null
 
 if held=$(lsof -nP -iTCP:"$soak_ports" -sTCP:LISTEN 2>/dev/null) && [ -n "$held" ]; then
-  fail "a port is held ($soak_ports are the soak's): $(printf '%s' "$held" | head -n 1 | tr -s ' ')"
+  fail port "a port is held ($soak_ports are the soak's): $(printf '%s' "$held" | head -n 1 | tr -s ' ')"
 fi
+passed port
 
 mkdir -p "$run/recordings" "$run/alerted"
 log "run $run_id starts: $bots bots of $minutes minutes, ports $soak_ports"
 
 if [ ! -d "$checkout" ]; then
-  git clone --quiet "$remote" "$checkout" >>"$run/build.log" 2>&1 || { event "build failed: no clone"; fail "the checkout of $remote could not be made"; }
+  git clone --quiet "$remote" "$checkout" >>"$run/build.log" 2>&1 || { event "build failed: no clone"; fail checkout "the checkout of $remote could not be made"; }
 fi
 if ! { git -C "$checkout" fetch --quiet origin "$branch" && git -C "$checkout" reset --quiet --hard "origin/$branch"; } >>"$run/build.log" 2>&1; then
   event "build failed: the checkout could not be brought up to date"
-  fail "the checkout $checkout could not be brought up to date; see $run/build.log"
+  fail checkout "the checkout $checkout could not be brought up to date; see $run/build.log"
 fi
+passed checkout
 if ! (cd "$checkout" && gleam build) >>"$run/build.log" 2>&1; then
   event "build failed"
-  fail "the build failed; see $run/build.log"
+  fail build "the build failed; see $run/build.log"
 fi
+passed build
 
 PGHOST=$pghost
 PGPORT=$pgport
@@ -284,32 +304,41 @@ PGUSER=$pguser
 PGPASSWORD=$(cat "$home/dev-postgres-ipv4-password" 2>/dev/null || true)
 export PGHOST PGPORT PGUSER PGPASSWORD
 dropdb --if-exists -h "$pghost" -p "$pgport" -U "$pguser" "$scratch_database" >>"$run/copy.log" 2>&1 ||
-  fail "the old copy $scratch_database could not be dropped; see $run/copy.log"
+  fail copy "the old copy $scratch_database could not be dropped; see $run/copy.log"
 createdb -h "$pghost" -p "$pgport" -U "$pguser" -T "$source_database" "$scratch_database" >>"$run/copy.log" 2>&1 ||
-  fail "the copy of $source_database could not be made (is it in use?); see $run/copy.log"
+  fail copy "the copy of $source_database could not be made (is it in use?); see $run/copy.log"
+passed copy
 "$checkout/scripts/data/apply_migrations.sh" "$scratch_database" >>"$run/copy.log" 2>&1 ||
-  fail "the migrations failed on $scratch_database; see $run/copy.log"
+  fail migrate "the migrations failed on $scratch_database; see $run/copy.log"
+passed migrate
 
 # shellcheck source=/dev/null
 . "$checkout/scripts/setup/environment.sh"
+# env.sh was read again by the line above and sets PGHOST, PGPORT and PGUSER for the host's own
+# use: the server and the bots take the soak's, the Postgres the copy was made on.
+PGHOST=$pghost
+PGPORT=$pgport
+PGUSER=$pguser
+PGPASSWORD=$(cat "$home/dev-postgres-ipv4-password" 2>/dev/null || true)
 PGDATABASE=$scratch_database
 GENESIS_GAME_ADDRESS=127.0.0.1
 GENESIS_REALM_NAME=soak
 GENESIS_RECORD_DIR=$run/recordings
 ERL_CRASH_DUMP=$run/erl_crash.dump
-export PGDATABASE GENESIS_GAME_ADDRESS GENESIS_REALM_NAME GENESIS_RECORD_DIR ERL_CRASH_DUMP
-unset GENESIS_PLAY_ACCOUNT GENESIS_PLAY_PGPASSWORD GENESIS_PLAY_ADDRESS
+export PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE GENESIS_GAME_ADDRESS GENESIS_REALM_NAME GENESIS_RECORD_DIR ERL_CRASH_DUMP
+unset GENESIS_PLAY_ACCOUNT GENESIS_PLAY_PGPASSWORD GENESIS_PLAY_PASSWORD GENESIS_PLAY_ADDRESS
 
 accounts=
 for number in $bot_numbers; do
   prepared=$(cd "$checkout" && gleam run -m bots/sitting_bot -- --near "$near" --as "Soak Bot $number" --walk circle --minutes "$minutes" --prepare --ports "$soak_ports" 2>>"$run/bot-$number.log") ||
-    { event "prepare failed for bot $number"; fail "bot $number could not be prepared; see $run/bot-$number.log"; }
+    { event "prepare failed for bot $number"; fail prepare "bot $number could not be prepared; see $run/bot-$number.log"; }
   login=$(printf '%s\n' "$prepared" | sed -n 's/^prepared: list \([^ ]*\) in GENESIS_RECORD_ACCOUNTS.*/\1/p' | head -n 1)
-  [ -n "$login" ] || { event "prepare failed for bot $number"; fail "bot $number was prepared but named no account"; }
+  [ -n "$login" ] || { event "prepare failed for bot $number"; fail prepare "bot $number was prepared but named no account"; }
   accounts=${accounts:+$accounts,}$login
 done
 GENESIS_RECORD_ACCOUNTS=$accounts
 export GENESIS_RECORD_ACCOUNTS
+passed prepare
 
 set -m
 (cd "$checkout" && exec erl +S 6 +hmqd off_heap -noshell -pa build/dev/erlang/*/ebin -eval 'genesis_prime@@main:run(soak@soak_server)') >"$run/server.log" 2>&1 </dev/null &
@@ -375,9 +404,10 @@ case $? in
     event "server not ready"
     stop_process "$server_pid"
     server_pid=
-    fail "the server said no ready line in $ready_seconds s; see $run/server.log"
+    fail ready "the server said no ready line in $ready_seconds s; see $run/server.log"
     ;;
 esac
+passed ready
 
 # start_bot N: the bot on the soak's ports, in a group of its own.
 start_bot() {
