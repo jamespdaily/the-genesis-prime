@@ -35,7 +35,7 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/activate
 import gleam/bool
-import gleam/dict.{type Dict}
+import gleam/dict
 import gleam/float
 import gleam/list
 import gleam/result
@@ -290,12 +290,11 @@ fn nearest(
 /// For each place-counted objective with a place that no spawn of its group stands in,
 /// its id and the ids of those places, in id order: the places where reaching counts
 /// nothing, from the spawns the world's maps hold (the creatures and the static objects
-/// of every world).
+/// of every world), given as the `standings` of each world (`standings`).
 pub fn places_without_unit(
   tables tables: table_store.Tables,
-  worlds worlds: Dict(Int, spawn.WorldSpawns),
+  standings spawned: List(unit_standing.Standing),
 ) -> List(#(Int, List(Int))) {
-  let spawned = spawned_units(tables:, worlds:)
   list.filter_map(place_counted(tables:), fn(objective) {
     let empty =
       places(tables:, objective:)
@@ -319,33 +318,20 @@ pub fn places_without_unit(
   })
 }
 
-/// Every creature and static object the worlds' maps hold, as it would stand in a
+/// Every creature and static object one world's map holds, as it would stand in a
 /// picture.
-fn spawned_units(
+pub fn standings(
   tables tables: table_store.Tables,
-  worlds worlds: Dict(Int, spawn.WorldSpawns),
+  spawns world: spawn.WorldSpawns,
 ) -> List(unit_standing.Standing) {
-  dict.values(worlds)
-  |> list.flat_map(fn(world) {
-    list.append(
-      list.map(dict.values(world.by_id), fn(found) {
-        #(
-          found.creature_id,
-          found.faction_id,
-          found.checklist_index,
-          found.place,
-        )
-      }),
-      list.map(dict.values(world.objects), fn(found) {
-        #(
-          found.creature_id,
-          found.faction_id,
-          found.checklist_index,
-          found.place,
-        )
-      }),
-    )
-  })
+  list.append(
+    list.map(dict.values(world.by_id), fn(found) {
+      #(found.creature_id, found.faction_id, found.checklist_index, found.place)
+    }),
+    list.map(dict.values(world.objects), fn(found) {
+      #(found.creature_id, found.faction_id, found.checklist_index, found.place)
+    }),
+  )
   |> list.filter_map(fn(found) {
     let #(creature_id, faction_id, checklist_index, place) = found
     use row <- result.map(creature2.get(tables:, id: creature_id))

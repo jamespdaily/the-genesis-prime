@@ -623,120 +623,466 @@ pub fn select_routed(
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
 ) -> Selection {
   let catalog = catalog(tables:, kinds:, kills:)
-  let refused = fn(row: Row, error) {
-    let SpawnId(number) = row.id
-    Refused(refusal.Refusal(
-      table: "spawn",
-      row: refusal.RowId(number),
-      rule: describe(error:),
-    ))
-  }
   let #(_shared, judged_by_checks) =
     list.map_fold(rows, dict.new(), fn(shared, row) {
-      case
-        creature_unit_type_of(kinds:, row:),
-        static_object.unit_type_of(entity_type: row.entity_type)
-      {
-        Ok(creature_type), _ ->
-          case
-            load_checks(
-              catalog:,
-              formulas:,
-              kinds:,
-              vendor_creatures:,
-              shared:,
-              row: with_chosen_faction(factions:, row:),
-              has_override: has_chosen_faction(
-                factions:,
-                creature2_id: row.creature_id,
-              ),
-              unit_type: creature_type,
-            )
-          {
-            Error(error) -> #(shared, refused(row, error))
-            Ok(#(checked, shared)) -> #(shared, case left_out_of(checked:) {
-              Ok(reason) -> Excluded(row:, reason:)
-              Error(Nil) -> Started(checked:)
-            })
-          }
-        Error(Nil), Ok(unit_type) -> #(
-          shared,
-          case object_checks(catalog:, row:, unit_type:) {
-            Error(error) -> refused(row, error)
-            Ok(object) ->
-              case created_dead(object) {
-                True -> ObjectDead(row:)
-                False -> ObjectSent(row:, object:)
-              }
-          },
-        )
-        Error(Nil), Error(Nil) -> #(shared, Other(row:))
-      }
+      judge_row(
+        catalog:,
+        formulas:,
+        kinds:,
+        factions:,
+        vendor_creatures:,
+        shared:,
+        row:,
+      )
     })
-  let #(judged, loaded) =
-    visibility_judged(tables:, judged: judged_by_checks, refused:)
+  let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
   let indexes = checklist_indexes(tables:, judged:)
-  let started =
-    list.filter_map(judged, fn(one) {
-      case one {
-        Started(checked:) ->
-          Ok(
-            Checked(
-              ..checked,
-              spawn: Spawn(
-                ..checked.spawn,
-                checklist_index: index_of(indexes, checked.spawn.id),
-              ),
-            ),
-          )
-        Other(..)
-        | Excluded(..)
-        | Refused(..)
-        | ObjectSent(..)
-        | ObjectDead(..) -> Error(Nil)
-      }
-    })
-  let objects =
-    list.filter_map(judged, fn(one) {
-      case one {
-        ObjectSent(object:, ..) ->
-          Ok(
-            static_object.StaticObject(
-              ..object,
-              checklist_index: index_of(indexes, object.id),
-            ),
-          )
-        Started(..) | Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) ->
-          Error(Nil)
-      }
-    })
+  let started = started_in(judged:, indexes:)
+  let objects = sent_in(judged:, indexes:)
   Selection(
     worlds: worlds_of(started:, objects:, worlds: catalog.worlds, bound_of:),
-    refusals: list.filter_map(judged, fn(one) {
-      case one {
-        Refused(refusal) -> Ok(refusal)
-        Other(..)
-        | Excluded(..)
-        | Started(..)
-        | ObjectSent(..)
-        | ObjectDead(..) -> Error(Nil)
-      }
-    }),
-    out_of_range_levels: list.filter_map(started, fn(checked) {
-      case
-        checked.spawn.level < checked.creature.min_level
-        || checked.spawn.level > checked.creature.max_level
-      {
-        True -> Ok(checked.spawn.id)
-        False -> Error(Nil)
-      }
-    }),
+    refusals: refusals_in(judged),
+    out_of_range_levels: out_of_range_in(started),
     coverage: coverage_of(judged),
     visibility: visibility_index(
       loaded:,
       started: list.map(started, fn(checked) { checked.spawn }),
       objects:,
     ),
+  )
+}
+
+/// The judgement of one row by the client's checks, with the combat values worked out
+/// so far (`shared`) and those this row's creature adds: a NonPlayer row (or a Turret
+/// row with a kind) through `load_checks` and the rule of the rows left out, a static
+/// object row through `object_checks`, any other row counted.
+fn judge_row(
+  catalog catalog: Catalog,
+  formulas formulas: Formulas,
+  kinds kinds: Kinds,
+  factions factions: Factions,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
+  shared shared: SharedCombats,
+  row row: Row,
+) -> #(SharedCombats, Judged) {
+  case
+    creature_unit_type_of(kinds:, row:),
+    static_object.unit_type_of(entity_type: row.entity_type)
+  {
+    Ok(creature_type), _ ->
+      case
+        load_checks(
+          catalog:,
+          formulas:,
+          kinds:,
+          vendor_creatures:,
+          shared:,
+          row: with_chosen_faction(factions:, row:),
+          has_override: has_chosen_faction(
+            factions:,
+            creature2_id: row.creature_id,
+          ),
+          unit_type: creature_type,
+        )
+      {
+        Error(error) -> #(shared, Refused(refusal_of(row:, error:)))
+        Ok(#(checked, shared)) -> #(shared, case left_out_of(checked:) {
+          Ok(reason) -> Excluded(row:, reason:)
+          Error(Nil) -> Started(checked:)
+        })
+      }
+    Error(Nil), Ok(unit_type) -> #(
+      shared,
+      case object_checks(catalog:, row:, unit_type:) {
+        Error(error) -> Refused(refusal_of(row:, error:))
+        Ok(object) ->
+          case created_dead(object) {
+            True -> ObjectDead(row:)
+            False -> ObjectSent(row:, object:)
+          }
+      },
+    )
+    Error(Nil), Error(Nil) -> #(shared, Other(row:))
+  }
+}
+
+/// The load's refusal of a row for an error.
+fn refusal_of(row row: Row, error error: SpawnError) -> Refusal {
+  let SpawnId(number) = row.id
+  refusal.Refusal(
+    table: "spawn",
+    row: refusal.RowId(number),
+    rule: describe(error:),
+  )
+}
+
+/// The rows that start, each with its checklist index.
+fn started_in(
+  judged judged: List(Judged),
+  indexes indexes: Dict(SpawnId, Int),
+) -> List(Checked) {
+  list.filter_map(judged, fn(one) {
+    case one {
+      Started(checked:) ->
+        Ok(
+          Checked(
+            ..checked,
+            spawn: Spawn(
+              ..checked.spawn,
+              checklist_index: index_of(indexes, checked.spawn.id),
+            ),
+          ),
+        )
+      Other(..)
+      | Excluded(..)
+      | Refused(..)
+      | ObjectSent(..)
+      | ObjectDead(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The static objects that are sent, each with its checklist index.
+fn sent_in(
+  judged judged: List(Judged),
+  indexes indexes: Dict(SpawnId, Int),
+) -> List(StaticObject) {
+  list.filter_map(judged, fn(one) {
+    case one {
+      ObjectSent(object:, ..) ->
+        Ok(
+          static_object.StaticObject(
+            ..object,
+            checklist_index: index_of(indexes, object.id),
+          ),
+        )
+      Started(..) | Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) ->
+        Error(Nil)
+    }
+  })
+}
+
+fn refusals_in(judged: List(Judged)) -> List(Refusal) {
+  list.filter_map(judged, fn(one) {
+    case one {
+      Refused(refusal) -> Ok(refusal)
+      Other(..)
+      | Excluded(..)
+      | Started(..)
+      | ObjectSent(..)
+      | ObjectDead(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The spawns whose level lies outside their row's range.
+fn out_of_range_in(started: List(Checked)) -> List(SpawnId) {
+  list.filter_map(started, fn(checked) {
+    case
+      checked.spawn.level < checked.creature.min_level
+      || checked.spawn.level > checked.creature.max_level
+    {
+      True -> Ok(checked.spawn.id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// What `plan_routed` knows of every row before any world is judged: the checklist index of each
+/// spawn and object (they are assigned over the spawns of every world, in the order the rows came),
+/// the refusals the cheap checks find, the rows by world and the loaded visibility prerequisites,
+/// and what the judging of a world is done with.
+pub opaque type Plan {
+  Plan(
+    catalog: Catalog,
+    formulas: Formulas,
+    kinds: Kinds,
+    factions: Factions,
+    vendor_creatures: Set(Creature2Id),
+    bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+    rows_by_world: Dict(Int, List(Row)),
+    world_ids: List(Int),
+    indexes: Dict(SpawnId, Int),
+    refusals: List(Refusal),
+    /// The rows that are refused already: no world judges them again.
+    refused: Set(SpawnId),
+    /// The refusals of the started spawns whose visibility prerequisite does not load: a
+    /// world's judging gives one to such a spawn only once its combat values are worked out,
+    /// as `select_routed` does, so a row that fails both is refused for its combat.
+    unseen: Dict(SpawnId, Refusal),
+    loaded: Dict(Int, Prerequisite),
+  )
+}
+
+/// What the selection finds of one world (`judge_world`): the parts of a `Selection` that belong to it.
+pub type WorldJudged {
+  WorldJudged(
+    world_id: Int,
+    /// The world's term, `None` for a world that is not a row of the client's World table.
+    spawns: Option(WorldSpawns),
+    refusals: List(Refusal),
+    out_of_range_levels: List(SpawnId),
+    /// `None` for a world none of whose rows is counted.
+    coverage: Option(WorldCoverage),
+    /// The loaded prerequisites the world's started spawns and sent objects hide behind, in id order.
+    visibility: List(Prerequisite),
+  )
+}
+
+/// What the first pass finds of one row.
+type Light {
+  /// The row needs nothing more from the first pass: it is counted, left out or an object sent dead.
+  Left
+  /// The row is refused by a check that needs no combat values.
+  Barred(Refusal)
+  /// The row would start (`by_combat`: it is a NonPlayer row, whose combat values may still refuse it) or be
+  /// sent, whatever its visibility prerequisite does.
+  Held(
+    creature: Creature2,
+    faction_id: Int,
+    visibility: Option(PrerequisiteId),
+    by_combat: Bool,
+  )
+}
+
+/// `select_routed` in two passes, the first of them here: every row goes through the checks that
+/// need no combat values (the client's, the level and health, whom the creature may be attacked by,
+/// which decides whether it starts, the object checks and the visibility prerequisite), and the
+/// checklist indexes are assigned over all of them. `judge_world` then works the combat values
+/// out, one world at a time. A row whose combat values are refused is found only there, so a
+/// refusal of a world may come after the first worlds are judged.
+pub fn plan_routed(
+  rows rows: List(Row),
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+  formulas formulas: Formulas,
+  kinds kinds: Kinds,
+  factions factions: Factions,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
+  bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+) -> Plan {
+  let catalog = catalog(tables:, kinds:, kills:)
+  let #(cache, candidates, refusals, unseen) =
+    list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
+      let #(cache, candidates, refusals, unseen) = so_far
+      case light_row(catalog:, kinds:, factions:, row:) {
+        Left -> so_far
+        Barred(refusal) -> #(
+          cache,
+          candidates,
+          [#(row.id, refusal), ..refusals],
+          unseen,
+        )
+        Held(creature:, faction_id:, visibility:, by_combat:) -> {
+          let #(cache, found) =
+            visible_or_refused(
+              tables:,
+              cache:,
+              row:,
+              creature_id: Creature2Id(row.creature_id),
+              visibility:,
+            )
+          case found, by_combat {
+            Ok(Nil), _ -> #(
+              cache,
+              [
+                checklist_candidate(spawn_id: row.id, creature:, faction_id:),
+                ..candidates
+              ],
+              refusals,
+              unseen,
+            )
+            Error(refusal), True -> #(
+              cache,
+              candidates,
+              refusals,
+              dict.insert(unseen, row.id, refusal),
+            )
+            Error(refusal), False -> #(
+              cache,
+              candidates,
+              [#(row.id, refusal), ..refusals],
+              unseen,
+            )
+          }
+        }
+      }
+    })
+  let worlds_of_rows =
+    list.fold(list.reverse(rows), dict.new(), fn(by_world, row) {
+      dict.upsert(by_world, row.world_id, fn(held) {
+        [row, ..option.unwrap(held, [])]
+      })
+    })
+  Plan(
+    catalog:,
+    formulas:,
+    kinds:,
+    factions:,
+    vendor_creatures:,
+    bound_of:,
+    rows_by_world: worlds_of_rows,
+    world_ids: set.union(
+      catalog.worlds,
+      set.from_list(dict.keys(worlds_of_rows)),
+    )
+      |> set.delete(0)
+      |> set.to_list
+      |> list.sort(int.compare),
+    indexes: checklist_index.assign(
+      tables:,
+      candidates: list.reverse(candidates),
+    ),
+    refusals: list.reverse(list.map(refusals, fn(one) { one.1 })),
+    refused: set.from_list(list.map(refusals, fn(one) { one.0 })),
+    unseen:,
+    loaded: loaded_in(cache),
+  )
+}
+
+/// The first pass's judgement of one row (`judge_row` is the whole of it).
+fn light_row(
+  catalog catalog: Catalog,
+  kinds kinds: Kinds,
+  factions factions: Factions,
+  row row: Row,
+) -> Light {
+  case
+    creature_unit_type_of(kinds:, row:),
+    static_object.unit_type_of(entity_type: row.entity_type)
+  {
+    Ok(_), _ -> {
+      let chosen = with_chosen_faction(factions:, row:)
+      case vitals_of(catalog:, row: chosen) {
+        Error(error) -> Barred(refusal_of(row:, error:))
+        Ok(#(Drawn(creature:, ..), _level, health, _source)) -> {
+          let #(attackable, _hostile) =
+            reach_of(
+              levels: catalog.factions,
+              kill_named: catalog.kill_named,
+              has_override: has_chosen_faction(
+                factions:,
+                creature2_id: row.creature_id,
+              ),
+              creature:,
+              faction_id: chosen.faction_id,
+            )
+          case left_out_for(attackable:, creature:, health:) {
+            Ok(_) -> Left
+            Error(Nil) ->
+              Held(
+                creature:,
+                faction_id: chosen.faction_id,
+                visibility: visibility_of(creature:),
+                by_combat: True,
+              )
+          }
+        }
+      }
+    }
+    Error(Nil), Ok(unit_type) ->
+      case object_checks(catalog:, row:, unit_type:) {
+        Error(error) -> Barred(refusal_of(row:, error:))
+        Ok(object) ->
+          case created_dead(object) {
+            True -> Left
+            False ->
+              case creature2.get(catalog.tables, object.creature_id) {
+                Ok(creature) ->
+                  Held(
+                    creature:,
+                    faction_id: object.faction_id,
+                    visibility: object.visibility,
+                    by_combat: False,
+                  )
+                Error(Nil) ->
+                  Barred(refusal_of(
+                    row:,
+                    error: NoCreatureRow(creature_id: object.creature_id),
+                  ))
+              }
+          }
+      }
+    Error(Nil), Error(Nil) -> Left
+  }
+}
+
+/// The refusals of the rows the plan's own checks refuse.
+pub fn planned_refusals(plan plan: Plan) -> List(Refusal) {
+  plan.refusals
+}
+
+/// The worlds to judge, in id order: the rows of the client's World table, and any other world a
+/// row that is only counted names.
+pub fn world_ids(plan plan: Plan) -> List(Int) {
+  plan.world_ids
+}
+
+/// The second pass for one world: the rows of the world are judged as `select_routed` judges them.
+/// The combat values worked out for one creature are shared among the spawns of this world only:
+/// a dictionary carried across worlds grew to 310 MiB flat on the real rows (a 200-entry
+/// `Bases` list per creature, level, display and faction) and every collection of the loading
+/// process copied it, so the loading took twice as long and held 300 MiB more than without it.
+/// The same creature in two worlds is worked out in each, with the same values.
+pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
+  let #(_shared, judged) =
+    dict.get(plan.rows_by_world, world_id)
+    |> result.unwrap([])
+    |> list.filter(fn(row) { !set.contains(plan.refused, row.id) })
+    |> list.map_fold(dict.new(), fn(shared, row) {
+      let #(shared, one) =
+        judge_row(
+          catalog: plan.catalog,
+          formulas: plan.formulas,
+          kinds: plan.kinds,
+          factions: plan.factions,
+          vendor_creatures: plan.vendor_creatures,
+          shared:,
+          row:,
+        )
+      #(shared, case one {
+        Started(checked:) ->
+          case dict.get(plan.unseen, checked.spawn.id) {
+            Ok(refusal) -> Refused(refusal)
+            Error(Nil) -> one
+          }
+        Other(..)
+        | Refused(..)
+        | Excluded(..)
+        | ObjectSent(..)
+        | ObjectDead(..) -> one
+      })
+    })
+  let started = started_in(judged:, indexes: plan.indexes)
+  let objects = sent_in(judged:, indexes: plan.indexes)
+  let spawns = case set.contains(plan.catalog.worlds, world_id) {
+    False -> None
+    True ->
+      Some(case started, objects {
+        [], [] -> no_spawns()
+        _, _ ->
+          // `worlds_of` hands each world's rows over as `list.group` leaves them, the
+          // last row first, and the cells keep that order.
+          routed_world_spawns(
+            spawns: list.reverse(list.map(started, fn(one) { one.spawn })),
+            objects: list.reverse(objects),
+            bound_of: plan.bound_of,
+          )
+      })
+  }
+  WorldJudged(
+    world_id:,
+    spawns:,
+    refusals: refusals_in(judged),
+    out_of_range_levels: out_of_range_in(started),
+    coverage: list.first(coverage_of(judged)) |> option.from_result,
+    visibility: visibility_index(
+      loaded: plan.loaded,
+      started: list.map(started, fn(checked) { checked.spawn }),
+      objects:,
+    )
+      |> dict.get(world_id)
+      |> result.unwrap([]),
   )
 }
 
@@ -749,14 +1095,7 @@ fn checklist_indexes(
   let candidate = fn(spawn_id, creature_id: Creature2Id, faction_id) {
     creature2.get(tables, creature_id)
     |> result.map(fn(creature) {
-      checklist_index.Candidate(
-        spawn: spawn_id,
-        unit: target_group.Unit(
-          creature_id:,
-          faction_id: Faction2Id(faction_id),
-          unit_race_id: creature2.unit_race_id(creature),
-        ),
-      )
+      checklist_candidate(spawn_id:, creature:, faction_id:)
     })
   }
   list.filter_map(judged, fn(one) {
@@ -773,6 +1112,22 @@ fn checklist_indexes(
     }
   })
   |> fn(candidates) { checklist_index.assign(tables:, candidates:) }
+}
+
+/// The unit a spawn of the creature at the faction is, for the checklist objectives that count it.
+fn checklist_candidate(
+  spawn_id spawn_id: SpawnId,
+  creature creature: Creature2,
+  faction_id faction_id: Int,
+) -> checklist_index.Candidate {
+  checklist_index.Candidate(
+    spawn: spawn_id,
+    unit: target_group.Unit(
+      creature_id: Creature2Id(creature.id),
+      faction_id: Faction2Id(faction_id),
+      unit_race_id: creature2.unit_race_id(creature),
+    ),
+  )
 }
 
 fn index_of(indexes: Dict(SpawnId, Int), spawn_id: SpawnId) -> Int {
@@ -1894,13 +2249,25 @@ pub fn reach_of(
 /// giver is no target (`0x1403ad540`). A creature with no faction (0) is Neutral
 /// to both player factions and starts like any other (`0x14045a950.faction_zero`).
 fn left_out_of(checked checked: Checked) -> Result(LeftOut, Nil) {
-  let attackable = checked.spawn.combat.attackable
+  left_out_for(
+    attackable: checked.spawn.combat.attackable,
+    creature: checked.creature,
+    health: checked.spawn.health,
+  )
+}
+
+/// `left_out_of` for the values it reads: whom the creature may be attacked by, its row and its health.
+fn left_out_for(
+  attackable attackable: Attackable,
+  creature creature: Creature2,
+  health health: Int,
+) -> Result(LeftOut, Nil) {
   case
     attackable.exile || attackable.dominion,
-    list.any(creature_quest.quest_ids(checked.creature), fn(id) { id != 0 }),
-    has_service_link(checked.creature),
-    checked.spawn.health == 0,
-    objective_link.has_link(row: checked.creature)
+    list.any(creature_quest.quest_ids(creature), fn(id) { id != 0 }),
+    has_service_link(creature),
+    health == 0,
+    objective_link.has_link(row: creature)
   {
     False, False, _, _, False -> Ok(FriendlyToBoth)
     _, False, True, _, _ -> Ok(ServiceLink)
@@ -2181,6 +2548,21 @@ fn object_checks(
   ))
 }
 
+/// A NonPlayer row's checks that need no combat values: the client's (`client_checks`) and
+/// its level and health (`creature_vitals`).
+fn vitals_of(
+  catalog catalog: Catalog,
+  row row: Row,
+) -> Result(#(Drawn, Int, Int, HealthSource), SpawnError) {
+  use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
+  use #(level, health, health_source) <- result.try(creature_vitals(
+    catalog:,
+    creature:,
+    row:,
+  ))
+  Ok(#(Drawn(creature:, place:), level, health, health_source))
+}
+
 /// A NonPlayer row through the client's checks (`client_checks`), with what the
 /// creature brings to a fight, shared by the spawns of one creature, level,
 /// display and faction.
@@ -2195,12 +2577,9 @@ fn load_checks(
   unit_type unit_type: CreatureUnitType,
 ) -> Result(#(Checked, SharedCombats), SpawnError) {
   let creature_id = Creature2Id(row.creature_id)
-  use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
-  use #(level, health, health_source) <- result.try(creature_vitals(
-    catalog:,
-    creature:,
-    row:,
-  ))
+  use #(Drawn(creature:, place:), level, health, health_source) <- result.try(
+    vitals_of(catalog:, row:),
+  )
   let can_move =
     creature_unit_type.can_move(
       unit_type:,
@@ -2287,7 +2666,6 @@ fn visibility_of(creature creature: Creature2) -> Option(PrerequisiteId) {
 fn visibility_judged(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
-  refused refused: fn(Row, SpawnError) -> Judged,
 ) -> #(List(Judged), Dict(Int, Prerequisite)) {
   let #(cache, rows) =
     list.map_fold(judged, dict.new(), fn(cache, one) {
@@ -2303,31 +2681,58 @@ fn visibility_judged(
         Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> None
       }
       case named {
-        Some(#(row, creature_id, Some(prerequisite_id))) -> {
+        Some(#(row, creature_id, visibility)) -> {
           let #(cache, found) =
-            loaded_prerequisite(tables:, cache:, prerequisite_id:)
+            visible_or_refused(tables:, cache:, row:, creature_id:, visibility:)
           case found {
-            Ok(_) -> #(cache, one)
-            Error(reason) -> #(
-              cache,
-              refused(
-                row,
-                NoVisibilityRow(creature_id:, prerequisite_id:, reason:),
-              ),
-            )
+            Ok(Nil) -> #(cache, one)
+            Error(refusal) -> #(cache, Refused(refusal))
           }
         }
-        Some(#(_, _, None)) | None -> #(cache, one)
+        None -> #(cache, one)
       }
     })
-  #(
-    rows,
-    dict.to_list(cache)
-      |> list.filter_map(fn(one) {
-        result.map(one.1, fn(prerequisite) { #(one.0, prerequisite) })
+  #(rows, loaded_in(cache))
+}
+
+/// The prerequisites of a cache that loaded, by number.
+fn loaded_in(
+  cache: Dict(Int, Result(Prerequisite, prerequisite.LoadError)),
+) -> Dict(Int, Prerequisite) {
+  dict.to_list(cache)
+  |> list.filter_map(fn(one) {
+    result.map(one.1, fn(prerequisite) { #(one.0, prerequisite) })
+  })
+  |> dict.from_list
+}
+
+/// Whether the visibility prerequisite a started spawn or a sent object names (`None`: none)
+/// loads, with the cache of what was loaded; the refusal of the row if it does not.
+fn visible_or_refused(
+  tables tables: table_store.Tables,
+  cache cache: Dict(Int, Result(Prerequisite, prerequisite.LoadError)),
+  row row: Row,
+  creature_id creature_id: Creature2Id,
+  visibility visibility: Option(PrerequisiteId),
+) -> #(
+  Dict(Int, Result(Prerequisite, prerequisite.LoadError)),
+  Result(Nil, Refusal),
+) {
+  case visibility {
+    None -> #(cache, Ok(Nil))
+    Some(prerequisite_id) -> {
+      let #(cache, found) =
+        loaded_prerequisite(tables:, cache:, prerequisite_id:)
+      #(cache, case found {
+        Ok(_) -> Ok(Nil)
+        Error(reason) ->
+          Error(refusal_of(
+            row:,
+            error: NoVisibilityRow(creature_id:, prerequisite_id:, reason:),
+          ))
       })
-      |> dict.from_list,
-  )
+    }
+  }
 }
 
 /// The prerequisite loaded from the tables, kept in the cache by number.
