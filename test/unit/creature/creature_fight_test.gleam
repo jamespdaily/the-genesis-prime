@@ -1873,9 +1873,228 @@ pub fn death_takes_the_creature_out_of_combat_and_releases_everyone_on_its_list_
     == [
       "Landed to 2", "KillCredit to 2", "0x937(0) to 2", "0x937(0) to 5",
       "0x88c to 2", "0x88c to 5", "turn(kind 14) to 2", "turn(kind 14) to 5",
-      "0x89a(0) to 2", "0x89a(0) to 5", "Released(7) to 2", "Released(7) to 5",
+      "0x90a(20, 0) to 2", "0x90a(20, 0) to 5", "0x90a(50, 0) to 2",
+      "0x90a(50, 0) to 5", "0x89a(0) to 2", "0x89a(0) to 5", "Released(7) to 2",
+      "Released(7) to 5",
     ]
-    as "death.combat_flag: 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; the credit goes to the killing blow's connection only, after its answer"
+    as "death.combat_flag: each entry's 0x90a (C, P, 0) to every viewer (the client erases an entry only on 0x90a, `0x14045bdc0`, and the corpse is Hostile while one holds, `0x14045a950`), then 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; the credit goes to the killing blow's connection only, after its answer"
+}
+
+// The death's threat erase is the server's choice from the client's disposition rule, not a retail
+// record: the client shows a unit Hostile while the unit's threat table holds the player with a
+// non-zero threat (`0x14045a950`) and drops an entry only on a 0x90a of 0 (`0x14045bdc0`), so a
+// corpse that sent none stays Hostile until its 0x355. The erase goes to every viewer, as the
+// leash's does.
+
+/// A strike of player `number` that kills the creature in one blow.
+fn killing_strike(
+  number number: Int,
+  cast_id cast_id: Int,
+) -> creature.Message {
+  strike_of(number:, cast_id:, blows: [#(1, 1_000_000, 1.0)])
+}
+
+/// The lines of the step that erase an entry, 0x90a with a threat of 0, in order.
+fn erase_lines(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
+  list.filter(said(taken), fn(line) {
+    string.starts_with(line, "0x90a(") && string.contains(line, ", 0) to ")
+  })
+}
+
+/// The unit ids the step erases entries of, each once, in order.
+fn erased_units(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
+  list.unique(
+    list.filter_map(erase_lines(taken), fn(line) {
+      let assert Ok(#(_, rest)) = string.split_once(line, "0x90a(")
+      let assert Ok(#(id, _)) = string.split_once(rest, ",")
+      int.parse(id)
+    }),
+  )
+}
+
+pub fn a_kill_erases_every_entry_for_every_viewer_in_the_order_of_the_list_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    tell(
+      state: beast(viewers: [2, 5, 8]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 150,
+      message: strike_of(number: 8, cast_id: 1, blows: [#(1, 3, 1.0)]),
+    )
+  let #(_, killed) =
+    tell(state:, at_ms: 200, message: killing_strike(number: 2, cast_id: 2))
+  assert list.filter(said(killed), fn(line) {
+      string.starts_with(line, "0x90a(")
+      || string.starts_with(line, "0x89a(")
+      || string.starts_with(line, "Released(")
+    })
+    == [
+      "0x90a(20, 0) to 2", "0x90a(20, 0) to 5", "0x90a(20, 0) to 8",
+      "0x90a(50, 0) to 2", "0x90a(50, 0) to 5", "0x90a(50, 0) to 8",
+      "0x90a(80, 0) to 2", "0x90a(80, 0) to 5", "0x90a(80, 0) to 8",
+      "0x89a(0) to 2", "0x89a(0) to 5", "0x89a(0) to 8", "Released(7) to 2",
+      "Released(7) to 5", "Released(7) to 8",
+    ]
+    as "each of the three entries, in the order of the list, is erased for every viewer (the client reads each entry singly), then 0x89a (C, 0), then each player's Released: the order of the leash"
+}
+
+pub fn a_kill_does_not_erase_an_entry_that_was_already_erased_test() -> Nil {
+  use <- owned_test.run(5000)
+  let both_listed = fn() {
+    let #(state, _) =
+      tell(
+        state: beast(viewers: [2, 5]),
+        at_ms: 0,
+        message: approached(number: 2, x: 5.0, seq: 1),
+      )
+    let #(state, _) =
+      tell(
+        state:,
+        at_ms: 100,
+        message: strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+      )
+    state
+  }
+  // Rows: the player died (its entry was erased, and it is still a viewer) and the player's sight
+  // of the creature ended (the viewer and its entry are gone).
+  let #(died, erased) =
+    tell(
+      state: both_listed(),
+      at_ms: 150,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert erased_units(erased) == [20]
+    as "the death of player 2 erased its entry once"
+  let #(_, killed) =
+    tell(
+      state: died,
+      at_ms: 200,
+      message: killing_strike(number: 5, cast_id: 2),
+    )
+  assert erase_lines(killed) == ["0x90a(50, 0) to 2", "0x90a(50, 0) to 5"]
+    as "the kill erases the entry of player 5 alone: the entry of player 2 went with its death"
+  let #(unwatched, erased) =
+    tell(
+      state: both_listed(),
+      at_ms: 150,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert erased_units(erased) == [20]
+    as "the unwatch of player 2 erased its entry once"
+  let #(_, killed) =
+    tell(
+      state: unwatched,
+      at_ms: 200,
+      message: killing_strike(number: 5, cast_id: 2),
+    )
+  assert erase_lines(killed) == ["0x90a(50, 0) to 5"]
+    as "the kill erases the entry of player 5 alone, to the one viewer left"
+}
+
+pub fn a_kill_while_resting_or_returning_sends_no_threat_erase_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Resting: no one has fought it; a despawn and a strike that kills in one blow end it.
+  let #(_, despawned) =
+    tell(
+      state: beast(viewers: [2]),
+      at_ms: 0,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 0),
+    )
+  assert said(despawned) == ["0x355 to 2"]
+    as "a resting creature that despawns is only removed from view: no list, no erase"
+  let #(_, killed) =
+    tell(
+      state: beast(viewers: [2]),
+      at_ms: 0,
+      message: killing_strike(number: 2, cast_id: 1),
+    )
+  assert erase_lines(killed) == []
+    as "a resting creature that a blow kills holds no entry: no erase"
+  // Returning: the last target died and the creature walks home.
+  let #(state, _) =
+    tell(
+      state: beast(viewers: [2]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  let #(state, home) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert list.contains(said(home), "0x89a(0) to 2")
+    as "the creature leashed and walks home"
+  let #(_, despawned) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 200),
+    )
+  assert erase_lines(despawned) == []
+    as "a returning creature's list was erased by the leash: its removal sends no second erase"
+}
+
+pub fn a_kill_then_a_despawn_or_a_second_kill_erases_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    tell(
+      state: beast(viewers: [2]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  let #(state, killed) =
+    tell(state:, at_ms: 100, message: killing_strike(number: 2, cast_id: 1))
+  assert erase_lines(killed) == ["0x90a(20, 0) to 2"]
+    as "the kill erases the entry once"
+  let #(state, despawned) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 200),
+    )
+  assert erase_lines(despawned) == []
+    as "a despawn that meets the corpse sends no second erase"
+  let #(_, again) =
+    tell(state:, at_ms: 300, message: killing_strike(number: 2, cast_id: 2))
+  assert erase_lines(again) == [] && said(again) == ["Refused(Dead) to 2"]
+    as "a blow at the corpse is refused and sends no second erase"
+}
+
+pub fn a_kill_in_every_fight_state_erases_the_entries_it_holds_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(plain, _) = chasing(viewers: [2])
+  let #(charging, aggro) = fought(viewers: [2])
+  let #(charging, _, _) = charge_opened(state: charging, aggro:)
+  let #(flying, _, _) = thrown_chasing(viewers: [2])
+  let #(held, _) = chasing(viewers: [2])
+  let #(held, _) = stunned_at(state: held, at_ms: 1000)
+  list.each(
+    [
+      #("a plain fight", plain, 1100),
+      #("a charge", charging, 5000),
+      #("a flight", flying, 1200),
+      #("a hold", held, 1200),
+    ],
+    fn(row) {
+      let #(name, state, at_ms) = row
+      let #(_, killed) =
+        tell(state:, at_ms:, message: killing_strike(number: 2, cast_id: 9))
+      assert erase_lines(killed) == ["0x90a(20, 0) to 2"]
+        as { name <> ": the kill erases the entry once" }
+    },
+  )
 }
 
 pub fn a_viewer_arriving_between_a_running_creatures_death_and_its_respawn_sees_it_where_it_fell_test() -> Nil {
@@ -1938,7 +2157,16 @@ fn breaches(
   ops ops: List(Op),
   viewers_of viewers_of: fn(State) -> set.Set(UnitAddress),
 ) -> List(String) {
-  let #(_, _, _, found) =
+  replayed(ops:, viewers_of:).2
+}
+
+/// The creature after the operations, the time of the last one and the breaches of
+/// `threat ⊆ viewers` found along the way.
+fn replayed(
+  ops ops: List(Op),
+  viewers_of viewers_of: fn(State) -> set.Set(UnitAddress),
+) -> #(State, Int, List(String)) {
+  let #(state, _, at_ms, found) =
     list.fold(ops, #(beast(viewers: []), [], 0, []), fn(held, op) {
       let #(state, pending, at_ms, found) = held
       let at_ms = at_ms + 100
@@ -2010,7 +2238,7 @@ fn breaches(
       }
       #(state, pending, at_ms, found)
     })
-  found
+  #(state, at_ms, found)
 }
 
 pub fn over_random_sights_rings_strikes_and_ticks_the_threat_list_stays_within_the_viewers_test() -> Nil {
@@ -2024,6 +2252,37 @@ pub fn over_random_sights_rings_strikes_and_ticks_the_threat_list_stays_within_t
     })
     == []
     as "threat only for viewers, so the map's sweep, which retires a creature with no viewer, never retires a fighting one"
+}
+
+pub fn every_entry_added_in_a_fight_is_erased_by_the_kill_or_before_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use numbers <- qcheck.given(qcheck.generic_list(
+    qcheck.tuple2(qcheck.bounded_int(0, 1000), qcheck.bounded_int(0, 1000)),
+    qcheck.bounded_int(from: 1, to: 40),
+  ))
+  // The operations add entries (a ring, a strike), drop them (a sight that ends) and tick the
+  // fight; then player 2's blow kills the creature, whoever is on its list. The entries the
+  // list holds then are exactly the ones the kill erases: an entry dropped earlier was erased
+  // when it was dropped, and the kill erases it no more.
+  let #(state, at_ms, _) =
+    replayed(ops: list.map(numbers, op_of), viewers_of: fn(state) {
+      creature.viewers(state:)
+    })
+  let held = creature_fight.threatened(state: creature.fight(state:))
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: at_ms + 100,
+      message: killing_strike(number: 2, cast_id: at_ms + 100),
+    )
+  assert list.sort(erased_units(killed), int.compare)
+    == list.filter_map([2, 3, 4], fn(number) {
+      case set.contains(held, map_support.address(number:)) {
+        True -> Ok(unit_of(number))
+        False -> Error(Nil)
+      }
+    })
+    as "the kill erases the entries the list holds, each once, and none that was gone"
 }
 
 pub fn the_harness_names_a_threat_entry_that_is_not_a_viewer_test() -> Nil {
@@ -6991,8 +7250,11 @@ pub fn a_despawn_between_gos_finishes_the_cast_removes_the_creature_and_starts_i
   let to_2 =
     list.filter(said(gone), fn(line) { string.ends_with(line, " to 2") })
   assert list.drop_while(to_2, fn(line) { line != "0x7fe to 2" })
-    == ["0x7fe to 2", "0x89a(0) to 2", "Released(7) to 2", "0x355 to 2"]
-    as "the fight ends (the cast finishes, the player is released), then the creature is removed from view"
+    == [
+      "0x7fe to 2", "0x90a(20, 0) to 2", "0x89a(0) to 2", "Released(7) to 2",
+      "0x355 to 2",
+    ]
+    as "the fight ends (the cast finishes, the entry is erased, the player is released), then the creature is removed from view"
   assert list.contains(timers_cancelled(gone), strike)
     as "the pending go's timer is cancelled"
   assert list.map(timers(gone), fn(timer) { timer.1 }) == [60_000]
@@ -11648,13 +11910,8 @@ pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a
       at_ms: 200,
       message: strike_of(number: 2, cast_id: 2, blows: [#(1, 100_000, 1.0)]),
     )
-  // `death.combat_flag` ends the fight with 0x89a (C, 0) and `Released`, as for every creature;
-  // the death sends no 0x90a.
-  assert list.all(["0x89a(0) to 2", "Released(7) to 2"], list.contains(
-    said(killed),
-    _,
-  ))
-    as "the creature's death ends the fight and releases the player"
+  assert list.all(erased, list.contains(said(killed), _))
+    as "the creature's death erases the entry (0x90a (C, P, 0)), ends the fight with 0x89a (C, 0) and releases the player"
   // The viewer stops seeing it.
   let #(state, _) = aggroed()
   let #(_, unwatched) =

@@ -3620,6 +3620,7 @@ fn killed(
         list.flatten([
           placed,
           finished,
+          death_erases(threat:),
           [ToViewers(unit_news.CombatState(in_combat: False))],
           list.map(unit_address.sorted_entries(threat), fn(entry) {
             ToPlayer(to: entry.0, told: Released(unit_id: fighter.unit_id))
@@ -3629,6 +3630,11 @@ fn killed(
     }
     Resting | Returning(..) -> #(State(..state, status: Resting), placed)
   }
+}
+
+/// The threat entries a death erases, for every viewer.
+fn death_erases(threat _threat: Dict(UnitAddress, Threat)) -> List(Effect) {
+  []
 }
 
 /// What stopped the creature's run is over (the last state that held it ended, or its
