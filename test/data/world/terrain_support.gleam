@@ -140,6 +140,36 @@ fn chunk_of(coordinate: Float) -> Int {
   float.truncate(float.floor(coordinate /. 32.0))
 }
 
+/// The raw value of a height, the nearest one the file can hold (`height`'s inverse).
+pub fn raw_of(height height: Float) -> Int {
+  float.round({ height +. 2048.0 } /. step())
+}
+
+/// A ground of `areas` areas along x from the one holding the origin (512 units each, along z only the
+/// one holding it), every chunk present, whose height depends on x alone: the height of each vertex is
+/// `height` at the vertex's x (every 2 units along x from 0).
+pub fn ground_along_x(
+  height height: fn(Float) -> Float,
+  areas areas: Int,
+) -> Ground {
+  ground_of(
+    list.map(span(from: 0, to: areas - 1), fn(area) {
+      let slots =
+        list.map(span(from: 0, to: 255), fn(slot) {
+          let column = slot % 16
+          #(slot, fn(vertex_column, _row) {
+            raw_of(
+              height: height(int.to_float(
+                area * 512 + column * 32 + vertex_column * 2,
+              )),
+            )
+          })
+        })
+      #(64, 64 + area, file(slots))
+    }),
+  )
+}
+
 /// A ground with a chunk of one raw value everywhere at each place given (x, z, raw),
 /// and no file or chunk anywhere else.
 pub fn ground_with_chunks(chunks chunks: List(#(Float, Float, Int))) -> Ground {

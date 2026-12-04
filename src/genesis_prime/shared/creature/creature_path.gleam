@@ -387,7 +387,11 @@ pub fn through(
 
 /// The sum of the lengths of the legs from `from` through `via` to `to`, added left
 /// to right from 0.0.
-fn total_length(from from: Place, via via: List(Place), to to: Place) -> Float {
+pub fn total_length(
+  from from: Place,
+  via via: List(Place),
+  to to: Place,
+) -> Float {
   list.fold(
     list.window_by_2([from, ..list.append(via, [to])]),
     0.0,

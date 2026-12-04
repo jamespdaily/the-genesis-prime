@@ -1361,6 +1361,7 @@ fn a_beast_of(
       ),
       numbers: spawn_support.numbers,
       route: option.None,
+      ground: option.None,
     ))
   creature.step(
     state,

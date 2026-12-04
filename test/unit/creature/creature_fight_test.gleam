@@ -21,6 +21,7 @@
 ////   (`Spell4Effects.184741`).
 //// - The threatMultiplier of Spell4Effects 125182 is 2.0 (the client's row).
 
+import data/world/terrain_support
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/damage_type
@@ -40,6 +41,7 @@ import genesis_prime/data/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
@@ -92,6 +94,7 @@ import support/fixture_tables
 import support/map_spawn_support
 import support/place_support
 import support/planted_table
+import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -203,6 +206,19 @@ fn started_among(
   ring ring: List(step.RingMember),
   armor armor: creature_combat.InterruptArmor,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  started_over(source:, spawn:, kind:, viewers:, ring:, armor:, ground: None)
+}
+
+/// The same for a creature of this ground (none: it walks straight lines).
+fn started_over(
+  source source: spawn_source.SpawnSource,
+  spawn spawn: Spawn,
+  kind kind: Kind,
+  viewers viewers: List(UnitAddress),
+  ring ring: List(step.RingMember),
+  armor armor: creature_combat.InterruptArmor,
+  ground ground: Option(Ground),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let state =
     creature.new(Settings(
       creature: CreatureStart(
@@ -222,6 +238,7 @@ fn started_among(
       kind:,
       numbers: spawn_support.numbers,
       route: option.None,
+      ground:,
     ))
   creature.step(
     state,
@@ -860,24 +877,14 @@ pub fn a_creature_with_a_rifle_attack_strikes_from_the_spells_own_reach_test() -
     as "a rifle reaches Spell4 2764's targetMaxRange 25.0 plus the display's hit radius 1.0, not the punch's 6.0"
   // Out of reach: chased, not struck.
   let #(_, far) =
-    tell(
-      state:,
-      at_ms: 0,
-      message: approached(number: 2, x: 36.0, seq: 1),
-    )
+    tell(state:, at_ms: 0, message: approached(number: 2, x: 36.0, seq: 1))
   let assert Running(from:, to:, ..) = path_sent(far)
     as "a target beyond the reach is chased"
-  assert x_of(from) == 0.0
-    && x_of(to) >. 0.0
-    && x_of(to) <. 36.0
+  assert x_of(from) == 0.0 && x_of(to) >. 0.0 && x_of(to) <. 36.0
     as "the creature runs toward the target and stops short of it"
   // 20 m away: within the rifle's reach, far past the punch's 6.0, struck with the rifle's own spell.
   let #(state, aggro) =
-    tell(
-      state:,
-      at_ms: 0,
-      message: approached(number: 2, x: 20.0, seq: 1),
-    )
+    tell(state:, at_ms: 0, message: approached(number: 2, x: 20.0, seq: 1))
   let #(_, ticked) = fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
   let assert [CastStarted(start:)] = news_to(ticked, 2)
   assert start.spell4_id == 2764 && start.caster_unit_id == 7
@@ -11207,6 +11214,376 @@ pub fn a_creature_that_does_not_fight_takes_no_tag_test() -> Nil {
   })
 }
 
+// ---- the walk home and the chase follow the ground
+//
+// The grounds here are hills of plain shapes standing on the ground (height 0) at both feet, so the ends of
+// each path are within the 2 the client lifts from (`unit.ground_lift`); the via points themselves are those
+// of `shared/creature/creature_ground_path_test`.
+
+/// A hill of this height between x = `from` and x = `to` (0 elsewhere): `height` times the square of the sine
+/// of the way across, smooth and standing on the ground at both feet.
+fn hill(
+  from from: Float,
+  to to: Float,
+  height height: Float,
+) -> fn(Float) -> Float {
+  fn(x) {
+    case x >. from && x <. to {
+      True -> {
+        let across = maths.sin(maths.pi() *. { x -. from } /. { to -. from })
+        height *. across *. across
+      }
+      False -> 0.0
+    }
+  }
+}
+
+/// The ground of a hill (`hill`), 512 units of it along x from the origin.
+fn hilly(from from: Float, to to: Float, height height: Float) -> Ground {
+  terrain_support.ground_along_x(height: hill(from:, to:, height:), areas: 1)
+}
+
+/// A beast at x = 0 over this ground (none: straight lines) for the viewer of connection 2.
+fn beast_over(ground ground: Option(Ground)) -> State {
+  started_over(
+    source: spawn_source.Stored(id: SpawnId(1)),
+    spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+    kind: beast_kind(),
+    viewers: [map_support.address(number: 2)],
+    ring: [],
+    armor: creature_combat.NoArmor,
+    ground:,
+  ).0
+}
+
+/// The beast of the leash test at the end of its chase: aggro at x = 5, the player gone to x = 100 and the
+/// creature run to the circle's edge, 55 from its spawn point, where its first tick, at 6 s, leashes it. (A tick
+/// in mid-chase would plan the chase again from the hillside, to a target at y = 0, and end it in the air.) Its
+/// chase step and its leash step.
+fn leashed_over(
+  ground ground: Option(Ground),
+) -> #(
+  State,
+  QuietServiceStep(creature.Outgoing),
+  QuietServiceStep(creature.Outgoing),
+) {
+  let #(state, aggro) =
+    tell(
+      state: beast_over(ground),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  let #(state, chased) =
+    tell(state:, at_ms: 0, message: moved(number: 2, x: 100.0, seq: 2))
+  let #(state, leashed) =
+    fire(state:, at_ms: 6000, timer: timer_for(aggro, 1500))
+  assert list.contains(said(leashed), "0x89a(0) to 2")
+    as "the tick at 6 s finds the creature at the circle and leashes it"
+  #(state, chased, leashed)
+}
+
+/// The length of a running path, its legs added.
+fn run_length(path path: creature_path.Path) -> Float {
+  let assert Running(from:, via:, to:, ..) = path as "a running path"
+  creature_path.total_length(from:, via:, to:)
+}
+
+/// How far above its straight chord the path is at its highest via point.
+fn highest_via(path path: creature_path.Path) -> Float {
+  let assert Running(via:, ..) = path as "a running path"
+  list.fold(via, 0.0, fn(highest, point) {
+    float.max(highest, start_place.y(point))
+  })
+}
+
+pub fn a_chase_chord_is_a_polyline_and_the_stop_and_the_leash_clip_hold_on_the_last_leg_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The player 30 off: the chase ends 4 short of x = 30 (0.5 x reach 8), at 26, over a hill of 5 that stands on
+  // the ground at 0 and at 26.
+  let chased = fn(ground, target) {
+    let #(_, aggro) =
+      tell(
+        state: beast_over(ground),
+        at_ms: 0,
+        message: approached(number: 2, x: target, seq: 1),
+      )
+    path_sent(aggro)
+  }
+  let straight = chased(None, 30.0)
+  let followed = chased(Some(hilly(from: 0.0, to: 26.0, height: 5.0)), 30.0)
+  let assert Running(via: [_, ..], to:, ..) = followed
+    as "a hill in the way makes the chase a polyline"
+  assert x_of(to) == 26.0 && x_of(to) == x_of(creature_path.end(path: straight))
+    as "its last leg ends where the straight chase ends: the stop short of the target"
+  assert highest_via(followed) >. 3.0
+    as "its via points are on the hill's crest"
+  // A target beyond the leash circle: the chase is clipped at 55 from the spawn point. A hill that stands on the
+  // ground at 0 and at 55 keeps every via point inside the circle, and the chase ends at the clip.
+  let clipped_straight = chased(None, 100.0)
+  let clipped = chased(Some(hilly(from: 0.0, to: 55.0, height: 5.0)), 100.0)
+  let assert Running(via: [_, ..] as via, to: clip, ..) = clipped
+    as "the clipped chase is a polyline too"
+  assert x_of(clip) == 55.0
+    && x_of(clip) == x_of(creature_path.end(path: clipped_straight))
+    as "its last leg ends at the clip of the circle"
+  assert list.all(via, fn(point) {
+    creature_path.distance(from: home(), to: point) <=. 55.0
+  })
+    as "and every via point is inside the circle"
+  // A wall at the circle's edge puts a via point outside it: the straight chase, which the circle clips, stays.
+  let wall = fn(x) {
+    case x >. 50.0 && x <. 54.0 {
+      True -> 60.0 *. { 1.0 -. float.absolute_value(x -. 52.0) /. 2.0 }
+      False -> 0.0
+    }
+  }
+  let walled =
+    chased(Some(terrain_support.ground_along_x(height: wall, areas: 1)), 100.0)
+  assert walled == clipped_straight
+    as "a via point outside the leash circle keeps the straight chase"
+}
+
+pub fn a_chase_down_into_a_hollow_stops_on_the_ground_and_follows_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The player stands at x = 25, 4 up the far side of a hollow that is 12 deep at x = 15, over ground that is
+  // 0 under the beast. The point 4 short of the player, on the line to it, is 3.9 over the ground there: with
+  // its end in the air the chase stayed a straight line through it.
+  let hollow = fn(x) {
+    case x <. 15.0 {
+      True -> -12.0 *. float.max(x, 0.0) /. 15.0
+      False -> -12.0 +. 8.0 *. { x -. 15.0 } /. 10.0
+    }
+  }
+  let ground = terrain_support.ground_along_x(height: hollow, areas: 1)
+  let #(_, aggro) =
+    tell(
+      state: beast_over(Some(ground)),
+      at_ms: 0,
+      message: creature.Approached(member: step.RingMember(
+        by: map_support.address(number: 2),
+        unit_id: unit_of(2),
+        place: map_spawn_support.standing(x: 25.0, y: -4.0),
+        seq: 1,
+        hit_radius: place_support.player_hit_radius,
+      )),
+    )
+  let assert Running(via: [_, ..], to:, ..) = path_sent(aggro)
+    as "the hollow makes the chase a polyline"
+  assert x_of(to) >. 20.0 && x_of(to) <. 25.0
+    as "which stops short of the player"
+  let assert Ok(under) =
+    terrain.height_at(ground:, x: x_of(to), z: start_place.z(to))
+    as "the ground is there"
+  assert start_place.y(to) == under as "and its end is on the ground"
+}
+
+pub fn leash_walk_route_return_and_fallback_each_send_via_points_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The leash walk of a beast with no route: from the circle's edge, 55 from its spawn point, home over a hill.
+  let #(_, _, leashed) =
+    leashed_over(Some(hilly(from: 0.0, to: 55.0, height: 5.0)))
+  let assert Running(via: [_, ..], to: home_place, ..) = path_sent(leashed)
+    as "the leash walk follows the ground"
+  assert x_of(home_place) == 0.0 as "to the spawn point"
+  // The walk back of a patroller to its route: the chase ran from x = 50 to the edge, 105, over a hill of 10
+  // between 60 and 105.
+  let ground = hilly(from: 60.0, to: 105.0, height: 10.0)
+  let rejoined = route_return(ground:)
+  let assert Running(via: [_, ..], to: place, ..) = rejoined.path
+    as "the route return follows the ground"
+  assert float.absolute_value(x_of(place) -. 52.5) <=. 0.05
+    as "to the route's place at the catch"
+  // A patroller whose route has no catch within a minute walks to its spawn point, 1,355 away: over a hill
+  // between x = 600 and 700, on the ground at both ends.
+  let far = hilly_far(from: 600.0, to: 700.0, height: 10.0)
+  let assert Running(via: [_, ..], to: spawn, ..) = fallback_over(ground: far)
+    as "the walk to the spawn point follows the ground"
+  assert x_of(spawn) == 0.0 as "to the spawn point"
+}
+
+/// The ground of a hill 2,048 along x from the origin, for the walks of 1,355.
+fn hilly_far(from from: Float, to to: Float, height height: Float) -> Ground {
+  terrain_support.ground_along_x(height: hill(from:, to:, height:), areas: 4)
+}
+
+/// A patroller's leash walk over this ground.
+type Returned {
+  Returned(
+    path: creature_path.Path,
+    before: creature_path.Path,
+    arrives_at_ms: Int,
+    after_ms: Int,
+  )
+}
+
+/// A patroller of a loop of 100 along x at 10 a second, at x = 50 when struck (5 s) and chased to the circle's
+/// edge, 105, and its walk back to the route's place, 52.5, over this ground (`route_walk_support.leashed_from`).
+fn route_return(ground ground: Ground) -> Returned {
+  let book =
+    route_support.installed([
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+        length: 100.0,
+      ),
+    ])
+  let state = patroller_over(book:, ground:)
+  let before = route_support.path_of(state:)
+  let leashed = route_support.leashed_from(state:)
+  let assert [#(_, after_ms)] =
+    list.flat_map(leashed.steps, fn(taken) {
+      route_support.arrivals_started(taken:)
+    })
+    as "the leash starts the arrival of the walk"
+  Returned(
+    path: route_support.path_of(state: leashed.state),
+    before:,
+    arrives_at_ms: leashed.arrives_at_ms,
+    after_ms:,
+  )
+}
+
+/// The patroller of the book's route at x = 0, started, over this ground.
+fn patroller_over(book book: store.Key, ground ground: Ground) -> State {
+  route_support.creature_on(
+    spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+    book: Some(book),
+    unit_id: 7,
+    origin_ms: 0,
+    viewers: [1],
+    ring: [],
+    ground: Some(ground),
+  )
+  |> creature.step(support.input_at_ms(ms: 0, event: OwnEvent(Started)))
+  |> fn(started) { started.0 }
+}
+
+/// The path of the walk of a patroller of a loop of 1,400 at 10 a second, struck at 130 s from x = 1,301 when it
+/// is at 1,300 and left at 1,380: the walker moves away as fast as it runs, no catch inside a minute, so the
+/// leash at 140 s sends it to its spawn point.
+fn fallback_over(ground ground: Ground) -> creature_path.Path {
+  let book =
+    route_support.installed([
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+        length: 1400.0,
+      ),
+    ])
+  let #(state, first) =
+    route_support.tell(
+      state: patroller_over(book:, ground:),
+      at_ms: 130_000,
+      message: route_support.strike(from_x: 1301.0, damage: 3, controls: []),
+    )
+  let #(state, _) =
+    route_support.tell(
+      state:,
+      at_ms: 130_100,
+      message: route_support.moved(number: 1, x: 1380.0, seq: 2),
+    )
+  let #(state, _) =
+    route_support.fire(
+      state:,
+      at_ms: 140_000,
+      timer: route_support.first_tick(taken: first),
+    )
+  route_support.path_of(state:)
+}
+
+pub fn the_home_arrival_timer_equals_the_polyline_length_over_the_speed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, _, leashed) =
+    leashed_over(Some(hilly(from: 0.0, to: 55.0, height: 5.0)))
+  let path = path_sent(leashed)
+  let assert Running(via: [_, ..], speed:, ..) = path
+    as "the walk home is a polyline"
+  assert speed == 10.0 as "at the run speed"
+  let assert [#(_, after_ms)] = route_support.arrivals_started(taken: leashed)
+    as "with one arrival timer"
+  let length = run_length(path:)
+  assert length >. 55.5 as "longer than the 55 of the straight line"
+  assert after_ms == float.truncate(float.ceiling(length /. 10.0 *. 1000.0))
+    as "the timer is the polyline's length over the speed, to the millisecond"
+}
+
+pub fn a_rejoin_arrives_at_the_route_walkers_time_and_a_ratio_over_1_25_keeps_the_straight_path_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The straight run to the route's place: 52.5 away, 5.25 s at the run speed.
+  let straight = route_return(ground: hilly(from: 60.0, to: 60.0, height: 0.0))
+  let assert Running(via: [], speed: straight_speed, ..) = straight.path
+    as "level ground gives the straight run"
+  let rejoined =
+    route_return(ground: hilly(from: 60.0, to: 105.0, height: 10.0))
+  let assert Running(via: [_, ..], to:, speed:, ..) = rejoined.path
+    as "a hill gives a polyline"
+  let ratio = run_length(path: rejoined.path) /. 52.5
+  assert ratio >. 1.0 && ratio <=. 1.25
+    as "a hill of 10 over 45 units lengthens the way by under a quarter"
+  assert speed >. straight_speed && speed <=. 1.25 *. straight_speed
+    as "it runs faster than the straight run, by the ratio, to rejoin on time: speed is length over wait"
+  assert float.absolute_value(
+      x_of(creature_path.place_at(
+        rejoined.before,
+        now_ms: rejoined.arrives_at_ms,
+      ))
+      -. x_of(to),
+    )
+    <=. 0.05
+    as "it ends where the route's walker is when it arrives"
+  // A ridge of 40 makes the way 1.75 times the straight one: the straight run is kept, at the run speed.
+  let ridge = route_return(ground: hilly(from: 60.0, to: 105.0, height: 40.0))
+  let assert Running(via: [], speed: kept_speed, to: kept_to, ..) = ridge.path
+    as "a ratio over 1.25 keeps the straight path"
+  // The chase now ends on the ground (0.125 up at the circle's edge), so it lasts 1 ms
+  // longer and the rejoin's speed, length over wait, is 9.996 where the level run had 10.
+  assert float.absolute_value(kept_speed -. straight_speed) <=. 0.01
+    && float.absolute_value(
+      x_of(creature_path.place_at(ridge.before, now_ms: ridge.arrives_at_ms))
+      -. x_of(kept_to),
+    )
+    <=. 0.05
+    as "which arrives where the route's walker is, as it did before the ground"
+}
+
+pub fn a_creature_stopped_mid_walk_stands_at_place_at_on_the_polyline_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _, leashed) =
+    leashed_over(Some(hilly(from: 0.0, to: 55.0, height: 5.0)))
+  let path = path_sent(leashed)
+  // The creature is despawned 2.75 s into the walk (a death does the same): it stands where it is.
+  let #(_, stopped) =
+    tell(
+      state:,
+      at_ms: 6000 + 2750,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 8750),
+    )
+  let assert [CreaturePlaced(place:, ..)] =
+    list.filter(news_to(stopped, 2), fn(news) {
+      creature_news_support.name_of(news) == "0x638(placed)"
+    })
+    as "a walk that is stopped places its viewers where the creature stands"
+  let expected = creature_path.place_at(path:, now_ms: start_ms + 6000 + 2750)
+  assert place == expected
+    as "that is the polyline's own place at that time, on the hill, not the chord's"
+  assert start_place.y(place) >. 1.0
+    as "the creature is up the hill, which the straight chord at y = 0 does not have"
+}
+
+pub fn a_creature_with_no_ground_handle_keeps_the_straight_path_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let hills = hilly(from: 0.0, to: 55.0, height: 5.0)
+  let #(_, chased_over, walked_over) = leashed_over(Some(hills))
+  let #(_, chased_straight, walked_straight) = leashed_over(None)
+  let assert Running(via: [_, ..], ..) = path_sent(chased_over)
+    as "with a ground handle the chase has via points"
+  let assert Running(via: [_, ..], ..) = path_sent(walked_over)
+    as "and so has the walk home"
+  let assert Running(via: [], ..) = path_sent(chased_straight)
+    as "with none the chase is the two-point line"
+  let assert Running(via: [], to:, ..) = path_sent(walked_straight)
+    as "and so is the walk home"
+  assert x_of(to) == 0.0 as "to the spawn point"
+}
+
 // A creature that fights on sight, though its faction is Friendly to both player factions: the
 // Skeledroid Scrapper (Creature2 26326, faction 219). The creature's rule does not read
 // `hostile_to` (the map's ring does), so each row asserts the load's reach as its premise.
@@ -11273,10 +11650,10 @@ pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a
     )
   // `death.combat_flag` ends the fight with 0x89a (C, 0) and `Released`, as for every creature;
   // the death sends no 0x90a.
-  assert list.all(
-    ["0x89a(0) to 2", "Released(7) to 2"],
-    list.contains(said(killed), _),
-  )
+  assert list.all(["0x89a(0) to 2", "Released(7) to 2"], list.contains(
+    said(killed),
+    _,
+  ))
     as "the creature's death ends the fight and releases the player"
   // The viewer stops seeing it.
   let #(state, _) = aggroed()

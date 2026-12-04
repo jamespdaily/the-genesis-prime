@@ -925,6 +925,7 @@ pub fn creature_started(
       kind: map_spawn_support.default_kinds().default,
       numbers: spawn_support.numbers,
       route: option.None,
+      ground: option.None,
     )),
     support.input_at_ms(ms: at_ms, event: OwnEvent(step.Started)),
   )
