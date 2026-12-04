@@ -13,9 +13,8 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/link/link as game_link
 import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
-import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
-import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
 import gleam/list
 import gleam/string
@@ -28,19 +27,6 @@ import tools/wire_replay_support as support
 
 /// The body of 0x0036, the highest character level 3.
 const level_3_body = <<3, 0, 0, 0>>
-
-/// The bytes of a frame in a wrapper, ciphered under `cipher`.
-fn wrapped(
-  wrapper wrapper: encrypted_frame.Wrapper,
-  id id: Int,
-  body body: BitArray,
-  cipher cipher: Cipher,
-) -> BitArray {
-  let assert Ok(bytes) =
-    encrypted_frame.wrap(wrapper, Frame(message_id: id, body:), cipher)
-    as "the frame is within the size limit"
-  bytes
-}
 
 /// What the dump holds of a planted connection of the rule `rule`: the steps in
 /// the order the node saw them, written into `folder` as a session of its own.
@@ -90,8 +76,8 @@ pub fn the_servers_writes_after_0x058f_are_read_under_the_session_key_test() -> 
     as "the hello reply encodes"
   let base = cipher.base()
   let hello =
-    wrapped(
-      wrapper: encrypted_frame.ClientWrapper,
+    support.wrapped(
+      encrypted_frame.ClientWrapper,
       id: 0x058F,
       body: hello_body,
       cipher: base,
@@ -100,8 +86,8 @@ pub fn the_servers_writes_after_0x058f_are_read_under_the_session_key_test() -> 
     game_link.rekeyed(session_key: message_support.session_key())
     as "the session key makes a cipher"
   let level = fn(cipher) {
-    wrapped(
-      wrapper: encrypted_frame.GameWrapper,
+    support.wrapped(
+      encrypted_frame.GameWrapper,
       id: 0x0036,
       body: level_3_body,
       cipher:,

@@ -53,7 +53,8 @@ fn is_lower(letter: String) -> Bool {
   letter != string.uppercase(letter) && letter == string.lowercase(letter)
 }
 
-fn is_digit(letter: String) -> Bool {
+/// Whether a grapheme is one of the ten ASCII digits.
+pub fn is_digit(letter: String) -> Bool {
   list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], letter)
 }
 
@@ -68,7 +69,8 @@ fn letter_in_ascii(letter: String) -> Bool {
   }
 }
 
-fn is_name_character(letter: String) -> Bool {
+/// Whether a grapheme is an ASCII letter, a digit or an underscore.
+pub fn is_name_character(letter: String) -> Bool {
   is_letter(letter) || is_digit(letter) || letter == "_"
 }
 
