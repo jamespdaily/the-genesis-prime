@@ -9,12 +9,15 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/string
+import platform/store/account_store_support
 import scripts/workflow/play_service/play_service_support.{
   type Ran, type Scene, Answer,
 } as support
 import scripts/workflow/play_service/play_service_update_support as update
 import scripts/workflow/soak/soak_support as soak
 import simplifile
+import support/character_support
+import support/number_support
 import tools/owned_test
 
 /// One row of the table: a failure-table row and the scene it runs in.
@@ -574,5 +577,113 @@ pub fn the_soak_launcher_refuses_to_start_when_a_tool_it_calls_is_not_on_the_pat
   says(scene:, words: "erl is not on the PATH", row: "erl is not on the path")
   assert !update.called(scene:, text: "createdb")
     as "nothing is copied by a launcher that cannot start the server"
+  Nil
+}
+
+/// The bot counts a run may use for these rows: bots 1 to 20.
+const most_bots = 20
+
+/// What the `character` table says of each of these names inserted for one account, in order:
+/// the constraint that refused it, or "accepted". The table is the one copy of the client's name
+/// rule (migration 0014, `character_name_follows_rule_0`) and of the unique name
+/// (`character_name_unique`), so a name it accepts is one a bot's `--prepare` can seat.
+fn the_table_says_of(names names: List(String)) -> List(String) {
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let said =
+    list.map(names, fn(name) {
+      case
+        character_support.try_insert(
+          pool: store.pool,
+          account:,
+          name:,
+          class_id: 1,
+          path: 0,
+        )
+      {
+        Ok(_) -> "accepted"
+        Error(character_support.Refused(constraint:)) -> constraint
+        Error(character_support.NotAConstraint) ->
+          "a failure that is no constraint"
+      }
+    })
+  account_store_support.stop(store)
+  said
+}
+
+pub fn the_names_the_launcher_gives_its_bots_follow_the_character_name_rule_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use scene <- soak.with_soak_scene
+  let ran = soak.run_bots(scene:, count: most_bots)
+  exited(ran:, status: 0, row: "twenty bots run")
+  let names =
+    list.flat_map(
+      number_support.counting(from: 1, count: most_bots),
+      fn(number) {
+        list.append(
+          soak.bot_names(scene:, kind: "prepare", number:),
+          soak.bot_names(scene:, kind: "bot", number:),
+        )
+      },
+    )
+  assert list.length(names) == 2 * most_bots
+    as {
+      "each of 20 bots gave one --prepare name and one --prepared name; the names are "
+      <> string.join(names, " | ")
+    }
+  let prepared =
+    list.flat_map(
+      number_support.counting(from: 1, count: most_bots),
+      fn(number) { soak.bot_names(scene:, kind: "prepare", number:) },
+    )
+  assert list.length(list.unique(list.map(prepared, string.lowercase)))
+    == most_bots
+    as {
+      "no two bots share a name, case folded; the names are "
+      <> string.join(prepared, " | ")
+    }
+  let said = the_table_says_of(names: prepared)
+  assert said == list.repeat("accepted", most_bots)
+    as {
+      "the character table accepts every bot's name (the client's rule 0 and a unique name); it said "
+      <> string.join(
+        list.map2(prepared, said, fn(n, s) { n <> ": " <> s }),
+        " | ",
+      )
+    }
+  Nil
+}
+
+pub fn both_calls_of_one_bot_use_the_same_name_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use scene <- soak.with_soak_scene
+  let ran = soak.run_bots(scene:, count: 3)
+  exited(ran:, status: 0, row: "three bots run")
+  let pairs =
+    list.map(number_support.counting(from: 1, count: 3), fn(number) {
+      #(
+        soak.bot_names(scene:, kind: "prepare", number:),
+        soak.bot_names(scene:, kind: "bot", number:),
+      )
+    })
+  // The `--prepare` call writes the account and the character under its name, so a row of that
+  // name is what the table must take, and the `--prepared` call finds it by the same name.
+  let said = the_table_says_of(names: list.flat_map(pairs, fn(pair) { pair.0 }))
+  assert said == list.repeat("accepted", 3)
+    as {
+      "the character each --prepare seats is accepted by the table; it said "
+      <> string.join(said, " | ")
+    }
+  list.each(pairs, fn(pair) {
+    let #(prepare, prepared) = pair
+    assert list.length(prepare) == 1 && prepare == prepared
+      as {
+        "a bot's --prepare and --prepared calls carry one --as value; they carry "
+        <> string.join(prepare, "|")
+        <> " and "
+        <> string.join(prepared, "|")
+      }
+  })
   Nil
 }

@@ -26,7 +26,8 @@
 # started with is written to server.env as for podman's server); the
 # migration script answers to migrate; git answers to git.SUBCOMMAND (after any -C DIR); gleam
 # answers to build, alarms (run -m soak/soak_alarm), prepare.N (the sitting bot's --prepare
-# of the bot named "... N") and bot.N (its --prepared).
+# of the Nth bot named, in the order the names first appear) and bot.N (its --prepared); the
+# --as value of each is also written to $FAKE_DIR/as.KEY.
 # A call that no key names answers 99 without a file, so a call a test did not
 # plan fails closed.
 
@@ -52,9 +53,17 @@ elif [ "$tool" = gleam ]; then
     *soak/soak_alarm*) key=alarms ;;
     *bots/sitting_bot*)
       call="$*"
-      bot=${call##*--as }
-      bot=${bot%% --*}
-      if [[ "$*" == *--prepared* ]]; then key=bot.${bot##* }; else key=prepare.${bot##* }; fi
+      name=${call##*--as }
+      name=${name%% --*}
+      # The bot's number is the order its name was first seen in: the launcher prepares bot 1, 2, ...
+      # one after another before any bot runs, so a test plants bot N without knowing the name.
+      number=$(grep -n -x -F -- "$name" "$fakes/names" 2>/dev/null | head -n 1 | cut -d: -f1)
+      if [ -z "$number" ]; then
+        printf '%s\n' "$name" >>"$fakes/names"
+        number=$(wc -l <"$fakes/names" | tr -d ' ')
+      fi
+      if [[ "$*" == *--prepared* ]]; then key=bot.$number; else key=prepare.$number; fi
+      printf '%s\n' "$name" >>"$fakes/as.$key"
       ;;
   esac
 else

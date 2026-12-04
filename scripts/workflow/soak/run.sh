@@ -191,6 +191,19 @@ while [ "$n" -le "$bots" ]; do
   n=$((n + 1))
 done
 
+# bot_name N: the character name of bot N, which the character table's name rule takes (letters
+# and one space, 5 to 30 characters): "Soak" and the number in letters, 1 as A to 26 as Z, 27 as
+# AA, so no two numbers share a name. The --prepare and the --prepared call of a bot use it both.
+bot_name() {
+  local number=$1 letters= alphabet=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+  while [ "$number" -gt 0 ]; do
+    number=$((number - 1))
+    letters=${alphabet:$((number % 26)):1}$letters
+    number=$((number / 26))
+  done
+  printf 'Soak %s' "$letters"
+}
+
 # signal_group SIGNAL PID: the signal to the process and the processes it started (each
 # job has a group of its own).
 signal_group() {
@@ -330,7 +343,7 @@ unset GENESIS_PLAY_ACCOUNT GENESIS_PLAY_PGPASSWORD GENESIS_PLAY_PASSWORD GENESIS
 
 accounts=
 for number in $bot_numbers; do
-  prepared=$(cd "$checkout" && gleam run -m bots/sitting_bot -- --near "$near" --as "Soak Bot $number" --walk circle --minutes "$minutes" --prepare --ports "$soak_ports" 2>>"$run/bot-$number.log") ||
+  prepared=$(cd "$checkout" && gleam run -m bots/sitting_bot -- --near "$near" --as "$(bot_name "$number")" --walk circle --minutes "$minutes" --prepare --ports "$soak_ports" 2>>"$run/bot-$number.log") ||
     { event "prepare failed for bot $number"; fail prepare "bot $number could not be prepared; see $run/bot-$number.log"; }
   login=$(printf '%s\n' "$prepared" | sed -n 's/^prepared: list \([^ ]*\) in GENESIS_RECORD_ACCOUNTS.*/\1/p' | head -n 1)
   [ -n "$login" ] || { event "prepare failed for bot $number"; fail prepare "bot $number was prepared but named no account"; }
@@ -412,7 +425,7 @@ passed ready
 # start_bot N: the bot on the soak's ports, in a group of its own.
 start_bot() {
   set -m
-  (cd "$checkout" && exec gleam run -m bots/sitting_bot -- --near "$near" --as "Soak Bot $1" --walk circle --minutes "$minutes" --prepared --ports "$soak_ports") >>"$run/bot-$1.log" 2>&1 </dev/null &
+  (cd "$checkout" && exec gleam run -m bots/sitting_bot -- --near "$near" --as "$(bot_name "$1")" --walk circle --minutes "$minutes" --prepared --ports "$soak_ports") >>"$run/bot-$1.log" 2>&1 </dev/null &
   bot_pid[$1]=$!
   set +m
   bot_started[$1]=$(now)
