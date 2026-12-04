@@ -50,6 +50,7 @@ import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
@@ -1533,6 +1534,15 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
     }
   })
   |> list.unique
+}
+
+/// What the plan makes of one PrerequisiteType a gate holds (`column_reading`): `Reads` for a
+/// type the client's check is read for, `Open` with the question of the type's record for one it
+/// is not, `Unexplained` for a number no record explains.
+pub fn prerequisite_type_reading(
+  prerequisite_type _prerequisite_type: Int,
+) -> ColumnVerdict {
+  panic as "not built: the reading of a prerequisite type"
 }
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that the caster's own

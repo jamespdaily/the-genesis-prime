@@ -43,8 +43,9 @@ pub fn modifier_question(marker marker: String) -> Basis {
 /// The prerequisite type of a record the fact file holds that the server has not decoded.
 pub const undecoded_prerequisite_with_a_record = 102
 
-/// A prerequisite type the server has not decoded and the fact file holds no record of.
-pub const undecoded_prerequisite_without_a_record = 56
+/// A prerequisite type no record explains: above the highest type the client's check has a
+/// case for (295, `0x1404a2100`), so the client fails it and the plan reads it as failing.
+pub const prerequisite_no_record_explains = 296
 
 /// One row for each plan error, and for each side of a variant a value splits.
 pub fn samples() -> List(Sample) {
@@ -68,20 +69,23 @@ pub fn samples() -> List(Sample) {
       True,
       OpenQuestion(Question(
         fact: "Prerequisite.prerequisiteTypeId.102",
-        marker: "",
+        marker: "Which id the slot at 0x30 of a list entry returns",
       )),
     ),
     Sample(
-      spell_plan.ApplyPrerequisiteNotRead(
-        1,
-        2,
-        undecoded_prerequisite_without_a_record,
-      ),
+      spell_plan.ApplyPrerequisiteNotRead(1, 2, 56),
       True,
       OpenQuestion(Question(
         fact: "Prerequisite.prerequisiteTypeId.56",
-        marker: "",
+        marker: "What the 28-entry table at the unit's word 0x2d8 holds",
       )),
+    ),
+    Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 27), True, Unbuilt),
+    Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 37), True, Unbuilt),
+    Sample(
+      spell_plan.ApplyPrerequisiteNotRead(1, 2, prerequisite_no_record_explains),
+      True,
+      Unexplained(fact: "Prerequisite.prerequisiteTypeId"),
     ),
     Sample(
       spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 40),
