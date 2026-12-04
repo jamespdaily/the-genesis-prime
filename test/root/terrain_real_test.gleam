@@ -7,7 +7,10 @@ import data/world/terrain_support
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
@@ -15,12 +18,15 @@ import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set
+import gleam/string
 import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
@@ -85,6 +91,7 @@ type RealPlacement {
     rows: List(Row),
     markers: List(world_location2.WorldLocation2),
     grounds: Dict(Int, Ground),
+    stored: List(Row),
   )
 }
 
@@ -124,7 +131,12 @@ fn placed_over_the_real_ground() -> RealPlacement {
     |> list.filter_map(fn(marker_id) {
       world_location2.get(tables:, id: id.WorldLocation2Id(marker_id))
     })
-  RealPlacement(rows: objective_spawn.rows_of(placed), markers:, grounds:)
+  RealPlacement(
+    rows: objective_spawn.rows_of(placed),
+    markers:,
+    grounds:,
+    stored:,
+  )
 }
 
 /// The creatures a kill or click objective's marker places on the marker's ring, over
@@ -143,7 +155,8 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   use <- unitest.guard(terrain_support.real_folder_present())
-  let RealPlacement(rows:, markers:, grounds:) = placed_over_the_real_ground()
+  let RealPlacement(rows:, markers:, grounds:, ..) =
+    placed_over_the_real_ground()
   let on_surface_rings =
     list.flat_map(markers, fn(marker) {
       ring_rows_of(marker:, rows:, grounds:, standing: OnTheGround)
@@ -199,7 +212,8 @@ pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   use <- unitest.guard(terrain_support.real_folder_present())
-  let RealPlacement(rows:, markers:, grounds:) = placed_over_the_real_ground()
+  let RealPlacement(rows:, markers:, grounds:, ..) =
+    placed_over_the_real_ground()
   let off_the_ground_rings =
     list.flat_map(markers, fn(marker) {
       ring_rows_of(marker:, rows:, grounds:, standing: OffTheGround)
@@ -216,6 +230,293 @@ pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_
     })
     == []
     as "a ring row of a marker above or below its centre's ground keeps the marker's height"
+}
+
+/// The rows of a marker that stand at its centre, with the marker, when the marker stands on
+/// the ground (`ring_rows_of`'s `OnTheGround`).
+fn centre_rows_of(
+  marker marker: world_location2.WorldLocation2,
+  rows rows: List(Row),
+  grounds grounds: Dict(Int, Ground),
+) -> List(Row) {
+  let assert Ok(centre) = start_place.of_row(row: marker)
+    as "a marker with a placed row has a start place"
+  let on_the_ground = {
+    use ground <- result.try(
+      dict.get(grounds, marker.world_id) |> result.replace_error(Nil),
+    )
+    use under <- result.map(
+      terrain.height_at(
+        ground:,
+        x: start_place.x(centre),
+        z: start_place.z(centre),
+      )
+      |> result.replace_error(Nil),
+    )
+    float.absolute_value(start_place.y(centre) -. under) <=. 2.0
+  }
+  case on_the_ground {
+    Ok(True) ->
+      list.filter(rows, fn(row: Row) {
+        row.world_id == marker.world_id
+        && distance(
+          across: row.x -. start_place.x(centre),
+          down: row.z -. start_place.z(centre),
+        )
+        <. 0.001
+      })
+    Ok(False) | Error(Nil) -> []
+  }
+}
+
+/// A marker whose centre is within 2 m of the ground read (the lift the client gives a unit)
+/// stands every unit that stands at its centre on the ground read there; the ring's slots are
+/// the band test's. Over the real tables, ground files and world database: today 48 centre
+/// rows on 48 markers stand off it (32 above, 16 below), of 2,096 placed rows.
+pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let RealPlacement(rows:, markers:, grounds:, ..) =
+    placed_over_the_real_ground()
+  let at_centres =
+    list.flat_map(markers, fn(marker) {
+      centre_rows_of(marker:, rows:, grounds:)
+      |> list.map(fn(row) { #(row, marker) })
+    })
+  assert at_centres != []
+    as "some placed rows stand at the centre of a marker on the ground"
+  let off_the_ground =
+    list.filter_map(at_centres, fn(centre_row) {
+      let #(row, marker) = centre_row
+      let assert Ok(ground) = dict.get(grounds, marker.world_id)
+        as "a marker with a row on the ground has a ground"
+      let assert Ok(read) = terrain.height_at(ground:, x: row.x, z: row.z)
+        as "a marker on the ground has a read at its centre"
+      case float.absolute_value(row.y -. read) >=. 0.001 {
+        True -> Ok(#(marker.id, row.creature_id, row.y, read))
+        False -> Error(Nil)
+      }
+    })
+  assert off_the_ground == []
+    as "a unit at the centre of a marker that stands on the ground stands on the ground read there"
+}
+
+/// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
+/// stored retail rows (1.7 percent) have a same-creature sibling within 1 m. Today 47 of
+/// 2,096 placed rows have a same-creature placed row within 1 m (36 within 0.5 m). The
+/// tolerance is the 32-bit float a position is.
+pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let RealPlacement(rows:, ..) = placed_over_the_real_ground()
+  let too_close =
+    list.group(rows, fn(row: Row) { #(row.world_id, row.creature_id) })
+    |> dict.to_list
+    |> list.flat_map(fn(group) {
+      list.combination_pairs(group.1)
+      |> list.filter_map(fn(pair) {
+        let #(one, other) = pair
+        let apart = distance(across: one.x -. other.x, down: one.z -. other.z)
+        case apart <. 1.0 -. 0.001 {
+          True -> Ok(#(one.id, other.id, one.creature_id, apart))
+          False -> Error(Nil)
+        }
+      })
+    })
+  assert too_close == []
+    as "no two placed rows of one creature in one world stand within 1 m"
+}
+
+/// What an objective asks of a creature at a marker, as the client's rows give it: a kill
+/// objective of type 2 asks its count, a click objective that a creature's link ties
+/// (`objective_link.links`) asks one unit.
+fn asks_of_the_client(
+  tables tables: table_store.Tables,
+) -> List(objective_spawn.Ask) {
+  let objective_at = fn(quest: quest2.Quest2, index) {
+    list.drop(quest_row.objective_ids(quest:), index)
+    |> list.first
+    |> result.try(fn(objective_id) {
+      quest_objective.get(tables:, id: id.QuestObjectiveId(objective_id))
+    })
+  }
+  let kills =
+    quest2.all(tables)
+    |> list.flat_map(fn(quest) {
+      quest_row.objective_ids(quest:)
+      |> list.filter_map(fn(objective_id) {
+        quest_objective.get(tables:, id: id.QuestObjectiveId(objective_id))
+      })
+      |> list.filter(fn(objective) {
+        objective.type_ == 2
+        && list.length(quest_row.marker_ids(objective:)) == 1
+      })
+      |> list.flat_map(fn(objective) {
+        quest_row.marker_ids(objective:)
+        |> list.map(fn(marker_id) {
+          objective_spawn.Ask(
+            quest_id: quest.id,
+            marker_id:,
+            creature_id: objective.data,
+            units: objective.count,
+          )
+        })
+      })
+    })
+  let clicks =
+    creature2.all(tables)
+    |> list.filter(fn(creature) { objective_link.has_link(row: creature) })
+    |> list.flat_map(fn(creature) {
+      objective_link.links(tables:, creature_id: id.Creature2Id(creature.id))
+      |> list.filter_map(fn(link) {
+        let #(quest_id, index) = link
+        use quest <- result.try(quest2.get(tables:, id: id.Quest2Id(quest_id)))
+        use objective <- result.map(objective_at(quest, index))
+        #(quest_id, objective)
+      })
+      |> list.filter(fn(pair) { { pair.1 }.type_ == 5 })
+      |> list.flat_map(fn(pair) {
+        quest_row.marker_ids(objective: pair.1)
+        |> list.map(fn(marker_id) {
+          objective_spawn.Ask(
+            quest_id: pair.0,
+            marker_id:,
+            creature_id: creature.id,
+            units: 1,
+          )
+        })
+      })
+    })
+  list.append(kills, clicks)
+}
+
+/// A creature that two objectives of one quest ask of one marker, a kill and a click or two
+/// kills, stands as many units as the largest of their counts, whatever other quests ask
+/// (the units a quest needs are the most one of its objectives needs, and a unit serves every
+/// quest at the marker). Over the client's quest rows, the real world database and ground
+/// files, for the pairs whose creature has no stored row in the marker's world and whose
+/// objectives are not dealt over several markers. The kill-plus-click pair on one marker and
+/// creature is quest 6591's Pyrius Octavian (Creature2 51440, marker 40836) alone.
+pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let RealPlacement(rows:, stored:, ..) = placed_over_the_real_ground()
+  let tables = client_tables.with_content_tables()
+  let asks = asks_of_the_client(tables:)
+  let held =
+    list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
+    |> set.from_list
+  let by_place =
+    list.group(asks, fn(ask: objective_spawn.Ask) {
+      #(ask.marker_id, ask.creature_id)
+    })
+  let wrong =
+    dict.to_list(by_place)
+    |> list.filter_map(fn(place) {
+      let #(#(marker_id, creature_id), place_asks) = place
+      let needed = objective_spawn.units_needed(asks: place_asks)
+      let two_in_one_quest =
+        list.group(place_asks, fn(ask: objective_spawn.Ask) { ask.quest_id })
+        |> dict.values
+        |> list.any(fn(quest_asks) { list.length(quest_asks) >= 2 })
+      use marker <- result.try(world_location2.get(
+        tables:,
+        id: id.WorldLocation2Id(marker_id),
+      ))
+      let expected =
+        list.fold(dict.values(needed), 0, fn(most, units) {
+          int.max(most, units)
+        })
+      case
+        two_in_one_quest && !set.contains(held, #(marker.world_id, creature_id))
+      {
+        False -> Error(Nil)
+        True -> {
+          let placed =
+            list.count(rows, fn(row: Row) {
+              row.world_id == marker.world_id
+              && row.creature_id == creature_id
+              && distance(
+                across: row.x -. marker.position0,
+                down: row.z -. marker.position2,
+              )
+              <=. float.max(marker.radius, 6.0)
+            })
+          case placed == expected {
+            True -> Error(Nil)
+            False -> Ok(#(marker_id, creature_id, expected, placed))
+          }
+        }
+      }
+    })
+  assert wrong == []
+    as "each creature two objectives of one quest ask of a marker stands as many units as the larger count"
+}
+
+/// The rows of the migrations that the server chose, not the client or a record: today the 27
+/// Virtual Defense Daguns of 0008_spawn.sql (Creature2 73465, World 3460), each at a retail
+/// beast's offset from marker 51739 applied to marker 52898, keeping that beast's height.
+/// 13 of them stand more than 2 m below the ground read (the least -5.57 m). A unit stands at
+/// most 2 m off the ground the client lifts it to, so every such row stands within 2 of the read.
+pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let database = database_support.new_database(on: database_support.shared())
+  let stored = content_support.stored_spawns(database:)
+  let assert Ok(grounds) =
+    content_terrain.grounds(
+      tables: client_tables.with_content_tables(),
+      rows: stored,
+      read: content_terrain.folder_reader(terrain_support.real_folder()),
+    )
+    as "every spawn row has its ground file"
+  let chosen =
+    content_support.psql(
+      database:,
+      sql: "select world_id, x, y, z, creature_id from spawn where source = 'server_choice' order by id",
+    )
+    |> string.split("\n")
+    |> list.filter(fn(line) { line != "" })
+    |> list.map(fn(line) {
+      let assert [world_id, x, y, z, creature_id] = string.split(line, "|")
+        as "a row of five columns"
+      let assert Ok(world_id) = int.parse(world_id) as "an integer"
+      let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
+      let assert Ok(x) = float.parse(x) as "a float"
+      let assert Ok(y) = float.parse(y) as "a float"
+      let assert Ok(z) = float.parse(z) as "a float"
+      #(world_id, x, y, z, creature_id)
+    })
+  assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
+    as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
+  let off_the_ground =
+    list.filter_map(chosen, fn(row) {
+      let #(world_id, x, y, z, creature_id) = row
+      let assert Ok(ground) = dict.get(grounds, world_id)
+        as "a server-choice row is in a world with a ground"
+      case terrain.height_at(ground:, x:, z:) {
+        Ok(read) ->
+          case float.absolute_value(y -. read) >. 2.0 {
+            True -> Ok(#(creature_id, x, z, y, read))
+            False -> Error(Nil)
+          }
+        Error(_) -> Error(Nil)
+      }
+    })
+  assert off_the_ground == []
+    as "a server-choice row stands within 2 m of the ground read at its place"
 }
 
 /// Whether a marker's centre stands on the ground: its height is within 2 of the ground
@@ -256,16 +557,28 @@ fn ring_rows_of(
       list.filter_map(rows, fn(row: Row) {
         let across =
           distance(across: row.x -. centre_x, down: row.z -. centre_z)
-        case
-          row.world_id == marker.world_id
-          && float.absolute_value(across -. marker.radius /. 2.0) <. 0.001
-        {
+        case row.world_id == marker.world_id && on_a_ring_of(marker:, across:) {
           True -> Ok(#(row, marker))
           False -> Error(Nil)
         }
       })
     Ok(_) | Error(Nil) -> []
   }
+}
+
+/// Whether a row `across` from the marker's centre is on the ring of some slot count: the
+/// ring of half the radius, or the wider one of a radius-1 marker's crowd (`ring_radius`).
+fn on_a_ring_of(
+  marker marker: world_location2.WorldLocation2,
+  across across: Float,
+) -> Bool {
+  list.any(terrain_support.span(from: 2, to: 40), fn(slots) {
+    float.absolute_value(
+      across
+      -. objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+    )
+    <. 0.001
+  })
 }
 
 fn distance(across across: Float, down down: Float) -> Float {

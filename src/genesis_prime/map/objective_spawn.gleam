@@ -332,6 +332,29 @@ pub fn place(
   )
 }
 
+/// One objective's ask of a creature at a marker: the quest it belongs to and the units it
+/// needs there.
+pub type Ask {
+  Ask(quest_id: Int, marker_id: Int, creature_id: Int, units: Int)
+}
+
+/// The units each quest needs of each creature at each marker, by (quest, marker, creature):
+/// the largest count among that quest's objectives that name it, not the sum.
+pub fn units_needed(asks asks: List(Ask)) -> Dict(#(Int, Int, Int), Int) {
+  let _ = asks
+  dict.new()
+}
+
+/// The radius of a marker's ring of `slots` slots: the larger of half the marker's radius and
+/// the radius at which the slots stand at least `least_gap` apart.
+pub fn ring_radius(
+  marker_radius marker_radius: Float,
+  slots slots: Int,
+) -> Float {
+  let _ = slots
+  marker_radius /. 2.0
+}
+
 /// The rows of these stands, each want a row of its creature at the slot after those `taken`
 /// holds for its marker, as the unit type its CreationTypeEnum pairs with, with the id of its
 /// block in `blocks`.
