@@ -30,6 +30,8 @@
 //// - **Dash energy:** every class's own record also gains slot 7 at its maximum, stat 9 in the
 ////   float form, with properties 38 and 39 (`with_dash`, `opcode.0x15c`): with no stat 9 the
 ////   client holds 0 and refuses every dash.
+//// - **Sprint energy:** and slot 0 at its maximum, stat 2 in the float form, with properties 9
+////   and 16 (`with_sprint_energy`), built as the dash energy is (`with_energy`).
 //// - **Place:** the unit's own place, which the map is given with the join
 ////   (the saved place, bounded to the box the client bounds a unit's position
 ////   to): a kind 2 movement command at its position, with its bit clear, which
@@ -335,21 +337,48 @@ pub fn with_resource(
 /// property 39 (ResourceRegenMultiplier_7) at the factor the refill is multiplied by, base
 /// and value alike (`opcode.0x15c`, `UnitProperty2.ResourceMax_7.dash`).
 pub fn with_dash(record record: UnitCreatePlayer) -> UnitCreatePlayer {
-  let record =
-    with_slot(
-      record:,
-      slot: class_resource.dash_slot,
-      value: class_resource.dash_maximum,
-      maximum: class_resource.dash_maximum,
-    )
-  let bits = float32.to_bits(class_resource.dash_refill_factor)
+  with_energy(
+    record:,
+    slot: class_resource.dash_slot,
+    maximum: class_resource.dash_maximum,
+    factor_property: unit_properties.dash_refill_multiplier,
+    factor: class_resource.dash_refill_factor,
+  )
+}
+
+/// The player's 0x262 record with the sprint energy, resource slot 0, which every class
+/// holds: stat 2 in the float form at its maximum, property 9 (ResourceMax_0) at the maximum
+/// and property 16 (ResourceRegenMultiplier_0) at the factor the refill is multiplied by,
+/// base and value alike (`UnitProperty2.ResourceMax_0`). The client holds 0 of each until the
+/// server sends them, and its sprint bar then shows no energy.
+pub fn with_sprint_energy(record record: UnitCreatePlayer) -> UnitCreatePlayer {
+  with_energy(
+    record:,
+    slot: class_resource.sprint_slot,
+    maximum: class_resource.sprint_maximum,
+    factor_property: unit_properties.sprint_refill_multiplier,
+    factor: class_resource.sprint_refill_factor,
+  )
+}
+
+/// The record with the energy of resource slot `slot` held full at `maximum` (`with_slot`)
+/// and its refill factor property `factor_property` at `factor`, base and value alike.
+fn with_energy(
+  record record: UnitCreatePlayer,
+  slot slot: Int,
+  maximum maximum: Float,
+  factor_property factor_property: UnitProperty2Id,
+  factor factor: Float,
+) -> UnitCreatePlayer {
+  let record = with_slot(record:, slot:, value: maximum, maximum:)
+  let bits = float32.to_bits(factor)
   UnitCreatePlayer(
     ..record,
     tail: UnitCreateTail(
       ..record.tail,
       properties: [
           UnitProperty(
-            property_id: unit_properties.dash_refill_multiplier.value,
+            property_id: factor_property.value,
             base: bits,
             value: bits,
           ),

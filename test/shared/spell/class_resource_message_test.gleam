@@ -285,11 +285,14 @@ pub fn resource_max_property_answers_5_for_slot_minus_1_and_a_healers_0x262_reso
     assert pool.value == float32.to_bits(1000.0)
     assert max_of(8) == Error(Nil)
       as "property 8 (HealthRegenMultiplier) stays at its default: the Focus maximum is not written to it"
+    let assert Ok(sprint_max) = max_of(9)
+      as "property 9, ResourceMax_0, is the sprint energy's maximum, which every class holds"
+    assert sprint_max.value == float32.to_bits(1000.0)
     assert list.filter(player.tail.properties, fn(property) {
         property.property_id >= 9 && property.property_id <= 15
       })
-      == [slot_max]
-      as "no other resource slot is given a maximum"
+      == [sprint_max, slot_max]
+      as "no other resource slot is given a maximum: the sprint energy's (slot 0) and the class slot's alone"
   })
 }
 
