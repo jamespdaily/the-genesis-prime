@@ -1692,15 +1692,18 @@ fn punching_with_no_spawn(
     <> creature_attack_guess.describe_reason(reason:)
     <> ", with no stored spawn: "
   case list.find(lines, string.starts_with(_, wanted)) {
-    Ok(line) -> {
-      let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
-      let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
-        as "the line counts creatures, then spawns"
-      let assert Ok(count) = int.parse(creatures)
-      count
-    }
+    Ok(line) -> creatures_counted_in(line:)
     Error(Nil) -> 0
   }
+}
+
+/// The creature count of one of the load's lines, which counts creatures, then spawns.
+fn creatures_counted_in(line line: String) -> Int {
+  let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
+  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
+    as "the line counts creatures, then spawns"
+  let assert Ok(count) = int.parse(creatures)
+  count
 }
 
 /// A stored spawn in world 22, the world of the kill objective 10256 whose marker is 40836
@@ -1740,13 +1743,7 @@ pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -
 /// line does.
 fn never_striking_in(lines lines: List(String)) -> Int {
   list.filter(lines, string.starts_with(_, "attack guess, no strike"))
-  |> list.map(fn(line) {
-    let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
-    let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
-      as "the line counts creatures, then spawns"
-    let assert Ok(count) = int.parse(creatures)
-    count
-  })
+  |> list.map(creatures_counted_in(line: _))
   |> int.sum
 }
 
