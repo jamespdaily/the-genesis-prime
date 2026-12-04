@@ -160,7 +160,7 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
     placed_over_the_real_ground()
   let on_surface_rings =
     list.flat_map(markers, fn(marker) {
-      ring_rows_of(marker:, rows:, grounds:, standing: OnTheGround)
+      ring_rows_of(marker:, markers:, rows:, grounds:, standing: OnTheGround)
     })
     |> list.filter_map(fn(ring_row) {
       let #(row, marker) = ring_row
@@ -217,7 +217,7 @@ pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_
     placed_over_the_real_ground()
   let off_the_ground_rings =
     list.flat_map(markers, fn(marker) {
-      ring_rows_of(marker:, rows:, grounds:, standing: OffTheGround)
+      ring_rows_of(marker:, markers:, rows:, grounds:, standing: OffTheGround)
     })
   assert off_the_ground_rings != []
     as "some placed rows stand on the ring of a marker above or below its centre's ground"
@@ -371,12 +371,16 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
     as "each of the five markers stands every slot on the ring its most-held creature needs"
 }
 
+/// One objective's ask of a creature at a marker: the quest it belongs to and the units it
+/// needs there.
+type Ask {
+  Ask(quest_id: Int, marker_id: Int, creature_id: Int, units: Int)
+}
+
 /// What an objective asks of a creature at a marker, as the client's rows give it: a kill
 /// objective of type 2 asks its count, a click objective that a creature's link ties
 /// (`objective_link.links`) asks one unit.
-fn asks_of_the_client(
-  tables tables: table_store.Tables,
-) -> List(objective_spawn.Ask) {
+fn asks_of_the_client(tables tables: table_store.Tables) -> List(Ask) {
   let objective_at = fn(quest: quest2.Quest2, index) {
     list.drop(quest_row.objective_ids(quest:), index)
     |> list.first
@@ -398,7 +402,7 @@ fn asks_of_the_client(
       |> list.flat_map(fn(objective) {
         quest_row.marker_ids(objective:)
         |> list.map(fn(marker_id) {
-          objective_spawn.Ask(
+          Ask(
             quest_id: quest.id,
             marker_id:,
             creature_id: objective.data,
@@ -422,12 +426,7 @@ fn asks_of_the_client(
       |> list.flat_map(fn(pair) {
         quest_row.marker_ids(objective: pair.1)
         |> list.map(fn(marker_id) {
-          objective_spawn.Ask(
-            quest_id: pair.0,
-            marker_id:,
-            creature_id: creature.id,
-            units: 1,
-          )
+          Ask(quest_id: pair.0, marker_id:, creature_id: creature.id, units: 1)
         })
       })
     })
@@ -456,16 +455,13 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
   let stored_worlds =
     list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
   let by_place =
-    list.group(asks, fn(ask: objective_spawn.Ask) {
-      #(ask.marker_id, ask.creature_id)
-    })
+    list.group(asks, fn(ask: Ask) { #(ask.marker_id, ask.creature_id) })
   let wrong =
     dict.to_list(by_place)
     |> list.filter_map(fn(place) {
       let #(#(marker_id, creature_id), place_asks) = place
-      let needed = objective_spawn.units_needed(asks: place_asks)
       let two_in_one_quest =
-        list.group(place_asks, fn(ask: objective_spawn.Ask) { ask.quest_id })
+        list.group(place_asks, fn(ask: Ask) { ask.quest_id })
         |> dict.values
         |> list.any(fn(quest_asks) { list.length(quest_asks) >= 2 })
       use marker <- result.try(world_location2.get(
@@ -473,9 +469,7 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
         id: id.WorldLocation2Id(marker_id),
       ))
       let expected =
-        list.fold(dict.values(needed), 0, fn(most, units) {
-          int.max(most, units)
-        })
+        list.fold(place_asks, 0, fn(most, ask: Ask) { int.max(most, ask.units) })
       case
         two_in_one_quest
         && set.contains(stored_worlds, marker.world_id)
@@ -506,9 +500,10 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 
 /// The rows of the migrations that the server chose, not the client or a record: today the 27
 /// Virtual Defense Daguns of 0008_spawn.sql (Creature2 73465, World 3460), each at a retail
-/// beast's offset from marker 51739 applied to marker 52898, keeping that beast's height.
-/// 13 of them stand more than 2 m below the ground read (the least -5.57 m). A unit stands at
-/// most 2 m off the ground the client lifts it to, so every such row stands within 2 of the read.
+/// beast's offset from marker 51739 applied to marker 52898. Migration 0060 sets each one's
+/// height to the ground read at its place, so each stands within 0.001 of the read (the three
+/// decimals it writes, and the float32 column). Any other such row stands within the 2 m the
+/// client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -548,17 +543,26 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
       let #(world_id, x, y, z, creature_id) = row
       let assert Ok(ground) = dict.get(grounds, world_id)
         as "a server-choice row is in a world with a ground"
-      case terrain.height_at(ground:, x:, z:) {
+      let dagun = creature_id == 73_465 && world_id == 3460
+      let bound = case dagun {
+        True -> 0.001
+        False -> 2.0
+      }
+      case terrain.height_at(ground:, x:, z:) |> result.replace_error(Nil) {
         Ok(read) ->
-          case float.absolute_value(y -. read) >. 2.0 {
+          case float.absolute_value(y -. read) >. bound {
             True -> Ok(#(creature_id, x, z, y, read))
             False -> Error(Nil)
           }
-        Error(_) -> Error(Nil)
+        Error(Nil) ->
+          case dagun {
+            True -> Ok(#(creature_id, x, z, y, 0.0))
+            False -> Error(Nil)
+          }
       }
     })
   assert off_the_ground == []
-    as "a server-choice row stands within 2 m of the ground read at its place"
+    as "a server-choice row stands on the ground read at its place (a Dagun within 0.001, any other within 2 m)"
 }
 
 /// Whether a marker's centre stands on the ground: its height is within 2 of the ground
@@ -593,11 +597,13 @@ fn standing_of(
   }
 }
 
-/// The rows on the half-radius ring of the marker, each with the marker, when its centre
-/// has a ground read and stands as `standing` says; none for a marker whose centre has
-/// no ground read.
+/// The rows on the ring of the marker (`on_a_ring_of`) that no other of the `markers` of its
+/// world is nearer, each with the marker, when its centre has a ground read and stands as
+/// `standing` says; none for a marker whose centre has no ground read. A row of another
+/// marker's ring can lie at a radius this marker's ring has; the nearer marker's row is its.
 fn ring_rows_of(
   marker marker: world_location2.WorldLocation2,
+  markers markers: List(world_location2.WorldLocation2),
   rows rows: List(Row),
   grounds grounds: Dict(Int, Ground),
   standing standing: Standing,
@@ -614,7 +620,20 @@ fn ring_rows_of(
             across: row.x -. centre_x,
             down: row.z -. centre_z,
           )
-        case row.world_id == marker.world_id && on_a_ring_of(marker:, across:) {
+        let nearer =
+          list.any(markers, fn(other) {
+            other.world_id == marker.world_id
+            && terrain_support.distance(
+              across: row.x -. other.position0,
+              down: row.z -. other.position2,
+            )
+            <. across -. 0.001
+          })
+        case
+          row.world_id == marker.world_id
+          && on_a_ring_of(marker:, across:)
+          && !nearer
+        {
           True -> Ok(#(row, marker))
           False -> Error(Nil)
         }
@@ -623,16 +642,17 @@ fn ring_rows_of(
   }
 }
 
-/// Whether a row `across` from the marker's centre is on the ring of some slot count: the
-/// ring of half the radius, or the wider one of a radius-1 marker's crowd (`ring_radius`).
+/// Whether a row `across` from the marker's centre is on the ring of some most-held creature's
+/// units: the ring of half the radius, or the wider one of a radius-1 marker's crowd
+/// (`ring_radius`).
 fn on_a_ring_of(
   marker marker: world_location2.WorldLocation2,
   across across: Float,
 ) -> Bool {
-  list.any(terrain_support.span(from: 2, to: 40), fn(slots) {
+  list.any(terrain_support.span(from: 1, to: 40), fn(units) {
     float.absolute_value(
       across
-      -. objective_spawn.ring_radius(marker_radius: marker.radius, units: slots),
+      -. objective_spawn.ring_radius(marker_radius: marker.radius, units:),
     )
     <. 0.001
   })
