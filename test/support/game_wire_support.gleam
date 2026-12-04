@@ -988,6 +988,7 @@ pub fn supplier_ingavak(
 ) -> creature_spawn.Spawn {
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [
         spawn.Row(
           ..spawn_support.beast_row(number: 10_706),

@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" [--minutes N] [--walk follow|circle] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" [--minutes N] [--walk follow|circle] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -22,7 +22,8 @@
 //// PGPASSWORD and PGDATABASE (so the play server's `genesis_play`); the server
 //// is on this machine at the client's own ports, 6600 (STS), 23115 (auth) and
 //// 24000 (game), which is where the play server listens whatever address it
-//// hands the client (GENESIS_PLAY_ADDRESS, GENESIS_GAME_ADDRESS). The tool is
+//// hands the client (GENESIS_PLAY_ADDRESS, GENESIS_GAME_ADDRESS); `--ports STS,AUTH,GAME`
+//// names three other ports (the soak run's own server). The tool is
 //// refused when the named character does not exist or has no saved place.
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
@@ -139,9 +140,9 @@ import tools/dev_database
 // ---- what the bot is run with ----
 
 /// What the tool is given: the name of the character to sit near, how long to
-/// sit, how to walk, the bot's own character name, and the ability to press at
-/// a named player with how often.
-type Options {
+/// sit, how to walk, the bot's own character name, the ability to press at
+/// a named player with how often, and the ports of the server to play on.
+pub type Options {
   Options(
     near: String,
     minutes: Int,
@@ -149,6 +150,7 @@ type Options {
     bot_name: String,
     press: Option(PressOptions),
     stage: Stage,
+    ports: Ports,
   )
 }
 
@@ -194,6 +196,8 @@ pub type Usage {
   AtNeedsPress
   AtIsTheBot(name: String)
   PrepareAndPrepared
+  NotPorts(text: String)
+  PortsTwice
   UnknownArgument(text: String)
 }
 
@@ -214,6 +218,7 @@ type Raw {
     at: Option(String),
     press_every_s: Int,
     stage: Option(Stage),
+    ports: Option(Ports),
   )
 }
 
@@ -222,7 +227,7 @@ type Raw {
 /// not given), `--as <character name>` for the bot's own character, and `--press
 /// <ability>` with `--at <name>`, which come together, and `--press-every <N>`
 /// seconds for N of 1 or more.
-fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
+pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
   parse(
     arguments:,
     raw: Raw(
@@ -234,6 +239,7 @@ fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       at: None,
       press_every_s: default_press_every_s,
       stage: None,
+      ports: None,
     ),
   )
 }
@@ -276,10 +282,34 @@ fn parse(
         Ok(_) | Error(Nil) -> Error(NotSeconds(text:))
       }
     ["--press-every"] -> Error(NotSeconds(text: ""))
+    ["--ports", text, ..rest] ->
+      case raw.ports, read_ports(text) {
+        Some(_), _ -> Error(PortsTwice)
+        None, Ok(ports) ->
+          parse(arguments: rest, raw: Raw(..raw, ports: Some(ports)))
+        None, Error(Nil) -> Error(NotPorts(text:))
+      }
+    ["--ports"] -> Error(MissingValue(flag: "--ports"))
     ["--prepare", ..rest] -> staged(rest:, raw:, stage: PrepareOnly)
     ["--prepared", ..rest] -> staged(rest:, raw:, stage: SitPrepared)
     [other, ..] -> Error(UnknownArgument(text: other))
   }
+}
+
+/// The three ports of `--ports`, STS, auth and game in that order, each from 1 to 65535.
+fn read_ports(text: String) -> Result(Ports, Nil) {
+  case list.map(string.split(text, ","), int.parse) {
+    [Ok(sts_port), Ok(auth_port), Ok(game_port)] ->
+      case list.all([sts_port, auth_port, game_port], is_port) {
+        True -> Ok(Ports(sts_port:, auth_port:, game_port:))
+        False -> Error(Nil)
+      }
+    _ -> Error(Nil)
+  }
+}
+
+fn is_port(number: Int) -> Bool {
+  number >= 1 && number <= 65_535
 }
 
 /// Reads on after `--prepare` or `--prepared`, which are refused together.
@@ -316,12 +346,13 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
+    ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" [--minutes N] [--walk follow|circle] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" [--minutes N] [--walk follow|circle] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -344,6 +375,12 @@ fn describe_usage(usage: Usage) -> String {
       "--at names the bot's own character, " <> name <> "\n" <> how
     PrepareAndPrepared ->
       "--prepare and --prepared are two runs, not one\n" <> how
+    NotPorts(text:) ->
+      "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    PortsTwice -> "--ports is given once\n" <> how
     UnknownArgument(text:) ->
       "not an argument of the tool: " <> text <> "\n" <> how
   }
@@ -1384,7 +1421,7 @@ fn sit_run(
   print("stop with: kill " <> os_pid())
   let tally =
     sit(
-      ports: local_ports(),
+      ports: options.ports,
       seat:,
       near: options.near,
       schedule: Schedule(..client_schedule(walk: options.walk), press:),

@@ -69,6 +69,7 @@ pub fn a_spawn_is_a_vendor_exactly_when_its_creature_id_is_in_the_vendors_creatu
     as "the creatures and the item are rows of the client's tables"
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: stored,
       tables:,
       formulas: rating_support.formulas(),

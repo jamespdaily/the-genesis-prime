@@ -1363,6 +1363,7 @@ fn a_beast_of(
       ),
       numbers: spawn_support.numbers,
       route: option.None,
+      ground: option.None,
     ))
   creature.step(
     state,
@@ -2067,13 +2068,14 @@ fn answering_the_beast(
 /// Paralytic Surge pressed, cast after cast, each cast run to its end (its
 /// timers fired, each strike delivered to the creature and its answer and news
 /// back) before the next press, a round later, until the client is written the
-/// creature's 0x88c: the connection and the creature after.
+/// creature's 0x88c: the connection and the creature after, and the frames the client was
+/// written by the press that killed it.
 fn presses_until_the_beast_dies(
   player player: game_connection.State,
   beast beast: creature.State,
   client_cast_id client_cast_id: Int,
   ms ms: Int,
-) -> #(game_connection.State, creature.State) {
+) -> #(game_connection.State, creature.State, List(Frame)) {
   assert client_cast_id < 40
     as "Paralytic Surge kills the Beast's 52 health in a few casts"
   let #(player, beast, steps) =
@@ -2097,7 +2099,7 @@ fn presses_until_the_beast_dies(
       UnitDeathState(unit_id: 7, dead: 1, unread_3: 0, health: 0),
     )
   {
-    True -> #(player, beast)
+    True -> #(player, beast, frames)
     False ->
       presses_until_the_beast_dies(
         player:,
@@ -2118,6 +2120,41 @@ fn a_player_of(class_id: Int) -> game_connection.State {
   ).0
 }
 
+pub fn killing_a_planted_creature_writes_the_player_a_zero_threat_for_its_own_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Medic's strike put an entry for its unit on the Beast's list (0x90a, threat > 0); the
+  // kill erases it, so the client stops showing the corpse Hostile before its 0x355
+  // (`opcode.0x90a`, `0x14045bdc0`, `0x14045a950`).
+  let beast_spawn =
+    spawn_support.beast_at(number: 1, place: beast_spawn_place())
+  let #(medic, beast, _, _) =
+    aggroed(player: a_player_of(4), spawn: beast_spawn)
+  let #(medic, beast, killed) =
+    presses_until_the_beast_dies(
+      player: medic,
+      beast:,
+      client_cast_id: 1,
+      ms: 1100,
+    )
+  assert list.filter(
+      game_connection_support.decoded(killed, 0x090A, unit_threat.decode),
+      fn(threat) { threat.threat == 0 },
+    )
+    == [UnitThreat(unit_id: 7, other_unit_id: medic_unit, threat: 0)]
+    as "0x90a 0: the Medic's entry on the Beast is erased by the kill"
+  let ids = cast_support.ids(frames: killed)
+  assert list.contains(ids, 0x0355) == False
+    as "the corpse is not yet removed by the kill's press"
+  assert list.take_while(ids, fn(id) { id != 0x090A })
+    |> list.contains(0x089A)
+    == False
+    as "the erase comes before the 0x89a that takes the corpse out of combat"
+  let #(_, expired) = fire_beast(state: beast, at_ms: 61_100, timer: TimerId(1))
+  let #(_, removed, _) = medic_takes(medic, to_the_medic(expired))
+  assert cast_support.ids(frames: removed) == [0x0355]
+    as "the corpse timer removes the corpse after the erase"
+}
+
 pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_come_back_test() -> Nil {
   use <- owned_test.run(60_000)
   // The Medic kills the Beast, whose next life its map starts at the respawn: the corpse
@@ -2127,7 +2164,7 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
     spawn_support.beast_at(number: 1, place: beast_spawn_place())
   let #(medic, beast, _, _) =
     aggroed(player: a_player_of(4), spawn: beast_spawn)
-  let #(medic, beast) =
+  let #(medic, beast, _) =
     presses_until_the_beast_dies(
       player: medic,
       beast:,

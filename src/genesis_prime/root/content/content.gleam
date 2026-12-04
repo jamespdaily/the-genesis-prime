@@ -130,6 +130,7 @@
 //// | the migrations differ | the start stops with the difference |
 //// | a row is refused | the start stops with the reason |
 //// | several rows are refused | every refusal is logged, then the start stops |
+//// | a spawn's combat values are refused in a later world | the worlds before it are put already, no world after it is; every refusal is logged, then the start stops |
 //// | a query fails | the start stops with the database's reason |
 //// | the spawn file's import record changes during the load | the start stops with both records |
 
@@ -141,8 +142,10 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{type Refusal}
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/spawn_id
 import genesis_prime/map/objective_spawn
@@ -173,8 +176,11 @@ import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/player/zone_welcome
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
@@ -446,6 +452,8 @@ fn read(
   let tutorials = tutorial.select(rows: tutorial_rows, tables:)
   let tutorial_refusals = result.unwrap_error(tutorials, or: [])
   let objectives = objective_set.check(rows: objective_rows, tables:)
+  let kills =
+    objective_set.accepted(checked: objectives, table: kill_objective.table)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
@@ -482,6 +490,7 @@ fn read(
   let guessed =
     creature_attack_guess.plan_of_rows(
       tables:,
+      kills:,
       kind_rows:,
       special_rows:,
       auto_attack_rows:,
@@ -489,10 +498,7 @@ fn read(
       spawn_rows: rows,
       named: objective_spawn.named_creatures(
         tables:,
-        kills: objective_set.accepted(
-          checked: objectives,
-          table: kill_objective.table,
-        ),
+        kills:,
         clicks: objective_set.accepted(
           checked: objectives,
           table: click_objective.table,
@@ -510,6 +516,7 @@ fn read(
       rows: kind_rows,
       special_rows:,
       auto_attack_rows:,
+      no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
       tables:,
     )
   let kind_refusals = case kinds {
@@ -526,6 +533,7 @@ fn read(
         rows: kind_rows,
         special_rows:,
         auto_attack_rows:,
+        no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
         tables:,
       )
   }
@@ -556,10 +564,7 @@ fn read(
         stored: rows,
         factions: factions_for_spawns,
         kinds:,
-        kills: objective_set.accepted(
-          checked: objectives,
-          table: kill_objective.table,
-        ),
+        kills:,
         clicks: objective_set.accepted(
           checked: objectives,
           table: click_objective.table,
@@ -577,34 +582,11 @@ fn read(
         stand_skipped: [],
       )
   }
-  let selection = case kinds_for_spawns {
-    Ok(kinds) ->
-      spawn.select_routed(
-        rows: list.append(rows, objective_spawn.rows_of(placed)),
-        tables:,
-        formulas: rating.formulas(tables:),
-        kinds:,
-        factions: factions_for_spawns,
-        vendor_creatures:,
-        bound_of: case routes {
-          Ok(book) -> content_spawn_route.bound_of(book:)
-          Error(..) -> spawn.no_bound
-        },
-      )
-    Error(Nil) ->
-      spawn.Selection(
-        worlds: dict.new(),
-        refusals: [],
-        out_of_range_levels: [],
-        coverage: [],
-        visibility: dict.new(),
-      )
-  }
-  case
+  let spawn_rows = list.append(rows, objective_spawn.rows_of(placed))
+  let refusals_before =
+    list.flatten([route_refusals, objective_spawn.refusals(stored: rows)])
+  let refusals_after =
     list.flatten([
-      route_refusals,
-      objective_spawn.refusals(stored: rows),
-      objective_spawn.labelled(refusals: selection.refusals, placed:),
       result.unwrap_error(grounds, or: []),
       kind_refusals,
       faction_refusals,
@@ -618,9 +600,33 @@ fn read(
       vendor_refusals,
       drop_refusals,
     ])
+  // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are
+  // never held at once. With a refusal already known, no world is put; the worlds are still judged,
+  // so the start names every bad spawn.
+  let judged = case kinds_for_spawns {
+    Ok(kinds) ->
+      judge_spawns(
+        tables:,
+        key:,
+        rows: spawn_rows,
+        kills:,
+        kinds:,
+        factions: factions_for_spawns,
+        vendor_creatures:,
+        routes:,
+        refused: list.append(refusals_before, refusals_after) != [],
+      )
+    Error(Nil) -> nothing_judged()
+  }
+  case
+    list.flatten([
+      refusals_before,
+      objective_spawn.labelled(refusals: judged.refusals, placed:),
+      refusals_after,
+    ])
   {
     [] -> {
-      list.each(selection.coverage, fn(coverage) {
+      list.each(judged.coverage, fn(coverage) {
         runtime.log(
           step.LogInfo,
           spawn.describe_coverage(coverage:),
@@ -633,17 +639,22 @@ fn read(
       list.each(
         creature_attack_guess.fights_on_sight_report(
           tables:,
+          kills:,
           rows:,
           factions: factions_for_spawns,
         ),
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )
-      list.each(creature_attack_guess.report(derived: guessed), fn(line) {
-        runtime.log(step.LogInfo, line, step.no_one)
-      })
-      log_levels_out_of_range(selection)
-      log_place_objectives(tables:, selection:)
-      content_spawn.put(key:, selection:)
+      list.each(
+        creature_attack_guess.report(
+          derived: guessed,
+          kill_named: combatant.kill_named(tables:, kills:),
+        ),
+        fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
+      )
+      log_levels_out_of_range(judged.out_of_range_levels)
+      log_place_objectives(tables:, standings: judged.standings)
+      content_spawn.put_visibility(key:, visibility: judged.visibility)
       case routes {
         Ok(book) -> content_spawn_route.put(key:, book:)
         Error(..) -> Nil
@@ -669,10 +680,7 @@ fn read(
       }
       content_spawn.put_loaded_spawns(
         key:,
-        loaded: spawn.loaded_spawns(rows: list.append(
-          rows,
-          objective_spawn.rows_of(placed),
-        )),
+        loaded: spawn.loaded_spawns(rows: spawn_rows),
       )
       content_spawn.put_reused_unit_objectives(
         key:,
@@ -688,6 +696,7 @@ fn read(
         key:,
         checks: spawn.summon_checks(
           tables:,
+          kills:,
           formulas: rating.formulas(tables:),
           kinds: kinds_of_summons,
           factions: factions_for_spawns,
@@ -743,9 +752,121 @@ fn read(
   }
 }
 
+/// What judging the worlds' spawn rows one at a time leaves behind: the parts of a
+/// `spawn.Selection` the load reads after the puts, but not the worlds' terms, which are put as
+/// each world is judged and kept nowhere.
+type Judged {
+  Judged(
+    refusals: List(Refusal),
+    out_of_range_levels: List(spawn_id.SpawnId),
+    coverage: List(spawn.WorldCoverage),
+    visibility: dict.Dict(Int, List(prerequisite.Prerequisite)),
+    /// Every unit the put worlds stand, for `place_objective.places_without_unit`.
+    standings: List(unit_standing.Standing),
+  )
+}
+
+/// The result when no spawn is judged.
+fn nothing_judged() -> Judged {
+  Judged(
+    refusals: [],
+    out_of_range_levels: [],
+    coverage: [],
+    visibility: dict.new(),
+    standings: [],
+  )
+}
+
+/// Plans the spawn rows (the checklist indexes over every world), then judges each world in turn
+/// and puts its term under the key before the next is judged (`content_spawn.put_each`). The terms
+/// are put only while no refusal is known: `refused` says one is, and the first refusal of a world
+/// stops the puts after it. A row whose combat values are refused is found only when its world is
+/// judged, so the worlds before it are put already; the load then fails and the start stops, so
+/// those terms are never read.
+fn judge_spawns(
+  tables tables: store.Tables,
+  key key: Key,
+  rows rows: List(spawn.Row),
+  kills kills: set.Set(Int),
+  kinds kinds: creature_kind.Kinds,
+  factions factions: creature_faction.Factions,
+  vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
+  routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
+  refused refused: Bool,
+) -> Judged {
+  runtime.log(step.LogInfo, "planning the spawn rows", step.no_one)
+  let plan =
+    spawn.plan_routed(
+      rows:,
+      tables:,
+      kills:,
+      formulas: rating.formulas(tables:),
+      kinds:,
+      factions:,
+      vendor_creatures:,
+      bound_of: case routes {
+        Ok(book) -> content_spawn_route.bound_of(book:)
+        Error(..) -> spawn.no_bound
+      },
+    )
+  let worlds = spawn.world_ids(plan:)
+  runtime.log(
+    step.LogInfo,
+    "the spawn rows are planned; judging "
+      <> int.to_string(list.length(worlds))
+      <> " worlds one at a time",
+    step.no_one,
+  )
+  let planned = spawn.planned_refusals(plan:)
+  let judged =
+    content_spawn.put_each(
+      key:,
+      worlds:,
+      start: Judged(..nothing_judged(), refusals: planned),
+      judge: fn(world_id, judged) {
+        let world = spawn.judge_world(plan:, world_id:)
+        let held = !refused && judged.refusals == []
+        let refusals = list.append(judged.refusals, world.refusals)
+        let put = case held && world.refusals == [] {
+          True -> world.spawns
+          False -> option.None
+        }
+        #(
+          put,
+          Judged(
+            refusals:,
+            out_of_range_levels: list.append(
+              judged.out_of_range_levels,
+              world.out_of_range_levels,
+            ),
+            coverage: case world.coverage {
+              option.Some(coverage) -> [coverage, ..judged.coverage]
+              option.None -> judged.coverage
+            },
+            visibility: case world.visibility {
+              [] -> judged.visibility
+              prerequisites ->
+                dict.insert(judged.visibility, world_id, prerequisites)
+            },
+            standings: case put {
+              option.Some(spawns) ->
+                list.append(
+                  place_objective.standings(tables:, spawns:),
+                  judged.standings,
+                )
+              option.None -> judged.standings
+            },
+          ),
+        )
+      },
+    )
+  runtime.log(step.LogInfo, "the spawns of the worlds are judged", step.no_one)
+  Judged(..judged, coverage: list.reverse(judged.coverage))
+}
+
 /// The info line of the spawns whose level lies outside their creature's range.
-fn log_levels_out_of_range(selection: spawn.Selection) -> Nil {
-  case selection.out_of_range_levels {
+fn log_levels_out_of_range(levels: List(spawn_id.SpawnId)) -> Nil {
+  case levels {
     [] -> Nil
     levels ->
       runtime.log(
@@ -768,7 +889,7 @@ fn log_levels_out_of_range(selection: spawn.Selection) -> Nil {
 /// a place where no spawn of their group stands, where reaching the place counts nothing.
 fn log_place_objectives(
   tables tables: store.Tables,
-  selection selection: spawn.Selection,
+  standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(
     place_objective.unmarked(tables:),
@@ -778,21 +899,18 @@ fn log_place_objectives(
     place_objective.repeated(tables:),
     "type 22 objectives with a count above 1, which an arrival does not complete",
   )
-  list.each(
-    place_objective.places_without_unit(tables:, worlds: selection.worlds),
-    fn(empty) {
-      let #(objective_id, places) = empty
-      runtime.log(
-        step.LogInfo,
-        "objective "
-          <> int.to_string(objective_id)
-          <> " counts nothing at its places "
-          <> string.join(list.map(places, int.to_string), ", ")
-          <> ", where no spawn of its group stands",
-        step.no_one,
-      )
-    },
-  )
+  list.each(place_objective.places_without_unit(tables:, standings:), fn(empty) {
+    let #(objective_id, places) = empty
+    runtime.log(
+      step.LogInfo,
+      "objective "
+        <> int.to_string(objective_id)
+        <> " counts nothing at its places "
+        <> string.join(list.map(places, int.to_string), ", ")
+        <> ", where no spawn of its group stands",
+      step.no_one,
+    )
+  })
 }
 
 /// An info line of the objectives' ids after the text, none for no objectives.

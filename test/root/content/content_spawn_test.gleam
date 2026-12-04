@@ -11,11 +11,11 @@
 
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/root/content/spawn as content_spawn
-import genesis_prime/shared/creature/spawn.{Selection}
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import shared/creature/spawn_support
 import support/content_support
 import support/database_support
@@ -58,7 +58,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     as "in id order, which the identity column gave from 1"
 }
 
-pub fn a_selections_worlds_are_put_once_and_read_back_by_world_test() -> Nil {
+pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {
   use <- owned_test.run(5000)
   let key = owned_key.new_fixture_key()
   let beasts =
@@ -69,16 +69,39 @@ pub fn a_selections_worlds_are_put_once_and_read_back_by_world_test() -> Nil {
       ],
       objects: [],
     )
-  content_spawn.put(
-    key:,
-    selection: Selection(
-      worlds: dict.from_list([#(3460, beasts), #(22, spawn.no_spawns())]),
-      refusals: [],
-      out_of_range_levels: [],
-      coverage: [],
-      visibility: dict.new(),
-    ),
-  )
+  // Worlds 3460, 22 and 51 in turn: 3460 has beasts, 22 judges to the empty term and 51
+  // to none. Each call is given what the term of the world before it read as when that
+  // call began, so what it saw is what the earlier put left.
+  let seen =
+    content_spawn.put_each(
+      key:,
+      worlds: [3460, 22, 51],
+      start: [],
+      judge: fn(world_id, seen) {
+        let before = case world_id {
+          3460 -> "nothing is put yet"
+          22 ->
+            case content_spawn.world(key:, world_id: 3460) == beasts {
+              True -> "3460 is put"
+              False -> "3460 is not put"
+            }
+          _ ->
+            case content_spawn.world(key:, world_id: 22) == spawn.no_spawns() {
+              True -> "22 is put"
+              False -> "22 is not put"
+            }
+        }
+        let found = case world_id {
+          3460 -> Some(beasts)
+          22 -> Some(spawn.no_spawns())
+          _ -> None
+        }
+        #(found, [before, ..seen])
+      },
+    )
+  assert list.reverse(seen)
+    == ["nothing is put yet", "3460 is put", "22 is put"]
+    as "each world is put before the next world's judging starts"
   assert content_spawn.world(key:, world_id: 3460) == beasts
     as "the world's term is what was put"
   assert content_spawn.world(key:, world_id: 22) == spawn.no_spawns()

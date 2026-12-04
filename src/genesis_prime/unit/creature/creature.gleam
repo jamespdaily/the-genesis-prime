@@ -277,6 +277,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/table/id.{type Spell4Id, Faction2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/spawn_source
@@ -408,6 +409,10 @@ pub type Settings {
     /// Where the route of the spawn is found when it has one, which it then walks
     /// (genesis_prime/shared/creature/creature_route_book).
     route: Option(RouteKey),
+    /// The ground of the creature's world, which its walk home and its chase follow
+    /// (genesis_prime/shared/creature/creature_ground_path); none for a creature the
+    /// world's content holds no ground for (a run-only spawn), which walks straight lines.
+    ground: Option(Ground),
   )
 }
 
@@ -638,10 +643,11 @@ pub fn rule(
   kind kind: Kind,
   numbers numbers: GameNumbers,
   route route: Option(RouteKey),
+  ground ground: Option(Ground),
 ) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
-    settings: Settings(creature:, spawn:, kind:, numbers:, route:),
+    settings: Settings(creature:, spawn:, kind:, numbers:, route:, ground:),
     new:,
     step:,
   )
@@ -2366,6 +2372,9 @@ fn fighter_of(state state: State) -> Fighter {
     turn_held: turn_held(state:),
     fights: state.body.combat.fights,
     patrols: option.is_some(state.settings.route),
+    ground: option.map(state.settings.ground, fn(ground) {
+      fn(x, z) { terrain.height_at(ground:, x:, z:) }
+    }),
   )
 }
 

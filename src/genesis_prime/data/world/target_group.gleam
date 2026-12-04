@@ -8,10 +8,12 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type Faction2Id, type UnitRaceId, Creature2Id, TargetGroupId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group.{type TargetGroup}
 import gleam/bool
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 
 /// What the client's tester reads of a unit (`0x140b66440`): the unit's Creature2 id,
 /// its current Faction2 id (the one its 0x262 gave it, which its spawn row holds) and
@@ -66,6 +68,35 @@ pub fn placed_creatures(
     objective_kind.GroupOf(target_group_id:) ->
       listed_creatures(tables:, group: target_group_id.value)
   }
+}
+
+/// The objectives a kill names and what each names: the objectives of the kill table
+/// (`kills`, the QuestObjective ids the load accepted, whose reward pane is the group), and
+/// types 2, 8 and 16 (`objective_kind.placed_target`). The client counts a unit of an
+/// objective's reward pane for the objective whatever its type (`0x140550c50`).
+pub fn kill_targets(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+) -> List(#(QuestObjective, PlacedTarget)) {
+  quest_objective.all(tables)
+  |> list.filter_map(fn(objective) {
+    case set.contains(kills, objective.id) {
+      True ->
+        Ok(#(
+          objective,
+          objective_kind.GroupOf(
+            target_group_id: quest_objective.target_group_id_reward_pane(
+              objective,
+            ),
+          ),
+        ))
+      False ->
+        result.map(
+          objective_kind.placed_target(objective_kind.of_row(objective)),
+          fn(named) { #(objective, named) },
+        )
+    }
+  })
 }
 
 fn listed(

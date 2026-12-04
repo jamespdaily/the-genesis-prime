@@ -405,6 +405,7 @@ pub fn the_dominion_turrets_are_placed_with_faction_1442_test() -> Nil {
   assert second.faction_id == 1442 && second.base_faction_id == 1442
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: placed.rows,
       tables:,
       formulas: rating_support.formulas(),
@@ -547,6 +548,7 @@ pub fn a_refused_placed_row_is_labelled_as_a_placement_not_a_spawn_test() -> Nil
   let stored_row = spawn.Row(..held, world_id: nowhere)
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [stored_row, placed_row],
       tables:,
       formulas: rating_support.formulas(),
@@ -1468,6 +1470,7 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   // The load's checks refuse none of the placed rows, which would stop the start.
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: placed.rows,
       tables:,
       formulas: rating_support.formulas(),
@@ -1664,6 +1667,7 @@ pub fn the_placed_boss_takes_its_chosen_faction_and_starts_test() -> Nil {
     as "the placed row carries the chosen faction as its faction and its base faction"
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: placed.rows,
       tables:,
       formulas: rating_support.formulas(),
@@ -2072,6 +2076,7 @@ pub fn the_start_test_the_placement_uses_is_the_one_select_applies_test() -> Nil
     list.each([spawn_support.kinds(), spawn_support.turret_kinds()], fn(kinds) {
       let selection =
         spawn.select(
+          kills: set.new(),
           rows: [spawn.Row(..row, entity_type:)],
           tables:,
           formulas: rating_support.formulas(),
@@ -2434,6 +2439,7 @@ pub fn a_refused_click_row_is_labelled_as_a_click_placement_test() -> Nil {
   let click_row = spawn.Row(..click_row, world_id: nowhere)
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: [spawn.Row(..held, world_id: nowhere), kill_row, click_row],
       tables:,
       formulas: rating_support.formulas(),
@@ -2610,6 +2616,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   // and leave none out.
   let selection =
     spawn.select(
+      kills: set.new(),
       rows: placed.click_rows,
       tables:,
       formulas: rating_support.formulas(),

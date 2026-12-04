@@ -64,6 +64,7 @@ pub fn kinds_over(
 ) -> creature_kind.Kinds {
   let assert Ok(kinds) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: kind_rows(interval_ms:),
       special_rows: [],
       auto_attack_rows: [],
