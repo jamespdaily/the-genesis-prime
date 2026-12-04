@@ -277,11 +277,14 @@ fn with_written_line(
 }
 
 /// A copy of the committed session whose game recording is changed by `change`
-/// at the last frame of kind `kind`, replayed (giving up after the replay's wait
-/// where the server writes nothing).
+/// at the last frame of kind `kind`, replayed by `replay`: `support.replay_tree`,
+/// whose waits cannot end within a test, or `support.replay_tree_giving_up` for
+/// a copy that holds a frame the server never writes.
 fn replayed_with_the_last(
   kind: String,
   change: fn(Line, BitArray) -> List(Line),
+  replay: fn(String) ->
+    #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)),
 ) -> Result(Nil, wire_replay.Failure) {
   use folder <- recording_support.in_folder
   let copy = folder <> "/session"
@@ -295,7 +298,7 @@ fn replayed_with_the_last(
   changed(game, fn(lines) {
     with_written_line(lines, number, frame, change(_, frame))
   })
-  let #(result, _logged) = support.replay_tree_giving_up(folder: copy)
+  let #(result, _logged) = replay(copy)
   result
 }
 
@@ -304,7 +307,11 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
   use <- unitest.guard(client_tables.present())
   // The frame the recording lacks is one the server writes, and it decodes as a
   // server message: it is listed, not failed.
-  assert replayed_with_the_last("server_tutorial", fn(_line, _frame) { [] })
+  assert replayed_with_the_last(
+      "server_tutorial",
+      fn(_line, _frame) { [] },
+      fn(folder) { support.replay_tree(folder:) },
+    )
     == Ok(Nil)
     as "a frame the server writes and the recording lacks leaves the replay green"
 }
@@ -312,17 +319,25 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
 pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_not_write_test() -> Nil {
   use <- owned_test.run(240_000)
   use <- unitest.guard(client_tables.present())
-  // The recording holds the frame twice, the server writes it once.
+  // The recording holds the frame twice, the server writes it once, so the
+  // replay ends only by giving up (`give_up_wait_ms`, 5 s, for each wait). The
+  // bound is measured: a whole replay of the committed session took 344 ms and
+  // 375 ms in the two copies that wait for nothing, and 5342 ms here (the 5 s
+  // wait on top of the replay), so no wait before the last comes near the bound.
   let result =
-    replayed_with_the_last("server_tutorial", fn(line, _frame) {
-      case line {
-        Wrote(sequence:, bytes:) -> [
-          line,
-          Wrote(sequence: sequence + 1, bytes:),
-        ]
-        Took(..) | wire_recording.TookBy(..) -> [line]
-      }
-    })
+    replayed_with_the_last(
+      "server_tutorial",
+      fn(line, _frame) {
+        case line {
+          Wrote(sequence:, bytes:) -> [
+            line,
+            Wrote(sequence: sequence + 1, bytes:),
+          ]
+          Took(..) | wire_recording.TookBy(..) -> [line]
+        }
+      },
+      fn(folder) { support.replay_tree_giving_up(folder:) },
+    )
   let assert Error(wire_replay.Silent(expected:, ..)) = result
     as "a recorded frame the server never writes is red"
   let assert wire_replay.Typed(kind:, ..) = expected
@@ -336,33 +351,37 @@ pub fn the_committed_session_goes_red_when_a_copy_has_one_required_field_changed
   let reader = support.committed_readers(rule: game_connection.rule_name)
   let #(number, _) = last_frame_of("character_list")
   let result =
-    replayed_with_the_last("character_list", fn(line, frame) {
-      case line {
-        Wrote(sequence:, ..) -> [
-          Wrote(
-            sequence:,
-            bytes: support.re_encoded(
-              written: frame,
-              cipher: reader(number).cipher,
-              change: fn(body) {
-                let assert Ok(list) = character_list.decode(body)
-                  as "the character list reads"
-                let assert Ok(changed) =
-                  character_list.encode(
-                    character_list.CharacterList(
-                      ..list,
-                      server_time: list.server_time + 1,
-                    ),
-                  )
-                  as "the changed list encodes"
-                changed
-              },
+    replayed_with_the_last(
+      "character_list",
+      fn(line, frame) {
+        case line {
+          Wrote(sequence:, ..) -> [
+            Wrote(
+              sequence:,
+              bytes: support.re_encoded(
+                written: frame,
+                cipher: reader(number).cipher,
+                change: fn(body) {
+                  let assert Ok(list) = character_list.decode(body)
+                    as "the character list reads"
+                  let assert Ok(changed) =
+                    character_list.encode(
+                      character_list.CharacterList(
+                        ..list,
+                        server_time: list.server_time + 1,
+                      ),
+                    )
+                    as "the changed list encodes"
+                  changed
+                },
+              ),
             ),
-          ),
-        ]
-        Took(..) | wire_recording.TookBy(..) -> [line]
-      }
-    })
+          ]
+          Took(..) | wire_recording.TookBy(..) -> [line]
+        }
+      },
+      fn(folder) { support.replay_tree(folder:) },
+    )
   let assert Error(Differs(
     difference: wire_replay.Difference(recorded:, ..),
     ..,

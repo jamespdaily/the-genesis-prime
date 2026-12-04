@@ -4,8 +4,10 @@
 //// from a message's text would take more or less than the field.
 
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
 import simplifile
+import tools/coverage/fact_record.{Guess}
 import tools/message_schema.{type Field, Float32, Unsigned}
 import tools/named_fields
 import tools/owned_test
@@ -68,4 +70,29 @@ pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_
       fn(a, b) { string.compare(a.0 <> "." <> a.1, b.0 <> "." <> b.1) },
     )
     as "the mask drops exactly the unread_ fields, and no field of another name"
+}
+
+pub fn every_unread_field_is_named_by_a_client_fact_that_is_no_guess_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Ok(facts) = fact_record.read() as "the fact file reads"
+  let unread =
+    list.filter(definitions(), fn(definition) {
+      string.starts_with({ definition.1 }.name, "unread_")
+    })
+  assert list.length(unread) == 36 as "fields are named unread_"
+  list.each(unread, fn(definition) {
+    let field = definition.1
+    let where = definition.0 <> "." <> field.name
+    assert field.open == None
+      as {
+        where
+        <> " is open, so the client's reader does not settle that it discards it"
+      }
+    let assert Some(key) = field.named_by
+      as { where <> " names the fact that says the client discards it" }
+    assert fact_record.has_record(facts:, key:)
+      as { where <> " names " <> key <> ", which the fact file lacks" }
+    assert fact_record.grade_of(facts:, key:) != Some(Guess)
+      as { where <> ": " <> key <> " is a guess" }
+  })
 }

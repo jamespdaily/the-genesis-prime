@@ -33,6 +33,7 @@ import gleam/string
 import simplifile
 import tools/message_generator.{type ReadFailure, NotASchema, NotRead}
 import tools/message_schema.{type Kind, type Schema}
+import tools/table_generator/naming
 
 /// The fields of each generated message and record type, by its type name:
 /// each field's name and how its value is shown.
@@ -136,13 +137,10 @@ pub fn required(
 ) -> Result(#(String, List(#(String, String))), Nil) {
   case value(string.to_graphemes(text)) {
     Ok(#(Call(arguments: [Call(head:, arguments:)], ..), [])) -> {
-      let fields = dict.get(names.by_type, head) |> result.unwrap([])
-      let named = case list.length(fields) == list.length(arguments) {
-        True ->
-          list.map2(fields, arguments, fn(field, argument) {
-            #(field.name, argument, field)
-          })
-        False ->
+      let named = case paired(head:, arguments:, names:) {
+        Ok(pairs) ->
+          list.map(pairs, fn(pair) { #({ pair.0 }.name, pair.1, pair.0) })
+        Error(Nil) ->
           list.index_map(arguments, fn(argument, index) {
             #(
               "argument_" <> int.to_string(index),
@@ -181,13 +179,9 @@ pub fn required(
 pub fn is_unread(name name: String) -> Bool {
   case string.split_once(name, "unread_") {
     Ok(#("", digits)) ->
-      digits != "" && list.all(string.to_graphemes(digits), is_digit)
+      digits != "" && list.all(string.to_graphemes(digits), naming.is_digit)
     Ok(#(_, _)) | Error(Nil) -> False
   }
-}
-
-fn is_digit(character: String) -> Bool {
-  list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], character)
 }
 
 /// Each field of a message or record the schema holds that `required` leaves
@@ -304,35 +298,48 @@ fn word(
   }
 }
 
+/// The schema's field of each argument of a record's variant, in order; `Error(Nil)`
+/// when the schema holds no list of fields as long as the arguments.
+fn paired(
+  head head: String,
+  arguments arguments: List(Node),
+  names names: Names,
+) -> Result(List(#(Shown, Node)), Nil) {
+  let fields = dict.get(names.by_type, head) |> result.unwrap([])
+  case list.length(fields) == list.length(arguments) {
+    True ->
+      Ok(
+        list.map2(fields, arguments, fn(field, argument) { #(field, argument) }),
+      )
+    False -> Error(Nil)
+  }
+}
+
 fn render(node: Node, names: Names, detail: Detail) -> String {
   case node {
     Word(text:) -> text
     ListOf(items:) ->
       "[" <> string.join(list.map(items, render(_, names, detail)), ", ") <> "]"
     Call(head:, arguments:) -> {
-      let fields = dict.get(names.by_type, head) |> result.unwrap([])
-      let shown = case list.length(fields) == list.length(arguments) {
-        True ->
-          list.map2(fields, arguments, fn(field, argument) {
-            #(field, argument)
-          })
-          |> list.filter(fn(entry) {
+      let shown = case paired(head:, arguments:, names:) {
+        Ok(pairs) ->
+          list.filter(pairs, fn(pair) {
             case detail {
               Everything -> True
-              Required -> !is_unread({ entry.0 }.name)
+              Required -> !is_unread({ pair.0 }.name)
             }
           })
-          |> list.map(fn(entry) {
-            { entry.0 }.name
+          |> list.map(fn(pair) {
+            { pair.0 }.name
             <> ": "
             <> render_field(
-              node: entry.1,
-              form: { entry.0 }.form,
+              node: pair.1,
+              form: { pair.0 }.form,
               names:,
               detail:,
             )
           })
-        False -> list.map(arguments, render(_, names, detail))
+        Error(Nil) -> list.map(arguments, render(_, names, detail))
       }
       head <> "(" <> string.join(shown, ", ") <> ")"
     }
