@@ -601,13 +601,20 @@ pub fn loadable(
   formulas(tables:, spell4_id:, difficulty:) |> result.replace(Nil)
 }
 
-/// Whether the spell gives every caster nothing at `difficulty`: stub, nothing is worth nothing.
+/// Whether the spell gives every caster nothing to a creature of `difficulty`: it has damage
+/// effects that apply and every one's formula is worth 0 whatever the caster's stats
+/// (`damage.gives_nothing`). A spell with no applying damage effect, or one `formulas` cannot
+/// read, is not worth nothing: `loadable` judges those.
 pub fn worth_nothing(
-  tables _tables: table_store.Tables,
-  spell4_id _spell4_id: Int,
-  difficulty _difficulty: Int,
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  difficulty difficulty: Int,
 ) -> Bool {
-  False
+  case formulas(tables:, spell4_id:, difficulty:) |> result.unwrap(or: []) {
+    [_, ..] as found ->
+      list.all(found, fn(effect) { damage.gives_nothing(formula: effect.1) })
+    [] -> False
+  }
 }
 
 /// A damage effect with no tickTime, which strikes once; a tickTime is a periodic

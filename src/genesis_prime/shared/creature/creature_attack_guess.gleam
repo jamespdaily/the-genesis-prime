@@ -67,6 +67,7 @@ import genesis_prime/data/table/item_display
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/combatant
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind
@@ -88,7 +89,11 @@ import gleam/string
 const weapon_slot = 20
 
 /// The `Creature2.creature2ArcheTypeId` of a prop; the race of a prop, a Jabbit or a Splorg
-/// (`Creature2.unitRaceId` 37 or 269, 259, 260) is read first.
+/// (`Creature2.unitRaceId` 37 or 269, 259, 260) is read first. That archetype 29 is a prop is a
+/// marked guess: the client's Creature2ArcheType row holds only an icon and unit property
+/// multipliers, no name, so the class rests on the retail pages' listing no auto attack for the
+/// matched creatures (a sample), and the client's one archetype-29 creature the tests copy,
+/// Creature2 74878, is an Exile Turret.
 const prop_archetype = Creature2ArcheTypeId(29)
 
 /// The weapon families whose shared attack a creature holding one strikes with.
@@ -547,13 +552,37 @@ pub fn guess_rows(derived derived: Derived) -> List(creature_auto_attack.Row) {
   })
 }
 
-/// The auto-attack rows the creature kinds are taken from: stub, the stored rows then the guesses.
+/// The stored auto-attack rows split into the ones the kinds keep and the ones set aside, in
+/// their order: a row whose spell gives every caster nothing at its creature's difficulty
+/// (`creature_attack.worth_nothing`) is set aside, so the creature is judged by its guess. A row
+/// of a creature with no Creature2 row is kept: the kind load refuses it, as it did.
+fn partition_worth(
+  rows rows: List(creature_auto_attack.Row),
+  tables tables: table_store.Tables,
+) -> #(List(creature_auto_attack.Row), List(creature_auto_attack.Row)) {
+  list.partition(rows, fn(row) {
+    creature2.get(tables:, id: id.Creature2Id(row.creature_id))
+    |> result.map(fn(creature) {
+      !creature_attack.worth_nothing(
+        tables:,
+        spell4_id: row.spell4_id,
+        difficulty: creature.creature2_difficulty_id,
+      )
+    })
+    |> result.unwrap(or: True)
+  })
+}
+
+/// The auto-attack rows the creature kinds are taken from, the one set the load and the
+/// coverage run both read: the stored rows that are not set aside (`partition_worth`), then
+/// the guesses.
 pub fn attack_rows(
   stored stored: List(creature_auto_attack.Row),
   derived derived: Derived,
-  tables _tables: table_store.Tables,
+  tables tables: table_store.Tables,
 ) -> List(creature_auto_attack.Row) {
-  list.append(stored, guess_rows(derived:))
+  let #(kept, _) = partition_worth(rows: stored, tables:)
+  list.append(kept, guess_rows(derived:))
 }
 
 /// The whole derivation for a load: every creature with a spawn, every creature `named` and
@@ -571,17 +600,27 @@ pub fn plan(
   spawns spawns: List(#(Int, Int)),
   factions factions: Factions,
 ) -> Derived {
-  let retail_by_group = retail_look_sets(tables:, retail_rows:)
+  // A stored row worth nothing to every caster is set aside: it is no retail evidence of an
+  // attack, and the creature is judged by its guess unless a kind row or a kept row gives it
+  // an attack. The creature still counts as armed for `combatant.fights`.
+  let #(kept_rows, aside_rows) =
+    partition_worth(rows: auto_attack_rows, tables:)
+  let #(kept_retail, _) = partition_worth(rows: retail_rows, tables:)
+  let retail_by_group = retail_look_sets(tables:, retail_rows: kept_retail)
   let with_attack_row =
     set.union(
       set.from_list(list.map(kind_rows, fn(row) { row.creature_id })),
-      set.from_list(list.map(auto_attack_rows, fn(row) { row.creature_id })),
+      set.from_list(list.map(kept_rows, fn(row) { row.creature_id })),
     )
+  let set_aside =
+    set.from_list(list.map(aside_rows, fn(row) { row.creature_id }))
+    |> set.difference(with_attack_row)
   let with_any_row =
     set.union(
       with_attack_row,
       set.from_list(list.map(special_rows, fn(row) { row.creature_id })),
     )
+    |> set.union(set_aside)
   let spawn_factions =
     list.fold(list.reverse(spawns), dict.new(), fn(found, spawn) {
       dict.upsert(found, spawn.0, fn(held) {
@@ -606,18 +645,23 @@ pub fn plan(
       != creature_unit_type.Turret
     })
     |> list.map(fn(creature) {
-      candidate_of(
-        creature:,
-        tables:,
-        kill_named:,
-        named:,
-        summoned:,
-        with_attack_row:,
-        with_any_row:,
-        spawn_factions:,
-        retail_by_group:,
-        factions:,
-      )
+      let candidate =
+        candidate_of(
+          creature:,
+          tables:,
+          kill_named:,
+          named:,
+          summoned:,
+          with_attack_row:,
+          with_any_row:,
+          spawn_factions:,
+          retail_by_group:,
+          factions:,
+        )
+      case set.contains(set_aside, creature.id) {
+        True -> Candidate(..candidate, apart: Some(RowsWorthNothing))
+        False -> candidate
+      }
     })
   judge(candidates:, tables:)
 }
@@ -857,6 +901,13 @@ pub fn report(
         <> int.to_string(list.length(basis.1))
       },
     )
+  // The creatures whose only stored auto attack gives every caster nothing are guessed too, by
+  // the held weapon or the look share; one line counts them, and the lines above and the two
+  // special-row lines leave them out.
+  let aside = guesses_of(Some(RowsWorthNothing))
+  let set_aside_line =
+    "attack guess, creatures whose stored auto attack is worth nothing to every caster, set aside and guessed from the held weapon or the look share, left out of the basis lines: "
+    <> counts(creatures: list.length(aside), spawns: spawns_of_guesses(aside))
   list.flatten([
     [guessed],
     looked,
@@ -864,6 +915,7 @@ pub fn report(
     punching,
     never,
     [named_never_line],
+    [set_aside_line],
     apart_lines("creatures that hold only a special row", SpecialsOnly),
     apart_lines(
       "creatures a kill objective names that no player can target",
@@ -877,7 +929,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures with no attack row of their own",
-      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) takes the one spell set the retail creatures of its look hold, when at least one retail creature shares its Creature2 display group and they all hold the same set. A creature whose look group holds no retail creature, or retail creatures holding two or more sets, and that is no prop, Jabbit or Splorg, still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature and links no look to one, so the look share rests on the retail record (the stored retail_record rows of the creature_auto_attack table), and the coverage measure counts each creature that keeps the punch by reason. A prop (a creature of race 37 or 269, or of archetype 29), a Jabbit (race 259) or a Splorg (race 260) that no guess reaches never strikes instead: the retail pages list no auto attack for props in 12 of 13 and for Jabbits and Splorgs in 11 of 11 matched creatures, and the client refuses an attack on a Friendly target, so the creature fights no one and a player can still attack and kill it; the coverage measure counts each such creature by class and splits off the ones a kill objective names. This is a marked guess of the retail pages, which are a sample. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell, and so is the look share, which has no vote or chain between groups. A creature that fights only through a species word or a turret is not read for a guess. A creature that a kill objective, or a click, collect or talk objective, names with no stored spawn is judged by its own faction like a spawned one, and is counted by its reason with no stored spawn. A creature that only a SummonPet effect names keeps the punch (a summoned player pet's real attack is a class spell) and is counted as summoned, with no stored spawn. A creature that no objective or summon names and no stored spawn stands is not read, since no run places it",
+      missing: "a creature that holds no weapon, holds an item that is not a weapon, holds a hammer, a scythe or a spear (the retail record agrees with their shared attack too seldom) or holds a weapon with no shared attack in the client's Spell4 text (a misc, wrench, psyblade, mace or scepter model, or a model with no folder) takes the one spell set the retail creatures of its look hold, when at least one retail creature shares its Creature2 display group and they all hold the same set. A creature whose look group holds no retail creature, or retail creatures holding two or more sets, and that is no prop, Jabbit or Splorg, still punches with the default kind's Spell4 5649, which is a marked guess as well: the client holds no attack for a creature and links no look to one, so the look share rests on the retail record (the stored retail_record rows of the creature_auto_attack table), and the coverage measure counts each creature that keeps the punch by reason. A creature whose only stored auto attack is a spell that gives every caster nothing (a stored auto attack that is worth nothing to every caster: every damage effect that applies at its difficulty has a multiplier of 0, or a base of 0 with no stat and no flat parameter, as the one effect of Spell4 7504 has for five rifle holders) would strike for 0, so the row is set aside, and the creature takes the guess as a creature with no row does, by its held weapon, then its look share, then the punch; a set aside row is no retail evidence either, so it gives no look share. The coverage measure counts these creatures on a line of their own, apart from the lines of their basis. A prop (a creature of race 37 or 269, or of archetype 29), a Jabbit (race 259) or a Splorg (race 260) that no guess reaches never strikes instead: the retail pages list no auto attack for props in 12 of 13 and for Jabbits and Splorgs in 11 of 11 matched creatures, and the client refuses an attack on a Friendly target, so the creature fights no one and a player can still attack and kill it; the coverage measure counts each such creature by class and splits off the ones a kill objective names. This is a marked guess of the retail pages, which are a sample. The shared attack a held weapon gives is a marked guess too, since the client links no weapon to a spell, and so is the look share, which has no vote or chain between groups. A creature that fights only through a species word or a turret is not read for a guess. A creature that a kill objective, or a click, collect or talk objective, names with no stored spawn is judged by its own faction like a spawned one, and is counted by its reason with no stored spawn. A creature that only a SummonPet effect names keeps the punch (a summoned player pet's real attack is a class spell) and is counted as summoned, with no stored spawn. A creature that no objective or summon names and no stored spawn stands is not read, since no run places it",
     ),
   ]
 }

@@ -1326,7 +1326,10 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
       factions: creature_faction.none(),
     )
   let assert Ok(kinds) = selected as "the kinds accept the rows"
-  assert derived.guesses
+  // The fixture's other creatures with no row and no spawn are guessed too, with 0 spawns: only
+  // the two with a stored spawn are the cases.
+  let spawned = fn(spawns: Int) { spawns > 0 }
+  assert list.filter(derived.guesses, fn(guess) { spawned(guess.spawns) })
     == [
       Guess(
         creature_id: 18_917,
@@ -1337,7 +1340,7 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
       ),
     ]
     as "the creature with the worthless row is counted as guessed from its weapon"
-  assert derived.punching
+  assert list.filter(derived.punching, fn(punch) { spawned(punch.spawns) })
     == [
       Punch(
         creature_id: 27_669,

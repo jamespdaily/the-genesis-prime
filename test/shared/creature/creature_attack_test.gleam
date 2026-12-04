@@ -248,14 +248,11 @@ pub fn a_spell_with_no_applying_damage_effect_or_an_unreadable_one_is_not_worth_
     difficulty: 12,
   )
     as "a spell with no applying damage effect is not worth nothing"
-  // Synthetic: row 185030's first parameter a vital kind (7) the creature formula does not
-  // read: the row is unreadable and stays `loadable`'s refusal.
+  // Synthetic: row 185030's first parameter (value 0.8) a vital kind (7) the creature formula
+  // does not read: the row is unreadable and stays `loadable`'s refusal. A parameter with value
+  // 0 is not read, so the value stays.
   use tables <- fixture_tables.changes(edits: [
-    #("Spell4Effects", 185_030, [
-      #("parameterType00", Integer(7)),
-      #("parameterValue00", Float(0.0)),
-      #("parameterValue01", Float(0.0)),
-    ]),
+    #("Spell4Effects", 185_030, [#("parameterType00", Integer(7))]),
   ])
   assert !creature_attack.worth_nothing(
     tables:,
