@@ -740,6 +740,69 @@ pub fn select_routed(
   )
 }
 
+/// What `plan_routed` knows of every row before any world is judged: the checklist index of each
+/// spawn and object, the refusals the cheap checks find, the rows by world and the loaded visibility
+/// prerequisites.
+pub opaque type Plan {
+  Plan
+}
+
+/// What the judging of one world hands on to the next: the combat values already worked out.
+pub opaque type Carried {
+  Carried
+}
+
+/// What the selection finds of one world (`judge_world`): the parts of a `Selection` that belong to it.
+pub type WorldJudged {
+  WorldJudged(
+    world_id: Int,
+    /// The world's term, `None` for a world that is not a row of the client's World table.
+    spawns: Option(WorldSpawns),
+    refusals: List(Refusal),
+    out_of_range_levels: List(SpawnId),
+    coverage: Option(WorldCoverage),
+    visibility: List(Prerequisite),
+  )
+}
+
+/// `select_routed` in two passes, the first of them here.
+pub fn plan_routed(
+  rows _rows: List(Row),
+  tables _tables: table_store.Tables,
+  kills _kills: Set(Int),
+  formulas _formulas: Formulas,
+  kinds _kinds: Kinds,
+  factions _factions: Factions,
+  vendor_creatures _vendor_creatures: Set(Creature2Id),
+  bound_of _bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+) -> Plan {
+  Plan
+}
+
+/// The refusals of the rows the plan's own checks refuse.
+pub fn planned_refusals(plan _plan: Plan) -> List(Refusal) {
+  panic as "the rows are not planned yet"
+}
+
+/// The worlds to judge, in id order.
+pub fn world_ids(plan _plan: Plan) -> List(Int) {
+  panic as "the rows are not planned yet"
+}
+
+/// Nothing carried: the first world's judging.
+pub fn no_carry() -> Carried {
+  Carried
+}
+
+/// The second pass for one world.
+pub fn judge_world(
+  plan _plan: Plan,
+  world_id _world_id: Int,
+  carried _carried: Carried,
+) -> #(WorldJudged, Carried) {
+  panic as "a world is not judged alone yet"
+}
+
 /// The checklist index of each spawn and object the load keeps, in the order the
 /// rows came (`checklist_index.assign`).
 fn checklist_indexes(

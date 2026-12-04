@@ -199,6 +199,19 @@ pub fn put(key key: Key, selection selection: Selection) -> Nil {
   put_visibility(key:, visibility: selection.visibility)
 }
 
+/// Judges each world in turn and puts its term under the key before the next world is judged, so
+/// no more than one world's spawns are held at once; `judge` is given what the last call returned
+/// (`start` for the first) and gives the world's term, `None` for a world that has none, and what
+/// the next call is given. Returns what the last call returned.
+pub fn put_each(
+  key _key: Key,
+  worlds _worlds: List(Int),
+  start _start: carried,
+  judge _judge: fn(Int, carried) -> #(option.Option(WorldSpawns), carried),
+) -> carried {
+  panic as "the worlds are not put one at a time yet"
+}
+
 /// Writes the visibility prerequisites of the worlds under the key, once: a world
 /// with none has no entry.
 pub fn put_visibility(
