@@ -139,9 +139,9 @@ import tools/dev_database
 // ---- what the bot is run with ----
 
 /// What the tool is given: the name of the character to sit near, how long to
-/// sit, how to walk, the bot's own character name, and the ability to press at
-/// a named player with how often.
-type Options {
+/// sit, how to walk, the bot's own character name, the ability to press at
+/// a named player with how often, and the ports of the server to play on.
+pub type Options {
   Options(
     near: String,
     minutes: Int,
@@ -149,6 +149,7 @@ type Options {
     bot_name: String,
     press: Option(PressOptions),
     stage: Stage,
+    ports: Ports,
   )
 }
 
@@ -194,6 +195,8 @@ pub type Usage {
   AtNeedsPress
   AtIsTheBot(name: String)
   PrepareAndPrepared
+  NotPorts(text: String)
+  PortsTwice
   UnknownArgument(text: String)
 }
 
@@ -222,7 +225,7 @@ type Raw {
 /// not given), `--as <character name>` for the bot's own character, and `--press
 /// <ability>` with `--at <name>`, which come together, and `--press-every <N>`
 /// seconds for N of 1 or more.
-fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
+pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
   parse(
     arguments:,
     raw: Raw(
@@ -316,6 +319,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
+    ports: local_ports(),
   )
 }
 
@@ -344,6 +348,12 @@ fn describe_usage(usage: Usage) -> String {
       "--at names the bot's own character, " <> name <> "\n" <> how
     PrepareAndPrepared ->
       "--prepare and --prepared are two runs, not one\n" <> how
+    NotPorts(text:) ->
+      "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    PortsTwice -> "--ports is given once\n" <> how
     UnknownArgument(text:) ->
       "not an argument of the tool: " <> text <> "\n" <> how
   }
@@ -1384,7 +1394,7 @@ fn sit_run(
   print("stop with: kill " <> os_pid())
   let tally =
     sit(
-      ports: local_ports(),
+      ports: options.ports,
       seat:,
       near: options.near,
       schedule: Schedule(..client_schedule(walk: options.walk), press:),

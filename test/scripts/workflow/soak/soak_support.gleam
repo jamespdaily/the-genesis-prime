@@ -1,0 +1,279 @@
+//// Scenes for the tests of the soak launcher's shell scripts (`scripts/workflow/soak`): the
+//// play service's scene (`play_service_support`: a planted `GENESIS_HOME`, fake tools, a run
+//// through `/usr/bin/env -i` with a `PATH` of the fakes then `/usr/bin:/bin`) with the
+//// launcher's own tools added as copies of the same fake (`play_service_fake_tool.sh`): `createdb`,
+//// `dropdb`, `git`, `gleam`, `erl` and `launchctl`, and the repository's migration script as
+//// `migrate`. The real `lib.sh` is planted where the installer puts it, so the launcher
+//// sources the code the play service runs.
+////
+//// A launcher that ends by itself is run to its end (`run`); one that runs until something
+//// stops it is run in a process of its own, and the test plants the live lock when the
+//// state it waits for has come (`run_until_stopped`), so no test waits a real time.
+
+import gleam/erlang/process
+import gleam/int
+import gleam/list
+import gleam/option.{None}
+import gleam/result
+import gleam/string
+import scripts/workflow/play_service/play_service_support.{
+  type Ran, type Scene, Answer, Ran,
+} as support
+import shellout
+import simplifile
+import support/event_wait
+
+/// The launcher, as the repository holds it.
+pub const launcher = "scripts/workflow/soak/run.sh"
+
+/// The installer, as the repository holds it.
+pub const installer = "scripts/workflow/soak/install.sh"
+
+/// The run's folder name; every row runs under it.
+pub const run_id = "run1"
+
+/// The source database env.sh names in a scene.
+pub const source_database = "scratch_source"
+
+/// The ready line a server prints (`genesis_prime.run`'s `say`).
+pub const ready_line =
+  "the server loaded 10 game tables and serves the STS login on port 16600\n"
+
+/// Runs the body with a soak scene of its own, removed afterwards: the play service's scene,
+/// the soak tools, the planted files of an installed launcher, and every tool answering as if
+/// it succeeded and printed nothing (the lsof of a free port exits 1 and prints nothing). The
+/// server (`erl`) and the bots (`gleam` of the sitting bot) are not planted: a row plants them.
+pub fn with_soak_scene(body body: fn(Scene) -> a) -> a {
+  use scene <- support.with_scene
+  let assert Ok(tool) =
+    simplifile.read(
+      "test/scripts/workflow/play_service/play_service_fake_tool.sh",
+    )
+    as "the fake tool's script is in the repository"
+  list.each(
+    ["createdb", "dropdb", "git", "gleam", "erl", "launchctl", "migrate"],
+    fn(name) {
+      let path = scene.fakes <> "/" <> name
+      let assert Ok(Nil) = simplifile.write(path, tool)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+    },
+  )
+  plant_env(scene:, text: env_text(source: True, near: True))
+  let assert Ok(lib) = simplifile.read("scripts/workflow/play_service/lib.sh")
+  support.plant_home_file(scene:, name: "play-service/bin/lib.sh", text: lib)
+  support.plant_home_file(
+    scene:,
+    name: "dev-postgres-ipv4-password",
+    text: "planted-not-a-password\n",
+  )
+  support.plant_home_file(
+    scene:,
+    name: "soak/config.sh",
+    text: "remote='https://github.com/example/repository.git'\nrepository='example/repository'\n",
+  )
+  let assert Ok(environment) = simplifile.read("scripts/setup/environment.sh")
+  support.plant_home_file(
+    scene:,
+    name: "soak/repository/scripts/setup/environment.sh",
+    text: environment,
+  )
+  let migration =
+    scene.home <> "/soak/repository/scripts/data/apply_migrations.sh"
+  support.plant_home_file(
+    scene:,
+    name: "soak/repository/scripts/data/apply_migrations.sh",
+    text: "#!/bin/bash\nexec \"$FAKE_DIR/migrate\" \"$@\"\n",
+  )
+  let assert Ok(Nil) = simplifile.set_permissions_octal(migration, 0o755)
+  list.each(
+    [
+      "createdb",
+      "dropdb",
+      "migrate",
+      "build",
+      "alarms",
+      "launchctl",
+      "git.fetch",
+      "git.reset",
+    ],
+    fn(key) { support.plant(scene:, key:, answer: support.quiet) },
+  )
+  support.plant(
+    scene:,
+    key: support.connections,
+    answer: Answer(exits: [1], output: "", error: ""),
+  )
+  body(scene)
+}
+
+/// The text of env.sh: the source database and the character the bots stand near, each when asked.
+pub fn env_text(source source: Bool, near near: Bool) -> String {
+  string.concat([
+    case source {
+      True -> "export GENESIS_SOAK_SOURCE_DATABASE=" <> source_database <> "\n"
+      False -> ""
+    },
+    case near {
+      True -> "export GENESIS_SOAK_NEAR='Soak Near'\n"
+      False -> ""
+    },
+  ])
+}
+
+/// Writes env.sh of the scene's home.
+pub fn plant_env(scene scene: Scene, text text: String) -> Nil {
+  support.plant_home_file(scene:, name: "env.sh", text:)
+}
+
+/// The soak's own folder under the home.
+pub fn soak_folder(scene: Scene) -> String {
+  scene.home <> "/soak"
+}
+
+/// The run's folder (the id `run_id` names).
+pub fn run_folder(scene: Scene) -> String {
+  soak_folder(scene) <> "/runs/" <> run_id
+}
+
+/// The launcher's lock folder.
+pub fn lock_folder(scene: Scene) -> String {
+  soak_folder(scene) <> "/run.lock"
+}
+
+/// The text of a file under the run's folder; empty when there is none.
+pub fn run_file(scene scene: Scene, name name: String) -> String {
+  result.unwrap(simplifile.read(run_folder(scene) <> "/" <> name), "")
+}
+
+/// The launcher's log; empty when it wrote none.
+pub fn log_of(scene: Scene) -> String {
+  result.unwrap(simplifile.read(scene.home <> "/soak.log"), "")
+}
+
+/// The variables every row runs the launcher with: one bot that runs its 0 minutes (so it is not
+/// early when it ends) unless the row says otherwise, a poll that is short, and the wait for the ready line.
+fn base() -> List(#(String, String)) {
+  [
+    #("GENESIS_SOAK_RUN_ID", run_id),
+    #("GENESIS_SOAK_BOT_COUNT", "1"),
+    #("GENESIS_SOAK_BOT_MINUTES", "0"),
+    #("GENESIS_SOAK_POLL_SECONDS", "0.05"),
+    #("GENESIS_SOAK_ALARM_EVERY_SECONDS", "1"),
+    #("GENESIS_SOAK_EARLY_RESTART_SECONDS", "1"),
+    #("GENESIS_SOAK_READY_SECONDS", "20"),
+    #("GENESIS_SOAK_KILL_GRACE_SECONDS", "5"),
+  ]
+}
+
+/// Runs the launcher to its end, with the base variables and these extra ones.
+pub fn run(scene scene: Scene, extra extra: List(#(String, String))) -> Ran {
+  support.run_script(
+    scene:,
+    script: launcher,
+    extra: list.append(extra, base()),
+  )
+}
+
+/// Plants a server that prints its ready line and goes on running until the launcher ends it.
+pub fn plant_serving_server(scene scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: "server",
+    answer: Answer(exits: [0], output: ready_line, error: ""),
+  )
+  let assert Ok(Nil) =
+    simplifile.write(scene.fakes <> "/answers/server.hold", "")
+  Nil
+}
+
+/// Plants the sitting bot's two runs for the bot `number`: `--prepare` prints the line the
+/// launcher reads the bot's login from, and `--prepared` ends at once with this status, or
+/// goes on running when `hold`.
+pub fn plant_bot(
+  scene scene: Scene,
+  number number: Int,
+  hold hold: Bool,
+  status status: Int,
+) -> Nil {
+  let bot = int.to_string(number)
+  support.plant(
+    scene:,
+    key: "prepare." <> bot,
+    answer: Answer(
+      exits: [0],
+      output: "prepared: list soak-bot-"
+        <> bot
+        <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared\n",
+      error: "",
+    ),
+  )
+  support.plant(
+    scene:,
+    key: "bot." <> bot,
+    answer: Answer(exits: [status], output: "", error: ""),
+  )
+  case hold {
+    True -> {
+      let assert Ok(Nil) =
+        simplifile.write(scene.fakes <> "/answers/bot." <> bot <> ".hold", "")
+      Nil
+    }
+    False -> Nil
+  }
+}
+
+/// Runs the launcher in a process of its own and waits until `condition` holds, then plants
+/// the live lock (the launcher stops its bots and server for it) and waits for the launcher to end.
+/// The launcher's output and status are the run's.
+pub fn run_until_stopped(
+  scene scene: Scene,
+  extra extra: List(#(String, String)),
+  condition condition: fn() -> Bool,
+) -> Ran {
+  let ended = scene.folder <> "/ended"
+  process.spawn_unlinked(fn() {
+    let Ran(output:, status:) = run(scene:, extra:)
+    let assert Ok(Nil) = simplifile.write(ended <> ".out", output)
+    let assert Ok(Nil) = simplifile.write(ended, int.to_string(status))
+    Nil
+  })
+  event_wait.until("the launcher's state the row waits for", condition)
+  support.plant_live_lock(scene:, record: None)
+  event_wait.until("the launcher to end", fn() {
+    result.unwrap(simplifile.is_file(ended), False)
+  })
+  let assert Ok(status) = simplifile.read(ended)
+  let assert Ok(output) = simplifile.read(ended <> ".out")
+  let assert Ok(status) = int.parse(status)
+  Ran(output:, status:)
+}
+
+/// Whether the launcher's calls so far hold a line with these words.
+pub fn called(scene scene: Scene, words words: String) -> Bool {
+  list.any(support.calls(scene), string.contains(_, words))
+}
+
+/// The number of calls so far with these words.
+pub fn call_count(scene scene: Scene, words words: String) -> Int {
+  list.count(support.calls(scene), string.contains(_, words))
+}
+
+/// Makes the file or folder at `path` this many days old.
+pub fn make_days_old(path path: String, days days: Int) -> Nil {
+  let assert Ok(_) =
+    shellout.command(
+      run: "touch",
+      with: ["-t", days_ago_stamp(days), path],
+      in: ".",
+      opt: [],
+    )
+  Nil
+}
+
+@external(erlang, "soak_support_ffi", "days_ago_stamp")
+fn days_ago_stamp(days: Int) -> String
+
+/// The scene's user home, where the launchd agent's plist goes.
+pub fn user_home(scene: Scene) -> String {
+  scene.folder <> "/user"
+}
