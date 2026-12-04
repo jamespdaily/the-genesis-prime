@@ -70,6 +70,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionStep, type Event, type Now, type Outcome, type TimerId,
   type WatchId, OwnEvent, Stopping, TimerFired, WatchEnded, Woken,
 }
+import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
@@ -162,6 +163,7 @@ pub fn step(
                 move_seq: 0,
                 report_seq: 0,
                 unrelayed_logged: set.new(),
+                sprint_setting: sprint.sprint_setting,
                 moving: False,
               ),
               plays: 0,

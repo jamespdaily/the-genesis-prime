@@ -410,6 +410,51 @@ pub type Written {
   ControlGiven(to: Controlled)
 }
 
+/// What a step of the player's life did to the player's own state that other rules follow:
+/// the death and the coming back, and the combat flag, as the player's own client is written
+/// them.
+pub type LifeEvent {
+  Died
+  CameBack
+  CombatChanged(in_combat: Bool)
+}
+
+/// The life events of the effects, in the order the rule gave them: the rules that follow the
+/// player's life (the class resource, the sprint) each map these, and none reads the effects
+/// itself.
+pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      ToClient(written:) ->
+        case written {
+          OwnDeathState(dead: True) -> Ok(Died)
+          OwnDeathState(dead: False) -> Ok(CameBack)
+          OwnCombatState(in_combat:) -> Ok(CombatChanged(in_combat:))
+          OwnShield(..)
+          | OwnInterruptArmor(..)
+          | OwnAbsorption(..)
+          | OwnHealth(..)
+          | OwnDeathLogged
+          | OwnCameBackLogged
+          | GhostCreated(..)
+          | OwnResurrectionWindow(..)
+          | GhostRemoved
+          | ControlGiven(..) -> Error(Nil)
+        }
+      ToViewers(..)
+      | Answer(..)
+      | StreamTo(..)
+      | BlowTaken(..)
+      | CombatLeft
+      | EndCasts
+      | GoToHolocrypt
+      | TellMap(..)
+      | StartTimer(..)
+      | CancelTimer(..) -> Error(Nil)
+    }
+  })
+}
+
 /// The unit whose movement the player's client is given.
 pub type Controlled {
   ControlBody

@@ -58,6 +58,7 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, QuestsKind, Revisions,
@@ -95,6 +96,7 @@ fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       moving: False,
     ),
     report: None,
@@ -4109,6 +4111,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
           move_seq: 0,
           report_seq: 5,
           unrelayed_logged: set.new(),
+          sprint_setting: sprint_rule.sprint_setting,
           moving: False,
         ),
         report: Some(last),

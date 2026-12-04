@@ -1430,7 +1430,8 @@ pub fn standing(
 /// opcode.0x111.equipped_set), their tiers (0x1A0, opcode.0x1a0), the action
 /// set (0x19D, opcode.0x19d), 0x19F, which points the innate button
 /// (opcode.0x19f), 0x6BC, 0x636 and 0x61; then the zone channel (opcode.0x1da,
-/// opcode.0x1bc). Each of the client's classes holds an innate (Class
+/// opcode.0x1bc), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
+/// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
 /// spells, so the seven worn items, three abilities and the innate are 11 items.
 pub const world_entry_ids = [
@@ -1463,13 +1464,14 @@ pub const world_entry_ids = [
   0x0636,
   0x00F1,
   0x0061,
+  0x093A,
   0x01DA,
   0x01BC,
 ]
 
-/// The ids without the messages of the innate passive's cast (0x7FF, 0x7F4 and
-/// 0x7FE): the entry's last effect starts it (`world_entry.StartStanding`), and
-/// which messages its cast writes is the cast flow's, which its own tests
+/// The ids without the messages of the innate passive's cast and the sprint's (0x7FF, 0x7F4 and
+/// 0x7FE): the entry's last effects start them (`world_entry.StartStanding`, `shared/spell/sprint`),
+/// and which messages their casts write is the cast flow's, which its own tests
 /// check. The three classes with a passive write them after 0x61, so the same
 /// ids before it stay.
 pub fn without_passive_cast(ids ids: List(Int)) -> List(Int) {

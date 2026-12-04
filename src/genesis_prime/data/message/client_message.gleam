@@ -83,6 +83,7 @@ import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
+import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
@@ -127,6 +128,7 @@ pub type ClientMessage {
   WorldZoneChanged(message: WorldZoneChanged)
   WorldEntryOptions(message: WorldEntryOptions)
   MoveSpeedSetting(message: MoveSpeedSetting)
+  Sprint(message: Sprint)
   ImpactSeverity(message: ImpactSeverity)
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
@@ -239,6 +241,7 @@ pub fn decode(
       decoded(body, message_id, world_entry_options.decode, WorldEntryOptions)
     0x063B ->
       decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
+    0x017E -> decoded(body, message_id, sprint.decode, Sprint)
     0x00FB -> decoded(body, message_id, impact_severity.decode, ImpactSeverity)
     0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
     0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
@@ -359,6 +362,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldZoneChanged(message:) -> world_zone_changed.encode(message)
     WorldEntryOptions(message:) -> world_entry_options.encode(message)
     MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
+    Sprint(message:) -> sprint.encode(message)
     ImpactSeverity(message:) -> impact_severity.encode(message)
     FellBelowFloor(message:) -> fell_below_floor.encode(message)
     SendChatLine(message:) -> send_chat_line.encode(message)
@@ -437,6 +441,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldZoneChanged(..) -> world_zone_changed.message_id
     WorldEntryOptions(..) -> world_entry_options.message_id
     MoveSpeedSetting(..) -> move_speed_setting.message_id
+    Sprint(..) -> sprint.message_id
     ImpactSeverity(..) -> impact_severity.message_id
     FellBelowFloor(..) -> fell_below_floor.message_id
     SendChatLine(..) -> send_chat_line.message_id
@@ -513,6 +518,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldZoneChanged(..) -> "world_zone_changed"
     WorldEntryOptions(..) -> "world_entry_options"
     MoveSpeedSetting(..) -> "move_speed_setting"
+    Sprint(..) -> "sprint"
     ImpactSeverity(..) -> "impact_severity"
     FellBelowFloor(..) -> "fell_below_floor"
     SendChatLine(..) -> "send_chat_line"

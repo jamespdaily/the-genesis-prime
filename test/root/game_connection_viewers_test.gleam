@@ -416,6 +416,24 @@ pub fn a_player_that_enters_again_shows_no_unit_and_has_none_gone_test() -> Nil 
 /// whose effects 104980, 177521, 177522 and 229304 write properties 141 to 143
 /// (DamageDealtMultiplier, default 1.0) and 60 (RatingMultiHitAmount, converted from
 /// property 47), each still at its UnitProperty2 default; the owner's record lists them.
+/// The unit as a player out of combat at the default Sprint setting shows: property 100, the
+/// speed multiplier, at its base 1.0 raised to 1.5 by the sprint's cast.
+fn with_sprinting_speed(unit: UnitCreatePlayer) -> UnitCreatePlayer {
+  UnitCreatePlayer(
+    ..unit,
+    tail: UnitCreateTail(
+      ..unit.tail,
+      properties: list.sort(
+        [
+          UnitProperty(property_id: 100, base: 0x3F800000, value: 0x3FC00000),
+          ..unit.tail.properties
+        ],
+        fn(a, b) { int.compare(a.property_id, b.property_id) },
+      ),
+    ),
+  )
+}
+
 fn appearance_at(
   place place: Place,
   time_ms time_ms: Int,
@@ -506,15 +524,26 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
   let assert [PeerNews(news: Appeared(unit: created, ..), ..)] =
     game_connection_support.snapshot_items(taken)
     as "the viewer's snapshot, told to the map at once, holds the unit"
-  let assert [passive] = created.tail.casts
-    as "the Engineer's innate passive is the one cast it holds"
-  assert game_connection_support.snapshot_items(taken)
+  let without_the_sprint =
+    game_connection_support.without_the_sprint_cast(unit: created)
+  let assert [passive] = without_the_sprint.tail.casts
+    as "the Engineer's innate passive is the one cast it holds besides the sprint's"
+  assert list.length(created.tail.casts) == 2
+    as "the sprint's cast, which an unhurt player at the default Sprint setting holds, is the other"
+  assert [
+      game_connection_support.told(news: Appeared(
+        unit: without_the_sprint,
+        generation: game_connection_support.viewer_sight(2),
+      )),
+    ]
     == [
       game_connection_support.told(news: Appeared(
-        unit: appearance_at(
-          place: game_connection_support.entry_place(),
-          time_ms: 1000,
-          casts: [engineer_passive(cast_id: passive.cast_id)],
+        unit: with_sprinting_speed(
+          appearance_at(
+            place: game_connection_support.entry_place(),
+            time_ms: 1000,
+            casts: [engineer_passive(cast_id: passive.cast_id)],
+          ),
         ),
         generation: game_connection_support.viewer_sight(2),
       )),

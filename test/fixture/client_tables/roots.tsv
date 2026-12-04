@@ -2345,3 +2345,5 @@ Creature2	23344	Hungry Thermock Citizen	retail_creature_spell_test
 Creature2	30280	Radiant Sharpshot	retail_creature_spell_test
 Creature2	38641	Wayward Guardian	retail_creature_spell_test
 Creature2	35608	Mistymurk Guard	retail_creature_spell_test
+Spell4	80529	Sprint - Tier 2, whose Spell4Effects 213328 and 213333 raise property 100 by 0.5 or 0.65 by the Sprinter prerequisite 22421 or 22422	sprint_test, cast_sprint_test
+Spell4	52950	Item Special - Sprinter - Tier 1, a spell of spell group 539 (Spell4GroupList 1317), which the prerequisites 22421 and 22422 of the sprint test	cast_sprint_test

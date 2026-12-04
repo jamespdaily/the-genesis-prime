@@ -64,6 +64,7 @@ import genesis_prime/data/message/movement_time.{MovementTime}
 import genesis_prime/data/message/movement_velocity.{MovementVelocity}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -730,6 +731,33 @@ pub fn a_dash_message_is_one_3_bit_direction_test() -> Nil {
   )
   assert dash.encode(Dash(direction: 8)) |> result.is_error
     as "a direction of 8 does not fit the 3 bits the writer takes"
+}
+
+pub fn client_message_0x17e_decodes_one_bit_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert sprint.message_id == 0x017E as "opcode.0x17e: message 0x17e (382)"
+  // No 0x17E frame exists in a recording: the body is the client's writer 0x14007e610, one bit,
+  // 1 at the start of a sprint and 0 at its stop.
+  list.each([1, 0], fn(start) {
+    message_support.assert_codec(
+      name: "opcode.0x17e: the one bit (writer 0x14007e610), here "
+        <> int.to_string(start),
+      body: message_support.packed([#(1, start)]),
+      value: Sprint(start:),
+      encode: sprint.encode,
+      decode: sprint.decode,
+    )
+    assert client_message.decode(
+        message_id: 0x017E,
+        body: message_support.packed([#(1, start)]),
+      )
+      == Ok(client_message.Sprint(message: Sprint(start:)))
+      as "the client's frames reach the decoder by the message number"
+  })
+  assert sprint.encode(Sprint(start: 2)) |> result.is_error
+    as "a 2 does not fit the one bit the writer takes"
+  assert sprint.decode(<<1, 0>>) |> result.is_error
+    as "a whole byte after the bit is refused"
 }
 
 pub fn the_dash_press_body_is_the_3_bit_direction_the_live_client_sent_test() -> Nil {

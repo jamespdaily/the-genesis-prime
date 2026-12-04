@@ -678,6 +678,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.ReplayLevelUp(..)
     | client_message.Dash(..)
     | client_message.DashPress(..)
+    | client_message.Sprint(..)
     | client_message.ActionSetSave(..)
     | client_message.ChooseResurrection(..)
     | client_message.WatchdogReport(..)

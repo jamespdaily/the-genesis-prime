@@ -370,9 +370,10 @@ pub fn a_stalkers_last_fighter_going_gone_leaves_combat_and_casts_63366_test() -
   assert list.filter(cast_support.ids(frames:), fn(id) {
       id == 0x089A || id == 0x07FF
     })
-    == [0x089A, 0x07FF]
-    as "the map's Gone of the last fighter is its release: 0x89a (P, 0), then Proc 159136's cast"
-  assert connection_support.started_spells(frames:) == [63_366]
+    == [0x089A, 0x07FF, 0x07FF]
+    as "the map's Gone of the last fighter is its release: 0x89a (P, 0), then Proc 159136's cast, then the sprint's own cast the Sprint setting starts out of combat"
+  assert connection_support.started_spells(frames:)
+    == [63_366, connection_support.sprint_spell]
     as "Spell4Effects.effectType.14.dataBits00.0_44: leaving combat casts 63366, whether the last fighter released the player or its process went"
 }
 

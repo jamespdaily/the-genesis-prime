@@ -142,14 +142,83 @@ pub fn orders_by_receiver(
   |> list.reverse
 }
 
+/// The scenes the deliveries can end in when every two deliveries to one receiver are
+/// dependent, one for each state: each order of one receiver's mail is taken, and a scene
+/// that holds the state and the mail in flight of one walked already is not walked again
+/// (`walk_merged`). The states it ends in are those of `orders_by_receiver`, which walks
+/// each order of the whole scene and so grows with the orders of all the receivers' mail
+/// together, not with the states they reach.
+pub fn states_by_receiver(
+  scheduler scheduler: Scheduler(scene, receiver, sender, input),
+  scene scene: scene,
+) -> List(scene) {
+  let #(_, finished) =
+    walk_merged(scheduler:, scene:, seen: dict.new(), finished: [])
+  list.reverse(finished)
+}
+
+/// The scenes already walked, by the mail in flight and how many messages each receiver
+/// took: two scenes with the same state (`Scheduler.same_state`) and the same mail in
+/// each queue in one bucket have the same endings.
+type Seen(scene, receiver, sender) =
+  Dict(
+    #(Set(#(receiver, sender, List(String))), Dict(receiver, Int)),
+    List(scene),
+  )
+
+fn walk_merged(
+  scheduler scheduler: Scheduler(scene, receiver, sender, input),
+  scene scene: scene,
+  seen seen: Seen(scene, receiver, sender),
+  finished finished: List(scene),
+) -> #(Seen(scene, receiver, sender), List(scene)) {
+  let mail = scheduler.in_flight(scene)
+  let key = #(
+    queues(mail:),
+    list.fold(scheduler.taken(scene), dict.new(), fn(counts, taken) {
+      dict.insert(
+        counts,
+        taken.by,
+        { dict.get(counts, taken.by) |> result.unwrap(0) } + 1,
+      )
+    }),
+  )
+  let bucket = dict.get(seen, key) |> result.unwrap([])
+  let walked =
+    list.any(bucket, fn(other) {
+      scheduler.same_state(scene, other)
+      && same_mail(mail, scheduler.in_flight(other))
+    })
+  case walked {
+    True -> #(seen, finished)
+    False -> {
+      let seen = dict.insert(seen, key, [scene, ..bucket])
+      case heads(mail: scheduler.mail(scene)) {
+        [] -> #(seen, [scene, ..finished])
+        enabled ->
+          list.fold(enabled, #(seen, finished), fn(so_far, mail) {
+            walk_merged(
+              scheduler:,
+              scene: scheduler.deliver(scene, mail),
+              seen: so_far.0,
+              finished: so_far.1,
+            )
+          })
+      }
+    }
+  }
+}
+
 /// Whether `orders` and `orders_by_receiver` end in the same scenes from `scene`: each
 /// ending of one is in the same state (`Scheduler.same_state`) as an ending of the other.
+/// The walk by receiver alone is `states_by_receiver`, which ends in the same states as
+/// `orders_by_receiver` and walks far fewer scenes.
 pub fn relations_end_alike(
   scheduler scheduler: Scheduler(scene, receiver, sender, input),
   scene scene: scene,
 ) -> Bool {
   let finer = orders(scheduler:, scene:)
-  let coarser = orders_by_receiver(scheduler:, scene:)
+  let coarser = states_by_receiver(scheduler:, scene:)
   let within = fn(scenes, ending) {
     list.any(scenes, fn(other) { scheduler.same_state(ending, other) })
   }
