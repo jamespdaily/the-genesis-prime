@@ -359,7 +359,10 @@ fn listed_casts(
       0x0262 ->
         case unit_create_player.decode(frame.body) {
           Ok(created) if created.unit_id == unit_id ->
-            list.map(created.tail.casts, fn(cast) { cast.cast_id })
+            list.map(
+              connection_support.without_the_sprint_cast(unit: created).tail.casts,
+              fn(cast) { cast.cast_id },
+            )
           _ -> listed
         }
       _ -> listed
