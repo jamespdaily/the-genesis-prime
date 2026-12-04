@@ -51,7 +51,8 @@ elif [ "$tool" = gleam ]; then
     build*) key=build ;;
     *soak/soak_alarm*) key=alarms ;;
     *bots/sitting_bot*)
-      bot=${*##*--as }
+      call="$*"
+      bot=${call##*--as }
       bot=${bot%% --*}
       if [[ "$*" == *--prepared* ]]; then key=bot.${bot##* }; else key=prepare.${bot##* }; fi
       ;;

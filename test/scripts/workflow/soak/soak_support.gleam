@@ -165,12 +165,13 @@ fn base() -> List(#(String, String)) {
   ]
 }
 
-/// Runs the launcher to its end, with the base variables and these extra ones.
+/// Runs the launcher to its end, with the base variables and these extra ones, which come last so
+/// that a variable a row sets replaces the base's (`env` keeps the last of two of the same name).
 pub fn run(scene scene: Scene, extra extra: List(#(String, String))) -> Ran {
   support.run_script(
     scene:,
     script: launcher,
-    extra: list.append(extra, base()),
+    extra: list.append(base(), extra),
   )
 }
 

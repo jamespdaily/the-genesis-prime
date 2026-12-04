@@ -33,7 +33,7 @@ pub fn main() -> Nil {
   genesis_prime.run(change: on_soak_ports, say: fn(line) {
     io.println(line)
     io.println(sample())
-    let _ = process.spawn(fn() { say_memory() })
+    let _sampler = process.spawn(fn() { say_memory() })
     Nil
   })
 }
