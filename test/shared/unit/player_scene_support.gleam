@@ -1101,6 +1101,30 @@ pub fn connection_is_told(
   )
 }
 
+/// The ids of the sprint's casts a frame names: a 0x7ff of Spell4 80529 names its own, a 0x262
+/// lists those of its unit.
+fn sprint_cast_ids_of(frame frame: Frame) -> List(Int) {
+  case frame.message_id {
+    0x07FF ->
+      case spell_started.decode(frame.body) {
+        Ok(started) if started.spell4_id == connection_support.sprint_spell -> [
+          started.cast_id,
+        ]
+        _ -> []
+      }
+    0x0262 -> {
+      let assert Ok(created) = unit_create_player.decode(frame.body)
+        as "a 0x262 the connection wrote decodes"
+      created.tail.casts
+      |> list.filter(fn(cast) {
+        cast.spell4_id == connection_support.sprint_spell
+      })
+      |> list.map(fn(cast) { cast.cast_id })
+    }
+    _ -> []
+  }
+}
+
 /// The frames the connection wrote that are not the sprint's casts: a player out of combat at
 /// the default Sprint setting holds that cast, and the tests of other casts read the frames
 /// without it. A sprint cast is one that a 0x7ff names as Spell4 80529 or that the casts of a
@@ -1110,31 +1134,7 @@ fn frames_but_the_sprints(
   connection connection: Int,
 ) -> List(Frame) {
   let frames = frames_of(scene:, connection:)
-  let sprint_casts =
-    list.flat_map(frames, fn(frame) {
-      case frame.message_id {
-        0x07FF ->
-          case spell_started.decode(frame.body) {
-            Ok(started)
-              if started.spell4_id == connection_support.sprint_spell
-            -> [
-              started.cast_id,
-            ]
-            _ -> []
-          }
-        0x0262 -> {
-          let assert Ok(created) = unit_create_player.decode(frame.body)
-            as "a 0x262 the connection wrote decodes"
-          list.filter_map(created.tail.casts, fn(cast) {
-            case cast.spell4_id == connection_support.sprint_spell {
-              True -> Ok(cast.cast_id)
-              False -> Error(Nil)
-            }
-          })
-        }
-        _ -> []
-      }
-    })
+  let sprint_casts = list.flat_map(frames, sprint_cast_ids_of)
   list.filter(frames, fn(frame) {
     case cast_of(frame:) {
       Ok(cast_id) -> !list.contains(sprint_casts, cast_id)
