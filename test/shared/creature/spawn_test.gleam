@@ -3005,27 +3005,33 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
       kills: content_support.objective_ids(table: kill_objective.table),
     )
   // The creatures of Creature2 flags bit 0 and no uiFlags bit 8 that the retail record gives a
-  // row (genesis_929r: `creature_kind` above row 0, `creature_auto_attack` or
-  // `creature_special`, rows not retired) and that the world database (genesis_play `spawn`)
-  // spawns as a NonPlayer of a faction Hostile to a player (`faction_level.hostile` over the
-  // client's Faction2 rows): 64 creatures, 170 spawns.
+  // row (the `retail_record` rows of the copy of the dev database taken after the import of the
+  // deprecated auto attacks, `genesis_1762_measure`: `creature_kind` above row 0,
+  // `creature_auto_attack` or `creature_special`, rows not retired) and that the world database
+  // (its `spawn` table) spawns as a NonPlayer of a faction Hostile to a player
+  // (`faction_level.hostile` over the client's Faction2 rows): 132 creatures, 384 spawns, 11 of
+  // them kill-named. The ids are the ones the coverage run's line for these creatures prints
+  // (`creature_attack_guess.strikers_report`); of them the 64 that hold a row in `genesis_929r`
+  // are the ones this list held before the later retail imports.
   let retail_strikers = [
-    13_501, 17_685, 17_690, 19_995, 19_996, 19_998, 19_999, 20_001, 20_002,
-    20_003, 20_004, 20_005, 20_895, 21_676, 22_076, 22_387, 22_690, 23_587,
-    23_679, 25_279, 26_446, 27_548, 30_238, 30_281, 30_902, 31_299, 36_030,
-    37_723, 38_871, 39_135, 39_859, 40_386, 40_532, 40_566, 40_611, 40_637,
-    40_677, 40_714, 41_226, 41_253, 41_254, 41_256, 41_274, 41_301, 45_495,
-    45_556, 45_581, 45_709, 45_710, 45_711, 45_712, 47_085, 47_946, 48_893,
-    51_819, 52_047, 52_071, 56_341, 57_141, 59_214, 63_302, 63_304, 75_201,
-    75_203,
+    12_655, 13_501, 17_055, 17_057, 17_058, 17_060, 17_429, 17_685, 17_690,
+    19_824, 19_826, 19_995, 19_996, 19_998, 19_999, 20_001, 20_002, 20_003,
+    20_004, 20_005, 20_072, 20_073, 20_234, 20_713, 20_895, 20_936, 21_676,
+    21_749, 22_025, 22_026, 22_027, 22_028, 22_076, 22_387, 22_690, 22_759,
+    23_344, 23_345, 23_346, 23_347, 23_349, 23_350, 23_367, 23_368, 23_587,
+    23_679, 23_681, 25_279, 26_446, 26_974, 27_548, 29_856, 29_857, 29_870,
+    29_873, 30_238, 30_256, 30_280, 30_281, 30_635, 30_902, 31_299, 31_508,
+    31_921, 32_509, 34_278, 34_281, 34_746, 35_397, 36_030, 37_600, 37_603,
+    37_723, 38_871, 39_135, 39_859, 40_386, 40_532, 40_566, 40_611, 40_633,
+    40_637, 40_677, 40_714, 41_226, 41_253, 41_254, 41_256, 41_274, 41_301,
+    43_075, 45_495, 45_556, 45_581, 45_709, 45_710, 45_711, 45_712, 47_085,
+    47_432, 47_433, 47_946, 48_893, 49_548, 51_559, 51_771, 51_818, 51_819,
+    51_823, 52_047, 52_071, 52_877, 56_341, 56_967, 57_141, 58_281, 59_214,
+    59_543, 62_379, 62_387, 62_722, 62_723, 62_724, 62_726, 62_825, 63_302,
+    63_304, 63_499, 63_501, 63_530, 75_201, 75_203,
   ]
-  assert list.length(retail_strikers) == 71
+  assert list.length(retail_strikers) == 132
     as "the retail record's strikers among the creatures a player cannot target"
-  assert list.all(
-    [23_344, 23_345, 23_346, 23_347, 23_349, 23_350, 30_280],
-    list.contains(retail_strikers, _),
-  )
-    as "the seven creatures the import of the deprecated auto attacks gave a row are listed"
   let fights = fn(creature_id, kinds) {
     let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
@@ -3052,8 +3058,11 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
   assert list.filter(retail_strikers, fn(creature_id) {
       set.contains(kill_named, creature_id)
     })
-    == [37_723, 38_871, 40_386, 51_819]
-    as "four of the 64 are named by a kill objective of the client's tables, so the other 60 strike no one in a database without the retail rows"
+    == [
+      37_723, 38_871, 40_386, 43_075, 51_559, 51_771, 51_818, 51_819, 51_823,
+      58_281, 59_543,
+    ]
+    as "eleven of the 132 are named by a kill objective of the client's tables, so the other 121 strike no one in a database without the retail rows"
 }
 
 pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_out_of_fights_test() -> Nil {
