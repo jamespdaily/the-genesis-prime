@@ -4092,23 +4092,55 @@ pub fn level_up_started(
   )
 }
 
-/// The server's own cast of Spell4 80529 starts. A stub: it starts nothing yet.
+/// The server's own cast of Spell4 80529 starts (genesis_prime/shared/spell/sprint): as a tier
+/// of the Level Up spell does (`level_up_started`), a cast of the player's own written as 0x7ff
+/// with no 0x7fd, no global cooldown and its go at once; its lasting node raises the caster's
+/// property 100 by 0.5 (`sprint.spell_effects`) and never ends by time.
 pub fn sprint_started(
   cast cast: State,
-  caster _caster: Caster,
-  spell _spell: Spell,
-  now _now: Now,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(cast, [])
+  level_up_started(cast:, caster:, spell:, now:)
 }
 
-/// The server's own cast of Spell4 80529 ends. A stub: it ends nothing yet.
+/// The server's own casts of this spell end, live or lingering, each as an early end does: the
+/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
+/// changes nothing, so the end may be asked for twice.
 pub fn sprint_ended(
   cast cast: State,
-  spell _spell: Spell,
-  now _now: Now,
+  spell spell: Spell,
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(cast, [])
+  let live =
+    dict.to_list(cast.casts)
+    |> list.filter(fn(entry) { entry.1.spell.spell4_id == spell.spell4_id })
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  let lingering =
+    dict.to_list(cast.lingering)
+    |> list.filter(fn(entry) { entry.1.spell.spell4_id == spell.spell4_id })
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  let #(cast, from_live) =
+    list.fold(live, #(cast, []), fn(so_far, entry) {
+      let #(cast, effects) = so_far
+      let #(cast, more) =
+        live_ended(
+          cast:,
+          cast_id: entry.0,
+          live: entry.1,
+          now_ms: now.monotonic_ms,
+        )
+      #(cast, list.append(effects, more))
+    })
+  let #(cast, from_lingering) =
+    list.fold(lingering, #(cast, []), fn(so_far, entry) {
+      let #(cast, effects) = so_far
+      let #(cast, more) =
+        lingering_ended(cast:, cast_id: entry.0, lingering: entry.1)
+      #(cast, list.append(effects, more))
+    })
+  #(cast, list.append(from_live, from_lingering))
 }
 
 /// The caster's casts, press, hold, thresholds and timers ended by its death.
