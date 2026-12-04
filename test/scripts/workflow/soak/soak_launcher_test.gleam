@@ -12,6 +12,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support.{
   type Ran, type Scene, Answer,
 } as support
+import scripts/workflow/play_service/play_service_update_support as update
 import scripts/workflow/soak/soak_support as soak
 import simplifile
 import tools/owned_test
@@ -111,7 +112,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
         words: "took over the lock of the ended run " <> int.to_string(dead),
         row:,
       )
-      assert soak.called(scene:, words: "lsof")
+      assert update.called(scene:, text: "lsof")
         as { row <> ": the run went on past the lock to the ports" }
       exited(ran:, status: 1, row:)
       assert simplifile.is_directory(soak.lock_folder(scene)) == Ok(False)
@@ -131,7 +132,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       soak.plant_bot(scene:, number: 1, hold: True, status: 0)
       let ran =
         soak.run_until_stopped(scene:, extra: [], condition: fn() {
-          soak.called(scene:, words: "--prepared")
+          update.called(scene:, text: "--prepared")
         })
       exited(ran:, status: 0, row:)
       event(scene:, words: "stop asked: live lock", row:)
@@ -169,9 +170,9 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       let ran = soak.run(scene:, extra: [])
       exited(ran:, status: 1, row:)
       says(scene:, words: "a port is held", row:)
-      assert !soak.called(scene:, words: "createdb")
+      assert !update.called(scene:, text: "createdb")
         as { row <> ": nothing is copied once a port is held" }
-      assert !soak.called(scene:, words: "erl")
+      assert !update.called(scene:, text: "erl")
         as { row <> ": no server starts on a held port" }
     }),
     Row("no ready line", fn(scene) {
@@ -191,7 +192,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
         pids: support.blocked_pids(scene:, key: "server"),
         row:,
       )
-      assert !soak.called(scene:, words: "--prepared")
+      assert !update.called(scene:, text: "--prepared")
         as {
           row <> ": no bot starts against a server that never said it is ready"
         }
@@ -206,7 +207,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       let ran = soak.run(scene:, extra: [])
       exited(ran:, status: 1, row:)
       says(scene:, words: "the migrations failed", row:)
-      assert !soak.called(scene:, words: "erl")
+      assert !update.called(scene:, text: "erl")
         as { row <> ": no server starts on a copy that did not migrate" }
     }),
     Row("build fails", fn(scene) {
@@ -219,7 +220,7 @@ pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
       let ran = soak.run(scene:, extra: [])
       exited(ran:, status: 1, row:)
       event(scene:, words: "build failed", row:)
-      assert !soak.called(scene:, words: "createdb")
+      assert !update.called(scene:, text: "createdb")
         as { row <> ": no copy is made when the code does not build" }
     }),
     Row("server ends by itself", fn(scene) {
@@ -351,7 +352,7 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
           as { row <> ": the old copy goes before the new one is made" }
         assert create < migrate
           as { row <> ": the copy is migrated after it is made" }
-        assert !soak.called(scene:, words: "migrate scratch_source")
+        assert !update.called(scene:, text: "migrate scratch_source")
           as { row <> ": the source is never migrated" }
         assert soak.call_count(scene:, words: "createdb") == 1
           as { row <> ": one copy" }
@@ -363,7 +364,7 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
       let ran = run_to_the_copy(scene:, extra: [])
       exited(ran:, status: 1, row:)
       says(scene:, words: "GENESIS_SOAK_SOURCE_DATABASE", row:)
-      assert !soak.called(scene:, words: "createdb")
+      assert !update.called(scene:, text: "createdb")
         as { row <> ": nothing is copied" }
     }),
     Row("no near character named in env.sh refuses", fn(scene) {
@@ -372,7 +373,7 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
       let ran = run_to_the_copy(scene:, extra: [])
       exited(ran:, status: 1, row:)
       says(scene:, words: "GENESIS_SOAK_NEAR", row:)
-      assert !soak.called(scene:, words: "createdb")
+      assert !update.called(scene:, text: "createdb")
         as { row <> ": nothing is copied" }
     }),
     Row("the container's port 5434 refuses", fn(scene) {
@@ -381,8 +382,8 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
         run_to_the_copy(scene:, extra: [#("GENESIS_SOAK_PGPORT", "5434")])
       exited(ran:, status: 1, row:)
       says(scene:, words: "5434", row:)
-      assert !soak.called(scene:, words: "createdb")
-        && !soak.called(scene:, words: "dropdb")
+      assert !update.called(scene:, text: "createdb")
+        && !update.called(scene:, text: "dropdb")
         as {
           row <> ": the play Postgres is neither copied into nor dropped from"
         }
@@ -396,8 +397,8 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
       let ran = run_to_the_copy(scene:, extra: [])
       exited(ran:, status: 1, row:)
       says(scene:, words: "genesis_play", row:)
-      assert !soak.called(scene:, words: "createdb")
-        && !soak.called(scene:, words: "dropdb")
+      assert !update.called(scene:, text: "createdb")
+        && !update.called(scene:, text: "dropdb")
         as { row <> ": the play database is neither copied nor dropped" }
     }),
   ])

@@ -249,11 +249,6 @@ pub fn run_until_stopped(
   Ran(output:, status:)
 }
 
-/// Whether the launcher's calls so far hold a line with these words.
-pub fn called(scene scene: Scene, words words: String) -> Bool {
-  list.any(support.calls(scene), string.contains(_, words))
-}
-
 /// The number of calls so far with these words.
 pub fn call_count(scene scene: Scene, words words: String) -> Int {
   list.count(support.calls(scene), string.contains(_, words))
