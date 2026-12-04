@@ -79,6 +79,8 @@ fn candidate(held held: Held) -> Candidate {
     fights: True,
     has_own_attack_row: False,
     spawn_factions: [hostile_faction],
+    own_faction: hostile_faction,
+    summoned_only: False,
     look: Look(group_id: 0, mates: []),
     apart: None,
   )
@@ -104,6 +106,8 @@ fn planned_with(
   creature_attack_guess.plan(
     tables:,
     kill_named: set.new(),
+    named: set.new(),
+    summoned: set.new(),
     kind_rows: [],
     special_rows: [],
     auto_attack_rows: rows,
@@ -268,6 +272,8 @@ pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_doe
       creature: row,
       tables:,
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       with_attack_row: set.new(),
       with_any_row: set.new(),
       spawn_factions: dict.from_list([#(staff_holder, [248, 248])]),
@@ -319,6 +325,8 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
             creature: row,
             tables:,
             kill_named:,
+            named: set.new(),
+            summoned: set.new(),
             with_attack_row: set.new(),
             with_any_row: set.new(),
             spawn_factions: dict.from_list([#(staff_holder, [hostile_faction])]),
@@ -356,6 +364,8 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
     creature_attack_guess.plan(
       tables: fixture_tables.shared(),
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows:,
       special_rows:,
       auto_attack_rows:,
@@ -704,6 +714,8 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
     creature_attack_guess.plan(
       tables: fixture_tables.shared(),
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows: [],
       special_rows: [],
       auto_attack_rows: rows,
@@ -747,4 +759,251 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
     )
       as "each reason is a line of the report"
   })
+}
+
+/// The creature the no-spawn cases stand on: Creature2 24176 holds claws, faction 218 (Hostile
+/// to a player faction) and flags with bit 0 clear.
+const claws_holder = 24_176
+
+/// The plan over the fixture tables for creatures the objectives name and no stored spawn
+/// stands: `named` is also the kill-named set, so a creature that fights only because a kill
+/// objective names it is judged as one.
+fn planned_named(
+  tables tables: table_store.Tables,
+  named named: List(Int),
+  spawns spawns: List(#(Int, Int)),
+  rows rows: List(creature_auto_attack.Row),
+  factions factions: creature_faction.Factions,
+) -> creature_attack_guess.Derived {
+  creature_attack_guess.plan(
+    tables:,
+    kill_named: set.from_list(named),
+    named: set.from_list(named),
+    summoned: set.new(),
+    kind_rows: [],
+    special_rows: [],
+    auto_attack_rows: rows,
+    retail_rows: rows,
+    spawns:,
+    factions:,
+  )
+}
+
+pub fn a_named_creature_with_no_spawn_takes_the_guess_of_its_held_weapon_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24176 holds ItemDisplay's claws model (Item2Type slot 20) at its own faction
+  // 218, and no stored spawn stands it: a kill objective names it.
+  let derived =
+    planned_named(
+      tables: fixture_tables.shared(),
+      named: [claws_holder],
+      spawns: [],
+      rows: [],
+      factions: creature_faction.none(),
+    )
+  let assert Ok(family) =
+    creature_attack_guess.family_of_folder(folder: "Claws")
+  assert derived
+    == creature_attack_guess.Derived(
+      guesses: [
+        Guess(
+          creature_id: claws_holder,
+          spells: claws,
+          basis: HeldWeapon(family),
+          spawns: 0,
+          apart: None,
+        ),
+      ],
+      punching: [],
+    )
+    as "the claws' pair, #1 then #2, with no spawn counted"
+}
+
+pub fn a_named_creature_no_player_can_attack_keeps_the_punch_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 14395 holds a rifle at its own faction 219, Friendly to both player factions.
+  let derived =
+    planned_named(
+      tables: fixture_tables.shared(),
+      named: [14_395],
+      spawns: [],
+      rows: [],
+      factions: creature_faction.none(),
+    )
+  assert derived
+    == creature_attack_guess.Derived(guesses: [], punching: [
+      Punch(creature_id: 14_395, reason: NoPlayerCanAttack, spawns: 0),
+    ])
+    as "no player can attack it at its own faction, so it punches, with no spawn counted"
+}
+
+pub fn a_creature_with_stored_spawns_and_an_objective_is_judged_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Creature2 27669 is Hostile at its own faction 248; its two stored spawns are at 219.
+  let derived =
+    planned_named(
+      tables:,
+      named: [staff_holder],
+      spawns: [
+        #(staff_holder, friendly_to_both),
+        #(staff_holder, friendly_to_both),
+      ],
+      rows: [],
+      factions: creature_faction.none(),
+    )
+  assert derived
+    == creature_attack_guess.Derived(guesses: [], punching: [
+      Punch(creature_id: staff_holder, reason: NoPlayerCanAttack, spawns: 2),
+    ])
+    as "one verdict, read from the two stored spawns' factions and not from its own: named and spawned is not judged twice"
+  let spawned =
+    planned_named(
+      tables:,
+      named: [staff_holder],
+      spawns: [
+        #(staff_holder, hostile_faction),
+        #(staff_holder, hostile_faction),
+      ],
+      rows: [],
+      factions: creature_faction.none(),
+    )
+  assert list.map(spawned.guesses, fn(guess) {
+      #(guess.creature_id, guess.spawns)
+    })
+    == [#(staff_holder, 2)]
+    as "one guess, counting its two stored spawns"
+}
+
+pub fn a_chosen_faction_replaces_the_creatures_own_for_a_creature_with_no_spawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let chosen =
+    creature_faction.Factions(
+      by_creature: dict.from_list([#(claws_holder, friendly_to_both)]),
+    )
+  assert planned_named(
+      tables:,
+      named: [claws_holder],
+      spawns: [],
+      rows: [],
+      factions: chosen,
+    ).punching
+    == [Punch(creature_id: claws_holder, reason: NoPlayerCanAttack, spawns: 0)]
+    as "the creature_faction row's 219 wins over the row's 218, as a placed spawn's faction does"
+  assert planned_named(
+      tables:,
+      named: [claws_holder],
+      spawns: [],
+      rows: [],
+      factions: creature_faction.none(),
+    ).guesses
+    != []
+    as "without the row the own faction 218 stands and the creature is guessed"
+}
+
+pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // uiFlags bit 8 draws Creature2 27669 lying dead, and no kill objective names it, so it
+  // takes no part in combat (`combatant.fights`); a click or talk objective names it only.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: staff_holder,
+    with: [#("uiFlags", Integer(0x100))],
+  )
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.new(),
+      named: set.from_list([staff_holder]),
+      summoned: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: [],
+      factions: creature_faction.none(),
+    )
+  assert derived
+    == creature_attack_guess.Derived(guesses: [], punching: [
+      Punch(creature_id: staff_holder, reason: TakesNoPartInCombat, spawns: 0),
+    ])
+    as "it is counted as taking no part in combat, with no spawn"
+}
+
+pub fn a_turret_with_no_spawn_gets_the_turret_outcome_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // CreationTypeEnum 13 stands as a Turret, which starts as a fighting Turret only for a
+  // creature with a kind row; the stored Turret rows are left out of the plan the same way
+  // (`nonplayer_spawns`), so a guess does not change what the creature is.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: staff_holder,
+    with: [#("CreationTypeEnum", Integer(13))],
+  )
+  assert planned_named(
+      tables:,
+      named: [staff_holder],
+      spawns: [],
+      rows: [],
+      factions: creature_faction.none(),
+    )
+    == creature_attack_guess.Derived(guesses: [], punching: [])
+    as "a named Turret with no spawn is neither guessed nor counted as punching"
+}
+
+pub fn the_look_share_and_species_word_rules_judge_a_creature_with_no_spawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let rows =
+    list.flat_map([12_487, 12_537], fn(creature_id) {
+      creature_attack_guess.rows_of(creature_id:, spells: claws)
+    })
+  let with_spawn = planned_with(tables:, rows:, creatures: [look_candidate])
+  let without =
+    planned_named(
+      tables:,
+      named: [look_candidate],
+      spawns: [],
+      rows:,
+      factions: creature_faction.Factions(
+        by_creature: dict.from_list([#(look_candidate, hostile_faction)]),
+      ),
+    )
+  assert list.map(without.guesses, fn(guess) { #(guess.spells, guess.basis) })
+    == list.map(with_spawn.guesses, fn(guess) { #(guess.spells, guess.basis) })
+    && without.guesses != []
+    as "the creature takes the claws of its look group's two retail creatures with no spawn as with one"
+  assert list.map(without.guesses, fn(guess) { guess.spawns }) == [0]
+    as "and counts no spawn"
+  // Two sets in the group: the verdict is the same reason with no spawn.
+  let mixed = [
+    creature_auto_attack.Row(
+      creature_id: 12_487,
+      spell4_id: 2605,
+      order_index: 0,
+    ),
+    creature_auto_attack.Row(
+      creature_id: 12_537,
+      spell4_id: 5649,
+      order_index: 0,
+    ),
+  ]
+  assert planned_named(
+      tables:,
+      named: [look_candidate],
+      spawns: [],
+      rows: mixed,
+      factions: creature_faction.Factions(
+        by_creature: dict.from_list([#(look_candidate, hostile_faction)]),
+      ),
+    ).punching
+    == [
+      Punch(
+        creature_id: look_candidate,
+        reason: GroupHoldsSeveralSets,
+        spawns: 0,
+      ),
+    ]
+    as "a group of two sets gives the same reason with no spawn"
 }
