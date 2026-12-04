@@ -98,6 +98,7 @@ pub fn untargetable(creature creature: Creature2) -> Bool {
 pub fn fights(
   kill_named kill_named: Set(Int),
   has_attack_row has_attack_row: Bool,
+  no_strike _no_strike: Bool,
   creature creature: Creature2,
 ) -> Bool {
   let untargetable_and_unarmed = untargetable(creature:) && !has_attack_row

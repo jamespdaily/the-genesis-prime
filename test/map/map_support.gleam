@@ -13,6 +13,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import gleam/dict
 import gleam/option
+import gleam/set
 import shared/creature/spawn_support
 import support/character_support
 import support/character_tables
@@ -54,6 +55,7 @@ pub fn standing(
         guard: option.None,
         specials: [],
       ),
+      no_strike: set.new(),
       by_creature: dict.new(),
     ),
   )
@@ -128,6 +130,7 @@ pub fn with_world(
         guard: option.None,
         specials: [],
       ),
+      no_strike: set.new(),
       by_creature: dict.new(),
     ),
     numbers: spawn_support.numbers,

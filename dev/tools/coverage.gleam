@@ -82,6 +82,7 @@ import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
+import genesis_prime/data/world/combatant
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
@@ -602,7 +603,7 @@ fn kinds_selected(
     Error(content_creature_kind.RowsRefused(refusals:)) ->
       Ok(#(
         Error(refusals),
-        creature_attack_guess.Derived(guesses: [], punching: []),
+        creature_attack_guess.Derived(guesses: [], punching: [], no_strike: []),
       ))
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
@@ -637,6 +638,7 @@ fn kinds_selected(
             auto_attack_rows,
             creature_attack_guess.guess_rows(derived: guessed),
           ),
+          no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
           tables:,
         ),
         guessed,
@@ -776,9 +778,13 @@ fn spawn_coverage_text(
         fn(line) { "- " <> line },
       ),
       ["", "Attack guesses, by creature:"],
-      list.map(creature_attack_guess.report(derived: guessed), fn(line) {
-        "- " <> line
-      }),
+      list.map(
+        creature_attack_guess.report(
+          derived: guessed,
+          kill_named: combatant.kill_named(tables:, kills:),
+        ),
+        fn(line) { "- " <> line },
+      ),
     ]),
     "\n",
   )

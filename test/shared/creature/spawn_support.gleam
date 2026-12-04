@@ -410,6 +410,7 @@ pub fn kinds() -> Kinds {
       guard: option.None,
       specials: [],
     ),
+    no_strike: set.new(),
     by_creature: dict.new(),
   )
 }
@@ -534,6 +535,7 @@ pub fn kinds_with_autos(
     as "a creature with auto-attacks has at least one"
   Kinds(
     ..kinds,
+    no_strike: set.new(),
     by_creature: dict.from_list([
       #(
         creature_id,
@@ -556,6 +558,7 @@ pub fn kinds_with_specials(
   let kinds = kinds()
   Kinds(
     ..kinds,
+    no_strike: set.new(),
     by_creature: dict.from_list([
       #(
         creature_id,
@@ -575,6 +578,7 @@ pub fn kinds_with_specials(
 pub fn turret_kinds() -> Kinds {
   Kinds(
     ..kinds(),
+    no_strike: set.new(),
     by_creature: dict.from_list([
       #(
         73_494,
@@ -615,6 +619,7 @@ pub fn guarded_turret_kinds() -> Kinds {
   let kinds = turret_kinds()
   Kinds(
     ..kinds,
+    no_strike: set.new(),
     by_creature: dict.map_values(kinds.by_creature, fn(_, kind) {
       Kind(..kind, guard: option.Some(guard))
     }),

@@ -498,6 +498,32 @@ pub fn a_refused_kind_row_does_not_hide_a_refused_spawn_test() -> Nil {
       #("creature_kind", "the client's Creature2 table has no such creature"),
     ]
     as "the spawns are checked with the kinds the load took, so one start names both bad rows"
+  // The kinds the spawns are checked with when a kind row is refused (`taken`) still hold the
+  // creatures that never strike, so a refused kind row does not make one of them fight again.
+  let default_row =
+    creature_kind.Row(
+      creature_id: 0,
+      respawn_ms: 60_000,
+      attack_spell4_id: 5649,
+      attack_interval_ms: 1500,
+      guard: None,
+    )
+  let assert Ok(taken) =
+    creature_kind.taken(
+      rows: [
+        default_row,
+        creature_kind.Row(..default_row, creature_id: 200_001),
+      ],
+      special_rows: [],
+      auto_attack_rows: [],
+      no_strike: set.from_list([73_464]),
+      tables: character_tables.content_tables(),
+    )
+    as "the default row is taken, the refused row is left out"
+  assert creature_kind.never_strikes(kinds: taken, creature2_id: 73_464)
+    as "the creature in the no-strike set still never strikes"
+  assert !creature_kind.never_strikes(kinds: taken, creature2_id: 73_465)
+    as "a creature outside the set does"
 }
 
 pub fn a_database_that_answers_late_is_waited_for_and_loaded_from_test() -> Nil {
@@ -1708,6 +1734,43 @@ pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -
     as "a creature no objective names keeps the default punch"
   assert list.any(lines, string.contains(_, "guessed from the held weapon"))
     as "the load reports the guesses"
+}
+
+/// How many creatures the load's lines count as never striking, over every class: 0 when no
+/// line does.
+fn never_striking_in(lines lines: List(String)) -> Int {
+  list.filter(lines, string.starts_with(_, "attack guess, no strike"))
+  |> list.map(fn(line) {
+    let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
+    let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
+      as "the line counts creatures, then spawns"
+    let assert Ok(count) = int.parse(creatures)
+    count
+  })
+  |> int.sum
+}
+
+pub fn the_load_gives_the_kinds_the_creatures_the_plan_judges_no_strike_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("serial")
+  // Creature2 1939 is a Jabbit (race 259) holding nothing the guess reads, with no row of any
+  // kind in a migrated database; `row_showing` stands it at faction 1441, Hostile to Exile, so
+  // the plan judges it to never strike.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: row_showing(world: 3460, row: 902, creature: 1939, display: 21_502),
+  )
+  let #(loaded, key, lines) =
+    load_logging(database:, tables: character_tables.content_tables())
+  assert loaded == Ok(Nil) as "a database with the Jabbit's spawn loads"
+  let kinds = content_creature_kind.kinds(key:)
+  assert creature_kind.never_strikes(kinds:, creature2_id: 1939)
+    as "the Jabbit the plan judges to never strike is in the kinds the load puts"
+  assert set.size(kinds.no_strike) == never_striking_in(lines:)
+    as "the kinds hold as many creatures as the load's lines count as never striking"
+  assert never_striking_in(lines:) > 1
+    as "the real tables give more than the one stored spawn's creature"
 }
 
 pub fn the_kill_table_names_a_creature_to_the_start_and_the_attack_guess_alike_test() -> Nil {

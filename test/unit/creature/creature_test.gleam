@@ -646,6 +646,47 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
     as "a strike on the corpse is refused as dead (Refused(Dead)) and credits nothing"
 }
 
+pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the_killer_one_credit_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature of the no-strike class starts with `fights` false (genesis_prime/data/world/combatant),
+  // yet a player may strike it and kill it, and the kill counts.
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let never =
+    Spawn(
+      ..beast,
+      combat: creature_combat.Combat(..beast.combat, fights: False),
+    )
+  let #(started, _) =
+    feed(
+      state: creature_at(spawn: never, viewers: [
+        ConnectionId(2),
+        ConnectionId(5),
+      ]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  let #(wounded, taken) =
+    feed(
+      state: started,
+      at_ms: 6000,
+      event: OwnEvent(Told(strike_of(damage: 10, cast_id: 1))),
+    )
+  assert credits(taken) == []
+    as "a strike of 10 against 52 health leaves it standing and credits nothing"
+  assert list.contains(kinds_of(outgoing(taken)), "answer to 2")
+    as "the strike lands: a creature that fights no one is still a target"
+  let #(_, taken) =
+    feed(
+      state: wounded,
+      at_ms: 6100,
+      event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
+    )
+  assert list.map(credits(taken), fn(one) { one.0 }) == [2]
+    as "the killing blow sends the killer's connection one credit"
+  assert list.contains(kinds_of(outgoing(taken)), "death to 5")
+    as "and the creature dies, for every viewer"
+}
+
 pub fn a_creature_struck_while_it_lies_dead_refuses_without_news_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =

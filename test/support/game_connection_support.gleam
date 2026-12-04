@@ -813,6 +813,7 @@ pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
         guard: option.None,
         specials: [],
       ),
+      no_strike: set.new(),
       by_creature: dict.new(),
     ),
     numbers: spawn_support.numbers,

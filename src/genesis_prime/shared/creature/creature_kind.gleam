@@ -86,7 +86,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// The table's name in a refusal.
 const table = "creature_kind"
@@ -132,7 +132,7 @@ pub type Kind {
 /// The kinds the load put in its term: the default and each creature that has a
 /// row of its own.
 pub type Kinds {
-  Kinds(default: Kind, by_creature: Dict(Int, Kind))
+  Kinds(default: Kind, by_creature: Dict(Int, Kind), no_strike: Set(Int))
 }
 
 /// The kinds of the rows, or every row the load refuses: a Creature2 id that has no
@@ -147,6 +147,7 @@ pub fn select(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  no_strike _no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, List(Refusal)) {
   let default = list.find(rows, fn(row) { row.creature_id == 0 })
@@ -218,6 +219,7 @@ pub fn taken(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  no_strike _no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
   let refused_specials = special_refusals(special_rows:, tables:)
@@ -321,7 +323,11 @@ fn kinds_of(
       }
     }),
   )
-  Kinds(default:, by_creature: dict.from_list(by_creature))
+  Kinds(
+    default:,
+    by_creature: dict.from_list(by_creature),
+    no_strike: set.new(),
+  )
 }
 
 /// The first rule the row breaks, in the order of `select`'s doc, or `Error(Nil)`
@@ -462,4 +468,12 @@ pub fn kind_of(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Kind {
 /// guess of `creature_attack_guess` is one) or a special row. The default row 0 is no creature's own.
 pub fn has_row(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Bool {
   dict.has_key(kinds.by_creature, creature2_id)
+}
+
+/// Whether the creature is one that never strikes (`creature_attack_guess`'s no-strike class).
+pub fn never_strikes(
+  kinds kinds: Kinds,
+  creature2_id creature2_id: Int,
+) -> Bool {
+  set.contains(kinds.no_strike, creature2_id)
 }

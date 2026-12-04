@@ -96,7 +96,6 @@ import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
-import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -171,6 +170,61 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   let took = runtime.now().monotonic_ms - before
   assert loaded == Ok(Nil) as "the whole world database loads"
   let rows = content_support.stored_spawns(database:)
+  // The stored Turret rows (entity type 13) stand 22 creatures, each a Turret by its own
+  // creation type, so the start's type, which reads the row's entity type, and the attack
+  // guess's turret test, which reads the creature's creation type, name one type. The
+  // 22 are counted here from the world database's own rows: 73494, a Sim-Turret,
+  // is one of them with 2 rows, and the figure of 21 an earlier issue gave is not a count of
+  // these ids.
+  let turret_rows =
+    list.filter(rows, fn(row) {
+      creature_unit_type.of_entity_type(entity_type: row.entity_type)
+      == Ok(creature_unit_type.Turret)
+    })
+  let turret_creatures =
+    list.map(turret_rows, fn(row) { row.creature_id })
+    |> list.unique
+    |> list.sort(int.compare)
+  assert list.length(turret_rows) == 241 as "241 stored Turret rows"
+  assert turret_creatures
+    == [
+      17_075,
+      17_550,
+      17_714,
+      18_145,
+      22_137,
+      25_071,
+      25_993,
+      26_524,
+      28_041,
+      29_689,
+      30_752,
+      32_512,
+      33_464,
+      35_583,
+      37_094,
+      40_686,
+      40_688,
+      45_782,
+      46_317,
+      46_329,
+      47_666,
+      73_494,
+    ]
+    as "on 22 creatures"
+  list.each(turret_creatures, fn(creature_id) {
+    let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+      as "a stored Turret row's creature has a Creature2 row"
+    assert creature_unit_type.of_creation_type(
+        creation_type: creature.creation_type_enum,
+      )
+      == creature_unit_type.Turret
+      as {
+        "Creature2 "
+        <> int.to_string(creature_id)
+        <> " is a Turret by its creation type"
+      }
+  })
   // The kill objectives' creatures that have no stored spawn in their marker's
   // world stand at its marker (`objective_spawn.place`): the rows placed, by
   // world, are the counts named in the head of this file, and the load starts the
@@ -199,7 +253,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // The placed rows the load starts are those the selection starts of them.
   let placed_selection =
     spawn.select(
-      kills: set.new(),
+      kills: content_support.objective_ids(table: kill_objective.table),
       rows: placed,
       tables:,
       formulas: rating.formulas(tables:),
@@ -273,7 +327,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // The talk, use, choice and receiver stands start beside them, in the training world only.
   let stands_selection =
     spawn.select(
-      kills: set.new(),
+      kills: content_support.objective_ids(table: kill_objective.table),
       rows: placement.stand_rows,
       tables:,
       formulas: rating.formulas(tables:),
@@ -432,7 +486,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // (friendly to both, a service link, health 0), so the 630 are all explained.
   let linked_selection =
     spawn.select(
-      kills: set.new(),
+      kills: content_support.objective_ids(table: kill_objective.table),
       rows: linked_rows,
       tables:,
       formulas: rating.formulas(tables:),
@@ -463,7 +517,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // rows and tables: the load keeps the selection's spawns and logs these.
   let selection =
     spawn.select(
-      kills: set.new(),
+      kills: content_support.objective_ids(table: kill_objective.table),
       rows:,
       tables:,
       formulas: rating.formulas(tables:),
@@ -555,7 +609,7 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   let rows = content_support.stored_spawns(database:)
   let selection =
     spawn.select(
-      kills: set.new(),
+      kills: content_support.objective_ids(table: kill_objective.table),
       rows: list.filter(rows, fn(row) { row.world_id == 3460 }),
       tables:,
       formulas: rating.formulas(tables:),
@@ -569,55 +623,4 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   assert list.map(index, fn(one) { prerequisite.id(one).value })
     == [19, 41_795, 41_803]
     as "the World 3460 index holds the prerequisites of its started spawns and sent objects"
-}
-
-pub fn the_turret_guard_and_the_spawn_start_read_one_type_test() -> Nil {
-  use <- owned_test.run(600_000)
-  use <- unitest.tag("world_data")
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
-  let tables = client_tables.shared()
-  let rows =
-    list.filter(content_support.stored_spawns(database:), fn(row) {
-      creature_unit_type.of_entity_type(entity_type: row.entity_type)
-      == Ok(creature_unit_type.Turret)
-    })
-  let creatures = set.from_list(list.map(rows, fn(row) { row.creature_id }))
-  assert list.length(rows) == 241 as "241 stored Turret rows"
-  assert set.size(creatures) == 22 as "on 22 creatures"
-  // Every Turret creature has a kind row here, so `creature_unit_type_of` answers with the
-  // type of the row's entity type alone.
-  let kinds =
-    creature_kind.Kinds(
-      ..spawn_support.kinds(),
-      by_creature: dict.from_list(
-        list.map(set.to_list(creatures), fn(creature_id) {
-          #(creature_id, spawn_support.kinds().default)
-        }),
-      ),
-    )
-  let mismatches =
-    list.filter(rows, fn(row) {
-      let assert Ok(creature) =
-        creature2.get(tables, Creature2Id(row.creature_id))
-        as "a stored Turret row's creature has a Creature2 row"
-      // The attack guess's turret test reads the creature's creation type; the spawn start
-      // reads the row's entity type: the two name one type.
-      let guard =
-        creature_unit_type.of_creation_type(
-          creation_type: creature.creation_type_enum,
-        )
-      spawn.creature_unit_type_of(kinds:, row:) != Ok(guard)
-    })
-  assert mismatches == []
-    as "the guard's type and the start's type agree on every stored Turret row"
 }

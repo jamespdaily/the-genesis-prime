@@ -29,6 +29,7 @@ import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_kind.{Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_fields
@@ -444,6 +445,30 @@ pub fn a_summoned_crash_site_body_never_fights_test() -> Nil {
   let assert Ok(creature) = summoned_from_client(creature_id: beast)
     as "the Beast passes the checks of a spawn"
   assert creature.combat.fights as "an ordinary enemy fights"
+  // A summon of a creature in the no-strike set passes the same checks with `fights` false:
+  // the summon checks read the same kinds as a stored spawn's load.
+  let checks =
+    spawn.summon_checks(
+      kills: set.new(),
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: Kinds(..spawn_support.kinds(), no_strike: set.from_list([beast])),
+      factions: creature_faction.none(),
+      vendor_creatures: set.new(),
+    )
+  let assert Ok(never) =
+    spawn.summoned(
+      checks:,
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(beast),
+        level: None,
+        place: summoned_place(),
+      ),
+    )
+    as "a summon of a creature that never strikes passes the checks of a spawn"
+  assert !never.combat.fights
+    as "and it takes no part in combat, as a stored spawn of it does not"
 }
 
 pub fn summon_checks_without_the_content_only_tables_are_smaller_by_their_size_test() -> Nil {

@@ -84,6 +84,7 @@ pub fn default_kinds() -> Kinds {
       guard: option.None,
       specials: [],
     ),
+    no_strike: set.new(),
     by_creature: dict.new(),
   )
 }

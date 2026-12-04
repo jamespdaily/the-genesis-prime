@@ -1681,6 +1681,7 @@ fn combat_of(
       fights: combatant.fights(
         kill_named: catalog.kill_named,
         has_attack_row:,
+        no_strike: False,
         creature:,
       ),
       area_pickable: combatant.area_pickable(

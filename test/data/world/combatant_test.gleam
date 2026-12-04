@@ -91,7 +91,8 @@ pub fn a_kill_row_whose_pane_group_is_missing_or_names_no_creature_row_does_not_
       spawns: [],
       factions: creature_faction.none(),
     )
-  assert derived == creature_attack_guess.Derived(guesses: [], punching: [])
+  assert derived
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [])
     as "the guess has no row to judge it by and does not fail"
 }
 
@@ -105,6 +106,7 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     combatant.fights(
       kill_named: combatant.kill_named(tables:, kills:),
       has_attack_row: False,
+      no_strike: False,
       creature:,
     )
   }
@@ -112,6 +114,26 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     as "the kill table names it by its pane, so it fights with no attack row"
   assert !fights(set.new())
     as "with its row not accepted it stays out of combat: the cut is not weakened for another creature"
+  // A creature that never strikes (the no-strike input) starts no fight whether or not a kill
+  // objective names it (Jim 2026-12-04, decision b); the area still picks it.
+  let kill_named =
+    combatant.kill_named(tables:, kills: set.from_list([pane_kill]))
+  assert !combatant.fights(
+    kill_named:,
+    has_attack_row: False,
+    no_strike: True,
+    creature:,
+  )
+    as "a kill-named creature that never strikes does not fight"
+  assert !combatant.fights(
+    kill_named: set.new(),
+    has_attack_row: True,
+    no_strike: True,
+    creature:,
+  )
+    as "nor does one that is not kill-named, row or no row"
+  assert combatant.area_pickable(kill_named:, creature:)
+    as "the no-strike input does not change who an area picks"
   // A creature the client draws dead (uiFlags bit 8) that a kill objective names fights too
   // (`combatant`'s rule for the type 2, 8 and 16 objectives), the pane's creature as any.
   use tables <- fixture_tables.changed(
@@ -125,12 +147,14 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
   assert combatant.fights(
     kill_named:,
     has_attack_row: False,
+    no_strike: False,
     creature: drawn_dead,
   )
     as "a drawn-dead creature the pane names fights, as one a type 8 objective names does"
   assert !combatant.fights(
     kill_named: combatant.kill_named(tables:, kills: set.new()),
     has_attack_row: False,
+    no_strike: False,
     creature: drawn_dead,
   )
     as "and with its row not accepted it is a body that fights no one"

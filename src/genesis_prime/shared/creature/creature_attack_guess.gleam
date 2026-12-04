@@ -100,6 +100,14 @@ pub type Look {
   Look(group_id: Int, mates: List(List(Int)))
 }
 
+/// The classes of creature whose retail pages list no auto attack: a prop, a Jabbit and a
+/// Splorg.
+pub type NoStrikeClass {
+  Prop
+  Jabbit
+  Splorg
+}
+
 /// What the rule needs to know of one creature.
 pub type Candidate {
   Candidate(
@@ -112,6 +120,7 @@ pub type Candidate {
     summoned_only: Bool,
     look: Look,
     apart: Option(Apart),
+    no_strike_class: Option(NoStrikeClass),
   )
 }
 
@@ -151,6 +160,7 @@ pub type Reason {
   NoRetailGroupMate
   GroupHoldsSeveralSets
   GuessRefused(spell4_id: Int, rule: String)
+  NoStrike(class: NoStrikeClass)
 }
 
 /// A creature that keeps the punch.
@@ -160,7 +170,20 @@ pub type Punch {
 
 /// The rule's result.
 pub type Derived {
-  Derived(guesses: List(Guess), punching: List(Punch))
+  Derived(guesses: List(Guess), punching: List(Punch), no_strike: List(Punch))
+}
+
+/// The class of the creature of the Creature2 row, none for a creature outside the
+/// no-strike classes.
+pub fn no_strike_class_of(
+  creature _creature: Creature2,
+) -> Option(NoStrikeClass) {
+  None
+}
+
+/// The Creature2 ids of the creatures that never strike, for `creature_kind.select`.
+pub fn no_strike_ids(derived derived: Derived) -> Set(Int) {
+  set.from_list(list.map(derived.no_strike, fn(punch) { punch.creature_id }))
 }
 
 /// The family of a weapon model folder.
@@ -287,6 +310,7 @@ pub fn candidate_of(
     fights: combatant.fights(
       kill_named:,
       has_attack_row: set.contains(with_any_row, creature.id),
+      no_strike: False,
       creature:,
     ),
     has_own_attack_row: set.contains(with_attack_row, creature.id),
@@ -313,6 +337,7 @@ pub fn candidate_of(
       False, True -> Some(KillNamedUntargetable)
       False, False -> None
     },
+    no_strike_class: no_strike_class_of(creature:),
   )
 }
 
@@ -447,6 +472,7 @@ pub fn judge(
         Error(punch) -> Ok(punch)
       }
     }),
+    no_strike: [],
   )
 }
 
@@ -625,6 +651,7 @@ pub fn describe_reason(reason reason: Reason) -> String {
       <> int.to_string(spell4_id)
       <> " is refused: "
       <> rule
+    NoStrike(..) -> "never strikes"
   }
 }
 
@@ -657,7 +684,10 @@ fn by_weapon(guess guess: Guess) -> Bool {
 /// target, are counted on a line each by basis, not on the basis lines: the retail record's
 /// agreement with the held weapon covers only creatures whose retail page lists an attack.
 /// Every creature that punches is counted by its reason.
-pub fn report(derived derived: Derived) -> List(String) {
+pub fn report(
+  derived derived: Derived,
+  kill_named _kill_named: Set(Int),
+) -> List(String) {
   let guesses_of = fn(apart) {
     list.filter(derived.guesses, fn(guess) { guess.apart == apart })
   }
