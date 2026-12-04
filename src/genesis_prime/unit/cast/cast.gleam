@@ -3964,12 +3964,8 @@ pub fn standing_changed(
   let #(cast, ended) =
     dict.to_list(cast.standing)
     |> list.filter(fn(entry) { !set.contains(wanted_keys, entry.1) })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-    |> list.fold(#(cast, []), fn(so_far, entry) {
-      let #(cast, effects) = so_far
-      let #(cast, more) =
-        standing_ended(cast:, cast_id: entry.0, key: entry.1, now_ms:)
-      #(cast, list.append(effects, more))
+    |> folded_by_cast_id(cast:, step: fn(cast, entry) {
+      standing_ended(cast:, cast_id: entry.0, key: entry.1, now_ms:)
     })
   let #(_, starting) =
     list.fold(
@@ -4047,17 +4043,43 @@ fn standing_ended(
   key key: StandingKey,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let #(cast, ended) = case
-    dict.get(cast.casts, cast_id),
-    dict.get(cast.lingering, cast_id)
-  {
-    Ok(live), _ -> live_ended(cast:, cast_id:, live:, now_ms:)
-    Error(Nil), Ok(lingering) -> lingering_ended(cast:, cast_id:, lingering:)
-    Error(Nil), Error(Nil) -> #(cast_proc.standing_cleared(cast:, cast_id:), [])
+  let #(cast, ended) = case cast_ended_by_id(cast:, cast_id:, now_ms:) {
+    Ok(ended) -> ended
+    Error(Nil) -> #(cast_proc.standing_cleared(cast:, cast_id:), [])
   }
   let #(cast, children) =
     cast_proc.standing_timers_cancelled(cast:, cast_id:, key:)
   #(cast, list.append(ended, children))
+}
+
+/// The cast `cast_id` ends early, live as `live_ended` ends it or lingering as `lingering_ended`
+/// does; a live one first when the state holds both. `Error` when the state holds neither.
+fn cast_ended_by_id(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Nil) {
+  case dict.get(cast.casts, cast_id), dict.get(cast.lingering, cast_id) {
+    Ok(live), _ -> Ok(live_ended(cast:, cast_id:, live:, now_ms:))
+    Error(Nil), Ok(lingering) ->
+      Ok(lingering_ended(cast:, cast_id:, lingering:))
+    Error(Nil), Error(Nil) -> Error(Nil)
+  }
+}
+
+/// What `step` does for each entry, the lowest cast id first, each step taking the state the
+/// one before left, and the effects in that order.
+fn folded_by_cast_id(
+  entries entries: List(#(Int, entry)),
+  cast cast: State,
+  step step: fn(State, #(Int, entry)) -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  list.sort(entries, fn(first, second) { int.compare(first.0, second.0) })
+  |> list.fold(#(cast, []), fn(so_far, entry) {
+    let #(cast, effects) = so_far
+    let #(cast, more) = step(cast, entry)
+    #(cast, list.append(effects, more))
+  })
 }
 
 /// A tier of the Level Up spell, which the client's 0x07A5 asks for (genesis_prime/unit/spell/level_up),
@@ -4114,33 +4136,22 @@ pub fn sprint_ended(
   now now: Now,
 ) -> #(State, List(Effect)) {
   let live =
-    dict.to_list(cast.casts)
-    |> list.filter(fn(entry) { entry.1.spell.spell4_id == spell.spell4_id })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    dict.filter(cast.casts, fn(_, live) {
+      live.spell.spell4_id == spell.spell4_id
+    })
   let lingering =
-    dict.to_list(cast.lingering)
-    |> list.filter(fn(entry) { entry.1.spell.spell4_id == spell.spell4_id })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-  let #(cast, from_live) =
-    list.fold(live, #(cast, []), fn(so_far, entry) {
-      let #(cast, effects) = so_far
-      let #(cast, more) =
-        live_ended(
-          cast:,
-          cast_id: entry.0,
-          live: entry.1,
-          now_ms: now.monotonic_ms,
-        )
-      #(cast, list.append(effects, more))
+    dict.filter(cast.lingering, fn(_, lingering) {
+      lingering.spell.spell4_id == spell.spell4_id
     })
-  let #(cast, from_lingering) =
-    list.fold(lingering, #(cast, []), fn(so_far, entry) {
-      let #(cast, effects) = so_far
-      let #(cast, more) =
-        lingering_ended(cast:, cast_id: entry.0, lingering: entry.1)
-      #(cast, list.append(effects, more))
-    })
-  #(cast, list.append(from_live, from_lingering))
+  list.append(dict.keys(live), dict.keys(lingering))
+  |> list.unique
+  |> list.map(fn(cast_id) { #(cast_id, Nil) })
+  |> folded_by_cast_id(cast:, step: fn(cast, entry) {
+    case cast_ended_by_id(cast:, cast_id: entry.0, now_ms: now.monotonic_ms) {
+      Ok(ended) -> ended
+      Error(Nil) -> #(cast, [])
+    }
+  })
 }
 
 /// The caster's casts, press, hold, thresholds and timers ended by its death.
@@ -4149,13 +4160,11 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   let #(aside, fires_dropped) = cast_proc.proc_fires_dropped(aside:)
   let #(cast, ended) =
     dict.to_list(cast.casts)
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-    |> list.fold(#(cast, []), fn(so_far, entry) {
-      let #(cast, effects) = so_far
+    |> folded_by_cast_id(cast:, step: fn(cast, entry) {
       let #(cast, cancels) = cast_press.stop_pending(cast:, cast_id: entry.0)
       let #(cast, more) =
         finish(cast:, cast_id: entry.0, live: entry.1, now_ms: now.monotonic_ms)
-      #(cast, list.flatten([effects, cancels, more]))
+      #(cast, list.append(cancels, more))
     })
   // A lingering cast ends with its 0x7fe when its caster dies: the server's choice,
   // since the client has no path that ends a buff on a unit's death
