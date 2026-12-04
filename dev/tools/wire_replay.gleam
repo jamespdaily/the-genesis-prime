@@ -126,6 +126,7 @@ import tools/log_capture.{type Capture}
 import tools/message_generator
 import tools/named_fields.{type Names}
 import tools/recorded_message
+import tools/table_generator/naming
 import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
 
 /// One recorded connection: the name of its file and what it holds.
@@ -1195,7 +1196,10 @@ fn session_keys_of(session session: Session) -> Dict(String, #(Int, Cipher)) {
 }
 
 /// Says which frames the recording lacks the server wrote, so a review of a
-/// passing replay sees what it tolerated.
+/// passing replay sees what it tolerated. An extra frame is only printed, never
+/// failed, even when its kind is one the client acts on (a second `item_added`
+/// the client would add as a second item), unless it comes before a frame of its
+/// kind that is wanted, which reads as that frame changed (`find_frame`).
 fn report_extras(extras: List(#(String, Int, Decoded))) -> Nil {
   case extras {
     [] -> Nil
@@ -1687,12 +1691,7 @@ fn settle_frames(
     |> result.map_error(Differs(connection:, line:, difference: _)),
   )
   use matched <- result.try(
-    match_frames(
-      wanted: want_other,
-      written: unmatched.other,
-      reader:,
-      final: False,
-    )
+    match_frames(wanted: want_other, written: unmatched.other, reader:)
     |> result.map_error(Differs(connection:, line:, difference: _)),
   )
   let client =
@@ -1745,7 +1744,6 @@ fn settle_frames(
               connection:,
               line:,
               wanted: matched.wanted,
-              kept: matched.kept,
               reader:,
               first_wanted:,
             ),
@@ -1762,24 +1760,19 @@ fn settle_frames(
 }
 
 /// What the server's silence at the end of the wait is: the recorded frame it
-/// never wrote, or, when it wrote a frame of the same kind with another required
-/// field, that field.
+/// never wrote. (A frame it wrote of that kind with another required field has
+/// ended the wait already, at the read that brought it.)
 fn silence(
   connection connection: String,
   line line: Int,
   wanted wanted: List(BitArray),
-  kept kept: List(Written),
   reader reader: Option(Reader),
   first_wanted first_wanted: Result(BitArray, Nil),
 ) -> Failure {
-  case match_frames(wanted:, written: kept, reader:, final: True) {
-    Error(difference) -> Differs(connection:, line:, difference:)
-    Ok(_) ->
-      Silent(connection:, line:, expected: case wanted {
-        [first, ..] -> decoded_by(see(first, reader))
-        [] -> decode(bytes: result.unwrap(first_wanted, <<>>))
-      })
-  }
+  Silent(connection:, line:, expected: case wanted {
+    [first, ..] -> decoded_by(see(first, reader))
+    [] -> decode(bytes: result.unwrap(first_wanted, <<>>))
+  })
 }
 
 /// How the replay reads a frame: the cipher the server's wrapper is opened under
@@ -1924,49 +1917,43 @@ pub type Matched {
 ///   fails naming it, as does one that differs from a wanted frame that is no
 ///   server message (the first differing byte);
 /// - a written frame of the wanted frame's kind with another required field
-///   fails naming the field when the wanted frame's kind is not wanted again
-///   (or `final` says no more frames are coming); else the wanted frame is still
-///   wanted;
+///   fails naming the field, the first such frame, whether the wanted frame was
+///   written before it or comes after it or never comes: the frames written are
+///   one stream, so the verdict does not depend on how the socket cut them into
+///   reads;
 /// - a wanted frame not found is still wanted, and so is every frame after it.
 pub fn match_frames(
   wanted wanted: List(BitArray),
   written written: List(Written),
   reader reader: Option(Reader),
-  final final: Bool,
 ) -> Result(Matched, Difference) {
-  match_next(wanted:, written:, reader:, final:, extras: [])
+  match_next(wanted:, written:, reader:, extras: [])
 }
 
 fn match_next(
   wanted wanted: List(BitArray),
   written written: List(Written),
   reader reader: Option(Reader),
-  final final: Bool,
   extras extras: List(#(Written, Decoded)),
 ) -> Result(Matched, Difference) {
   case wanted {
     [] -> Ok(Matched(wanted: [], kept: written, extras:))
     [next, ..more] -> {
-      let seen_next = see(next, reader)
-      let repeats =
-        list.any(more, fn(later) { same_kind(seen_next, see(later, reader)) })
-      use found <- result.try(find_frame(
-        next:,
-        seen_next:,
-        repeats:,
-        written:,
-        reader:,
-        final:,
-        skipped: [],
-        changed: None,
-      ))
+      use found <- result.try(
+        find_frame(
+          next:,
+          seen_next: see(next, reader),
+          written:,
+          reader:,
+          skipped: [],
+        ),
+      )
       case found {
         Some(#(skipped, rest)) ->
           match_next(
             wanted: more,
             written: rest,
             reader:,
-            final:,
             extras: list.append(extras, skipped),
           )
         None -> Ok(Matched(wanted:, kept: written, extras:))
@@ -1976,23 +1963,18 @@ fn match_next(
 }
 
 /// The first written frame that is `next`, with the frames before it, each as
-/// what it is, and the frames after it; `None` when none of them is.
+/// what it is, and the frames after it; `None` when none of them is. A frame of
+/// the kind of `next` with another required field before it is the change to
+/// name, whatever frames come after.
 fn find_frame(
   next next: BitArray,
   seen_next seen_next: Seen,
-  repeats repeats: Bool,
   written written: List(Written),
   reader reader: Option(Reader),
-  final final: Bool,
   skipped skipped: List(#(Written, Decoded)),
-  changed first_change: Option(Difference),
 ) -> Result(Option(#(List(#(Written, Decoded)), List(Written))), Difference) {
   case written {
-    [] ->
-      case first_change {
-        Some(difference) -> Error(difference)
-        None -> Ok(None)
-      }
+    [] -> Ok(None)
     [have, ..rest] -> {
       let seen_have = see(have.bytes, reader)
       case same_frame(next, seen_next, have.bytes, seen_have) {
@@ -2016,32 +1998,18 @@ fn find_frame(
                 recorded: Undecoded(<<>>),
                 written: shown,
               ))
-            Unread(..), Seen(..) | Seen(..), Seen(..) -> {
-              let extra = #(have, decoded_by(seen_have))
-              // A frame of the wanted frame's kind with another required field is
-              // the change to name, the first one found, unless a frame found
-              // after it is the wanted one (a kind that repeats).
-              // (When the kind is wanted again and frames may still come, the
-              // wanted frame is simply still wanted.)
-              let first_change = case
-                changed(seen_next, seen_have, have),
-                repeats && !final
-              {
-                Some(difference), False ->
-                  option.or(first_change, Some(difference))
-                _, _ -> first_change
+            Unread(..), Seen(..) | Seen(..), Seen(..) ->
+              case changed(seen_next, seen_have, have) {
+                Some(difference) -> Error(difference)
+                None ->
+                  find_frame(
+                    next:,
+                    seen_next:,
+                    written: rest,
+                    reader:,
+                    skipped: [#(have, decoded_by(seen_have)), ..skipped],
+                  )
               }
-              find_frame(
-                next:,
-                seen_next:,
-                repeats:,
-                written: rest,
-                reader:,
-                final:,
-                skipped: [extra, ..skipped],
-                changed: first_change,
-              )
-            }
           }
       }
     }
@@ -2098,7 +2066,7 @@ fn deepest_name(field: String, recorded: String, written: String) -> String {
     )
   case list.drop_while(shared, fn(character) { character != ":" }) {
     [":", ..before] ->
-      case list.take_while(before, is_name) {
+      case list.take_while(before, naming.is_name_character) {
         [] -> field
         reversed -> field <> "." <> string.concat(list.reverse(reversed))
       }
@@ -2116,26 +2084,6 @@ fn shared_start(
     [a, ..more_first], [b, ..more_second] if a == b ->
       shared_start(more_first, more_second, [a, ..kept])
     _, _ -> kept
-  }
-}
-
-fn is_name(character: String) -> Bool {
-  case string.to_utf_codepoints(character) {
-    [point] -> {
-      let code = string.utf_codepoint_to_int(point)
-      code == 95
-      || { code >= 48 && code <= 57 }
-      || { code >= 65 && code <= 90 }
-      || { code >= 97 && code <= 122 }
-    }
-    _ -> False
-  }
-}
-
-fn same_kind(a: Seen, b: Seen) -> Bool {
-  case a, b {
-    Seen(message_id: first, ..), Seen(message_id: second, ..) -> first == second
-    _, _ -> False
   }
 }
 
@@ -2184,7 +2132,6 @@ pub fn compare_frames(
         wanted: bytes_of(recorded_other),
         written: written_other,
         reader:,
-        final: True,
       ))
       use #(wanted_bare, held_bare) <- result.try(match_sequence(
         wanted: bytes_of(recorded_bare),

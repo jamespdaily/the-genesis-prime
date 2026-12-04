@@ -56,7 +56,6 @@ import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -1165,8 +1164,8 @@ pub fn a_field_the_client_reads_and_discards_may_change_test() -> Nil {
   let readers = support.committed_readers(rule:)
   let frames = support.committed_written(rule)
   // (the kind, how its first frame changes in a field the client reads and
-  // discards: opcode.0x3.unread_fields, opcode.0x117.character_unread, and
-  // opcode.0x1bc.unread_values)
+  // discards: opcode.0x3.unread_fields, 0x14002167a (the character list's own unread_11),
+  // and opcode.0x1bc.unread_values)
   let rows = [
     #("server_hello", fn(body) {
       edited(
@@ -1302,32 +1301,29 @@ fn after_each_read(
         list.map(read, fn(bytes) { wire_replay.Written(offset:, bytes:) })
       let held = list.append(held, written)
       let verdict =
-        wire_replay.match_frames(
-          wanted:,
-          written: held,
-          reader: Some(reader),
-          final: False,
-        )
+        wire_replay.match_frames(wanted:, written: held, reader: Some(reader))
         |> result.map(fn(matched) { matched.wanted })
       #(held, offset + size_of(read), list.append(verdicts, [verdict]))
     })
   verdicts
 }
 
-/// The kind and the field a failure of a changed frame names.
-fn change_named(
-  verdict: Result(List(BitArray), Difference),
-) -> Result(#(String, String), String) {
+/// What a verdict of the live wait is, as far as these tests tell.
+type Verdict {
+  /// The wait ends naming the kind and the field of a changed frame.
+  NamesChange(kind: String, field: String)
+  /// The wait ends at a difference that is no changed field.
+  OtherDifference
+  /// The wait goes on for this many frames.
+  StillWaiting(frames: Int)
+}
+
+fn verdict_of(verdict: Result(List(BitArray), Difference)) -> Verdict {
   case verdict {
     Error(Difference(recorded: Changed(kind:, field:, ..), ..)) ->
-      Ok(#(kind, field))
-    Error(_) -> Error("a difference that is no changed field")
-    Ok(still_wanted) ->
-      Error(
-        "the wait goes on for "
-        <> int.to_string(list.length(still_wanted))
-        <> " frames",
-      )
+      NamesChange(kind:, field:)
+    Error(Difference(..)) -> OtherDifference
+    Ok(still_wanted) -> StillWaiting(frames: list.length(still_wanted))
   }
 }
 
@@ -1347,7 +1343,7 @@ pub fn the_same_written_frames_give_the_same_verdict_however_the_reads_cut_them_
         encode: character_list.encode,
       )
     })
-  let named = Ok(#("character_list", "server_time"))
+  let named = NamesChange(kind: "character_list", field: "server_time")
   // The server writes a character_list that differs in a required field, then
   // the recorded one: in two reads, or in one.
   assert list.map(
@@ -1356,7 +1352,7 @@ pub fn the_same_written_frames_give_the_same_verdict_however_the_reads_cut_them_
         reads: [[changed_copy], [wanted]],
         reader:,
       ),
-      change_named,
+      verdict_of,
     )
     == [named, named]
     as "each read names the change, so the first read does not differ from the whole"
@@ -1366,7 +1362,7 @@ pub fn the_same_written_frames_give_the_same_verdict_however_the_reads_cut_them_
         reads: [[changed_copy, wanted]],
         reader:,
       ),
-      change_named,
+      verdict_of,
     )
     == [named]
     as "the two frames in one read give the verdict the two reads give"
@@ -1407,9 +1403,9 @@ pub fn a_live_wait_for_a_kind_the_recording_repeats_ends_naming_the_changed_fiel
         reads: [[changed_first]],
         reader:,
       ),
-      change_named,
+      verdict_of,
     )
-    == [Ok(#("item_added", "held_item.durability"))]
+    == [NamesChange(kind: "item_added", field: "held_item.durability")]
     as "a wait for a recorded frame whose kind is wanted again ends at the changed frame, not at the wait's bound"
 }
 
