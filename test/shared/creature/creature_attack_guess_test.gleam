@@ -22,6 +22,7 @@ import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Candidate, type Held, type Reason, Candidate, GroupHoldsSeveralSets,
   Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Jabbit, Look,
@@ -1672,6 +1673,57 @@ pub fn a_set_of_rows_worth_nothing_is_no_look_share_test() -> Nil {
   assert list.map(beside.guesses, fn(guess) { #(guess.spells, guess.basis) })
     == [#(claws, LookShare(group_id: look_group, mates: 1))]
     as "the one valued set is the share"
+}
+
+pub fn a_look_share_set_worth_nothing_at_the_takers_difficulty_is_refused_not_guessed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4 2764 holds row 185022 (caster prerequisite 30526: difficulty at most 6)
+  // and row 185030 (30527: difficulty at least 7). Row 185022 is made worth 0, and the two look
+  // mates 12487 and 12537 are made difficulty 12, so the set [2764] is worth something at their
+  // difficulty (it stays in the retail rows) and nothing at the difficulty 4 of 11710, the
+  // creature that would take it.
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Effects", 185_022, [
+      #("parameterValue00", planted_table.Float(0.0)),
+      #("parameterValue01", planted_table.Float(0.0)),
+    ]),
+    #("Creature2", 12_487, [#("creature2DifficultyId", Integer(12))]),
+    #("Creature2", 12_537, [#("creature2DifficultyId", Integer(12))]),
+  ])
+  assert !creature_attack.worth_nothing(
+    tables:,
+    spell4_id: 2764,
+    difficulty: 12,
+  )
+    as "the set is worth something at the mates' difficulty"
+  assert creature_attack.worth_nothing(tables:, spell4_id: 2764, difficulty: 4)
+    as "the set is worth nothing at the taker's difficulty"
+  let derived =
+    planned_with(
+      tables:,
+      rows: list.append(
+        creature_attack_guess.rows_of(creature_id: 12_487, spells: [2764]),
+        creature_attack_guess.rows_of(creature_id: 12_537, spells: [2764]),
+      ),
+      creatures: [look_candidate],
+    )
+  let assert creature_attack_guess.Derived(
+    guesses: [],
+    punching: [
+      Punch(
+        creature_id: 11_710,
+        reason: GuessRefused(spell4_id: 2764, rule:),
+        spawns: 1,
+      ),
+    ],
+    no_strike: [],
+  ) = derived
+    as "the look share worth 0 to the taker is refused, not guessed"
+  assert string.contains(
+    rule,
+    "2764 of Creature2 11710 gives 0 to every caster",
+  )
+    as "the refusal's sentence names the spell, the creature and the rule"
 }
 
 pub fn an_untargetable_creature_whose_only_row_is_set_aside_is_guessed_and_fights_test() -> Nil {
