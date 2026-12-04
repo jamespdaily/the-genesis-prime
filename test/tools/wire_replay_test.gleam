@@ -56,6 +56,7 @@ import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -78,10 +79,11 @@ import tools/owned_test
 import tools/replay_rule_planted
 import tools/stand_in_shell
 import tools/wire_replay.{
-  AwaitEnd, AwaitTaken, Changed, CloseClientSocket, Connect, Difference, Differs,
-  EndedEarly, Expect, Fire, FixtureFailed, Message, NeverTaken, NotConnected,
-  Refused, Send, Silent, StillOpen, TableLost, TimerNeverStarted, TookOutOfOrder,
-  TookUnrecordedInput, Typed, Undecoded, Unexpected,
+  type Difference, AwaitEnd, AwaitTaken, Changed, CloseClientSocket, Connect,
+  Difference, Differs, EndedEarly, Expect, Fire, FixtureFailed, Message,
+  NeverTaken, NotConnected, Refused, Send, Silent, StillOpen, TableLost,
+  TimerNeverStarted, TookOutOfOrder, TookUnrecordedInput, Typed, Undecoded,
+  Unexpected,
 }
 import tools/wire_replay/table as replay_table
 import tools/wire_replay_support as support
@@ -1282,6 +1284,133 @@ pub fn a_changed_frame_beside_an_added_frame_names_the_changed_field_test() -> N
   let assert Changed(kind:, field:, ..) = said
   assert #(kind, field) == #("character_list", "server_time")
     as "it reads as a change of the field, not as a missing frame"
+}
+
+/// What the live wait makes of the frames written after each read of the socket:
+/// the frames of `reads`, each list being the frames one read brought, are
+/// matched against `wanted` as `settle_frames` matches them, the frames of all
+/// the reads so far being held.
+fn after_each_read(
+  wanted wanted: List(BitArray),
+  reads reads: List(List(BitArray)),
+  reader reader: wire_replay.Reader,
+) -> List(Result(List(BitArray), Difference)) {
+  let #(_, _, verdicts) =
+    list.fold(reads, #([], 0, []), fn(state, read) {
+      let #(held, offset, verdicts) = state
+      let written =
+        list.map(read, fn(bytes) { wire_replay.Written(offset:, bytes:) })
+      let held = list.append(held, written)
+      let verdict =
+        wire_replay.match_frames(
+          wanted:,
+          written: held,
+          reader: Some(reader),
+          final: False,
+        )
+        |> result.map(fn(matched) { matched.wanted })
+      #(held, offset + size_of(read), list.append(verdicts, [verdict]))
+    })
+  verdicts
+}
+
+/// The kind and the field a failure of a changed frame names.
+fn change_named(
+  verdict: Result(List(BitArray), Difference),
+) -> Result(#(String, String), String) {
+  case verdict {
+    Error(Difference(recorded: Changed(kind:, field:, ..), ..)) ->
+      Ok(#(kind, field))
+    Error(_) -> Error("a difference that is no changed field")
+    Ok(still_wanted) ->
+      Error(
+        "the wait goes on for "
+        <> int.to_string(list.length(still_wanted))
+        <> " frames",
+      )
+  }
+}
+
+pub fn the_same_written_frames_give_the_same_verdict_however_the_reads_cut_them_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let place = first_place(recorded, "character_list", reader)
+  let assert Ok(wanted) = list.drop(recorded, place) |> list.first
+  let changed_copy =
+    support.re_encoded(written: wanted, cipher: reader.cipher, change: fn(body) {
+      edited(
+        body:,
+        decode: character_list.decode,
+        change: fn(message) {
+          CharacterList(..message, server_time: message.server_time + 1)
+        },
+        encode: character_list.encode,
+      )
+    })
+  let named = Ok(#("character_list", "server_time"))
+  // The server writes a character_list that differs in a required field, then
+  // the recorded one: in two reads, or in one.
+  assert list.map(
+      after_each_read(
+        wanted: [wanted],
+        reads: [[changed_copy], [wanted]],
+        reader:,
+      ),
+      change_named,
+    )
+    == [named, named]
+    as "each read names the change, so the first read does not differ from the whole"
+  assert list.map(
+      after_each_read(
+        wanted: [wanted],
+        reads: [[changed_copy, wanted]],
+        reader:,
+      ),
+      change_named,
+    )
+    == [named]
+    as "the two frames in one read give the verdict the two reads give"
+}
+
+pub fn a_live_wait_for_a_kind_the_recording_repeats_ends_naming_the_changed_field_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(recorded, reader) = entry()
+  let assert [first, second, ..] = places_of(recorded, "item_added", reader)
+  let assert Ok(first_frame) = list.drop(recorded, first) |> list.first
+  let assert Ok(second_frame) = list.drop(recorded, second) |> list.first
+  let changed_first =
+    support.re_encoded(
+      written: first_frame,
+      cipher: reader.cipher,
+      change: fn(body) {
+        edited(
+          body:,
+          decode: item_added.decode,
+          change: fn(message) {
+            ItemAdded(
+              held_item: HeldItem(
+                ..message.held_item,
+                item: SharedItem(
+                  ..message.held_item.item,
+                  durability: message.held_item.item.durability + 1,
+                ),
+              ),
+            )
+          },
+          encode: item_added.encode,
+        )
+      },
+    )
+  assert list.map(
+      after_each_read(
+        wanted: [first_frame, second_frame],
+        reads: [[changed_first]],
+        reader:,
+      ),
+      change_named,
+    )
+    == [Ok(#("item_added", "held_item.durability"))]
+    as "a wait for a recorded frame whose kind is wanted again ends at the changed frame, not at the wait's bound"
 }
 
 pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test() -> Nil {

@@ -1099,7 +1099,7 @@ type Client {
 }
 
 /// A frame the server wrote, with the offset of its first byte in the stream.
-type Written {
+pub type Written {
   Written(offset: Int, bytes: BitArray)
 }
 
@@ -1907,7 +1907,7 @@ fn fields_text(fields: List(#(String, String))) -> String {
 /// What `match_frames` leaves: the frames still wanted, the frames written that
 /// no wanted frame has taken (the ones after the last frame it matched), and the
 /// frames it skipped on the way to a match, each with what it is.
-type Matched {
+pub type Matched {
   Matched(
     wanted: List(BitArray),
     kept: List(Written),
@@ -1928,7 +1928,7 @@ type Matched {
 ///   (or `final` says no more frames are coming); else the wanted frame is still
 ///   wanted;
 /// - a wanted frame not found is still wanted, and so is every frame after it.
-fn match_frames(
+pub fn match_frames(
   wanted wanted: List(BitArray),
   written written: List(Written),
   reader reader: Option(Reader),
