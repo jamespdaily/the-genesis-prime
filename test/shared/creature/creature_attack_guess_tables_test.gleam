@@ -235,27 +235,40 @@ pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_table
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  // The fight-on-sight class (#1758) is the kill-named, targetable creatures of faction 219,
-  // so no class creature of this rule is in it or in the four it leaves out: the two stay
-  // apart over the real rows (measured 2026-12-04).
+  // The fight-on-sight class is the kill-named, targetable creatures of faction 219. A creature
+  // the plan judges to never strike is none of them, nor one of the four it leaves out: the two
+  // stay apart over the real rows. The plan judges every creature at one spawn of its own
+  // faction, with the kill rows the migrations hold.
   let kills = content_support.objective_ids(table: kill_objective.table)
+  let kill_named = combatant.kill_named(tables:, kills:)
   let class = combatant.class_of(tables:, kills:, has_override: fn(_) { False })
-  let class_creatures =
-    list.filter(creature2.all(tables), fn(creature) {
-      creature_attack_guess.no_strike_class_of(creature:) != option.None
-    })
-  assert class_creatures != []
-    as "the client's rows hold props, Jabbits and Splorgs"
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named:,
+      named: kill_named,
+      summoned: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: list.map(creature2.all(tables), fn(creature) {
+        #(creature.id, creature.faction_id)
+      }),
+      factions: creature_faction.none(),
+    )
+  assert derived.no_strike != []
+    as "the client's rows hold props, Jabbits and Splorgs that never strike"
   let fighting_on_sight =
     set.from_list(list.append(class.fighting, class.left_out_by_activate_spell))
   assert fighting_on_sight != set.new()
     as "the fight-on-sight class is not empty"
   let overlap =
-    list.filter(class_creatures, fn(creature) {
-      set.contains(fighting_on_sight, creature.id)
+    list.filter(derived.no_strike, fn(punch) {
+      set.contains(fighting_on_sight, punch.creature_id)
     })
-  assert list.map(overlap, fn(creature) { creature.id }) == []
-    as "no creature of the no-strike class fights on sight or is left out of it"
+  assert list.map(overlap, fn(punch) { punch.creature_id }) == []
+    as "no creature that never strikes fights on sight or is left out of it"
   // The measured members the live check and the kill-named cases stand on.
   let class_of = fn(creature_id) {
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
@@ -266,8 +279,10 @@ pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_table
     as "Creature2 65448 is a Jabbit"
   assert class_of(38_057) == option.Some(creature_attack_guess.Prop)
     as "Creature2 38057, a kill-target prop, is a prop"
-  assert class_of(37_723) != option.None
-    as "Creature2 37723, a kill-named creature, is of the class"
+  assert list.any(derived.no_strike, fn(punch) {
+    set.contains(kill_named, punch.creature_id)
+  })
+    as "a kill-named creature is among those that never strike"
 }
 
 pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {

@@ -536,9 +536,11 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
       no_strike: [],
     )
     as "one that takes no part in combat keeps TakesNoPartInCombat"
-  // Creature2 28256 fights only because a kill objective names it; as a prop it never strikes.
+  // Creature2 28256 fights only because a kill objective names it; as a prop that holds
+  // nothing (its two-hand sword's guess would win) it never strikes.
   use tables <- fixture_tables.changed(table: "Creature2", id: 28_256, with: [
     #("unitRaceId", Integer(37)),
+    #("itemIdDisplayItemRight", Integer(0)),
   ])
   let planned = fn(kills) {
     creature_attack_guess.plan_of_rows(

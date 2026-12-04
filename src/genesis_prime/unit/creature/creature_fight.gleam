@@ -484,7 +484,8 @@ import gleam/set.{type Set}
 ///   client holds no rule for turning under a state; a Root and the other run-stopping states
 ///   leave it turning, since they only stop its run).
 /// - `fights`: the creature takes part in combat (`creature_combat.Combat.fights`); one that does
-///   not starts no fight, whoever approaches or strikes it.
+///   not starts no fight, whoever approaches or strikes it (a prop, Jabbit or Splorg that never
+///   strikes is one, and a player may still kill it).
 /// - `ground`: the height of the ground of the creature's world, which its chase and its walk home follow
 ///   (genesis_prime/shared/creature/creature_ground_path); none keeps their straight lines.
 /// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is

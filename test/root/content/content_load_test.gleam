@@ -1769,8 +1769,8 @@ pub fn the_load_gives_the_kinds_the_creatures_the_plan_judges_no_strike_test() -
     as "the Jabbit the plan judges to never strike is in the kinds the load puts"
   assert set.size(kinds.no_strike) == never_striking_in(lines:)
     as "the kinds hold as many creatures as the load's lines count as never striking"
-  assert never_striking_in(lines:) > 1
-    as "the real tables give more than the one stored spawn's creature"
+  assert never_striking_in(lines:) == 1
+    as "the content tables hold no other creature that never strikes, so the lines count the Jabbit once"
 }
 
 pub fn the_kill_table_names_a_creature_to_the_start_and_the_attack_guess_alike_test() -> Nil {

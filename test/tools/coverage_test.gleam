@@ -1068,8 +1068,8 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
   assert list.length(
       list.filter(split, string.starts_with(_, "attack guess, no strike")),
     )
-    == 3
-    as "the class lines still count all three creatures: the kill-named line is a split of them, not a second count"
+    == 2
+    as "the class lines still count all three creatures, on two lines (the two props with spawns on one, the Jabbit with none on the other): the kill-named line is a split of them, not a second count"
 }
 
 pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test() -> Nil {

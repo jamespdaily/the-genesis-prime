@@ -33,11 +33,14 @@
 ////   objective, the creatures its type 8 or 16 TargetGroup lists, and the creatures of the
 ////   reward pane of an objective the load accepted from the kill table (type 5), which the
 ////   client counts for the objective whatever its type (`0x140550c50`).
-//// - A body that only a faction or race group, a click objective's reward pane or a kill
-////   script names stays out of combat: the client draws it lying dead, so a player cannot
+//// - A body that only a faction or race group, a reward pane other than the kill table's or
+////   a kill script names stays out of combat: the client draws it lying dead, so a player cannot
 ////   attack it as one of a group's members. The bodies of the "[CORPSE] Nursery" quest objective (QuestObjective
 ////   18873, Creature2 54312 to 54314, 58 spawns) and of quest giver 11067 (QuestObjective
 ////   18988) are such bodies.
+//// - A prop, Jabbit or Splorg with no guess and no attack row never strikes
+////   (`creature_attack_guess`): `fights` is false for it even when a kill objective names it,
+////   while the area still picks it and a player's strike still kills it.
 //// - The creature's faction is not touched, and `hostile_to` and `attackable` stay the
 ////   faction's, so a click, a quest offer and a refusal code read what they read for any
 ////   creature, but for the creatures that fight on sight (`fights_on_sight`): a creature a
@@ -94,15 +97,19 @@ pub fn untargetable(creature creature: Creature2) -> Bool {
 /// names does (`kill_named`). Any other does not when the client draws it as a lying body, or
 /// when its flags have bit 0 (a player cannot target it) and it has no attack row of its own
 /// (`has_attack_row`, `creature_kind.has_row`): the client holds no attack for a creature, so
-/// only a retail record gives one.
+/// only a retail record gives one. A creature that never strikes (`no_strike`: a prop, Jabbit
+/// or Splorg that `creature_attack_guess` judged no guess and no retail page gives an attack)
+/// does not, whether or not a kill objective names it, so it starts no fight; a player may
+/// still attack and kill it, which the area pick and the strike's own checks decide.
 pub fn fights(
   kill_named kill_named: Set(Int),
   has_attack_row has_attack_row: Bool,
-  no_strike _no_strike: Bool,
+  no_strike no_strike: Bool,
   creature creature: Creature2,
 ) -> Bool {
   let untargetable_and_unarmed = untargetable(creature:) && !has_attack_row
-  area_pickable(kill_named:, creature:)
+  !no_strike
+  && area_pickable(kill_named:, creature:)
   && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
 }
 
@@ -217,7 +224,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures that cannot be attacked and strike",
-      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows, and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
+      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows (unless a prop, Jabbit or Splorg, which never strikes), and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",

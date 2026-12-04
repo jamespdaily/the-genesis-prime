@@ -1586,6 +1586,7 @@ fn combat_of(
   formulas formulas: Formulas,
   kind kind: Kind,
   has_attack_row has_attack_row: Bool,
+  no_strike no_strike: Bool,
   creature creature: Creature2,
   level level: Int,
   bases bases: Bases,
@@ -1681,7 +1682,7 @@ fn combat_of(
       fights: combatant.fights(
         kill_named: catalog.kill_named,
         has_attack_row:,
-        no_strike: False,
+        no_strike:,
         creature:,
       ),
       area_pickable: combatant.area_pickable(
@@ -2603,6 +2604,10 @@ fn load_checks(
           formulas:,
           kind: creature_kind.kind_of(kinds:, creature2_id: row.creature_id),
           has_attack_row: creature_kind.has_row(
+            kinds:,
+            creature2_id: row.creature_id,
+          ),
+          no_strike: creature_kind.never_strikes(
             kinds:,
             creature2_id: row.creature_id,
           ),
