@@ -11,6 +11,7 @@
 ////   told by its caster is ended by the caster's frames (`opcode.0x7fe`, `cast.target_node_end`).
 //// - Sight is symmetric and 1024 units (`genesis_prime/shared/unit/sight`).
 
+import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/movement_mode
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_create_player
@@ -345,6 +346,103 @@ pub fn an_ally_start_is_taken_after_its_casters_start_at_every_viewer_in_every_l
     assert scene.direct_news(scene: done, from: 1, to: 3) == []
       && scene.direct_news(scene: done, from: 2, to: 3) == []
       as "neither C nor T tells V anything itself: the cast news is the map's"
+  })
+}
+
+/// C's client chooses the move speed `setting` (0x63B), which at Walk or Run ends C's sprint and
+/// at Sprint starts it again, as mail of the client's queue.
+fn c_chooses_setting(
+  scene scene: scene.Scene,
+  setting setting: Int,
+) -> scene.Scene {
+  let assert Ok(body) =
+    move_speed_setting.encode(MoveSpeedSetting(move_speed: setting))
+    as "the setting encodes"
+  scene.client_sends(
+    scene:,
+    connection: 1,
+    bytes: connection_support.world_message(message_id: 0x063B, body:),
+    name: "0x63B of C to " <> int.to_string(setting),
+  )
+}
+
+/// The Spell4 ids of the casts of C's unit that the client of `connection` holds, in every
+/// order: its frames pair each 0x7ff with at most one 0x7fe and end no cast it was not told.
+fn casts_of_c_held_by(
+  scene scene: scene.Scene,
+  connection connection: Int,
+) -> List(Int) {
+  let assert Ok(held) =
+    scene.casts_held(scene:, connection:, unit_id: unit_of(connection: 1))
+    as "the client holds no cast twice and is told the end of only a cast it holds"
+  list.map(held, fn(cast) { cast.1 })
+}
+
+pub fn the_sprint_of_a_player_is_held_once_or_not_at_all_by_each_client_that_shows_it_in_every_legal_order_test() -> Nil {
+  // deadline: about 11 s measured (the file ran in 13 s before this test and 24 s with it)
+  use <- owned_test.run(60_000)
+  let sprints = fn(spells: List(Int)) {
+    list.filter(spells, fn(spell) { spell == connection_support.sprint_spell })
+  }
+  // Each row: C's sprint ends (0x63B to Run) and starts again (0x63B to Sprint) beside the
+  // snapshot of the first sight in flight, or after V left C's sight and came back, so the start
+  // and the end of the sprint reach V, in the first sight or the second, in each order the map's
+  // relays allow.
+  let rows = [
+    #("an end", two_players_entering() |> c_chooses_setting(setting: 1), 0),
+    #(
+      "an end and a start",
+      two_players_entering()
+        |> c_chooses_setting(setting: 1)
+        |> c_chooses_setting(setting: 2),
+      1,
+    ),
+    #(
+      "an end after V left C's sight and came back",
+      two_players_entering()
+        |> v_moves_out_and_back
+        |> scene.settle
+        |> c_chooses_setting(setting: 1),
+      0,
+    ),
+    #(
+      "an end and a start after V left C's sight and came back",
+      two_players()
+        |> v_moves_out_and_back
+        |> scene.settle
+        |> c_chooses_setting(setting: 1)
+        |> c_chooses_setting(setting: 2),
+      1,
+    ),
+    #(
+      "an end and a start after the sight is settled",
+      two_players()
+        |> c_chooses_setting(setting: 1)
+        |> c_chooses_setting(setting: 2),
+      1,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, start, held) = row
+    let scenes = scene.orders_by_receiver(scene: start)
+    assert scenes != [] as { name <> ": the scene has an order" }
+    list.each(scenes, fn(done) {
+      assert list.length(
+          sprints(casts_of_c_held_by(scene: done, connection: 2)),
+        )
+        == held
+        as {
+          name
+          <> ": V holds the sprint of C as many times as C has it at the end, whatever the order"
+        }
+      assert list.length(
+          sprints(casts_of_c_held_by(scene: done, connection: 1)),
+        )
+        == held
+        as {
+          name <> ": C's own client holds its sprint as many times as C has it"
+        }
+    })
   })
 }
 

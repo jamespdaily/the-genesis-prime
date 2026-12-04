@@ -40,6 +40,7 @@ import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
@@ -1212,6 +1213,77 @@ fn cast_of(frame frame: Frame) -> Result(Int, Nil) {
       |> result.replace_error(Nil)
     _ -> Error(Nil)
   }
+}
+
+/// A break of the pairing of a client's casts of a unit.
+pub type CastBreak {
+  /// A 0x7ff of a cast the client holds.
+  StartedHeld(cast_id: Int)
+  /// A 0x7fe of a cast of the unit that the client does not hold.
+  FinishedNotHeld(cast_id: Int)
+}
+
+/// The casts of the unit `unit_id` that the client of `connection` holds after the frames it was
+/// written, as `#(cast id, Spell4 id)` in the order they were taken: its 0x262 gives the casts it
+/// lists, its 0x355 takes every cast away, a 0x7ff of the unit's adds one and a 0x7fe takes one
+/// off. The error is the first break of the pairing.
+pub fn casts_held(
+  scene scene: Scene,
+  connection connection: Int,
+  unit_id unit_id: Int,
+) -> Result(List(#(Int, Int)), CastBreak) {
+  list.try_fold(frames_of(scene:, connection:), [], fn(held, frame) {
+    case frame.message_id {
+      0x0262 -> {
+        let assert Ok(created) = unit_create_player.decode(frame.body)
+          as "a 0x262 the connection wrote decodes"
+        case created.unit_id == unit_id {
+          True ->
+            Ok(
+              list.map(created.tail.casts, fn(cast) {
+                #(cast.cast_id, cast.spell4_id)
+              }),
+            )
+          False -> Ok(held)
+        }
+      }
+      0x0355 -> {
+        let assert Ok(destroyed) = unit_destroyed.decode(frame.body)
+          as "a 0x355 the connection wrote decodes"
+        case destroyed.unit_id == unit_id {
+          True -> Ok([])
+          False -> Ok(held)
+        }
+      }
+      0x07FF -> {
+        let assert Ok(started) = spell_started.decode(frame.body)
+          as "a 0x7ff the connection wrote decodes"
+        case started.caster_unit_id == unit_id {
+          False -> Ok(held)
+          True ->
+            case list.key_find(held, started.cast_id) {
+              Ok(_) -> Error(StartedHeld(cast_id: started.cast_id))
+              Error(Nil) ->
+                Ok(list.append(held, [#(started.cast_id, started.spell4_id)]))
+            }
+        }
+      }
+      0x07FE -> {
+        let assert Ok(finished) = spell_finished.decode(frame.body)
+          as "a 0x7fe the connection wrote decodes"
+        case cast_state.caster_of(cast_id: finished.cast_id) == unit_id {
+          False -> Ok(held)
+          True ->
+            case list.key_find(held, finished.cast_id) {
+              Ok(_) ->
+                Ok(list.filter(held, fn(cast) { cast.0 != finished.cast_id }))
+              Error(Nil) -> Error(FinishedNotHeld(cast_id: finished.cast_id))
+            }
+        }
+      }
+      _ -> Ok(held)
+    }
+  })
 }
 
 /// The cast ids of the 0x7ff frames the connection wrote, in order.
