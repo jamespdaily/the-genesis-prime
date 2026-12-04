@@ -254,6 +254,13 @@ game_connection_open() {
   return 1
 }
 
+# The server container's memory limit. The start's measured peak is 3,469,246,464 bytes
+# (3.23 GiB, page cache included): the cgroup's memory.peak after one start of cedb7e2e on
+# 2026-12-03 under a 6 GB limit. The kernel killed beam.smp 17 times at about 3.125 GB
+# resident under the former 3g. 5g is the peak plus 50 percent (6g was 86 percent above it);
+# the podman machine has 8 GiB and no swap.
+server_memory_limit=5g
+
 deploy_wait_seconds=${GENESIS_PLAY_WAIT_SECONDS:-10800}
 
 # The wait's clock is $state/waiting_since: "DEPLOYED SINCE", the commit the server runs and
@@ -502,7 +509,7 @@ run_server() {
   local image=$1 revision=$2 address=$3
   mkdir -p "$home/sittings"
   podman run -d --replace --name "$server_container" --network "$network" \
-    --restart=on-failure:5 --memory 3g --stop-timeout 60 \
+    --restart=on-failure:5 --memory "$server_memory_limit" --stop-timeout 60 \
     -p 6600:6600 -p 23115:23115 -p "$game_port:$game_port" \
     -v "$tables:/tables:ro" -v "$terrain:/terrain:ro" -v "$home/sittings:/sittings" \
     --label "genesis.revision=$revision" --label "genesis.address=$address" \
