@@ -454,12 +454,14 @@ fn taken(
   message_id message_id: Int,
   body body: BitArray,
 ) -> #(unit_state.State, List(out.Out)) {
-  movement_step.take(
-    entered:,
-    rules: world_entry_support.unit_rules(),
-    now: world_entry_support.now(),
-    movement: intent_support.movement(message_id:, body:),
-  )
+  let #(state, outs, _) =
+    movement_step.take(
+      entered:,
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+      movement: intent_support.movement(message_id:, body:),
+    )
+  #(state, outs)
 }
 
 /// Whether the unit wrote to the client, logged or ended the connection.

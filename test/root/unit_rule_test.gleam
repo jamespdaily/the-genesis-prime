@@ -433,7 +433,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         new_world_zone_id: 2,
       )),
     )
-  let #(_, outs) = taken
+  let #(_, outs, _) = taken
   let assert [
     out.ToCharacter(character_message.Event(
       from: zone_from,
@@ -562,7 +562,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   })
   // The terrain the client reports loaded is told to the map and then to the character as
   // `TerrainReady`, before the move's event.
-  let #(_, loaded) =
+  let #(_, loaded, _) =
     movement_step.take(
       entered:,
       rules: world_entry_support.unit_rules(),

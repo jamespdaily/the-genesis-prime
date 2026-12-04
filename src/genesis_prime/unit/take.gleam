@@ -32,7 +32,6 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
-import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -52,7 +51,6 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
-import genesis_prime/unit/movement/movement as movement_rule
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
@@ -74,7 +72,6 @@ import genesis_prime/unit/unit_timer
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 
 /// The unit after `input`, and what it does, in order. An `End` of a leaf ends the walk: what it
 /// made before it stands, then the unit stops with `UnitFailed` as its last message (or, before it
@@ -389,41 +386,6 @@ fn arrived(
   }
 }
 
-/// The sprint rule's input for a move speed setting the movement rule accepted: the movement
-/// rule refuses a setting the client does not have, which ends the connection, so only a
-/// setting of 0 to 2 reaches the sprint.
-fn speed_chosen(
-  entered entered: unit_state.State,
-  rules rules: UnitRules,
-  now now: Now,
-  movement movement: intent_unit.Movement,
-) -> #(unit_state.State, List(Out)) {
-  case movement {
-    intent_unit.SpeedChosen(setting: move_speed_setting.MoveSpeedSetting(
-      move_speed:,
-    )) -> {
-      // A refused setting is the movement rule's to answer, which ends the connection.
-      use <- bool.guard(
-        when: result.is_error(movement_rule.speed_setting(setting: move_speed)),
-        return: #(entered, []),
-      )
-      sprint_step.took(
-        entered:,
-        rules:,
-        now:,
-        input: sprint_rule.SettingChosen(setting: move_speed),
-      )
-    }
-    intent_unit.PlayerMoved(..)
-    | intent_unit.ZoneChanged(..)
-    | intent_unit.WorldEntryOptionsSent(..)
-    | intent_unit.TerrainReady(..)
-    | intent_unit.ImpactSeverityReported(..)
-    | intent_unit.FellBelowFloor(..)
-    | intent_unit.ControlEchoed(..) -> #(entered, [])
-  }
-}
-
 /// The player placed at `place` by a development command's `!go`: the current cast stopped as the
 /// client's 0x83c stops it, then the placement's frames and tells.
 fn placed(
@@ -451,7 +413,7 @@ fn intended(
       // The procs follow the movement's outs. A movement's `Moved`, `ZoneChanged` or
       // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
       // `chat.take` does) and no objective rule asks on them.
-      let #(moved, outs) =
+      let #(moved, outs, chosen) =
         movement_step.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =
         connection_casting.moved(
@@ -460,8 +422,16 @@ fn intended(
           now:,
           from: state.movement,
         )
-      let #(sprinting, sprint_outs) =
-        speed_chosen(entered: raised, rules:, now:, movement:)
+      let #(sprinting, sprint_outs) = case chosen {
+        Some(setting) ->
+          sprint_step.took(
+            entered: raised,
+            rules:,
+            now:,
+            input: sprint_rule.SettingChosen(setting:),
+          )
+        None -> #(raised, [])
+      }
       #(sprinting, list.flatten([outs, procs, sprint_outs]))
     }
     intent_unit.Camping(camp:) -> camped(state:, rules:, asked: camp)

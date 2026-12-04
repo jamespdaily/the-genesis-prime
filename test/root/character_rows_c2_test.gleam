@@ -2335,7 +2335,7 @@ pub fn departures_rows_4_test() -> Nil {
     )
   let before = start_place.x(movement.place(entered.movement))
   let moved_x = fn(readiness) {
-    let #(after, outs) =
+    let #(after, outs, _) =
       movement_step.take(
         entered: unit_state.State(..entered, readiness:),
         rules: world_entry_support.unit_rules(),
