@@ -75,6 +75,8 @@
 //// tables and are not part of `./check`: whoever changes the measure runs them
 //// with `gleam test -- --tag coverage`.
 
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
@@ -85,6 +87,8 @@ import genesis_prime/root/content/creature_auto_attack as content_creature_auto_
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_special as content_creature_special
+import genesis_prime/map/objective_spawn
+import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
@@ -602,7 +606,9 @@ fn kinds_selected(
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
-      use retail_rows <- result.map(content_creature_auto_attack.retail_rows(db))
+      use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
+      use objective_rows <- result.map(objective_set.rows(db))
+      let objectives = objective_set.check(rows: objective_rows, tables:)
       let guessed =
         creature_attack_guess.plan_of_rows(
           tables:,
@@ -611,6 +617,17 @@ fn kinds_selected(
           auto_attack_rows:,
           retail_rows:,
           spawn_rows:,
+          named: objective_spawn.named_creatures(
+            tables:,
+            kills: objective_set.accepted(
+              checked: objectives,
+              table: kill_objective.table,
+            ),
+            clicks: objective_set.accepted(
+              checked: objectives,
+              table: click_objective.table,
+            ),
+          ),
           factions:,
         )
       #(

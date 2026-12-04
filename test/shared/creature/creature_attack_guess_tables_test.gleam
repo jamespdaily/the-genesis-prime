@@ -18,6 +18,8 @@ import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
+import genesis_prime/data/world/combatant
+import genesis_prime/map/objective_spawn
 import genesis_prime/shared/creature/creature_attack_guess.{
   Claws, OneHandSword, Pistols, Rifle, ShockPaddles, Staff, TwoHandSword,
 }
@@ -28,6 +30,7 @@ import gleam/option
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/content_support
 import tools/owned_test
 import unitest
 
@@ -155,6 +158,8 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
     creature_attack_guess.plan(
       tables:,
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows: [],
       special_rows: [],
       auto_attack_rows: [],
@@ -183,4 +188,36 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
   assert list.length(derived.guesses) + list.length(derived.punching)
     == list.length(list.unique(list.map(spawns, fn(spawn) { spawn.0 })))
     as "every creature is guessed or counted"
+}
+
+pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // The kill objectives of types 2, 8 and 16 name 2,945 Creature2 ids; the kill table (the
+  // type 5 objectives of the migrated database's kill_objective set) and the click table add
+  // their pane groups' and linked creatures; a SummonPet effect names 67 more (measured on
+  // the client's tables on 2026-12-03).
+  let kill_named = combatant.kill_named(tables:)
+  assert set.size(kill_named) == 2945
+    as "the kill objectives of types 2, 8 and 16 name 2945 creatures"
+  let named =
+    objective_spawn.named_creatures(
+      tables:,
+      kills: content_support.objective_ids(table: "kill_objective"),
+      clicks: content_support.objective_ids(table: "click_objective"),
+    )
+  let unnamed =
+    set.to_list(kill_named)
+    |> list.filter(fn(creature) { !set.contains(named, creature) })
+  assert unnamed == []
+    as "every creature a kill objective names is in the named set, so the guess judges it"
+  let summoned = creature_attack_guess.summoned_creatures(tables:)
+  assert set.size(summoned) == 67
+    as "a SummonPet effect names 67 creatures the client holds a row for"
+  assert list.all(set.to_list(summoned), fn(creature) {
+    list.any(creature2.all(tables), fn(row) { row.id == creature })
+  })
+    as "each of them has a Creature2 row"
 }

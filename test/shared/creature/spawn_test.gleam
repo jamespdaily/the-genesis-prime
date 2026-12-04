@@ -3166,6 +3166,8 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
     creature_attack_guess.plan(
       tables:,
       kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
       kind_rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],

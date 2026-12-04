@@ -487,6 +487,17 @@ fn read(
       auto_attack_rows:,
       retail_rows:,
       spawn_rows: rows,
+      named: objective_spawn.named_creatures(
+        tables:,
+        kills: objective_set.accepted(
+          checked: objectives,
+          table: kill_objective.table,
+        ),
+        clicks: objective_set.accepted(
+          checked: objectives,
+          table: click_objective.table,
+        ),
+      ),
       factions: factions_for_spawns,
     )
   let auto_attack_rows =

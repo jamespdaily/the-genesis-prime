@@ -383,14 +383,39 @@ fn slots_taken(
   })
 }
 
-/// What each kill objective asks for, with what is wrong with it (`plan`): the objectives
-/// of the kill table (`kills`, whose reward pane is the group), and types 2, 8 and 16.
-fn planned_jobs(
+/// The Creature2 ids the kill, click, collect and talk objectives name, whether or not a
+/// stored spawn or a marker lets the server place them: the creatures `planned_jobs`,
+/// `click_pairs`, `pane_pairs`, the collect links and `talk_pairs` read, which the attack
+/// guess judges when no stored spawn stands them. Ids with no Creature2 row are in it too.
+/// A talk pair names the receiver a quest would have with no stored row, whichever stands.
+pub fn named_creatures(
   tables tables: table_store.Tables,
   kills kills: Set(Int),
-  worlds worlds: Set(Int),
-  kinds kinds: Option(Kinds),
-) -> List(#(Option(Job), List(Skipped))) {
+  clicks clicks: Set(Int),
+) -> Set(Int) {
+  let killed =
+    kill_targets(tables:, kills:)
+    |> list.flat_map(fn(target) {
+      target_group.placed_creatures(tables:, placed: target.1)
+    })
+  let clicked =
+    list.append(click_pairs(tables:).0, pane_pairs(tables:, clicks:))
+    |> list.map(fn(pair) { { pair.1 }.id })
+  let collected =
+    marked_pairs(linked: linked_objectives(tables:, reading: Collecting).0)
+    |> list.map(fn(pair) { { pair.1 }.id })
+  let talked =
+    talk_pairs(tables:, stored: set.new()).0
+    |> list.map(fn(pair) { pair.creature.id })
+  set.from_list(list.flatten([killed, clicked, collected, talked]))
+}
+
+/// The objectives a kill names and what each names: the objectives of the kill table
+/// (`kills`, whose reward pane is the group), and types 2, 8 and 16.
+fn kill_targets(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+) -> List(#(QuestObjective, objective_kind.PlacedTarget)) {
   quest_objective.all(tables)
   |> list.filter_map(fn(objective) {
     case set.contains(kills, objective.id) {
@@ -410,6 +435,16 @@ fn planned_jobs(
         )
     }
   })
+}
+
+/// What each kill objective asks for, with what is wrong with it (`plan`).
+fn planned_jobs(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+  worlds worlds: Set(Int),
+  kinds kinds: Option(Kinds),
+) -> List(#(Option(Job), List(Skipped))) {
+  kill_targets(tables:, kills:)
   |> list.map(fn(pair) {
     plan(tables:, worlds:, kinds:, objective: pair.0, named: pair.1)
   })
