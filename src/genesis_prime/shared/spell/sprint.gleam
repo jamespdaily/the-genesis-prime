@@ -8,8 +8,9 @@
 //// death, arrival ┘
 //// ```
 ////
-//// - **The setting.** The client sends 0x63B after each entry, so until it does the setting is
-////   the client's own default, Sprint (2); 0 is Walk and 1 is Run (`opcode.0x63b`).
+//// - **The setting.** Until the connection's first 0x63B the setting is the client's own default,
+////   Sprint (2); 0 is Walk and 1 is Run (`opcode.0x63b`). It is the connection's: a unit leaves
+////   it for the next stay (`unit_carried`), so a map change does not reset it.
 //// - **When the cast runs.** The unit is alive and out of combat, and the setting is Sprint, or
 ////   Run with the key down. In combat the client's key casts Spell4 1316 itself and text 687255
 ////   says combat stops the free sprint (`sprint.out_of_combat`).
@@ -57,8 +58,14 @@ pub type Effect {
 /// A unit before its arrival and its client's 0x63B: the setting is Sprint, as the client's own
 /// default is (`opcode.0x63b`).
 pub fn new() -> State {
+  starting(setting: sprint_setting)
+}
+
+/// A unit before its arrival that goes on from the setting its connection's last unit left
+/// (`setting`): the setting is the connection's, and 0x63B changes it.
+pub fn starting(setting setting: Int) -> State {
   State(
-    setting: sprint_setting,
+    setting:,
     key_down: False,
     in_combat: False,
     alive: False,
@@ -68,7 +75,8 @@ pub fn new() -> State {
 
 const run_setting = 1
 
-const sprint_setting = 2
+/// The Sprint setting, the client's own default (`opcode.0x63b`).
+pub const sprint_setting = 2
 
 /// The move speed setting the rule holds.
 pub fn setting(state state: State) -> Int {

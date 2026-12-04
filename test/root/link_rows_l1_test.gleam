@@ -79,6 +79,7 @@ import genesis_prime/platform/store/store.{
   ForMove, NothingSaved, PlaceRefused, PlaceSaved, Unavailable,
 }
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/intent/unit as intent_unit
@@ -691,6 +692,7 @@ fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       moving: False,
     ),
     report: None,

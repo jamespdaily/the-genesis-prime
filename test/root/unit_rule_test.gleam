@@ -32,6 +32,7 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{type Revisions, Revisions}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_news
@@ -124,6 +125,7 @@ fn start(
     move_seq:,
     report_seq: move_seq + 1,
     unrelayed_logged: set.from_list([2, 5]),
+    sprint_setting: sprint_rule.sprint_setting,
     seed: <<1, 2, 3, 4>>,
     schematics: set.new(),
   )

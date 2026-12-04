@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/movement/movement
@@ -1045,6 +1046,7 @@ pub fn origin() -> world_entry.Origin {
     move_seq: 0,
     report_seq: 0,
     unrelayed_logged: set.new(),
+    sprint_setting: sprint_rule.sprint_setting,
     seed: <<0>>,
     ordinal: 1,
     stamp: now(),

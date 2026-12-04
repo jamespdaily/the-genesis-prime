@@ -977,6 +977,7 @@ fn joining_with(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       seed: <<1, 2, 3>>,
       ordinal: 1,
       stamp: world_entry_support.now(),

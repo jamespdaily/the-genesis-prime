@@ -781,6 +781,7 @@ fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
     move_seq: session.carried.move_seq,
     report_seq: session.carried.report_seq,
     unrelayed_logged: session.carried.unrelayed_logged,
+    sprint_setting: session.carried.sprint_setting,
     seed: client_connection.seed(session.link),
     ordinal: client_connection.ordinal(session.link),
     stamp: now,

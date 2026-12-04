@@ -17,6 +17,7 @@ import genesis_prime/platform/step/step
 import genesis_prime/root/server
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address.{CharacterAddress}
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{Bars, Quests, Revisions}
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{
@@ -56,6 +57,7 @@ pub fn start(
     move_seq: 0,
     report_seq: 0,
     unrelayed_logged: set.new(),
+    sprint_setting: sprint_rule.sprint_setting,
     seed: <<0>>,
   )
 }

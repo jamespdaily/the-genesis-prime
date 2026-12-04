@@ -177,6 +177,7 @@ fn tells_the_unit_ended(state state: unit_state.State) -> Out {
       move_seq: state.move_seq,
       report_seq: state.report_seq + 1,
       unrelayed_logged: state.unrelayed_logged,
+      sprint_setting: sprint_rule.setting(state: state.sprint),
       moving: movement.is_moving(state: state.movement),
     ),
     report: Some(final_report(state:)),

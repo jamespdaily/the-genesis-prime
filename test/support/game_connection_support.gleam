@@ -114,6 +114,7 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -4210,6 +4211,7 @@ pub fn session_in(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
       moving: False,
     ),
     plays: 0,

@@ -340,6 +340,7 @@ pub type Origin {
     move_seq: Int,
     report_seq: Int,
     unrelayed_logged: Set(Int),
+    sprint_setting: Int,
     /// The base seed of the unit's random stream: the connection's own, from which the unit
     /// derives its stream for its address (`unit/state` `stream_label`).
     seed: BitArray,
@@ -496,6 +497,7 @@ fn unit_start_of(
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
     unrelayed_logged: origin.unrelayed_logged,
+    sprint_setting: origin.sprint_setting,
     seed: origin.seed,
   )
 }

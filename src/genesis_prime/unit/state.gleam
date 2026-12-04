@@ -209,7 +209,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     look: derived.look,
     held: held_changes.new(),
     resources: derived.resources,
-    sprint: sprint.new(),
+    sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
     cast: cast_state.new(),
     strike: strike.new(),
@@ -301,6 +301,7 @@ pub fn carried(entered entered: State) -> unit_carried.Carried {
     move_seq: entered.move_seq,
     report_seq: entered.report_seq,
     unrelayed_logged: entered.unrelayed_logged,
+    sprint_setting: sprint.setting(state: entered.sprint),
     moving: movement.is_moving(state: entered.movement),
   )
 }
