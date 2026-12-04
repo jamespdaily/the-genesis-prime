@@ -10,6 +10,7 @@
 //// stopped on the scripts folder it had learned, which the commit had moved), and the
 //// last good revision is put back when a new container does not come up.
 
+import gleam/int
 import gleam/list
 import gleam/string
 import scripts/workflow/play_service/play_service_support as support
@@ -402,4 +403,76 @@ pub fn the_server_container_gets_the_record_accounts_list_only_when_env_sh_sets_
       ))
     assert held == expected as { name <> ": " <> started }
   })
+}
+
+// The `memory.peak` of the genesis-play cgroup, read 2026-12-04 00:58 UTC after
+// the start of cedb7e2e at 00:42 UTC under a 6 GB limit (page cache included,
+// one start). The kernel killed beam.smp 17 times on 2026-12-03 at an
+// anon-rss of 3,124,328 to 3,128,380 kB under the 3 GiB limit (journal of the
+// podman machine), so the peak is real and a limit below it kills the start.
+const measured_start_peak_bytes = 3_469_246_464
+
+// The margin the limit keeps above the measured peak: 50 percent, as 3 over 2.
+const margin_numerator = 3
+
+const margin_denominator = 2
+
+pub fn the_server_container_is_run_with_a_memory_limit_that_holds_the_measured_start_peak_with_margin_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  // A failing deploy makes two server calls: the new commit's, then the
+  // put-back of the last good revision.
+  update.prepare(scene:, installed_edits: [], server: update.DoesNotComeUp)
+  update.push_commit(
+    scene:,
+    files: update.commit_files(folder: "tools/play", edits: [
+      update.moved_entrypoint,
+    ]),
+  )
+  let ran = update.run_update(scene)
+  let story = update.story(scene, ran)
+  let runs =
+    list.filter(support.calls(scene), string.contains(
+      _,
+      "run -d --replace --name genesis-play",
+    ))
+  assert list.length(runs) == 2 as { "two server calls: " <> story }
+  let wanted = measured_start_peak_bytes * margin_numerator / margin_denominator
+  list.each(runs, fn(call) {
+    let limit = memory_limit_bytes(call)
+    assert limit >= wanted
+      as {
+        "the limit holds the measured start peak with margin ("
+        <> int.to_string(limit)
+        <> " bytes, wanted "
+        <> int.to_string(wanted)
+        <> "): "
+        <> call
+      }
+  })
+}
+
+/// The value of the `--memory` flag of a `podman run` line, in bytes (`g` and
+/// `m` suffixes, powers of 1024, as podman reads them); 0 when the flag is
+/// missing or its value is not of that form.
+fn memory_limit_bytes(call: String) -> Int {
+  let after =
+    string.split(call, " ")
+    |> list.drop_while(fn(word) { word != "--memory" })
+  case after {
+    [_, value, ..] ->
+      case string.pop_grapheme(string.reverse(value)) {
+        Ok(#("g", digits)) -> scaled(digits, 1_073_741_824)
+        Ok(#("m", digits)) -> scaled(digits, 1_048_576)
+        _ -> 0
+      }
+    _ -> 0
+  }
+}
+
+fn scaled(reversed_digits: String, unit: Int) -> Int {
+  case int.parse(string.reverse(reversed_digits)) {
+    Ok(count) -> count * unit
+    Error(Nil) -> 0
+  }
 }
