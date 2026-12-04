@@ -739,14 +739,13 @@ pub fn the_map_reporting_a_fighter_gone_clears_the_combat_flag_test() -> Nil {
     as "the creature crashed mid-fight: its Gone is its release, and 0x89a (P, 0) follows with no fighter left"
 }
 
-/// The 0x89a the step writes, as the unit and its in-combat bit. The sprint's own cast frames
-/// (0x7ff, 0x7f4, 0x7fe, 0x93a) ride beside them and are left out.
+/// The 0x89a the step writes, as the unit and its in-combat bit. The sprint's own frames (its
+/// 0x7ff, 0x7f4, 0x7fe and the 0x93a of property 100) ride beside them and are left out; a frame
+/// of any other cast fails here.
 fn combat_states(taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
   let frames =
     game_connection_support.heard(taken, game_connection_support.keyed())
-  let sprint_frames = [0x07FF, 0x07F4, 0x07FE, 0x093A]
-  frames
-  |> list.filter(fn(frame) { !list.contains(sprint_frames, frame.message_id) })
+  game_connection_support.frames_but_the_sprint(frames:)
   |> list.map(fn(frame) {
     let assert Frame(message_id: 0x089A, body:) = frame
       as "only 0x89a written besides the sprint's cast frames"

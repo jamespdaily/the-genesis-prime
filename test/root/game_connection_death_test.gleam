@@ -1568,13 +1568,22 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
       ),
     ]
     as "Wake Here tells the map True once"
-  assert list.length(
-      game_connection_support.writes_or_viewer_tells_after_the_map_tell(
-        taken: woke,
-      ),
-    )
-    == 6
-    as "after the coming back's frames and the viewers' news: the tell, and only the sprint's start follows it, its three frames each with its news"
+  let #(_, after_the_tell) =
+    game_connection_support.written_around_the_map_tell(taken: woke)
+  assert list.map(after_the_tell, fn(frame) { frame.message_id })
+    == [0x07FF, 0x07F4, 0x093A]
+    as "after the coming back's frames and the viewers' news the tell is followed by the sprint's start alone: its 0x7ff, 0x7f4 and the 0x93a of property 100"
+  assert case
+    game_connection_support.news_told_after_the_map_tell(taken: woke)
+  {
+    [
+      unit_news.CastStarted(start:),
+      unit_news.CastWent(..),
+      unit_news.PropertiesChanged(..),
+    ] -> start.spell4_id == game_connection_support.sprint_spell
+    _ -> False
+  }
+    as "and each of the three is told to the viewers as the cast of Spell4 80529 starts, goes and changes property 100"
   let #(_, chosen) = game_connection_support.holocrypt_chosen()
   assert game_connection_support.told_the_map_decisions(chosen) == []
     as "the Holocrypt tells the map no life: the Leave follows at once"

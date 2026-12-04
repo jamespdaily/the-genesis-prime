@@ -549,8 +549,8 @@ fn is_cast_or_combat_news(news: unit_news.News) -> Bool {
     | unit_news.CastInterrupted(..)
     | unit_news.CombatState(..) -> True
     // Combat ends the sprint cast, which gives the speed property (100) back.
-    unit_news.PropertiesChanged(properties:) ->
-      list.all(properties, fn(property) { property.property_id == 100 })
+    unit_news.PropertiesChanged(..) ->
+      game_connection_support.is_the_sprints_news(news:, sprint_cast_ids: [])
     _ -> False
   }
 }
