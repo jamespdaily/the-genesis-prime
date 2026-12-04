@@ -31,6 +31,7 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/quest_row
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/set
@@ -111,6 +112,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     as "the spawn rows read back"
   let selection =
     spawn.select(
+      kills: set.new(),
       rows:,
       tables:,
       formulas: rating.formulas(tables:),
@@ -120,7 +122,12 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     )
   assert selection.refusals == [] as "every row passes the spawn checks"
   let empty =
-    place_objective.places_without_unit(tables:, worlds: selection.worlds)
+    place_objective.places_without_unit(
+      tables:,
+      standings: list.flat_map(dict.values(selection.worlds), fn(spawns) {
+        place_objective.standings(tables:, spawns:)
+      }),
+    )
     |> list.map(fn(found) { #(found.0, list.sort(found.1, int.compare)) })
   assert empty
     == [

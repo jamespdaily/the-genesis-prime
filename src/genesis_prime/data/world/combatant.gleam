@@ -6,7 +6,8 @@
 //// `creature_combat.Combat.fights`.
 ////
 //// ```
-//// the tables' kill objectives ─▶ kill_named    ─▶ the creature ids they name
+//// the tables' kill objectives,
+//// and the accepted kill table ─▶ kill_named    ─▶ the creature ids they name
 //// Creature2 row, that set     ─▶ area_pickable ─▶ False: no area picks it (shown)
 //// Creature2 row, that set,
 //// and whether the kinds hold
@@ -28,13 +29,18 @@
 ////   target group names such a creature still reaches it.
 //// - A creature a kill objective names keeps fighting and stays pickable. Which creatures an
 ////   objective names is the mapping the objective's creatures are placed by
-////   (`target_group.placed_creatures`): the creature of a type 2 objective and the creatures
-////   its type 8 or 16 TargetGroup lists.
-//// - A body that only a faction or race group, a reward pane or a kill script names stays out
-////   of combat: the client draws it lying dead, so a player cannot attack it as one of a
-////   group's members. The bodies of the "[CORPSE] Nursery" quest objective (QuestObjective
+////   (`target_group.kill_targets`, `target_group.placed_creatures`): the creature of a type 2
+////   objective, the creatures its type 8 or 16 TargetGroup lists, and the creatures of the
+////   reward pane of an objective the load accepted from the kill table (type 5), which the
+////   client counts for the objective whatever its type (`0x140550c50`).
+//// - A body that only a faction or race group, a reward pane other than the kill table's or
+////   a kill script names stays out of combat: the client draws it lying dead, so a player cannot
+////   attack it as one of a group's members. The bodies of the "[CORPSE] Nursery" quest objective (QuestObjective
 ////   18873, Creature2 54312 to 54314, 58 spawns) and of quest giver 11067 (QuestObjective
 ////   18988) are such bodies.
+//// - A prop, Jabbit or Splorg with no guess and no attack row never strikes
+////   (`creature_attack_guess`): `fights` is false for it even when a kill objective names it,
+////   while the area still picks it and a player's strike still kills it.
 //// - The creature's faction is not touched, and `hostile_to` and `attackable` stay the
 ////   faction's, so a click, a quest offer and a refusal code read what they read for any
 ////   creature, but for the creatures that fight on sight (`fights_on_sight`): a creature a
@@ -44,10 +50,8 @@
 ////   faction 219.
 
 import genesis_prime/data/gap
-import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
@@ -62,14 +66,14 @@ const drawn_dead_flag = 0x100
 const untargetable_flag = 0x1
 
 /// The Creature2 ids the kill objectives of the tables name, for `fights`, read once for a
-/// load.
-pub fn kill_named(tables tables: table_store.Tables) -> Set(Int) {
-  quest_objective.all(tables)
-  |> list.filter_map(fn(row) {
-    objective_kind.placed_target(objective_kind.of_row(row))
-  })
-  |> list.flat_map(fn(placed) {
-    target_group.placed_creatures(tables:, placed:)
+/// load. `kills` holds the QuestObjective ids the load accepted from the kill table.
+pub fn kill_named(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+) -> Set(Int) {
+  target_group.kill_targets(tables:, kills:)
+  |> list.flat_map(fn(target) {
+    target_group.placed_creatures(tables:, placed: target.1)
   })
   |> set.from_list
 }
@@ -93,14 +97,19 @@ pub fn untargetable(creature creature: Creature2) -> Bool {
 /// names does (`kill_named`). Any other does not when the client draws it as a lying body, or
 /// when its flags have bit 0 (a player cannot target it) and it has no attack row of its own
 /// (`has_attack_row`, `creature_kind.has_row`): the client holds no attack for a creature, so
-/// only a retail record gives one.
+/// only a retail record gives one. A creature that never strikes (`no_strike`: a prop, Jabbit
+/// or Splorg that `creature_attack_guess` judged no guess and no retail page gives an attack)
+/// does not, whether or not a kill objective names it, so it starts no fight; a player may
+/// still attack and kill it, which the area pick and the strike's own checks decide.
 pub fn fights(
   kill_named kill_named: Set(Int),
   has_attack_row has_attack_row: Bool,
+  no_strike no_strike: Bool,
   creature creature: Creature2,
 ) -> Bool {
   let untargetable_and_unarmed = untargetable(creature:) && !has_attack_row
-  area_pickable(kill_named:, creature:)
+  !no_strike
+  && area_pickable(kill_named:, creature:)
   && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
 }
 
@@ -164,9 +173,10 @@ pub type Class {
 /// row.
 pub fn class_of(
   tables tables: table_store.Tables,
+  kills kills: Set(Int),
   has_override has_override: fn(Int) -> Bool,
 ) -> Class {
-  let kill_named = kill_named(tables:)
+  let kill_named = kill_named(tables:, kills:)
   let candidates =
     creature2.all(tables)
     |> list.filter(fn(creature) {
@@ -214,7 +224,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Creatures that cannot be attacked and strike",
-      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows, and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
+      missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to 64 such creatures that are hostile to a player and spawned in the world database, listed by Creature2 id in the test over them; 4 of them a kill objective names, so those fight whatever the rows (unless a prop, Jabbit or Splorg, which never strikes), and in a database without the retail rows the other 60 strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
@@ -223,10 +233,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creatures that fight on sight",
       missing: "that a creature of faction 219 that a kill objective names fights a player unprovoked is a server choice, a guess: no recording shows a player attack on one and the client's data holds no such rule",
-    ),
-    gap.Entry(
-      area: "Creatures that fight on sight",
-      missing: "a creature's death sends no 0x90a (its threat entry erased), so the killer's client keeps the dead creature Hostile until its 0x355 removes the unit; the client erases an entry only on 0x90a",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",

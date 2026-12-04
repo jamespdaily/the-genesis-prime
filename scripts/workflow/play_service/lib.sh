@@ -73,10 +73,12 @@
 #   server_state                   server_labels with its failure and its error text dropped:
 #                                  nothing when there is none
 #   run_server IMAGE REVISION ADDRESS   replaces the server container with a new one
-#   wait_up                        waits for the server container's ready line; on a container
-#                                  that exited or restarted, or no line in time, logs its state,
-#                                  exit code and last lines and fails; sets up_failure to the
-#                                  state, exit code and restarts, without the last lines
+#   wait_up                        waits for the server container's ready line for
+#                                  GENESIS_PLAY_UP_SECONDS (default 900) seconds and sets up_seconds
+#                                  to the seconds waited; on a container that exited or restarted,
+#                                  or no line in time, logs its state, exit code and last lines and
+#                                  fails; sets up_failure to the state, exit code and restarts (or
+#                                  the limit), without the last lines
 #   alert MESSAGE                  posts one line to the Discord channel; a missing setting is
 #                                  logged and returns 0, a post that was tried and refused is
 #                                  logged and returns 1
@@ -253,6 +255,13 @@ game_connection_open() {
   done
   return 1
 }
+
+# The server container's memory limit. The start's measured peak is 3,469,246,464 bytes
+# (3.23 GiB, page cache included): the cgroup's memory.peak after one start of cedb7e2e on
+# 2026-12-03 under a 6 GB limit. The kernel killed beam.smp 17 times at about 3.125 GB
+# resident under the former 3g. 5g is the peak plus 50 percent (6g was 86 percent above it);
+# the podman machine has 8 GiB and no swap.
+server_memory_limit=5g
 
 deploy_wait_seconds=${GENESIS_PLAY_WAIT_SECONDS:-10800}
 
@@ -502,7 +511,7 @@ run_server() {
   local image=$1 revision=$2 address=$3
   mkdir -p "$home/sittings"
   podman run -d --replace --name "$server_container" --network "$network" \
-    --restart=on-failure:5 --memory 3g --stop-timeout 60 \
+    --restart=on-failure:5 --memory "$server_memory_limit" --stop-timeout 60 \
     -p 6600:6600 -p 23115:23115 -p "$game_port:$game_port" \
     -v "$tables:/tables:ro" -v "$terrain:/terrain:ro" -v "$home/sittings:/sittings" \
     --label "genesis.revision=$revision" --label "genesis.address=$address" \
@@ -535,26 +544,32 @@ server_failure() {
   return 1
 }
 
-# wait_up: waits for the ready line. When it fails, up_failure holds why in a few words
-# (the state, exit code and restarts, or the asks that passed), safe to post: it holds
-# no line of the container's log.
+# wait_up: waits for the ready line, by the clock: GENESIS_PLAY_UP_SECONDS (default 900)
+# seconds, whatever each ask costs. The limit is 2.9 times the latest measured start of
+# the server (306 s, 2026-12-03; the starts of one day took 93 to 339 s on the same
+# code), so a slow start is not taken for a hung one; a crash is seen at the first ask,
+# so the long limit costs only the time a hung start takes to be noticed. When it
+# comes up, up_seconds holds the seconds it waited. When it fails, up_failure holds why
+# in a few words (the state, exit code and restarts, or the seconds that passed), safe
+# to post: it holds no line of the container's log.
 wait_up() {
-  local waited=0 failure
+  local start=$SECONDS limit=${GENESIS_PLAY_UP_SECONDS:-900} failure
   up_failure=
+  up_seconds=
   until server_ready; do
     if failure=$(server_failure); then
       up_failure=${failure%%; its last lines:*}
       log "$server_container did not come up: $failure"
       return 1
     fi
-    waited=$((waited + 1))
-    if [ "$waited" -ge "${GENESIS_PLAY_UP_ATTEMPTS:-300}" ]; then
-      up_failure="no ready line in ${GENESIS_PLAY_UP_ATTEMPTS:-300} asks"
-      log "$server_container said no ready line in ${GENESIS_PLAY_UP_ATTEMPTS:-300} asks"
+    if [ $((SECONDS - start)) -ge "$limit" ]; then
+      up_failure="no ready line in $limit s"
+      log "$server_container said no ready line in $limit s"
       return 1
     fi
     sleep "${GENESIS_PLAY_POLL_SECONDS:-1}"
   done
+  up_seconds=$((SECONDS - start))
 }
 
 # alert MESSAGE: posts one line to the Discord channel GENESIS_PLAY_ALERT_CHANNEL with the

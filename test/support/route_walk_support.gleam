@@ -7,6 +7,7 @@ import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
@@ -228,6 +229,27 @@ pub fn creature_ringed(
   viewers viewers: List(Int),
   ring ring: List(step.RingMember),
 ) -> State {
+  creature_on(
+    spawn:,
+    book:,
+    unit_id:,
+    origin_ms:,
+    viewers:,
+    ring:,
+    ground: option.None,
+  )
+}
+
+/// The same for a creature of this ground (none: it walks straight lines).
+pub fn creature_on(
+  spawn spawn: Spawn,
+  book book: Option(store.Key),
+  unit_id unit_id: Int,
+  origin_ms origin_ms: Int,
+  viewers viewers: List(Int),
+  ring ring: List(step.RingMember),
+  ground ground: Option(Ground),
+) -> State {
   creature.new(Settings(
     creature: CreatureStart(
       map: MapId(world_id:, instance: 0),
@@ -245,6 +267,7 @@ pub fn creature_ringed(
     kind: map_spawn_support.default_kinds().default,
     numbers: spawn_support.numbers,
     route: option.map(book, fn(content) { key_of(content:, spawn: 1) }),
+    ground:,
   ))
 }
 

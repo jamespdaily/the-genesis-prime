@@ -31,6 +31,7 @@ import genesis_prime/shared/spell/spell_area
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/set
 import gleam/string
 import shared/creature/spawn_support
 import support/character_tables
@@ -70,6 +71,7 @@ fn refused_on(
 ) -> List(refusal.Refusal) {
   let assert Error(refusals) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
       auto_attack_rows: [],
@@ -161,6 +163,7 @@ pub fn a_cooldown_below_the_strike_deadline_is_refused_test() -> Nil {
     as "the refusal names the cooldown and the deadline"
   let assert Ok(_) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [Row(..special(spell4_id: 55_317), cooldown_ms: deadline)],
       auto_attack_rows: [],
@@ -185,6 +188,7 @@ pub fn a_special_with_a_cast_time_of_0_loads_when_its_plan_reads_it_test() -> Ni
       let #(spell4_id, creature_id, what) = row
       let assert Ok(_) =
         creature_kind.select(
+          no_strike: set.new(),
           rows: [default_row],
           special_rows: [
             Row(..special(spell4_id:), creature_id:),
@@ -281,6 +285,7 @@ pub fn a_cast_with_two_damage_gos_loads_and_holds_after_its_last_go_test() -> Ni
   // (`table_rows -- Spell4Effects spellId=55635`, `-- SpellPhase spell4IdOwner=55635`).
   let assert Ok(_) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 55_635)],
       auto_attack_rows: [],
@@ -307,6 +312,7 @@ pub fn a_cast_that_strikes_before_its_last_go_loads_test() -> Nil {
   // (`table_rows -- Spell4Effects spellId=55632`, `-- SpellPhase spell4IdOwner=55632`).
   let assert Ok(_) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 55_632)],
       auto_attack_rows: [],
@@ -349,6 +355,7 @@ pub fn a_special_with_some_strike_gos_that_can_never_strike_loads_and_strikes_at
   // row and can never strike; go 1 does (the server's choice, per go).
   let assert Ok(_) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 80_315)],
       auto_attack_rows: [],
@@ -372,6 +379,7 @@ pub fn a_delay_row_behind_a_prerequisite_is_refused_test() -> Nil {
     )
     let assert Error(refusals) =
       creature_kind.select(
+        no_strike: set.new(),
         rows: [default_row],
         special_rows: [special(spell4_id: 55_317)],
         auto_attack_rows: [],
@@ -407,6 +415,7 @@ fn refused_when(
     Refusal(table: "creature_special", row: RowId(12_212), rule:),
   ]) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id:)],
       auto_attack_rows: [],
@@ -486,6 +495,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
     )
     let assert Ok(kinds) =
       creature_kind.taken(
+        no_strike: set.new(),
         rows: [default_row],
         special_rows: [special(spell4_id: 55_317)],
         auto_attack_rows: [],
@@ -517,6 +527,7 @@ pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() 
   ]
   let assert Ok(kinds) =
     creature_kind.taken(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
       auto_attack_rows: [],
@@ -624,6 +635,7 @@ fn refused_over(
     })
   case
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
       auto_attack_rows: [],

@@ -82,12 +82,13 @@ import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
+import genesis_prime/data/world/combatant
+import genesis_prime/map/objective_spawn
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_special as content_creature_special
-import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
@@ -109,7 +110,7 @@ import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/order
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import pog
 import simplifile
@@ -588,6 +589,7 @@ fn kinds_selected(
   db db: pog.Connection,
   tables tables: store.Tables,
   spawn_rows spawn_rows: List(spawn.Row),
+  objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
 ) -> Result(
   #(
@@ -601,17 +603,18 @@ fn kinds_selected(
     Error(content_creature_kind.RowsRefused(refusals:)) ->
       Ok(#(
         Error(refusals),
-        creature_attack_guess.Derived(guesses: [], punching: []),
+        creature_attack_guess.Derived(guesses: [], punching: [], no_strike: []),
       ))
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
       use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
-      use objective_rows <- result.map(objective_set.rows(db))
-      let objectives = objective_set.check(rows: objective_rows, tables:)
+      let kills =
+        objective_set.accepted(checked: objectives, table: kill_objective.table)
       let guessed =
         creature_attack_guess.plan_of_rows(
           tables:,
+          kills:,
           kind_rows:,
           special_rows:,
           auto_attack_rows:,
@@ -619,10 +622,7 @@ fn kinds_selected(
           spawn_rows:,
           named: objective_spawn.named_creatures(
             tables:,
-            kills: objective_set.accepted(
-              checked: objectives,
-              table: kill_objective.table,
-            ),
+            kills:,
             clicks: objective_set.accepted(
               checked: objectives,
               table: click_objective.table,
@@ -638,10 +638,12 @@ fn kinds_selected(
             auto_attack_rows,
             creature_attack_guess.guess_rows(derived: guessed),
           ),
+          no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
           tables:,
         ),
         guessed,
       )
+      |> Ok
     }
   }
 }
@@ -696,22 +698,43 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
               "The spawn coverage needs creature factions the load takes: "
               <> string.join(list.map(refusals, refusal.describe), "; ")
             Ok(formulas), Ok(Ok(factions)) ->
-              case kinds_selected(db:, tables:, spawn_rows: rows, factions:) {
+              case objective_set.rows(db) {
                 Error(error) ->
-                  "The spawn coverage needs the creature_kind and creature_special tables: "
+                  "The spawn coverage needs the objective tables: "
                   <> worker.describe_query_error(error)
-                Ok(#(Error(refusals), _)) ->
-                  "The spawn coverage needs creature kinds the load takes: "
-                  <> string.join(list.map(refusals, refusal.describe), "; ")
-                Ok(#(Ok(kinds), guessed)) ->
-                  spawn_coverage_text(
-                    tables:,
-                    rows:,
-                    formulas:,
-                    kinds:,
-                    factions:,
-                    guessed:,
-                  )
+                Ok(objective_rows) -> {
+                  let objectives =
+                    objective_set.check(rows: objective_rows, tables:)
+                  case
+                    kinds_selected(
+                      db:,
+                      tables:,
+                      spawn_rows: rows,
+                      objectives:,
+                      factions:,
+                    )
+                  {
+                    Error(error) ->
+                      "The spawn coverage needs the creature_kind and creature_special tables: "
+                      <> worker.describe_query_error(error)
+                    Ok(#(Error(refusals), _)) ->
+                      "The spawn coverage needs creature kinds the load takes: "
+                      <> string.join(list.map(refusals, refusal.describe), "; ")
+                    Ok(#(Ok(kinds), guessed)) ->
+                      spawn_coverage_text(
+                        tables:,
+                        rows:,
+                        kills: objective_set.accepted(
+                          checked: objectives,
+                          table: kill_objective.table,
+                        ),
+                        formulas:,
+                        kinds:,
+                        factions:,
+                        guessed:,
+                      )
+                  }
+                }
               }
           }
       }
@@ -722,6 +745,7 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
 fn spawn_coverage_text(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
+  kills kills: Set(Int),
   formulas formulas: rating.Formulas,
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
@@ -731,6 +755,7 @@ fn spawn_coverage_text(
     spawn.select(
       rows:,
       tables:,
+      kills:,
       formulas:,
       kinds:,
       factions:,
@@ -744,13 +769,22 @@ fn spawn_coverage_text(
       }),
       ["", "Creatures that fight on sight:"],
       list.map(
-        creature_attack_guess.fights_on_sight_report(tables:, rows:, factions:),
+        creature_attack_guess.fights_on_sight_report(
+          tables:,
+          kills:,
+          rows:,
+          factions:,
+        ),
         fn(line) { "- " <> line },
       ),
       ["", "Attack guesses, by creature:"],
-      list.map(creature_attack_guess.report(derived: guessed), fn(line) {
-        "- " <> line
-      }),
+      list.map(
+        creature_attack_guess.report(
+          derived: guessed,
+          kill_named: combatant.kill_named(tables:, kills:),
+        ),
+        fn(line) { "- " <> line },
+      ),
     ]),
     "\n",
   )

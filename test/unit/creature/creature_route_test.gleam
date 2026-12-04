@@ -525,6 +525,7 @@ pub fn a_routed_creature_started_by_a_first_sight_walks_for_that_viewer_test() -
       kind: map_spawn_support.default_kinds().default,
       numbers: spawn_support.numbers,
       route: None,
+      ground: None,
     ))
   let #(_, plain_first) = started(state: plain, at_ms: 2000)
   assert burst_moves(taken: plain_first) == []

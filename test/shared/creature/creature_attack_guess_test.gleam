@@ -18,14 +18,15 @@
 //// - Creature2 27669 holds ItemDisplay 144 (a Staff model, Item2Type 50, slot 20), faction 248
 ////   and flags 16388 (bit 0 clear), uiFlags 0.
 
-import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Candidate, type Held, type Reason, Candidate, GroupHoldsSeveralSets,
-  Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Look,
+  Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Jabbit, Look,
   LookShare, NoDisplayRowFor, NoPlayerCanAttack, NoRetailGroupMate,
-  NoSharedAttack, NotAWeapon, NothingHeld, Punch, TakesNoPartInCombat,
+  NoSharedAttack, NoStrike, NotAWeapon, NothingHeld, Prop, Punch, Splorg,
+  Summoned, TakesNoPartInCombat,
 }
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
@@ -83,6 +84,7 @@ fn candidate(held held: Held) -> Candidate {
     summoned_only: False,
     look: Look(group_id: 0, mates: []),
     apart: None,
+    no_strike_class: None,
   )
 }
 
@@ -132,9 +134,107 @@ fn reason_of(candidate candidate: Candidate) -> Reason {
   let assert creature_attack_guess.Derived(
     guesses: [],
     punching: [Punch(reason:, ..)],
+    no_strike: [],
   ) = judged(candidate:)
     as "the creature keeps the punch"
   reason
+}
+
+/// The candidate as a creature of the no-strike class "prop" (the cells of the Creature2 row
+/// that make one are `class_row`'s).
+fn classed(candidate candidate: Candidate) -> Candidate {
+  Candidate(..candidate, no_strike_class: Some(Prop))
+}
+
+/// The reasons of the creatures judged to never strike, in order.
+fn no_strike_reasons(
+  derived derived: creature_attack_guess.Derived,
+) -> List(Reason) {
+  list.map(derived.no_strike, fn(punch) { punch.reason })
+}
+
+/// The look creature's Creature2 row (11710: holds nothing, flags bit 0 clear, uiFlags 0, so it
+/// fights) with its race and archetype set to these, as `candidate_of` reads them.
+fn class_row(race race: Int, archetype archetype: Int) -> Creature2 {
+  let assert Ok(row) =
+    creature2.get(
+      tables: fixture_tables.shared(),
+      id: Creature2Id(look_candidate),
+    )
+    as "Creature2 11710 is a fixture row"
+  creature2.Creature2(
+    ..row,
+    unit_race_id: race,
+    creature2_arche_type_id: archetype,
+  )
+}
+
+/// The candidate of `class_row` at one spawn of the hostile faction 248, no retail look-mate.
+fn class_candidate(race race: Int, archetype archetype: Int) -> Candidate {
+  creature_attack_guess.candidate_of(
+    creature: class_row(race:, archetype:),
+    tables: fixture_tables.shared(),
+    kill_named: set.new(),
+    named: set.new(),
+    summoned: set.new(),
+    with_attack_row: set.new(),
+    with_any_row: set.new(),
+    spawn_factions: dict.from_list([#(look_candidate, [hostile_faction])]),
+    retail_by_group: dict.new(),
+    factions: creature_faction.none(),
+  )
+}
+
+pub fn a_prop_jabbit_or_splorg_with_no_guess_judges_no_strike_by_its_class_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The class is a function of the Creature2 row: archetype 29, or race 37 or 269 (a prop),
+  // 259 (a Jabbit) or 260 (a Splorg); the label is chosen by race first. Creature2 11710
+  // (race 69, archetype 25) holds nothing, has no retail look-mate and fights, so it keeps
+  // `NoRetailGroupMate` until its race or archetype is a class's. The retail pages list no auto
+  // attack for props in 12 of 13 and for Jabbits and Splorgs in 11 of 11 matched creatures.
+  let cases = [
+    #("archetype 29", 69, 29, Prop, "prop"),
+    #("race 37", 37, 25, Prop, "prop"),
+    #("race 269", 269, 25, Prop, "prop"),
+    #("race 259", 259, 25, Jabbit, "Jabbit"),
+    #("race 260", 260, 25, Splorg, "Splorg"),
+    #("race 259 and archetype 29", 259, 29, Jabbit, "Jabbit"),
+  ]
+  list.each(cases, fn(one) {
+    let #(name, race, archetype, class, label) = one
+    let candidate = class_candidate(race:, archetype:)
+    assert candidate.no_strike_class == Some(class)
+      as { name <> ": the class is read from the Creature2 row" }
+    assert judged(candidate:)
+      == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [
+        Punch(creature_id: look_candidate, reason: NoStrike(class:), spawns: 1),
+      ])
+      as {
+        name <> ": judged no strike, in no_strike with its spawn, not punching"
+      }
+    assert string.contains(
+      creature_attack_guess.describe_reason(reason: NoStrike(class:)),
+      label,
+    )
+      as { name <> ": the sentence names the class " <> label }
+  })
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: look_candidate,
+    with: [#("unitRaceId", Integer(259))],
+  )
+  assert planned_with(tables:, rows: [], creatures: [
+      look_candidate,
+      look_candidate,
+    ])
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [
+      Punch(
+        creature_id: look_candidate,
+        reason: NoStrike(class: Jabbit),
+        spawns: 2,
+      ),
+    ])
+    as "over the tables the plan reads the class from the row and counts the two spawns"
 }
 
 pub fn a_held_weapon_of_the_seven_families_gives_its_shared_attack_in_order_test() -> Nil {
@@ -149,6 +249,11 @@ pub fn a_held_weapon_of_the_seven_families_gives_its_shared_attack_in_order_test
     #("Rifle_2H", [2764]),
     #("HeavyGun", [2764]),
   ]
+  assert no_strike_reasons(
+      judged(candidate: classed(candidate(held: NothingHeld))),
+    )
+    == [NoStrike(class: Prop)]
+    as "a class creature that holds nothing and has no look-mate never strikes"
   list.each(cases, fn(one) {
     let #(folder, spells) = one
     let assert Ok(family) = creature_attack_guess.family_of_folder(folder:)
@@ -167,8 +272,16 @@ pub fn a_held_weapon_of_the_seven_families_gives_its_shared_attack_in_order_test
           ),
         ],
         punching: [],
+        no_strike: [],
       )
       as { "a creature holding a " <> folder <> " is guessed its spells" }
+    let classed_derived =
+      judged(candidate: classed(candidate(held: weapon(folder:))))
+    assert list.map(classed_derived.guesses, fn(guess) { guess.spells })
+      == [spells]
+      as { "a class creature holding a " <> folder <> " keeps the guess" }
+    assert classed_derived.no_strike == []
+      as { folder <> ": a guess is not told no strike" }
   })
 }
 
@@ -194,6 +307,28 @@ pub fn a_weapon_with_no_shared_attack_keeps_the_punch_and_says_why_test() -> Nil
     )
     == NotAWeapon
     as "a right-hand item whose Item2Type slot is not 20 is no weapon"
+  // A class creature has no attack of its own to name: every weapon that gives no guess
+  // leaves it never striking, while the same weapon outside the class keeps its reason above
+  // (Jim 2026-12-04: the mixed creatures 17970, 18512 and 56967 never strike).
+  list.each(
+    [
+      "Hammer_2H",
+      "Scythe",
+      "Spear_2H",
+      "Misc_1H",
+      "Wrench",
+      "Psyblade",
+      "Mace",
+      "Scepter",
+    ],
+    fn(folder) {
+      let derived = judged(candidate: classed(candidate(held: weapon(folder:))))
+      assert no_strike_reasons(derived:) == [NoStrike(class: Prop)]
+        as { folder <> " held by a class creature: it never strikes" }
+      assert derived.punching == []
+        as { folder <> ": and it does not keep a punch" }
+    },
+  )
   assert reason_of(candidate: candidate(held: NothingHeld))
     == creature_attack_guess.NoRetailGroupMate
     as "no right-hand item and no retail look-mate: the look share is the one more signal, so the reason names it"
@@ -244,6 +379,25 @@ pub fn a_creature_no_player_can_attack_gets_no_guess_test() -> Nil {
   assert guessed([189]) as "Hostile to both"
   assert guessed([164]) as "Neutral to both"
   assert guessed([0]) as "faction 0 has no relationship: level 5, Neutral"
+  let class_derived = fn(factions) {
+    judged(
+      candidate: Candidate(
+        ..classed(candidate(held: NothingHeld)),
+        spawn_factions: factions,
+      ),
+    )
+  }
+  assert no_strike_reasons(class_derived([hostile_faction]))
+    == [NoStrike(class: Prop)]
+    as "a class creature at a Hostile faction never strikes"
+  assert reason_of(
+      candidate: Candidate(
+        ..classed(candidate(held: NothingHeld)),
+        spawn_factions: [friendly_to_both],
+      ),
+    )
+    == NoPlayerCanAttack
+    as "a class creature Friendly to both stays NoPlayerCanAttack (the client refuses the attack, 0x1403ad540)"
 }
 
 pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_does_not_test() -> Nil {
@@ -262,6 +416,24 @@ pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_doe
   let assert [Punch(reason: NoPlayerCanAttack, spawns: 2, ..)] =
     spawns([friendly_to_both, friendly_to_both]).punching
     as "every spawn at 219: no player can attack the creature"
+  let class_spawns = fn(factions) {
+    judged(
+      candidate: Candidate(
+        ..classed(candidate(held: NothingHeld)),
+        spawn_factions: factions,
+      ),
+    )
+  }
+  assert class_spawns([friendly_to_both, hostile_faction]).no_strike
+    == [
+      Punch(creature_id: staff_holder, reason: NoStrike(class: Prop), spawns: 2),
+    ]
+    as "a class creature with one attackable spawn of two never strikes, both spawns counted"
+  assert class_spawns([friendly_to_both, friendly_to_both]).punching
+    == [
+      Punch(creature_id: staff_holder, reason: NoPlayerCanAttack, spawns: 2),
+    ]
+    as "and with no attackable spawn it keeps NoPlayerCanAttack"
   // The faction the creature_faction table chooses beats the faction of the spawn's row
   // (`creature_faction.chosen_of`): Creature2 27669 is Hostile at 248 and Friendly at 219.
   let tables = fixture_tables.shared()
@@ -348,6 +520,55 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
         name <> ", named by a kill objective: it fights, so it gets the guess"
       }
   })
+  // A class creature keeps the exit that comes first: one that takes no part in combat is no
+  // never-striking creature, while one that fights is.
+  let standing = classed(candidate(held: NothingHeld))
+  assert no_strike_reasons(judged(candidate: standing))
+    == [NoStrike(class: Prop)]
+    as "a class creature that fights never strikes"
+  let lying = Candidate(..standing, fights: False)
+  assert judged(candidate: lying)
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: staff_holder, reason: TakesNoPartInCombat, spawns: 1),
+      ],
+      no_strike: [],
+    )
+    as "one that takes no part in combat keeps TakesNoPartInCombat"
+  // Creature2 28256 fights only because a kill objective names it; as a prop that holds
+  // nothing (its two-hand sword's guess would win) it never strikes.
+  use tables <- fixture_tables.changed(table: "Creature2", id: 28_256, with: [
+    #("unitRaceId", Integer(37)),
+    #("itemIdDisplayItemRight", Integer(0)),
+  ])
+  let planned = fn(kills) {
+    creature_attack_guess.plan_of_rows(
+      tables:,
+      kills:,
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawn_rows: [],
+      named: set.from_list([28_256]),
+      factions: creature_faction.none(),
+    )
+  }
+  assert planned(set.new())
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
+      ],
+      no_strike: [],
+    )
+    as "a prop no kill row names takes no part in combat"
+  assert planned(set.from_list([14_676]))
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [
+      Punch(creature_id: 28_256, reason: NoStrike(class: Prop), spawns: 0),
+    ])
+    as "a prop the kill table's pane names fights, and is neither guessed nor HasRow: it never strikes"
 }
 
 pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
@@ -391,6 +612,20 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
     as "a retail auto-attack row"
   assert kept(plan([kind_row], [], [])) == [HasRow]
     as "a creature_kind row of its own"
+  assert judged(candidate: classed(
+      Candidate(..candidate(held: NothingHeld), has_own_attack_row: True),
+    ))
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [Punch(creature_id: staff_holder, reason: HasRow, spawns: 1)],
+      no_strike: [],
+    )
+    as "a class creature with a row of its own stays HasRow"
+  assert no_strike_reasons(
+      judged(candidate: classed(candidate(held: NothingHeld))),
+    )
+    == [NoStrike(class: Prop)]
+    as "and without the row it never strikes"
   let special_only =
     plan(
       [],
@@ -407,6 +642,44 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
   assert list.map(special_only.guesses, fn(guess) { guess.spells })
     == [[34_062]]
     as "a special is a cast besides an attack, so a creature with only one still gets the guess"
+  // Over the tables: Creature2 11710 as a Jabbit (race 259), with and without a kind row.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: look_candidate,
+    with: [#("unitRaceId", Integer(259))],
+  )
+  let jabbit_plan = fn(kind_rows) {
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
+      kind_rows:,
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: [#(look_candidate, hostile_faction)],
+      factions: creature_faction.none(),
+    )
+  }
+  assert jabbit_plan([]).no_strike
+    == [
+      Punch(
+        creature_id: look_candidate,
+        reason: NoStrike(class: Jabbit),
+        spawns: 1,
+      ),
+    ]
+    as "a Jabbit with no row never strikes"
+  assert jabbit_plan([
+      creature_kind.Row(..kind_row, creature_id: look_candidate),
+    ])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [Punch(creature_id: look_candidate, reason: HasRow, spawns: 1)],
+      no_strike: [],
+    )
+    as "the same Jabbit with a kind row of its own stays HasRow"
 }
 
 pub fn a_guess_the_creature_cannot_strike_with_is_dropped_and_counted_test() -> Nil {
@@ -432,12 +705,34 @@ pub fn a_guess_the_creature_cannot_strike_with_is_dropped_and_counted_test() -> 
         spawns: 1,
       ),
     ],
+    no_strike: [],
   ) = derived
     as "the refused guess leaves the punch and names the spell"
   assert string.contains(rule, "34062")
     as "the refusal's sentence names the spell too"
   assert creature_attack_guess.guess_rows(derived:) == []
     as "no row reaches the kinds, so the load's start does not fail"
+  let classed_derived =
+    creature_attack_guess.judge(
+      candidates: [
+        classed(candidate(held: weapon(folder: "Staff"))),
+        classed(
+          Candidate(
+            ..candidate(held: weapon(folder: "Wrench")),
+            creature_id: 901,
+          ),
+        ),
+      ],
+      tables:,
+    )
+  assert list.map(classed_derived.punching, fn(punch) {
+      #(punch.creature_id, punch.reason)
+    })
+    == [#(27_669, GuessRefused(spell4_id: 34_062, rule:))]
+    as "a class creature whose guess is refused keeps the refusal: a fault to see, not no strike"
+  assert list.map(classed_derived.no_strike, fn(punch) { punch.creature_id })
+    == [901]
+    as "while a class creature with no guess at all never strikes"
 }
 
 pub fn a_creature_takes_the_set_its_retail_look_mates_all_hold_test() -> Nil {
@@ -461,12 +756,22 @@ pub fn a_creature_takes_the_set_its_retail_look_mates_all_hold_test() -> Nil {
         ),
       ],
       punching: [],
+      no_strike: [],
     )
     as "three retail creatures of the group hold one set: the creature takes it, marked with the group and the three"
   let assert [guess] =
     judged(candidate: looking(mates: [claws, claws, claws])).guesses
   assert guess.spells == claws
     as "the pure rule gives the same set for the same mates"
+  let classed_derived =
+    judged(candidate: classed(looking(mates: [claws, claws, claws])))
+  assert list.map(classed_derived.guesses, fn(guess) { guess.spells })
+    == [claws]
+    as "a class creature whose mates all hold one set keeps the guess"
+  assert classed_derived.no_strike == [] as "and is not told no strike"
+  assert no_strike_reasons(judged(candidate: classed(looking(mates: []))))
+    == [NoStrike(class: Prop)]
+    as "while the same class creature with no look-mate never strikes"
 }
 
 pub fn the_set_keeps_the_order_the_retail_rows_hold_test() -> Nil {
@@ -502,10 +807,39 @@ pub fn a_group_whose_mates_hold_two_sets_gives_nothing_and_says_why_test() -> Ni
   assert reason_of(candidate: looking(mates: [claws, list.reverse(claws)]))
     == GroupHoldsSeveralSets
     as "the same spells in another order are another set: the order is part of the set"
+  let classed_derived =
+    judged(candidate: classed(looking(mates: [claws, [5649]])))
+  assert no_strike_reasons(derived: classed_derived) == [NoStrike(class: Prop)]
+    as "a class creature in a group of two sets never strikes (Jim 2026-12-04: 12644)"
+  assert classed_derived.punching == [] && classed_derived.guesses == []
+    as "and keeps no punch reason"
 }
 
 pub fn a_creature_with_no_retail_look_mate_keeps_the_punch_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The class is not widened: a creature one race or archetype off a class's is no class
+  // creature and keeps the reason it has, while a prop with the same row is told no strike.
+  list.each(
+    [#(36, 25), #(270, 25), #(258, 25), #(261, 25), #(69, 28), #(69, 30)],
+    fn(cells) {
+      let neighbour = class_candidate(race: cells.0, archetype: cells.1)
+      assert neighbour.no_strike_class == None
+        as {
+          "race "
+          <> int.to_string(cells.0)
+          <> " archetype "
+          <> int.to_string(cells.1)
+          <> " is no class"
+        }
+      assert reason_of(candidate: neighbour) == NoRetailGroupMate
+        as "a neighbour of the class keeps the punch"
+    },
+  )
+  assert no_strike_reasons(
+      judged(candidate: class_candidate(race: 37, archetype: 25)),
+    )
+    == [NoStrike(class: Prop)]
+    as "a prop with the same row never strikes"
   let tables = fixture_tables.shared()
   let punched = fn(tables, rows) {
     let derived = planned_with(tables:, rows:, creatures: [look_candidate])
@@ -661,6 +995,7 @@ pub fn a_look_share_set_a_creature_cannot_strike_with_is_dropped_and_counted_tes
         spawns: 1,
       ),
     ],
+    no_strike: [],
   ) = derived
     as "the refused set leaves the punch and names the spell"
   assert string.contains(rule, "34062")
@@ -677,6 +1012,7 @@ pub fn a_look_share_set_a_creature_cannot_strike_with_is_dropped_and_counted_tes
   let assert creature_attack_guess.Derived(
     guesses: [],
     punching: [Punch(reason: GuessRefused(spell4_id: 34_062, ..), ..)],
+    no_strike: [],
   ) = creature_attack_guess.judge(candidates: [staff_with_mates], tables:)
     as "a staff holder whose own guess is refused keeps the punch and does not take the claws of its look group"
   Nil
@@ -751,7 +1087,50 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   assert list.map(derived.guesses, fn(guess) { guess.basis })
     |> list.contains(LookShare(group_id: look_group, mates: 2))
     as "the look-share guesses name the group and its two retail creatures"
-  let lines = string.join(creature_attack_guess.report(derived:), "\n")
+  // Class creatures among them: each is in exactly one list, the no-strike ones in the order
+  // of the candidates with their spawn counts.
+  let class_at = fn(id, factions) {
+    Candidate(
+      ..classed(candidate(held: NothingHeld)),
+      creature_id: id,
+      spawn_factions: factions,
+    )
+  }
+  let mixed =
+    creature_attack_guess.judge(
+      candidates: [
+        class_at(903, [248, 248]),
+        Candidate(..class_at(902, [248]), summoned_only: True),
+        candidate(held: weapon(folder: "Staff")),
+        class_at(901, [248]),
+        class_at(904, [219]),
+        looking(mates: []),
+      ],
+      tables: fixture_tables.shared(),
+    )
+  assert mixed.no_strike
+    == [
+      Punch(creature_id: 903, reason: NoStrike(class: Prop), spawns: 2),
+      Punch(creature_id: 901, reason: NoStrike(class: Prop), spawns: 1),
+    ]
+    as "the no-strike creatures come in the candidates' order, once each, with their spawns"
+  assert list.map(mixed.punching, fn(punch) {
+      #(punch.creature_id, punch.reason)
+    })
+    == [
+      #(902, Summoned),
+      #(904, NoPlayerCanAttack),
+      #(look_candidate, NoRetailGroupMate),
+    ]
+    as "a summoned-only class creature stays Summoned, a Friendly one NoPlayerCanAttack"
+  assert list.map(mixed.guesses, fn(guess) { guess.creature_id })
+    == [staff_holder]
+    as "and the staff holder is guessed: each creature is in one list"
+  let lines =
+    string.join(
+      creature_attack_guess.report(derived:, kill_named: set.new()),
+      "\n",
+    )
   list.each(derived.punching, fn(punch) {
     assert string.contains(
       lines,
@@ -815,6 +1194,7 @@ pub fn a_named_creature_with_no_spawn_takes_the_guess_of_its_held_weapon_test() 
         ),
       ],
       punching: [],
+      no_strike: [],
     )
     as "the claws' pair, #1 then #2, with no spawn counted"
 }
@@ -831,9 +1211,13 @@ pub fn a_named_creature_no_player_can_attack_keeps_the_punch_test() -> Nil {
       factions: creature_faction.none(),
     )
   assert derived
-    == creature_attack_guess.Derived(guesses: [], punching: [
-      Punch(creature_id: 14_395, reason: NoPlayerCanAttack, spawns: 0),
-    ])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: 14_395, reason: NoPlayerCanAttack, spawns: 0),
+      ],
+      no_strike: [],
+    )
     as "no player can attack it at its own faction, so it punches, with no spawn counted"
 }
 
@@ -853,9 +1237,13 @@ pub fn a_creature_with_stored_spawns_and_an_objective_is_judged_once_test() -> N
       factions: creature_faction.none(),
     )
   assert derived
-    == creature_attack_guess.Derived(guesses: [], punching: [
-      Punch(creature_id: staff_holder, reason: NoPlayerCanAttack, spawns: 2),
-    ])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: staff_holder, reason: NoPlayerCanAttack, spawns: 2),
+      ],
+      no_strike: [],
+    )
     as "one verdict, read from the two stored spawns' factions and not from its own: named and spawned is not judged twice"
   let spawned =
     planned_named(
@@ -925,10 +1313,76 @@ pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
       factions: creature_faction.none(),
     )
   assert derived
-    == creature_attack_guess.Derived(guesses: [], punching: [
-      Punch(creature_id: staff_holder, reason: TakesNoPartInCombat, spawns: 0),
-    ])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: staff_holder, reason: TakesNoPartInCombat, spawns: 0),
+      ],
+      no_strike: [],
+    )
     as "it is counted as taking no part in combat, with no spawn"
+}
+
+pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 28256 (flags bit 0, faction 962) is the creature of the reward pane of the kill
+  // table's QuestObjective 14676 and 14681: with the row accepted it is kill-named, so it takes
+  // part in combat and the guess judges it; with no row it takes no part (a player cannot
+  // target it, and no retail row gives it an attack).
+  let tables = fixture_tables.shared()
+  let planned = fn(kills, rows) {
+    creature_attack_guess.plan_of_rows(
+      tables:,
+      kills:,
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: rows,
+      retail_rows: rows,
+      spawn_rows: [],
+      named: set.from_list([28_256]),
+      factions: creature_faction.none(),
+    )
+  }
+  assert planned(set.new(), [])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
+      ],
+      no_strike: [],
+    )
+    as "with no kill row it is reported as taking no part in combat"
+  let judged = planned(set.from_list([14_676]), [])
+  assert !list.contains(
+    judged.punching,
+    Punch(creature_id: 28_256, reason: TakesNoPartInCombat, spawns: 0),
+  )
+    as "with the kill row accepted it is no longer reported as taking no part in combat"
+  assert judged
+    == creature_attack_guess.Derived(
+      guesses: [
+        Guess(
+          creature_id: 28_256,
+          spells: [32_867, 32_868],
+          basis: HeldWeapon(creature_attack_guess.TwoHandSword),
+          spawns: 0,
+          apart: Some(creature_attack_guess.KillNamedUntargetable),
+        ),
+      ],
+      punching: [],
+      no_strike: [],
+    )
+    as "it is judged: the held two-hand sword's guess, set apart as kill-named and untargetable"
+  let with_row =
+    list.flat_map([28_256], fn(creature_id) {
+      creature_attack_guess.rows_of(creature_id:, spells: claws)
+    })
+  assert planned(set.from_list([14_676]), with_row).punching
+    == [Punch(creature_id: 28_256, reason: HasRow, spawns: 0)]
+    as "with a retail row it stays HasRow, as before"
+  assert planned(set.new(), with_row).punching
+    == [Punch(creature_id: 28_256, reason: HasRow, spawns: 0)]
+    as "and with no kill row too: no change"
 }
 
 pub fn a_turret_with_no_spawn_gets_the_turret_outcome_test() -> Nil {
@@ -948,8 +1402,42 @@ pub fn a_turret_with_no_spawn_gets_the_turret_outcome_test() -> Nil {
       rows: [],
       factions: creature_faction.none(),
     )
-    == creature_attack_guess.Derived(guesses: [], punching: [])
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [])
     as "a named Turret with no spawn is neither guessed nor counted as punching"
+  // A prop that is a Turret is left out the same way; the same prop that is not one never
+  // strikes.
+  use tables <- fixture_tables.changes(edits: [
+    #("Creature2", look_candidate, [#("unitRaceId", Integer(37))]),
+  ])
+  let prop_named = fn(tables) {
+    planned_named(
+      tables:,
+      named: [look_candidate],
+      spawns: [],
+      rows: [],
+      factions: creature_faction.Factions(
+        by_creature: dict.from_list([#(look_candidate, hostile_faction)]),
+      ),
+    )
+  }
+  assert prop_named(tables).no_strike
+    == [
+      Punch(
+        creature_id: look_candidate,
+        reason: NoStrike(class: Prop),
+        spawns: 0,
+      ),
+    ]
+    as "a prop that is no Turret never strikes"
+  use tables <- fixture_tables.changes(edits: [
+    #("Creature2", look_candidate, [
+      #("unitRaceId", Integer(37)),
+      #("CreationTypeEnum", Integer(13)),
+    ]),
+  ])
+  assert prop_named(tables)
+    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [])
+    as "a turret-row prop is in none of guesses, punching and no_strike"
 }
 
 pub fn the_look_share_and_species_word_rules_judge_a_creature_with_no_spawn_test() -> Nil {

@@ -11,6 +11,7 @@
 //// - A character with no saved place is world 0 (tools/add_character).
 
 import bots/game_client
+import bots/login_client.{Ports}
 import bots/sitting_bot.{Place}
 import bots/sitting_bot/ability
 import genesis_prime/data/message/float32
@@ -30,6 +31,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/result
 import pog
 import support/character_support
 import support/database_support
@@ -754,4 +756,71 @@ pub fn a_bot_run_after_a_prepare_run_changes_no_row_of_the_prepared_character_be
     as "a bot nothing prepared is refused, not made"
   assert count(pool, "character where name = 'Nobody Here'") == 0
     as "and nothing is made for it"
+}
+
+pub fn the_sitting_bots_ports_option_reads_three_ports_or_the_clients_own_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let near = ["--near", "Jim"]
+  // The expected ports are the client's own, which the server's listeners default to (STS
+  // 6600, auth 23115, game 24000), or what the option says.
+  let rows = [
+    #(
+      near,
+      Ok(Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000)),
+      "no option: the client's own ports",
+    ),
+    #(
+      list.append(near, ["--ports", "16600,33115,34000"]),
+      Ok(Ports(sts_port: 16_600, auth_port: 33_115, game_port: 34_000)),
+      "three numbers, in the order STS, auth, game",
+    ),
+    #(
+      list.append(["--ports", "1,65535,2"], near),
+      Ok(Ports(sts_port: 1, auth_port: 65_535, game_port: 2)),
+      "1 and 65535 are ports, whatever the order of the options",
+    ),
+    #(
+      list.append(near, ["--ports", "16600,33115"]),
+      Error(sitting_bot.NotPorts(text: "16600,33115")),
+      "two numbers are not three ports",
+    ),
+    #(
+      list.append(near, ["--ports", "16600,33115,34000,1"]),
+      Error(sitting_bot.NotPorts(text: "16600,33115,34000,1")),
+      "four numbers are not three ports",
+    ),
+    #(
+      list.append(near, ["--ports", "a,b,c"]),
+      Error(sitting_bot.NotPorts(text: "a,b,c")),
+      "a word is not a port",
+    ),
+    #(
+      list.append(near, ["--ports", "0,33115,34000"]),
+      Error(sitting_bot.NotPorts(text: "0,33115,34000")),
+      "port 0 is not a port the client connects to",
+    ),
+    #(
+      list.append(near, ["--ports", "16600,33115,65536"]),
+      Error(sitting_bot.NotPorts(text: "16600,33115,65536")),
+      "65536 does not fit 16 bits",
+    ),
+    #(
+      list.append(near, ["--ports", "1,2,3", "--ports", "4,5,6"]),
+      Error(sitting_bot.PortsTwice),
+      "two --ports options are refused, not the last taken",
+    ),
+    #(
+      list.append(near, ["--ports"]),
+      Error(sitting_bot.MissingValue(flag: "--ports")),
+      "--ports with no value",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(arguments, expected, reason) = row
+    assert result.map(sitting_bot.parse_arguments(arguments), fn(options) {
+        options.ports
+      })
+      == expected
+      as reason
+  })
 }
