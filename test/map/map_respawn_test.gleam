@@ -630,6 +630,53 @@ pub fn a_snapshot_a_broadcast_and_a_relay_of_the_life_that_expired_are_dropped_i
     as "a dormant spawn drops them"
 }
 
+pub fn the_erase_of_a_creature_that_is_removed_and_stands_again_is_not_written_onto_its_next_life_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The kill's erase of a threat entry (0x90a 0) is a broadcast of the creature's life. The
+  // creature that died sends it before its `Expired`; a copy that reaches the map after the
+  // next life starts is dropped with the life's other news (the life it carries is not the
+  // spawn's), so the next life's creature is not shown an entry it never held.
+  let erase = fn(unit_id, life) {
+    map_message.Broadcast(
+      unit_id:,
+      life:,
+      news: unit_news.PeerNews(
+        unit_id:,
+        news: unit_news.Threat(other_unit_id: 10, threat: 0),
+      ),
+    )
+  }
+  let relayed = fn(state, tells: List(map_message.Message), at_ms) {
+    let #(_, relays) =
+      list.fold(tells, #(state, 0), fn(held, tell) {
+        let #(state, relays) = held
+        let #(state, taken) =
+          spawns.feed(
+            state:,
+            at_ms:,
+            event: step.OwnEvent(step.Told(message: tell)),
+          )
+        #(state, relays + spawns.relays_sent(taken))
+      })
+    relays
+  }
+  let live = seen_by_two()
+  let #(unit_id, life) = spawns.creature_of(state: live, spawn: 1)
+  let generation = spawns.generation_of(state: live, spawn: 1, connection: 1)
+  let assert [#(_, snapshot), ..] = tells_of(unit_id:, life:, generation:)
+  // The snapshot of the generation the relation awaits is taken first: the news after it is
+  // the relation's to relay.
+  assert relayed(live, [snapshot, erase(unit_id, life)], 6500) == 2
+    as "the erase of the live life reaches the viewer, after its snapshot"
+  let #(respawning, _, _) = respawning()
+  assert relayed(respawning, [erase(unit_id, life)], 7500) == 0
+    as "the erase of a life that has ended is dropped while the spawn waits to respawn"
+  let #(next_life, _) =
+    spawns.creature_ended(state: respawning, at_ms: 7100, watch: WatchId(life))
+  assert relayed(next_life, [erase(unit_id, life)], 7500) == 0
+    as "the erase of the old life is not written onto the next life"
+}
+
 pub fn a_respawn_that_does_not_start_leaves_the_spawn_failed_for_the_run_and_tells_no_player_anything_test() -> Nil {
   use <- owned_test.run(5000)
   // Two Dagun spawns: the second is 1,900 units from the first, out of sight of a player

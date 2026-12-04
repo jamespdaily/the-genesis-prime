@@ -3343,12 +3343,7 @@ fn leash(
     state,
     list.flatten([
       closed,
-      list.map(entries, fn(entry) {
-        ToViewers(unit_news.Threat(
-          other_unit_id: { entry.1 }.unit_id,
-          threat: 0,
-        ))
-      }),
+      erased(entries:),
       [
         ToViewers(unit_news.CombatState(in_combat: False)),
         RestoreHealth,
@@ -3579,8 +3574,8 @@ fn charge_broken(
 }
 
 /// The creature died: its path frozen where it fell and its viewers placed there
-/// when they still run it, out of combat (0x89a 0), each threatened player told
-/// `Released`, and an open round's cast finished.
+/// when they still run it, each threat entry erased (0x90a 0), out of combat (0x89a 0),
+/// each threatened player told `Released`, and an open round's cast finished.
 fn killed(
   state state: State,
   fighter fighter: Fighter,
@@ -3620,6 +3615,7 @@ fn killed(
         list.flatten([
           placed,
           finished,
+          erased(entries: unit_address.sorted_entries(threat)),
           [ToViewers(unit_news.CombatState(in_combat: False))],
           list.map(unit_address.sorted_entries(threat), fn(entry) {
             ToPlayer(to: entry.0, told: Released(unit_id: fighter.unit_id))
@@ -3629,6 +3625,16 @@ fn killed(
     }
     Resting | Returning(..) -> #(State(..state, status: Resting), placed)
   }
+}
+
+/// Each threat entry erased for every viewer (0x90a with a threat of 0: the client erases an
+/// entry only so, `0x14045bdc0`, and shows the unit Hostile while an entry holds the player
+/// with a non-zero threat, `0x14045a950`), in the order of the entries. The leash and the death
+/// send them, each before the creature's combat flag goes out.
+fn erased(entries entries: List(#(UnitAddress, Threat))) -> List(Effect) {
+  list.map(entries, fn(entry) {
+    ToViewers(unit_news.Threat(other_unit_id: { entry.1 }.unit_id, threat: 0))
+  })
 }
 
 /// What stopped the creature's run is over (the last state that held it ended, or its
