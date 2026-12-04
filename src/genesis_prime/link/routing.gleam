@@ -87,6 +87,7 @@ import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/scanbot_request
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper
+import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/trade_cancel
@@ -440,6 +441,7 @@ const table = [
   ),
   Row(dash.message_id, InsideWorldMessage, Dash, Unit, [], [AtWorld]),
   Row(dash_press.message_id, InsideWorldMessage, DashPress, Unit, [], [AtWorld]),
+  Row(sprint.message_id, InsideWorldMessage, Sprint, Unit, [], [AtWorld]),
   Row(
     action_set_save.message_id,
     InsideWorldMessage,
