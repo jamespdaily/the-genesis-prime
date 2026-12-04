@@ -15,8 +15,11 @@
 //// - The client lifts onto the ground a unit at most 2 below it (`unit.ground_lift`).
 //// - A ring slot's height: `terrain.height_at` there when it can be, else the marker's own.
 //// - Place in the circle is the server's choice: the count dealt to the markers one at a time.
-//// - One at the centre; k on the half-radius ring at angles 2 pi s / k, facing the centre.
+//// - One at the centre; k on a ring at angles 2 pi s / k, facing the centre (`ring_radius`:
+////   half the marker's radius, widened so that k units stand a metre apart, a marked guess).
 //// - A shared marker stands one set: each creature as many as the largest count asked of it.
+//// - One quest's kill and click objectives that name one creature at one marker stand it
+////   once, for the larger count: a click want a kill stand of its quest serves is dropped.
 //// - A creature stands with what `spawn.creature_row` gives its Creature2 row.
 //// - A placed id: `first_placed_id` + rank of (kind, marker, creature, nth) (`rank_space`).
 //// - The load refuses a stored row whose id is at or above `first_placed_id` (`refusals`).
@@ -227,7 +230,12 @@ type Marker {
 /// a Creature2 row, the markers with a row in a world with a stored spawn, and its
 /// count.
 type Job {
-  Job(creatures: List(Creature2), markers: List(Marker), count: Int)
+  Job(
+    objective_id: Int,
+    creatures: List(Creature2),
+    markers: List(Marker),
+    count: Int,
+  )
 }
 
 /// The rows to stand for the kill objectives, given the rows the stored spawn
@@ -266,12 +274,14 @@ pub fn place(
     |> list.filter_map(fn(pair) { option.to_result(pair.0, Nil) })
   let held = held_by(stored:, kinds:)
   let looks = spawn.looks(tables:)
+  let job_stands = list.map(jobs, fn(job) { #(job, stands_of(job:, held:)) })
   let stands =
-    jobs
-    |> list.flat_map(fn(job) { stands_of(job:, held:) })
+    job_stands
+    |> list.flat_map(fn(pair) { pair.1 })
     |> combined
+  let kill_units = kill_units(tables:, job_stands:)
   let #(click_stands, click_skipped, unread_links) =
-    click_stands(tables:, clicks:, worlds:, stored:)
+    click_stands(tables:, clicks:, worlds:, stored:, kill_units:)
   let #(talk_stands, stand_skipped) =
     talk_stands(tables:, worlds:, stored: stored_creatures(stored:))
   let collect = collect_stands(tables:, worlds:, stored:)
@@ -341,18 +351,95 @@ pub type Ask {
 /// The units each quest needs of each creature at each marker, by (quest, marker, creature):
 /// the largest count among that quest's objectives that name it, not the sum.
 pub fn units_needed(asks asks: List(Ask)) -> Dict(#(Int, Int, Int), Int) {
-  let _ = asks
-  dict.new()
+  list.fold(asks, dict.new(), fn(needed, ask) {
+    dict.upsert(
+      needed,
+      #(ask.quest_id, ask.marker_id, ask.creature_id),
+      fn(held) { int.max(option.unwrap(held, 0), ask.units) },
+    )
+  })
 }
 
+/// The units the kill stands of these jobs place, by (quest, marker, creature): each
+/// creature of a stand is as many units as the stand holds it, for each quest the job's
+/// objective is one of.
+fn kill_units(
+  tables tables: table_store.Tables,
+  job_stands job_stands: List(#(Job, List(Stand))),
+) -> Dict(#(Int, Int, Int), Int) {
+  let quests = quests_of_objectives(tables:)
+  list.flat_map(job_stands, fn(pair) {
+    let #(job, stands) = pair
+    let quest_ids = result.unwrap(dict.get(quests, job.objective_id), [])
+    list.flat_map(stands, fn(stand) {
+      list.group(stand.creatures, fn(creature) { creature.id })
+      |> dict.to_list
+      |> list.flat_map(fn(held) {
+        list.map(quest_ids, fn(quest_id) {
+          Ask(
+            quest_id:,
+            marker_id: stand.marker.row.id,
+            creature_id: held.0,
+            units: list.length(held.1),
+          )
+        })
+      })
+    })
+  })
+  |> units_needed
+}
+
+/// The quests each objective is one of, by the objective's id.
+fn quests_of_objectives(
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(Int)) {
+  list.fold(quest2.all(tables), dict.new(), fn(by_objective, quest) {
+    list.fold(
+      quest_row.objective_ids(quest:),
+      by_objective,
+      fn(by_objective, objective_id) {
+        dict.upsert(by_objective, objective_id, fn(held) {
+          [quest.id, ..option.unwrap(held, [])]
+        })
+      },
+    )
+  })
+}
+
+/// Whether the kill stands already place the want's creature at its marker for a quest
+/// its objective is one of: that quest's objectives name the creature at the marker once,
+/// and one unit serves them all.
+fn served_by_kill(
+  want want: Want,
+  quests quests: Dict(Int, List(Int)),
+  kill_units kill_units: Dict(#(Int, Int, Int), Int),
+) -> Bool {
+  result.unwrap(dict.get(quests, want.objective_id), [])
+  |> list.any(fn(quest_id) {
+    dict.has_key(kill_units, #(quest_id, want.marker_id, want.creature.id))
+  })
+}
+
+/// The least distance between two units of one creature, a server's marked guess: 260 of the
+/// 15,671 stored retail rows (1.7 percent) have a sibling of the same creature within 1 m,
+/// and the 5th percentile of the gap is 1.7 m.
+const least_gap = 1.0
+
 /// The radius of a marker's ring of `slots` slots: the larger of half the marker's radius and
-/// the radius at which the slots stand at least `least_gap` apart.
+/// the radius at which the slots stand at least `least_gap` apart (the chord of 2 pi / slots
+/// of that radius), and none for the one slot that stands at the centre.
 pub fn ring_radius(
   marker_radius marker_radius: Float,
   slots slots: Int,
 ) -> Float {
-  let _ = slots
-  marker_radius /. 2.0
+  case slots {
+    n if n <= 1 -> 0.0
+    _ ->
+      float.max(
+        marker_radius /. 2.0,
+        least_gap /. { 2.0 *. maths.sin(maths.pi() /. int.to_float(slots)) },
+      )
+  }
 }
 
 /// The rows of these stands, each want a row of its creature at the slot after those `taken`
@@ -516,7 +603,13 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
     |> list.filter_map(fn(pair) { option.to_result(pair.0, Nil) })
     |> list.fold(dict.new(), job_sizes)
   let click_sizes =
-    click_stands(tables:, clicks: every_type_5, worlds:, stored: []).0
+    click_stands(
+      tables:,
+      clicks: every_type_5,
+      worlds:,
+      stored: [],
+      kill_units: dict.new(),
+    ).0
     |> list.flat_map(fn(stand) {
       list.map(stand.wants, fn(want) {
         #(stand.marker.row.id, want.creature.id)
@@ -707,7 +800,8 @@ type Want {
 }
 
 /// The click targets to stand, marker by marker in marker id order, and the pairs that
-/// were not placed. Every creature that `objective_link.links` ties to a type 5 or 32
+/// were not placed. A creature a kill stand of the same quest already stands at the marker
+/// serves the click (`served_by_kill`) and is not stood again. Every creature that `objective_link.links` ties to a type 5 or 32
 /// objective with a marker is wanted at each marker. A stored row of the creature of
 /// any unit type serves the one marker it stands nearest in its own world, and a
 /// marker no row serves gets the creature, as the unit type its
@@ -720,10 +814,11 @@ fn click_stands(
   clicks clicks: Set(Int),
   worlds worlds: Set(Int),
   stored stored: List(Row),
+  kill_units kill_units: Dict(#(Int, Int, Int), Int),
 ) -> #(List(ClickStand), List(Skipped), List(UnreadLink)) {
   let #(linked_pairs, unread_links) = click_pairs(tables:)
   let pairs = list.append(linked_pairs, pane_pairs(tables:, clicks:))
-  let wanted = wanted(tables:, pairs:, worlds:, stored:)
+  let wanted = wanted(tables:, pairs:, worlds:, stored:, kill_units:)
   #(wanted.stands, wanted.skipped, unread_links)
 }
 
@@ -747,6 +842,7 @@ fn wanted(
   pairs pairs: List(#(Int, Creature2, Int)),
   worlds worlds: Set(Int),
   stored stored: List(Row),
+  kill_units kill_units: Dict(#(Int, Int, Int), Int),
 ) -> Wanted {
   let #(wants, marker_skips) =
     list.map(pairs, fn(pair) {
@@ -758,9 +854,11 @@ fn wanted(
     })
     |> partitioned
   let served = served_by(stored:, wants:)
+  let quests = quests_of_objectives(tables:)
   let unserved =
     list.filter(wants, fn(want) {
       !set.contains(served, #(want.creature.id, want.marker_id))
+      && !served_by_kill(want:, quests:, kill_units:)
     })
   let #(stands, not_started) = stands_of_wants(wants: unserved)
   Wanted(
@@ -781,7 +879,13 @@ fn collect_stands(
   stored stored: List(Row),
 ) -> Wanted {
   let #(linked, _) = linked_objectives(tables:, reading: Collecting)
-  wanted(tables:, pairs: marked_pairs(linked:), worlds:, stored:)
+  wanted(
+    tables:,
+    pairs: marked_pairs(linked:),
+    worlds:,
+    stored:,
+    kill_units: dict.new(),
+  )
 }
 
 /// The stands of these wants, marker by marker in marker id order, each creature once at a
@@ -1241,7 +1345,12 @@ fn plan(
       let job = case rows, markers {
         [], _ | _, [] -> None
         _, _ ->
-          option.Some(Job(creatures: rows, markers:, count: objective.count))
+          option.Some(Job(
+            objective_id: objective.id,
+            creatures: rows,
+            markers:,
+            count: objective.count,
+          ))
       }
       #(job, list.flatten([no_group, no_rows, marker_skips]))
     }
@@ -1393,23 +1502,35 @@ fn stands_in_world(
 const ground_lift_reach = 2.0
 
 /// The place of slot `slot` of the `slots` a marker's ring holds: the marker's own
-/// place for one, else a point of the circle of half its radius, facing the centre.
-/// Positions and the facing are 32-bit floats, as a row's are. A ring slot stands at
-/// the ground read at its point when the marker's centre stands on the ground (the
-/// marker's height within the client's lift of the ground read at its centre) and
-/// the ground has a read at the point; any other slot keeps the marker's height.
+/// place for one, else a point of its ring (`ring_radius`), facing the centre.
+/// Positions and the facing are 32-bit floats, as a row's are. Every slot, the single
+/// centre one included, stands at the ground read at its point when the marker's centre
+/// stands on the ground (the marker's height within the client's lift of the ground read
+/// at its centre) and the ground has a read at the point; any other slot keeps the
+/// marker's height.
 fn slot_place(
   marker marker: Marker,
   slot slot: Int,
   slots slots: Int,
   grounds grounds: Dict(Int, Ground),
 ) -> Place {
+  let centre = marker.place
   case slots {
-    1 -> marker.place
+    1 ->
+      start_place.moved(
+        place: centre,
+        x: start_place.x(centre),
+        y: ring_height(
+          marker:,
+          slot_x: start_place.x(centre),
+          slot_z: start_place.z(centre),
+          grounds:,
+        ),
+        z: start_place.z(centre),
+      )
     _ -> {
       let angle = 2.0 *. maths.pi() *. int.to_float(slot) /. int.to_float(slots)
-      let reach = marker.row.radius /. 2.0
-      let centre = marker.place
+      let reach = ring_radius(marker_radius: marker.row.radius, slots:)
       let slot_x =
         float32.rounded(start_place.x(centre) +. reach *. maths.cos(angle))
       let slot_z =
@@ -1656,7 +1777,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws",
+      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (of the 604 markers with a stand, 89 are more than 2 m above the read, 58 more than 2 m below and 36 have no read; 155 of the 2,095 placed rows have no read at their place)",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
+      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); it widens the ring of five radius-1 markers past their circle (WorldLocation2 18112, 32779, 33429, 38258 and 44702)",
     ),
     gap.Entry(
       area: "Objective creature placement",

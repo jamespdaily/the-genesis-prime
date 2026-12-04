@@ -415,6 +415,8 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
   let held =
     list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
     |> set.from_list
+  let stored_worlds =
+    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
   let by_place =
     list.group(asks, fn(ask: objective_spawn.Ask) {
       #(ask.marker_id, ask.creature_id)
@@ -437,7 +439,9 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
           int.max(most, units)
         })
       case
-        two_in_one_quest && !set.contains(held, #(marker.world_id, creature_id))
+        two_in_one_quest
+        && set.contains(stored_worlds, marker.world_id)
+        && !set.contains(held, #(marker.world_id, creature_id))
       {
         False -> Error(Nil)
         True -> {

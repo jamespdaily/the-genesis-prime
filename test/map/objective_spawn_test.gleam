@@ -1785,7 +1785,9 @@ fn one_objective(
           list.count(placed.rows, fn(row: Row) {
             row.world_id == world_id
             && list.contains(free, row.creature_id)
-            && list.any(own_circles, fn(marker) { stands_in(row:, marker:) })
+            && list.any(own_circles, fn(marker) {
+              stands_in(row:, marker:, slots: crowd_at(placed:, marker:))
+            })
           })
         assert free == [] || own_rows >= objective.count
           as {
@@ -1849,14 +1851,37 @@ fn marker_world(
 }
 
 /// Whether the row stands within the marker's circle, horizontally.
+/// The rows of every kind that stand within 10 m of the marker's centre: the most slots its
+/// ring can hold, the ring being at most 6.4 wide for the 34 of the most crowded real marker.
+fn crowd_at(
+  placed placed: Placed,
+  marker marker: world_location2.WorldLocation2,
+) -> Int {
+  list.count(objective_spawn.rows_of(placed), fn(row: Row) {
+    row.world_id == marker.world_id
+    && distance(
+      across: row.x -. marker.position0,
+      down: row.z -. marker.position2,
+    )
+    <=. 10.0
+  })
+}
+
 fn stands_in(
   row row: Row,
   marker marker: world_location2.WorldLocation2,
+  slots slots: Int,
 ) -> Bool {
   let dx = row.x -. marker.position0
   let dz = row.z -. marker.position2
-  dx *. dx +. dz *. dz
-  <=. { marker.radius +. 0.01 } *. { marker.radius +. 0.01 }
+  // A ring of `slots` slots on a small marker widens past its circle to keep them 1 m apart.
+  let reach =
+    float.max(
+      marker.radius,
+      objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+    )
+    +. 0.01
+  dx *. dx +. dz *. dz <=. reach *. reach
 }
 
 fn result_ok(found: Result(a, Nil)) -> Bool {
@@ -3027,7 +3052,8 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
   // marker 40836 in World 22; quest 5918's 9002 is on TargetGroup 7874 (Creature2 26436) at
   // marker 19699 in World 22 (`table_rows -- QuestObjective 16170 9002`, `-- TargetGroup 6299
   // 7874`, `-- WorldLocation2 40836 19699`). Objective 10256 of quest 6591 is a type 2 kill of
-  // Creature2 51440 on the same pane and marker. Creature2 26436's own link names quest 5918's
+  // Creature2 51440 on the same pane and marker, so one kill row serves both objectives of the
+  // quest and no click row stands. Creature2 26436's own link names quest 5918's
   // objective 8903, a type 12 objective, which names no click target. Objective 6159's pane
   // lists Creature2 16595, which has no activate spell, at marker 12358 in World 51.
   let pyrius = 51_440
@@ -3035,8 +3061,8 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       why: "a click-table row whose creature has no stored spawn gets one at its marker",
       stored: [#(filler, 22)],
-      clicks: [16_170],
-      creature: pyrius,
+      clicks: [9002],
+      creature: 26_436,
       placed: 1,
     )
   let cases = [
@@ -3044,13 +3070,13 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       ..base,
       why: "a stored row of the creature in the marker's world serves it",
-      stored: [#(filler, 22), #(pyrius, 22)],
+      stored: [#(filler, 22), #(26_436, 22)],
       placed: 0,
     ),
     ClickTarget(
       ..base,
       why: "a stored row of the creature in another world serves no marker",
-      stored: [#(filler, 22), #(pyrius, 51)],
+      stored: [#(filler, 22), #(26_436, 51)],
       placed: 1,
     ),
     ClickTarget(
@@ -3061,9 +3087,17 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ),
     ClickTarget(
       ..base,
-      why: "a type 2 and a type 5 row of one pane and marker place the creature once",
+      why: "a type 5 row of a quest whose type 2 row names the creature at the marker stands no click row",
+      clicks: [16_170],
+      creature: pyrius,
+      placed: 0,
+    ),
+    ClickTarget(
+      ..base,
+      why: "a type 2 and a type 5 row of one pane and marker place the creature once, as the kill row",
       clicks: [16_170, 10_256],
-      placed: 1,
+      creature: pyrius,
+      placed: 0,
     ),
     ClickTarget(
       ..base,
@@ -3074,8 +3108,6 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       ..base,
       why: "quest 5918's creature is placed once at the marker of 9002, and its link to the type 12 objective 8903 places none",
-      clicks: [9002],
-      creature: 26_436,
     ),
     ClickTarget(
       why: "a pane creature the client offers no click on is not placed",
@@ -3108,26 +3140,19 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
       kills: set.new(),
       clicks: set.from_list([16_170]),
     )
-  let assert [row] = click_of(placed:, creatures: [pyrius])
-    as "one row of the creature"
-  assert list.length(of_creatures(placed:, creatures: [pyrius])) == 1
-    as "objective 10256's kill row of the same creature and marker stands too"
+  let assert [kill] = of_creatures(placed:, creatures: [pyrius])
+    as "objective 10256's kill row of the creature stands once"
+  assert click_of(placed:, creatures: [pyrius]) == []
+    as "the click objective 16170 of the same quest and marker is served by it"
   let pyrius_marker = the_marker_of(tables:, marker_id: 40_836)
-  list.each(
-    list.append(of_creatures(placed:, creatures: [pyrius]), [row]),
-    fn(on_the_ring) {
-      let dx = on_the_ring.x -. pyrius_marker.position0
-      let dz = on_the_ring.z -. pyrius_marker.position2
-      let assert Ok(across) = float.square_root(dx *. dx +. dz *. dz)
-        as "a sum of squares has a root"
-      assert close(across, pyrius_marker.radius /. 2.0)
-        && close(on_the_ring.y, pyrius_marker.position1)
-        as "the kill row and the click row of one marker stand on its half-radius ring, at its height"
-    },
+  assert stands_at(
+    row: kill,
+    x: pyrius_marker.position0,
+    y: pyrius_marker.position1,
+    z: pyrius_marker.position2,
   )
-  assert shared_places(rows: list.append(placed.rows, placed.click_rows)) == []
-    as "the kill row and the click row of one marker stand on two places"
-  assert row.world_id == 22 && row.area_id == pyrius_marker.world_zone_id
+    as "the one unit stands at the marker's centre"
+  assert kill.world_id == 22 && kill.area_id == pyrius_marker.world_zone_id
     as "the marker's world and zone"
   // Quest 5918's creature 26436 has no kill objective at its marker 19699, so its
   // click row is the marker's only one and stands at the marker's centre.
@@ -3538,12 +3563,17 @@ fn collected(
 fn on_the_ring_of(
   row row: Row,
   marker marker: world_location2.WorldLocation2,
+  slots slots: Int,
 ) -> Bool {
   let dx = row.x -. marker.position0
   let dz = row.z -. marker.position2
   let assert Ok(across) = float.square_root(dx *. dx +. dz *. dz)
     as "a sum of squares has a root"
-  close(across, marker.radius /. 2.0) && close(row.y, marker.position1)
+  close(
+    across,
+    objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+  )
+  && close(row.y, marker.position1)
 }
 
 pub fn a_collect_objectives_linked_creature_stands_at_its_marker_test() -> Nil {
@@ -3595,7 +3625,8 @@ pub fn every_marker_of_a_linked_collect_objective_gets_its_placement_test() -> N
   assert list.length(both) == 6 as "two creatures at each of three markers"
   list.each([8406, 8407, 8408], fn(marker_id) {
     let marker = the_marker_of(tables:, marker_id:)
-    let at_marker = list.filter(both, fn(row) { on_the_ring_of(row:, marker:) })
+    let at_marker =
+      list.filter(both, fn(row) { on_the_ring_of(row:, marker:, slots: 2) })
     assert list.map(at_marker, fn(row) { row.creature_id }) == [12_209, 12_328]
       as "each creature of the pane takes a slot of the marker's ring, 12209 first"
   })
@@ -3605,7 +3636,9 @@ pub fn every_marker_of_a_linked_collect_objective_gets_its_placement_test() -> N
   let alone = click_of(placed:, creatures: [11_898, 11_899, 11_900])
   let shared = the_marker_of(tables:, marker_id: 8527)
   assert list.length(alone) == 3
-    && list.all(alone, fn(row) { on_the_ring_of(row:, marker: shared) })
+    && list.all(alone, fn(row) {
+      on_the_ring_of(row:, marker: shared, slots: 3)
+    })
     as "the three creatures stand on the ring of marker 8527 in World 22"
   list.each([#(4652, 8652), #(4653, 8653), #(4654, 8654)], fn(pair) {
     assert list.contains(
