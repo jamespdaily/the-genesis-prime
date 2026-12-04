@@ -119,9 +119,96 @@ fn names(schema: Schema) -> Names {
 /// module's variant, as its argument's text with its fields named.
 pub fn inside(text text: String, names names: Names) -> String {
   case value(string.to_graphemes(text)) {
-    Ok(#(Call(arguments: [argument], ..), [])) -> render(argument, names)
+    Ok(#(Call(arguments: [argument], ..), [])) ->
+      render(argument, names, Everything)
     Ok(#(_, _)) | Error(Nil) -> text
   }
+}
+
+/// What a message's fields are, as far as the client's reader requires them:
+/// the name of the message's record and each of its fields in order, with its
+/// value as `inside` shows it, but with every field the client reads and
+/// discards (`unread_N`, here and in every record inside) left out. `Error(Nil)`
+/// when the text is no dispatch variant of one record.
+pub fn required(
+  text text: String,
+  names names: Names,
+) -> Result(#(String, List(#(String, String))), Nil) {
+  case value(string.to_graphemes(text)) {
+    Ok(#(Call(arguments: [Call(head:, arguments:)], ..), [])) -> {
+      let fields = dict.get(names.by_type, head) |> result.unwrap([])
+      let named = case list.length(fields) == list.length(arguments) {
+        True ->
+          list.map2(fields, arguments, fn(field, argument) {
+            #(field.name, argument, field)
+          })
+        False ->
+          list.index_map(arguments, fn(argument, index) {
+            #(
+              "argument_" <> int.to_string(index),
+              argument,
+              Shown(name: "", form: Plain),
+            )
+          })
+      }
+      Ok(#(
+        head,
+        list.filter_map(named, fn(entry) {
+          let #(name, argument, field) = entry
+          case is_unread(name) {
+            True -> Error(Nil)
+            False ->
+              Ok(#(
+                name,
+                render_field(
+                  node: argument,
+                  form: field.form,
+                  names:,
+                  detail: Required,
+                ),
+              ))
+          }
+        }),
+      ))
+    }
+    Ok(#(Call(arguments: [Word(text: head)], ..), [])) -> Ok(#(head, []))
+    Ok(#(_, _)) | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// Whether a field's name is one the schema gives a field the client's reader
+/// reads and discards: `unread_` and the number of its place.
+pub fn is_unread(name name: String) -> Bool {
+  case string.split_once(name, "unread_") {
+    Ok(#("", digits)) ->
+      digits != "" && list.all(string.to_graphemes(digits), is_digit)
+    Ok(#(_, _)) | Error(Nil) -> False
+  }
+}
+
+fn is_digit(character: String) -> Bool {
+  list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], character)
+}
+
+/// Each field of a message or record the schema holds that `required` leaves
+/// out, as the generated type's name and the field's name, sorted.
+pub fn unread_fields(names names: Names) -> List(#(String, String)) {
+  dict.to_list(names.by_type)
+  |> list.flat_map(fn(entry) {
+    list.filter_map(entry.1, fn(field) {
+      case is_unread(field.name) {
+        True -> Ok(#(entry.0, field.name))
+        False -> Error(Nil)
+      }
+    })
+  })
+  |> list.sort(fn(a, b) { string.compare(a.0 <> "." <> a.1, b.0 <> "." <> b.1) })
+}
+
+/// How much of a record is shown.
+type Detail {
+  Everything
+  Required
 }
 
 /// A value of the inspected text, read.
@@ -217,21 +304,35 @@ fn word(
   }
 }
 
-fn render(node: Node, names: Names) -> String {
+fn render(node: Node, names: Names, detail: Detail) -> String {
   case node {
     Word(text:) -> text
     ListOf(items:) ->
-      "[" <> string.join(list.map(items, render(_, names)), ", ") <> "]"
+      "[" <> string.join(list.map(items, render(_, names, detail)), ", ") <> "]"
     Call(head:, arguments:) -> {
       let fields = dict.get(names.by_type, head) |> result.unwrap([])
       let shown = case list.length(fields) == list.length(arguments) {
         True ->
           list.map2(fields, arguments, fn(field, argument) {
-            field.name
-            <> ": "
-            <> render_field(node: argument, form: field.form, names:)
+            #(field, argument)
           })
-        False -> list.map(arguments, render(_, names))
+          |> list.filter(fn(entry) {
+            case detail {
+              Everything -> True
+              Required -> !is_unread({ entry.0 }.name)
+            }
+          })
+          |> list.map(fn(entry) {
+            { entry.0 }.name
+            <> ": "
+            <> render_field(
+              node: entry.1,
+              form: { entry.0 }.form,
+              names:,
+              detail:,
+            )
+          })
+        False -> list.map(arguments, render(_, names, detail))
       }
       head <> "(" <> string.join(shown, ", ") <> ")"
     }
@@ -244,6 +345,7 @@ fn render_field(
   node node: Node,
   form form: Form,
   names names: Names,
+  detail detail: Detail,
 ) -> String {
   case form, node {
     FloatBits, Word(text:) -> text <> float_after(text)
@@ -251,7 +353,7 @@ fn render_field(
       "["
       <> string.join(
         list.map(items, fn(item) {
-          render_field(node: item, form: FloatBits, names:)
+          render_field(node: item, form: FloatBits, names:, detail:)
         }),
         ", ",
       )
@@ -263,7 +365,7 @@ fn render_field(
     | Plain, Word(..)
     | Plain, Call(..)
     | Plain, ListOf(..)
-    -> render(node, names)
+    -> render(node, names, detail)
   }
 }
 
@@ -278,24 +380,4 @@ fn float_after(text: String) -> String {
     Ok(held) -> " (" <> float.to_string(held) <> ")"
     Error(Nil) -> ""
   }
-}
-
-/// The fields of a message's text the client's reader requires, as the message's
-/// kind and each field's name and value: not yet written.
-pub fn required(
-  text _text: String,
-  names _names: Names,
-) -> Result(#(String, List(#(String, String))), Nil) {
-  Error(Nil)
-}
-
-/// Whether a field's name is one the schema gives a field the client's reader
-/// reads and discards: not yet written.
-pub fn is_unread(name _name: String) -> Bool {
-  False
-}
-
-/// Each field of the schema that `required` leaves out: none yet.
-pub fn unread_fields(names _names: Names) -> List(#(String, String)) {
-  []
 }

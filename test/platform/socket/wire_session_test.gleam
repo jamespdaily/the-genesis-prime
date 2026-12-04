@@ -245,12 +245,7 @@ fn last_frame_of(kind: String) -> #(Int, BitArray) {
   let assert [found, ..] =
     support.committed_written(rule)
     |> list.filter(fn(written) {
-      case wire_replay.frame_read(written.1, readers(written.0)) {
-        wire_replay.Typed(kind: read, ..) -> read == kind
-        wire_replay.Message(..)
-        | wire_replay.Undecoded(..)
-        | wire_replay.Changed(..) -> False
-      }
+      support.kind_of(written.1, readers(written.0)) == kind
     })
     |> list.reverse
     as { "the committed game connection wrote a " <> kind }

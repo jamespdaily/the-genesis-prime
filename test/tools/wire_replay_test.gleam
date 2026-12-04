@@ -34,7 +34,6 @@ import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/unit_stat.{type UnitStat, UnitStat}
 import genesis_prime/data/message/unit_stat_integer.{UnitStatInteger}
@@ -50,6 +49,8 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/script
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/sight/frames as sight_frames
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -812,23 +813,15 @@ fn entry() -> #(List(BitArray), wire_replay.Reader) {
   #(frames, support.committed_readers(rule:)(hello + 1))
 }
 
-/// The kind of the message a frame holds as the replay reads it, or "" when it
-/// reads as no server message.
-fn kind_of(frame: BitArray, reader: wire_replay.Reader) -> String {
-  case wire_replay.frame_read(frame, reader) {
-    Typed(kind:, ..) -> kind
-    Message(name:, ..) -> name
-    Changed(..) | Undecoded(..) -> ""
-  }
-}
-
 /// The places of the frames of kind `kind` among `frames`.
 fn places_of(
   frames: List(BitArray),
   kind: String,
   reader: wire_replay.Reader,
 ) -> List(Int) {
-  list.index_map(frames, fn(frame, place) { #(place, kind_of(frame, reader)) })
+  list.index_map(frames, fn(frame, place) {
+    #(place, support.kind_of(frame, reader))
+  })
   |> list.filter_map(fn(found) {
     case found.1 == kind {
       True -> Ok(found.0)
@@ -905,11 +898,11 @@ fn edited(
   changed
 }
 
-/// A frame of a server message the committed session lacks, under the key of
-/// `reader`.
+/// A frame of a server message the committed session lacks, built as the server
+/// builds it (`unit/cast/frame`, `unit/sight/frames`), under the key of `reader`.
 fn spell_started_frame(reader: wire_replay.Reader) -> BitArray {
-  let assert Ok(body) =
-    spell_started.encode(SpellStarted(
+  let started =
+    cast_frame.started_frame(start: SpellStarted(
       cast_id: 1,
       spell4_id: 1000,
       root_spell4_id: 1000,
@@ -924,17 +917,16 @@ fn spell_started_frame(reader: wire_replay.Reader) -> BitArray {
       own_cast: 1,
       creature_activate: 0,
     ))
-    as "the spell start encodes"
   support.server_frame(
-    id: spell_started.message_id,
-    body:,
+    id: started.message_id,
+    body: started.body,
     cipher: reader.cipher,
   )
 }
 
 fn spell_go_frame(reader: wire_replay.Reader) -> BitArray {
-  let assert Ok(body) =
-    spell_go.encode(SpellGo(
+  let went =
+    cast_frame.went_frame(go: SpellGo(
       cast_id: 1,
       ignore_cooldown: 0,
       destination: SpellPosition(x: 0, y: 0, z: 0),
@@ -944,21 +936,21 @@ fn spell_go_frame(reader: wire_replay.Reader) -> BitArray {
       missiles: [],
       phase: 0,
     ))
-    as "the spell go encodes"
-  support.server_frame(id: spell_go.message_id, body:, cipher: reader.cipher)
+  support.server_frame(
+    id: went.message_id,
+    body: went.body,
+    cipher: reader.cipher,
+  )
 }
 
 fn properties_frame(reader: wire_replay.Reader) -> BitArray {
-  let assert Ok(body) =
-    unit_properties_changed.encode(
-      UnitPropertiesChanged(unit_id: 1, properties: [
-        UnitProperty(property_id: 1, base: 0, value: 0),
-      ]),
-    )
-    as "the properties encode"
+  let changed =
+    sight_frames.properties_changed_frame(unit_id: 1, properties: [
+      UnitProperty(property_id: 1, base: 0, value: 0),
+    ])
   support.server_frame(
-    id: unit_properties_changed.message_id,
-    body:,
+    id: changed.message_id,
+    body: changed.body,
     cipher: reader.cipher,
   )
 }
@@ -1219,7 +1211,7 @@ pub fn a_field_the_client_reads_and_discards_may_change_test() -> Nil {
     let #(kind, change) = row
     let assert Ok(#(line, frame)) =
       list.find(frames, fn(written) {
-        kind_of(written.1, readers(written.0)) == kind
+        support.kind_of(written.1, readers(written.0)) == kind
       })
       as { "the committed session wrote a " <> kind }
     let reader = readers(line)
@@ -1235,7 +1227,7 @@ pub fn the_recorded_frames_are_matched_in_their_recorded_order_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(recorded, reader) = entry()
   let first = first_place(recorded, "unit_is_player", reader)
-  assert kind_of(
+  assert support.kind_of(
       list.drop(recorded, first + 1) |> list.first |> result.unwrap(<<>>),
       reader,
     )
@@ -1325,7 +1317,8 @@ pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test(
   let assert Ok(#(line, after)) =
     list.find(frames, fn(written) { written.0 > hello })
     as "a frame comes after the client's 0x058F"
-  assert kind_of(after, readers(hello - 1)) != kind_of(after, readers(line))
+  assert support.kind_of(after, readers(hello - 1))
+    != support.kind_of(after, readers(line))
     as "read under the base key it is not what it is under the session key"
 }
 

@@ -677,12 +677,18 @@ pub fn replay_over(
 
 /// A message the client sends in its wrapper, under the base key.
 pub fn sent(id id: Int, body body: BitArray) -> BitArray {
+  wrapped(encrypted_frame.ClientWrapper, id:, body:, cipher: cipher.base())
+}
+
+/// A message `id` with the body `body` in the wrapper of the sender, under `cipher`.
+fn wrapped(
+  wrapper: encrypted_frame.Wrapper,
+  id id: Int,
+  body body: BitArray,
+  cipher cipher: cipher.Cipher,
+) -> BitArray {
   let assert Ok(bytes) =
-    encrypted_frame.wrap(
-      encrypted_frame.ClientWrapper,
-      Frame(message_id: id, body:),
-      cipher.base(),
-    )
+    encrypted_frame.wrap(wrapper, Frame(message_id: id, body:), cipher)
     as "the frame is within the size limit"
   bytes
 }
@@ -753,14 +759,7 @@ pub fn server_frame(
   body body: BitArray,
   cipher cipher: cipher.Cipher,
 ) -> BitArray {
-  let assert Ok(bytes) =
-    encrypted_frame.wrap(
-      encrypted_frame.GameWrapper,
-      Frame(message_id: id, body:),
-      cipher,
-    )
-    as "the frame is within the size limit"
-  bytes
+  wrapped(encrypted_frame.GameWrapper, id:, body:, cipher:)
 }
 
 /// The frame `written` (a message in the game server's wrapper under `cipher`)
@@ -776,6 +775,16 @@ pub fn re_encoded(
   let assert Ok(inner) = encrypted_frame.unwrap(outer:, cipher:)
     as "the written frame opens under the cipher"
   server_frame(id: inner.message_id, body: change(inner.body), cipher:)
+}
+
+/// The kind of the message a frame holds as the replay reads it, or "" when it
+/// reads as no server message.
+pub fn kind_of(frame: BitArray, reader: wire_replay.Reader) -> String {
+  case wire_replay.frame_read(frame, reader) {
+    wire_replay.Typed(kind:, ..) -> kind
+    wire_replay.Message(name:, ..) -> name
+    wire_replay.Changed(..) | wire_replay.Undecoded(..) -> ""
+  }
 }
 
 /// The line of the recording where the client's 0x058F is read on the committed

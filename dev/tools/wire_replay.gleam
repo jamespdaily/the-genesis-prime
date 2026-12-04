@@ -1,6 +1,7 @@
 //// Replays a recorded session (genesis_prime/platform/recording/wire_recording) against the real
-//// server tree and compares the bytes the server writes with the bytes
-//// recorded.
+//// server tree and compares what the server writes with what was recorded: the
+//// fields the client's reader requires of each server message, and the bytes of
+//// the bare network frames.
 ////
 //// ```
 //// a test database ── every migration, then the session's fixture (`prepare`)
@@ -42,15 +43,23 @@
 //// (`refuse_unset_content`, `refuse_other_content`) when a folder is not named or the
 //// manifest of what it loaded differs. A session with none is replayed as it was recorded.
 ////
-//// What is compared is the byte stream the server writes, not how the socket
+//// What is compared is the stream of frames the server writes, not how the socket
 //// cut it into writes, so a replay gives the same result when the server cuts
 //// its writes differently. A write line that holds whole frames is compared as
 //// two sequences, each in order: the bare network frames (ping, pong, close
-//// notice) and the other frames. The client reads a bare frame before it
-//// passes any message on and the cipher advances only on the enveloped frames,
-//// so where a pong stands among the game frames is not compared; a missing,
-//// extra or wrong bare frame, and any change in the order of the other frames,
-//// fail. The client's bytes are sent as the recording holds
+//// notice), byte for byte, and the other frames, each as a server message
+//// decoded under the cipher key its line is written under (the base key up to
+//// the line where the client's 0x058F is read, the session key after it) and
+//// compared by the fields the client's reader requires (`named_fields.required`):
+//// a field the client reads and discards may change. The recorded frames must
+//// all be found, in their recorded order; a frame the server writes that the
+//// recording lacks is tolerated when it decodes as a server message, and is
+//// listed on a line of the replay's output, and fails, naming its id, when it
+//// decodes as none. A required frame not written, a required field that
+//// differs (named), and any change in the order of the recorded frames fail.
+//// Bytes that are not whole frames are compared as streams.
+////
+//// The client's bytes are sent as the recording holds
 //// them, one send for each read line, each only after the shell has taken the
 //// input before it. Each recorded read reaches the rule as one input: the
 //// script gives the shell the byte count of the next recorded read, and the
@@ -76,7 +85,9 @@
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/server_message
 import genesis_prime/link/link as game_link
+import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
@@ -85,6 +96,7 @@ import genesis_prime/platform/recording/wire_recording.{
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/network_message
 import genesis_prime/platform/socket/script.{
@@ -101,6 +113,7 @@ import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/erlang/reference.{type Reference}
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/supervision.{type ChildSpecification}
@@ -110,6 +123,7 @@ import mug
 import pog
 import simplifile
 import tools/log_capture.{type Capture}
+import tools/message_generator
 import tools/named_fields.{type Names}
 import tools/recorded_message
 import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
@@ -178,6 +192,9 @@ pub type Refusal {
     gap_ms: Int,
     lifetime_ms: Int,
   )
+  /// The schema file the messages' field names are read from did not read, so a
+  /// frame cannot be compared by the fields the client requires.
+  SchemaNotRead(failure: message_generator.ReadFailure)
 }
 
 /// What of the loaded content differs from the recording's manifest.
@@ -197,7 +214,7 @@ pub type Decoded {
   /// A frame whose id has no decoder, or bytes that are not a whole frame.
   Undecoded(bytes: BitArray)
   /// A server message as the client's reader requires it: its id, its kind in the
-  /// schema and the fields the client reads, written out.
+  /// schema and the fields the client reads (`named_fields.required`), written out.
   Typed(message_id: Int, kind: String, text: String)
   /// A required field of a server message that differs: the message, the field
   /// and the value this side holds in it.
@@ -295,7 +312,8 @@ pub type Action {
   CloseClientSocket(connection: String, line: Int)
   /// Waits for the server to write the bytes of a write line and compares them:
   /// as a stream, or, when the bytes are whole frames, as the bare frames in
-  /// order and the other frames in order.
+  /// order and the other frames as the client's reader requires them, in order
+  /// (`compare_frames`).
   Expect(connection: String, line: Int, bytes: BitArray)
   /// Waits for the end of the connection, which the closing line says `by`
   /// ended: a client's close has been sent, so only the shell's own end is
@@ -1066,6 +1084,17 @@ type Client {
     buffers: Dict(String, BitArray),
     written: Dict(String, Int),
     unmatched: Dict(String, Unmatched),
+    /// The schema's field names, when a connection of the session carries
+    /// messages the codec reads; `None` compares every frame as bytes.
+    names: Option(Names),
+    /// For each game connection that has a 0x058F read, the line of it and the
+    /// cipher of the session key it holds: the frames the server writes on a
+    /// later line are read under it.
+    session_keys: Dict(String, #(Int, Cipher)),
+    /// The frames the server wrote that the recording lacks and that decode as
+    /// server messages, each with its connection and the line it was waited
+    /// for on: tolerated, and listed when the replay ends.
+    extras: List(#(String, Int, Decoded)),
   )
 }
 
@@ -1091,12 +1120,16 @@ pub fn play_actions(
   ports ports: Dict(String, Int),
   actions actions: List(Action),
 ) -> Result(Nil, Failure) {
+  use names <- result.try(names_of(session:))
   let client =
     Client(
       sockets: dict.new(),
       buffers: dict.new(),
       written: dict.new(),
       unmatched: dict.new(),
+      names:,
+      session_keys: session_keys_of(session:),
+      extras: [],
     )
   let #(result, client) =
     run_actions(session:, replay:, ports:, actions:, client:)
@@ -1105,8 +1138,102 @@ pub fn play_actions(
     Nil
   })
   case result {
-    Ok(Nil) -> final_check(session:, replay:)
+    Ok(Nil) -> {
+      report_extras(client.extras)
+      final_check(session:, replay:)
+    }
     Error(failure) -> Error(failure)
+  }
+}
+
+/// The schema's field names, read when a connection of the session is the auth
+/// or the game connection, whose frames the codec reads.
+fn names_of(session session: Session) -> Result(Option(Names), Failure) {
+  let carries_messages =
+    list.any(session.connections, fn(connection) {
+      list.contains(
+        [auth_connection.rule_name, game_connection.rule_name],
+        connection.recording.header.rule,
+      )
+    })
+  case carries_messages {
+    False -> Ok(None)
+    True ->
+      named_fields.from_schema_file()
+      |> result.map(Some)
+      |> result.map_error(fn(failure) { Refused(SchemaNotRead(failure:)) })
+  }
+}
+
+/// For each game connection whose client read holds a 0x058F, the line of that
+/// read and the cipher of its session key (`recorded_message.rekey` makes the
+/// same cipher, from the same message).
+fn session_keys_of(session session: Session) -> Dict(String, #(Int, Cipher)) {
+  list.filter_map(session.connections, fn(connection) {
+    let sent =
+      recorded_message.read(
+        name: connection.name,
+        recording: connection.recording,
+      )
+    case connection.recording.header.rule == game_connection.rule_name, sent {
+      True, Ok(Some(recorded_message.FramesRead(messages:, ..))) ->
+        list.find_map(messages, fn(received) {
+          case received.message {
+            client_message.GameHelloReply(message:) ->
+              game_link.rekeyed(session_key: message.session_key)
+              |> result.map(fn(session_cipher) {
+                #(connection.name, #(received.line, session_cipher))
+              })
+              |> result.replace_error(Nil)
+            _ -> Error(Nil)
+          }
+        })
+      _, _ -> Error(Nil)
+    }
+  })
+  |> dict.from_list
+}
+
+/// Says which frames the recording lacks the server wrote, so a review of a
+/// passing replay sees what it tolerated.
+fn report_extras(extras: List(#(String, Int, Decoded))) -> Nil {
+  case extras {
+    [] -> Nil
+    _ ->
+      io.println(
+        "wire replay: "
+        <> int.to_string(list.length(extras))
+        <> " frames the server wrote and the recording lacks, each a server message the client reads, tolerated: "
+        <> string.join(
+          list.map(extras, fn(extra) {
+            let #(connection, line, decoded) = extra
+            connection
+            <> " at line "
+            <> int.to_string(line)
+            <> " "
+            <> shown(decoded)
+          }),
+          "; ",
+        ),
+      )
+  }
+}
+
+/// A decoded frame on one line of text.
+fn shown(decoded: Decoded) -> String {
+  case decoded {
+    Typed(message_id:, kind:, text:) ->
+      kind <> " " <> frame.message_text(message_id:) <> " (" <> text <> ")"
+    Changed(message_id:, kind:, field:, value:) ->
+      kind
+      <> " "
+      <> frame.message_text(message_id:)
+      <> " "
+      <> field
+      <> ": "
+      <> value
+    Message(name:, ..) -> name
+    Undecoded(bytes:) -> int.to_string(bit_array.byte_size(bytes)) <> " bytes"
   }
 }
 
@@ -1350,16 +1477,19 @@ fn connect(
             )
           {
             Ok(Nil) ->
-              Ok(Client(
-                sockets: dict.insert(client.sockets, connection, socket),
-                buffers: dict.insert(client.buffers, connection, <<>>),
-                written: dict.insert(client.written, connection, 0),
-                unmatched: dict.insert(
-                  client.unmatched,
-                  connection,
-                  nothing_unmatched,
+              Ok(
+                Client(
+                  ..client,
+                  sockets: dict.insert(client.sockets, connection, socket),
+                  buffers: dict.insert(client.buffers, connection, <<>>),
+                  written: dict.insert(client.written, connection, 0),
+                  unmatched: dict.insert(
+                    client.unmatched,
+                    connection,
+                    nothing_unmatched,
+                  ),
                 ),
-              ))
+              )
             Error(replay_table.NotInTime) ->
               Error(NotConnected(
                 connection:,
@@ -1504,13 +1634,15 @@ fn is_bare(bytes: BitArray) -> Bool {
 }
 
 /// Waits for the server to write the frames of a write line, and compares them
-/// with what it wrote as two sequences, each in order: the bare network frames
-/// and all the others. A bare frame stands among the other frames at no place
-/// the client reads (its network layer answers it before it passes a message
-/// on, and the cipher advances only on the enveloped frames), so a pong
-/// written before or after a game frame is the recorded stream. A frame that
-/// differs from the next wanted of its sequence ends the wait at once, and
-/// frames of the next write line that arrive with these stay for it.
+/// with what it wrote as two sequences: the bare network frames, which must be
+/// the recorded ones in order, and all the others, which are compared as the
+/// client's reader requires them (`match_frames`). A bare frame stands among the
+/// other frames at no place the client reads (its network layer answers it
+/// before it passes a message on, and the cipher advances only on the enveloped
+/// frames), so a pong written before or after a game frame is the recorded
+/// stream. A frame that differs from the next wanted of the bare sequence ends the
+/// wait at once, and frames of the next write line that arrive with these stay
+/// for it.
 fn expect_frames(
   replay replay: Replay,
   client client: Client,
@@ -1549,12 +1681,18 @@ fn settle_frames(
   ))
   let unmatched =
     result.unwrap(dict.get(client.unmatched, connection), nothing_unmatched)
+  let reader = reader_for(client:, connection:, line:)
   use #(want_bare, bare) <- result.try(
     match_sequence(wanted: want_bare, written: unmatched.bare)
     |> result.map_error(Differs(connection:, line:, difference: _)),
   )
-  use #(want_other, other) <- result.try(
-    match_sequence(wanted: want_other, written: unmatched.other)
+  use matched <- result.try(
+    match_frames(
+      wanted: want_other,
+      written: unmatched.other,
+      reader:,
+      final: False,
+    )
     |> result.map_error(Differs(connection:, line:, difference: _)),
   )
   let client =
@@ -1563,10 +1701,14 @@ fn settle_frames(
       unmatched: dict.insert(
         client.unmatched,
         connection,
-        Unmatched(bare:, other:),
+        Unmatched(bare:, other: matched.kept),
+      ),
+      extras: list.append(
+        client.extras,
+        list.map(matched.extras, fn(extra) { #(connection, line, extra.1) }),
       ),
     )
-  case want_bare, want_other {
+  case want_bare, matched.wanted {
     [], [] -> Ok(client)
     _, _ ->
       case
@@ -1589,7 +1731,7 @@ fn settle_frames(
             connection:,
             line:,
             want_bare:,
-            want_other:,
+            want_other: matched.wanted,
             deadline_ms:,
           )
         }
@@ -1599,10 +1741,13 @@ fn settle_frames(
             client:,
             connection:,
             line:,
-            otherwise: Silent(
+            otherwise: silence(
               connection:,
               line:,
-              expected: decode(bytes: result.unwrap(first_wanted, <<>>)),
+              wanted: matched.wanted,
+              kept: matched.kept,
+              reader:,
+              first_wanted:,
             ),
           ))
         Error(error) ->
@@ -1616,18 +1761,416 @@ fn settle_frames(
   }
 }
 
+/// What the server's silence at the end of the wait is: the recorded frame it
+/// never wrote, or, when it wrote a frame of the same kind with another required
+/// field, that field.
+fn silence(
+  connection connection: String,
+  line line: Int,
+  wanted wanted: List(BitArray),
+  kept kept: List(Written),
+  reader reader: Option(Reader),
+  first_wanted first_wanted: Result(BitArray, Nil),
+) -> Failure {
+  case match_frames(wanted:, written: kept, reader:, final: True) {
+    Error(difference) -> Differs(connection:, line:, difference:)
+    Ok(_) ->
+      Silent(connection:, line:, expected: case wanted {
+        [first, ..] -> decoded_by(see(first, reader))
+        [] -> decode(bytes: result.unwrap(first_wanted, <<>>))
+      })
+  }
+}
+
+/// How the replay reads a frame: the cipher the server's wrapper is opened under
+/// and the schema's field names.
+pub type Reader {
+  Reader(cipher: Cipher, names: Names)
+}
+
+/// How a connection's frames on a write line are read: under the session key
+/// when the line comes after the client's 0x058F, else under the base key, and
+/// not at all (so as bytes) when the session has no connection whose frames the
+/// codec reads.
+fn reader_for(
+  client client: Client,
+  connection connection: String,
+  line line: Int,
+) -> Option(Reader) {
+  option.map(client.names, reader_in(
+    _,
+    keys: client.session_keys,
+    connection:,
+    line:,
+  ))
+}
+
+fn reader_in(
+  names: Names,
+  keys keys: Dict(String, #(Int, Cipher)),
+  connection connection: String,
+  line line: Int,
+) -> Reader {
+  let cipher = case dict.get(keys, connection) {
+    Ok(#(hello_line, session_cipher)) if line > hello_line -> session_cipher
+    Ok(_) | Error(Nil) -> cipher.base()
+  }
+  Reader(cipher:, names:)
+}
+
+/// How the replay reads the frames the server writes on a line of a connection
+/// of the session, given the connection's file and the line: under the base key
+/// until the line of the client's 0x058F read, under its session key after it.
+pub fn readers_of(
+  session session: Session,
+  names names: Names,
+) -> fn(String, Int) -> Reader {
+  let keys = session_keys_of(session:)
+  fn(connection, line) { reader_in(names, keys:, connection:, line:) }
+}
+
+/// The message a whole frame is, read by `compare_frames`' rules: a server
+/// message with the fields the client requires, or what `decode` makes of it.
+pub fn frame_read(bytes bytes: BitArray, reader reader: Reader) -> Decoded {
+  decoded_by(see(bytes, Some(reader)))
+}
+
+/// A frame as the client's reader requires it.
+type Seen {
+  /// A message of the schema the server sends, opened under the reader's
+  /// cipher: its id, its kind and the fields the client reads, in order, each
+  /// with its value as text.
+  Seen(message_id: Int, kind: String, fields: List(#(String, String)))
+  /// A frame that is bare or reads as no server message: it is compared as
+  /// bytes. `shown` is the message it is, when it is that.
+  Unread(shown: Decoded)
+}
+
+fn see(bytes: BitArray, reader: Option(Reader)) -> Seen {
+  case reader, frame.parse(whole: bytes) {
+    Some(Reader(cipher:, names:)), Ok(outer) ->
+      case is_bare(bytes) {
+        True -> Unread(shown: decode(bytes:))
+        False ->
+          encrypted_frame.unwrap(outer:, cipher:)
+          |> result.map(seen_inner(outer: bytes, inner: _, names:))
+          |> result.lazy_unwrap(fn() { Unread(shown: decode(bytes:)) })
+      }
+    _, _ -> Unread(shown: decode(bytes:))
+  }
+}
+
+fn seen_inner(
+  outer outer: BitArray,
+  inner inner: frame.Frame,
+  names names: Names,
+) -> Seen {
+  server_message.decode(inner.message_id, inner.body)
+  |> result.map(fn(message) {
+    case named_fields.required(text: inspected(message), names:) {
+      Ok(#(_, fields)) ->
+        Seen(
+          message_id: inner.message_id,
+          kind: server_message.name(message),
+          fields:,
+        )
+      Error(Nil) -> Unread(shown: decode(bytes: outer))
+    }
+  })
+  |> result.lazy_unwrap(fn() {
+    Unread(shown: Message(
+      message_id: inner.message_id,
+      name: frame.message_text(message_id: inner.message_id),
+      text: wire_recording.hex(inner.body),
+    ))
+  })
+}
+
+/// A value as the runtime prints it, which `named_fields` reads field by field
+/// as the dump does (tools/recording_dump).
+fn inspected(value: value) -> String {
+  string.inspect(value)
+}
+
+fn decoded_by(seen: Seen) -> Decoded {
+  case seen {
+    Seen(message_id:, kind:, fields:) ->
+      Typed(message_id:, kind:, text: fields_text(fields))
+    Unread(shown:) -> shown
+  }
+}
+
+fn fields_text(fields: List(#(String, String))) -> String {
+  string.join(list.map(fields, fn(field) { field.0 <> ": " <> field.1 }), ", ")
+}
+
+/// What `match_frames` leaves: the frames still wanted, the frames written that
+/// no wanted frame has taken (the ones after the last frame it matched), and the
+/// frames it skipped on the way to a match, each with what it is.
+type Matched {
+  Matched(
+    wanted: List(BitArray),
+    kept: List(Written),
+    extras: List(#(Written, Decoded)),
+  )
+}
+
+/// Matches the frames wanted against the frames written, as the client's reader
+/// requires them. Each wanted frame, in order, is found in the written frames:
+/// - a written frame with the same required fields (or the same bytes) is the
+///   frame, and the frames written before it are extras, tolerated when each
+///   reads as a server message;
+/// - a written frame that is no server message, before the frame wanted is found,
+///   fails naming it, as does one that differs from a wanted frame that is no
+///   server message (the first differing byte);
+/// - a written frame of the wanted frame's kind with another required field
+///   fails naming the field when the wanted frame's kind is not wanted again
+///   (or `final` says no more frames are coming); else the wanted frame is still
+///   wanted;
+/// - a wanted frame not found is still wanted, and so is every frame after it.
+fn match_frames(
+  wanted wanted: List(BitArray),
+  written written: List(Written),
+  reader reader: Option(Reader),
+  final final: Bool,
+) -> Result(Matched, Difference) {
+  match_next(wanted:, written:, reader:, final:, extras: [])
+}
+
+fn match_next(
+  wanted wanted: List(BitArray),
+  written written: List(Written),
+  reader reader: Option(Reader),
+  final final: Bool,
+  extras extras: List(#(Written, Decoded)),
+) -> Result(Matched, Difference) {
+  case wanted {
+    [] -> Ok(Matched(wanted: [], kept: written, extras:))
+    [next, ..more] -> {
+      let seen_next = see(next, reader)
+      let repeats =
+        list.any(more, fn(later) { same_kind(seen_next, see(later, reader)) })
+      use found <- result.try(find_frame(
+        next:,
+        seen_next:,
+        repeats:,
+        written:,
+        reader:,
+        final:,
+        skipped: [],
+        changed: None,
+      ))
+      case found {
+        Some(#(skipped, rest)) ->
+          match_next(
+            wanted: more,
+            written: rest,
+            reader:,
+            final:,
+            extras: list.append(extras, skipped),
+          )
+        None -> Ok(Matched(wanted:, kept: written, extras:))
+      }
+    }
+  }
+}
+
+/// The first written frame that is `next`, with the frames before it, each as
+/// what it is, and the frames after it; `None` when none of them is.
+fn find_frame(
+  next next: BitArray,
+  seen_next seen_next: Seen,
+  repeats repeats: Bool,
+  written written: List(Written),
+  reader reader: Option(Reader),
+  final final: Bool,
+  skipped skipped: List(#(Written, Decoded)),
+  changed first_change: Option(Difference),
+) -> Result(Option(#(List(#(Written, Decoded)), List(Written))), Difference) {
+  case written {
+    [] ->
+      case first_change {
+        Some(difference) -> Error(difference)
+        None -> Ok(None)
+      }
+    [have, ..rest] -> {
+      let seen_have = see(have.bytes, reader)
+      case same_frame(next, seen_next, have.bytes, seen_have) {
+        True -> Ok(Some(#(list.reverse(skipped), rest)))
+        False ->
+          case seen_next, seen_have {
+            Unread(..), Unread(..) ->
+              case compare(recorded: next, written: have.bytes) {
+                Error(difference) ->
+                  Error(
+                    Difference(
+                      ..difference,
+                      offset: have.offset + difference.offset,
+                    ),
+                  )
+                Ok(Nil) -> Ok(None)
+              }
+            Seen(..), Unread(shown:) ->
+              Error(Difference(
+                offset: have.offset,
+                recorded: Undecoded(<<>>),
+                written: shown,
+              ))
+            Unread(..), Seen(..) | Seen(..), Seen(..) -> {
+              let extra = #(have, decoded_by(seen_have))
+              // A frame of the wanted frame's kind with another required field is
+              // the change to name, the first one found, unless a frame found
+              // after it is the wanted one (a kind that repeats).
+              // (When the kind is wanted again and frames may still come, the
+              // wanted frame is simply still wanted.)
+              let first_change = case
+                changed(seen_next, seen_have, have),
+                repeats && !final
+              {
+                Some(difference), False ->
+                  option.or(first_change, Some(difference))
+                _, _ -> first_change
+              }
+              find_frame(
+                next:,
+                seen_next:,
+                repeats:,
+                written: rest,
+                reader:,
+                final:,
+                skipped: [extra, ..skipped],
+                changed: first_change,
+              )
+            }
+          }
+      }
+    }
+  }
+}
+
+/// The difference between a wanted frame and a written frame of the same kind
+/// with another required field, naming the first field that differs.
+fn changed(wanted: Seen, written: Seen, have: Written) -> Option(Difference) {
+  case wanted, written {
+    Seen(message_id:, kind:, fields: wanted_fields),
+      Seen(message_id: written_id, fields: written_fields, ..)
+      if message_id == written_id
+    ->
+      case first_field_that_differs(wanted_fields, written_fields) {
+        Some(#(field, recorded_value, written_value)) ->
+          Some(Difference(
+            offset: have.offset,
+            recorded: Changed(message_id:, kind:, field:, value: recorded_value),
+            written: Changed(message_id:, kind:, field:, value: written_value),
+          ))
+        None -> None
+      }
+    _, _ -> None
+  }
+}
+
+fn first_field_that_differs(
+  wanted: List(#(String, String)),
+  written: List(#(String, String)),
+) -> Option(#(String, String, String)) {
+  case wanted, written {
+    [a, ..more_wanted], [b, ..more_written] ->
+      case a == b {
+        True -> first_field_that_differs(more_wanted, more_written)
+        False -> Some(#(deepest_name(a.0, a.1, b.1), a.1, b.1))
+      }
+    [a, ..], [] -> Some(#(a.0, a.1, ""))
+    [], [b, ..] -> Some(#(b.0, "", b.1))
+    [], [] -> None
+  }
+}
+
+/// The name of a field whose two values differ, with the name of the field
+/// inside it where they first differ when they are records: the last name
+/// followed by a colon in the text the two values share before that place
+/// (`held_item.durability`).
+fn deepest_name(field: String, recorded: String, written: String) -> String {
+  let shared =
+    shared_start(
+      string.to_graphemes(recorded),
+      string.to_graphemes(written),
+      [],
+    )
+  case list.drop_while(shared, fn(character) { character != ":" }) {
+    [":", ..before] ->
+      case list.take_while(before, is_name) {
+        [] -> field
+        reversed -> field <> "." <> string.concat(list.reverse(reversed))
+      }
+    _ -> field
+  }
+}
+
+/// The graphemes two texts start with, last first.
+fn shared_start(
+  first: List(String),
+  second: List(String),
+  kept: List(String),
+) -> List(String) {
+  case first, second {
+    [a, ..more_first], [b, ..more_second] if a == b ->
+      shared_start(more_first, more_second, [a, ..kept])
+    _, _ -> kept
+  }
+}
+
+fn is_name(character: String) -> Bool {
+  case string.to_utf_codepoints(character) {
+    [point] -> {
+      let code = string.utf_codepoint_to_int(point)
+      code == 95
+      || { code >= 48 && code <= 57 }
+      || { code >= 65 && code <= 90 }
+      || { code >= 97 && code <= 122 }
+    }
+    _ -> False
+  }
+}
+
+fn same_kind(a: Seen, b: Seen) -> Bool {
+  case a, b {
+    Seen(message_id: first, ..), Seen(message_id: second, ..) -> first == second
+    _, _ -> False
+  }
+}
+
+/// Whether a written frame is the frame wanted: the same bytes, or the same
+/// message with the same required fields.
+fn same_frame(
+  wanted_bytes: BitArray,
+  wanted: Seen,
+  written_bytes: BitArray,
+  written: Seen,
+) -> Bool {
+  wanted_bytes == written_bytes
+  || case wanted, written {
+    Seen(message_id: a, fields: fields_a, ..),
+      Seen(message_id: b, fields: fields_b, ..)
+    -> a == b && fields_a == fields_b
+    _, _ -> False
+  }
+}
+
 /// Compares the bytes recorded with the bytes written as `Expect` does when both
-/// are whole frames: the bare network frames as one sequence and the other
-/// frames as another, each in order, so where a bare frame stands among the
-/// others is not compared. It says where the streams first differ: a frame
-/// that differs, a frame the written bytes lack (the written side is
-/// `Undecoded(<<>>)` at the offset where the written bytes end) and a frame the
-/// recorded bytes lack. Bytes that are not whole frames are compared as
-/// streams (`compare`).
-fn compare_frame_bytes(
+/// are whole frames: the bare network frames in order, as one sequence, and the
+/// others as the client's reader requires them (`match_frames`), so where a bare
+/// frame stands among the others is not compared. Frames the server wrote that
+/// the recording lacks are tolerated when each reads as a server message, and
+/// listed. It says where the streams first differ: a frame that is not the one
+/// wanted, a frame the written bytes lack (the written side is `Undecoded(<<>>)`
+/// at the offset where the written bytes end), a frame the recorded bytes lack
+/// that reads as no server message, and a required field that differs, by name.
+/// Bytes that are not whole frames are compared as streams (`compare`).
+pub fn compare_frames(
   recorded recorded: BitArray,
   written written: BitArray,
-) -> Result(Nil, Difference) {
+  reader reader: Option(Reader),
+) -> Result(List(Decoded), Difference) {
   case
     frames_of(bytes: recorded, offset: 0),
     frames_of(bytes: written, offset: 0)
@@ -1637,34 +2180,54 @@ fn compare_frame_bytes(
         list.partition(recorded_frames, fn(found) { is_bare(found.bytes) })
       let #(written_bare, written_other) =
         list.partition(written_frames, fn(found) { is_bare(found.bytes) })
-      use #(wanted_other, held_other) <- result.try(match_sequence(
+      use matched <- result.try(match_frames(
         wanted: bytes_of(recorded_other),
         written: written_other,
+        reader:,
+        final: True,
       ))
       use #(wanted_bare, held_bare) <- result.try(match_sequence(
         wanted: bytes_of(recorded_bare),
         written: written_bare,
       ))
-      case
-        list.append(wanted_other, wanted_bare),
-        list.append(held_other, held_bare)
-      {
-        [], [] -> Ok(Nil)
-        [missing, ..], _ ->
+      case matched.wanted, wanted_bare, held_bare {
+        [missing, ..], _, _ ->
+          Error(Difference(
+            offset: bit_array.byte_size(written),
+            recorded: decoded_by(see(missing, reader)),
+            written: Undecoded(<<>>),
+          ))
+        [], [missing, ..], _ ->
           Error(Difference(
             offset: bit_array.byte_size(written),
             recorded: decode(bytes: missing),
             written: Undecoded(<<>>),
           ))
-        [], [extra, ..] ->
+        [], [], [extra, ..] ->
           Error(Difference(
             offset: extra.offset,
             recorded: Undecoded(<<>>),
             written: decode(bytes: extra.bytes),
           ))
+        [], [], [] ->
+          list.try_map(matched.kept, fn(extra) {
+            case see(extra.bytes, reader) {
+              Unread(shown:) ->
+                Error(Difference(
+                  offset: extra.offset,
+                  recorded: Undecoded(<<>>),
+                  written: shown,
+                ))
+              seen -> Ok(#(extra, decoded_by(seen)))
+            }
+          })
+          |> result.map(fn(kept) {
+            list.map(list.append(matched.extras, kept), fn(extra) { extra.1 })
+          })
       }
     }
-    Error(Nil), _ | _, Error(Nil) -> compare(recorded:, written:)
+    Error(Nil), _ | _, Error(Nil) ->
+      compare(recorded:, written:) |> result.replace([])
   }
 }
 
@@ -1761,10 +2324,19 @@ fn await_end(
     as "the plan names a connection of the session"
   let unmatched =
     result.unwrap(dict.get(client.unmatched, connection), nothing_unmatched)
+  let reader = reader_for(client:, connection:, line:)
+  // A frame that reads as a server message and that the recording lacks is
+  // tolerated; any other frame, and any bare frame or part of a frame, is not.
   let leftover =
-    list.sort(list.append(unmatched.other, unmatched.bare), fn(a, b) {
-      int.compare(a.offset, b.offset)
-    })
+    list.sort(unmatched.bare, fn(a, b) { int.compare(a.offset, b.offset) })
+    |> list.append(
+      list.filter(unmatched.other, fn(found) {
+        case see(found.bytes, reader) {
+          Seen(..) -> False
+          Unread(..) -> True
+        }
+      }),
+    )
     |> list.first
     |> result.map(fn(first) { first.bytes })
     |> result.lazy_unwrap(fn() {
@@ -1774,6 +2346,16 @@ fn await_end(
     <<>> -> Ok(Nil)
     _ -> Error(Unexpected(connection:, line:, written: decode(bytes: leftover)))
   })
+  let client =
+    Client(
+      ..client,
+      extras: list.append(
+        client.extras,
+        list.map(unmatched.other, fn(found) {
+          #(connection, line, decoded_by(see(found.bytes, reader)))
+        }),
+      ),
+    )
   case by {
     wire_recording.Client -> {
       let inputs = list.length(inputs_of(recorded))
@@ -2022,80 +2604,4 @@ fn message_of(found: frame.Frame) -> Decoded {
     name: frame.message_text(message_id: found.message_id),
     text: wire_recording.hex(found.body),
   )
-}
-
-/// Compares the frames recorded with the frames written (`compare_frame_bytes`),
-/// each as bytes: the reader and the extras of a frame the recording lacks are
-/// not yet part of it.
-pub fn compare_frames(
-  recorded recorded: BitArray,
-  written written: BitArray,
-  reader _reader: Option(Reader),
-) -> Result(List(Decoded), Difference) {
-  compare_frame_bytes(recorded:, written:)
-  |> result.replace([])
-}
-
-/// How the replay reads a frame: the cipher the server's wrapper is opened under
-/// and the schema's field names.
-pub type Reader {
-  Reader(cipher: Cipher, names: Names)
-}
-
-fn reader_in(
-  names: Names,
-  keys keys: Dict(String, #(Int, Cipher)),
-  connection connection: String,
-  line line: Int,
-) -> Reader {
-  let cipher = case dict.get(keys, connection) {
-    Ok(#(hello_line, session_cipher)) if line > hello_line -> session_cipher
-    Ok(_) | Error(Nil) -> cipher.base()
-  }
-  Reader(cipher:, names:)
-}
-
-/// How the replay reads the frames the server writes on a line of a connection
-/// of the session, given the connection's file and the line: under the base key
-/// until the line of the client's 0x058F read, under its session key after it.
-pub fn readers_of(
-  session session: Session,
-  names names: Names,
-) -> fn(String, Int) -> Reader {
-  let keys = session_keys_of(session:)
-  fn(connection, line) { reader_in(names, keys:, connection:, line:) }
-}
-
-/// The message a whole frame is: for now what `decode` makes of it.
-pub fn frame_read(bytes bytes: BitArray, reader _reader: Reader) -> Decoded {
-  decode(bytes:)
-}
-
-/// For each game connection whose client read holds a 0x058F, the line of that
-/// read and the cipher of its session key (`recorded_message.rekey` makes the
-/// same cipher, from the same message).
-fn session_keys_of(session session: Session) -> Dict(String, #(Int, Cipher)) {
-  list.filter_map(session.connections, fn(connection) {
-    let sent =
-      recorded_message.read(
-        name: connection.name,
-        recording: connection.recording,
-      )
-    case connection.recording.header.rule == game_connection.rule_name, sent {
-      True, Ok(Some(recorded_message.FramesRead(messages:, ..))) ->
-        list.find_map(messages, fn(received) {
-          case received.message {
-            client_message.GameHelloReply(message:) ->
-              game_link.rekeyed(session_key: message.session_key)
-              |> result.map(fn(session_cipher) {
-                #(connection.name, #(received.line, session_cipher))
-              })
-              |> result.replace_error(Nil)
-            _ -> Error(Nil)
-          }
-        })
-      _, _ -> Error(Nil)
-    }
-  })
-  |> dict.from_list
 }
