@@ -22,6 +22,7 @@ import scripts/workflow/play_service/play_service_support.{
 import shellout
 import simplifile
 import support/event_wait
+import support/number_support
 
 /// The launcher, as the repository holds it.
 pub const launcher = "scripts/workflow/soak/run.sh"
@@ -230,6 +231,43 @@ pub fn plant_bot(
     }
     False -> Nil
   }
+}
+
+/// Runs the launcher with this many bots, every one of which is prepared and started and goes on
+/// running, then ends it with the live lock. The `--as` values it gave are then in `bot_names`.
+pub fn run_bots(scene scene: Scene, count count: Int) -> Ran {
+  plant_serving_server(scene:)
+  let numbers = number_support.counting(from: 1, count:)
+  list.each(numbers, fn(number) {
+    plant_bot(scene:, number:, hold: True, status: 0)
+  })
+  run_until_stopped(
+    scene:,
+    extra: [#("GENESIS_SOAK_BOT_COUNT", int.to_string(count))],
+    condition: fn() {
+      processes_started(scene:, keys: [
+        "server",
+        ..list.map(numbers, fn(number) { "bot." <> int.to_string(number) })
+      ])
+    },
+  )
+}
+
+/// The `--as` values of the calls of the bot `number`'s `kind` (`prepare` or `bot`, the fake's key),
+/// in the order they were made.
+pub fn bot_names(
+  scene scene: Scene,
+  kind kind: String,
+  number number: Int,
+) -> List(String) {
+  result.unwrap(
+    simplifile.read(
+      scene.fakes <> "/as." <> kind <> "." <> int.to_string(number),
+    ),
+    "",
+  )
+  |> string.split("\n")
+  |> list.filter(fn(name) { name != "" })
 }
 
 /// Runs the launcher in a process of its own and waits until `condition` holds or the launcher
