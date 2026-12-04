@@ -70,6 +70,7 @@ import support/connection_rule_support as support
 import support/content_support
 import support/driven_time
 import support/fixture_tables
+import support/game_connection_support
 import support/late_sends_support
 import support/login_support
 import support/owned_key
@@ -557,9 +558,11 @@ fn two_players_enter_reading(
   let #(seen_second, first_have) =
     game_client.next(game: first, have: first_have)
   // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
-  // enters, which the first reads right after the second's unit appears (0x7ff, 0x7f4, then
-  // the 0x93a of property 100).
-  let first_have = case reads_the_sprint {
+  // enters. Whether that start reaches the first before or after the map's create of the second
+  // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
+  // beyond the create; before it, the create lists the sprint among its casts and no start
+  // follows.
+  let first_have = case reads_the_sprint && !lists_the_sprint(seen_second) {
     True -> {
       let #(_sprint_property, first_have) =
         game_client.read_message(
@@ -583,6 +586,17 @@ fn two_players_enter_reading(
     first_have:,
     second_have:,
   )
+}
+
+/// Whether the frame is the create of a player that lists the sprint among its casts.
+fn lists_the_sprint(frame: Frame) -> Bool {
+  case game_client.player_created_in(frames: [frame]) {
+    Ok(created) ->
+      list.any(created.tail.casts, fn(cast) {
+        cast.spell4_id == game_connection_support.sprint_spell
+      })
+    Error(Nil) -> False
+  }
 }
 
 /// The results of the refusals (0x7fc) among the frames, in order.
