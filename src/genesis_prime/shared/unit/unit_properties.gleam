@@ -147,12 +147,14 @@ pub const assault_rating = UnitProperty2Id(35)
 pub const support_rating = UnitProperty2Id(36)
 
 /// ResourceMax_0 (9): the maximum of the sprint energy, resource slot 0 (stat 2)
-/// (`UnitProperty2.ResourceMax_0`). The client's default is 0.
+/// (`UnitProperty2.ResourceMax_0`). The client's default is 0. 145 rows of Spell4Effects
+/// change it (`spell.property9_16.rows`), so the meter follows it.
 pub const sprint_maximum = UnitProperty2Id(9)
 
 /// ResourceRegenMultiplier_0 (16): what the sprint energy's refill is multiplied by
 /// (`UnitProperty2.ResourceRegenMultiplier_0`). The client's default is 0; Spell4 1316's
-/// effect 1923 sets it to x0.
+/// effect 1923 sets it to x0. 125 rows of Spell4Effects change it
+/// (`spell.property9_16.rows`), so the meter follows it.
 pub const sprint_refill_multiplier = UnitProperty2Id(16)
 
 /// ResourceMax_7 (38): the maximum of the dash energy, resource slot 7 (stat 9)
