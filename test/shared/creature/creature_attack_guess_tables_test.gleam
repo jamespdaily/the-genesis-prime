@@ -23,11 +23,16 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/world/combatant
 import genesis_prime/map/objective_spawn
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_attack_guess.{
-  Claws, OneHandSword, Pistols, Rifle, ShockPaddles, Staff, TwoHandSword,
+  Claws, Guess, HasRow, HeldWeapon, OneHandSword, Pistols, Rifle, ShockPaddles,
+  Staff, TwoHandSword,
 }
+import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option
@@ -399,4 +404,234 @@ pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
   }
   assert plan(kills) == plan(set.new())
     as "the attack guess judges each of the ten as it did"
+}
+
+/// The difficulty of a Creature2 row of the client's tables.
+fn difficulty_of(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
+) -> Int {
+  let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+    as "the creature has a Creature2 row"
+  creature.creature2_difficulty_id
+}
+
+pub fn no_guess_the_real_tables_give_is_worth_nothing_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  assert creature_attack.worth_nothing(tables:, spell4_id: 7504, difficulty: 12)
+    as "the check sees a spell worth 0: Spell4 7504 at difficulty 12"
+  let difficulties =
+    creature2.all(tables)
+    |> list.map(fn(creature) { creature.creature2_difficulty_id })
+    |> list.unique
+  // The shared attack of every weapon family and the punch (the default kind's Spell4 5649),
+  // at every difficulty a Creature2 row holds.
+  let fixed =
+    list.flat_map(families, fn(family) {
+      creature_attack_guess.spells_of(family: family.0)
+    })
+    |> list.append([5649])
+  list.each(fixed, fn(spell4_id) {
+    list.each(difficulties, fn(difficulty) {
+      assert !creature_attack.worth_nothing(tables:, spell4_id:, difficulty:)
+        as {
+          "Spell4 "
+          <> int.to_string(spell4_id)
+          <> " is worth 0 at difficulty "
+          <> int.to_string(difficulty)
+        }
+    })
+  })
+  // Each guess the plan gives, at its creature's difficulty: every creature at one spawn of its
+  // own faction with no stored row. A look-share set is a stored row the plan does not set aside
+  // (`a_set_of_rows_worth_nothing_is_no_look_share_test`), so no stored set is worth 0.
+  let derived =
+    creature_attack_guess.plan(
+      tables:,
+      kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: list.map(creature2.all(tables), fn(creature) {
+        #(creature.id, creature.faction_id)
+      }),
+      factions: creature_faction.none(),
+    )
+  assert derived.guesses != [] as "the plan gives guesses"
+  list.each(derived.guesses, fn(guess) {
+    let difficulty = difficulty_of(tables:, creature_id: guess.creature_id)
+    list.each(guess.spells, fn(spell4_id) {
+      assert !creature_attack.worth_nothing(tables:, spell4_id:, difficulty:)
+        as {
+          "the guess Spell4 "
+          <> int.to_string(spell4_id)
+          <> " of Creature2 "
+          <> int.to_string(guess.creature_id)
+          <> " is worth 0 at its difficulty "
+          <> int.to_string(difficulty)
+        }
+    })
+  })
+}
+
+/// The five creatures whose only auto-attack row is Spell4 7504, with the faction and the number
+/// of their stored spawns (the world database's rows, measured on genesis_1762_measure on
+/// 2026-12-04): 18917 Corporal Bridgewater and 20400 Exile Guard (faction 1109), 30280 Radiant
+/// Sharpshot, 38638 Vigilant Sniper and 38640 Vigilant Gunner (faction 170).
+const worthless_creatures = [
+  #(18_917, 1109, 1, 12),
+  #(20_400, 1109, 2, 12),
+  #(30_280, 170, 3, 9),
+  #(38_638, 170, 1, 12),
+  #(38_640, 170, 2, 12),
+]
+
+/// The plan over the real tables for creatures with these rows, each at its stored spawns.
+fn planned_real(
+  tables tables: table_store.Tables,
+  rows rows: List(creature_auto_attack.Row),
+  spawns spawns: List(#(Int, Int)),
+) -> creature_attack_guess.Derived {
+  creature_attack_guess.plan(
+    tables:,
+    kill_named: set.new(),
+    named: set.new(),
+    summoned: set.new(),
+    kind_rows: [],
+    special_rows: [],
+    auto_attack_rows: rows,
+    retail_rows: rows,
+    spawns:,
+    factions: creature_faction.none(),
+  )
+}
+
+pub fn the_five_creatures_of_spell_7504_are_guessed_2764_from_their_rifles_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows =
+    list.map(worthless_creatures, fn(creature) {
+      creature_auto_attack.Row(
+        creature_id: creature.0,
+        spell4_id: 7504,
+        order_index: 0,
+      )
+    })
+  let spawns =
+    list.flat_map(worthless_creatures, fn(creature) {
+      list.repeat(#(creature.0, creature.1), creature.2)
+    })
+  assert list.length(spawns) == 9 as "9 stored spawns in all"
+  let derived = planned_real(tables:, rows:, spawns:)
+  assert derived.punching == [] && derived.no_strike == []
+    as "none of the five punches or never strikes"
+  assert derived.guesses
+    == list.map(worthless_creatures, fn(creature) {
+      Guess(
+        creature_id: creature.0,
+        spells: [2764],
+        basis: HeldWeapon(Rifle),
+        spawns: creature.2,
+        apart: option.Some(creature_attack_guess.RowsWorthNothing),
+      )
+    })
+    as "each is guessed Spell4 2764 from its held rifle, with its spawns"
+  // The creature's difficulty, and the formula the guess strikes with at it: row 185030,
+  // Technology 0.8 + Assault Power 0.8 (the 0.3 + 0.3 of 185022 is the low-difficulty row).
+  list.each(worthless_creatures, fn(creature) {
+    let difficulty = difficulty_of(tables:, creature_id: creature.0)
+    assert difficulty == creature.3
+      as {
+        "Creature2 "
+        <> int.to_string(creature.0)
+        <> " is at difficulty "
+        <> int.to_string(creature.3)
+      }
+    let assert Ok([#(effect, formula)]) =
+      creature_attack.formulas(tables:, spell4_id: 2764, difficulty:)
+      as "Spell4 2764 has one damage row at the difficulty"
+    assert effect.id == 185_030 as "the row of difficulty 7 and above"
+    let parameters =
+      list.map(formula.parameters, fn(parameter) {
+        #(damage.parameter_kind(parameter.kind), parameter.value)
+      })
+      |> list.filter(fn(parameter) { parameter.1 != 0.0 })
+    assert list.map(parameters, fn(parameter) { parameter.0 })
+      == [damage.Stat(damage.Technology), damage.Stat(damage.AssaultPower)]
+      as "Technology and Assault Power"
+    assert list.all(parameters, fn(parameter) {
+      float.absolute_value(parameter.1 -. 0.8) <. 0.0001
+    })
+      as "each by 0.8"
+  })
+}
+
+pub fn the_creatures_of_spells_22659_and_22660_keep_their_rows_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // The 8 creatures whose rows are Spell4 22659 (38641, 50560) or 22660 (23344 to 23347, 23349,
+  // 23350, 38641, 50560), which hit for Dexterity + Assault Power (measured on
+  // genesis_1762_measure on 2026-12-04).
+  let creatures = [
+    #(23_344, 22_660, 786),
+    #(23_345, 22_660, 786),
+    #(23_346, 22_660, 786),
+    #(23_347, 22_660, 786),
+    #(23_349, 22_660, 786),
+    #(23_350, 22_660, 786),
+    #(38_641, 22_659, 171),
+    #(50_560, 22_659, 171),
+  ]
+  let rows =
+    list.map(creatures, fn(creature) {
+      creature_auto_attack.Row(
+        creature_id: creature.0,
+        spell4_id: creature.1,
+        order_index: 0,
+      )
+    })
+  let derived =
+    planned_real(
+      tables:,
+      rows:,
+      spawns: list.map(creatures, fn(creature) { #(creature.0, creature.2) }),
+    )
+  assert derived.guesses == [] as "no guess: no row is set aside"
+  assert list.map(derived.punching, fn(punch) { punch.reason })
+    == list.repeat(HasRow, 8)
+    as "all 8 creatures keep their row"
+  assert creature_attack_guess.attack_rows(stored: rows, derived:, tables:)
+    == rows
+    as "and the kinds are given their rows as stored"
+  // Beside them a creature with a row of Spell4 7504 has it set aside: the rule reads these
+  // rows by what they give, not by their spell number.
+  let beside = [
+    creature_auto_attack.Row(
+      creature_id: 18_917,
+      spell4_id: 7504,
+      order_index: 0,
+    ),
+    ..rows
+  ]
+  let derived =
+    planned_real(tables:, rows: beside, spawns: [
+      #(18_917, 1109),
+      #(23_344, 786),
+    ])
+  let taken =
+    creature_attack_guess.attack_rows(stored: beside, derived:, tables:)
+  assert !list.any(taken, fn(row) { row.spell4_id == 7504 })
+    as "a stored row worth 0 beside them does not reach the kinds"
+  assert list.all(rows, list.contains(taken, _))
+    as "and the eight rows of the others stay"
 }

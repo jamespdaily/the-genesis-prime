@@ -601,6 +601,15 @@ pub fn loadable(
   formulas(tables:, spell4_id:, difficulty:) |> result.replace(Nil)
 }
 
+/// Whether the spell gives every caster nothing at `difficulty`: stub, nothing is worth nothing.
+pub fn worth_nothing(
+  tables _tables: table_store.Tables,
+  spell4_id _spell4_id: Int,
+  difficulty _difficulty: Int,
+) -> Bool {
+  False
+}
+
 /// A damage effect with no tickTime, which strikes once; a tickTime is a periodic
 /// effect, which one blow per effect would strike once instead of every tick.
 fn strikes_once(effect effect: Spell4Effects) -> Result(Nil, Unevaluated) {

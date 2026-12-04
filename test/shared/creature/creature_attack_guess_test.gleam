@@ -21,6 +21,7 @@
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Candidate, type Held, type Reason, Candidate, GroupHoldsSeveralSets,
   Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Jabbit, Look,
@@ -41,6 +42,7 @@ import gleam/string
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
+import unitest
 
 /// The creature the cases stand on: Creature2 27669, faction 248.
 const staff_holder = 27_669
@@ -1494,4 +1496,353 @@ pub fn the_look_share_and_species_word_rules_judge_a_creature_with_no_spawn_test
       ),
     ]
     as "a group of two sets gives the same reason with no spawn"
+}
+
+/// The creature the worthless-row cases stand on: Creature2 18917 (Corporal Bridgewater) holds
+/// ItemDisplay 149, a Rifle_2H model, at difficulty 12.
+const rifle_holder = 18_917
+
+/// Creature2 30280 (Radiant Sharpshot): flags 697 (bit 0 set, so no player can target it),
+/// difficulty 9, holds the same rifle.
+const untargetable_rifle_holder = 30_280
+
+/// The auto-attack row the retail import gave a creature: Spell4 7504, whose one damage row
+/// (Spell4Effects 13347, base 0, no stat) is worth 0 to every caster.
+fn worthless_row(creature_id creature_id: Int) -> creature_auto_attack.Row {
+  creature_auto_attack.Row(creature_id:, spell4_id: 7504, order_index: 0)
+}
+
+/// The rifle's one shared attack, Spell4 2764.
+fn rifle_guess(
+  creature_id creature_id: Int,
+  spawns spawns: Int,
+) -> creature_attack_guess.Guess {
+  Guess(
+    creature_id:,
+    spells: [2764],
+    basis: HeldWeapon(creature_attack_guess.Rifle),
+    spawns:,
+    apart: Some(creature_attack_guess.RowsWorthNothing),
+  )
+}
+
+pub fn a_row_worth_nothing_is_set_aside_and_the_creature_gets_the_weapon_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A creature that holds a Rifle_2H with only a stored row worth 0 is guessed the rifle's spell
+  // and carries the variant of its own: it is not `HasRow`, not a creature that holds only a
+  // special row, and not punching.
+  let derived =
+    planned_with(
+      tables: fixture_tables.shared(),
+      rows: [worthless_row(creature_id: rifle_holder)],
+      creatures: [rifle_holder],
+    )
+  assert derived
+    == creature_attack_guess.Derived(
+      guesses: [rifle_guess(creature_id: rifle_holder, spawns: 1)],
+      punching: [],
+      no_strike: [],
+    )
+    as "the worthless row is set aside and the held rifle's guess stands in its place"
+}
+
+pub fn a_creature_with_one_worthless_row_and_one_valid_row_keeps_the_valid_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The rule sets a row aside, not the creature: the row of Spell4 2764 is worth something, so
+  // the creature keeps it and is guessed nothing.
+  let rows = [
+    worthless_row(creature_id: rifle_holder),
+    creature_auto_attack.Row(
+      creature_id: rifle_holder,
+      spell4_id: 2764,
+      order_index: 1,
+    ),
+  ]
+  assert planned_with(tables: fixture_tables.shared(), rows:, creatures: [
+      rifle_holder,
+    ])
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [Punch(creature_id: rifle_holder, reason: HasRow, spawns: 1)],
+      no_strike: [],
+    )
+    as "the creature stays HasRow with no guess"
+  let derived =
+    planned_with(tables: fixture_tables.shared(), rows:, creatures: [
+      rifle_holder,
+    ])
+  assert creature_attack_guess.attack_rows(
+      stored: rows,
+      derived:,
+      tables: fixture_tables.shared(),
+    )
+    == [
+      creature_auto_attack.Row(
+        creature_id: rifle_holder,
+        spell4_id: 2764,
+        order_index: 1,
+      ),
+    ]
+    as "only the valid row reaches the kinds: the worthless one is set aside"
+}
+
+pub fn a_creature_with_a_worthless_row_and_no_weapon_guess_takes_the_look_share_or_the_punch_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Creature2 11710 holds nothing and stands in look group 28300 with 12487 and 12537, whose
+  // stored sets here are the claws' pair: it takes the share, apart.
+  let mates =
+    list.append(
+      creature_attack_guess.rows_of(creature_id: 12_487, spells: claws),
+      creature_attack_guess.rows_of(creature_id: 12_537, spells: claws),
+    )
+  let shared =
+    planned_with(
+      tables:,
+      rows: [worthless_row(creature_id: look_candidate), ..mates],
+      creatures: [look_candidate],
+    )
+  assert shared
+    == creature_attack_guess.Derived(
+      guesses: [
+        Guess(
+          creature_id: look_candidate,
+          spells: claws,
+          basis: LookShare(group_id: look_group, mates: 2),
+          spawns: 1,
+          apart: Some(creature_attack_guess.RowsWorthNothing),
+        ),
+      ],
+      punching: [],
+      no_strike: [],
+    )
+    as "a creature that holds nothing takes the set its look mates hold"
+  // With no look mate it keeps the punch (the default kind's Spell4 5649, which a creature with
+  // no row strikes with), counted by its reason, and no stored row of it is left for the kinds.
+  let rows = [worthless_row(creature_id: look_candidate)]
+  let derived = planned_with(tables:, rows:, creatures: [look_candidate])
+  assert derived
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(creature_id: look_candidate, reason: NoRetailGroupMate, spawns: 1),
+      ],
+      no_strike: [],
+    )
+    as "no weapon and no look mate: the creature is counted as punching for its reason"
+  assert creature_attack_guess.attack_rows(stored: rows, derived:, tables:)
+    == []
+    as "the worthless row does not reach the kinds, so the punch is what it strikes with"
+  assert string.contains(
+    string.join(
+      creature_attack_guess.report(derived:, kill_named: set.new()),
+      "\n",
+    ),
+    "still punching, its look group holds no retail creature with attack rows: creatures 1, spawns 1",
+  )
+    as "the report counts it by its reason"
+}
+
+pub fn a_set_of_rows_worth_nothing_is_no_look_share_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Retail mate 12487 holds only the worthless row: no set for 11710 to take, and the group
+  // holds no retail creature with attack rows.
+  let only_worthless =
+    planned_with(
+      tables:,
+      rows: [worthless_row(creature_id: 12_487)],
+      creatures: [look_candidate],
+    )
+  assert list.map(only_worthless.punching, fn(punch) { punch.reason })
+    == [NoRetailGroupMate]
+    as "a set worth nothing is no evidence of an attack"
+  assert only_worthless.guesses == []
+  // A second mate holds the claws' pair: the worthless set does not make the group hold two
+  // sets, and the mate count is the one mate's.
+  let beside =
+    planned_with(
+      tables:,
+      rows: list.append(
+        [worthless_row(creature_id: 12_487)],
+        creature_attack_guess.rows_of(creature_id: 12_537, spells: claws),
+      ),
+      creatures: [look_candidate],
+    )
+  assert list.map(beside.guesses, fn(guess) { #(guess.spells, guess.basis) })
+    == [#(claws, LookShare(group_id: look_group, mates: 1))]
+    as "the one valued set is the share"
+}
+
+pub fn an_untargetable_creature_whose_only_row_is_set_aside_is_guessed_and_fights_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let derived =
+    planned_with(
+      tables:,
+      rows: [worthless_row(creature_id: untargetable_rifle_holder)],
+      creatures: [untargetable_rifle_holder],
+    )
+  assert derived
+    == creature_attack_guess.Derived(
+      guesses: [rifle_guess(creature_id: untargetable_rifle_holder, spawns: 1)],
+      punching: [],
+      no_strike: [],
+    )
+    as "judged by its guess, not as taking no part in combat"
+  // It fights only because its set-aside row counts as an attack row of its own in the plan,
+  // as the guess row does after it (`combatant.fights`).
+  let assert Ok(row) =
+    creature2.get(tables:, id: Creature2Id(untargetable_rifle_holder))
+  assert combatant.untargetable(creature: row)
+    as "Creature2 30280 is untargetable"
+  assert !combatant.fights(
+    kill_named: set.new(),
+    has_attack_row: False,
+    no_strike: False,
+    creature: row,
+  )
+    as "with no row at all it would not fight"
+  assert combatant.fights(
+    kill_named: set.new(),
+    has_attack_row: True,
+    no_strike: False,
+    creature: row,
+  )
+    as "with the guess row it fights"
+}
+
+pub fn the_rows_the_kinds_are_taken_from_leave_out_the_set_aside_and_hold_the_guesses_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let valid =
+    creature_auto_attack.Row(
+      creature_id: staff_holder,
+      spell4_id: 5649,
+      order_index: 0,
+    )
+  let stored = [worthless_row(creature_id: rifle_holder), valid]
+  let derived =
+    planned_with(tables:, rows: stored, creatures: [rifle_holder, staff_holder])
+  let taken = creature_attack_guess.attack_rows(stored:, derived:, tables:)
+  assert taken == [valid, creature_auto_attack.Row(rifle_holder, 2764, 0)]
+    as "the valid stored row, then the guess rows, and no row of Spell4 7504"
+  assert !list.any(taken, fn(row) { row.spell4_id == 7504 })
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [
+        creature_kind.Row(
+          creature_id: 0,
+          respawn_ms: 60_000,
+          attack_spell4_id: 5649,
+          attack_interval_ms: 1500,
+          guard: None,
+        ),
+      ],
+      special_rows: [],
+      auto_attack_rows: taken,
+      no_strike: set.new(),
+      tables:,
+    )
+    as "the kinds accept the rows"
+  assert creature_kind.kind_of(kinds:, creature2_id: rifle_holder).attack_spell4_id
+    == id.Spell4Id(2764)
+    as "the creature strikes with the rifle's guess"
+}
+
+/// The line the report gives the set-aside creatures.
+const set_aside_label = "stored auto attack is worth nothing to every caster"
+
+/// The creatures and spawns a report line ends with.
+fn counts_of(creatures creatures: Int, spawns spawns: Int) -> String {
+  "creatures "
+  <> int.to_string(creatures)
+  <> ", spawns "
+  <> int.to_string(spawns)
+}
+
+/// The report's lines that hold `label`.
+fn lines_with(lines lines: List(String), label label: String) -> List(String) {
+  list.filter(lines, string.contains(_, label))
+}
+
+pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let creatures = [
+    rifle_holder,
+    untargetable_rifle_holder,
+    untargetable_rifle_holder,
+    untargetable_rifle_holder,
+    staff_holder,
+  ]
+  let valid = fn(creature_id) {
+    creature_auto_attack.Row(creature_id:, spell4_id: 2764, order_index: 0)
+  }
+  // Two rifle holders (1 and 3 spawns) with a row worth 0, and a staff holder with a valid row.
+  let set_aside =
+    planned_with(
+      tables:,
+      rows: [
+        worthless_row(creature_id: rifle_holder),
+        worthless_row(creature_id: untargetable_rifle_holder),
+        valid(staff_holder),
+      ],
+      creatures:,
+    )
+  // The same creatures, the two rifle holders holding a valid row.
+  let kept =
+    planned_with(
+      tables:,
+      rows: [
+        valid(rifle_holder),
+        valid(untargetable_rifle_holder),
+        valid(staff_holder),
+      ],
+      creatures:,
+    )
+  let report = fn(derived) {
+    creature_attack_guess.report(derived:, kill_named: set.new())
+  }
+  let after = report(set_aside)
+  let before = report(kept)
+  assert lines_with(lines: after, label: set_aside_label)
+    |> list.all(string.ends_with(_, counts_of(creatures: 2, spawns: 4)))
+    as "a line counts the two creatures and their 4 spawns"
+  assert list.length(lines_with(lines: after, label: set_aside_label)) == 1
+    as "in one line"
+  assert lines_with(lines: before, label: set_aside_label)
+    |> list.all(string.ends_with(_, counts_of(creatures: 0, spawns: 0)))
+    as "a creature that holds a valid row is not on it"
+  assert lines_with(lines: after, label: "only a special row")
+    |> list.all(string.ends_with(_, counts_of(creatures: 0, spawns: 0)))
+    as "the two are not under the creatures that hold only a special row"
+  let has_row = describe_has_row()
+  assert lines_with(lines: before, label: has_row)
+    |> list.all(string.ends_with(_, counts_of(creatures: 3, spawns: 5)))
+    as "with valid rows all three have a row of their own"
+  assert lines_with(lines: after, label: has_row)
+    |> list.all(string.ends_with(_, counts_of(creatures: 1, spawns: 1)))
+    as "the has-a-row line falls by the two creatures and their 4 spawns"
+}
+
+fn describe_has_row() -> String {
+  creature_attack_guess.describe_reason(reason: HasRow)
+}
+
+pub fn the_gaps_text_says_a_stored_auto_attack_worth_nothing_is_set_aside_and_the_creature_guessed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
+  let assert [entry] = creature_attack_guess.gaps()
+  assert string.contains(
+    entry.missing,
+    "a stored auto attack that is worth nothing to every caster",
+  )
+    as "the entry names the rule"
+  assert string.contains(entry.missing, "is set aside")
+    as "the row is set aside"
+  assert string.contains(entry.missing, "takes the guess")
+    as "and the creature takes the guess"
+  assert string.contains(entry.missing, "marked guess")
+    as "the marked-guess wording stays"
 }

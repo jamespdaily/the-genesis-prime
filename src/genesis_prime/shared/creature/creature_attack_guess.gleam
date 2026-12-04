@@ -143,6 +143,8 @@ pub type Candidate {
 pub type Apart {
   SpecialsOnly
   KillNamedUntargetable
+  /// A creature whose stored auto-attack rows all give every caster nothing.
+  RowsWorthNothing
 }
 
 /// The signal a guess comes from.
@@ -543,6 +545,15 @@ pub fn guess_rows(derived derived: Derived) -> List(creature_auto_attack.Row) {
   list.flat_map(derived.guesses, fn(guess) {
     rows_of(creature_id: guess.creature_id, spells: guess.spells)
   })
+}
+
+/// The auto-attack rows the creature kinds are taken from: stub, the stored rows then the guesses.
+pub fn attack_rows(
+  stored stored: List(creature_auto_attack.Row),
+  derived derived: Derived,
+  tables _tables: table_store.Tables,
+) -> List(creature_auto_attack.Row) {
+  list.append(stored, guess_rows(derived:))
 }
 
 /// The whole derivation for a load: every creature with a spawn, every creature `named` and

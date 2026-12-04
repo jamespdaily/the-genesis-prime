@@ -95,8 +95,10 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_attack_guess
+import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/server_proxy
@@ -609,43 +611,69 @@ fn kinds_selected(
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
       use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
-      let kills =
-        objective_set.accepted(checked: objectives, table: kill_objective.table)
-      let guessed =
-        creature_attack_guess.plan_of_rows(
-          tables:,
-          kills:,
-          kind_rows:,
-          special_rows:,
-          auto_attack_rows:,
-          retail_rows:,
-          spawn_rows:,
-          named: objective_spawn.named_creatures(
-            tables:,
-            kills:,
-            clicks: objective_set.accepted(
-              checked: objectives,
-              table: click_objective.table,
-            ),
-          ),
-          factions:,
-        )
-      #(
-        creature_kind.select(
-          rows: kind_rows,
-          special_rows:,
-          auto_attack_rows: list.append(
-            auto_attack_rows,
-            creature_attack_guess.guess_rows(derived: guessed),
-          ),
-          no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
-          tables:,
+      Ok(kinds_of_rows(
+        tables:,
+        kind_rows:,
+        special_rows:,
+        auto_attack_rows:,
+        retail_rows:,
+        spawn_rows:,
+        kills: objective_set.accepted(
+          checked: objectives,
+          table: kill_objective.table,
         ),
-        guessed,
-      )
-      |> Ok
+        clicks: objective_set.accepted(
+          checked: objectives,
+          table: click_objective.table,
+        ),
+        factions:,
+      ))
     }
   }
+}
+
+/// The creature kinds the load selects from these stored rows, with the guesses it adds, in the
+/// one row set the load reads (`creature_attack_guess.attack_rows`); or why the kinds refuse.
+pub fn kinds_of_rows(
+  tables tables: store.Tables,
+  kind_rows kind_rows: List(creature_kind.Row),
+  special_rows special_rows: List(creature_special.Row),
+  auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  retail_rows retail_rows: List(creature_auto_attack.Row),
+  spawn_rows spawn_rows: List(spawn.Row),
+  kills kills: Set(Int),
+  clicks clicks: Set(Int),
+  factions factions: creature_faction.Factions,
+) -> #(
+  Result(creature_kind.Kinds, List(refusal.Refusal)),
+  creature_attack_guess.Derived,
+) {
+  let guessed =
+    creature_attack_guess.plan_of_rows(
+      tables:,
+      kills:,
+      kind_rows:,
+      special_rows:,
+      auto_attack_rows:,
+      retail_rows:,
+      spawn_rows:,
+      named: objective_spawn.named_creatures(tables:, kills:, clicks:),
+      factions:,
+    )
+  #(
+    creature_kind.select(
+      rows: kind_rows,
+      special_rows:,
+      auto_attack_rows: creature_attack_guess.attack_rows(
+        stored: auto_attack_rows,
+        derived: guessed,
+        tables:,
+      ),
+      no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
+      tables:,
+    ),
+    guessed,
+  )
 }
 
 /// What the placement does for the collect objectives a creature row links, over the play
