@@ -275,11 +275,11 @@
 ////   `leash_range` from its spawn, with its target out of reach, or when no threat is
 ////   left (274 section 3). Walking home it takes no strike and turns to no one; at home,
 ////   at full health, it aggroes the players still in its ring.
-//// - **Death** sends 0x89a (C, 0) and `Released` to everyone on the threat list
-////   (`death.combat_flag`); the respawn aggroes the players in its ring. Whether the
-////   creature stands or lies dead is creature_life's alone: the fight leaves at the
-////   kill, and the creature's place, kept apart from the fight's status, stays where
-////   it fell.
+//// - **Death** sends each threat entry's erase (0x90a 0), 0x89a (C, 0) and `Released` to
+////   everyone on the threat list (`death.combat_flag`); the respawn aggroes the players
+////   in its ring. Whether the creature stands or lies dead is creature_life's alone: the
+////   fight leaves at the kill, and the creature's place, kept apart from the fight's
+////   status, stays where it fell.
 //// - **A leash restores the health**: the fight asks the creature's rule
 ////   (`RestoreHealth`), which sets creature_life's health to full and sends the 0x937.
 //// - **Every timer carries a generation**: a tick of a fight that ended, a deadline
@@ -742,8 +742,8 @@ pub type Input {
   /// creature_life: a strike killed the creature.
   Killed
   /// creature_life: a DespawnUnit effect removed the creature from the field. The fight ends
-  /// as it does at a death (`Killed`): a path stops, a charge ends, each threatened player is
-  /// `Released`.
+  /// as it does at a death (`Killed`): a path stops, a charge ends, each threat entry is erased
+  /// (0x90a 0), each threatened player is `Released`.
   Despawned
   /// The map's start of this life carries the players in the creature's ring
   /// (`CreatureStart.ring`): each is sighted and enters `near`, and one fight starts over
@@ -1989,7 +1989,7 @@ fn released(
   case entry {
     Error(Nil) -> #(state, [])
     Ok(#(entries, entry)) -> {
-      let erased = ToViewers(threat_news(Threat(..entry, amount: 0.0)))
+      let gone = erased(entries: [#(by, entry)])
       let entries = dict.delete(entries, by)
       case dict.is_empty(entries) {
         True -> leash(state:, fighter:, now_ms:)
@@ -1997,7 +1997,7 @@ fn released(
           let told = ToPlayer(to: by, told: Released(unit_id: fighter.unit_id))
           let #(state, named, chased) =
             retargeted(state:, fighter:, entries:, now_ms:)
-          #(state, list.flatten([[erased], named, [told], chased]))
+          #(state, list.flatten([gone, named, [told], chased]))
         }
       }
     }
@@ -3604,6 +3604,7 @@ fn killed(
   let placed = list.flatten([landed, placed, turned])
   case state.status {
     Fighting(threat:, round:, ..) -> {
+      let entries = unit_address.sorted_entries(threat)
       let finished = case round {
         Some(round) ->
           list.append(cancels_of(round:), [
@@ -3616,9 +3617,9 @@ fn killed(
         list.flatten([
           placed,
           finished,
-          erased(entries: unit_address.sorted_entries(threat)),
+          erased(entries:),
           [ToViewers(unit_news.CombatState(in_combat: False))],
-          list.map(unit_address.sorted_entries(threat), fn(entry) {
+          list.map(entries, fn(entry) {
             ToPlayer(to: entry.0, told: Released(unit_id: fighter.unit_id))
           }),
         ]),
@@ -3630,8 +3631,8 @@ fn killed(
 
 /// Each threat entry erased for every viewer (0x90a with a threat of 0: the client erases an
 /// entry only so, `0x14045bdc0`, and shows the unit Hostile while an entry holds the player
-/// with a non-zero threat, `0x14045a950`), in the order of the entries. The leash and the death
-/// send them, each before the creature's combat flag goes out.
+/// with a non-zero threat, `0x14045a950`), in the order of the entries. A release, the leash
+/// and the death send them, each before the creature's combat flag goes out.
 fn erased(entries entries: List(#(UnitAddress, Threat))) -> List(Effect) {
   list.map(entries, fn(entry) {
     ToViewers(unit_news.Threat(other_unit_id: { entry.1 }.unit_id, threat: 0))
