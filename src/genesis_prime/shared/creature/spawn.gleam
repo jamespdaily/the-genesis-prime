@@ -814,11 +814,6 @@ pub opaque type Plan {
   )
 }
 
-/// What the judging of one world hands on to the next: the combat values already worked out.
-pub opaque type Carried {
-  Carried(shared: SharedCombats)
-}
-
 /// What the selection finds of one world (`judge_world`): the parts of a `Selection` that belong to it.
 pub type WorldJudged {
   WorldJudged(
@@ -991,17 +986,21 @@ fn light_row(
         Ok(object) ->
           case created_dead(object) {
             True -> Left
-            False -> {
-              let assert Ok(creature) =
-                creature2.get(catalog.tables, object.creature_id)
-                as "an object that passed the checks has a Creature2 row"
-              Held(
-                creature:,
-                faction_id: object.faction_id,
-                visibility: object.visibility,
-                by_combat: False,
-              )
-            }
+            False ->
+              case creature2.get(catalog.tables, object.creature_id) {
+                Ok(creature) ->
+                  Held(
+                    creature:,
+                    faction_id: object.faction_id,
+                    visibility: object.visibility,
+                    by_combat: False,
+                  )
+                Error(Nil) ->
+                  Barred(refusal_of(
+                    row:,
+                    error: NoCreatureRow(creature_id: object.creature_id),
+                  ))
+              }
           }
       }
     Error(Nil), Error(Nil) -> Left
@@ -1019,24 +1018,18 @@ pub fn world_ids(plan plan: Plan) -> List(Int) {
   plan.world_ids
 }
 
-/// Nothing carried: the first world's judging.
-pub fn no_carry() -> Carried {
-  Carried(shared: dict.new())
-}
-
-/// The second pass for one world: the rows of the world are judged as `select_routed` judges them,
-/// with the combat values the worlds before it worked out (`carried`), and what the world's
-/// selection holds comes out with what the next world is given.
-pub fn judge_world(
-  plan plan: Plan,
-  world_id world_id: Int,
-  carried carried: Carried,
-) -> #(WorldJudged, Carried) {
-  let #(shared, judged) =
+/// The second pass for one world: the rows of the world are judged as `select_routed` judges them.
+/// The combat values worked out for one creature are shared among the spawns of this world only:
+/// a dictionary carried across worlds grew to 310 MiB flat on the real rows (a 200-entry
+/// `Bases` list per creature, level, display and faction) and every collection of the loading
+/// process copied it, so the loading took twice as long and held 300 MiB more than without it.
+/// The same creature in two worlds is worked out in each, with the same values.
+pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
+  let #(_shared, judged) =
     dict.get(plan.rows_by_world, world_id)
     |> result.unwrap([])
     |> list.filter(fn(row) { !set.contains(plan.refused, row.id) })
-    |> list.map_fold(carried.shared, fn(shared, row) {
+    |> list.map_fold(dict.new(), fn(shared, row) {
       let #(shared, one) =
         judge_row(
           catalog: plan.catalog,
@@ -1053,7 +1046,11 @@ pub fn judge_world(
             Ok(refusal) -> Refused(refusal)
             Error(Nil) -> one
           }
-        _ -> one
+        Other(..)
+        | Refused(..)
+        | Excluded(..)
+        | ObjectSent(..)
+        | ObjectDead(..) -> one
       })
     })
   let started = started_in(judged:, indexes: plan.indexes)
@@ -1073,22 +1070,19 @@ pub fn judge_world(
           )
       })
   }
-  #(
-    WorldJudged(
-      world_id:,
-      spawns:,
-      refusals: refusals_in(judged),
-      out_of_range_levels: out_of_range_in(started),
-      coverage: list.first(coverage_of(judged)) |> option.from_result,
-      visibility: visibility_index(
-        loaded: plan.loaded,
-        started: list.map(started, fn(checked) { checked.spawn }),
-        objects:,
-      )
-        |> dict.get(world_id)
-        |> result.unwrap([]),
-    ),
-    Carried(shared:),
+  WorldJudged(
+    world_id:,
+    spawns:,
+    refusals: refusals_in(judged),
+    out_of_range_levels: out_of_range_in(started),
+    coverage: list.first(coverage_of(judged)) |> option.from_result,
+    visibility: visibility_index(
+      loaded: plan.loaded,
+      started: list.map(started, fn(checked) { checked.spawn }),
+      objects:,
+    )
+      |> dict.get(world_id)
+      |> result.unwrap([]),
   )
 }
 

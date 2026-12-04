@@ -11,8 +11,10 @@
 ////   (`opcode.0x262`: the unit's index is one signed byte, the same for every player;
 ////   `0x140611680`: the client's mask has 32 bits). Creature2 73500 is the target of the
 ////   fixture's objectives 21294 and 21307 (TargetGroup 14425, count 3).
-//// - `SharedCombats`: the combat values of the spawns of one creature, level, display and
-////   faction are worked out once and held as one term.
+//// - The combat values of the spawns of one creature, level, display and faction are the
+////   same in every world, though each world works them out again: a dictionary carried
+////   from world to world was measured on the play data at 310 MiB flat, copied by every
+////   collection of the loading process, and made the judging take twice as long.
 //// - Memory bound: `max_heap_size` counts a process's old heap, its new heap and the heap
 ////   during a collection, so a body that passes it is killed on any machine.
 
@@ -21,7 +23,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
-import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn.{type Row, type Selection, Row}
 import gleam/dict
 import gleam/int
@@ -40,9 +41,6 @@ import tools/owned_test
 /// The worlds of the tests: Warfare Woods' world, Eastern's and Western's, rows of the
 /// client's World table.
 const worlds = [3460, 51, 22]
-
-@external(erlang, "erts_debug", "size")
-fn shared_size(term: a) -> Int
 
 /// A Virtual Battle Beast row of the world.
 fn beast(number number: Int, world world: Int) -> Row {
@@ -85,8 +83,7 @@ fn single_pass(
   )
 }
 
-/// The selection the worlds' judgings make together, each world judged after the one
-/// before it with what that one carried on.
+/// The selection the worlds' judgings make together, each world judged on its own.
 fn world_by_world(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
@@ -103,15 +100,10 @@ fn world_by_world(
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
     )
-  let #(_carried, judged) =
-    list.map_fold(
-      spawn.world_ids(plan:),
-      spawn.no_carry(),
-      fn(carried, world_id) {
-        let #(found, carried) = spawn.judge_world(plan:, world_id:, carried:)
-        #(carried, found)
-      },
-    )
+  let judged =
+    list.map(spawn.world_ids(plan:), fn(world_id) {
+      spawn.judge_world(plan:, world_id:)
+    })
   spawn.Selection(
     worlds: list.filter_map(judged, fn(found) {
       option.map(found.spawns, fn(spawns) { #(found.world_id, spawns) })
@@ -274,11 +266,11 @@ pub fn an_objective_of_more_than_32_targets_split_across_worlds_takes_the_single
     as "each of the forty takes the index the single pass gives it, the last eight included"
 }
 
-pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_worked_out_once_test() -> Nil {
+pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_test() -> Nil {
   use <- owned_test.run(120_000)
   // The Virtual Battle Beast at level 1 with display 26565 and faction 1441 in two
-  // worlds: the second world's judging is handed the combat values the first worked
-  // out (`SharedCombats`), so the two spawns hold the same values, as one term.
+  // worlds: each world works the values out on its own, as the single pass does, so the
+  // two spawns hold the same values.
   let tables = character_tables.content_tables()
   let rows = [beast(1, 51), beast(2, 3460)]
   let by_world = world_by_world(tables:, kinds: spawn_support.kinds(), rows:)
@@ -299,12 +291,6 @@ pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_worked_out_
   assert first.combat == spawn_in(single, 51, 1).combat
     && second.context == spawn_in(single, 3460, 2).context
     as "and the single pass's values"
-  let values = fn(found: creature_spawn.Spawn) {
-    #(found.combat, found.context, found.bases)
-  }
-  assert shared_size([values(first), values(second)])
-    < shared_size(values(first)) + shared_size(values(second))
-    as "the second world's spawn holds the first's terms, not a copy worked out again"
 }
 
 pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
@@ -367,18 +353,14 @@ fn started_by_world() -> Int {
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
     )
-  list.fold(spawn.world_ids(plan:), #(spawn.no_carry(), 0), fn(state, world_id) {
-    let #(found, carried) =
-      spawn.judge_world(plan:, world_id:, carried: state.0)
-    #(
-      carried,
-      state.1
-        + list.length(
-        option.values([found.spawns])
-        |> list.flat_map(fn(spawns) { dict.keys(spawns.by_id) }),
-      ),
+  list.fold(spawn.world_ids(plan:), 0, fn(count, world_id) {
+    let found = spawn.judge_world(plan:, world_id:)
+    count
+    + list.length(
+      option.values([found.spawns])
+      |> list.flat_map(fn(spawns) { dict.keys(spawns.by_id) }),
     )
-  }).1
+  })
 }
 
 /// How many spawns the single pass starts of the same rows, all held at once.
@@ -398,7 +380,7 @@ pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once
   use <- owned_test.run(300_000)
   // 18,000 rows in three worlds, 6,000 spawns each. The bound is a guess of this
   // project, set between the two heaps measured by `max_heap_size` bisection on this
-  // fixture: 6.74 million words for the worlds judged one at a time (the tables, the plan
+  // fixture: between 6.0 and 7.0 million words for the worlds judged one at a time (the tables, the plan
   // and one world's data), 11.52 million for all rows judged at once. On the play data
   // the same direction is measured by hand (world 51 alone held 575 MiB of main heap at
   // its judged mark against 991 MiB for all rows). A change of the rows' size moves

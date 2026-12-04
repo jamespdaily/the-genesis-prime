@@ -4,11 +4,11 @@
 //// load's key.
 ////
 //// ```
-//// content.load ─▶ rows(db) ─▶ spawn.select(rows, tables) ─▶ put(key, selection)
+//// content.load ─▶ rows(db) ─▶ spawn.plan_routed ─▶ put_each(key, worlds, judge): one world judged, put, dropped, the next
 //// a map's start ─▶ world(key, its world id) ─▶ WorldSpawns: no copy, no query
 //// the same load  ─▶ spawn.summon_checks(tables, formulas, kinds) ─▶ put_summon_checks(key, checks)
 //// a map's start, a creature's start ─▶ summon_checks(key): what a run-only spawn is checked with
-//// the same load  ─▶ selection.visibility ─▶ put (with the worlds)
+//// the same load  ─▶ each world's visibility ─▶ put_visibility (after the worlds)
 //// the connection's settings ─▶ visibility(key): each world's visibility prerequisites, loaded
 //// the same load  ─▶ counts(rows) ─▶ objective_units.reused ─▶ put_reused_unit_objectives(key)
 //// the connection's settings ─▶ reused_unit_objectives(key): the objectives whose unit counts again
@@ -40,7 +40,7 @@ import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
-  type Row, type Selection, type SummonChecks, type WorldSpawns, Row,
+  type Row, type SummonChecks, type WorldSpawns, Row,
 }
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import gleam/dict.{type Dict}
@@ -190,26 +190,24 @@ fn row_text(row: Row) -> String {
 /// The table name of the visibility prerequisites in a term.
 const visibility_table = "spawn_visibility"
 
-/// Writes each world's spawns of the selection under the key, once, and the
-/// visibility prerequisites of the worlds.
-pub fn put(key key: Key, selection selection: Selection) -> Nil {
-  dict.each(selection.worlds, fn(world_id, spawns) {
-    put_world(key:, world_id:, spawns:)
-  })
-  put_visibility(key:, visibility: selection.visibility)
-}
-
 /// Judges each world in turn and puts its term under the key before the next world is judged, so
 /// no more than one world's spawns are held at once; `judge` is given what the last call returned
 /// (`start` for the first) and gives the world's term, `None` for a world that has none, and what
 /// the next call is given. Returns what the last call returned.
 pub fn put_each(
-  key _key: Key,
-  worlds _worlds: List(Int),
-  start _start: carried,
-  judge _judge: fn(Int, carried) -> #(option.Option(WorldSpawns), carried),
-) -> carried {
-  panic as "the worlds are not put one at a time yet"
+  key key: Key,
+  worlds worlds: List(Int),
+  start start: so_far,
+  judge judge: fn(Int, so_far) -> #(option.Option(WorldSpawns), so_far),
+) -> so_far {
+  list.fold(worlds, start, fn(so_far, world_id) {
+    let #(spawns, so_far) = judge(world_id, so_far)
+    case spawns {
+      option.Some(spawns) -> put_world(key:, world_id:, spawns:)
+      option.None -> Nil
+    }
+    so_far
+  })
 }
 
 /// Writes the visibility prerequisites of the worlds under the key, once: a world
