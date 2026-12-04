@@ -11,6 +11,7 @@ import simplifile
 import support/database_support
 import support/genesis_home
 import support/table_cache
+import tools/creature_names
 
 /// Whether the client's files are on this machine: false only where
 /// `GENESIS_NO_CLIENT=1`, which CI sets. A test whose point is the client's real
@@ -190,4 +191,13 @@ fn the_other_tables() -> store.Tables {
     })
     |> store.store_under
   })
+}
+
+/// The name of every Creature2 row as the client's text file `en-US.bin` gives it (the file is
+/// read once for the returned function), "" for a creature with no row or no text. A missing or
+/// refused file stops the test naming it.
+pub fn creature_names(tables tables: store.Tables) -> fn(Int) -> String {
+  let assert Ok(names) = creature_names.read(tables:)
+    as "the client's en-US.bin is missing or refused; run python3.13 -I scripts/setup/extract_tables.py"
+  names
 }

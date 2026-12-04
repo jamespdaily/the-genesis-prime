@@ -713,6 +713,7 @@ pub fn with_world_data_on_ground(
         ),
         probe: content.pool_probe,
         terrain:,
+        names: fn(_) { "" },
         key:,
       )
       as "the content load puts the seeded spawns in the world's term"

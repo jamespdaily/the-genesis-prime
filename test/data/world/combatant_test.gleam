@@ -80,6 +80,7 @@ pub fn a_kill_row_whose_pane_group_is_missing_or_names_no_creature_row_does_not_
     as "a pane creature with no Creature2 row stays in the set, as named_creatures keeps it"
   let derived =
     creature_attack_guess.plan(
+      name_of: fn(_) { "" },
       tables:,
       kill_named: named,
       named: set.from_list([4_000_001]),

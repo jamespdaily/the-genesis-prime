@@ -127,6 +127,7 @@ import tools/coverage/named_unreached
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
+import tools/creature_names
 import tools/dev_database
 import tools/dev_exit
 import tools/table_folder
@@ -593,6 +594,7 @@ fn kinds_selected(
   spawn_rows spawn_rows: List(spawn.Row),
   objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
+  names names: fn(Int) -> String,
 ) -> Result(
   #(
     Result(creature_kind.Kinds, List(refusal.Refusal)),
@@ -627,6 +629,7 @@ fn kinds_selected(
           table: click_objective.table,
         ),
         factions:,
+        names:,
       ))
     }
   }
@@ -644,12 +647,14 @@ pub fn kinds_of_rows(
   kills kills: Set(Int),
   clicks clicks: Set(Int),
   factions factions: creature_faction.Factions,
+  names names: fn(Int) -> String,
 ) -> #(
   Result(creature_kind.Kinds, List(refusal.Refusal)),
   creature_attack_guess.Derived,
 ) {
   let guessed =
     creature_attack_guess.plan_of_rows(
+      name_of: names,
       tables:,
       kills:,
       kind_rows:,
@@ -701,6 +706,19 @@ fn collect_placement_coverage(tables tables: store.Tables) -> String {
 /// cannot be measured, from the client's tables, which hold every table the
 /// selection reads.
 fn spawn_coverage(tables tables: store.Tables) -> String {
+  case creature_names.read(tables:) {
+    Error(failure) ->
+      "The spawn coverage needs the client's creature names: "
+      <> creature_names.describe(failure:)
+    Ok(names) -> spawn_coverage_named(tables:, names:)
+  }
+}
+
+/// `spawn_coverage` over the creature names the client's text file gives.
+fn spawn_coverage_named(
+  tables tables: store.Tables,
+  names names: fn(Int) -> String,
+) -> String {
   case dev_database.connect() {
     Error(failure) ->
       "The spawn coverage needs the play database: "
@@ -740,6 +758,7 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
                       spawn_rows: rows,
                       objectives:,
                       factions:,
+                      names:,
                     )
                   {
                     Error(error) ->
@@ -810,6 +829,10 @@ fn spawn_coverage_text(
         creature_attack_guess.report(
           derived: guessed,
           kill_named: combatant.kill_named(tables:, kills:),
+          class_of: creature_attack_guess.punch_class_reader(
+            tables:,
+            spawns: creature_attack_guess.nonplayer_spawns(rows:),
+          ),
         ),
         fn(line) { "- " <> line },
       ),

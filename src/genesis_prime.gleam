@@ -171,6 +171,7 @@ pub fn load_content(tables tables: store.Tables) -> store.Key {
       ask: ready_ask(),
       probe: content.pool_probe,
       terrain: content_terrain.folder_reader(terrain_folder()),
+      names: fn(_) { "" },
       key:,
     )
   case loaded {

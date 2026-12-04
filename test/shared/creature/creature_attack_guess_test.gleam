@@ -24,11 +24,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_attack_guess.{
-  type Candidate, type Held, type Reason, Candidate, GroupHoldsSeveralSets,
-  Guess, GuessRefused, HammerScytheSpear, HasRow, Held, HeldWeapon, Jabbit, Look,
-  LookShare, NoDisplayRowFor, NoPlayerCanAttack, NoRetailGroupMate,
-  NoSharedAttack, NoStrike, NotAWeapon, NothingHeld, Prop, Punch, Splorg,
-  Summoned, TakesNoPartInCombat,
+  type Candidate, type Guess, type Held, type Kin, type Reason, Candidate,
+  Frizlet, Gronyx, GroupHoldsSeveralSets, Guess, GuessRefused, HammerScytheSpear,
+  HasRow, Held, HeldWeapon, Jabbit, Look, LookShare, NoDisplayRowFor,
+  NoPlayerCanAttack, NoRetailGroupMate, NoSharedAttack, NoStrike, NoTurretSpell,
+  NotAWeapon, NothingHeld, OfSpecies, OfTurret, Prop, Punch, SpeciesWord, Spider,
+  Splorg, Squirg, Summoned, TakesNoPartInCombat, TurretRace, Vind,
 }
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
@@ -88,6 +89,7 @@ fn candidate(held held: Held) -> Candidate {
     look: Look(group_id: 0, mates: []),
     apart: None,
     no_strike_class: None,
+    kin: None,
   )
 }
 
@@ -109,6 +111,7 @@ fn planned_with(
   creatures creatures: List(Int),
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
+    name_of: fn(_) { "" },
     tables:,
     kill_named: set.new(),
     named: set.new(),
@@ -175,6 +178,7 @@ fn class_row(race race: Int, archetype archetype: Int) -> Creature2 {
 /// The candidate of `class_row` at one spawn of the hostile faction 248, no retail look-mate.
 fn class_candidate(race race: Int, archetype archetype: Int) -> Candidate {
   creature_attack_guess.candidate_of(
+    name: "",
     creature: class_row(race:, archetype:),
     tables: fixture_tables.shared(),
     kill_named: set.new(),
@@ -444,6 +448,7 @@ pub fn a_creature_with_one_attackable_spawn_gets_the_guess_and_one_with_none_doe
     as "Creature2 27669 is a fixture row"
   let candidate_with = fn(factions) {
     creature_attack_guess.candidate_of(
+      name: "",
       creature: row,
       tables:,
       kill_named: set.new(),
@@ -497,6 +502,7 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
       creature_attack_guess.judge(
         candidates: [
           creature_attack_guess.candidate_of(
+            name: "",
             creature: row,
             tables:,
             kill_named:,
@@ -547,6 +553,7 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
   ])
   let planned = fn(kills) {
     creature_attack_guess.plan_of_rows(
+      name_of: fn(_) { "" },
       tables:,
       kills:,
       kind_rows: [],
@@ -586,6 +593,7 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
     )
   let plan = fn(kind_rows, special_rows, auto_attack_rows) {
     creature_attack_guess.plan(
+      name_of: fn(_) { "" },
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -653,6 +661,7 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
   )
   let jabbit_plan = fn(kind_rows) {
     creature_attack_guess.plan(
+      name_of: fn(_) { "" },
       tables:,
       kill_named: set.new(),
       named: set.new(),
@@ -1051,6 +1060,7 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
     ])
   let derived =
     creature_attack_guess.plan(
+      name_of: fn(_) { "" },
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -1131,7 +1141,11 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
     as "and the staff holder is guessed: each creature is in one list"
   let lines =
     string.join(
-      creature_attack_guess.report(derived:, kill_named: set.new()),
+      creature_attack_guess.report(
+        derived:,
+        kill_named: set.new(),
+        class_of: struck_only,
+      ),
       "\n",
     )
   list.each(derived.punching, fn(punch) {
@@ -1158,6 +1172,7 @@ fn planned_named(
   factions factions: creature_faction.Factions,
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
+    name_of: fn(_) { "" },
     tables:,
     kill_named: set.from_list(named),
     named: set.from_list(named),
@@ -1304,6 +1319,7 @@ pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
   )
   let derived =
     creature_attack_guess.plan(
+      name_of: fn(_) { "" },
       tables:,
       kill_named: set.new(),
       named: set.from_list([staff_holder]),
@@ -1335,6 +1351,7 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
   let tables = fixture_tables.shared()
   let planned = fn(kills, rows) {
     creature_attack_guess.plan_of_rows(
+      name_of: fn(_) { "" },
       tables:,
       kills:,
       kind_rows: [],
@@ -1636,7 +1653,11 @@ pub fn a_creature_with_a_worthless_row_and_no_weapon_guess_takes_the_look_share_
     as "the worthless row does not reach the kinds, so the punch is what it strikes with"
   assert string.contains(
     string.join(
-      creature_attack_guess.report(derived:, kill_named: set.new()),
+      creature_attack_guess.report(
+        derived:,
+        kill_named: set.new(),
+        class_of: struck_only,
+      ),
       "\n",
     ),
     "still punching, its look group holds no retail creature with attack rows: creatures 1, spawns 1",
@@ -1888,7 +1909,11 @@ pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_
       creatures:,
     )
   let report = fn(derived) {
-    creature_attack_guess.report(derived:, kill_named: set.new())
+    creature_attack_guess.report(
+      derived:,
+      kill_named: set.new(),
+      class_of: struck_only,
+    )
   }
   let after = report(set_aside)
   let before = report(kept)
@@ -1951,7 +1976,12 @@ pub fn an_untargetable_creature_set_aside_with_no_guess_never_punches_and_the_re
       no_strike: [],
     )
     as "the untargetable creature that no guess reaches is counted apart from the punching ones"
-  let lines = creature_attack_guess.report(derived:, kill_named: set.new())
+  let lines =
+    creature_attack_guess.report(
+      derived:,
+      kill_named: set.new(),
+      class_of: struck_only,
+    )
   assert lines_with(lines:, label: "never punches")
     == [
       "attack guess, never punches, its stored auto attack is worth nothing to every caster and it is untargetable, so it has no attack row: its look group holds no retail creature with attack rows: "
@@ -1987,4 +2017,339 @@ pub fn the_gaps_text_says_a_stored_auto_attack_worth_nothing_is_set_aside_and_th
     as "and the creature takes the guess"
   assert string.contains(entry.missing, "marked guess")
     as "the marked-guess wording stays"
+}
+
+/// A candidate that holds nothing, has no look-mate and holds this kin.
+fn kinned(kin kin: Kin) -> Candidate {
+  Candidate(..candidate(held: NothingHeld), kin: Some(kin))
+}
+
+/// The one guess a candidate is judged to, or a failure naming what it got instead.
+fn guess_of(candidate candidate: Candidate) -> Guess {
+  let assert creature_attack_guess.Derived(guesses: [guess], ..) =
+    judged(candidate:)
+    as "the creature is guessed"
+  guess
+}
+
+/// The control of an order test: the same creature with nothing before the word is guessed by
+/// the word, so the order test fails when the word's step is absent and not only when it wins.
+fn assert_word_guesses(kin kin: Kin) -> Nil {
+  case guess_of(candidate: kinned(kin)).basis {
+    SpeciesWord(_) | TurretRace -> Nil
+    HeldWeapon(..) | LookShare(..) ->
+      panic as "the creature alone is guessed by its word, not by a weapon or a look share"
+  }
+}
+
+/// The Spell4 text of each species' attacks, the client's own words (Spell4 6651 "Spider -
+/// Auto-Attack #1", 35002 "Spider (Ranged) - Auto-Attack", 7267 "Gronyx - Auto-Attack #1", 6909
+/// "Frizlet - Auto-Attack #1", 32651 "Squirg (Ranged) - Auto-Attack #1", 339 "Vind -
+/// Auto-Attack #1", 23121 "Turret - Auto-Attack"). The client links no creature to a spell, so
+/// the join of a species word to them is a marked guess (issue 1740); the retail record holds
+/// the Spider spells for 29 of 37 spiders outside archetype 11, Gronyx 22 of 22, Frizlet 4 of 4,
+/// Squirg 7 of 11, and no sample of Vind.
+const species_spells = [
+  #(Spider, [6651, 6652]),
+  #(Gronyx, [7267, 7270]),
+  #(Frizlet, [6909, 6910]),
+  #(Squirg, [32_651]),
+  #(Vind, [339]),
+]
+
+pub fn a_species_word_is_found_as_a_whole_word_with_an_optional_plural_in_the_name_or_the_description_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let name_only = fn(name) {
+    creature_attack_guess.species_of(name:, description: "")
+  }
+  assert name_only("Singed Vind") == Ok(Vind) as "a word of the name"
+  assert name_only("Squirgs") == Ok(Squirg) as "an s makes a plural"
+  assert name_only("Spider") == Ok(Spider) as "the name alone"
+  assert name_only("Frizlet Gronyx") == Ok(Frizlet)
+    as "the first word of the text wins"
+  assert creature_attack_guess.species_of(
+      name: "Venombite",
+      description: "Spider - Deradune",
+    )
+    == Ok(Spider)
+    as "a word of the description when the name holds none"
+  assert creature_attack_guess.species_of(
+      name: "Augmented Spiderling",
+      description: "Spider - Algoroc",
+    )
+    == Ok(Spider)
+    as "6 of the 11 creatures match by description only, as Creature2 51597 does"
+  assert name_only("Spiderling") == Error(Nil) as "a longer word is no match"
+  assert name_only("Vinda") == Error(Nil) as "nor a word that only starts so"
+  assert name_only("Convind") == Error(Nil) as "nor one that only ends so"
+  assert name_only("Gronyxes") == Error(Nil) as "only an s is a plural"
+  assert name_only("SPIDER") == Ok(Spider) as "case is ignored"
+  assert name_only("gronyx's den") == Ok(Gronyx)
+    as "a mark between letters ends the word"
+  assert name_only("") == Error(Nil) as "an empty text holds none"
+  assert creature_attack_guess.species_of(name: "Skug", description: "")
+    == Error(Nil)
+    as "a text with no species word names none"
+}
+
+pub fn a_word_of_a_rejected_family_names_no_species_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The retail record rejects these words: Pell reaches 2 of 32 retail creatures that hold the
+  // family's spells, Protector 19 of 33, Eldan 53 of 54 with 10 different spells so no one spell,
+  // Augmentor 14 of 14 (an attack no species of this list names); Lopp 12 of 12 are creatures no
+  // player can attack.
+  assert creature_attack_guess.species_of(name: "Pell Spider", description: "")
+    == Ok(Spider)
+    as "a rejected word beside a species word does not hide it"
+  list.each(
+    ["Pell", "Protector", "Eldan", "Augmentor", "Lopp", "Eldan Protector"],
+    fn(word) {
+      assert creature_attack_guess.species_of(name: word, description: word)
+        == Error(Nil)
+        as { word <> " names no species" }
+    },
+  )
+}
+
+pub fn each_species_gives_its_family_spells_in_turn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(species_spells, fn(one) {
+    let #(species, spells) = one
+    assert creature_attack_guess.species_spells(species:, archetype: 10)
+      == spells
+      as "a species gives its spells in turn"
+    assert guess_of(candidate: kinned(OfSpecies(species:, archetype: 10)))
+      == Guess(
+        creature_id: staff_holder,
+        spells:,
+        basis: SpeciesWord(species),
+        spawns: 1,
+        apart: None,
+      )
+      as "a creature of the species with no weapon and no look-mate is guessed them"
+  })
+}
+
+pub fn an_augmented_spider_of_archetype_11_takes_the_ranged_spider_attack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Jim's yes of 2026-12-04: Augmented Spiders (Creature2 51597 and 51598, race 149, archetype
+  // 11) take Spell4 35002, as retail race 149 archetype 11 does (15 of 15 hold 35002, none 6651).
+  assert creature_attack_guess.species_spells(species: Spider, archetype: 11)
+    == [35_002]
+  assert creature_attack_guess.species_spells(species: Spider, archetype: 10)
+    == [6651, 6652]
+  assert guess_of(candidate: kinned(OfSpecies(species: Spider, archetype: 11))).spells
+    == [35_002]
+    as "judged, an archetype 11 spider is guessed the ranged spell"
+  assert creature_attack_guess.species_spells(species: Gronyx, archetype: 11)
+    == [7267, 7270]
+    as "the archetype changes only the spider's spells"
+}
+
+pub fn a_species_word_creature_with_no_weapon_guess_and_no_look_share_takes_the_species_spell_not_the_punch_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let kin = OfSpecies(species: Vind, archetype: 10)
+  let no_kin = looking(mates: [])
+  assert reason_of(candidate: no_kin) == NoRetailGroupMate
+    as "before: a creature of no retail look keeps the punch"
+  assert guess_of(candidate: Candidate(..no_kin, kin: Some(kin)))
+    == Guess(
+      creature_id: look_candidate,
+      spells: [339],
+      basis: SpeciesWord(Vind),
+      spawns: 1,
+      apart: None,
+    )
+    as "after: it is guessed the species spell (Creature2 71884 has no retail look)"
+  let two_sets = looking(mates: [claws, [5649]])
+  assert reason_of(candidate: two_sets) == GroupHoldsSeveralSets
+    as "before: a look of two sets keeps the punch"
+  assert guess_of(candidate: Candidate(..two_sets, kin: Some(kin))).basis
+    == SpeciesWord(Vind)
+    as "after: it is guessed the species spell (Creature2 51597 holds two sets)"
+  // Over the tables the name's word makes the kin: the plan reads it through `name_of`.
+  let derived =
+    creature_attack_guess.plan(
+      tables: fixture_tables.shared(),
+      kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
+      kind_rows: [],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawns: [#(look_candidate, hostile_faction)],
+      factions: creature_faction.none(),
+      name_of: fn(creature_id) {
+        case creature_id == look_candidate {
+          True -> "Singed Vind"
+          False -> ""
+        }
+      },
+    )
+  assert list.map(derived.guesses, fn(guess) { #(guess.spells, guess.basis) })
+    == [#([339], SpeciesWord(Vind))]
+    as "the plan guesses the creature whose name holds Vind"
+}
+
+pub fn a_species_word_creature_with_a_weapon_guess_keeps_the_weapon_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert_word_guesses(kin: OfSpecies(species: Spider, archetype: 10))
+  let held =
+    Candidate(
+      ..candidate(held: weapon(folder: "Staff")),
+      kin: Some(OfSpecies(species: Spider, archetype: 10)),
+    )
+  let guess = guess_of(candidate: held)
+  assert guess.spells == [34_062] as "the held weapon's attack comes first"
+  assert guess.basis == HeldWeapon(creature_attack_guess.Staff)
+    as "and its basis"
+}
+
+pub fn a_species_word_creature_with_a_look_share_keeps_the_look_share_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert_word_guesses(kin: OfSpecies(species: Spider, archetype: 10))
+  let shared =
+    Candidate(
+      ..looking(mates: [claws, claws]),
+      kin: Some(OfSpecies(species: Spider, archetype: 10)),
+    )
+  let guess = guess_of(candidate: shared)
+  assert guess.spells == claws as "the look share's set comes before the word"
+  assert guess.basis == LookShare(group_id: look_group, mates: 2)
+}
+
+pub fn a_species_word_creature_with_a_stored_attack_row_keeps_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Venombite Spider 24057 has spawns and its own row.
+  assert_word_guesses(kin: OfSpecies(species: Spider, archetype: 10))
+  let own_row =
+    Candidate(
+      ..kinned(OfSpecies(species: Spider, archetype: 10)),
+      has_own_attack_row: True,
+    )
+  assert judged(candidate: own_row)
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [Punch(creature_id: staff_holder, reason: HasRow, spawns: 1)],
+      no_strike: [],
+    )
+    as "a creature with a row of its own is not guessed"
+}
+
+pub fn a_species_word_prop_jabbit_or_splorg_never_strikes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The no-strike class is judged before the word. No creature is both today (0 of 90), so this
+  // is the order's only guard.
+  assert_word_guesses(kin: OfSpecies(species: Spider, archetype: 10))
+  list.each([Prop, Jabbit, Splorg], fn(class) {
+    let derived =
+      judged(
+        candidate: Candidate(
+          ..kinned(OfSpecies(species: Spider, archetype: 10)),
+          no_strike_class: Some(class),
+        ),
+      )
+    assert derived.guesses == [] as "no guess"
+    assert no_strike_reasons(derived) == [NoStrike(class:)]
+      as "the creature never strikes"
+  })
+}
+
+pub fn a_species_word_creature_no_player_can_attack_is_not_guessed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Squirg 28124 and the 12 Lopp creatures have only a faction no player can attack.
+  assert_word_guesses(kin: OfSpecies(species: Squirg, archetype: 10))
+  assert reason_of(
+      candidate: Candidate(
+        ..kinned(OfSpecies(species: Squirg, archetype: 10)),
+        spawn_factions: [friendly_to_both],
+      ),
+    )
+    == NoPlayerCanAttack
+}
+
+pub fn a_species_word_creature_that_takes_no_part_in_combat_or_is_only_summoned_is_not_guessed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let kin = OfSpecies(species: Spider, archetype: 10)
+  // Spider Cocoon 9702 is a prop that takes no part in combat.
+  assert_word_guesses(kin:)
+  assert reason_of(candidate: Candidate(..kinned(kin), fights: False))
+    == TakesNoPartInCombat
+  assert reason_of(candidate: Candidate(..kinned(kin), summoned_only: True))
+    == Summoned
+    as "Summoned comes before the guess"
+}
+
+pub fn an_attackable_turret_of_race_267_and_archetype_13_or_14_takes_the_turret_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Retail race 267 archetype 13 and 14 hold Spell4 23121 alone, 9 of 9; Spell4 23121 is
+  // "Turret - Auto-Attack", range 20 m.
+  list.each([13, 14], fn(archetype) {
+    assert guess_of(candidate: kinned(OfTurret(archetype:)))
+      == Guess(
+        creature_id: staff_holder,
+        spells: [23_121],
+        basis: TurretRace,
+        spawns: 1,
+        apart: None,
+      )
+      as "a turret of archetype 13 or 14 is guessed the turret spell"
+  })
+}
+
+pub fn a_turret_of_another_archetype_keeps_the_punch_with_a_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Retail archetype 30 holds the Guard Turret spell 44283, 5 of 5; no attackable turret is
+  // archetype 30, so the rule names no spell for it.
+  assert reason_of(candidate: kinned(OfTurret(archetype: 30)))
+    == NoTurretSpell(archetype: 30)
+  assert string.contains(
+    creature_attack_guess.describe_reason(reason: NoTurretSpell(archetype: 30)),
+    "30",
+  )
+    as "the sentence names the archetype"
+}
+
+pub fn a_summoned_turret_and_an_inactive_turret_keep_their_reasons_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Settler Turret 33597 is only summoned; Inactive turret 18680 has a faction no player can
+  // attack.
+  let kin = OfTurret(archetype: 13)
+  assert_word_guesses(kin:)
+  assert reason_of(candidate: Candidate(..kinned(kin), summoned_only: True))
+    == Summoned
+  assert reason_of(
+      candidate: Candidate(..kinned(kin), spawn_factions: [friendly_to_both]),
+    )
+    == NoPlayerCanAttack
+}
+
+pub fn a_species_or_turret_guess_the_load_would_refuse_keeps_the_punch_with_the_refusal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: the damage rows of Spell4 339 and 23121 get a tick time; a periodic damage row is
+  // one the attack rule refuses (`creature_attack.evaluated`), as for a weapon guess.
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Effects", 185_015, [#("tickTime", Integer(1500))]),
+    #("Spell4Effects", 185_023, [#("tickTime", Integer(1500))]),
+    #("Spell4Effects", 185_184, [#("tickTime", Integer(1500))]),
+    #("Spell4Effects", 185_201, [#("tickTime", Integer(1500))]),
+  ])
+  let refused = fn(kin) {
+    let derived =
+      creature_attack_guess.judge(candidates: [kinned(kin)], tables:)
+    assert derived.guesses == [] as "no guess"
+    let assert [Punch(reason: GuessRefused(spell4_id:, rule:), ..)] =
+      derived.punching
+      as "the refused guess leaves the punch and names the spell"
+    assert string.contains(rule, int.to_string(spell4_id))
+    spell4_id
+  }
+  assert refused(OfSpecies(species: Vind, archetype: 10)) == 339
+  assert refused(OfTurret(archetype: 13)) == 23_121
+}
+
+/// The class a report test gives every creature when it does not count by class.
+fn struck_only(_creature_id: Int) -> creature_attack_guess.PunchClass {
+  creature_attack_guess.StruckOnly
 }

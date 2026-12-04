@@ -165,6 +165,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       ask: asking(),
       probe: content.pool_probe,
       terrain: terrain_support.flat_reader(),
+      names: fn(_) { "" },
       key:,
     )
   let took = runtime.now().monotonic_ms - before

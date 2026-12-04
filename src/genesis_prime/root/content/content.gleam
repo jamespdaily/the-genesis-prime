@@ -226,7 +226,9 @@ pub fn pool_probe(db db: pog.Connection) -> readiness.Probe {
 /// logs every refusal and puts the terms only when there is none. `pool` is the
 /// configuration of the load's own pool, which it makes one connection. `probe`
 /// asks that pool whether the database answers (`pool_probe`). `terrain` reads each
-/// asset's ground files (`content_terrain.folder_reader`). `tables` are only
+/// asset's ground files (`content_terrain.folder_reader`). `names` gives a creature's name by
+/// its Creature2 id, the text the species word of a creature is read from (the client's text
+/// file holds it, the tables only its id). `tables` are only
 /// read: the load stores none of them.
 pub fn load(
   tables tables: store.Tables,
@@ -235,13 +237,23 @@ pub fn load(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
+  names names: fn(Int) -> String,
   key key: Key,
 ) -> Result(Nil, LoadError) {
   let assert Ok(started) = pog.start(pog.pool_size(pool, 1))
     as "the content load's database pool started"
   process.unlink(started.pid)
   let loaded =
-    read(tables:, migrations:, db: started.data, ask:, probe:, terrain:, key:)
+    read(
+      tables:,
+      migrations:,
+      db: started.data,
+      ask:,
+      probe:,
+      terrain:,
+      names:,
+      key:,
+    )
   process.send_abnormal_exit(started.pid, runtime.Shutdown)
   loaded
 }
@@ -255,6 +267,7 @@ fn read(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
+  names names: fn(Int) -> String,
   key key: Key,
 ) -> Result(Nil, LoadError) {
   use _ready <- result.try(
@@ -490,6 +503,7 @@ fn read(
   // every caster nothing is left out of the kinds' rows, and its creature is guessed the same.
   let guessed =
     creature_attack_guess.plan_of_rows(
+      name_of: names,
       tables:,
       kills:,
       kind_rows:,
@@ -651,6 +665,10 @@ fn read(
         creature_attack_guess.report(
           derived: guessed,
           kill_named: combatant.kill_named(tables:, kills:),
+          class_of: creature_attack_guess.punch_class_reader(
+            tables:,
+            spawns: creature_attack_guess.nonplayer_spawns(rows:),
+          ),
         ),
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )

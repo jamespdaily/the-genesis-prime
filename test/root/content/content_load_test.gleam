@@ -1910,3 +1910,36 @@ pub fn a_stored_auto_attack_worth_nothing_does_not_stop_the_start_and_the_creatu
   })
     as "no kind row names Spell4 7504"
 }
+
+pub fn a_species_word_creature_and_a_turret_with_no_row_start_with_their_family_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 51597 (Augmented Spiderling, race 149, archetype 11; its description holds
+  // "Spider"), 24066 (Outbreak Squirg, a critter) and 26068 (Seismic Suppression Emitter, race
+  // 267, archetype 14; no weapon, no stored row) each have one spawn a player can attack. Their
+  // names are the client's text (en-US.bin), which the start hands the load.
+  let database = database_support.new_database(on: database_support.shared())
+  list.each(
+    [
+      row_showing(world: 3460, row: 911, creature: 51_597, display: 27_105),
+      row_showing(world: 3460, row: 912, creature: 24_066, display: 29_052),
+      row_showing(world: 3460, row: 913, creature: 26_068, display: 26_001),
+    ],
+    fn(sql) { content_support.change(database:, sql:) },
+  )
+  let names = fn(creature) {
+    case creature {
+      51_597 -> "Augmented Spiderling"
+      24_066 -> "Outbreak Squirg{p:Outbreak Squirg}"
+      26_068 -> "Seismic Suppression Emitter"
+      _ -> ""
+    }
+  }
+  let #(loaded, key) = content_support.load_named(database:, names:)
+  assert loaded == Ok(Nil) as "a database with the three spawns loads"
+  assert spells_of_load(key:, creature: 51_597) == [35_002]
+    as "the Augmented Spiderling strikes with the ranged spider attack, not the punch 5649"
+  assert spells_of_load(key:, creature: 24_066) == [32_651]
+    as "the Squirg critter strikes with the Squirg's attack"
+  assert spells_of_load(key:, creature: 26_068) == [23_121]
+    as "the turret strikes with the turret attack"
+}

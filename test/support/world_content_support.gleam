@@ -92,6 +92,7 @@ fn load() -> WorldContent {
       ask: content_support.asking(),
       probe: content.pool_probe,
       terrain: content_terrain.folder_reader(terrain),
+      names: fn(_) { "" },
       key:,
     )
   let loaded_at = owned_test.monotonic_milliseconds()

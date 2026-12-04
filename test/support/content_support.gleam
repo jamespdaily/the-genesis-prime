@@ -123,6 +123,7 @@ pub fn load_asking(
     probe:,
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
+    names: fn(_) { "" },
   )
 }
 
@@ -137,6 +138,7 @@ pub fn load_terrain(
     probe: content.pool_probe,
     terrain:,
     tables: character_tables.content_tables(),
+    names: fn(_) { "" },
   )
 }
 
@@ -153,6 +155,23 @@ pub fn load_over(
     probe: content.pool_probe,
     terrain: terrain_support.flat_reader(),
     tables:,
+    names: fn(_) { "" },
+  )
+}
+
+/// The load with these creature names, each by its Creature2 id ("" for the rest): the text
+/// the species word is read from, which the client's text file gives the server's start.
+pub fn load_named(
+  database database: String,
+  names names: fn(Int) -> String,
+) -> #(Result(Nil, content.LoadError), table_store.Key) {
+  load_with(
+    database:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain: terrain_support.flat_reader(),
+    tables: character_tables.content_tables(),
+    names:,
   )
 }
 
@@ -162,6 +181,7 @@ fn load_with(
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
   tables tables: table_store.Tables,
+  names names: fn(Int) -> String,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   let key = owned_key.new_fixture_key()
   let pool =
@@ -179,6 +199,7 @@ fn load_with(
       ask:,
       probe:,
       terrain:,
+      names:,
       key:,
     ),
     key,

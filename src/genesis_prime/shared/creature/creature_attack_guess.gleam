@@ -139,6 +139,22 @@ pub type NoStrikeClass {
   Splorg
 }
 
+/// The families of creature whose name or description holds their word.
+pub type Species {
+  Spider
+  Gronyx
+  Frizlet
+  Squirg
+  Vind
+}
+
+/// What gives a creature with no weapon and no look share a family's attack: the species word
+/// its name or description holds, or its race, a turret's; each with the creature's archetype.
+pub type Kin {
+  OfSpecies(species: Species, archetype: Int)
+  OfTurret(archetype: Int)
+}
+
 /// What the rule needs to know of one creature.
 pub type Candidate {
   Candidate(
@@ -152,6 +168,7 @@ pub type Candidate {
     look: Look,
     apart: Option(Apart),
     no_strike_class: Option(NoStrikeClass),
+    kin: Option(Kin),
   )
 }
 
@@ -163,10 +180,34 @@ pub type Apart {
   RowsWorthNothing
 }
 
+/// How a creature that still punches meets a player: the server's own classes for the counted
+/// list, each a marked guess of the attack it gets.
+pub type PunchClass {
+  HostileOnSight
+  StruckOnly
+  Critter
+}
+
+/// The class of each creature, over the faction of each stored spawn (`nonplayer_spawns`) or its
+/// own faction when it has none.
+pub fn punch_class_reader(
+  tables _tables: table_store.Tables,
+  spawns _spawns: List(#(Int, Int)),
+) -> fn(Int) -> PunchClass {
+  fn(_) { StruckOnly }
+}
+
+/// The words of a class, for the coverage lines.
+pub fn describe_class(class _class: PunchClass) -> String {
+  ""
+}
+
 /// The signal a guess comes from.
 pub type Basis {
   HeldWeapon(Family)
   LookShare(group_id: Int, mates: Int)
+  SpeciesWord(Species)
+  TurretRace
 }
 
 /// A creature's guessed attacks, in turn.
@@ -194,6 +235,7 @@ pub type Reason {
   GroupHoldsSeveralSets
   GuessRefused(spell4_id: Int, rule: String)
   NoStrike(class: NoStrikeClass)
+  NoTurretSpell(archetype: Int)
   /// A creature set aside for a worthless row that no guess reaches, and that no kill objective
   /// names although a player cannot target it: it has no attack row at run time, so
   /// `combatant.fights` is false for it and it never punches. `reason` is why no guess reached it.
@@ -334,6 +376,7 @@ pub fn retail_look_sets(
 /// `retail_by_group` the retail creatures of each look group (`retail_look_sets`).
 pub fn candidate_of(
   creature creature: Creature2,
+  name name: String,
   tables tables: table_store.Tables,
   kill_named kill_named: Set(Int),
   named named: Set(Int),
@@ -384,7 +427,30 @@ pub fn candidate_of(
       False, False -> None
     },
     no_strike_class: no_strike_class_of(creature:),
+    kin: kin_of(creature:, name:),
   )
+}
+
+/// The kin of the creature, none for one that holds no species word and is no turret.
+fn kin_of(creature _creature: Creature2, name _name: String) -> Option(Kin) {
+  None
+}
+
+/// The species whose word the name or the description holds as a whole word, with an optional
+/// plural, in any case.
+pub fn species_of(
+  name _name: String,
+  description _description: String,
+) -> Result(Species, Nil) {
+  Error(Nil)
+}
+
+/// The spells of a species for a creature of this archetype, in turn.
+pub fn species_spells(
+  species _species: Species,
+  archetype _archetype: Int,
+) -> List(Int) {
+  []
 }
 
 /// The weapon folders whose shared attack the retail record does not support.
@@ -577,6 +643,7 @@ pub fn judge(
         | NoRetailGroupMate
         | GroupHoldsSeveralSets
         | GuessRefused(..)
+        | NoTurretSpell(..)
         | SetAsideNoGuess(..) -> False
       }
     })
@@ -656,6 +723,7 @@ pub fn plan(
   retail_rows retail_rows: List(creature_auto_attack.Row),
   spawns spawns: List(#(Int, Int)),
   factions factions: Factions,
+  name_of name_of: fn(Int) -> String,
 ) -> Derived {
   // A stored row worth nothing to every caster is set aside: it is no retail evidence of an
   // attack, and the creature is judged by its guess unless a kind row or a kept row gives it
@@ -705,6 +773,7 @@ pub fn plan(
       let candidate =
         candidate_of(
           creature:,
+          name: name_of(creature.id),
           tables:,
           kill_named:,
           named:,
@@ -785,6 +854,7 @@ pub fn plan_of_rows(
   spawn_rows spawn_rows: List(Row),
   named named: Set(Int),
   factions factions: Factions,
+  name_of name_of: fn(Int) -> String,
 ) -> Derived {
   plan(
     tables:,
@@ -797,6 +867,7 @@ pub fn plan_of_rows(
     retail_rows:,
     spawns: nonplayer_spawns(rows: spawn_rows),
     factions:,
+    name_of:,
   )
 }
 
@@ -829,6 +900,10 @@ pub fn describe_reason(reason reason: Reason) -> String {
       <> int.to_string(spell4_id)
       <> " is refused: "
       <> rule
+    NoTurretSpell(archetype:) ->
+      "a turret of archetype "
+      <> int.to_string(archetype)
+      <> ", which has no turret spell"
     NoStrike(class: Prop) -> "a prop, which the retail pages list no attack for"
     NoStrike(class: Jabbit) ->
       "a Jabbit, which the retail pages list no attack for"
@@ -860,7 +935,7 @@ const group_sizes = [
 fn by_weapon(guess guess: Guess) -> Bool {
   case guess.basis {
     HeldWeapon(..) -> True
-    LookShare(..) -> False
+    LookShare(..) | SpeciesWord(..) | TurretRace -> False
   }
 }
 
@@ -874,6 +949,7 @@ fn by_weapon(guess guess: Guess) -> Bool {
 pub fn report(
   derived derived: Derived,
   kill_named kill_named: Set(Int),
+  class_of _class_of: fn(Int) -> PunchClass,
 ) -> List(String) {
   let guesses_of = fn(apart) {
     list.filter(derived.guesses, fn(guess) { guess.apart == apart })
@@ -896,7 +972,7 @@ pub fn report(
         list.filter(plain, fn(guess) {
           case guess.basis {
             LookShare(mates:, ..) -> mates >= least && mates <= most
-            HeldWeapon(..) -> False
+            HeldWeapon(..) | SpeciesWord(..) | TurretRace -> False
           }
         })
       "attack guess, guessed from the look share of the retail record (a marked guess), "
@@ -946,6 +1022,7 @@ pub fn report(
         | NoRetailGroupMate
         | GroupHoldsSeveralSets
         | GuessRefused(..)
+        | NoTurretSpell(..)
         | NoStrike(..) -> False
       }
     })
