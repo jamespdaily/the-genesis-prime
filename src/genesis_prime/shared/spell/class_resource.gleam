@@ -524,6 +524,12 @@ pub const focus_timer = TimerId(14)
 /// The timer of the dash energy's refill.
 pub const dash_timer = TimerId(15)
 
+/// The timer of the sprint energy's refill.
+pub const sprint_timer = TimerId(16)
+
+/// The resource slot of the sprint energy: stat 2 (`opcode.0x935`).
+pub const sprint_slot = 0
+
 /// The resource slot of the dash energy: stat 9 (`opcode.0x15c`).
 pub const dash_slot = 7
 
