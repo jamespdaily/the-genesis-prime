@@ -58,6 +58,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
@@ -393,11 +394,7 @@ pub fn named_creatures(
   kills kills: Set(Int),
   clicks clicks: Set(Int),
 ) -> Set(Int) {
-  let killed =
-    kill_targets(tables:, kills:)
-    |> list.flat_map(fn(target) {
-      target_group.placed_creatures(tables:, placed: target.1)
-    })
+  let killed = combatant.kill_named(tables:, kills:)
   let clicked =
     list.append(click_pairs(tables:).0, pane_pairs(tables:, clicks:))
     |> list.map(fn(pair) { { pair.1 }.id })
@@ -407,34 +404,7 @@ pub fn named_creatures(
   let talked =
     talk_pairs(tables:, stored: set.new()).0
     |> list.map(fn(pair) { pair.creature.id })
-  set.from_list(list.flatten([killed, clicked, collected, talked]))
-}
-
-/// The objectives a kill names and what each names: the objectives of the kill table
-/// (`kills`, whose reward pane is the group), and types 2, 8 and 16.
-fn kill_targets(
-  tables tables: table_store.Tables,
-  kills kills: Set(Int),
-) -> List(#(QuestObjective, objective_kind.PlacedTarget)) {
-  quest_objective.all(tables)
-  |> list.filter_map(fn(objective) {
-    case set.contains(kills, objective.id) {
-      True ->
-        Ok(#(
-          objective,
-          objective_kind.GroupOf(
-            target_group_id: quest_objective.target_group_id_reward_pane(
-              objective,
-            ),
-          ),
-        ))
-      False ->
-        result.map(
-          objective_kind.placed_target(objective_kind.of_row(objective)),
-          fn(named) { #(objective, named) },
-        )
-    }
-  })
+  set.union(killed, set.from_list(list.flatten([clicked, collected, talked])))
 }
 
 /// What each kill objective asks for, with what is wrong with it (`plan`).
@@ -444,7 +414,7 @@ fn planned_jobs(
   worlds worlds: Set(Int),
   kinds kinds: Option(Kinds),
 ) -> List(#(Option(Job), List(Skipped))) {
-  kill_targets(tables:, kills:)
+  target_group.kill_targets(tables:, kills:)
   |> list.map(fn(pair) {
     plan(tables:, worlds:, kinds:, objective: pair.0, named: pair.1)
   })
