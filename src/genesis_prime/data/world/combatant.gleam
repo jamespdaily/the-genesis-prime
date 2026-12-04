@@ -226,10 +226,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
-      missing: "a creature's death sends no 0x90a (its threat entry erased), so the killer's client keeps the dead creature Hostile until its 0x355 removes the unit; the client erases an entry only on 0x90a",
-    ),
-    gap.Entry(
-      area: "Creatures that fight on sight",
       missing: "only a creature of faction 219 fights on sight; a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
     ),
     gap.Entry(
