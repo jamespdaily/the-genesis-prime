@@ -3240,7 +3240,7 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
     )
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.new(),
       named: set.new(),

@@ -620,7 +620,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
   // Friendly to both players), one holding nothing and one holding a slot 43 Sword_1Hand.
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -700,7 +700,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
       ],
       body: fn(tables) {
         creature_attack_guess.plan(
-          name_of: fn(_) { "" },
+          names: dict.new(),
           tables:,
           kill_named: set.new(),
           named: set.new(),
@@ -902,7 +902,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
   ])
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.from_list([27_669]),
       named: set.new(),
@@ -1346,7 +1346,7 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
       kills: set.new(),
       clicks: set.new(),
       factions: creature_faction.none(),
-      names: fn(_) { "" },
+      names: dict.new(),
     )
   let assert Ok(kinds) = selected as "the kinds accept the rows"
   // The fixture's other creatures with no row and no spawn are guessed too, with 0 spawns: only
@@ -1634,14 +1634,12 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
     spawn_support.beast_row(number:)
     |> fn(row) { spawn.Row(..row, creature_id:, faction_id: 248) }
   }
-  let names = fn(creature) {
-    case creature {
-      51_597 -> "Augmented Spiderling"
-      24_066 -> "Outbreak Squirg{p:Outbreak Squirg}"
-      26_068 -> "Seismic Suppression Emitter"
-      _ -> ""
-    }
-  }
+  let names =
+    dict.from_list([
+      #(51_597, "Augmented Spiderling"),
+      #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+      #(26_068, "Seismic Suppression Emitter"),
+    ])
   let #(selected, derived) =
     coverage.kinds_of_rows(
       tables:,
@@ -1702,7 +1700,7 @@ pub fn the_coverage_run_and_the_load_give_the_species_guesses_one_row_set_test()
       kills: set.new(),
       clicks: set.new(),
       factions: creature_faction.none(),
-      names: fn(_) { "" },
+      names: dict.new(),
     )
   assert list.any(without_names.1.guesses, fn(guess) {
     guess.creature_id == 24_066 && guess.spells == [32_651]

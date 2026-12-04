@@ -42,3 +42,8 @@ pub fn client_files_path() -> String {
     Error(Nil) -> home() <> "/client-files"
   }
 }
+
+/// The client's text file `en-US.bin`.
+pub fn language_path() -> String {
+  client_files_path() <> "/en-US.bin"
+}

@@ -33,6 +33,7 @@ import genesis_prime/shared/creature/creature_attack_guess.{
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/io
@@ -169,7 +170,7 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
     })
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.new(),
       named: set.new(),
@@ -253,7 +254,7 @@ pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_table
   let class = combatant.class_of(tables:, kills:, has_override: fn(_) { False })
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named:,
       named: kill_named,
@@ -388,7 +389,7 @@ pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
   let plan = fn(kills) {
     let derived =
       creature_attack_guess.plan_of_rows(
-        name_of: fn(_) { "" },
+        names: dict.new(),
         tables:,
         kills:,
         kind_rows: [],
@@ -459,7 +460,7 @@ pub fn no_guess_the_real_tables_give_is_worth_nothing_test() -> Nil {
   // measured on genesis_1762_measure on 2026-12-04).
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.new(),
       named: set.new(),
@@ -509,7 +510,7 @@ fn planned_real(
   spawns spawns: List(#(Int, Int)),
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
-    name_of: fn(_) { "" },
+    names: dict.new(),
     tables:,
     kill_named: set.new(),
     named: set.new(),
@@ -654,7 +655,7 @@ fn planned_named(
   tables tables: table_store.Tables,
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
-    name_of: client_tables.creature_names(tables:),
+    names: client_tables.creature_names(tables:),
     tables:,
     kill_named: set.new(),
     named: set.new(),
@@ -726,12 +727,12 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
       }
   })
   let reached = list.map(by_word, fn(guess) { guess.creature_id })
-  let name_of = client_tables.creature_names(tables:)
+  let names = client_tables.creature_names(tables:)
   list.each(species_creatures_without_a_spawn, fn(creature_id) {
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
     assert result.is_ok(creature_attack_guess.species_of(
-      name: name_of(creature_id),
+      name: result.unwrap(dict.get(names, creature_id), or: ""),
       description: creature.description,
     ))
       as {
@@ -884,13 +885,13 @@ pub fn a_species_word_creature_with_a_spawn_is_of_the_family_race_test() -> Nil 
       Vind -> 36
     }
   }
-  let name_of = client_tables.creature_names(tables:)
+  let names = client_tables.creature_names(tables:)
   list.each(species_creatures, fn(one) {
     let #(creature_id, _, species) = one
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
     assert creature_attack_guess.species_of(
-        name: name_of(creature_id),
+        name: result.unwrap(dict.get(names, creature_id), or: ""),
         description: creature.description,
       )
       == Ok(species)
@@ -932,14 +933,14 @@ pub fn the_word_agrees_with_the_look_share_for_every_creature_both_reach_test() 
   let tables = client_tables.shared()
   assert list.length(look_share_word_creatures) == 15
     as "the retail record's look shares reach 15 word creatures"
-  let name_of = client_tables.creature_names(tables:)
+  let names = client_tables.creature_names(tables:)
   list.each(look_share_word_creatures, fn(one) {
     let #(creature_id, shared) = one
     let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
     let assert Ok(species) =
       creature_attack_guess.species_of(
-        name: name_of(creature_id),
+        name: result.unwrap(dict.get(names, creature_id), or: ""),
         description: creature.description,
       )
       as "the creature holds a species word"

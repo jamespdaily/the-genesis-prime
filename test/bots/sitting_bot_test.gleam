@@ -14,6 +14,7 @@ import bots/game_client
 import bots/login_client.{Ports}
 import bots/sitting_bot.{Place}
 import bots/sitting_bot/ability
+import genesis_prime/data/language_file
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -43,7 +44,6 @@ import support/game_wire_support.{
 import support/login_support
 import tools/add_account
 import tools/dev_database
-import tools/language_file
 import tools/open_wait
 import tools/owned_test
 import unitest

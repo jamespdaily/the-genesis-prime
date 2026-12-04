@@ -43,7 +43,7 @@ import gleam/result
 import gleam/string
 import pog
 import tools/dev_database
-import tools/language_file.{type LanguageFile}
+import genesis_prime/data/language_file.{type LanguageFile}
 import tools/table_folder
 
 /// The client's tables as the server loads them, and the language file that
@@ -80,14 +80,14 @@ pub fn load() -> Result(Known, LoadFailure) {
     |> result.map_error(TablesUnreadable),
   )
   use language <- result.map(
-    language_file.read_client_file()
+    language_file.read_file(file: table_folder.language_path())
     |> result.map_error(fn(failure) {
       case failure {
         language_file.Unreadable(file:, reason:) ->
           LanguageUnreadable(file:, reason:)
         language_file.Refused(refusal:) ->
           LanguageUnreadable(
-            file: table_folder.client_files_path() <> "/en-US.bin",
+            file: table_folder.language_path(),
             reason: language_file.describe(refusal:),
           )
       }

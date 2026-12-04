@@ -27,6 +27,7 @@ import simplifile
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/language_file_support
 import support/owned_key
 import tools/import_world_data
 import tools/owned_test
@@ -85,16 +86,18 @@ fn load() -> WorldContent {
       pool_size: 1,
     )
   let loaded =
-    content.load(
-      tables: client_tables.every_table(),
-      migrations: genesis_prime.load_migrations(),
-      pool:,
-      ask: content_support.asking(),
-      probe: content.pool_probe,
-      terrain: content_terrain.folder_reader(terrain),
-      names: fn(_) { "" },
-      key:,
-    )
+    language_file_support.with_no_texts(fn(file) {
+      content.load(
+        tables: client_tables.every_table(),
+        migrations: genesis_prime.load_migrations(),
+        pool:,
+        ask: content_support.asking(),
+        probe: content.pool_probe,
+        terrain: content_terrain.folder_reader(terrain),
+        language_file: file,
+        key:,
+      )
+    })
   let loaded_at = owned_test.monotonic_milliseconds()
   io.println(
     "world content: the import took "

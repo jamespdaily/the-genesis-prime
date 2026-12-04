@@ -114,6 +114,7 @@ import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/language_file_support
 import support/owned_key
 import tools/import_world_data
 import tools/owned_test
@@ -158,16 +159,18 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
   let before = runtime.now().monotonic_ms
   let loaded =
-    content.load(
-      tables:,
-      migrations: genesis_prime.load_migrations(),
-      pool:,
-      ask: asking(),
-      probe: content.pool_probe,
-      terrain: terrain_support.flat_reader(),
-      names: fn(_) { "" },
-      key:,
-    )
+    language_file_support.with_no_texts(fn(file) {
+      content.load(
+        tables:,
+        migrations: genesis_prime.load_migrations(),
+        pool:,
+        ask: asking(),
+        probe: content.pool_probe,
+        terrain: terrain_support.flat_reader(),
+        language_file: file,
+        key:,
+      )
+    })
   let took = runtime.now().monotonic_ms - before
   assert loaded == Ok(Nil) as "the whole world database loads"
   let rows = content_support.stored_spawns(database:)

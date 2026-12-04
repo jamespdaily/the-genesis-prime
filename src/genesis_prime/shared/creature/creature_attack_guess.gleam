@@ -67,7 +67,8 @@
 //// - **The species word and the turret race** are the last guess before the punch, for a
 ////   creature no weapon, look share or no-strike class reaches. The species is the whole word
 ////   Spider, Gronyx, Frizlet, Squirg or Vind (an optional "s", any case) in the creature's name
-////   (`plan`'s `name_of`) or else its Creature2 `description`; Pell, Protector, Eldan, Augmentor
+////   (`plan`'s `names`, which the shell reads from the client's text file for the ids `name_ids`
+////   gives) or else its Creature2 `description`; Pell, Protector, Eldan, Augmentor
 ////   and Lopp are refused. A turret is race 267. The spells are the retail record's for the
 ////   family (`species_spells`, `turret_spells`); Vind and the Squirg critter have no retail
 ////   page, so they are the weakest marks and the report counts them apart. A turret of an
@@ -852,7 +853,7 @@ pub fn plan(
   retail_rows retail_rows: List(creature_auto_attack.Row),
   spawns spawns: List(#(Int, Int)),
   factions factions: Factions,
-  name_of name_of: fn(Int) -> String,
+  names names: Dict(Int, String),
 ) -> Derived {
   // A stored row worth nothing to every caster is set aside: it is no retail evidence of an
   // attack, and the creature is judged by its guess unless a kind row or a kept row gives it
@@ -902,7 +903,7 @@ pub fn plan(
       let candidate =
         candidate_of(
           creature:,
-          name: name_of(creature.id),
+          name: result.unwrap(dict.get(names, creature.id), or: ""),
           tables:,
           kill_named:,
           named:,
@@ -938,6 +939,18 @@ pub fn plan(
       }
     }),
   )
+}
+
+/// The creatures the plan can judge and the text id of each one's name: every creature with a
+/// stored NonPlayer spawn row, every one `named` and every one a SummonPet effect summons, that
+/// has a Creature2 row. The shell reads exactly these texts from the client's text file and
+/// hands them to `plan_of_rows` as `names`.
+pub fn name_ids(
+  tables _tables: table_store.Tables,
+  named _named: Set(Int),
+  spawn_rows _spawn_rows: List(Row),
+) -> Dict(Int, Int) {
+  dict.new()
 }
 
 /// The Creature2 id and faction of each stored spawn row the server starts as a NonPlayer, the
@@ -983,7 +996,7 @@ pub fn plan_of_rows(
   spawn_rows spawn_rows: List(Row),
   named named: Set(Int),
   factions factions: Factions,
-  name_of name_of: fn(Int) -> String,
+  names names: Dict(Int, String),
 ) -> Derived {
   plan(
     tables:,
@@ -996,7 +1009,7 @@ pub fn plan_of_rows(
     retail_rows:,
     spawns: nonplayer_spawns(rows: spawn_rows),
     factions:,
-    name_of:,
+    names:,
   )
 }
 

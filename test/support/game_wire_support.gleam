@@ -71,6 +71,7 @@ import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_connection_support
+import support/language_file_support
 import support/late_sends_support
 import support/login_support
 import support/owned_key
@@ -702,20 +703,22 @@ pub fn with_world_data_on_ground(
       as "the planted world-database file imports"
     let key = owned_key.new_fixture_key()
     let assert Ok(Nil) =
-      content.load(
-        tables: character_tables.content_tables(),
-        migrations: genesis_prime.load_migrations(),
-        pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
-        ask: readiness.Settings(
-          within_ms: ask_support.beyond_the_test_ms,
-          attempt_ms: ask_support.beyond_the_test_ms,
-          pause_ms: 50,
-        ),
-        probe: content.pool_probe,
-        terrain:,
-        names: fn(_) { "" },
-        key:,
-      )
+      language_file_support.with_no_texts(fn(file) {
+        content.load(
+          tables: character_tables.content_tables(),
+          migrations: genesis_prime.load_migrations(),
+          pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
+          ask: readiness.Settings(
+            within_ms: ask_support.beyond_the_test_ms,
+            attempt_ms: ask_support.beyond_the_test_ms,
+            pause_ms: 50,
+          ),
+          probe: content.pool_probe,
+          terrain:,
+          language_file: file,
+          key:,
+        )
+      })
       as "the content load puts the seeded spawns in the world's term"
     server.Settings(
       ..settings,

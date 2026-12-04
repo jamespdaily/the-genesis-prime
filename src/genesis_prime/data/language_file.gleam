@@ -1,5 +1,5 @@
-//// The client's text file `en-US.bin`, read for the developer tools: the texts by
-//// id, as the client looks them up (`GetLocalizedText`, 0x14034bdd0).
+//// The client's text file `en-US.bin`: the texts by id, as the client looks them up
+//// (`GetLocalizedText`, 0x14034bdd0).
 ////
 //// The layout is the fact file's `language_file.layout`: magic `XETL`; at 0x40 the
 //// entry count (u32), at 0x48 the entries' place (u64), at 0x50 the text's length in
@@ -20,7 +20,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import simplifile
-import tools/table_folder
 
 /// Where the header ends: the entries' and the text's places count from here.
 const header_end = 0x60
@@ -212,9 +211,8 @@ pub type ReadFailure {
   Refused(refusal: Refusal)
 }
 
-/// Reads the client's `en-US.bin` from the folder of the client's other files.
-pub fn read_client_file() -> Result(LanguageFile, ReadFailure) {
-  let file = table_folder.client_files_path() <> "/en-US.bin"
+/// Reads the language file at `file`.
+pub fn read_file(file file: String) -> Result(LanguageFile, ReadFailure) {
   use bytes <- result.try(
     simplifile.read_bits(file)
     |> result.map_error(fn(error) {
@@ -222,4 +220,13 @@ pub fn read_client_file() -> Result(LanguageFile, ReadFailure) {
     }),
   )
   read(bytes:) |> result.map_error(Refused)
+}
+
+/// The sentence for a failure to read the file.
+pub fn describe_failure(failure failure: ReadFailure) -> String {
+  case failure {
+    Unreadable(file:, reason:) ->
+      "the client's text file " <> file <> " is unreadable: " <> reason
+    Refused(refusal:) -> describe(refusal:)
+  }
 }

@@ -1,0 +1,139 @@
+//// The names the content load and the coverage run read from the client's text file
+//// (`genesis_prime/root/content/creature_names`):
+//// - only the texts of the creatures the attack plan can judge are read: those with a stored
+////   NonPlayer spawn, those an objective names and those a spell summons, each by its Creature2
+////   row's text id;
+//// - a creature the file holds no text for has no name, so the plan falls back to its
+////   description;
+//// - a file that is missing, refused, or holds a name that is not UTF-16 is a failure that says
+////   so.
+
+import genesis_prime/data/language_file
+import genesis_prime/root/content/creature_names
+import genesis_prime/shared/creature/spawn
+import gleam/dict
+import gleam/set
+import shared/creature/spawn_support
+import support/fixture_tables
+import support/language_file_support
+import tools/owned_test
+
+/// Creature2 24066 (an Outbreak Squirg critter) holds name text 203078, 51597 (an Augmented
+/// Spiderling) 472907 and 766 (a teleporter) 4913 in the fixture's Creature2 table.
+const squirg_text = 203_078
+
+const spiderling_text = 472_907
+
+const teleporter_text = 4913
+
+fn spawn_of(number number: Int, creature_id creature_id: Int) -> spawn.Row {
+  spawn.Row(..spawn_support.beast_row(number:), creature_id:)
+}
+
+fn read_with(
+  texts texts: List(#(Int, String)),
+  named named: set.Set(Int),
+  spawn_rows spawn_rows: List(spawn.Row),
+) -> Result(dict.Dict(Int, String), creature_names.Failure) {
+  use file <- language_file_support.with_texts(texts:)
+  creature_names.read(
+    file:,
+    tables: fixture_tables.shared(),
+    named:,
+    spawn_rows:,
+  )
+}
+
+pub fn only_the_names_of_the_creatures_the_plan_reaches_are_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let texts = [
+    #(squirg_text, "Outbreak Squirg{p:Outbreak Squirg}"),
+    #(spiderling_text, "Augmented Spiderling"),
+    #(teleporter_text, "Northern Wilds Teleporter"),
+  ]
+  assert read_with(texts:, named: set.new(), spawn_rows: [
+      spawn_of(number: 1, creature_id: 24_066),
+    ])
+    == Ok(dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]))
+    as "a spawned creature is read; the file's other texts are not"
+  assert read_with(texts:, named: set.from_list([51_597]), spawn_rows: [
+      spawn_of(number: 1, creature_id: 24_066),
+    ])
+    == Ok(
+      dict.from_list([
+        #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+        #(51_597, "Augmented Spiderling"),
+      ]),
+    )
+    as "a creature an objective names is read too"
+}
+
+pub fn a_creature_with_no_text_in_the_file_or_no_row_has_no_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert read_with(
+      texts: [#(spiderling_text, "Augmented Spiderling")],
+      named: set.new(),
+      spawn_rows: [
+        spawn_of(number: 1, creature_id: 24_066),
+        spawn_of(number: 2, creature_id: 987_654_321),
+      ],
+    )
+    == Ok(dict.new())
+    as "24066's text is not in the file and 987654321 has no Creature2 row"
+}
+
+pub fn a_missing_text_file_is_a_failure_that_names_the_file_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result =
+    creature_names.read(
+      file: "/nonexistent/folder/en-US.bin",
+      tables: fixture_tables.shared(),
+      named: set.new(),
+      spawn_rows: [],
+    )
+  let assert Error(
+    creature_names.File(language_file.Unreadable(file:, ..)) as failure,
+  ) = result
+    as "the missing file is the unreadable failure"
+  assert file == "/nonexistent/folder/en-US.bin"
+  assert creature_names.describe(failure:)
+    == "the client's text file /nonexistent/folder/en-US.bin is unreadable: No such file or directory"
+}
+
+pub fn a_refused_text_file_is_a_failure_that_says_why_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result = {
+    use file <- language_file_support.with_bytes(bytes: <<"not a text file">>)
+    creature_names.read(
+      file:,
+      tables: fixture_tables.shared(),
+      named: set.new(),
+      spawn_rows: [],
+    )
+  }
+  assert result
+    == Error(creature_names.File(language_file.Refused(language_file.TooShort)))
+}
+
+pub fn a_name_text_that_is_not_utf_16_is_a_failure_that_names_the_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result = {
+    use file <- language_file_support.with_bytes(
+      bytes: language_file_support.bytes_of_units(texts: [
+        #(squirg_text, [0xD800]),
+      ]),
+    )
+    creature_names.read(
+      file:,
+      tables: fixture_tables.shared(),
+      named: set.new(),
+      spawn_rows: [spawn_of(number: 1, creature_id: 24_066)],
+    )
+  }
+  assert result
+    == Error(creature_names.Text(
+      creature_id: 24_066,
+      text_id: squirg_text,
+      refusal: language_file.NotUtf16(text_id: squirg_text),
+    ))
+}

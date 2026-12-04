@@ -35,12 +35,14 @@ import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
+import shared/creature/spawn_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -111,7 +113,7 @@ fn planned_with(
   creatures creatures: List(Int),
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
-    name_of: fn(_) { "" },
+    names: dict.new(),
     tables:,
     kill_named: set.new(),
     named: set.new(),
@@ -553,7 +555,7 @@ pub fn a_creature_that_takes_no_part_in_combat_gets_no_guess_unless_a_kill_objec
   ])
   let planned = fn(kills) {
     creature_attack_guess.plan_of_rows(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kills:,
       kind_rows: [],
@@ -593,7 +595,7 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
     )
   let plan = fn(kind_rows, special_rows, auto_attack_rows) {
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -661,7 +663,7 @@ pub fn a_creature_with_a_row_of_its_own_keeps_its_attack_test() -> Nil {
   )
   let jabbit_plan = fn(kind_rows) {
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.new(),
       named: set.new(),
@@ -1060,7 +1062,7 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
     ])
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -1172,7 +1174,7 @@ fn planned_named(
   factions factions: creature_faction.Factions,
 ) -> creature_attack_guess.Derived {
   creature_attack_guess.plan(
-    name_of: fn(_) { "" },
+    names: dict.new(),
     tables:,
     kill_named: set.from_list(named),
     named: set.from_list(named),
@@ -1319,7 +1321,7 @@ pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
   )
   let derived =
     creature_attack_guess.plan(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kill_named: set.new(),
       named: set.from_list([staff_holder]),
@@ -1351,7 +1353,7 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
   let tables = fixture_tables.shared()
   let planned = fn(kills, rows) {
     creature_attack_guess.plan_of_rows(
-      name_of: fn(_) { "" },
+      names: dict.new(),
       tables:,
       kills:,
       kind_rows: [],
@@ -2170,7 +2172,7 @@ pub fn a_species_word_creature_with_no_weapon_guess_and_no_look_share_takes_the_
   assert guess_of(candidate: Candidate(..two_sets, kin: Some(kin))).basis
     == SpeciesWord(Vind)
     as "after: it is guessed the species spell (Creature2 51597 holds two sets)"
-  // Over the tables the name's word makes the kin: the plan reads it through `name_of`.
+  // Over the tables the name's word makes the kin: the plan reads it from `names`.
   let derived =
     creature_attack_guess.plan(
       tables: fixture_tables.shared(),
@@ -2183,12 +2185,7 @@ pub fn a_species_word_creature_with_no_weapon_guess_and_no_look_share_takes_the_
       retail_rows: [],
       spawns: [#(look_candidate, hostile_faction)],
       factions: creature_faction.none(),
-      name_of: fn(creature_id) {
-        case creature_id == look_candidate {
-          True -> "Singed Vind"
-          False -> ""
-        }
-      },
+      names: dict.from_list([#(look_candidate, "Singed Vind")]),
     )
   assert list.map(derived.guesses, fn(guess) { #(guess.spells, guess.basis) })
     == [#([339], SpeciesWord(Vind))]
@@ -2355,4 +2352,53 @@ pub fn a_species_or_turret_guess_the_load_would_refuse_keeps_the_punch_with_the_
 /// The class a report test gives every creature when it does not count by class.
 fn struck_only(_creature_id: Int) -> creature_attack_guess.PunchClass {
   creature_attack_guess.StruckOnly
+}
+
+/// A stored spawn row of this creature, of this entity type.
+fn spawn_row(
+  number number: Int,
+  creature_id creature_id: Int,
+  entity_type entity_type: Int,
+) -> spawn.Row {
+  spawn.Row(..spawn_support.beast_row(number:), creature_id:, entity_type:)
+}
+
+pub fn the_name_ids_are_the_text_ids_of_the_creatures_the_plan_reaches_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Fixture Creature2 24066 holds name text 203078, 51597 holds 472907 and 766 holds 4913.
+  let ids =
+    creature_attack_guess.name_ids(
+      tables: fixture_tables.shared(),
+      named: set.from_list([51_597]),
+      spawn_rows: [
+        spawn_row(number: 1, creature_id: 24_066, entity_type: 0),
+        spawn_row(number: 2, creature_id: 987_654_321, entity_type: 0),
+      ],
+    )
+  assert dict.get(ids, 24_066) == Ok(203_078)
+    as "a creature with a stored NonPlayer spawn"
+  assert dict.get(ids, 51_597) == Ok(472_907) as "a creature an objective names"
+  assert dict.has_key(ids, 766) == False
+    as "a creature with no spawn and no objective is not reached"
+  assert dict.has_key(ids, 987_654_321) == False
+    as "a spawn of a creature with no Creature2 row has no text id"
+}
+
+pub fn a_turret_spawn_row_reaches_no_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The plan counts a Turret row's creature only when a kind row starts it as a Turret, never
+  // as a candidate of its own (`nonplayer_spawns`), so its name is not read.
+  let ids =
+    creature_attack_guess.name_ids(
+      tables: fixture_tables.shared(),
+      named: set.new(),
+      spawn_rows: [
+        spawn_row(number: 1, creature_id: 24_066, entity_type: 13),
+        spawn_row(number: 2, creature_id: 51_597, entity_type: 0),
+      ],
+    )
+  assert dict.get(ids, 51_597) == Ok(472_907)
+    as "the NonPlayer spawn's creature is reached, with its text id"
+  assert dict.has_key(ids, 24_066) == False
+    as "the Turret row's creature is not"
 }
