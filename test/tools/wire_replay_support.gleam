@@ -681,7 +681,7 @@ pub fn sent(id id: Int, body body: BitArray) -> BitArray {
 }
 
 /// A message `id` with the body `body` in the wrapper of the sender, under `cipher`.
-fn wrapped(
+pub fn wrapped(
   wrapper: encrypted_frame.Wrapper,
   id id: Int,
   body body: BitArray,
