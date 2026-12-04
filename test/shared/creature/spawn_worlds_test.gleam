@@ -337,10 +337,10 @@ pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
 }
 
 /// How many rows each of the three worlds of the memory test has.
-const rows_each = 1500
+const rows_each = 6000
 
 /// The most words the memory test's process may hold on its heap.
-const heap_words = 3_000_000
+const heap_words = 9_000_000
 
 /// The rows of the memory test, made in the process that judges them: a value passed
 /// to it would be copied onto its heap and counted.
@@ -396,10 +396,13 @@ fn started_at_once() -> Int {
 
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
   use <- owned_test.run(300_000)
-  // 4,500 rows in three worlds. Each world's selection is 1,500 spawns; the single pass
-  // holds all 4,500 at once. The bound is set from the measured heap of one world's
-  // judging (the real start: world 51 alone held 575 MiB of main heap at its judged
-  // mark against 991 MiB for all rows, run6 and run4 of the issue), between the two.
+  // 18,000 rows in three worlds, 6,000 spawns each. The bound is a guess of this
+  // project, set between the two heaps measured by `max_heap_size` bisection on this
+  // fixture: 6.74 million words for the worlds judged one at a time (the tables, the plan
+  // and one world's data), 11.52 million for all rows judged at once. On the play data
+  // the same direction is measured by hand (world 51 alone held 575 MiB of main heap at
+  // its judged mark against 991 MiB for all rows). A change of the rows' size moves
+  // both heaps, so the bound is chosen again by that bisection.
   assert heap_bound.within(words: heap_words, body: started_by_world)
     == Ok(3 * rows_each)
     as "the world-by-world judging of all three worlds ends within the bound"
