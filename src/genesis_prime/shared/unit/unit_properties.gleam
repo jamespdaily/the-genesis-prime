@@ -146,6 +146,15 @@ pub const assault_rating = UnitProperty2Id(35)
 /// SupportRating (36): the rating the damage formulas read.
 pub const support_rating = UnitProperty2Id(36)
 
+/// ResourceMax_0 (9): the maximum of the sprint energy, resource slot 0 (stat 2)
+/// (`UnitProperty2.ResourceMax_0`). The client's default is 0.
+pub const sprint_maximum = UnitProperty2Id(9)
+
+/// ResourceRegenMultiplier_0 (16): what the sprint energy's refill is multiplied by
+/// (`UnitProperty2.ResourceRegenMultiplier_0`). The client's default is 0; Spell4 1316's
+/// effect 1923 sets it to x0.
+pub const sprint_refill_multiplier = UnitProperty2Id(16)
+
 /// ResourceMax_7 (38): the maximum of the dash energy, resource slot 7 (stat 9)
 /// (`UnitProperty2.ResourceMax_7.dash`).
 pub const dash_maximum = UnitProperty2Id(38)
@@ -326,6 +335,8 @@ const named = [
   crit_chance_rating,
   assault_rating,
   support_rating,
+  sprint_maximum,
+  sprint_refill_multiplier,
   dash_maximum,
   dash_refill_multiplier,
   shield_capacity_max,
