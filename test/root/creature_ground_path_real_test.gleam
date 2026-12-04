@@ -114,41 +114,28 @@ pub fn over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_tw
   }
   let walked = total(fn(each) { each.walked })
   let over = total(fn(each) { each.over })
-  let over_a_plain = total(fn(each) { each.over_a_plain })
   assert walked > 100_000
     as "the creatures with a spawn on the ground have chords that are walked"
   let found =
-    int.to_string(over_a_plain)
-    <> " chords of ground with no step over 2 leave the 2 the client lifts from, of "
-    <> int.to_string(walked)
-  assert over_a_plain == 0 as found
-  // A wall is the ground's own step: a path of points a unit apart cannot be on both sides of it.
-  let found =
     int.to_string(over)
-    <> " chords of "
+    <> " chords leave the 2 the client lifts from, of "
     <> int.to_string(walked)
-    <> " leave the 2, all across a step over 2"
-  assert over * 100 < walked as found
+  assert over == 0 as found
 }
 
-/// The chords walked, those of them that leave 2 of the ground, and those of the last that
-/// cross no step of more than 2.
+/// The chords walked, and those of them that leave 2 of the ground.
 type Chords {
-  Chords(walked: Int, over: Int, over_a_plain: Int)
+  Chords(walked: Int, over: Int)
 }
 
 /// The chords of 55 units at the six angles from the row's place that end on the ground, and
 /// how many of their paths go more than 2 from it; none for a row that is not within 2 of the
-/// ground. The ground between two samples a unit apart is the client's blend of its 2-unit
-/// cells, which a line between the two samples can miss by half their step, so a chord whose
-/// ground steps by more than 2 between two places a unit apart (a wall) can leave the 2 the
-/// client lifts from however its points are chosen: the tolerance of 1 and half of a step of 2
-/// are what the points keep it to elsewhere.
+/// ground.
 fn chords_of(
   row row: Row,
   height height: creature_ground_path.Height,
 ) -> Chords {
-  let none = Chords(walked: 0, over: 0, over_a_plain: 0)
+  let none = Chords(walked: 0, over: 0)
   let on_the_ground = case option.from_result(height(row.x, row.z)) {
     Some(ground) -> float.absolute_value(row.y -. ground) <=. 2.0
     None -> False
@@ -168,7 +155,6 @@ fn chords_of(
         Chords(
           walked: chords.walked + chord.walked,
           over: chords.over + chord.over,
-          over_a_plain: chords.over_a_plain + chord.over_a_plain,
         )
       }
       None -> chords
@@ -193,28 +179,7 @@ fn chord_of(
   let via = creature_ground_path.via(height:, from:, to:)
   let worst =
     support.worst_off(height:, places: [from, ..list.append(via, [to])])
-  let over = worst >. 2.0
-  let plain = !has_a_wall(height:, row:, angle:)
-  Chords(walked: 1, over: one_if(over), over_a_plain: one_if(over && plain))
-}
-
-/// Whether the ground steps by more than 2 between two of the 56 places a unit apart on the
-/// chord of 55 at this angle from the row's place.
-fn has_a_wall(
-  height height: creature_ground_path.Height,
-  row row: Row,
-  angle angle: Float,
-) -> Bool {
-  terrain_support.span(from: 0, to: 55)
-  |> list.filter_map(fn(unit) {
-    let along = int.to_float(unit)
-    height(
-      row.x +. along *. maths.cos(angle),
-      row.z +. along *. maths.sin(angle),
-    )
-  })
-  |> list.window_by_2
-  |> list.any(fn(pair) { float.absolute_value(pair.1 -. pair.0) >. 2.0 })
+  Chords(walked: 1, over: one_if(worst >. 2.0))
 }
 
 fn one_if(when when: Bool) -> Int {
