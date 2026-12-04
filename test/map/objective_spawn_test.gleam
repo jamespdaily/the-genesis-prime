@@ -844,14 +844,11 @@ pub fn a_ring_slot_stands_on_the_ground_read_at_it_when_its_marker_is_on_the_gro
 fn nearest_pair(rows rows: List(Row)) -> Float {
   list.fold(list.combination_pairs(rows), 1.0e30, fn(least, pair) {
     let #(one, other) = pair
-    float.min(least, distance(across: one.x -. other.x, down: one.z -. other.z))
+    float.min(
+      least,
+      terrain_support.distance(across: one.x -. other.x, down: one.z -. other.z),
+    )
   })
-}
-
-fn distance(across across: Float, down down: Float) -> Float {
-  let assert Ok(root) = float.square_root(across *. across +. down *. down)
-    as "a sum of squares has a root"
-  root
 }
 
 /// The 32-bit float a row's position is, the least a gap can lose in the rounding of two
@@ -901,7 +898,11 @@ pub fn units_of_one_creature_at_one_marker_stand_at_least_a_metre_apart_test() -
       as "the count of units is dealt, k to each of the two markers"
     let near = fn(centre_x, centre_z) {
       list.filter(rows, fn(row: Row) {
-        distance(across: row.x -. centre_x, down: row.z -. centre_z) <. 10.0
+        terrain_support.distance(
+          across: row.x -. centre_x,
+          down: row.z -. centre_z,
+        )
+        <. 10.0
       })
     }
     list.each([near(80.833504, 426.11499), near(114.16, 428.62701)], fn(group) {
@@ -1859,7 +1860,7 @@ fn crowd_at(
 ) -> Int {
   list.count(objective_spawn.rows_of(placed), fn(row: Row) {
     row.world_id == marker.world_id
-    && distance(
+    && terrain_support.distance(
       across: row.x -. marker.position0,
       down: row.z -. marker.position2,
     )

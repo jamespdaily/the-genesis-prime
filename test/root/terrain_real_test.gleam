@@ -241,31 +241,17 @@ fn centre_rows_of(
 ) -> List(Row) {
   let assert Ok(centre) = start_place.of_row(row: marker)
     as "a marker with a placed row has a start place"
-  let on_the_ground = {
-    use ground <- result.try(
-      dict.get(grounds, marker.world_id) |> result.replace_error(Nil),
-    )
-    use under <- result.map(
-      terrain.height_at(
-        ground:,
-        x: start_place.x(centre),
-        z: start_place.z(centre),
-      )
-      |> result.replace_error(Nil),
-    )
-    float.absolute_value(start_place.y(centre) -. under) <=. 2.0
-  }
-  case on_the_ground {
-    Ok(True) ->
+  case standing_of(marker:, grounds:) {
+    Ok(OnTheGround) ->
       list.filter(rows, fn(row: Row) {
         row.world_id == marker.world_id
-        && distance(
+        && terrain_support.distance(
           across: row.x -. start_place.x(centre),
           down: row.z -. start_place.z(centre),
         )
         <. 0.001
       })
-    Ok(False) | Error(Nil) -> []
+    Ok(OffTheGround) | Error(Nil) -> []
   }
 }
 
@@ -322,7 +308,11 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
       list.combination_pairs(group.1)
       |> list.filter_map(fn(pair) {
         let #(one, other) = pair
-        let apart = distance(across: one.x -. other.x, down: one.z -. other.z)
+        let apart =
+          terrain_support.distance(
+            across: one.x -. other.x,
+            down: one.z -. other.z,
+          )
         case apart <. 1.0 -. 0.001 {
           True -> Ok(#(one.id, other.id, one.creature_id, apart))
           False -> Error(Nil)
@@ -449,7 +439,7 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
             list.count(rows, fn(row: Row) {
               row.world_id == marker.world_id
               && row.creature_id == creature_id
-              && distance(
+              && terrain_support.distance(
                 across: row.x -. marker.position0,
                 down: row.z -. marker.position2,
               )
@@ -530,6 +520,31 @@ type Standing {
   OffTheGround
 }
 
+/// How the marker's centre stands against the ground read at it, within the client's 2 m lift
+/// or not; no answer for a marker whose centre has no ground read.
+fn standing_of(
+  marker marker: world_location2.WorldLocation2,
+  grounds grounds: Dict(Int, Ground),
+) -> Result(Standing, Nil) {
+  let assert Ok(centre) = start_place.of_row(row: marker)
+    as "a marker with a placed row has a start place"
+  use ground <- result.try(
+    dict.get(grounds, marker.world_id) |> result.replace_error(Nil),
+  )
+  use under_centre <- result.try(
+    terrain.height_at(
+      ground:,
+      x: start_place.x(centre),
+      z: start_place.z(centre),
+    )
+    |> result.replace_error(Nil),
+  )
+  case float.absolute_value(start_place.y(centre) -. under_centre) <=. 2.0 {
+    True -> Ok(OnTheGround)
+    False -> Ok(OffTheGround)
+  }
+}
+
 /// The rows on the half-radius ring of the marker, each with the marker, when its centre
 /// has a ground read and stands as `standing` says; none for a marker whose centre has
 /// no ground read.
@@ -543,24 +558,14 @@ fn ring_rows_of(
     as "a marker with a placed row has a start place"
   let centre_x = start_place.x(centre)
   let centre_z = start_place.z(centre)
-  let found_standing = {
-    use ground <- result.try(
-      dict.get(grounds, marker.world_id) |> result.replace_error(Nil),
-    )
-    use under_centre <- result.try(
-      terrain.height_at(ground:, x: centre_x, z: centre_z)
-      |> result.replace_error(Nil),
-    )
-    case float.absolute_value(start_place.y(centre) -. under_centre) <=. 2.0 {
-      True -> Ok(OnTheGround)
-      False -> Ok(OffTheGround)
-    }
-  }
-  case found_standing {
+  case standing_of(marker:, grounds:) {
     Ok(found) if found == standing ->
       list.filter_map(rows, fn(row: Row) {
         let across =
-          distance(across: row.x -. centre_x, down: row.z -. centre_z)
+          terrain_support.distance(
+            across: row.x -. centre_x,
+            down: row.z -. centre_z,
+          )
         case row.world_id == marker.world_id && on_a_ring_of(marker:, across:) {
           True -> Ok(#(row, marker))
           False -> Error(Nil)
@@ -583,12 +588,6 @@ fn on_a_ring_of(
     )
     <. 0.001
   })
-}
-
-fn distance(across across: Float, down down: Float) -> Float {
-  let assert Ok(root) = float.square_root(across *. across +. down *. down)
-    as "a sum of squares has a root"
-  root
 }
 
 fn landing_area_of_world_426(ground: Ground, creatures: List(Row)) -> Nil {
