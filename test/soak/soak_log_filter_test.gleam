@@ -8,7 +8,8 @@
 //// - The shapes are those of the options pgo takes (`pgo:pool_config()`, a map with a
 ////   `password` key; `pgo_handler`'s option list with `{password, _}`) and of OTP's reports
 ////   (a map of a report, the format string and argument list of a plain event).
-//// - Terms are written as Erlang prints them on one line (`runtime.term_text`).
+//// - Terms are compared as terms, not as printed text: the order a map prints its keys in is
+////   the VM's, not the test's.
 
 import genesis_prime/platform/step/runtime
 import gleam/dynamic.{type Dynamic}
@@ -42,21 +43,21 @@ fn tuple(items: List(Dynamic)) -> Dynamic {
 
 pub fn the_password_filter_blanks_a_password_key_wherever_a_log_event_holds_it_test() -> Nil {
   use <- owned_test.run(10_000)
-  let options = [#("user", text("postgres")), #("password", text(secret))]
+  let options = fn(password) {
+    map([#("user", text("postgres")), #("password", password)])
+  }
+  let kept = options(text(secret))
+  let blank = options(text(""))
   let rows = [
-    #(
-      map(options),
-      "#{password => <<>>,user => <<\"postgres\">>}",
-      "an atom key of a map",
-    ),
+    #(kept, blank, "an atom key of a map"),
     #(
       dynamic.properties([#(text("password"), text(secret))]),
-      "#{<<\"password\">> => <<>>}",
+      dynamic.properties([#(text("password"), text(""))]),
       "a binary key of a map",
     ),
     #(
       map([#("password", dynamic.list([dynamic.int(115), dynamic.int(51)]))]),
-      "#{password => <<>>}",
+      map([#("password", text(""))]),
       "a password held as a string of characters, which prints as text",
     ),
     #(
@@ -64,41 +65,57 @@ pub fn the_password_filter_blanks_a_password_key_wherever_a_log_event_holds_it_t
         tuple([atom("user"), text("postgres")]),
         tuple([atom("password"), text(secret)]),
       ]),
-      "[{user,<<\"postgres\">>},{password,<<>>}]",
+      dynamic.list([
+        tuple([atom("user"), text("postgres")]),
+        tuple([atom("password"), text("")]),
+      ]),
       "a {password, Value} pair of an option list",
     ),
     #(
       tuple([
         atom("state"),
         dynamic.list([
-          tuple([atom("pool"), map(options)]),
+          tuple([atom("pool"), kept]),
           tuple([atom("tries"), dynamic.int(3)]),
         ]),
-        map([#("config", map(options))]),
+        map([#("config", kept)]),
       ]),
-      "{state,[{pool,#{password => <<>>,user => <<\"postgres\">>}},{tries,3}],#{config => #{password => <<>>,user => <<\"postgres\">>}}}",
+      tuple([
+        atom("state"),
+        dynamic.list([
+          tuple([atom("pool"), blank]),
+          tuple([atom("tries"), dynamic.int(3)]),
+        ]),
+        map([#("config", blank)]),
+      ]),
       "nested in a list, a tuple and a map inside a record-like state, as in a pool's state",
     ),
     #(
       map([
         #(
           "msg",
-          tuple([
-            atom("report"),
-            map([#("state", tuple([atom("s"), map(options)]))]),
-          ]),
+          tuple([atom("report"), map([#("state", tuple([atom("s"), kept]))])]),
         ),
         #("meta", map([#("pid", text("x"))])),
       ]),
-      "#{meta => #{pid => <<\"x\">>},msg => {report,#{state => {s,#{password => <<>>,user => <<\"postgres\">>}}}}}",
+      map([
+        #(
+          "msg",
+          tuple([atom("report"), map([#("state", tuple([atom("s"), blank]))])]),
+        ),
+        #("meta", map([#("pid", text("x"))])),
+      ]),
       "inside a whole event's report",
     ),
     #(
       tuple([
         dynamic.list([dynamic.int(126), dynamic.int(112)]),
-        dynamic.list([map(options)]),
+        dynamic.list([kept]),
       ]),
-      "{\"~p\",[#{password => <<>>,user => <<\"postgres\">>}]}",
+      tuple([
+        dynamic.list([dynamic.int(126), dynamic.int(112)]),
+        dynamic.list([blank]),
+      ]),
       "in the argument list of a format string",
     ),
     #(
@@ -107,15 +124,19 @@ pub fn the_password_filter_blanks_a_password_key_wherever_a_log_event_holds_it_t
         #("passwords", text("kept")),
         #("host", atom("password")),
       ]),
-      "#{host => password,passwords => <<\"kept\">>,user => <<\"postgres\">>}",
+      map([
+        #("user", text("postgres")),
+        #("passwords", text("kept")),
+        #("host", atom("password")),
+      ]),
       "an event with no password key is unchanged, a key that only starts with the word and a value that is the word too",
     ),
   ]
   list.each(rows, fn(row) {
     let #(event, expected, reason) = row
-    let blanked = runtime.term_text(soak_log_filter.blank(event))
+    let blanked = soak_log_filter.blank(event)
     assert blanked == expected as reason
-    assert !string.contains(blanked, secret)
+    assert !string.contains(runtime.term_text(blanked), secret)
       as { reason <> ": the secret is not left" }
   })
 }
