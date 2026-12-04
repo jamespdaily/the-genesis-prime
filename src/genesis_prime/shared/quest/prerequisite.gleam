@@ -1567,13 +1567,15 @@ pub fn prerequisite_type_reading(
     ))
   }
   case prerequisite_type {
-    // The records graded sure: the client's check is read in full and holds nothing open.
+    // The records graded sure: the client's check is read in full and holds nothing open. The
+    // server's `condition_of` does not decode these types, so `is_read` is False for them and
+    // the coverage measure counts them as not read; the record settles the value, the code does not.
     27 | 30 | 44 | 76 | 142 | 167 | 295 -> column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
-    19 -> open("that fetches it is not read")
+    19 -> open("The function 0x140246480 that fetches it is not read")
     24 -> open("What the bit set holds")
     31 ->
       open(
@@ -1605,8 +1607,8 @@ pub fn prerequisite_type_reading(
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the two unit words hold")
     155 -> open("slot 0xd0's meaning is not read")
-    170 -> open("Read from the decompile")
-    177 -> open("Read from the saved C, not the listing")
+    // The whole gap is the question: the check is read from the decompile, not confirmed.
+    170 | 177 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
@@ -1616,10 +1618,10 @@ pub fn prerequisite_type_reading(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
       )
     216 -> open("That slot 0x70 returns the shield in each unit class")
-    227 -> open("The server does not evaluate the type")
+    227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     231 -> open("whether a subclass overrides slot 0x1a0")
     235 -> open("which message stores 0x6de4 alone")
-    237 -> open("total is not read")
+    237 -> open("the level term of 0x1403cdbf0's total is not read")
     268 -> open("What the setting is and what sets it")
     270 -> open("The message that sets the loyalty value")
     _ -> column_reading.Unexplained

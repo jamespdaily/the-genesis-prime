@@ -2028,7 +2028,7 @@ name = "SizeEmptyBody"
 
 ["0x140001ba0"]
 statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142 and 167, among others: it returns 0, so each such condition fails."
-proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x300 (type 76), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a30, 0x140b67a40, 0x140b67cd0, in that order. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all."
+proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x300 (type 76), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a30, 0x140b67a40, 0x140b67cd0, in that order. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all, among them slot 0x70 (type 243, record Prerequisite.prerequisiteTypeId.243)."
 grade = "sure"
 name = "WriteEmptyBody"
 

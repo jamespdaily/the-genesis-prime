@@ -38,8 +38,6 @@ pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil 
       as { label <> " reads as the open question of its record" }
     assert question.fact == key_of(type_id:)
       as { label <> ": the question is in the type's own record" }
-    assert question.marker != ""
-      as { label <> ": the question names the phrase of the gap it asks" }
     coverage_support.assert_question_recorded(question:, label:)
   })
 }
@@ -123,10 +121,36 @@ pub fn the_reading_of_every_type_the_fact_file_records_follows_its_grade_and_dec
           as { label <> " is undecoded with a gap, so it is an open question" }
         assert question.fact == key_of(type_id:)
           as { label <> ": the question is in the type's own record" }
-        assert question.marker != ""
-          as { label <> ": the question names the phrase of the gap it asks" }
         coverage_support.assert_question_recorded(question:, label:)
       }
+    }
+  })
+}
+
+pub fn every_type_the_classifier_asks_about_or_reads_without_decoding_has_its_record_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Walks the classifier's numbers, not the fact file's keys, so a deleted record fails here
+  // and not only in the whole-table test over the refused spell rows. 300 is above the
+  // client's highest type (295).
+  int.range(from: 0, to: 301, with: Nil, run: fn(_, type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    case prerequisite.prerequisite_type_reading(prerequisite_type: type_id) {
+      Open(question:) ->
+        coverage_support.assert_question_recorded(question:, label:)
+      Reads ->
+        case prerequisite.is_read(type_id:) {
+          True -> Nil
+          False -> {
+            assert fact_file.grade_of(record: key_of(type_id:))
+              == Ok(Some(fact_record.Sure))
+              as {
+                label
+                <> ": the classifier reads it with no decoding, so its record is sure"
+              }
+            Nil
+          }
+        }
+      Unexplained -> Nil
     }
   })
 }
