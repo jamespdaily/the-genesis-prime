@@ -2027,8 +2027,8 @@ grade = "sure"
 name = "SizeEmptyBody"
 
 ["0x140001ba0"]
-statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it."
-proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0])."
+statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142 and 167, among others: it returns 0, so each such condition fails."
+proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x300 (type 76), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a30, 0x140b67a40, 0x140b67cd0, in that order. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all."
 grade = "sure"
 name = "WriteEmptyBody"
 
@@ -7295,10 +7295,10 @@ gap = "Read from the Lua source, not seen on a live sheet; a live sitting with a
 # The creature auto-attack's effects
 
 ["0x14049eeb0"]
-statement = "Prerequisite type 179: the unit's difficulty compared with the prerequisite's object id (comparison 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most, unsigned); false with no unit. The difficulty is the unit's own value at 0x30 when it is 24 or less, else its creature's creature2DifficultyId (Creature2Difficulty 1 to 6 are group value 0, solo; 7 and up are group values 5, 20, 40 and more)."
-proof = "Slot 0x378 of the prerequisite class 0x140b67740 (bytes b0 ee 49 40 01 00 00 00 at 0x140b67ab8; slot 0x18 is 0x14049bf10, refs_to 0x140b67758), called by the prerequisite switch 0x1404a2100 case 0xb3 with (unit, condition's comparison, condition's object id). Listing: 0x14049eec0 test rdx, rdx; 0x14049eed2 cmp qword ptr [rdx+0x18], 0; 0x14049eedf call [rax+0x10] (the unit class 0x140b66fd0's slot 2, 0x14045ba40); 0x14049eef8 jmp 0x1404a2090 with edx = comparison, r8d = the value, r9d = the object id. 0x1404a2090 decompiled: cases 1 to 6 on unsigned values. 0x14045ba40 decompiled: the unit's 0x30 when not above 0x18, else the creature record's 0x14 (FillCreatureInfoBase word 5 = Creature2 creature2DifficultyId), 0x19 with no record; the unit constructor 0x140454380 sets 0x30 to 0x19. `gleam run -m tools/table_rows -- Creature2Difficulty` (rankValue, groupValue)."
+statement = "Prerequisite type 179's test. See Prerequisite.prerequisiteTypeId.179."
+proof = "As Prerequisite.prerequisiteTypeId.179."
 grade = "fairly sure"
-gap = "Writers of the unit's 0x30 other than the constructor were not searched (no message or stat read here sets it: SetUnitStatsFromCreate 0x140458140 does not), so a creature is taken to use its row's difficulty; a search of the listing for stores to a unit's 0x30 would settle it."
+gap = "As Prerequisite.prerequisiteTypeId.179."
 name = "PrerequisiteUnitDifficulty"
 
 ["0x14045ba40"]
@@ -8911,6 +8911,12 @@ statement = "Not in the client: the unit order of the checks the server alone ma
 proof = "Text: `client_files.py text 311077` ('...When attacking from stealth or behind damage is increased by $(spell=38779.lasData02pct).'), Spell4 38779's localizedTextIdActionBarTooltip (`gleam run -m tools/table_rows -- Spell4 38779`). Rows: `gleam run -m tools/table_rows -- Spell4Effects 83818 83819 85673 85682` (effectType 26; dataBits00 39426, 39427, 39427, 39427; caster-apply 38587, 38585, 38587, 38585; target-apply 5735, 5735, 5734, 5734); `-- Spell4 39407 39426 39427` (descriptions); `-- Prerequisite 38585 38587 5734 5735`; `-- PositionalRequirement 53` (angleCenter 180, angleRange 140). Column counts of types 50 and 108 over all Spell4Effects rows by scratch 429-decode-prereqs/units.py. Type meanings: Prerequisite.prerequisiteTypeId.15, .50, .108, .116. The one order the client itself uses (caster, then the caster's target, for a press's Proxy gate: Spell4Effects.prerequisiteIdCasterApply) differs from this one in the second unit."
 grade = "fairly sure"
 gap = "No retail combat log confirms it, and the client never evaluates these columns. The client's own Proxy gate 0x1403d3520, a different kind of call (a press's caster-apply only), passes the player's target as the second unit, so the order is set per kind of call, not once for the evaluator. A retail log of Impale from behind and in Combat Stealth would make it sure."
+
+["0x1404a2010"]
+statement = "Compares a measured float with a prerequisite condition's value, made a float, by the condition's comparison: 1 equal, 2 different, 3 above the value, 4 at least, 5 below, 6 at most; any other comparison is false. The float sibling of ComparePrerequisiteValue."
+proof = "Saved C 0x1404a2010.c (hash 8eb22adb6de47956): a switch on the comparison over the measured float (param_3) and the value (param_4): case 1 ==, 2 !=, 3 param_4 < param_3, 4 param_4 <= param_3, 5 param_3 < param_4, 6 param_3 <= param_4, else false. Bytes at 0x1404a2010: ff ca 83 fa 05 77 50 48 63 c2 48 8d. Callers read: 0x14049e490, 0x1404a04f0, 0x1404a4cf0, 0x1404a4d90."
+grade = "sure"
+name = "ComparePrerequisiteFloat"
 
 ["0x1404a2090"]
 statement = "Compares a measured number with a prerequisite condition's value by its comparison, both unsigned 32-bit: 1 equal, 2 not equal, 3 greater than the value, 4 at least, 5 less than, 6 at most; any other comparison is false."
@@ -12328,6 +12334,11 @@ name = "UpdatePlayerZone"
 
 # Prerequisites: the condition types the start worlds' quests, creatures and Tutorial rows use
 
+["Prerequisite.prerequisiteTypeId"]
+statement = "The Prerequisite table's three type columns, prerequisiteTypeId0, prerequisiteTypeId1 and prerequisiteTypeId2: each pairs with the comparison, objectId and value columns of the same index, and a type of 0 ends the row's conditions. The client's check has a case for 271 of the numbers 1 to 295 and no default: the 24 numbers without one (17, 21, 32, 45, 57, 58, 72, 75, 132, 144, 156, 157, 158, 161, 165, 181, 202, 247, 249, 257, 258, 274, 282 and 284) and every number above 295 fail. The PrerequisiteType table has 273 rows (ids 1 to 295) and no row for 0, 17, 32, 45, 57, 58, 72, 75, 132, 156, 157, 158, 161, 165, 181, 202, 247, 249, 257, 258, 274, 282, 284 or 296; rows 21 and 144 exist and the check has no case for them. Each type has a record Prerequisite.prerequisiteTypeId.N."
+proof = "Listing: 0x1404a2120 dec eax; cmp eax, 0x126; ja 0x1404a4817 (return ebp, 0): a type of 0 wraps above 0x126 and so does any type above 295, so both fail. Saved C 0x1404a2100.c (hash 1c1b132802264211) has 271 case labels over 1 to 295 and no default. Pairing and the end at 0: records Prerequisite.flags and 0x1404a5190. `gleam run -m tools/table_rows -- PrerequisiteType --columns` and `gleam run -m tools/table_rows -- PrerequisiteType` list the 273 rows."
+grade = "sure"
+
 ["Prerequisite.prerequisiteTypeId.2"]
 statement = "Prerequisite type 2 ('Race', text 78724): the player character's race (a Race id; 17 when there is no character), not the unit's. Comparison 1 passes when it equals the value, 2 when it differs; any other comparison fails. The objectId and the units are not read. Start content: 5 condition(s) in 5 row(s); (comparison, value): (1, 16) 1, (2, 16) 1, (1, 12) 1, (1, 13) 1, (1, 5) 1; objectIds: 0."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 2 dispatches to 0x14049c4e0, slot 0x30 of the prerequisite class 0x140b67740 (bytes at 0x140b67770). Saved C 0x14049c4e0.c (hash 8eb22adb6de47956): the player record (game 0x140c65898, word 0x78) word 0xd8, or 0x11 with no record; compared by == / != with the value (param_4). Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 2`."
@@ -12379,6 +12390,32 @@ proof = "As Prerequisite.prerequisiteTypeId.7."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.7."
 name = "PrerequisiteAchievementDone"
+
+["Prerequisite.prerequisiteTypeId.12"]
+statement = "Prerequisite type 12 ('Player death state not correct', text 78860): a flag of the first unit compared with the value: the flag is 1 when the unit's word 0x250 or word 0x254 is nonzero or its unit type (word 0x80) is 0x17 (a ghost), else 0; comparison 1 passes when the flag equals the value, 2 when it differs, any other fails. The objectId is not read; the client does not test for a missing unit. Prerequisite table (32131 rows): 168 condition(s) in 168 row(s); comparison 1: 159, comparison 2: 9; 2 distinct value(s) (0, 1); 7 distinct objectId(s) (0, 1, 1143, 1324, 3160, 8517, 45585)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 12 (line 184) calls slot 0x80 of the prerequisite class 0x140b67740 (bytes 00 c8 49 40 01 00 00 00 at 0x140b677c0) with (unit, comparison, value). Saved C 0x14049c800.c (hash 8eb22adb6de47956): flag = 1 when unit word 0x250 or word 0x254 is nonzero or unit word 0x80 == 0x17, else 0; comparison 1 returns flag == value, 2 returns flag != value, any other false; no null test of the unit. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 12`."
+grade = "fairly sure"
+gap = "What words 0x250 and 0x254 of the unit hold is not read; the flag is taken as a death state from the error text 'Player death state not correct' and the ghost unit type 0x17."
+
+["0x14049c800"]
+statement = "Prerequisite type 12's test. See Prerequisite.prerequisiteTypeId.12."
+proof = "As Prerequisite.prerequisiteTypeId.12."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.12."
+name = "PrerequisiteDeathState"
+
+["Prerequisite.prerequisiteTypeId.16"]
+statement = "Prerequisite type 16 ('Distance requirements not met', text 78864): whether the first unit is at a distance from a WorldLocation2 row, objectId being the row's id: the row's worldId must equal the world the client is in (as type 109 reads it); then the straight-line distance from the unit's position (the floats at its words 0x11e0, 0x11e4 and 0x11e8) to the row's position0, position1 and position2 is compared with the value made a float: 1 equal, 2 different, 3 above, 4 at least, 5 below, 6 at most, any other fails. A missing row or a row of another world fails. The client does not test for a missing unit. Prerequisite table (32131 rows): 154 condition(s) in 134 row(s); comparison 3: 17, comparison 4: 2, comparison 5: 24, comparison 6: 111; 19 distinct value(s) (-1, 0, 1, 2, 4, 5, 8, 10 ...); 100 distinct objectId(s) (0, 3210, 4694, 5837, 6077, 6779, 6845, 6956 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 16 (line 196) calls slot 0x278 of the prerequisite class 0x140b67740 (bytes 90 e4 49 40 01 00 00 00 at 0x140b679b8) with (unit, comparison, objectId, float(value)). Saved C 0x14049e490.c (hash 8eb22adb6de47956): FUN_14024b980(objectId) looks up the WorldLocation2 row (none returns 0); the row's word 0x28 (worldId) must equal slot 8 of the object embedded at 0x140c65898 plus 0x48 (as record Prerequisite.prerequisiteTypeId.109); the distance is SQRT of the squared differences of the unit's floats 0x11e0, 0x11e4, 0x11e8 and the row's floats 0xc, 0x10, 0x14 (WorldLocation2.position0 says they are in the unit's own space), compared with the value by 0x1404a2010. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 16`."
+grade = "fairly sure"
+gap = "That slot 8 of the game's world object is the current world's id rests on record Prerequisite.prerequisiteTypeId.109, which takes it from the World ids its conditions carry."
+
+["0x14049e490"]
+statement = "Prerequisite type 16's test. See Prerequisite.prerequisiteTypeId.16."
+proof = "As Prerequisite.prerequisiteTypeId.16."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.16."
+name = "PrerequisiteWorldLocationDistance"
 
 ["Prerequisite.prerequisiteTypeId.19"]
 statement = "Prerequisite type 19 ('You must have the correct tradeskill tier', text 78866): the player's tier in a tradeskill, compared with a tier taken from row objectId of a tier table (the row names the tradeskill and the tier) by the comparison (1 to 6 as ComparePrerequisiteValue). The player's tier is the tradeskill entry's tier when the tradeskill is learned, else 0. The value and the units are not read. Start content: 23 condition(s) in 23 row(s); (comparison, value): (4, 0) 16, (1, 0) 7; objectIds: 1, 2, 8, 9, 10, 15, 16, 28, 34, 35 ...."
@@ -12432,11 +12469,45 @@ grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.26."
 name = "PrerequisiteInZone"
 
+["Prerequisite.prerequisiteTypeId.27"]
+statement = "Prerequisite type 27 ('You are out of bounds', text 78874): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 386 condition(s) in 339 row(s); comparison 1: 307, comparison 2: 79; 315 distinct value(s) (0, 187, 468, 506, 507, 508, 509, 555 ...); 10 distinct objectId(s) (0, 1136, 1950, 2860, 3349, 3740, 4621, 5747 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 27 (line 226) calls slot 0x2a8 of the prerequisite class 0x140b67740 with (unit, comparison, value) and returns its result. Bytes at 0x140b679e8: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 27`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.30"]
+statement = "Prerequisite type 30 ('Distance requirement not met', text 78877): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 54 condition(s) in 54 row(s); comparison 1: 34, comparison 2: 20; 18 distinct value(s) (0, 1, 3, 4, 5, 6, 10, 15 ...); 43 distinct objectId(s) (28, 107, 1193, 1250, 1778, 1846, 1867, 1910 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 30 (line 244) calls slot 0x2f0 of the prerequisite class 0x140b67740 with (unit, comparison, objectId, value) and returns its result. Bytes at 0x140b67a30: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 30`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.31"]
+statement = "Prerequisite type 31 ('Distance requirement not met', text 78878): whether a unit with creature id objectId lies within the value's distance of the first unit: the client walks a linked list from the game's word 0x6f30 (next at entry word 0x60) for an entry whose slot 8 returns the objectId and whose squared distance from the first unit (its floats 0x11e0, 0x11e4, 0x11e8) is at most the value squared (a float). Comparison 1 passes when one is found, 2 when none, any other fails. The client does not test for a missing unit. 165 of the 172 distinct objectIds are Creature2 ids. Prerequisite table (32131 rows): 215 condition(s) in 175 row(s); comparison 1: 112, comparison 2: 103; 29 distinct value(s) (2, 4, 5, 6, 7, 8, 10, 12 ...); 172 distinct objectId(s) (0, 1, 5468, 5962, 7193, 7320, 7324, 7428 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 31 (line 247) calls slot 0x368 of the prerequisite class 0x140b67740 (bytes 50 ed 49 40 01 00 00 00 at 0x140b67aa8) with (unit, comparison, objectId, value). Saved C 0x14049ed50.c (hash 8eb22adb6de47956): walks the list at 0x140c65898 plus 0x6f30 (next at entry word 0x60, the 8-byte step 0xc); an entry matches when its slot 8 returns the objectId and the squared distance of its floats 0x11e0, 0x11e4, 0x11e8 from the unit's is at most (float value) squared; comparison 1 returns found, 2 not found, any other false. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 31`."
+grade = "fairly sure"
+gap = "What the list at game word 0x6f30 holds and what slot 8 of an entry returns is not read; 165 of the 172 distinct objectIds are Creature2 ids, which is the only ground for taking the entries as units."
+
+["0x14049ed50"]
+statement = "Prerequisite type 31's test. See Prerequisite.prerequisiteTypeId.31."
+proof = "As Prerequisite.prerequisiteTypeId.31."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.31."
+name = "PrerequisiteCreatureNearby"
+
 ["Prerequisite.prerequisiteTypeId.39"]
 statement = "Prerequisite type 39 ('Incorrect player', text 78885): whether the first unit is a player (unit type 20): comparison 1 passes for a player, 2 for any other unit; any other comparison fails. The objectId and the value are not read. Start content: 1 condition(s) in 1 row(s); (comparison, value): (1, 0) 1; objectIds: 0."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 39 dispatches to 0x1404a2100, decoded inside EvaluatePrerequisiteCondition. Saved C 0x1404a2100.c (hash 8eb22adb6de47956): Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa) case 0x27: the unit's word 0x80 == 0x14, then the shared is / is-not tail. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 39`."
 grade = "fairly sure"
 gap = "Read from the saved C, not the listing."
+
+["Prerequisite.prerequisiteTypeId.44"]
+statement = "Prerequisite type 44 ('You cannot do that right now', text 78890): whether the first unit is a member of the TargetGroup row the value names, as TargetGroupContainsUnit (0x1403b4a20) decides it: with no unit or a value of 0 the condition fails; otherwise comparison 1 passes for a member, 2 for a non-member, any other comparison fails. A value that names no TargetGroup row counts as a non-member. The objectId is not read. Prerequisite table (32131 rows): 214 condition(s) in 201 row(s); comparison 1: 178, comparison 2: 36; 182 distinct value(s) (1215, 1329, 1463, 1464, 1808, 1841, 1879, 1951 ...); 2 distinct objectId(s) (0, 17926)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 44 (line 299) calls slot 0x370 of the prerequisite class 0x140b67740 (bytes 40 ee 49 40 01 00 00 00 at 0x140b67ab0) with (unit, comparison, value). Saved C 0x14049ee40.c (hash 02ce70b035ab663d): returns false when the unit or the value is 0; otherwise it holds the unit in a tester on the function table 0x140b66440, gets the TargetGroup row by the value through the table's slot 8, and calls TargetGroupContainsUnit 0x1403b4a20 (hash 02ce70b035ab663d), which answers 0 for a member and 0x59 for a non-member or a missing row. Comparison 1 returns whether the answer is 0, 2 whether it is not 0, any other returns false. Bytes at 0x14049ee40: 40 53 48 83 ec 30 41 8b d8 48 85 d2 (see record 0x14049ee40). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 44`."
+grade = "sure"
+
+["0x14049ee40"]
+statement = "Prerequisite type 44's test: false with no unit or a value of 0; otherwise comparison 1 passes when the unit is in the TargetGroup row the value names, 2 when it is not (a value naming no row counts as not), any other fails. See Prerequisite.prerequisiteTypeId.44."
+proof = "Bytes at 0x14049ee40: 40 53 48 83 ec 30 41 8b d8 48 85 d2 (push rbx; sub rsp, 0x30; mov ebx, r8d; test rdx, rdx). Saved C 0x14049ee40.c (hash 02ce70b035ab663d), as Prerequisite.prerequisiteTypeId.44."
+grade = "sure"
+name = "PrerequisiteInTargetGroup"
 
 ["Prerequisite.prerequisiteTypeId.52"]
 statement = "Prerequisite type 52 ('player path', text 107699): the player's path (PlayerPathType: 0 Soldier, 1 Settler, 2 Scientist, 3 Explorer, as message 0x6bc sends it) equals the value: comparison 1 passes when equal, 2 when different. With no path object both fail. The objectId and the units are not read. Start content: 15 condition(s) in 15 row(s); (comparison, value): (1, 2) 9, (1, 0) 3, (1, 1) 2, (1, 3) 1; objectIds: 0."
@@ -12450,6 +12521,12 @@ proof = "As Prerequisite.prerequisiteTypeId.52."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.52."
 name = "PrerequisitePathIs"
+
+["Prerequisite.prerequisiteTypeId.56"]
+statement = "Prerequisite type 56 ('Requirements not met', text 110145): whether the entry the value numbers, in a 28-entry table of the first unit, is set: the table starts at the unit's word 0x2d8 with a stride of 16 bytes and an entry is set when its first 8 bytes are nonzero; a value of 28 or more counts as an unset entry. Comparison 1 passes when it is set, 2 when it is not, any other fails; with no unit the condition fails. The objectId is not read. Prerequisite table (32131 rows): 124 condition(s) in 81 row(s); comparison 1: 64, comparison 2: 60; 21 distinct value(s) (0, 1, 2, 3, 4, 5, 6, 7 ...); 11 distinct objectId(s) (0, 38, 42, 53, 285, 290, 8146, 15159 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 56 (line 342) is inline: with a first unit, an entry flag is 0 unless the value is below 0x1c, when it is whether the 8-byte word at the unit plus 0x2d8 plus value times 0x10 is nonzero, then the shared tail at line 232: comparison 1 returns the flag, 2 returns flag == 0, any other leaves 0. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 56`."
+grade = "fairly sure"
+gap = "What the 28-entry table at the unit's word 0x2d8 holds is not read; the check reads an entry as set or not and the text names no content."
 
 ["Prerequisite.prerequisiteTypeId.67"]
 statement = "Prerequisite type 67 ('path mission', text 135665): a test of the player's path mission value (a PathMission id): comparison 1 passes when the mission's boolean (most likely complete) is true, 2 when false. The objectId and the units are not read. Start content: 5 condition(s) in 5 row(s); (comparison, value): (2, 650) 1, (2, 158) 1, (2, 156) 1, (2, 160) 1, (1, 1365) 1; objectIds: 0, 550, 758."
@@ -12503,6 +12580,48 @@ grade = "guess"
 gap = "As Prerequisite.prerequisiteTypeId.74."
 name = "PrerequisiteChallengeUnlocked"
 
+["Prerequisite.prerequisiteTypeId.76"]
+statement = "Prerequisite type 76 ('Requirements not met', text 156589): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 281 condition(s) in 238 row(s); comparison 1: 220, comparison 2: 25, comparison 3: 1, comparison 4: 17, comparison 5: 10, comparison 6: 8; 19 distinct value(s) (0, 1, 2, 3, 4, 5, 6, 7 ...); 80 distinct objectId(s) (0, 6, 10, 6266, 6554, 6623, 7072, 7116 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 76 (line 424) calls slot 0x300 of the prerequisite class 0x140b67740 with (unit, comparison, objectId, value) and returns its result. Bytes at 0x140b67a40: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 76`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.77"]
+statement = "Prerequisite type 77 ('Requirements not met', text 158096): whether any entry of the same 28-entry table of the first unit (see type 56) is set: comparison 1 passes when one is, 2 when none is, any other fails; with no unit the condition fails. The objectId and the value are not read. Prerequisite table (32131 rows): 9 condition(s) in 9 row(s); comparison 1: 5, comparison 2: 4; 3 distinct value(s) (0, 2, 9); 2 distinct objectId(s) (0, 15159)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 77 (line 427) is inline: with a first unit, it scans the 28 words at the unit plus 0x2d8 with a stride of 16 bytes for a nonzero one, then the shared tail at line 232: comparison 1 returns the flag, 2 returns flag == 0, any other leaves 0. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 77`."
+grade = "fairly sure"
+gap = "What the 28-entry table at the unit's word 0x2d8 holds is not read; as for type 56 the check reads an entry as set or not."
+
+["Prerequisite.prerequisiteTypeId.80"]
+statement = "Prerequisite type 80 ('You do not meet the health requirements', text 158100): the first unit's current health compared with the value by ComparePrerequisiteValue (0x1404a2090, unsigned: 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most, any other fails); with no unit the condition fails. The objectId is not read. Prerequisite table (32131 rows): 8 condition(s) in 8 row(s); comparison 1: 2, comparison 3: 3, comparison 4: 1, comparison 5: 1, comparison 6: 1; 4 distinct value(s) (0, 1, 100, 5000); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 80 (line 450) is inline: a null unit gives 0; otherwise the unit's slot 0x40 (the current health, as the record of 0x1404a4d90 reads it for type 40) is the measured number and the value the other of ComparePrerequisiteValue (0x1404a2090). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 80`."
+grade = "fairly sure"
+gap = "That slot 0x40 returns the current health in each unit class is not read; the record of 0x1404a4d90 reads it for the unit class of type 40."
+
+["Prerequisite.prerequisiteTypeId.83"]
+statement = "Prerequisite type 83 ('Vehicle conditions not met', text 158142): whether the unit named by the first unit's word 0xc0 is a creature of the objectId: the client finds that unit (FindUnit in the game object) and needs it to exist, its slot 0x20 to answer nonzero and its word 0x18 (a creature record) to be non-null; otherwise comparison 2 passes and every other comparison fails. The flag is 1 when the objectId is 0 or the creature record's first word equals it, and is cleared when the value is not -1 and the first unit's word 0xc8 differs from the value. Comparison 1 passes on the flag, 2 on its absence, any other fails. 57 of the 58 distinct non-zero objectIds are Creature2 ids; the values are -1 and 0. Prerequisite table (32131 rows): 97 condition(s) in 74 row(s); comparison 1: 58, comparison 2: 39; 2 distinct value(s) (-1, 0); 58 distinct objectId(s) (0, 12221, 13054, 23609, 24295, 24340, 26377, 27757 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 83 (line 467) calls slot 0xe0 of the prerequisite class 0x140b67740 (bytes b0 cb 49 40 01 00 00 00 at 0x140b67820) with (unit, comparison, objectId, value). Saved C 0x14049cbb0.c (hash 8eb22adb6de47956): FindUnit(0x140c65898, unit word 0xc0) must exist with slot 0x20 nonzero and word 0x18 (the creature record) non-null, else comparison 2 returns true and the others false; flag = objectId == 0 or the record's first word == objectId, cleared when value != -1 and unit word 0xc8 != value; comparison 1 returns the flag, 2 its negation, any other false. The record of 0x1403981c0 takes a unit's word 0xc0 as a ridden vehicle. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 83`."
+grade = "fairly sure"
+gap = "What words 0xc0 and 0xc8 of the unit hold is not read; the record of 0x1403981c0 takes word 0xc0 as the ridden vehicle, itself unread, and nothing names word 0xc8."
+
+["0x14049cbb0"]
+statement = "Prerequisite type 83's test. See Prerequisite.prerequisiteTypeId.83."
+proof = "As Prerequisite.prerequisiteTypeId.83."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.83."
+name = "PrerequisiteVehicleCreature"
+
+["Prerequisite.prerequisiteTypeId.86"]
+statement = "Prerequisite type 86 ('Jump requirement not met', text 158172): whether bit 0x40 of the first unit's word 0x1070 is set: comparison 1 passes when it is, 2 when it is not, any other fails; with no unit the condition fails. The objectId and the value are not read. Prerequisite table (32131 rows): 22 condition(s) in 22 row(s); comparison 1: 11, comparison 2: 11; 2 distinct value(s) (0, 27801); 3 distinct objectId(s) (0, 12848, 22058)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 86 (line 476) is inline: with a first unit the flag is the unit's word 0x1070 and 0x40, then the shared tail at line 232: comparison 1 returns the flag, 2 returns flag == 0, any other leaves 0. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 86`."
+grade = "fairly sure"
+gap = "What bit 0x40 of the unit's word 0x1070 means is not read; the error text 'Jump requirement not met' is the only ground for the meaning."
+
+["Prerequisite.prerequisiteTypeId.87"]
+statement = "Prerequisite type 87 ('Moving requirement not met', text 158173): whether bit 2 of the first unit's word 0x1070 is set: comparison 1 passes when it is, 2 when it is not, any other fails; with no unit the condition fails. The objectId and the value are not read. Prerequisite table (32131 rows): 26 condition(s) in 26 row(s); comparison 1: 18, comparison 2: 8; 2 distinct value(s) (0, 9); 2 distinct objectId(s) (0, 31)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 87 (line 482) is inline: with a first unit the flag is the unit's word 0x1070 and 2, then the shared tail at line 232: comparison 1 returns the flag, 2 returns flag == 0, any other leaves 0. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 87`."
+grade = "fairly sure"
+gap = "What bit 2 of the unit's word 0x1070 means is not read; the error text 'Moving requirement not met' is the only ground for the meaning."
+
 ["Prerequisite.prerequisiteTypeId.94"]
 statement = "Prerequisite type 94 ('Quest objective requirements not met', text 160561): for a creature target: whether that creature has already been counted for objective value of quest objectId (a Quest2 id) in the player's quest log. The creature is the first unit when it is not a player, else the second unit when that is not a player. With no such creature, or the quest unknown, comparison 2 passes; otherwise comparison 1 passes when the quest is in the log and the objective's counted-targets mask has the creature's target bit, 2 when not. Start content: 18 condition(s) in 18 row(s); (comparison, value): (2, 1) 7, (1, 0) 5, (1, 1) 4, (2, 0) 2; objectIds: 3487, 3886, 5573, 5575, 5580, 5604, 5855, 5865, 6308, 6311 ...."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 94 dispatches to 0x14049f5b0, slot 0x410 of the prerequisite class 0x140b67740 (bytes at 0x140b67b50). Saved C 0x14049f5b0.c (hash 8eb22adb6de47956): 0x14049f5b0: units of type 0x14 or 0x17 are skipped; 0x1405a8a40(objectId); 0x140552f50 (the quest is in the log); 0x140551730(quest, value, creature word 0x35f8): the log entry's objective tracker (slot 0x40) & 1 << that word. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 94`."
@@ -12516,11 +12635,17 @@ grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.94."
 name = "PrerequisiteQuestTargetCounted"
 
-["Prerequisite.prerequisiteTypeId.102"]
-statement = "Prerequisite type 102 ('Spell effect requirements not met', text 163571): whether the first unit carries spell objectId (a Spell4 id) among its active spell effects: comparison 1 passes when it does, 2 when not; no unit fails. The value is not read. Start content: 1 condition(s) in 1 row(s); (comparison, value): (1, 0) 1; objectIds: 135264."
-proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 102 dispatches to 0x1404a4fe0, decoded inside EvaluatePrerequisiteCondition. Saved C 0x1404a4fe0.c (hash 8eb22adb6de47956): Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa) case 0x66 calls 0x1404a4fe0 directly; it walks the unit's list at word 0x15d0 (next at entry word 6) comparing each entry's slot 0x30 result with objectId. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 102`."
+["Prerequisite.prerequisiteTypeId.95"]
+statement = "Prerequisite type 95 ('Distance requirements not met', text 162599): the distance between the first and the second unit compared with the value: the squared straight-line distance of their floats 0x11e0, 0x11e4 and 0x11e8, made a 64-bit integer, against the value times the value by ComparePrerequisiteValue (0x1404a2090: 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most, any other fails). With no first unit the condition fails; with no second unit comparison 2 passes and every other comparison fails. The objectId is not read. Prerequisite table (32131 rows): 59 condition(s) in 49 row(s); comparison 1: 4, comparison 2: 2, comparison 3: 11, comparison 4: 7, comparison 5: 4, comparison 6: 31; 16 distinct value(s) (3, 5, 8, 10, 15, 16, 18, 20 ...); 6 distinct objectId(s) (0, 1, 49, 4745, 32534, 46540)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 95 (line 520) is inline: a null first unit gives 0; a null second unit goes to the label that gives 1 for comparison 2 and 0 otherwise; else ComparePrerequisiteValue(comparison, (longlong)(dx squared + dy squared + dz squared), value times value) with dx, dy and dz the differences of the floats at 0x11e0, 0x11e4 and 0x11e8. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 95`."
 grade = "fairly sure"
-gap = "That the list is the unit's spell effects and slot 0x30 the Spell4 id rest on the error text and the value 135264."
+gap = "How the squared distance is truncated to the unsigned 32-bit number compared and whether the value times the value is a 32-bit product is not checked in the instructions; the decompile is the only evidence."
+
+["Prerequisite.prerequisiteTypeId.102"]
+statement = "Prerequisite type 102 ('Spell effect requirements not met', text 163571): whether the first unit holds an entry with id objectId in its list at word 0x15d0: comparison 1 passes when one does, 2 when none does, any other comparison fails; with no unit the condition fails. The value is not read. The objectId is mostly a Spell4Effects id, not a Spell4 id: of its 290 distinct values 226 are Spell4Effects ids (131218 rows, largest id 232372) and 34 are Spell4 ids (66591 rows, largest id 88879); 20 are both and 50 are neither. Prerequisite table (32131 rows): 353 condition(s) in 303 row(s); comparison 1: 104, comparison 2: 249; 69 distinct value(s) (0, 1, 8, 24, 534, 5856, 14265, 16722 ...); 290 distinct objectId(s) (0, 1921, 36886, 43735, 43736, 43737, 44081, 44148 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 102 (line 560) calls 0x1404a4fe0 directly with (unit, comparison, objectId). Saved C 0x1404a4fe0.c (hash e9b6b6af37d00314): a null unit returns false; it walks the unit's list at word 0x15d0 (next at entry word 6) and compares each entry's slot 0x30 result with the objectId; comparison 1 returns found, 2 returns not found, any other false. The objectIds are joined with the ids of `gleam run -m tools/table_rows -- Spell4Effects` and `gleam run -m tools/table_rows -- Spell4`. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 102`."
+grade = "fairly sure"
+gap = "Which id the slot at 0x30 of a list entry returns is not read: the table joins above favour the effect's id over the spell's, and that the list is the unit's active effects rests on the error text."
 
 ["0x1404a4fe0"]
 statement = "Prerequisite type 102's test. See Prerequisite.prerequisiteTypeId.102."
@@ -12528,6 +12653,32 @@ proof = "As Prerequisite.prerequisiteTypeId.102."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.102."
 name = "PrerequisiteUnitHasSpell"
+
+["Prerequisite.prerequisiteTypeId.103"]
+statement = "Prerequisite type 103 ('Spell effect requirements not met', text 163572): whether the first unit's list at its word 0x15d0 (the list type 102 walks) holds an entry whose slot 0x30 equals the objectId and whose slot 0x20 equals the word at 8 bytes into the second unit (a word of 0 matches nothing): comparison 1 passes when one does, 2 when none does. With no first unit the condition fails; with no second unit comparison 2 passes and comparison 1 fails. The value is not read. Prerequisite table (32131 rows): 36 condition(s) in 35 row(s); comparison 1: 3, comparison 2: 33; 4 distinct value(s) (0, 34326, 38567, 44162); 33 distinct objectId(s) (45071, 50511, 51212, 56742, 67533, 81914, 83647, 93265 ...)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 103 (line 563) is inline: a null first unit gives 0; a null second unit goes to the label that gives 1 for comparison 2 and 0 otherwise; else FUN_14046a190(first unit, second unit word 8, objectId), then comparison 1 returns the flag and 2 its negation. Saved C 0x14046a190.c (hash 8eb22adb6de47956): a word of 0 returns 0; it walks the first unit's list at word 0x15d0 (next at entry word 6) for an entry whose slot 0x30 equals the objectId and whose slot 0x20 equals the word. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 103`."
+grade = "fairly sure"
+gap = "What slots 0x20 and 0x30 of an entry of the list at word 0x15d0 return is not read; the list is the one type 102 walks, and the text names spell effects, which is the only ground for the caster reading."
+
+["0x14046a190"]
+statement = "Whether a unit's list at its word 0x15d0 holds an entry whose slot 0x30 equals a given id and whose slot 0x20 equals another: false for another of 0. Read by prerequisite type 103."
+proof = "As Prerequisite.prerequisiteTypeId.103."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.103."
+name = "UnitEffectListHoldsEntryFrom"
+
+["Prerequisite.prerequisiteTypeId.106"]
+statement = "Prerequisite type 106 ('Requirement not met', text 163984): whether the key at the second unit's word 0x1a0 is in the table at the game's word 0x6c50: with no second unit comparison 2 passes and every other comparison fails; otherwise the flag is 1 when the table (a null table counts as empty) maps the key to a non-null entry; comparison 1 passes on the flag, 2 on its absence, any other fails. The first unit, the objectId and the value are not read. Prerequisite table (32131 rows): 10 condition(s) in 10 row(s); comparison 1: 10; 3 distinct value(s) (0, 83847, 83848); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 106 (line 612) calls slot 0x318 of the prerequisite class 0x140b67740 (bytes 00 e9 49 40 01 00 00 00 at 0x140b67a58) with (unit, comparison, the second unit). Saved C 0x14049e900.c (hash 8eb22adb6de47956): a null second unit returns comparison 2; else FUN_14079ee60(table, key at second unit word 0x1a0) gives an index into the array at the table's word 0x58, the flag being that entry non-null (a null table gives 0); comparison 1 returns the flag, 2 its negation, any other false. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 106`."
+grade = "fairly sure"
+gap = "What the table at game word 0x6c50 holds and what the second unit's word 0x1a0 is is not read; the table is unnamed here and the text names no content."
+
+["0x14049e900"]
+statement = "Prerequisite type 106's test. See Prerequisite.prerequisiteTypeId.106."
+proof = "As Prerequisite.prerequisiteTypeId.106."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.106."
+name = "PrerequisiteSecondUnitInTable"
 
 ["Prerequisite.prerequisiteTypeId.107"]
 statement = "Prerequisite type 107 ('Quest object requirement not met', text 164527): for a creature target: whether that creature has already been counted for path mission objectId; the creature is chosen as for type 94. With no such creature comparison 2 passes; otherwise comparison 1 passes when the mission's counted-targets mask has the creature's target bit, 2 when not; a missing mission or a creature with no target index counts as not counted. Start content: 1 condition(s) in 1 row(s); (comparison, value): (1, 0) 1; objectIds: 1365."
@@ -12555,6 +12706,19 @@ grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.109."
 name = "PrerequisiteInWorld"
 
+["Prerequisite.prerequisiteTypeId.113"]
+statement = "Prerequisite type 113 ('Hazard property requirement not met', text 168075): a property of a hazard compared with the value: when the global 0x140c659a8 is set the client looks the objectId up in the map at that object's word 0x38 and takes the first 4 bytes of the mapped object's word 8 (-1.0 when the id is not there), compared as a float with the value made a float (1 equal, 2 different, 3 above, 4 at least, 5 below, 6 at most, any other fails); when the global is zero comparison 1 fails and comparison 2 passes. The unit is not read. Prerequisite table (32131 rows): 36 condition(s) in 27 row(s); comparison 1: 1, comparison 3: 5, comparison 4: 10, comparison 5: 8, comparison 6: 12; 23 distinct value(s) (0, 1, 30, 40, 56, 60, 67, 70 ...); 7 distinct objectId(s) (62, 106, 108, 116, 119, 245, 251)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 113 (line 633) calls slot 0x528 of the prerequisite class 0x140b67740 (bytes f0 04 4a 40 01 00 00 00 at 0x140b67c68) with (unit, comparison, objectId, float(value)). Saved C 0x1404a04f0.c (hash 8eb22adb6de47956): when the global 0x140c659a8 is nonzero FUN_1404a6070(objectId) searches the std::map at that object's word 0x38 (key at node word 0x20, mapped object at node word 0x28) and returns the 4 bytes at word 8 of the mapped object, or the constant at 0x140b7a23c when the id is not there, which 0x1404a2010 compares with the value; when the global is zero it returns 0 for comparison 1 and 1 for comparison 2. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 113`."
+grade = "fairly sure"
+gap = "What the map at word 0x38 of the object at the global holds is not read; the objectIds 62, 106, 108, 116, 119, 245 and 251 are all that names the hazards."
+
+["0x1404a04f0"]
+statement = "Prerequisite type 113's test. See Prerequisite.prerequisiteTypeId.113."
+proof = "As Prerequisite.prerequisiteTypeId.113."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.113."
+name = "PrerequisiteHazardProperty"
+
 ["Prerequisite.prerequisiteTypeId.117"]
 statement = "Prerequisite type 117 ('Public event', text 175854): a test of public event objectId (a PublicEvent id): comparison 1 passes when the public event list says yes, 2 when no; with no public event list both fail. The value and the units are not read. Start content: 2 condition(s) in 2 row(s); (comparison, value): (2, 0) 2; objectIds: 49, 142."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 117 dispatches to 0x1404a0540, slot 0x538 of the prerequisite class 0x140b67740 (bytes at 0x140b67c78). Saved C 0x1404a0540.c (hash 8eb22adb6de47956): 0x1404a0540: 0x140c65980's slot 0x48 (objectId, 0). Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 117`."
@@ -12578,6 +12742,24 @@ statement = "Prerequisite type 125's test: whether the player's challenge object
 proof = "As Prerequisite.prerequisiteTypeId.125. Bytes at 0x14049fac0: 48 83 ec 18 4c 8b 15 7d 5e 7c 00 (sub rsp, 0x18; mov r10, [rip + 0x7c5e7d], which is 0x140c65948, the challenge manager, loaded before the map is read)."
 grade = "sure"
 name = "PrerequisiteChallengeInCooldown"
+
+["Prerequisite.prerequisiteTypeId.128"]
+statement = "Prerequisite type 128 ('Faction requirement not met', text 180822): whether the first unit's faction is, or descends from, Faction2 id value: with no unit the condition fails; otherwise the object at the unit's word 0x118 gives a faction (its slot 0x18), FindFactionEntry (0x140717160) gets the entry, and the flag is 1 when the entry's first word, a Faction2 id, equals the value or its parent entry's does (searched up the parents). Comparison 1 passes on the flag, 2 on its absence (a unit with no object, or a faction with no entry, passes 2), any other fails. The objectId is not read. All 6 distinct values are Faction2 ids. Prerequisite table (32131 rows): 8 condition(s) in 7 row(s); comparison 1: 3, comparison 2: 5; 6 distinct value(s) (165, 170, 174, 365, 776, 796); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 128 (line 694) calls slot 0x68 of the prerequisite class 0x140b67740 (bytes 20 c7 49 40 01 00 00 00 at 0x140b677a8) with (unit, comparison, value). Saved C 0x14049c720.c (hash 5c0332ef738ce6d5): a null unit returns false; with word 0x118 non-null, its slot 0x18 and FindFactionEntry give an entry, and FUN_1407176b0(entry, value) is 1 when the entry's first word equals the value or its parent entry's does; else the flag is 0; comparison 1 returns the flag, 2 its negation, any other false. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 128`."
+grade = "fairly sure"
+gap = "Which faction the unit's word 0x118 object names is not read; the tests are on a Faction2 id and the error text names a faction, which is the only ground for taking the object as the unit's faction."
+
+["0x14049c720"]
+statement = "Prerequisite type 128's test. See Prerequisite.prerequisiteTypeId.128."
+proof = "As Prerequisite.prerequisiteTypeId.128."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.128."
+name = "PrerequisiteUnitFaction"
+
+["Prerequisite.prerequisiteTypeId.142"]
+statement = "Prerequisite type 142 ('Spell requirement not met', text 200421): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 10 condition(s) in 9 row(s); comparison 1: 8, comparison 2: 2; 4 distinct value(s) (0, 1, 2, 3); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 142 (line 775) calls slot 0x170 of the prerequisite class 0x140b67740 with (the check's fifth unit, comparison, value) and returns its result. Bytes at 0x140b678b0: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 142`."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.149"]
 statement = "Prerequisite type 149 ('State requirement not met', text 218077): 1 when either of two state words of the first unit is nonzero, else 0, compared with the value: comparison 1 equal, 2 different. The objectId is not read. Start content: 2 condition(s) in 2 row(s); (comparison, value): (1, 0) 1, (1, 1) 1; objectIds: 0."
@@ -12605,6 +12787,11 @@ grade = "guess"
 gap = "As Prerequisite.prerequisiteTypeId.155."
 name = "PrerequisitePathMissionValue"
 
+["Prerequisite.prerequisiteTypeId.167"]
+statement = "Prerequisite type 167 ('Live event requirement not met', text 307157): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 18 condition(s) in 18 row(s); comparison 1: 16, comparison 2: 2; 2 distinct value(s) (0, 1); 7 distinct objectId(s) (6, 8, 14, 23, 52, 82, 100)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 167 (line 835) calls slot 0x590 of the prerequisite class 0x140b67740 with (comparison, objectId) and returns its result. Bytes at 0x140b67cd0: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 167`."
+grade = "sure"
+
 ["Prerequisite.prerequisiteTypeId.170"]
 statement = "Prerequisite type 170 ('Requirement not met', text 307985): tests the active client-side interaction (csi.active): with value 0, whether one is active; otherwise whether its ClientSideInteraction ID equals value. Comparison 1 passes when true, 2 when false. The objectId is not read. Start content: 1 condition(s) in 1 row(s); (comparison, value): (2, 266) 1; objectIds: 0."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 170 dispatches to 0x14049c880, slot 0x90 of the prerequisite class 0x140b67740 (bytes at 0x140b677d0). Saved C 0x14049c880.c (hash 8eb22adb6de47956): 0x14049c880: game 0x140c65898 word 0x7188, the active client-side interaction, its slot 0x68 gives its ClientSideInteraction ID, compared with the value (read in Prerequisite.prerequisiteTypeId.170.csi). Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 170`."
@@ -12618,6 +12805,44 @@ grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.170.csi."
 name = "PrerequisiteActiveClientSideInteractionIs"
 
+["Prerequisite.prerequisiteTypeId.179"]
+statement = "Prerequisite type 179 ('Requirement not met', text 375788): the unit's difficulty compared with the prerequisite's object id (comparison 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most, unsigned); false with no unit. The difficulty is the unit's own value at 0x30 when it is 24 or less, else its creature's creature2DifficultyId (Creature2Difficulty 1 to 6 are group value 0, solo; 7 and up are group values 5, 20, 40 and more). Prerequisite table (32131 rows): 41 condition(s) in 39 row(s); comparison 1: 25, comparison 2: 1, comparison 4: 7, comparison 5: 1, comparison 6: 7; 1 distinct value(s) (0); 24 distinct objectId(s) (1, 2, 3, 4, 5, 6, 7, 8 ...)."
+proof = "Slot 0x378 of the prerequisite class 0x140b67740 (bytes b0 ee 49 40 01 00 00 00 at 0x140b67ab8; slot 0x18 is 0x14049bf10, refs_to 0x140b67758), called by the prerequisite switch 0x1404a2100 case 0xb3 with (unit, condition's comparison, condition's object id). Listing: 0x14049eec0 test rdx, rdx; 0x14049eed2 cmp qword ptr [rdx+0x18], 0; 0x14049eedf call [rax+0x10] (the unit class 0x140b66fd0's slot 2, 0x14045ba40); 0x14049eef8 jmp 0x1404a2090 with edx = comparison, r8d = the value, r9d = the object id. 0x1404a2090 decompiled: cases 1 to 6 on unsigned values. 0x14045ba40 decompiled: the unit's 0x30 when not above 0x18, else the creature record's 0x14 (FillCreatureInfoBase word 5 = Creature2 creature2DifficultyId), 0x19 with no record; the unit constructor 0x140454380 sets 0x30 to 0x19. `gleam run -m tools/table_rows -- Creature2Difficulty` (rankValue, groupValue). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 179`."
+grade = "fairly sure"
+gap = "Writers of the unit's 0x30 other than the constructor were not searched (no message or stat read here sets it: SetUnitStatsFromCreate 0x140458140 does not), so a creature is taken to use its row's difficulty; a search of the listing for stores to a unit's 0x30 would settle it."
+
+["Prerequisite.prerequisiteTypeId.188"]
+statement = "Prerequisite type 188 ('Warplot permission requirement not met', text 406187): whether bit (value and 0x1f) of a permission word is set: comparison 1 passes when it is set, 2 when it is clear, any other fails. The word is word 8 of a sub-record of the first entry of the client's global list whose word 0x10 is 3, when that entry's word 0x304 is below 10 (the sub-record lies at the entry plus (word 0x304 times 5 plus 3) times 8 bytes); with no such entry, or with word 0x304 of 10 or more, it is word 0x190 (400) of the object the global 0x140c65b98 points to. The unit and the objectId are not read. Prerequisite table (32131 rows): 12 condition(s) in 12 row(s); comparison 1: 12; 3 distinct value(s) (15, 18, 21); 3 distinct objectId(s) (0, 14589, 19726)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 188 (line 915) calls slot 0x340 of the prerequisite class 0x140b67740 (bytes f0 eb 49 40 01 00 00 00 at 0x140b67a80) with (unit, comparison, value). Saved C 0x14049ebf0.c (hash 8eb22adb6de47956): walks the global 0x140c7de18 (an array of entry pointers, count at 0x140c7de20) for the first entry whose word 0x10 is 3; if its word 0x304 is below 10 it tests bit (value and 0x1f) of the word at 8 bytes into the sub-record at entry plus (word 0x304 times 5 plus 3) times 8, else it breaks out; then it tests that bit of the word at offset 400 of the object at 0x140c65b98. Comparison 1 returns the bit, 2 its negation, any other false. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 188`."
+grade = "fairly sure"
+gap = "What the global list and the permission word hold is not read; the text names a warplot permission, which is the only ground for taking the bit as one."
+
+["0x14049ebf0"]
+statement = "Prerequisite type 188's test. See Prerequisite.prerequisiteTypeId.188."
+proof = "As Prerequisite.prerequisiteTypeId.188."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.188."
+name = "PrerequisiteWarplotPermission"
+
+["Prerequisite.prerequisiteTypeId.191"]
+statement = "Prerequisite type 191 ('Spell requirement not met', text 409063): whether the first unit has a current cast: the client looks the cast up in its cast table under the unit's word 0x1600 and, when there is none and the unit is the player, repeats the lookup for the unit the player controls, as GetUnitCurrentCast (0x1404695e0) does. Comparison 1 passes when one is found, 2 when none, any other fails; with no unit the condition fails. The objectId and the value are not read. Prerequisite table (32131 rows): 11 condition(s) in 11 row(s); comparison 1: 6, comparison 2: 5; 3 distinct value(s) (0, 166, 41872); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 191 (0xbf, line 924) is inline: a null unit gives 0; cast = FindCast(table 0x140c65b70, unit word 0x1600); when none and the game's word 0x78 is the unit, cast = GetUnitCurrentCast(FUN_14039df50()); the flag is cast non-null; comparison 1 returns the flag, 2 its negation. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 191`."
+grade = "fairly sure"
+gap = "Whether the unit's word 0x1600 holds the id FindCast finds rests on record cast.current_cast (fairly sure) and on 0x1404695e0 making the same two lookups; the check's own code was read in full."
+
+["Prerequisite.prerequisiteTypeId.196"]
+statement = "Prerequisite type 196 ('Racial requirement not met', text 419856): the race of the first unit compared with the value: with no unit the condition fails; the race is the first number of the object at the unit's word 0xd0 (0 when that word is null); comparison 1 passes when it equals the value, 2 when it differs, any other fails. The objectId is not read. Every distinct value is a UnitRace id (221 rows, ids 5 to 306). Prerequisite table (32131 rows): 40 condition(s) in 36 row(s); comparison 1: 34, comparison 2: 6; 31 distinct value(s) (33, 35, 61, 69, 70, 71, 72, 74 ...); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 196 (line 955) calls slot 0x38 of the prerequisite class 0x140b67740 (bytes 20 c5 49 40 01 00 00 00 at 0x140b67778) with (unit, comparison, value). Saved C 0x14049c520.c (hash 8eb22adb6de47956): a null unit returns false; race = the first int of the object at unit word 0xd0, 0 when that is null; comparison 1 returns race == value, 2 race != value, any other false. The unit's slot 0x38 of the tester (0x1403b49e0) reads the same word as the UnitRace id of a TargetGroup test, and SetUnitCreature 0x140458a40 sets word 0xd0 from the UnitRace lookup 0x140247e00 of the creature's word 0x1c. `gleam run -m tools/table_rows -- UnitRace` holds ids 5 to 306. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 196`."
+grade = "fairly sure"
+gap = "Whether a player's unit holds word 0xd0 as a creature's does is not read; the word is set for a creature by SetUnitCreature, and no reader here shows what a player's unit holds."
+
+["0x14049c520"]
+statement = "Prerequisite type 196's test. See Prerequisite.prerequisiteTypeId.196."
+proof = "As Prerequisite.prerequisiteTypeId.196."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.196."
+name = "PrerequisiteUnitRace"
+
 ["Prerequisite.prerequisiteTypeId.201"]
 statement = "Prerequisite type 201 ('Achievement object', text 428132): whether checklist item value (bit 0 to 63) of the player's achievement objectId is done: comparison 1 passes when set, 2 when clear; an achievement not in the list counts as clear. The units are not read. Start content: 3 condition(s) in 3 row(s); (comparison, value): (1, 0) 1, (1, 1) 1, (1, 2) 1; objectIds: 3362."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 201 dispatches to 0x14049f810, slot 0x430 of the prerequisite class 0x140b67740 (bytes at 0x140b67b70). Saved C 0x14049f810.c (hash 8eb22adb6de47956): 0x14049f810: the achievement tree at word 0x70 of 0x140c65c28 by objectId; 0x140642a00(entry word 0x28, value): bit value of words 0x14 (bits 0-31) and 0x18 (bits 32-63); 64 or more asserts and gives 0. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 201`."
@@ -12630,6 +12855,25 @@ proof = "As Prerequisite.prerequisiteTypeId.201."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.201."
 name = "PrerequisiteAchievementChecklistDone"
+
+["Prerequisite.prerequisiteTypeId.215"]
+statement = "Prerequisite type 215 ('Shield requirement not met', text 472455): the first unit's shield as a percentage of its largest shield compared with the value: the percentage is the shield times 100.0 divided by the largest shield (both as floats) and is compared with the value made a float by 0x1404a2010: 1 equal, 2 different, 3 above, 4 at least, 5 below, 6 at most, any other fails; with no unit the condition fails. Nothing guards a zero largest shield. The objectId is not read. Prerequisite table (32131 rows): 34 condition(s) in 30 row(s); comparison 1: 1, comparison 3: 9, comparison 4: 10, comparison 5: 10, comparison 6: 4; 7 distinct value(s) (0, 1, 5, 20, 25, 50, 75); 2 distinct objectId(s) (0, 3)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 215 (line 1009) calls 0x1404a4cf0 directly with (unit, comparison, value). Saved C 0x1404a4cf0.c (hash 8eb22adb6de47956): a null unit returns 0; slot 0x70 of the unit times DAT_140b7a0dc (100.0, as in 0x1404a4d90) divided by slot 0x78 (the shield's largest value, as the record of 0x14064faa0 reads it), then 0x1404a2010 with the comparison and the value made a float. The sibling for type 40 is 0x1404a4d90. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 215`."
+grade = "fairly sure"
+gap = "That slots 0x70 and 0x78 return the shield and its largest value in each unit class is not read; the records of 0x14064fa00 and 0x14064faa0 read them for the unit class of the Lua binding."
+
+["0x1404a4cf0"]
+statement = "Prerequisite type 215's test. See Prerequisite.prerequisiteTypeId.215."
+proof = "As Prerequisite.prerequisiteTypeId.215."
+grade = "fairly sure"
+gap = "As Prerequisite.prerequisiteTypeId.215."
+name = "CheckPrerequisiteShieldPercent"
+
+["Prerequisite.prerequisiteTypeId.216"]
+statement = "Prerequisite type 216 ('Shield requirement not met', text 472457): the first unit's shield compared with the value by ComparePrerequisiteValue (0x1404a2090, unsigned: 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most, any other fails); with no unit the condition fails. The objectId is not read. Prerequisite table (32131 rows): 6 condition(s) in 6 row(s); comparison 1: 4, comparison 3: 1, comparison 6: 1; 1 distinct value(s) (0); 2 distinct objectId(s) (0, 41)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 216 (line 1012) is inline: a null unit gives 0; otherwise the unit's slot 0x70 (the shield, as the record of 0x14064fa00 reads it) is the measured number and the value the other of ComparePrerequisiteValue (0x1404a2090). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 216`."
+grade = "fairly sure"
+gap = "That slot 0x70 returns the shield in each unit class is not read; the record of 0x14064fa00 reads it for the unit class of the Lua binding."
 
 ["Prerequisite.prerequisiteTypeId.268"]
 statement = "Prerequisite type 268 (no text): a setting of the player's session equals objectId: comparison 1 passes when equal, 2 when different. The value and the units are not read. Start content: 1 condition(s) in 1 row(s); (comparison, value): (2, 0) 1; objectIds: 1."
@@ -12669,6 +12913,11 @@ statement = "Looks a title id up in the client's owned-title set (the tree of th
 proof = "As Prerequisite.prerequisiteTypeId.288."
 grade = "fairly sure"
 gap = "The tree's own search is not read."
+
+["Prerequisite.prerequisiteTypeId.295"]
+statement = "Prerequisite type 295 ('Requirements not met', text 769937): with a first unit, comparison 2 passes and comparison 1 fails; with no unit, or with any other comparison, the condition fails. The value and the objectId are not read. Prerequisite table (32131 rows): 1 condition(s) in 1 row(s); comparison 2: 1; 1 distinct value(s) (18); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 295 (line 1281, the last case) tests the first unit against 0, then the comparison against 1 and 2. Listing: 0x1404a2586 cmp [rdx], rbp (the first unit against 0); 0x1404a258f mov ecx, [rsi+4]; 0x1404a2592 dec ecx / je 0x1404a4802; 0x1404a259a dec ecx / jne 0x1404a4802; 0x1404a25a2 lea ebp, [rcx+1] (the result 1 for comparison 2); 0x1404a25a5 jmp 0x1404a4802 (the evaluator's common exit). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 295`."
+grade = "sure"
 
 ["opcode.0x18a"]
 statement = "Message 0x18a, world server to client: one owned title. Body: the title id (14 bits), 1 bit 'already owned' and 1 bit 'revoked'. The client adds or updates the entry in its owned-title set (the one prerequisite type 288 reads), sets the entry's revoked word when the last bit is 1, and raises the Lua event PlayerTitleUpdate."
