@@ -446,8 +446,11 @@ pub fn no_guess_the_real_tables_give_is_worth_nothing_test() -> Nil {
     })
   })
   // Each guess the plan gives, at its creature's difficulty: every creature at one spawn of its
-  // own faction with no stored row. A look-share set is a stored row the plan does not set aside
-  // (`a_set_of_rows_worth_nothing_is_no_look_share_test`), so no stored set is worth 0.
+  // own faction with no stored row, so every guess here is a held weapon's. A look-share set is
+  // kept at its retail mates' difficulty and judged at the taker's: `first_refused` refuses one
+  // worth 0 there (`a_look_share_set_worth_nothing_at_the_takers_difficulty_is_refused_not_guessed_test`),
+  // and the stored retail rows of the measure database give none (0 of 573 look-share guesses
+  // measured on genesis_1762_measure on 2026-12-04).
   let derived =
     creature_attack_guess.plan(
       tables:,
@@ -580,7 +583,7 @@ pub fn the_creatures_of_spells_22659_and_22660_keep_their_rows_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // The 8 creatures whose rows are Spell4 22659 (38641, 50560) or 22660 (23344 to 23347, 23349,
-  // 23350, 38641, 50560), which hit for Dexterity + Assault Power (measured on
+  // 23350), which hit for Dexterity + Assault Power (measured on
   // genesis_1762_measure on 2026-12-04).
   let creatures = [
     #(23_344, 22_660, 786),

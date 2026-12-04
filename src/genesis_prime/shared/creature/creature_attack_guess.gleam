@@ -409,17 +409,58 @@ pub fn rows_of(
   })
 }
 
-/// The first spell the load's check of an auto-attack row refuses for the creature, with
-/// its sentence.
+/// The first spell the creature cannot strike with, with its sentence: one the load's check of
+/// an auto-attack row refuses, or one that gives every caster nothing at the creature's own
+/// difficulty (`creature_attack.worth_nothing`). A look-share set is kept at the retail
+/// mate's difficulty, so it can be worth 0 at the taker's.
 fn first_refused(
   creature_id creature_id: Int,
   spells spells: List(Int),
   tables tables: table_store.Tables,
 ) -> Result(#(Int, String), Nil) {
   list.find_map(rows_of(creature_id:, spells:), fn(row) {
-    creature_auto_attack.refusal_of(row:, tables:, kind_creature_ids: set.new())
-    |> result.map(fn(rule) { #(row.spell4_id, rule) })
+    case
+      creature_auto_attack.refusal_of(
+        row:,
+        tables:,
+        kind_creature_ids: set.new(),
+      )
+    {
+      Ok(rule) -> Ok(#(row.spell4_id, rule))
+      Error(Nil) -> worth_nothing_to(row:, tables:)
+    }
   })
+}
+
+/// The sentence of a row whose spell gives every caster nothing at its creature's difficulty.
+fn worth_nothing_to(
+  row row: creature_auto_attack.Row,
+  tables tables: table_store.Tables,
+) -> Result(#(Int, String), Nil) {
+  use creature <- result.try(creature2.get(
+    tables:,
+    id: id.Creature2Id(row.creature_id),
+  ))
+  let difficulty = creature.creature2_difficulty_id
+  case
+    creature_attack.worth_nothing(
+      tables:,
+      spell4_id: row.spell4_id,
+      difficulty:,
+    )
+  {
+    False -> Error(Nil)
+    True ->
+      Ok(#(
+        row.spell4_id,
+        "the guess Spell4 "
+          <> int.to_string(row.spell4_id)
+          <> " of Creature2 "
+          <> int.to_string(row.creature_id)
+          <> " gives 0 to every caster at its difficulty "
+          <> int.to_string(difficulty),
+      ))
+  }
 }
 
 /// The guess of one candidate, or the reason it keeps the punch.
