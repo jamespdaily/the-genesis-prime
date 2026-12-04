@@ -43,46 +43,21 @@ pub fn life_followed(
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out)) {
-  list.fold(effects, #(entered, []), fn(so_far, effect) {
-    let #(entered, outs) = so_far
-    let input = case effect {
-      player_life.ToClient(written:) ->
-        case written {
-          player_life.OwnCombatState(in_combat:) ->
-            Ok(sprint.CombatChanged(in_combat:))
-          player_life.OwnDeathState(dead: True) -> Ok(sprint.Died)
-          player_life.OwnDeathState(dead: False) ->
-            Ok(sprint.Arrived(in_combat: False))
-          player_life.OwnShield(..)
-          | player_life.OwnInterruptArmor(..)
-          | player_life.OwnAbsorption(..)
-          | player_life.OwnHealth(..)
-          | player_life.OwnDeathLogged
-          | player_life.OwnCameBackLogged
-          | player_life.GhostCreated(..)
-          | player_life.OwnResurrectionWindow(..)
-          | player_life.GhostRemoved
-          | player_life.ControlGiven(..) -> Error(Nil)
-        }
-      player_life.ToViewers(..)
-      | player_life.Answer(..)
-      | player_life.StreamTo(..)
-      | player_life.BlowTaken(..)
-      | player_life.CombatLeft
-      | player_life.EndCasts
-      | player_life.GoToHolocrypt
-      | player_life.TellMap(..)
-      | player_life.StartTimer(..)
-      | player_life.CancelTimer(..) -> Error(Nil)
-    }
-    case input {
-      Ok(input) -> {
-        let #(entered, more) = took(entered:, rules:, now:, input:)
-        #(entered, list.append(outs, more))
+  list.fold(
+    player_life.life_events(effects:),
+    #(entered, []),
+    fn(so_far, event) {
+      let #(entered, outs) = so_far
+      let input = case event {
+        player_life.CombatChanged(in_combat:) ->
+          sprint.CombatChanged(in_combat:)
+        player_life.Died -> sprint.Died
+        player_life.CameBack -> sprint.Arrived(in_combat: False)
       }
-      Error(Nil) -> so_far
-    }
-  })
+      let #(entered, more) = took(entered:, rules:, now:, input:)
+      #(entered, list.append(outs, more))
+    },
+  )
 }
 
 fn carried(
@@ -94,7 +69,7 @@ fn carried(
   let spell = sprint_spell.spell(tables: rules.tables)
   let #(started, decided) = case effect {
     sprint.StartCast ->
-      cast.sprint_started(
+      cast.level_up_started(
         cast: entered.cast,
         caster: connection_casting.caster_of(tables: rules.tables, entered:),
         spell:,

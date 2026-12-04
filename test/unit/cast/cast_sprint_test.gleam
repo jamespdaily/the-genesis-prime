@@ -61,7 +61,7 @@ fn sprinter() -> Spell {
 /// The state and effects of the sprint started at `ms`, its go answered.
 fn started(state state: State, at ms: Int) -> #(State, List(Effect)) {
   let #(state, effects) =
-    cast.sprint_started(
+    cast.level_up_started(
       cast: state,
       caster: support.caster(),
       spell: sprint(),

@@ -4087,7 +4087,9 @@ fn folded_by_cast_id(
 /// written as 0x7ff with no 0x7fd, and its go at once (its cast time is 0). It starts no global
 /// cooldown (the spell's global cooldown kind is 3) and touches no threshold; the go lists the
 /// caster's full-screen row with the life 0, which the client turns into the row's own, and the
-/// cast lingers until its node's time is over (`spell.level_up.cast`).
+/// cast lingers until its node's time is over (`spell.level_up.cast`). The server's own cast of
+/// Spell4 80529 (genesis_prime/shared/spell/sprint) starts the same way: its lasting node raises
+/// the caster's property 100 by 0.5 (`sprint.spell_effects`) and never ends by time.
 pub fn level_up_started(
   cast cast: State,
   caster caster: Caster,
@@ -4112,19 +4114,6 @@ pub fn level_up_started(
     spent: None,
     reserved: [],
   )
-}
-
-/// The server's own cast of Spell4 80529 starts (genesis_prime/shared/spell/sprint): as a tier
-/// of the Level Up spell does (`level_up_started`), a cast of the player's own written as 0x7ff
-/// with no 0x7fd, no global cooldown and its go at once; its lasting node raises the caster's
-/// property 100 by 0.5 (`sprint.spell_effects`) and never ends by time.
-pub fn sprint_started(
-  cast cast: State,
-  caster caster: Caster,
-  spell spell: Spell,
-  now now: Now,
-) -> #(State, List(Effect)) {
-  level_up_started(cast:, caster:, spell:, now:)
 }
 
 /// The server's own casts of this spell end, live or lingering, each as an early end does: the
