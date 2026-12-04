@@ -27,6 +27,7 @@ import gleam/list
 import gleam/result
 import gleam/set
 import gleam/string
+import gleam_community/maths
 import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
@@ -323,6 +324,53 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
     as "no two placed rows of one creature in one world stand within 1 m"
 }
 
+/// The ring of a marker widens only for the most units of one creature, not for every
+/// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
+/// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
+/// units of one creature there and the radius that creature needs (ring radius, then rows
+/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 18, 4, 0.7071; 18112 10, 10, 1.618;
+/// 44702 10, 10, 1.618.
+pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let RealPlacement(rows:, markers:, ..) = placed_over_the_real_ground()
+  let cases = [
+    #(32_779, 34, 0.5),
+    #(38_258, 16, 0.5),
+    #(33_429, 18, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
+    #(18_112, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
+    #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
+  ]
+  let wrong =
+    list.filter_map(cases, fn(row) {
+      let #(marker_id, slots, reach) = row
+      let assert Ok(marker) =
+        list.find(markers, fn(marker) { marker.id == marker_id })
+        as "the marker stands a creature"
+      let on_the_ring =
+        list.count(rows, fn(row: Row) {
+          row.world_id == marker.world_id
+          && float.absolute_value(
+            terrain_support.distance(
+              across: row.x -. marker.position0,
+              down: row.z -. marker.position2,
+            )
+            -. reach,
+          )
+          <. 0.002
+        })
+      case on_the_ring == slots {
+        True -> Error(Nil)
+        False -> Ok(#(marker_id, slots, reach, on_the_ring))
+      }
+    })
+  assert wrong == []
+    as "each of the five markers stands every slot on the ring its most-held creature needs"
+}
+
 /// What an objective asks of a creature at a marker, as the client's rows give it: a kill
 /// objective of type 2 asks its count, a click objective that a creature's link ties
 /// (`objective_link.links`) asks one unit.
@@ -584,7 +632,7 @@ fn on_a_ring_of(
   list.any(terrain_support.span(from: 2, to: 40), fn(slots) {
     float.absolute_value(
       across
-      -. objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+      -. objective_spawn.ring_radius(marker_radius: marker.radius, units: slots),
     )
     <. 0.001
   })

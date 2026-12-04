@@ -862,24 +862,25 @@ pub fn units_of_one_creature_at_one_marker_stand_at_least_a_metre_apart_test() -
   // Markers 52902 and 52903 (World 3460, radius 1) are the turret 74862's, which objective
   // 21316 counts 2 of; counting 2 k of it deals k to each marker. The ring of k slots on a
   // radius-1 marker is the half-radius 0.5 while that spaces them, wider after.
-  let one_radius = fn(radius, slots) {
-    objective_spawn.ring_radius(marker_radius: radius, slots:)
+  let one_radius = fn(radius, units) {
+    objective_spawn.ring_radius(marker_radius: radius, units:)
   }
-  assert close(one_radius(1.0, 1), 0.0) as "one slot stands at the centre"
+  assert close(one_radius(1.0, 1), 0.5)
+    as "a creature of one unit asks no more than the half-radius ring its neighbours stand on"
   assert close(one_radius(1.0, 2), 0.5)
-    as "2 slots stand 1 apart on the ring of 0.5, which is half the radius"
+    as "2 units stand 1 apart on the ring of 0.5, which is half the radius"
   assert close(
     one_radius(1.0, 8),
     1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) },
   )
-    as "8 slots need the radius at which 8 chords of 1 close the circle"
+    as "8 units need the radius at which 8 chords of 1 close the circle"
   assert close(
     one_radius(1.0, 34),
     1.0 /. { 2.0 *. maths.sin(maths.pi() /. 34.0) },
   )
-    as "34 slots, the most of any real marker, need the radius 5.4"
+    as "34 units of one creature need the radius 5.4"
   assert close(one_radius(40.0, 12), 20.0)
-    as "12 slots on a radius-40 marker are 10 apart on the half-radius ring, which stays"
+    as "12 units on a radius-40 marker are 10 apart on the half-radius ring, which stays"
   let tables = character_tables.content_tables()
   list.each([1, 2, 8, 34], fn(slots) {
     use changed <- fixture_tables.changed(
@@ -929,7 +930,7 @@ pub fn ring_slots_keep_their_spacing_for_any_radius_and_slot_count_test() -> Nil
       qcheck.bounded_int(from: 2, to: 80),
     ),
   )
-  let ring = objective_spawn.ring_radius(marker_radius: radius, slots:)
+  let ring = objective_spawn.ring_radius(marker_radius: radius, units: slots)
   let chord = fn(reach) {
     2.0 *. reach *. maths.sin(maths.pi() /. int.to_float(slots))
   }
@@ -939,6 +940,112 @@ pub fn ring_slots_keep_their_spacing_for_any_radius_and_slot_count_test() -> Nil
     as "neighbouring slots stand at least 1 apart"
   assert chord(radius /. 2.0) <. 1.0 || close(ring, radius /. 2.0)
     as "the half-radius ring stays when it already spaces the slots"
+}
+
+/// The (x, z) offsets from the centre of the slots of a ring, in slot order.
+fn offsets_of(
+  radius radius: Float,
+  occupants occupants: List(Int),
+) -> List(#(Int, Float, Float)) {
+  let points = objective_spawn.ring_points(marker_radius: radius, occupants:)
+  list.zip(occupants, points)
+  |> list.map(fn(pair) {
+    let #(creature, point) = pair
+    #(
+      creature,
+      point.reach *. maths.cos(point.angle),
+      point.reach *. maths.sin(point.angle),
+    )
+  })
+}
+
+/// The shortest distance between two slots of one creature, an infinity when no creature
+/// has two.
+fn nearest_of_one_creature(slots slots: List(#(Int, Float, Float))) -> Float {
+  list.fold(list.combination_pairs(slots), 1.0e30, fn(least, pair) {
+    let #(#(one, x, z), #(other, other_x, other_z)) = pair
+    case one == other {
+      True ->
+        float.min(
+          least,
+          terrain_support.distance(across: x -. other_x, down: z -. other_z),
+        )
+      False -> least
+    }
+  })
+}
+
+pub fn a_ring_widens_for_the_most_units_of_one_creature_not_for_every_creature_it_stands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Jim approved only that units of ONE creature stand at least 1 m apart; different
+  // creatures may stack, as retail does. WorldLocation2 32779 (radius 1, World 1061) stands
+  // 33 creatures in 34 slots, one of them twice: its ring is the half radius 0.5, where 34
+  // units of one creature would need 5.4.
+  let creatures = terrain_support.span(from: 1, to: 33)
+  let crowd = list.append(creatures, [7])
+  let slots = offsets_of(radius: 1.0, occupants: crowd)
+  assert list.length(slots) == 34 as "a slot for each unit"
+  list.each(slots, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), 0.5)
+      as "33 creatures of 1 or 2 units stand on the half-radius ring of a radius-1 marker"
+  })
+  assert nearest_of_one_creature(slots) >=. 1.0 -. 1.0e-9
+    as "the two units of the creature that stands twice are 1 apart"
+  let singles = offsets_of(radius: 1.0, occupants: creatures)
+  list.each(singles, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), 0.5)
+      as "33 creatures of one unit each stand on the half-radius ring"
+  })
+  // Marker 33429: 18 slots, 4 units of the most-held creature, a ring of 1 / (2 sin (pi / 4)).
+  let held_four = list.append(list.repeat(50_457, 4), terrain_support.span(from: 1, to: 14))
+  let wide = offsets_of(radius: 1.0, occupants: held_four)
+  list.each(wide, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(
+        terrain_support.distance(across: x, down: z),
+        1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) },
+      )
+      as "the ring is the radius four units of one creature need"
+  })
+  assert nearest_of_one_creature(slots: wide) >=. 1.0 -. 1.0e-9
+    as "the four units of one creature stand 1 apart"
+  assert objective_spawn.ring_points(marker_radius: 1.0, occupants: [5])
+    |> list.map(fn(slot) { slot.reach })
+    == [0.0]
+    as "one unit stands at the centre"
+}
+
+pub fn units_of_one_creature_on_a_ring_are_a_metre_apart_for_any_crowd_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The invariant of `ring_points`: whatever the creatures and their counts, no two units of
+  // one creature on a ring stand closer than 1, and the ring is the one the most-held
+  // creature needs (`ring_radius`).
+  use #(radius, occupants) <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(500),
+    qcheck.tuple2(
+      qcheck.bounded_float(from: 0.5, to: 200.0),
+      qcheck.generic_list(
+        qcheck.bounded_int(from: 1, to: 6),
+        qcheck.bounded_int(from: 2, to: 40),
+      ),
+    ),
+  )
+  let slots = offsets_of(radius:, occupants:)
+  assert nearest_of_one_creature(slots:) >=. 1.0 -. 1.0e-9
+    as "two units of one creature stand at least 1 apart"
+  let most =
+    list.group(occupants, fn(creature) { creature })
+    |> dict.values
+    |> list.map(list.length)
+    |> list.fold(0, int.max)
+  let expected = objective_spawn.ring_radius(marker_radius: radius, units: most)
+  list.each(slots, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), expected)
+      as "every slot stands on the ring of the most units of one creature"
+  })
 }
 
 pub fn a_single_slot_on_a_marker_that_stands_on_the_ground_stands_on_the_ground_read_test() -> Nil {
@@ -1879,7 +1986,7 @@ fn stands_in(
   let reach =
     float.max(
       marker.radius,
-      objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+      objective_spawn.ring_radius(marker_radius: marker.radius, units: slots),
     )
     +. 0.01
   dx *. dx +. dz *. dz <=. reach *. reach
@@ -3572,7 +3679,7 @@ fn on_the_ring_of(
     as "a sum of squares has a root"
   close(
     across,
-    objective_spawn.ring_radius(marker_radius: marker.radius, slots:),
+    objective_spawn.ring_radius(marker_radius: marker.radius, units: slots),
   )
   && close(row.y, marker.position1)
 }

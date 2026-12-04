@@ -425,21 +425,40 @@ fn served_by_kill(
 /// and the 5th percentile of the gap is 1.7 m.
 const least_gap = 1.0
 
-/// The radius of a marker's ring of `slots` slots: the larger of half the marker's radius and
-/// the radius at which the slots stand at least `least_gap` apart (the chord of 2 pi / slots
-/// of that radius), and none for the one slot that stands at the centre.
+/// The radius of a marker's ring when its most-held creature has `units` units on it, a
+/// stub: the old rule, which `units` is the whole crowd of.
 pub fn ring_radius(
   marker_radius marker_radius: Float,
-  slots slots: Int,
+  units units: Int,
 ) -> Float {
-  case slots {
+  case units {
     n if n <= 1 -> 0.0
     _ ->
       float.max(
         marker_radius /. 2.0,
-        least_gap /. { 2.0 *. maths.sin(maths.pi() /. int.to_float(slots)) },
+        least_gap /. { 2.0 *. maths.sin(maths.pi() /. int.to_float(units)) },
       )
   }
+}
+
+/// One ring slot: the angle of its point on the ring and the ring's radius.
+pub type RingSlot {
+  RingSlot(angle: Float, reach: Float)
+}
+
+/// The ring slots of the creatures a marker stands, `occupants` their Creature2 ids in slot
+/// order, a stub: the old rule, a ring of as many slots as occupants whatever they are.
+pub fn ring_points(
+  marker_radius marker_radius: Float,
+  occupants occupants: List(Int),
+) -> List(RingSlot) {
+  let slots = list.length(occupants)
+  list.index_map(occupants, fn(_, slot) {
+    RingSlot(
+      angle: 2.0 *. maths.pi() *. int.to_float(slot) /. int.to_float(slots),
+      reach: ring_radius(marker_radius:, units: slots),
+    )
+  })
 }
 
 /// The rows of these stands, each want a row of its creature at the slot after those `taken`
@@ -1530,7 +1549,7 @@ fn slot_place(
       )
     _ -> {
       let angle = 2.0 *. maths.pi() *. int.to_float(slot) /. int.to_float(slots)
-      let reach = ring_radius(marker_radius: marker.row.radius, slots:)
+      let reach = ring_radius(marker_radius: marker.row.radius, units: slots)
       let slot_x =
         float32.rounded(start_place.x(centre) +. reach *. maths.cos(angle))
       let slot_z =
