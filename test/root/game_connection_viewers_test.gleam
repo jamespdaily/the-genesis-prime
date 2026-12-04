@@ -47,6 +47,7 @@ import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_interrupt_armor.{
   UnitStatInterruptArmor,
 }
+import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/id.{ClassId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -1378,6 +1379,36 @@ pub fn a_shown_units_interrupt_armor_news_is_written_as_0x938_of_stat_21_and_non
       change: unit_stat_change.InterruptArmor(UnitStatInterruptArmor(value: 1)),
     ))
     as "stat 21 with the current armor (opcode.0x938.interrupt_armor)"
+  let #(_, taken) = game_connection_support.feed(shown, news_of(77))
+  assert support.writes(taken) == []
+    as "a unit the viewer's client does not show is written nothing"
+}
+
+pub fn a_threat_erase_is_written_to_a_viewer_that_shows_the_corpse_and_dropped_for_one_that_does_not_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Unit 9 is shown by `Appears`; unit 77 is not. The erase is the news of a threat of 0
+  // (`opcode.0x90a`): the client erases the entry of the player's unit (`0x14045bdc0`).
+  let #(shown, _) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      game_connection_support.event_of(Appears),
+    )
+  let news_of = fn(unit_id) {
+    game_connection_support.for_unit(
+      game_connection_support.own_address(),
+      SentByPeer(PeerNews(
+        unit_id:,
+        news: unit_news.Threat(other_unit_id: 20, threat: 0),
+      )),
+    )
+  }
+  let #(_, taken) = game_connection_support.feed(shown, news_of(9))
+  let assert [Frame(message_id: 0x090A, body:)] =
+    game_connection_support.heard(taken, game_connection_support.keyed())
+    as "opcode.0x90a"
+  assert unit_threat.decode(body)
+    == Ok(UnitThreat(unit_id: 9, other_unit_id: 20, threat: 0))
+    as "the creature, the player's unit and a threat of 0"
   let #(_, taken) = game_connection_support.feed(shown, news_of(77))
   assert support.writes(taken) == []
     as "a unit the viewer's client does not show is written nothing"
