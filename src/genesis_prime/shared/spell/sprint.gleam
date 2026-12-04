@@ -45,6 +45,8 @@ pub type Input {
   Died
   /// The unit arrived in the world or came back from death, with its combat flag.
   Arrived(in_combat: Bool)
+  /// The combat cast ended by itself, or never started.
+  CombatCastGone
 }
 
 /// What the shell does.
@@ -53,6 +55,10 @@ pub type Effect {
   StartCast
   /// End it.
   EndCast
+  /// Start the cast of Spell4 1316, the sprint of the client's key in combat.
+  StartCombatCast
+  /// End it.
+  EndCombatCast
 }
 
 /// A unit before its arrival and its client's 0x63B: the setting is Sprint, as the client's own
@@ -78,6 +84,11 @@ const run_setting = 1
 /// The Sprint setting, the client's own default (`opcode.0x63b`).
 pub const sprint_setting = 2
 
+/// Whether the combat cast of Spell4 1316 stands, as the rule holds it.
+pub fn combat_cast(state _state: State) -> Bool {
+  False
+}
+
 /// The move speed setting the rule holds.
 pub fn setting(state state: State) -> Int {
   state.setting
@@ -96,6 +107,7 @@ pub fn take(state state: State, input input: Input) -> #(State, List(Effect)) {
     Died -> State(..state, alive: False, key_down: False)
     Arrived(in_combat:) ->
       State(..state, in_combat:, alive: True, key_down: False)
+    CombatCastGone -> state
   }
   let wanted =
     next.alive

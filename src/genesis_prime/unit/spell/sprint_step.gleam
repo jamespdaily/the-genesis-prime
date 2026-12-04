@@ -76,6 +76,7 @@ fn carried(
         now:,
       )
     sprint.EndCast -> cast.sprint_ended(cast: entered.cast, spell:, now:)
+    sprint.StartCombatCast | sprint.EndCombatCast -> #(entered.cast, [])
   }
   connection_casting.cast_effects(
     entered: connection_casting.with_cast(entered:, cast: started),
@@ -83,4 +84,14 @@ fn carried(
     now:,
     effects: decided,
   )
+}
+
+/// What the cast rule's persistence check did to the combat cast, given back to the rule. Not
+/// yet carried out: it gives nothing back.
+pub fn settled(
+  entered entered: unit_state.State,
+  rules _rules: UnitRules,
+  now _now: Now,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [])
 }

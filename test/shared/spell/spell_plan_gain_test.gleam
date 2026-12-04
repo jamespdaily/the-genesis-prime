@@ -28,8 +28,9 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Gain, type Gift, type Proxy, type Spell, ClassVitalPoints, FocusPoints,
-  FocusShare, Gain, TickingGain,
+  FocusShare, Gain, SlotPoints, TickingGain,
 }
+import genesis_prime/shared/spell/ticking
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -56,7 +57,8 @@ fn read(gain: Gain) -> #(Int, Int, Int, Int, Option(Int), Option(#(Int, Int))) {
   }
   let ticking = case gain {
     Gain(..) -> None
-    TickingGain(tick_ms:, duration_ms:, ..) -> Some(#(tick_ms, duration_ms))
+    TickingGain(schedule:, ..) ->
+      Some(#(schedule.tick_ms, schedule.duration_ms))
   }
   let assert spell_plan.SlotPoints(slot:, points:) = gain.gift
     as "these rows give the points of vital 6, a resource slot"
@@ -613,4 +615,97 @@ pub fn a_gain_of_a_class_vital_plans_as_that_vital_for_4_12_13_14_18_and_19_and_
       vital: 7,
     )
     as "the refusal names the vital"
+}
+
+pub fn a_gain_of_vital_5_is_a_slot_0_gift_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Vital 5 is the sprint energy, class resource slot 0 (Spell4Effects 1922 of Spell4 1316 is
+  // -25 of it), as vital 6 and vital 8 are slots 1 and 3 (a slot is its vital - 5).
+  let assert Ok(sprint) =
+    spell_tables.planned_alone(tables: fixture_tables.shared(), spell4_id: 1316)
+    as "Spell4 1316 plans"
+  assert list.key_find(gifts_of(sprint), 1922)
+    == Ok(SlotPoints(slot: 0, points: -25))
+    as "Spell4Effects 1922: -25 of vital 5 is -25 points of slot 0"
+  // Recharge's row 228362 edited to each vital, as the class vitals' test does.
+  use edited <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 228_362,
+    with: [#("dataBits00", cell(5))],
+  )
+  let assert Ok(recharge) =
+    spell_tables.planned_alone(tables: edited, spell4_id: 42_596)
+    as "vital 5 plans"
+  assert list.key_find(gifts_of(recharge), 228_362)
+    == Ok(SlotPoints(slot: 0, points: -4))
+    as "vital 5 of -4 is slot 0's"
+  list.each([7, 9], fn(vital) {
+    use other <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 228_362,
+      with: [#("dataBits00", cell(vital))],
+    )
+    let assert Error(refused) =
+      spell_tables.planned_alone(tables: other, spell4_id: 42_596)
+      as { "vital " <> int.to_string(vital) <> " is not read" }
+    assert refused
+      == spell_plan.GainVitalNotRead(
+        spell4_id: 42_596,
+        effect_id: 228_362,
+        vital:,
+      )
+      as { "vital " <> int.to_string(vital) <> " stays refused" }
+  })
+}
+
+pub fn spell_1316_plans_with_its_drain_as_a_ticking_gain_that_starts_at_250_ms_and_repeats_every_250_ms_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 1922 holds delayTime 250, tickTime 250, durationTime 0 and flags bit 2
+  // (until removed): the open schedule of a row that never ends by time. By the schedule's
+  // convention (`ticking`: tick k lands delay + k * tick after the go) the first drain lands
+  // 500 ms after the go, so "starts at 250 ms" is the row's delayTime, not the first tick's
+  // time.
+  let tables = fixture_tables.shared()
+  let assert Ok(sprint) = spell_tables.planned_alone(tables:, spell4_id: 1316)
+    as "Spell4 1316 plans"
+  let assert [TickingGain(gift:, schedule:, ..)] =
+    spell_plan.payloads(spell: sprint, as_kind: spell_plan.as_gain)
+    |> list.filter(fn(gain) { gain.effect_id.value == 1922 })
+    as "the gains view holds the drain as a ticking gain"
+  assert gift == SlotPoints(slot: 0, points: -25)
+  let row = spell_tables.effect_row_in(tables:, id: 1922)
+  assert row.delay_time == 250 && row.tick_time == 250 && row.duration_time == 0
+    as "the client's row 1922: delayTime 250, tickTime 250, durationTime 0"
+  assert Ok(schedule)
+    == ticking.open_schedule_of(
+      row: spell_plan.lasting_row_of(effect: row),
+      tick_ms: 250,
+    )
+    as "its schedule is the open one of its row"
+  assert schedule
+    == ticking.Schedule(
+      delay_ms: 250,
+      tick_ms: 250,
+      duration_ms: 0,
+      count: ticking.UntilTheNodeEnds,
+    )
+    as "the drain starts at 250 ms and repeats every 250 ms with no end of its own"
+  // The plan also holds the periodic Proxy 73046 of the Warrior's Kinetic Drive child.
+  let assert [proxy] = proxies_of(sprint, 73_046)
+    as "the plan holds the Proxy 73046"
+  assert proxy.spell.spell4_id.value == 40_931
+    as "it casts Spell4 40931 at each tick"
+  let assert option.Some(spell_plan.Periodic(schedule: proxy_schedule, ..)) =
+    proxy.period
+    as "it is periodic"
+  assert proxy_schedule.tick_ms == 250
+  // The Proc 89378 (Daze, Spell4 40364) is the stated gap: its aim is not read.
+  assert spell_plan.proc_read(
+      spell4_id: 1316,
+      effect: spell_tables.effect_row_in(tables:, id: 89_378),
+    )
+    == Ok(
+      spell_plan.ProcIsLeftOut(why: spell_plan.ProcAimNotRead(data_bits03: 33)),
+    )
+    as "the Proc 89378 is left out for its aim, dataBits03 33"
 }

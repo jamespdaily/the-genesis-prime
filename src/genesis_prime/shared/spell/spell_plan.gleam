@@ -209,16 +209,16 @@ pub type Gain {
     condition: Condition,
     tag: spend.Tag,
   )
-  /// A gain each `tick_ms` for `duration_ms` (Spell4Effects.tickTime and
-  /// durationTime), which the cast rule does not apply.
+  /// A gain on a schedule (`periodic_schedule_of` from Spell4Effects.delayTime, tickTime and
+  /// durationTime): one that lasts until removed ticks until its node ends. The cast rule
+  /// applies only the ticks of a slot 0 gain (`gate.ticking_gains`).
   TickingGain(
     effect_id: Spell4EffectsId,
     gift: Gift,
     phase_flags: Int,
     condition: Condition,
     tag: spend.Tag,
-    tick_ms: Int,
-    duration_ms: Int,
+    schedule: ticking.Schedule,
   )
 }
 
@@ -2358,6 +2358,9 @@ pub type PlanError {
   /// A Proxy with a tickTime lives shorter than one tick (genesis_prime/shared/spell/ticking
   /// `NoTick`).
   ProxyNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
+  /// A VitalModifier with a tickTime lives shorter than one tick (genesis_prime/shared/spell/ticking
+  /// `NoTick`).
+  GainNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
   /// A Proxy of a tree starts a child on each unit its area strikes, and the child holds
   /// a Heal or HealShields effect whose aim names its primary target, a struck unit:
   /// `spell4_id` is the spell with the Proxy `proxy_effect_id`, and `effect_id` the heal's row.
@@ -2750,6 +2753,16 @@ pub fn describe(error error: PlanError) -> String {
       "the Spell4 row "
       <> int.to_string(spell4_id)
       <> " has a Proxy effect "
+      <> int.to_string(effect_id)
+      <> " with a tickTime of "
+      <> int.to_string(tick_ms)
+      <> " and a durationTime of "
+      <> int.to_string(duration_ms)
+      <> ", shorter than one tick"
+    GainNoTick(spell4_id:, effect_id:, tick_ms:, duration_ms:) ->
+      "the Spell4 row "
+      <> int.to_string(spell4_id)
+      <> " has a VitalModifier effect "
       <> int.to_string(effect_id)
       <> " with a tickTime of "
       <> int.to_string(tick_ms)
@@ -3310,7 +3323,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     DisguiseNotRead(reason: NamesNoDisplay, ..)
     | DisguiseNotRead(reason: DisplayHasNoSlot(..), ..) ->
       left_out_unexplained(fact: "Spell4Effects.effectType.112")
-    ProxyCycle(..) | HealNoTick(..) | ProxyNoTick(..) ->
+    ProxyCycle(..) | HealNoTick(..) | ProxyNoTick(..) | GainNoTick(..) ->
       PlanRefusal(outcome: LeavesOut, basis: Structure)
     UnreadCost(..)
     | UnreadRequirement(..)
@@ -4325,7 +4338,8 @@ pub fn press_spell_ids(
 /// One VitalModifier row as a gain, which must aim at the caster and change vital 6 or 8;
 /// its condition is its caster apply and target apply prerequisites (`condition_of`), the
 /// target one checked against the caster, the only unit the row reaches. A row with a
-/// tickTime is a `TickingGain`, which the cast rule does not apply.
+/// tickTime is a `TickingGain` with its schedule (`periodic_schedule_of`), or `GainNoTick` for
+/// one with no tick to land.
 fn gain_row_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -4349,19 +4363,43 @@ fn gain_row_of(
   let effect_id = Spell4EffectsId(effect.id)
   let phase_flags = effect.phase_flags
   let tag = tag_of(effect:)
-  Ok(case effect.tick_time {
-    0 -> Gain(effect_id:, gift:, phase_flags:, condition:, tag:)
+  case effect.tick_time {
+    0 -> Ok(Gain(effect_id:, gift:, phase_flags:, condition:, tag:))
     tick_ms ->
-      TickingGain(
-        effect_id:,
-        gift:,
-        phase_flags:,
-        condition:,
-        tag:,
-        tick_ms:,
-        duration_ms: effect.duration_time,
-      )
-  })
+      case periodic_schedule_of(row: lasting_row_of(effect:), tick_ms:) {
+        Ok(schedule) ->
+          Ok(TickingGain(
+            effect_id:,
+            gift:,
+            phase_flags:,
+            condition:,
+            tag:,
+            schedule:,
+          ))
+        Error(ticking.NoTick(tick_ms:, duration_ms:)) ->
+          Error(GainNoTick(
+            spell4_id:,
+            effect_id: effect.id,
+            tick_ms:,
+            duration_ms:,
+          ))
+        Error(ticking.UntilRemoved) ->
+          panic as "open_schedule_of never reports a row that lasts until removed"
+      }
+  }
+}
+
+/// The schedule of a periodic row whose tickTime is `tick_ms`: its own (`ticking.schedule_of`),
+/// or, for one that lasts until removed (flags bit 2), the open schedule that ticks until its
+/// node ends (`ticking.open_schedule_of`), as a periodic Proxy and a resource gain read it.
+fn periodic_schedule_of(
+  row row: lasting.LastingRow,
+  tick_ms tick_ms: Int,
+) -> Result(ticking.Schedule, ticking.ScheduleError) {
+  case ticking.schedule_of(row:, tick_ms:) {
+    Error(ticking.UntilRemoved) -> ticking.open_schedule_of(row:, tick_ms:)
+    timed -> timed
+  }
 }
 
 /// One Heal (type 10) or HealShields (type 118) row that reaches the caster as a heal of
@@ -7763,11 +7801,7 @@ fn proxy_reading(
     0 -> read(None)
     tick_ms -> {
       let row = lasting_row_of(effect:)
-      let schedule = case ticking.schedule_of(row:, tick_ms:) {
-        Error(ticking.UntilRemoved) -> ticking.open_schedule_of(row:, tick_ms:)
-        timed -> timed
-      }
-      case schedule {
+      case periodic_schedule_of(row:, tick_ms:) {
         Ok(schedule) -> {
           use persistence <- result.try(column_of(
             id: effect.prerequisite_id_caster_persistence,

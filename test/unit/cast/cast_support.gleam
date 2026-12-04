@@ -30,6 +30,7 @@ import genesis_prime/data/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
 }
 import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_failed
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_stack_removed
@@ -673,6 +674,30 @@ pub fn refusals(effects effects: List(Effect)) -> List(CastResult) {
 /// The same as the client's numbers.
 pub fn refusal_results(effects effects: List(Effect)) -> List(Int) {
   list.map(refusals(effects:), cast_result.to_value)
+}
+
+/// Each 0x7f9 the effects write: the cast id, the result, the unit id and the bit.
+pub fn failed(effects effects: List(Effect)) -> List(#(Int, Int, Int, Int)) {
+  failed_in(frames: writes(effects:))
+}
+
+/// Each 0x7f9 among the frames: the cast id, the result, the unit id and the bit.
+pub fn failed_in(frames frames: List(Frame)) -> List(#(Int, Int, Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == spell_failed.message_id {
+      True -> {
+        let assert Ok(failure) = spell_failed.decode(frame.body)
+          as "a 0x7f9 the rule wrote decodes"
+        Ok(#(
+          failure.cast_id,
+          cast_result.to_value(failure.result),
+          failure.unit_id,
+          failure.cut_visuals,
+        ))
+      }
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// What the presses of a step paid, in order.
@@ -1521,6 +1546,33 @@ pub fn fired_raw_as(
 ) -> #(State, List(Effect)) {
   cast.timer_fired(cast: state, timer:, caster:, now: at(ms:))
   |> then_procs(caster:, at: ms)
+}
+
+/// The combat sprint's press at `ms` for this caster and spell (`cast.sprint_started`) with
+/// its go answered by a round that struck nobody: the refusal, or the state and the effects.
+pub fn sprint_pressed(
+  state state: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.CostRefusal) {
+  case cast.sprint_started(cast: state, caster:, spell:, now: at(ms:)) {
+    Ok(#(state, effects)) ->
+      Ok(answered_with_no_targets(state:, effects:, at: ms))
+    Error(refusal) -> Error(refusal)
+  }
+}
+
+/// The same for a press the caster can pay, which starts the cast.
+pub fn sprint_started(
+  state state: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(started) = sprint_pressed(state:, caster:, spell:, at: ms)
+    as "the combat sprint's press is paid, so its cast starts"
+  started
 }
 
 /// Each `Strike` effect replaced, in place, by what `went` gives for a round that struck

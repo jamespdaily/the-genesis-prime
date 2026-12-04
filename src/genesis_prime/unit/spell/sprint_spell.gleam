@@ -32,3 +32,9 @@ pub fn derivation() -> table_store.Derivation {
 pub fn spell(tables tables: table_store.Tables) -> Spell {
   table_store.derived(tables:, key: spell_key)
 }
+
+/// The plan of Spell4 1316, "Sprint - Tier 1", the cast the client's key makes in combat. Not yet
+/// planned: it reads the free sprint's plan.
+pub fn combat_spell(tables tables: table_store.Tables) -> Spell {
+  spell(tables:)
+}

@@ -80,31 +80,31 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
-  type AimedPress, type Applied, type Caster, type Effect, type Fact,
-  type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
-  type Lingering, type Listed, type Live, type Paid, type PressRefusal,
-  type PressTarget, type PressedFrom, type ProcHold, type ProxyTickAsked,
-  type Reached, type Refusal, type Resolution, type Restricting, type Role,
-  type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
-  type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
-  Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
-  AwaitingAnswer, Base, Broadcast, CannotTell, CastClears, CasterChangeEnds,
-  CasterChangeStarts, ChargeLevel, Child, CooldownEnds, CooldownKept,
-  CooldownModifierEnds, CooldownModifierStarts, Deflected, Described, Finish,
-  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit,
-  Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering,
-  Listed, Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
-  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
-  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
-  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
-  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
-  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, WindowEnd, WithCast, WithNothing, WithUse,
-  WrongAnswerSpell,
+  type AimedPress, type Applied, type Caster, type CostRefusal, type Effect,
+  type Fact, type HeldProc, type Holder, type Interaction, type ItemAtPlace,
+  type ItemPress, type Lingering, type Listed, type Live, type Paid,
+  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
+  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
+  type Restricting, type Role, type Standing, type StandingKey, type State,
+  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
+  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
+  AnswerSucceeded, AwaitingAnswer, Base, Broadcast, CannotTell, CastClears,
+  CasterChangeEnds, CasterChangeStarts, ChargeLevel, Child, CooldownEnds,
+  CooldownKept, CooldownModifierEnds, CooldownModifierStarts, Deflected,
+  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
+  Held, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
+  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
+  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
+  NotBuilt, NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
+  PressNotBuilt, PressRefused, PressedAt, ProcDue, QuestAdvanceDue,
+  QuestAdvanced, QuestButton, Reached, Refuse, RepeatHeld, Resolution,
+  ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing,
+  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
+  StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
+  UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
+  UnknownAnswer, UnknownCancel, UnreadItemPrerequisite, UnreadLinkPrerequisite,
+  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
+  WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -4114,6 +4114,18 @@ pub fn level_up_started(
     spent: None,
     reserved: [],
   )
+}
+
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the cast
+/// of Spell4 1316 starts as the server's own does (`level_up_started`), after its slot 0 cost
+/// is paid. Not yet carried out: it starts nothing and pays nothing.
+pub fn sprint_started(
+  cast cast: State,
+  caster _caster: Caster,
+  spell _spell: Spell,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), CostRefusal) {
+  Ok(#(cast, []))
 }
 
 /// The server's own casts of this spell end, live or lingering, each as an early end does: the

@@ -161,6 +161,7 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.HealUntilRemovedNotRead(1, 2), True, Unbuilt),
     Sample(spell_plan.HealNoTick(1, 2, 3, 4), True, Structure),
     Sample(spell_plan.ProxyNoTick(1, 2, 3, 4), True, Structure),
+    Sample(spell_plan.GainNoTick(1, 2, 3, 4), True, Structure),
     Sample(spell_plan.HealOnStruckUnit(1, 2, 3), True, Unbuilt),
     Sample(
       spell_plan.InterruptArmorTakeBackNotRead(1, 2, 3),

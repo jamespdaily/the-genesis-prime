@@ -133,6 +133,7 @@ fn effect_row_of(error: PlanError) -> Refusal {
     | spell_plan.HealUntilRemovedNotRead(effect_id:, ..)
     | spell_plan.HealNoTick(effect_id:, ..)
     | spell_plan.ProxyNoTick(effect_id:, ..)
+    | spell_plan.GainNoTick(effect_id:, ..)
     | spell_plan.InterruptArmorTakeBackNotRead(effect_id:, ..)
     | spell_plan.AbsorptionNumberNotFinite(effect_id:, ..)
     | spell_plan.AbsorptionAmountNotRead(effect_id:, ..)
