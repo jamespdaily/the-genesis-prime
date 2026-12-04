@@ -761,8 +761,8 @@ pub fn describe_reason(reason reason: Reason) -> String {
   }
 }
 
-/// "creatures C, spawns S".
-fn counts(creatures creatures: Int, spawns spawns: Int) -> String {
+/// "creatures C, spawns S", the end of each report line.
+pub fn counts(creatures creatures: Int, spawns spawns: Int) -> String {
   "creatures "
   <> int.to_string(creatures)
   <> ", spawns "

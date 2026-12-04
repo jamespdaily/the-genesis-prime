@@ -1753,14 +1753,6 @@ pub fn the_rows_the_kinds_are_taken_from_leave_out_the_set_aside_and_hold_the_gu
 /// The line the report gives the set-aside creatures.
 const set_aside_label = "stored auto attack is worth nothing to every caster"
 
-/// The creatures and spawns a report line ends with.
-fn counts_of(creatures creatures: Int, spawns spawns: Int) -> String {
-  "creatures "
-  <> int.to_string(creatures)
-  <> ", spawns "
-  <> int.to_string(spawns)
-}
-
 /// The report's lines that hold `label`.
 fn lines_with(lines lines: List(String), label label: String) -> List(String) {
   list.filter(lines, string.contains(_, label))
@@ -1807,22 +1799,37 @@ pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_
   let after = report(set_aside)
   let before = report(kept)
   assert lines_with(lines: after, label: set_aside_label)
-    |> list.all(string.ends_with(_, counts_of(creatures: 2, spawns: 4)))
+    |> list.all(string.ends_with(
+      _,
+      creature_attack_guess.counts(creatures: 2, spawns: 4),
+    ))
     as "a line counts the two creatures and their 4 spawns"
   assert list.length(lines_with(lines: after, label: set_aside_label)) == 1
     as "in one line"
   assert lines_with(lines: before, label: set_aside_label)
-    |> list.all(string.ends_with(_, counts_of(creatures: 0, spawns: 0)))
+    |> list.all(string.ends_with(
+      _,
+      creature_attack_guess.counts(creatures: 0, spawns: 0),
+    ))
     as "a creature that holds a valid row is not on it"
   assert lines_with(lines: after, label: "only a special row")
-    |> list.all(string.ends_with(_, counts_of(creatures: 0, spawns: 0)))
+    |> list.all(string.ends_with(
+      _,
+      creature_attack_guess.counts(creatures: 0, spawns: 0),
+    ))
     as "the two are not under the creatures that hold only a special row"
   let has_row = describe_has_row()
   assert lines_with(lines: before, label: has_row)
-    |> list.all(string.ends_with(_, counts_of(creatures: 3, spawns: 5)))
+    |> list.all(string.ends_with(
+      _,
+      creature_attack_guess.counts(creatures: 3, spawns: 5),
+    ))
     as "with valid rows all three have a row of their own"
   assert lines_with(lines: after, label: has_row)
-    |> list.all(string.ends_with(_, counts_of(creatures: 1, spawns: 1)))
+    |> list.all(string.ends_with(
+      _,
+      creature_attack_guess.counts(creatures: 1, spawns: 1),
+    ))
     as "the has-a-row line falls by the two creatures and their 4 spawns"
 }
 
