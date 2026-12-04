@@ -1205,9 +1205,9 @@ pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left
 
 /// The three creatures of the striker tests, each with flags bit 0 and no uiFlags bit 8 and
 /// each of a faction Hostile to a player at its spawns (faction 248), over the fixture's rows:
-/// 18917 gets a kind row, 27669 an auto-attack row and 24176 a special row.
+/// 18917 gets a kind row, 26326 an auto-attack row and 24176 a special row.
 fn striker_edits() -> List(#(String, Int, List(#(String, planted_table.Cell)))) {
-  list.map([18_917, 27_669, 24_176], fn(id) {
+  list.map([18_917, 26_326, 24_176], fn(id) {
     #("Creature2", id, [#("flags", Integer(16_385)), #("uiFlags", Integer(0))])
   })
 }
@@ -1250,20 +1250,20 @@ pub fn the_coverage_counts_the_bit_0_creatures_the_retail_record_gives_a_row_by_
   // Creature2 flags bit 0 means a player's cast at the unit is refused (client fact
   // Creature2.flags.bit0, CheckCastActivateSpell 0x1403b44b0), so it strikes only with a retail
   // row (`combatant.fights`). One creature per row source, each spawned at the Hostile faction
-  // 248: 18917 (kind row, 2 spawns), 27669 (auto-attack row, 1 spawn, kill-named) and 24176
-  // (special row, 3 spawns).
+  // 248: 18917 (kind row, 2 spawns), 26326 (auto-attack row, 1 spawn; a kill objective of the
+  // fixture names it) and 24176 (special row, 3 spawns).
   use tables <- fixture_tables.changes(edits: striker_edits())
   let lines =
     creature_attack_guess.strikers_report(
       tables:,
-      kills: set.from_list([27_669]),
+      kills: set.new(),
       kind_rows: [kind_row_of(0), kind_row_of(18_917)],
       special_rows: [special_row_of(24_176)],
-      auto_attack_rows: [auto_row_of(27_669)],
+      auto_attack_rows: [auto_row_of(26_326)],
       rows: [
         striker_spawn(1, 18_917, 248),
         striker_spawn(2, 18_917, 248),
-        striker_spawn(3, 27_669, 248),
+        striker_spawn(3, 26_326, 248),
         striker_spawn(4, 24_176, 248),
         striker_spawn(5, 24_176, 248),
         striker_spawn(6, 24_176, 248),
@@ -1275,9 +1275,9 @@ pub fn the_coverage_counts_the_bit_0_creatures_the_retail_record_gives_a_row_by_
   assert string.contains(line, "creatures 3,")
     as "a creature of each row source is counted"
   assert string.contains(line, "spawns 6,") as "its spawn rows are counted"
-  assert string.contains(line, "kill-named 1 (Creature2 ids 27669)")
+  assert string.contains(line, "kill-named 1 (Creature2 ids 26326)")
     as "the kill-named creature is counted and named"
-  assert string.ends_with(line, "Creature2 ids 18917, 24176, 27669")
+  assert string.ends_with(line, "Creature2 ids 18917, 24176, 26326")
     as "the line names every creature of the class, in id order"
 }
 
