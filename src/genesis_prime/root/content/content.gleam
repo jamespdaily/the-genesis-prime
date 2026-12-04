@@ -159,6 +159,7 @@ import genesis_prime/root/content/creature_auto_attack as content_creature_auto_
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
@@ -211,6 +212,9 @@ pub type LoadError {
     before: Option(content_spawn.Import),
     after: Option(content_spawn.Import),
   )
+  /// The client's text file is missing or refused, so the creature names the species word is
+  /// read from are unknown.
+  NamesFailed(failure: creature_names.Failure)
 }
 
 /// How the load asks its pool whether the database answers: the probe of the
@@ -226,8 +230,10 @@ pub fn pool_probe(db db: pog.Connection) -> readiness.Probe {
 /// logs every refusal and puts the terms only when there is none. `pool` is the
 /// configuration of the load's own pool, which it makes one connection. `probe`
 /// asks that pool whether the database answers (`pool_probe`). `terrain` reads each
-/// asset's ground files (`content_terrain.folder_reader`). `tables` are only
-/// read: the load stores none of them.
+/// asset's ground files (`content_terrain.folder_reader`). `language_file` is the client's text
+/// file `en-US.bin`: the load reads the names of the creatures the attack plan can judge from it
+/// (`creature_names.read`; the tables hold only the text id) and refuses a file that is missing
+/// or refused (`NamesFailed`). `tables` are only read: the load stores none of them.
 pub fn load(
   tables tables: store.Tables,
   migrations migrations: List(Migration),
@@ -235,13 +241,23 @@ pub fn load(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
+  language_file language_file: String,
   key key: Key,
 ) -> Result(Nil, LoadError) {
   let assert Ok(started) = pog.start(pog.pool_size(pool, 1))
     as "the content load's database pool started"
   process.unlink(started.pid)
   let loaded =
-    read(tables:, migrations:, db: started.data, ask:, probe:, terrain:, key:)
+    read(
+      tables:,
+      migrations:,
+      db: started.data,
+      ask:,
+      probe:,
+      terrain:,
+      language_file:,
+      key:,
+    )
   process.send_abnormal_exit(started.pid, runtime.Shutdown)
   loaded
 }
@@ -255,6 +271,7 @@ fn read(
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
+  language_file language_file: String,
   key key: Key,
 ) -> Result(Nil, LoadError) {
   use _ready <- result.try(
@@ -488,8 +505,27 @@ fn read(
   // rows of its look hold: a guess built here from the tables and the retail rows, handed to
   // the kinds as auto-attack rows after the table's and never stored. A stored row that gives
   // every caster nothing is left out of the kinds' rows, and its creature is guessed the same.
+  let named_creatures =
+    objective_spawn.named_creatures(
+      tables:,
+      kills:,
+      clicks: objective_set.accepted(
+        checked: objectives,
+        table: click_objective.table,
+      ),
+    )
+  use names <- result.try(
+    creature_names.read(
+      file: language_file,
+      tables:,
+      named: named_creatures,
+      spawn_rows: rows,
+    )
+    |> result.map_error(NamesFailed),
+  )
   let guessed =
     creature_attack_guess.plan_of_rows(
+      names: names.named,
       tables:,
       kills:,
       kind_rows:,
@@ -497,14 +533,7 @@ fn read(
       auto_attack_rows:,
       retail_rows:,
       spawn_rows: rows,
-      named: objective_spawn.named_creatures(
-        tables:,
-        kills:,
-        clicks: objective_set.accepted(
-          checked: objectives,
-          table: click_objective.table,
-        ),
-      ),
+      named: named_creatures,
       factions: factions_for_spawns,
     )
   let auto_attack_rows =
@@ -651,6 +680,11 @@ fn read(
         creature_attack_guess.report(
           derived: guessed,
           kill_named: combatant.kill_named(tables:, kills:),
+          class_of: creature_attack_guess.punch_class_reader(
+            tables:,
+            spawns: creature_attack_guess.nonplayer_spawns(rows:),
+            factions: factions_for_spawns,
+          ),
         ),
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )
@@ -976,6 +1010,8 @@ pub fn describe(error error: LoadError) -> String {
       <> " before and "
       <> describe_import(after)
       <> " after, so another import ran during the load"
+    NamesFailed(failure:) ->
+      "the creature names cannot be read: " <> creature_names.describe(failure:)
   }
 }
 

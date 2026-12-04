@@ -3,14 +3,19 @@
 //// tests skip; anywhere else a missing table fails the test with the fix.
 
 import envoy
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/root/table_loader/table
+import gleam/dict.{type Dict}
 import gleam/list
 import simplifile
 import support/database_support
 import support/genesis_home
+import support/language_file_support
 import support/table_cache
+import tools/table_folder
 
 /// Whether the client's files are on this machine: false only where
 /// `GENESIS_NO_CLIENT=1`, which CI sets. A test whose point is the client's real
@@ -190,4 +195,29 @@ fn the_other_tables() -> store.Tables {
     })
     |> store.store_under
   })
+}
+
+/// The name of every Creature2 row that has one, by its id, as the client's text file
+/// `en-US.bin` gives it. A missing or refused file stops the test naming it.
+pub fn creature_names(tables tables: store.Tables) -> Dict(Int, String) {
+  let assert Ok(names) =
+    creature_names.names_in(
+      file: table_folder.language_path(),
+      ids: creature2.all(tables)
+        |> list.map(fn(creature) {
+          #(creature.id, creature.localized_text_id_name)
+        })
+        |> dict.from_list,
+    )
+    as "the client's en-US.bin is missing or refused; run python3.13 -I scripts/setup/extract_tables.py"
+  names.named
+}
+
+/// Runs `body` with the path of the client's own text file `en-US.bin`; without the client
+/// (`GENESIS_NO_CLIENT=1`) it runs with a file holding no texts, as no creature has a name then.
+pub fn with_language_file(body body: fn(String) -> a) -> a {
+  case present() {
+    True -> body(table_folder.language_path())
+    False -> language_file_support.with_no_texts(body)
+  }
 }

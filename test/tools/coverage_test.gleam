@@ -66,6 +66,11 @@ import tools/coverage_support
 import tools/owned_test
 import unitest
 
+/// The class a report test gives every creature when it does not count by class.
+fn struck_only(_creature_id: Int) -> creature_attack_guess.PunchClass {
+  creature_attack_guess.StruckOnly
+}
+
 /// Plants a QuestObjective table with one row per type value, ids from 1, and
 /// measures the engine over it.
 fn measured_over_planted_objectives(
@@ -615,6 +620,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
   // Friendly to both players), one holding nothing and one holding a slot 43 Sword_1Hand.
   let derived =
     creature_attack_guess.plan(
+      names: dict.new(),
       tables: fixture_tables.shared(),
       kill_named: set.new(),
       named: set.new(),
@@ -635,7 +641,12 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
       ],
       factions: creature_faction.none(),
     )
-  let lines = creature_attack_guess.report(derived:, kill_named: set.new())
+  let lines =
+    creature_attack_guess.report(
+      derived:,
+      kill_named: set.new(),
+      class_of: struck_only,
+    )
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
     <> int.to_string(creatures)
@@ -689,6 +700,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
       ],
       body: fn(tables) {
         creature_attack_guess.plan(
+          names: dict.new(),
           tables:,
           kill_named: set.new(),
           named: set.new(),
@@ -711,7 +723,11 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
     <> counts(creatures, spawns)
   }
   let class_lines =
-    creature_attack_guess.report(derived: classed, kill_named: set.new())
+    creature_attack_guess.report(
+      derived: classed,
+      kill_named: set.new(),
+      class_of: struck_only,
+    )
   assert list.contains(
     class_lines,
     no_strike_line(creature_attack_guess.Splorg, 1, 1),
@@ -738,6 +754,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
         ],
       ),
       kill_named: set.new(),
+      class_of: struck_only,
     )
   assert list.contains(
     by_hand,
@@ -800,6 +817,7 @@ pub fn the_coverage_measure_counts_look_share_guesses_by_group_size_test() -> Ni
         no_strike: [],
       ),
       kill_named: set.new(),
+      class_of: struck_only,
     )
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
@@ -884,6 +902,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
   ])
   let derived =
     creature_attack_guess.plan(
+      names: dict.new(),
       tables:,
       kill_named: set.from_list([27_669]),
       named: set.new(),
@@ -930,6 +949,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
       look: creature_attack_guess.Look(group_id: 28_300, mates:),
       apart:,
       no_strike_class: None,
+      kin: None,
     )
   }
   let by_hand =
@@ -962,7 +982,9 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
   let by_weapon = fn(basis) {
     case basis {
       HeldWeapon(..) -> True
-      LookShare(..) -> False
+      LookShare(..)
+      | creature_attack_guess.SpeciesWord(..)
+      | creature_attack_guess.TurretRace -> False
     }
   }
   let by_look = fn(basis) { !by_weapon(basis) }
@@ -987,6 +1009,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     creature_attack_guess.report(
       derived: creature_attack_guess.Derived(guesses:, punching:, no_strike: []),
       kill_named: set.new(),
+      class_of: struck_only,
     )
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
@@ -1064,6 +1087,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
         ],
       ),
       kill_named: set.from_list([1, 2, 9]),
+      class_of: struck_only,
     )
   assert list.contains(
     split,
@@ -1198,6 +1222,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
         no_strike: [],
       ),
       kill_named: set.new(),
+      class_of: struck_only,
     )
   let line_of = fn(reason, suffix, creatures, spawns) {
     "attack guess, still punching, "
@@ -1221,8 +1246,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
   assert list.contains(lines, line_of(creature_attack_guess.HasRow, "", 1, 2))
     && list.contains(lines, line_of(creature_attack_guess.HasRow, none, 1, 0))
     as "a creature with an attack row of its own is counted on both lines"
-  assert list.length(list.filter(lines, string.contains(_, "still punching")))
-    == 5
+  assert list.length(list.filter(lines, reason_punch_line)) == 5
     as "each reason has a line with spawns and a line with none, and no line is empty"
   // Creatures that never strike are counted the same way, and the punch counts do not hold them.
   let never = fn(id, class, spawns) {
@@ -1245,6 +1269,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
         ],
       ),
       kill_named: set.new(),
+      class_of: struck_only,
     )
   let never_line = fn(class, suffix, creatures, spawns) {
     "attack guess, no strike, "
@@ -1276,10 +1301,7 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
     )
     == 3
     as "no line is empty, and a class with no creature without a spawn has no such line"
-  assert list.length(
-      list.filter(never_lines, string.contains(_, "still punching")),
-    )
-    == 1
+  assert list.length(list.filter(never_lines, reason_punch_line)) == 1
     as "the punch lines count only the creature that punches: the four that never strike are on no punch line"
 }
 
@@ -1324,6 +1346,7 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
       kills: set.new(),
       clicks: set.new(),
       factions: creature_faction.none(),
+      names: dict.new(),
     )
   let assert Ok(kinds) = selected as "the kinds accept the rows"
   // The fixture's other creatures with no row and no spawn are guessed too, with 0 spawns: only
@@ -1355,4 +1378,431 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
   assert creature_kind.kind_of(kinds:, creature2_id: 27_669).attack_spell4_id
     == id.Spell4Id(5649)
     as "and the valid row"
+}
+
+pub fn the_report_counts_species_and_turret_guesses_by_family_apart_from_the_weapon_and_look_share_lines_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let guess = fn(id, basis, spawns) {
+    Guess(creature_id: id, spells: [1], basis:, spawns:, apart: None)
+  }
+  let held = guess(1, HeldWeapon(creature_attack_guess.Rifle), 2)
+  let looked = guess(2, LookShare(group_id: 7, mates: 1), 0)
+  let word = fn(species) { creature_attack_guess.SpeciesWord(species) }
+  let kin = [
+    guess(10, word(creature_attack_guess.Spider), 3),
+    guess(11, word(creature_attack_guess.Spider), 2),
+    guess(12, word(creature_attack_guess.Spider), 0),
+    guess(13, word(creature_attack_guess.Gronyx), 4),
+    guess(14, word(creature_attack_guess.Squirg), 39),
+    guess(15, word(creature_attack_guess.Squirg), 0),
+    guess(16, word(creature_attack_guess.Vind), 0),
+    guess(17, creature_attack_guess.TurretRace, 4),
+    guess(18, creature_attack_guess.TurretRace, 5),
+    guess(19, creature_attack_guess.TurretRace, 0),
+  ]
+  // Creature 14 (the Squirg with 39 spawns) stands at the critter faction; the other
+  // Squirg, 15, does not.
+  let squirg_critter = fn(creature_id: Int) -> creature_attack_guess.PunchClass {
+    case creature_id {
+      14 -> creature_attack_guess.Critter
+      _ -> creature_attack_guess.StruckOnly
+    }
+  }
+  let report = fn(guesses) {
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses:,
+        punching: [],
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+      class_of: squirg_critter,
+    )
+  }
+  let lines = report([held, looked, ..kin])
+  let line = fn(start: String, middle: String, creatures, spawns) {
+    "attack guess, guessed from "
+    <> start
+    <> " (a marked guess"
+    <> middle
+    <> "): creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  assert list.contains(lines, line("the species word Spider", "", 2, 5))
+    as "the Spiders with a stored spawn, on their own line"
+  assert list.contains(
+    lines,
+    line("the species word Spider", ", with no stored spawn", 1, 0),
+  )
+    as "the Spider with no stored spawn, on a line of its own"
+  assert list.contains(lines, line("the species word Gronyx", "", 1, 4))
+    as "the Gronyx"
+  assert list.contains(
+    lines,
+    line(
+      "the species word Squirg",
+      ", the weakest: no retail page holds this family's attack",
+      1,
+      39,
+    ),
+  )
+    as "the Squirg critter is on its own line, marked the weakest guess"
+  assert list.contains(
+    lines,
+    line("the species word Squirg", ", with no stored spawn", 1, 0),
+  )
+    as "a Squirg that is not the critter is on an unmarked line of its own"
+  assert list.contains(
+    lines,
+    line(
+      "the species word Vind",
+      ", with no stored spawn, the weakest: no retail page holds this family's attack",
+      1,
+      0,
+    ),
+  )
+    as "the Vind with no spawn is counted on its own line, marked the weakest"
+  assert list.contains(lines, line("the species word Frizlet", "", 0, 0))
+    as "a species with no creature still has its line, at 0"
+  assert list.contains(lines, line("the turret race", "", 2, 9))
+    as "the two turrets with spawns, on one line"
+  assert list.contains(
+    lines,
+    line("the turret race", ", with no stored spawn", 1, 0),
+  )
+    as "the turret with no spawn, on a line of its own"
+  let only_weapon_and_look = report([held, looked])
+  let basis_lines = fn(all: List(String)) {
+    list.filter(all, fn(line) {
+      string.contains(line, "the held weapon")
+      || string.contains(line, "the look share")
+    })
+  }
+  assert basis_lines(lines) == basis_lines(only_weapon_and_look)
+    as "the held weapon and look share lines, the no-spawn ones among them, do not move when the species and turret guesses are added"
+  assert basis_lines(lines) != [] as "the lines compared are not empty"
+}
+
+pub fn only_a_squirg_that_stands_at_the_critter_faction_and_every_vind_carry_the_weakest_mark_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let guess = fn(id, species, spawns) {
+    Guess(
+      creature_id: id,
+      spells: [1],
+      basis: creature_attack_guess.SpeciesWord(species),
+      spawns:,
+      apart: None,
+    )
+  }
+  let class_of = fn(creature_id: Int) -> creature_attack_guess.PunchClass {
+    case creature_id {
+      2 -> creature_attack_guess.Critter
+      _ -> creature_attack_guess.HostileOnSight
+    }
+  }
+  let lines =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [
+          guess(1, creature_attack_guess.Squirg, 5),
+          guess(2, creature_attack_guess.Squirg, 39),
+          guess(3, creature_attack_guess.Vind, 86),
+        ],
+        punching: [],
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+      class_of:,
+    )
+  let squirg = fn(mark: String) {
+    "attack guess, guessed from the species word Squirg (a marked guess" <> mark
+  }
+  assert list.contains(lines, squirg("") <> "): creatures 1, spawns 5")
+    as "a Squirg that stands at no critter faction carries no weakest mark"
+  assert list.contains(
+    lines,
+    squirg(", the weakest: no retail page holds this family's attack")
+      <> "): creatures 1, spawns 39",
+  )
+    as "the Squirg critter carries it, counted apart"
+  assert list.contains(
+    lines,
+    "attack guess, guessed from the species word Vind (a marked guess, the weakest: no retail page holds this family's attack): creatures 1, spawns 86",
+  )
+    as "every Vind carries it"
+}
+
+pub fn the_report_counts_the_creatures_whose_name_text_the_file_lacks_with_their_spawns_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // Creatures 7 and 8 hold a name text id the file lacks; 7 stands twice as a NonPlayer, 8 not
+  // at all. The line gives the reason, as the other lines do.
+  assert creature_attack_guess.lacking_name_line(
+      lacking: [#(7, 1001), #(8, 1002)],
+      spawns: [#(7, 248), #(7, 248), #(9, 248)],
+    )
+    == "attack guess, name text the client's file lacks, so the species word is read from the description alone: creatures 2, spawns 2"
+    as "2 creatures, the spawns of those two only"
+  assert creature_attack_guess.lacking_name_line(lacking: [], spawns: [])
+    == "attack guess, name text the client's file lacks, so the species word is read from the description alone: creatures 0, spawns 0"
+    as "no creature lacks one: the line says 0"
+}
+
+pub fn the_report_counts_the_still_punching_creatures_by_reason_and_by_class_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // The fixture's faction 248 is Hostile to both player factions, 168 is Neutral to them and
+  // attackable, 174 is the critter faction (Neutral, attackable): the spawns' factions give
+  // each creature its class.
+  let class_of =
+    creature_attack_guess.punch_class_reader(
+      tables: fixture_tables.shared(),
+      factions: creature_faction.none(),
+      spawns: [
+        #(1, 248),
+        #(1, 248),
+        #(2, 248),
+        #(3, 168),
+        #(4, 174),
+        #(4, 174),
+        #(4, 174),
+        #(5, 174),
+        #(6, 168),
+        #(6, 248),
+      ],
+    )
+  assert class_of(1) == creature_attack_guess.HostileOnSight
+    as "a creature at a Hostile faction fights on sight"
+  assert class_of(3) == creature_attack_guess.StruckOnly
+    as "a creature at an attackable faction that is not Hostile is struck only"
+  assert class_of(4) == creature_attack_guess.Critter
+    as "a creature at faction 174 is a critter"
+  assert class_of(6) == creature_attack_guess.HostileOnSight
+    as "a creature with one Hostile spawn fights on sight"
+  let punch = fn(id, reason, spawns) {
+    Punch(creature_id: id, reason:, spawns:)
+  }
+  let lines =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [],
+        punching: [
+          punch(1, NoRetailGroupMate, 2),
+          punch(2, GroupHoldsSeveralSets, 1),
+          punch(3, NoRetailGroupMate, 1),
+          punch(4, NoRetailGroupMate, 3),
+          punch(5, creature_attack_guess.HasRow, 1),
+          punch(6, NoRetailGroupMate, 2),
+          punch(7, NoRetailGroupMate, 0),
+          punch(8, NoRetailGroupMate, 0),
+          punch(
+            9,
+            creature_attack_guess.SetAsideNoGuess(reason: NoRetailGroupMate),
+            0,
+          ),
+        ],
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+      class_of: fn(id) {
+        case id {
+          7 -> creature_attack_guess.Critter
+          8 -> creature_attack_guess.StruckOnly
+          9 -> creature_attack_guess.Critter
+          _ -> class_of(id)
+        }
+      },
+    )
+  let line = fn(class, suffix, creatures, spawns) {
+    "attack guess, still punching, class "
+    <> creature_attack_guess.describe_class(class:)
+    <> " (a marked guess)"
+    <> suffix
+    <> ": creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  let none = ", with no stored spawn"
+  assert list.contains(
+    lines,
+    line(creature_attack_guess.HostileOnSight, "", 3, 5),
+  )
+    as "the creatures that fight on sight: 1, 2 and 6, with their 5 spawns"
+  assert list.contains(lines, line(creature_attack_guess.StruckOnly, "", 1, 1))
+    as "the struck-only creature with a spawn"
+  assert list.contains(
+    lines,
+    line(creature_attack_guess.StruckOnly, none, 1, 0),
+  )
+    as "the struck-only creature with no spawn is counted apart"
+  assert list.contains(lines, line(creature_attack_guess.Critter, "", 1, 3))
+    as "the critter of faction 174 with spawns: 4; creature 5 holds an attack row of its own, so it is on no class line"
+  assert list.contains(lines, line(creature_attack_guess.Critter, none, 1, 0))
+    as "the critter with no spawn is counted apart, and the set-aside creature that never punches is on no class line"
+  assert list.contains(
+    lines,
+    line(creature_attack_guess.HostileOnSight, none, 0, 0),
+  )
+    as "a class with no creature of a kind still has its line, at 0"
+  assert creature_attack_guess.describe_class(
+      class: creature_attack_guess.Critter,
+    )
+    == "critter of faction 174"
+    as "the critter class names its faction"
+  assert list.length(
+      list.filter(lines, string.starts_with(
+        _,
+        "attack guess, still punching, class ",
+      )),
+    )
+    == 6
+    as "three classes, each with a line for its spawned creatures and one for the ones with none"
+}
+
+pub fn the_gaps_text_names_the_species_and_turret_rules_their_marks_and_the_rejected_words_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
+  let text =
+    creature_attack_guess.gaps()
+    |> list.map(fn(entry) { entry.area <> " " <> entry.missing })
+    |> string.join(" ")
+  let lowered = string.lowercase(text)
+  list.each(
+    [
+      "species word",
+      "turret",
+      "marked guess",
+      "retail record",
+      "Spider",
+      "Gronyx",
+      "Frizlet",
+      "Squirg",
+      "Vind",
+      "Pell",
+      "Protector",
+      "Eldan",
+      "Augmentor",
+      "Lopp",
+      "35002",
+      "23121",
+      "weakest",
+      "no retail page holds this family's attack",
+    ],
+    fn(part) {
+      assert string.contains(text, part)
+        || string.contains(lowered, string.lowercase(part))
+        as { "the gap names '" <> part <> "'" }
+    },
+  )
+  assert !string.contains(lowered, "the client links no retail page")
+    as "the client links no retail page to anything; the retail record is a sample the server holds"
+  assert !string.contains(lowered, "is not read for a guess")
+    as "it no longer says a species-word or turret creature is not read for a guess"
+}
+
+pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the_turret_and_select_their_spells_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Creature2 51597 (Augmented Spiderling, archetype 11), 24066 (a Squirg), 24051 (a
+  // Venombite Hatchling) and 26068 (a turret, archetype 14) each stand once at a Hostile
+  // faction. The run reads the creatures' names through `names`, as the load does, and takes
+  // the rows the load reads. The Spiderling and the Squirg hold their word in their Creature2
+  // description (the Spiderling's name holds only "Spiderling", no whole-word match); only the
+  // Hatchling's word is in its name text alone.
+  let tables = fixture_tables.shared()
+  let row = fn(number, creature_id) {
+    spawn_support.beast_row(number:)
+    |> fn(row) { spawn.Row(..row, creature_id:, faction_id: 248) }
+  }
+  let names =
+    dict.from_list([
+      #(51_597, "Augmented Spiderling"),
+      #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+      #(24_051, "Venombite Spider"),
+      #(26_068, "Seismic Suppression Emitter"),
+    ])
+  let #(selected, derived) =
+    coverage.kinds_of_rows(
+      tables:,
+      kind_rows: [
+        creature_kind.Row(
+          creature_id: 0,
+          respawn_ms: 60_000,
+          attack_spell4_id: 5649,
+          attack_interval_ms: 1500,
+          guard: None,
+        ),
+      ],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawn_rows: [
+        row(1, 51_597),
+        row(2, 24_066),
+        row(3, 26_068),
+        row(4, 24_051),
+      ],
+      kills: set.new(),
+      clicks: set.new(),
+      factions: creature_faction.none(),
+      names:,
+    )
+  let assert Ok(kinds) = selected as "the kinds accept the rows"
+  let spells = fn(creature_id) {
+    list.find(derived.guesses, fn(guess) { guess.creature_id == creature_id })
+    |> result.map(fn(guess) { guess.spells })
+  }
+  assert spells(51_597) == Ok([35_002])
+    as "the run guesses the Augmented Spiderling's ranged spider attack from its description"
+  assert spells(24_066) == Ok([32_651])
+    as "the run guesses the Squirg from its name, markup and all, which its description repeats"
+  assert spells(24_051) == Ok([6651, 6652])
+    as "the run guesses the Hatchling by the word only its name text holds"
+  assert spells(26_068) == Ok([23_121])
+    as "the run guesses the turret from its race"
+  assert creature_kind.kind_of(kinds:, creature2_id: 51_597).attack_spell4_id
+    == id.Spell4Id(35_002)
+    as "the kinds the run selects hold the Spiderling's guess, not the punch"
+  assert creature_kind.kind_of(kinds:, creature2_id: 24_066).attack_spell4_id
+    == id.Spell4Id(32_651)
+    as "and the Squirg's"
+  assert creature_kind.kind_of(kinds:, creature2_id: 26_068).attack_spell4_id
+    == id.Spell4Id(23_121)
+    as "and the turret's"
+  let without_names =
+    coverage.kinds_of_rows(
+      tables:,
+      kind_rows: [
+        creature_kind.Row(
+          creature_id: 0,
+          respawn_ms: 60_000,
+          attack_spell4_id: 5649,
+          attack_interval_ms: 1500,
+          guard: None,
+        ),
+      ],
+      special_rows: [],
+      auto_attack_rows: [],
+      retail_rows: [],
+      spawn_rows: [row(1, 24_051)],
+      kills: set.new(),
+      clicks: set.new(),
+      factions: creature_faction.none(),
+      names: dict.new(),
+    )
+  assert !list.any(without_names.1.guesses, fn(guess) {
+    guess.creature_id == 24_051
+  })
+    as "the same Hatchling with no name text is no species guess: its description holds no word"
+}
+
+/// A punch line counted by its reason, not by the class its faction gives.
+fn reason_punch_line(line: String) -> Bool {
+  string.contains(line, "still punching")
+  && !string.contains(line, "still punching, class ")
 }

@@ -7,7 +7,7 @@
 ////
 //// Run it in a VM of its own, as `gleam run` starts the server (build first with `gleam build`):
 //// `erl +S 6 +hmqd off_heap -noshell -pa build/dev/erlang/*/ebin -eval 'genesis_prime@@main:run(tools@measure_start_memory)'`,
-//// with the variables the server reads (GENESIS_TABLE_DIR, GENESIS_TERRAIN_DIR, the database) and, for
+//// with the variables the server reads (GENESIS_TABLE_DIR, GENESIS_TERRAIN_DIR, GENESIS_CLIENT_FILES_DIR, the database) and, for
 //// the start's own listeners, no GENESIS_RECORD_DIR. The play database is read-only here: the start only
 //// reads the content tables.
 

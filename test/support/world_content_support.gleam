@@ -85,15 +85,18 @@ fn load() -> WorldContent {
       pool_size: 1,
     )
   let loaded =
-    content.load(
-      tables: client_tables.every_table(),
-      migrations: genesis_prime.load_migrations(),
-      pool:,
-      ask: content_support.asking(),
-      probe: content.pool_probe,
-      terrain: content_terrain.folder_reader(terrain),
-      key:,
-    )
+    client_tables.with_language_file(fn(file) {
+      content.load(
+        tables: client_tables.every_table(),
+        migrations: genesis_prime.load_migrations(),
+        pool:,
+        ask: content_support.asking(),
+        probe: content.pool_probe,
+        terrain: content_terrain.folder_reader(terrain),
+        language_file: file,
+        key:,
+      )
+    })
   let loaded_at = owned_test.monotonic_milliseconds()
   io.println(
     "world content: the import took "

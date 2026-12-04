@@ -88,6 +88,7 @@ import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -105,7 +106,7 @@ import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/io
 import gleam/list
@@ -593,6 +594,7 @@ fn kinds_selected(
   spawn_rows spawn_rows: List(spawn.Row),
   objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
+  names names: Dict(Int, String),
 ) -> Result(
   #(
     Result(creature_kind.Kinds, List(refusal.Refusal)),
@@ -627,6 +629,7 @@ fn kinds_selected(
           table: click_objective.table,
         ),
         factions:,
+        names:,
       ))
     }
   }
@@ -644,12 +647,14 @@ pub fn kinds_of_rows(
   kills kills: Set(Int),
   clicks clicks: Set(Int),
   factions factions: creature_faction.Factions,
+  names names: Dict(Int, String),
 ) -> #(
   Result(creature_kind.Kinds, List(refusal.Refusal)),
   creature_attack_guess.Derived,
 ) {
   let guessed =
     creature_attack_guess.plan_of_rows(
+      names:,
       tables:,
       kills:,
       kind_rows:,
@@ -733,38 +738,81 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
                 Ok(objective_rows) -> {
                   let objectives =
                     objective_set.check(rows: objective_rows, tables:)
-                  case
-                    kinds_selected(
-                      db:,
-                      tables:,
-                      spawn_rows: rows,
-                      objectives:,
-                      factions:,
-                    )
-                  {
-                    Error(error) ->
-                      "The spawn coverage needs the creature_kind and creature_special tables: "
-                      <> worker.describe_query_error(error)
-                    Ok(#(Error(refusals), _)) ->
-                      "The spawn coverage needs creature kinds the load takes: "
-                      <> string.join(list.map(refusals, refusal.describe), "; ")
-                    Ok(#(Ok(kinds), guessed)) ->
-                      spawn_coverage_text(
-                        tables:,
-                        rows:,
-                        kills: objective_set.accepted(
-                          checked: objectives,
-                          table: kill_objective.table,
-                        ),
-                        formulas:,
-                        kinds:,
-                        factions:,
-                        guessed:,
-                      )
-                  }
+                  spawn_coverage_kinds(
+                    db:,
+                    tables:,
+                    rows:,
+                    objectives:,
+                    factions:,
+                    formulas:,
+                  )
                 }
               }
           }
+      }
+  }
+}
+
+/// The coverage text over the creature kinds the load selects and the attack guesses it adds,
+/// with the creature names the load reads (`creature_names.read`), or why they cannot be made.
+fn spawn_coverage_kinds(
+  db db: pog.Connection,
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
+  objectives objectives: objective_set.Checked,
+  factions factions: creature_faction.Factions,
+  formulas formulas: rating.Formulas,
+) -> String {
+  let kills =
+    objective_set.accepted(checked: objectives, table: kill_objective.table)
+  let named =
+    objective_spawn.named_creatures(
+      tables:,
+      kills:,
+      clicks: objective_set.accepted(
+        checked: objectives,
+        table: click_objective.table,
+      ),
+    )
+  case
+    creature_names.read(
+      file: table_folder.language_path(),
+      tables:,
+      named:,
+      spawn_rows: rows,
+    )
+  {
+    Error(failure) ->
+      "The spawn coverage needs the client's creature names: "
+      <> creature_names.describe(failure:)
+    Ok(names) ->
+      case
+        kinds_selected(
+          db:,
+          tables:,
+          spawn_rows: rows,
+          objectives:,
+          factions:,
+          names: names.named,
+        )
+      {
+        Error(error) ->
+          "The spawn coverage needs the creature_kind and creature_special tables: "
+          <> worker.describe_query_error(error)
+        Ok(#(Error(refusals), _)) ->
+          "The spawn coverage needs creature kinds the load takes: "
+          <> string.join(list.map(refusals, refusal.describe), "; ")
+        Ok(#(Ok(kinds), guessed)) ->
+          spawn_coverage_text(
+            tables:,
+            rows:,
+            kills:,
+            formulas:,
+            kinds:,
+            factions:,
+            guessed:,
+            lacking: names.lacking,
+          )
       }
   }
 }
@@ -778,6 +826,7 @@ fn spawn_coverage_text(
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
   guessed guessed: creature_attack_guess.Derived,
+  lacking lacking: List(#(Int, Int)),
 ) -> String {
   let started =
     spawn.select(
@@ -810,9 +859,21 @@ fn spawn_coverage_text(
         creature_attack_guess.report(
           derived: guessed,
           kill_named: combatant.kill_named(tables:, kills:),
+          class_of: creature_attack_guess.punch_class_reader(
+            tables:,
+            spawns: creature_attack_guess.nonplayer_spawns(rows:),
+            factions:,
+          ),
         ),
         fn(line) { "- " <> line },
       ),
+      [
+        "- "
+        <> creature_attack_guess.lacking_name_line(
+          lacking:,
+          spawns: creature_attack_guess.nonplayer_spawns(rows:),
+        ),
+      ],
     ]),
     "\n",
   )

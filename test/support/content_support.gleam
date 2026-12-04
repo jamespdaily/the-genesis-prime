@@ -3,6 +3,8 @@
 
 import data/world/terrain_support
 import genesis_prime
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/readiness
 import genesis_prime/root/content/content
@@ -12,6 +14,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/erlang/process
 import gleam/int
+import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -20,6 +23,7 @@ import root/ask_support
 import support/character_tables
 import support/database_support
 import support/event_wait
+import support/language_file_support
 import support/owned_key
 import tools/dev_database
 
@@ -123,6 +127,7 @@ pub fn load_asking(
     probe:,
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
+    language_file: Texts([]),
   )
 }
 
@@ -137,6 +142,7 @@ pub fn load_terrain(
     probe: content.pool_probe,
     terrain:,
     tables: character_tables.content_tables(),
+    language_file: Texts([]),
   )
 }
 
@@ -153,7 +159,54 @@ pub fn load_over(
     probe: content.pool_probe,
     terrain: terrain_support.flat_reader(),
     tables:,
+    language_file: Texts([]),
   )
+}
+
+/// The load with these creature names, each by its Creature2 id: the text the species word is
+/// read from, which the client's text file gives the server's start. The test's language file
+/// holds each name under the text id the creature's Creature2 row gives.
+pub fn load_named(
+  database database: String,
+  names names: List(#(Int, String)),
+) -> #(Result(Nil, content.LoadError), table_store.Key) {
+  let tables = character_tables.content_tables()
+  let texts =
+    list.map(names, fn(entry) {
+      let assert Ok(creature) =
+        creature2.get(tables:, id: id.Creature2Id(entry.0))
+        as "the named creature has a Creature2 row"
+      #(creature.localized_text_id_name, entry.1)
+    })
+  load_with(
+    database:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain: terrain_support.flat_reader(),
+    tables:,
+    language_file: Texts(texts),
+  )
+}
+
+/// The load with the language file at this path, which a test plants, misses or spoils.
+pub fn load_language(
+  database database: String,
+  language_file language_file: String,
+) -> #(Result(Nil, content.LoadError), table_store.Key) {
+  load_with(
+    database:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain: terrain_support.flat_reader(),
+    tables: character_tables.content_tables(),
+    language_file: Path(language_file),
+  )
+}
+
+/// The language file a load reads: one planted from these texts by text id, or one at a path.
+type Language {
+  Texts(List(#(Int, String)))
+  Path(String)
 }
 
 fn load_with(
@@ -162,6 +215,7 @@ fn load_with(
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
   tables tables: table_store.Tables,
+  language_file language_file: Language,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   let key = owned_key.new_fixture_key()
   let pool =
@@ -171,7 +225,7 @@ fn load_with(
       pool_name: process.new_name("content_load_pool"),
       pool_size: 1,
     )
-  #(
+  let load = fn(file) {
     content.load(
       tables:,
       migrations: genesis_prime.load_migrations(),
@@ -179,8 +233,15 @@ fn load_with(
       ask:,
       probe:,
       terrain:,
+      language_file: file,
       key:,
-    ),
+    )
+  }
+  #(
+    case language_file {
+      Path(file) -> load(file)
+      Texts(texts) -> language_file_support.with_texts(texts:, body: load)
+    },
     key,
   )
 }

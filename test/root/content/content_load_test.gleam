@@ -24,6 +24,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/language_file
 import genesis_prime/data/table/id.{ClassId, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spline2
@@ -37,6 +38,7 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -76,6 +78,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/language_file_support
 import support/literal_area
 import support/login_support
 import support/place_support
@@ -1909,4 +1912,97 @@ pub fn a_stored_auto_attack_worth_nothing_does_not_stop_the_start_and_the_creatu
     || list.contains(kind.alternate_spell4_ids, Spell4Id(7504))
   })
     as "no kind row names Spell4 7504"
+}
+
+pub fn a_species_word_creature_and_a_turret_with_no_row_start_with_their_family_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 51597 (Augmented Spiderling, race 149, archetype 11; its description holds
+  // "Spider"), 24066 (Outbreak Squirg, a critter) and 26068 (Seismic Suppression Emitter, race
+  // 267, archetype 14; no weapon, no stored row) each have one spawn a player can attack. Their
+  // names are the client's text (en-US.bin), which the start hands the load.
+  let database = database_support.new_database(on: database_support.shared())
+  list.each(
+    [
+      row_showing(world: 3460, row: 911, creature: 51_597, display: 27_105),
+      row_showing(world: 3460, row: 912, creature: 24_066, display: 29_052),
+      row_showing(world: 3460, row: 913, creature: 26_068, display: 26_001),
+    ],
+    fn(sql) { content_support.change(database:, sql:) },
+  )
+  let names = [
+    #(51_597, "Augmented Spiderling"),
+    #(24_066, "Outbreak Squirg{p:Outbreak Squirg}"),
+    #(26_068, "Seismic Suppression Emitter"),
+  ]
+  let #(loaded, key) = content_support.load_named(database:, names:)
+  assert loaded == Ok(Nil) as "a database with the three spawns loads"
+  assert spells_of_load(key:, creature: 51_597) == [35_002]
+    as "the Augmented Spiderling strikes with the ranged spider attack, not the punch 5649"
+  assert spells_of_load(key:, creature: 24_066) == [32_651]
+    as "the Squirg critter strikes with the Squirg's attack"
+  assert spells_of_load(key:, creature: 26_068) == [23_121]
+    as "the turret strikes with the turret attack"
+}
+
+pub fn a_name_only_the_language_file_holds_gives_the_species_attack_at_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24051 (a Venombite Hatchling, race 149, archetype 10) holds no species word in its
+  // description and no weapon, and no retail creature shares its look; its name text, "Venombite
+  // Spider", is the client's (en-US.bin). One spawn of it a player can attack.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: row_showing(world: 3460, row: 914, creature: 24_051, display: 21_687),
+  )
+  let #(unnamed, unnamed_key) = content_support.load_named(database:, names: [])
+  assert unnamed == Ok(Nil) as "a database with the spawn loads"
+  assert spells_of_load(key: unnamed_key, creature: 24_051) == [5649]
+    as "with no name, the creature keeps the default punch"
+  let #(named, named_key) =
+    content_support.load_named(database:, names: [#(24_051, "Venombite Spider")])
+  assert named == Ok(Nil) as "the same database loads with the name"
+  assert spells_of_load(key: named_key, creature: 24_051) == [6651, 6652]
+    as "with the name the file gives, it strikes with the Spider's attack"
+}
+
+pub fn a_missing_language_file_stops_the_load_with_its_path_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, _) =
+    content_support.load_language(
+      database:,
+      language_file: "/nonexistent/folder/en-US.bin",
+    )
+  let assert Error(
+    content.NamesFailed(creature_names.File(language_file.Unreadable(file:, ..))) as error,
+  ) = loaded
+    as "the load stops with the unreadable file"
+  assert file == "/nonexistent/folder/en-US.bin"
+  assert string.contains(
+    content.describe(error:),
+    "/nonexistent/folder/en-US.bin is unreadable",
+  )
+    as "the start's message names the file"
+}
+
+pub fn a_refused_language_file_stops_the_load_with_the_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, _) = {
+    use file <- language_file_support.with_bytes(bytes: <<
+      "XETX":utf8,
+      0:size(8000),
+    >>)
+    content_support.load_language(database:, language_file: file)
+  }
+  assert loaded
+    == Error(
+      content.NamesFailed(
+        creature_names.File(language_file.Refused(language_file.WrongMagic)),
+      ),
+    )
+    as "a file with another magic stops the load"
+  let assert Error(error) = loaded as "the load failed"
+  assert string.contains(content.describe(error:), "does not start with XETL")
+    as "the start's message says why"
 }

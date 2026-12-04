@@ -15,7 +15,7 @@
 # by release/fetch_release.sh, which checks their digests; the build holds no GitHub
 # login. The image holds none
 # of the client's files, no table, no ground file and no secret: the client's tables are
-# mounted at /tables, the ground files at /terrain, the recordings at /sittings, and the database's address and
+# mounted at /tables, its text file en-US.bin in the folder /client-files, the ground files at /terrain, the recordings at /sittings, and the database's address and
 # password and the game address come in as environment variables when the
 # container starts.
 
@@ -64,6 +64,7 @@ COPY priv/migrations /migrate/priv/migrations
 RUN ! find / -xdev -type f \( -name '*.tbl' -o -name '*.heights' \) | grep -q .
 ENV GENESIS_TABLE_DIR=/tables \
     GENESIS_TERRAIN_DIR=/terrain \
+    GENESIS_CLIENT_FILES_DIR=/client-files \
     GENESIS_REVISION=$REVISION
 LABEL genesis.revision=$REVISION
 ENTRYPOINT ["/app/container_start"]

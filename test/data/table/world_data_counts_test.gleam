@@ -159,15 +159,18 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
   let before = runtime.now().monotonic_ms
   let loaded =
-    content.load(
-      tables:,
-      migrations: genesis_prime.load_migrations(),
-      pool:,
-      ask: asking(),
-      probe: content.pool_probe,
-      terrain: terrain_support.flat_reader(),
-      key:,
-    )
+    client_tables.with_language_file(fn(file) {
+      content.load(
+        tables:,
+        migrations: genesis_prime.load_migrations(),
+        pool:,
+        ask: asking(),
+        probe: content.pool_probe,
+        terrain: terrain_support.flat_reader(),
+        language_file: file,
+        key:,
+      )
+    })
   let took = runtime.now().monotonic_ms - before
   assert loaded == Ok(Nil) as "the whole world database loads"
   let rows = content_support.stored_spawns(database:)

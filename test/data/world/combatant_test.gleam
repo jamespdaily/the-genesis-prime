@@ -16,6 +16,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
+import gleam/dict
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -80,6 +81,7 @@ pub fn a_kill_row_whose_pane_group_is_missing_or_names_no_creature_row_does_not_
     as "a pane creature with no Creature2 row stays in the set, as named_creatures keeps it"
   let derived =
     creature_attack_guess.plan(
+      names: dict.new(),
       tables:,
       kill_named: named,
       named: set.from_list([4_000_001]),

@@ -171,6 +171,7 @@ pub fn load_content(tables tables: store.Tables) -> store.Key {
       ask: ready_ask(),
       probe: content.pool_probe,
       terrain: content_terrain.folder_reader(terrain_folder()),
+      language_file: language_file_path(),
       key:,
     )
   case loaded {
@@ -196,21 +197,38 @@ pub fn load_tables() -> #(store.Tables, Int) {
 /// The folder GENESIS_TABLE_DIR names, which holds the client's extracted tables;
 /// a missing variable stops the program with the reason.
 fn table_folder() -> String {
-  case envoy.get("GENESIS_TABLE_DIR") {
-    Ok(folder) -> folder
-    Error(Nil) ->
-      panic as "GENESIS_TABLE_DIR is not set; the server loads the client's game tables from the folder it names"
-  }
+  folder_named(
+    variable: "GENESIS_TABLE_DIR",
+    holds: "the server loads the client's game tables from the folder it names",
+  )
 }
 
 /// The folder GENESIS_TERRAIN_DIR names, which holds the ground files of the client's
 /// area files (scripts/data/terrain_extract.py); a missing variable stops the program with the
 /// reason.
 fn terrain_folder() -> String {
-  case envoy.get("GENESIS_TERRAIN_DIR") {
+  folder_named(
+    variable: "GENESIS_TERRAIN_DIR",
+    holds: "the server reads the ground's height from the files in the folder it names",
+  )
+}
+
+/// The client's text file `en-US.bin`, in the folder GENESIS_CLIENT_FILES_DIR names; a missing
+/// variable stops the program with the reason.
+fn language_file_path() -> String {
+  folder_named(
+    variable: "GENESIS_CLIENT_FILES_DIR",
+    holds: "the server reads the creature names from en-US.bin in the folder it names",
+  )
+  <> "/en-US.bin"
+}
+
+/// The folder the environment variable `variable` names; a missing variable stops the program
+/// with the reason it gives.
+fn folder_named(variable variable: String, holds holds: String) -> String {
+  case envoy.get(variable) {
     Ok(folder) -> folder
-    Error(Nil) ->
-      panic as "GENESIS_TERRAIN_DIR is not set; the server reads the ground's height from the files in the folder it names"
+    Error(Nil) -> panic as { variable <> " is not set; " <> holds }
   }
 }
 

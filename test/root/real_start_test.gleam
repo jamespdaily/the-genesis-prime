@@ -43,6 +43,7 @@ import support/fixed_seed
 import support/recording_support
 import tools/import_world_data
 import tools/owned_test
+import tools/table_folder
 import unitest
 
 /// The spawns the tutorial's opening needs and a migrated database does not hold: the
@@ -113,6 +114,7 @@ fn with_node(
       #("PGDATABASE", database),
       #("GENESIS_TABLE_DIR", tables),
       #("GENESIS_TERRAIN_DIR", terrain),
+      #("GENESIS_CLIENT_FILES_DIR", table_folder.client_files_path()),
       #("GENESIS_GAME_ADDRESS", "127.0.0.1"),
       #("GENESIS_REALM_NAME", "Boot"),
     ]),

@@ -22,6 +22,7 @@
 
 import argv
 import envoy
+import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id}
@@ -39,7 +40,6 @@ import gleam/set
 import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
-import tools/language_file
 import tools/retail_creature_drops
 import tools/retail_creature_spell
 import tools/retail_drop_import.{DryRun, Write}
@@ -114,7 +114,7 @@ fn run() -> Result(String, Failure) {
 }
 
 fn read_language() -> Result(language_file.LanguageFile, Failure) {
-  language_file.read_client_file()
+  language_file.read_file(file: table_folder.language_path())
   |> result.map_error(fn(failure) {
     case failure {
       language_file.Unreadable(file:, reason:) -> Unreadable(file:, reason:)

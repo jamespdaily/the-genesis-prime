@@ -53,6 +53,7 @@
 import argv
 import envoy
 import genesis_prime/data/content/refusal
+import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
@@ -75,7 +76,6 @@ import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql
 import tools/jabbithole_page
-import tools/language_file
 import tools/read_size
 import tools/retail_creature_spell.{
   type Auto, type Outcome, type Special, Matched, Unmatched,
@@ -221,7 +221,7 @@ fn read_pages(
 }
 
 fn read_language() -> Result(language_file.LanguageFile, Failure) {
-  language_file.read_client_file()
+  language_file.read_file(file: table_folder.language_path())
   |> result.map_error(fn(failure) {
     case failure {
       language_file.Unreadable(file:, reason:) -> Unreadable(file:, reason:)
