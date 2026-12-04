@@ -1206,8 +1206,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
   assert dict.size(world.objects) == 207
     as "the static objects standing in World 426: the 206 of the click objectives, and the one creature of a collect objective placed there"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_917
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, and the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_916
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, and the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
@@ -1877,4 +1877,36 @@ pub fn a_summoned_creature_stays_punching_and_is_counted_test() -> Nil {
     as "a summoned pet keeps the punch: its real attack is a class spell, not a weapon guess"
   assert summoned == before + 1
     as "and the load counts it by its reason, summoned with no stored spawn"
+}
+
+pub fn a_stored_auto_attack_worth_nothing_does_not_stop_the_start_and_the_creature_strikes_with_its_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 18917 (Corporal Bridgewater) holds a Rifle_2H (ItemDisplay 149) at difficulty 12
+  // and shows a display of its look group 29794 (Creature2DisplayGroupEntry 28630: display
+  // 25726). The stored retail row Spell4 7504 is worth 0 to every caster (Spell4Effects 13347:
+  // base 0, no stat); a refusal of it would stop the start, so the load sets it aside, and the
+  // creature strikes with the rifle's shared attack, Spell4 2764.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: row_showing(world: 3460, row: 902, creature: 18_917, display: 25_726),
+  )
+  insert_retail_row(
+    database:,
+    creature: 18_917,
+    spell4: 7504,
+    order: 0,
+    retired: False,
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+    as "a database with a stored auto-attack worth nothing loads"
+  assert spells_of_load(key:, creature: 18_917) == [2764]
+    as "the creature strikes with the rifle's guess, Spell4 2764"
+  let kinds = content_creature_kind.kinds(key:)
+  assert !list.any([kinds.default, ..dict.values(kinds.by_creature)], fn(kind) {
+    kind.attack_spell4_id == Spell4Id(7504)
+    || list.contains(kind.alternate_spell4_ids, Spell4Id(7504))
+  })
+    as "no kind row names Spell4 7504"
 }

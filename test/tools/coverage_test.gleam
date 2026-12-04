@@ -21,6 +21,7 @@
 
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{type Schema}
@@ -34,8 +35,11 @@ import genesis_prime/shared/creature/creature_attack_guess.{
   type Guess, GroupHoldsSeveralSets, Guess, HeldWeapon, LookShare,
   NoRetailGroupMate, Punch,
 }
+import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/creature/spawn
 import gleam/bit_array
 import gleam/dict
 import gleam/int
@@ -44,6 +48,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/fixture_tables
@@ -1023,7 +1028,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     list.filter(lines, fn(line) {
       string.contains(line, "not counted on the basis lines")
     })
-  assert list.length(basis_lines) == 4 as "two kinds, each split by two bases"
+  assert list.length(basis_lines) == 6 as "three kinds, each split by two bases"
   let reason_line = fn(reason, creatures, spawns) {
     list.any(lines, fn(line) {
       string.contains(line, "punching")
@@ -1276,4 +1281,78 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
     )
     == 1
     as "the punch lines count only the creature that punches: the four that never strike are on no punch line"
+}
+
+pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as_having_its_own_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Creature2 18917 holds a rifle and one stored row of Spell4 7504, worth 0 to every caster;
+  // 27669 holds a staff and a stored row of 5649, worth something. The run reads the rows
+  // through `kinds_of_rows`, which the play-database query feeds.
+  let tables = fixture_tables.shared()
+  let row = fn(number, creature_id) {
+    spawn_support.beast_row(number:)
+    |> fn(row) { spawn.Row(..row, creature_id:, faction_id: 248) }
+  }
+  let #(selected, derived) =
+    coverage.kinds_of_rows(
+      tables:,
+      kind_rows: [
+        creature_kind.Row(
+          creature_id: 0,
+          respawn_ms: 60_000,
+          attack_spell4_id: 5649,
+          attack_interval_ms: 1500,
+          guard: None,
+        ),
+      ],
+      special_rows: [],
+      auto_attack_rows: [
+        creature_auto_attack.Row(
+          creature_id: 18_917,
+          spell4_id: 7504,
+          order_index: 0,
+        ),
+        creature_auto_attack.Row(
+          creature_id: 27_669,
+          spell4_id: 5649,
+          order_index: 0,
+        ),
+      ],
+      retail_rows: [],
+      spawn_rows: [row(1, 18_917), row(2, 27_669)],
+      kills: set.new(),
+      clicks: set.new(),
+      factions: creature_faction.none(),
+    )
+  let assert Ok(kinds) = selected as "the kinds accept the rows"
+  // The fixture's other creatures with no row and no spawn are guessed too, with 0 spawns: only
+  // the two with a stored spawn are the cases.
+  let spawned = fn(spawns: Int) { spawns > 0 }
+  assert list.filter(derived.guesses, fn(guess) { spawned(guess.spawns) })
+    == [
+      Guess(
+        creature_id: 18_917,
+        spells: [2764],
+        basis: HeldWeapon(creature_attack_guess.Rifle),
+        spawns: 1,
+        apart: Some(creature_attack_guess.RowsWorthNothing),
+      ),
+    ]
+    as "the creature with the worthless row is counted as guessed from its weapon"
+  assert list.filter(derived.punching, fn(punch) { spawned(punch.spawns) })
+    == [
+      Punch(
+        creature_id: 27_669,
+        reason: creature_attack_guess.HasRow,
+        spawns: 1,
+      ),
+    ]
+    as "only the creature with a valid row is counted as having a row of its own"
+  assert creature_kind.kind_of(kinds:, creature2_id: 18_917).attack_spell4_id
+    == id.Spell4Id(2764)
+    as "the kinds the run selects hold the guess in place of the worthless row"
+  assert creature_kind.kind_of(kinds:, creature2_id: 27_669).attack_spell4_id
+    == id.Spell4Id(5649)
+    as "and the valid row"
 }

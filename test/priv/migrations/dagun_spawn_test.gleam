@@ -9,7 +9,8 @@
 ////   the 27 points of the Virtual Battle Beast, in the Exile circle. The Dagun has
 ////   no record anywhere, so each of its points is the offset of one of those rows
 ////   from the Exile circle's centre, applied to the Dominion circle's centre, a
-////   server's choice.
+////   server's choice. Migration 0060 then sets each one's height to the ground read at its
+////   place (`terrain_real_test`), at most 6 from the offset's.
 
 import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/world_location2
@@ -87,9 +88,12 @@ pub fn each_dagun_stands_at_the_offset_of_a_beast_point_from_the_exile_circles_c
       dominion.position2 +. { beast.2 -. exile.position2 },
     )
     assert float.absolute_value(dagun.0 -. expected.0) <. 0.001
-      && float.absolute_value(dagun.1 -. expected.1) <. 0.001
       && float.absolute_value(dagun.2 -. expected.2) <. 0.001
-      as "the Dagun is the beast's offset from the Exile circle's centre applied to the Dominion circle's"
+      as "the Dagun is the beast's offset from the Exile circle's centre applied to the Dominion circle's, across the ground"
+    // Migration 0060 sets the height to the ground read at the place, which is no more than
+    // 5.6 from the offset's (the least of the 13 rows 2 or more below the ground, -5.57).
+    assert float.absolute_value(dagun.1 -. expected.1) <. 6.0
+      as "and its height is the offset's within the 6 the ground read moved it by"
     let dx = dagun.0 -. dominion.position0
     let dy = dagun.1 -. dominion.position1
     let dz = dagun.2 -. dominion.position2
