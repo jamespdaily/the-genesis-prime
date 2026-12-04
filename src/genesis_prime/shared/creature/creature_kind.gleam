@@ -7,6 +7,7 @@
 //// ```
 //// creature_kind rows (genesis_prime/root/content/creature_kind) ─▶ select(rows, special_rows, tables)
 ////   a row of a Creature2 id the client does not hold      ─▶ Refusal
+////   a no-strike creature the client does not hold         ─▶ Refusal
 ////   a respawn time below the strike deadline              ─▶ Refusal
 ////   an attack spell the client's Spell4 does not hold     ─▶ Refusal
 ////   an attack interval below the strike deadline          ─▶ Refusal
@@ -86,7 +87,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// The table's name in a refusal.
 const table = "creature_kind"
@@ -132,7 +133,7 @@ pub type Kind {
 /// The kinds the load put in its term: the default and each creature that has a
 /// row of its own.
 pub type Kinds {
-  Kinds(default: Kind, by_creature: Dict(Int, Kind))
+  Kinds(default: Kind, by_creature: Dict(Int, Kind), no_strike: Set(Int))
 }
 
 /// The kinds of the rows, or every row the load refuses: a Creature2 id that has no
@@ -147,6 +148,7 @@ pub fn select(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, List(Refusal)) {
   let default = list.find(rows, fn(row) { row.creature_id == 0 })
@@ -168,6 +170,16 @@ pub fn select(
         |> result.map(fn(rule) { #(row.creature_id, rule) })
       }),
     )
+  let no_strike_refused =
+    list.map(without_row(ids: no_strike, tables:), fn(creature_id) {
+      Refusal(
+        table:,
+        row: RowId(creature_id),
+        rule: "the creature "
+          <> int.to_string(creature_id)
+          <> " that never strikes has no row in the client's Creature2 table",
+      )
+    })
   let special_refused =
     refusals_of(
       table: creature_special.table,
@@ -187,18 +199,31 @@ pub fn select(
     list.flatten([
       missing_default,
       refused,
+      no_strike_refused,
       special_refused,
       auto_attack_refused,
     ])
   {
     [] -> {
       let assert Ok(kinds) =
-        kinds_of(rows:, special_rows:, auto_attack_rows:, tables:)
+        kinds_of(rows:, special_rows:, auto_attack_rows:, no_strike:, tables:)
         as "no refusal means the default row is there and every guard holds"
       Ok(kinds)
     }
     refusals -> Error(refusals)
   }
+}
+
+/// The Creature2 ids of `ids` the client's table has no row for, in order.
+fn without_row(
+  ids ids: Set(Int),
+  tables tables: table_store.Tables,
+) -> List(Int) {
+  set.to_list(ids)
+  |> list.sort(int.compare)
+  |> list.filter(fn(creature_id) {
+    result.is_error(creature2.get(tables:, id: Creature2Id(creature_id)))
+  })
 }
 
 /// The load's refusals of a table's rows, each given by its creature's Creature2 id and
@@ -213,11 +238,14 @@ fn refusals_of(
 /// The kinds of the rows `select` takes, leaving out the ones it refuses, or
 /// `Error(Nil)` when the default row is missing or refused. The content load checks
 /// the spawns with these when it refuses a kind row, so the one start names a bad
-/// spawn too (genesis_prime/root/content/content). It keeps the specials of the rows `select` takes.
+/// spawn too (genesis_prime/root/content/content). It keeps the specials of the rows `select` takes,
+/// and the creatures that never strike (`no_strike`) the client holds, so a refused row does
+/// not make one of them fight again.
 pub fn taken(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
   let refused_specials = special_refusals(special_rows:, tables:)
@@ -233,6 +261,7 @@ pub fn taken(
     auto_attack_rows: list.filter(auto_attack_rows, fn(row) {
       !list.any(refused_auto_attacks, fn(refused) { refused.0 == row })
     }),
+    no_strike: set.drop(no_strike, without_row(ids: no_strike, tables:)),
     tables:,
   )
 }
@@ -277,6 +306,7 @@ fn kinds_of(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
   use default_row <- result.try(
@@ -321,7 +351,7 @@ fn kinds_of(
       }
     }),
   )
-  Kinds(default:, by_creature: dict.from_list(by_creature))
+  Kinds(default:, by_creature: dict.from_list(by_creature), no_strike:)
 }
 
 /// The first rule the row breaks, in the order of `select`'s doc, or `Error(Nil)`
@@ -462,4 +492,12 @@ pub fn kind_of(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Kind {
 /// guess of `creature_attack_guess` is one) or a special row. The default row 0 is no creature's own.
 pub fn has_row(kinds kinds: Kinds, creature2_id creature2_id: Int) -> Bool {
   dict.has_key(kinds.by_creature, creature2_id)
+}
+
+/// Whether the creature is one that never strikes (`creature_attack_guess`'s no-strike class).
+pub fn never_strikes(
+  kinds kinds: Kinds,
+  creature2_id creature2_id: Int,
+) -> Bool {
+  set.contains(kinds.no_strike, creature2_id)
 }

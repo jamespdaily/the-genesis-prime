@@ -311,6 +311,7 @@ pub fn a_creature_that_gains_a_deprecated_row_fights_only_when_the_fight_rule_al
     assert !combatant.fights(
       kill_named: set.new(),
       has_attack_row: False,
+      no_strike: False,
       creature:,
     )
       as { name <> " is untargetable and holds no row, so it does not fight" }
@@ -327,6 +328,7 @@ pub fn a_creature_that_gains_a_deprecated_row_fights_only_when_the_fight_rule_al
     assert combatant.fights(
       kill_named: set.new(),
       has_attack_row: autos != [],
+      no_strike: False,
       creature:,
     )
       as { name <> " fights once it holds the row" }
@@ -334,6 +336,7 @@ pub fn a_creature_that_gains_a_deprecated_row_fights_only_when_the_fight_rule_al
     assert !combatant.fights(
       kill_named: set.new(),
       has_attack_row: True,
+      no_strike: False,
       creature: creature2.Creature2(..creature, ui_flags: 256),
     )
       as { name <> " drawn dead still does not fight with a row" }

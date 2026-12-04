@@ -31,6 +31,7 @@ import genesis_prime/shared/creature/creature_special
 import gleam/dict
 import gleam/list
 import gleam/option
+import gleam/set
 import gleam/string
 import support/content_support
 import support/database_support
@@ -45,6 +46,7 @@ fn selected(
   rows rows: List(creature_kind.Row),
 ) -> Result(creature_kind.Kinds, List(refusal.Refusal)) {
   creature_kind.select(
+    no_strike: set.new(),
     rows:,
     special_rows: [],
     auto_attack_rows: [],
@@ -107,6 +109,7 @@ pub fn an_attack_effect_whose_caster_prerequisite_the_server_does_not_evaluate_f
       ],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -126,6 +129,7 @@ pub fn an_attack_spell_with_an_innate_cost_emm_id_fails_the_load_test() -> Nil {
       #("innateCostEMMId0", Integer(4)),
     ])
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -150,6 +154,7 @@ pub fn a_creature_attack_with_a_periodic_damage_row_is_refused_test() -> Nil {
       with: [#("tickTime", Integer(1500))],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -205,6 +210,7 @@ pub fn an_attack_whose_cast_prerequisite_the_creature_cannot_answer_is_refused_t
       with: [#("prerequisiteTypeId0", Integer(180))],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [
         default_row,
         Row(
@@ -257,6 +263,7 @@ pub fn rows_load_into_the_kinds_a_creature_reads_test() -> Nil {
         guard: option.None,
         specials: [],
       ),
+      no_strike: set.new(),
       by_creature: dict.from_list([
         #(
           73_464,
@@ -329,6 +336,27 @@ pub fn a_row_for_a_creature_the_client_does_not_hold_is_refused_by_name_test() -
       ),
     ])
     as "Creature2 99 has no row in the client's table"
+  // The no-strike ids are checked the same way: a creature the client does not hold is no
+  // creature that never strikes, and the refusal names its id.
+  let assert Error([Refusal(table: "creature_kind", row: RowId(99), rule:)]) =
+    creature_kind.select(
+      rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      no_strike: set.from_list([73_464, 99]),
+      tables: fixture_tables.shared(),
+    )
+    as "a no-strike id with no Creature2 row is refused by its id"
+  assert string.contains(rule, "99") as "the refusal's sentence names the id"
+  let assert Ok(..) =
+    creature_kind.select(
+      rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      no_strike: set.from_list([73_464]),
+      tables: fixture_tables.shared(),
+    )
+    as "an id the client holds is taken"
   Nil
 }
 
@@ -617,6 +645,7 @@ pub fn a_guard_with_an_effect_other_than_immunity_is_refused_test() -> Nil {
       with: [#("dataBits00", Integer(7))],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [
         default_row,
         Row(
@@ -693,6 +722,7 @@ pub fn an_opening_with_an_effect_kind_the_creature_does_not_apply_is_refused_tes
       with: [#("effectType", Integer(8))],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row, turret_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -712,6 +742,7 @@ pub fn an_opening_with_an_effect_kind_the_creature_does_not_apply_is_refused_tes
       with: [#("effectType", Integer(17))],
     )
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row, turret_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -761,6 +792,7 @@ pub fn kinds_put_under_a_key_are_read_back_test() -> Nil {
         guard: option.None,
         specials: [],
       ),
+      no_strike: set.new(),
       by_creature: dict.from_list([
         #(
           73_464,
@@ -780,6 +812,22 @@ pub fn kinds_put_under_a_key_are_read_back_test() -> Nil {
     as "one term for the whole table, put once"
   assert content_creature_kind.table == "creature_kind"
   owned_key.erase(key)
+  // The no-strike set the kinds are selected with survives the put and the read.
+  let assert Ok(selected_kinds) =
+    creature_kind.select(
+      rows: [default_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      no_strike: set.from_list([73_464, 73_499]),
+      tables: fixture_tables.shared(),
+    )
+  let no_strike_key = owned_key.new_key()
+  content_creature_kind.put(key: no_strike_key, kinds: selected_kinds)
+  let read = content_creature_kind.kinds(key: no_strike_key)
+  assert read.no_strike == set.from_list([73_464, 73_499])
+    as "the no-strike set comes back from the term"
+  assert creature_kind.never_strikes(kinds: read, creature2_id: 73_499)
+  owned_key.erase(no_strike_key)
 }
 
 pub fn a_creature_kind_row_holds_its_guard_and_opening_spells_both_or_neither_test() -> Nil {
@@ -859,6 +907,7 @@ pub fn the_kind_load_names_the_creatures_with_their_own_attack_row_for_the_fight
   // 73464 has a kind row, 73465 an auto-attack row and 73494 a special row; 73499 has none.
   let assert Ok(kinds) =
     creature_kind.select(
+      no_strike: set.new(),
       rows: [default_row, Row(..default_row, creature_id: 73_464)],
       special_rows: [
         creature_special.Row(
@@ -885,4 +934,28 @@ pub fn the_kind_load_names_the_creatures_with_their_own_attack_row_for_the_fight
     as "no row of its own"
   assert !creature_kind.has_row(kinds:, creature2_id: 0)
     as "the default row 0 is no creature's own"
+  // The creatures the plan judges to never strike are named for the fight rule the same way.
+  let never = fn(no_strike) {
+    let assert Ok(kinds) =
+      creature_kind.select(
+        no_strike:,
+        rows: [default_row],
+        special_rows: [],
+        auto_attack_rows: [],
+        tables: fixture_tables.shared(),
+      )
+    kinds
+  }
+  let none = never(set.new())
+  let some = never(set.from_list([73_499, 73_465]))
+  assert list.all([0, 73_464, 73_465, 73_494, 73_499], fn(creature2_id) {
+    !creature_kind.never_strikes(kinds: none, creature2_id:)
+  })
+    as "an empty set answers false for every creature"
+  assert creature_kind.never_strikes(kinds: some, creature2_id: 73_499)
+    && creature_kind.never_strikes(kinds: some, creature2_id: 73_465)
+    as "a member answers true"
+  assert !creature_kind.never_strikes(kinds: some, creature2_id: 73_464)
+    && !creature_kind.never_strikes(kinds: some, creature2_id: 0)
+    as "a creature outside the set answers false"
 }

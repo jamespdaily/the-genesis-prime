@@ -35,6 +35,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/set
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
@@ -361,6 +362,7 @@ pub fn a_spawn_whose_creature_crashes_waits_the_respawn_time_of_its_creatures_ki
           guard: option.None,
           specials: [],
         ),
+        no_strike: set.new(),
         by_creature: dict.from_list([
           #(
             73_464,

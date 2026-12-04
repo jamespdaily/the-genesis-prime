@@ -630,7 +630,7 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
       ],
       factions: creature_faction.none(),
     )
-  let lines = creature_attack_guess.report(derived:)
+  let lines = creature_attack_guess.report(derived:, kill_named: set.new())
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
     <> int.to_string(creatures)
@@ -673,6 +673,82 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
         <> "' with its creatures and spawns"
       }
   })
+  // A prop (race 37) and a Splorg (race 260) that hold nothing and no retail page lists an
+  // attack for: the report counts them on a line of their own by class, and no punch line
+  // counts them. A Jabbit joins them by hand.
+  let classed =
+    fixture_tables.changes(
+      edits: [
+        #("Creature2", 11_061, [#("unitRaceId", Integer(260))]),
+        #("Creature2", 11_710, [#("unitRaceId", Integer(37))]),
+      ],
+      body: fn(tables) {
+        creature_attack_guess.plan(
+          tables:,
+          kill_named: set.new(),
+          named: set.new(),
+          summoned: set.new(),
+          kind_rows: [],
+          special_rows: [],
+          auto_attack_rows: [],
+          retail_rows: [],
+          spawns: [#(11_061, 171), #(11_710, 248), #(11_710, 248)],
+          factions: creature_faction.none(),
+        )
+      },
+    )
+  let no_strike_line = fn(class, creatures, spawns) {
+    "attack guess, no strike, "
+    <> creature_attack_guess.describe_reason(
+      reason: creature_attack_guess.NoStrike(class:),
+    )
+    <> ": "
+    <> counts(creatures, spawns)
+  }
+  let class_lines =
+    creature_attack_guess.report(derived: classed, kill_named: set.new())
+  assert list.contains(
+    class_lines,
+    no_strike_line(creature_attack_guess.Splorg, 1, 1),
+  )
+    as "the Splorg is counted as a Splorg with its spawn"
+  assert list.contains(
+    class_lines,
+    no_strike_line(creature_attack_guess.Prop, 1, 2),
+  )
+    as "the prop is counted as a prop with its two spawns"
+  let by_hand =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [],
+        punching: [],
+        no_strike: [
+          Punch(
+            creature_id: 5,
+            reason: creature_attack_guess.NoStrike(
+              class: creature_attack_guess.Jabbit,
+            ),
+            spawns: 4,
+          ),
+        ],
+      ),
+      kill_named: set.new(),
+    )
+  assert list.contains(
+    by_hand,
+    no_strike_line(creature_attack_guess.Jabbit, 1, 4),
+  )
+    as "a Jabbit is counted as a Jabbit"
+  assert classed.no_strike != []
+    && list.all(classed.punching, fn(punch) {
+      punch.creature_id != 11_061 && punch.creature_id != 11_710
+    })
+    as "the punch lines no longer count them"
+  assert !list.any(class_lines, fn(line) {
+    string.contains(line, "still punching")
+    && { string.contains(line, "prop") || string.contains(line, "Splorg") }
+  })
+    as "and no punching line names their class"
 }
 
 pub fn the_coverage_measure_counts_look_share_guesses_by_group_size_test() -> Nil {
@@ -712,10 +788,14 @@ pub fn the_coverage_measure_counts_look_share_guesses_by_group_size_test() -> Ni
     Punch(creature_id: 10, reason: GroupHoldsSeveralSets, spawns: 31),
   ]
   let lines =
-    creature_attack_guess.report(derived: creature_attack_guess.Derived(
-      guesses: [weapon, ..looks],
-      punching: punches,
-    ))
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [weapon, ..looks],
+        punching: punches,
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+    )
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
     <> int.to_string(creatures)
@@ -844,6 +924,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
       summoned_only: False,
       look: creature_attack_guess.Look(group_id: 28_300, mates:),
       apart:,
+      no_strike_class: None,
     )
   }
   let by_hand =
@@ -898,10 +979,10 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     == [11_061, 11_710, 12_537]
     as "every creature that punches is left on a reason line, whatever it holds"
   let lines =
-    creature_attack_guess.report(derived: creature_attack_guess.Derived(
-      guesses:,
-      punching:,
-    ))
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(guesses:, punching:, no_strike: []),
+      kill_named: set.new(),
+    )
   let counts = fn(creatures: Int, spawns: Int) {
     "creatures "
     <> int.to_string(creatures)
@@ -957,6 +1038,38 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     as "the kill-named creature with an attack row of its own stays on its line"
   assert reason_line(NoRetailGroupMate, 2, 2)
     as "the creature with only a special row that punches counts with the other for the same reason, 11061 with 1 spawn and 11710 with 1"
+  // Creatures that never strike are split by whether a kill objective names them: 1 and 2 are
+  // named, 3 is not, and 9 is named but strikes (it is no punch of this list).
+  let never = fn(id, class, spawns) {
+    Punch(
+      creature_id: id,
+      reason: creature_attack_guess.NoStrike(class:),
+      spawns:,
+    )
+  }
+  let split =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [],
+        punching: [],
+        no_strike: [
+          never(1, creature_attack_guess.Prop, 3),
+          never(2, creature_attack_guess.Jabbit, 0),
+          never(3, creature_attack_guess.Prop, 5),
+        ],
+      ),
+      kill_named: set.from_list([1, 2, 9]),
+    )
+  assert list.contains(
+    split,
+    "attack guess, kill objective names them, no strike: " <> counts(2, 3),
+  )
+    as "a line counts the never-striking creatures a kill objective names, with their spawns"
+  assert list.length(
+      list.filter(split, string.starts_with(_, "attack guess, no strike")),
+    )
+    == 2
+    as "the class lines still count all three creatures, on two lines (the two props with spawns on one, the Jabbit with none on the other): the kill-named line is a split of them, not a second count"
 }
 
 pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test() -> Nil {
@@ -992,6 +1105,12 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
   )
   assert !string.contains(text, "#") && !string.contains(text, "issue")
     as "the gap names no issue"
+  assert !string.contains(text, "no-strike rule")
+    as "it no longer says a no-strike rule is not read for a guess: a creature of the class is read, and judged"
+  list.each(["prop", "jabbit", "splorg", "never strikes"], fn(part) {
+    assert string.contains(text, part)
+      as { "the gap names the new rule's '" <> part <> "'" }
+  })
 }
 
 pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_four_left_out_by_the_activate_spell_guess_test() -> Nil {
@@ -1067,10 +1186,14 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
     Punch(creature_id: 6, reason: creature_attack_guess.HasRow, spawns: 2),
   ]
   let lines =
-    creature_attack_guess.report(derived: creature_attack_guess.Derived(
-      guesses: [],
-      punching: punches,
-    ))
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [],
+        punching: punches,
+        no_strike: [],
+      ),
+      kill_named: set.new(),
+    )
   let line_of = fn(reason, suffix, creatures, spawns) {
     "attack guess, still punching, "
     <> creature_attack_guess.describe_reason(reason:)
@@ -1096,4 +1219,61 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
   assert list.length(list.filter(lines, string.contains(_, "still punching")))
     == 5
     as "each reason has a line with spawns and a line with none, and no line is empty"
+  // Creatures that never strike are counted the same way, and the punch counts do not hold them.
+  let never = fn(id, class, spawns) {
+    Punch(
+      creature_id: id,
+      reason: creature_attack_guess.NoStrike(class:),
+      spawns:,
+    )
+  }
+  let never_lines =
+    creature_attack_guess.report(
+      derived: creature_attack_guess.Derived(
+        guesses: [],
+        punching: [Punch(creature_id: 10, reason: NoRetailGroupMate, spawns: 5)],
+        no_strike: [
+          never(1, creature_attack_guess.Prop, 3),
+          never(2, creature_attack_guess.Prop, 0),
+          never(3, creature_attack_guess.Prop, 0),
+          never(4, creature_attack_guess.Jabbit, 2),
+        ],
+      ),
+      kill_named: set.new(),
+    )
+  let never_line = fn(class, suffix, creatures, spawns) {
+    "attack guess, no strike, "
+    <> creature_attack_guess.describe_reason(
+      reason: creature_attack_guess.NoStrike(class:),
+    )
+    <> suffix
+    <> ": creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  assert list.contains(
+      never_lines,
+      never_line(creature_attack_guess.Prop, "", 1, 3),
+    )
+    && list.contains(
+      never_lines,
+      never_line(creature_attack_guess.Prop, none, 2, 0),
+    )
+    as "a prop with spawns and the two with none are counted apart"
+  assert list.contains(
+    never_lines,
+    never_line(creature_attack_guess.Jabbit, "", 1, 2),
+  )
+    as "a Jabbit is counted on its own line"
+  assert list.length(
+      list.filter(never_lines, string.starts_with(_, "attack guess, no strike")),
+    )
+    == 3
+    as "no line is empty, and a class with no creature without a spawn has no such line"
+  assert list.length(
+      list.filter(never_lines, string.contains(_, "still punching")),
+    )
+    == 1
+    as "the punch lines count only the creature that punches: the four that never strike are on no punch line"
 }

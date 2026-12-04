@@ -145,6 +145,7 @@ import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/spawn_id
 import genesis_prime/map/objective_spawn
@@ -515,6 +516,7 @@ fn read(
       rows: kind_rows,
       special_rows:,
       auto_attack_rows:,
+      no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
       tables:,
     )
   let kind_refusals = case kinds {
@@ -531,6 +533,7 @@ fn read(
         rows: kind_rows,
         special_rows:,
         auto_attack_rows:,
+        no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
         tables:,
       )
   }
@@ -642,9 +645,13 @@ fn read(
         ),
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )
-      list.each(creature_attack_guess.report(derived: guessed), fn(line) {
-        runtime.log(step.LogInfo, line, step.no_one)
-      })
+      list.each(
+        creature_attack_guess.report(
+          derived: guessed,
+          kill_named: combatant.kill_named(tables:, kills:),
+        ),
+        fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
+      )
       log_levels_out_of_range(judged.out_of_range_levels)
       log_place_objectives(tables:, standings: judged.standings)
       content_spawn.put_visibility(key:, visibility: judged.visibility)
