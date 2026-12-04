@@ -73,7 +73,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -319,11 +319,15 @@ pub fn a_group_target_alternates_its_creatures_on_the_ring_test() -> Nil {
   let centre_x = -142.06599
   let centre_z = 556.80902
   let radius = 19.0
-  list.index_map([one, two, three], fn(row, index) {
-    let angle = 2.0 *. maths.pi() *. int.to_float(index) /. 3.0
+  // 73492 stands twice and 73567 once: the ring has 2 lanes of 2 steps, a quarter of the
+  // circle each, and 73492 takes the first lane, its units at the steps 0 and 2, opposite.
+  list.zip([one, two, three], [0.0, 0.5, 1.0])
+  |> list.each(fn(slot) {
+    let #(row, half_turns) = slot
+    let angle = maths.pi() *. half_turns
     assert close(row.x, centre_x +. radius *. maths.cos(angle))
       && close(row.z, centre_z +. radius *. maths.sin(angle))
-      as "the slot is on the circle of half the marker's radius at 2 pi i / 3"
+      as "the slot is on the circle of half the marker's radius, 73492 at 0 and pi, 73567 at pi / 2"
     assert close(row.y, -860.46375) as "the marker's height"
     assert faces(row:, to_x: centre_x, to_z: centre_z)
       as "each faces the marker's centre"
@@ -716,11 +720,11 @@ type RingGround {
 pub fn a_ring_slot_stands_on_the_ground_read_at_it_when_its_marker_is_on_the_ground_and_the_read_is_in_the_ring_band_test() -> Nil {
   use <- owned_test.run(60_000)
   // Objective 21290: Creature2 73492 and 73567, count 3, marker 51740 in World 3460
-  // at (-142.06599, -860.46375, 556.80902), radius 38, so slot i of 3 stands 19 from
-  // the centre at the angle 2 pi i / 3 from the +x axis towards +z. The marker's
-  // centre and slot 1 are in the 32-unit chunk x -160 to -128, z 544 to 576;
-  // the slot 0 is in the chunk beside it along x and the slot 2 in the chunk before
-  // it along z. A raw value of 9500 is the height -860.464, the marker's own, and
+  // at (-142.06599, -860.46375, 556.80902), radius 38; 73492 stands twice, so its slots 0 and
+  // 2 stand 19 from the centre at the angles 0 and pi from the +x axis towards +z and the slot
+  // 1 of 73567 at pi / 2 (`ring_points`). The marker's centre and slot 1 are in the 32-unit
+  // chunk x -160 to -128, z 544 to 576; the slot 0 is in the chunk beside it along x and the
+  // slot 2 in the chunk before it along x. A raw value of 9500 is the height -860.464, the marker's own, and
   // each raw step is 0.125 (`terrain_support.height`).
   let centre_raw = 9500
   let base =
@@ -795,7 +799,7 @@ pub fn a_ring_slot_stands_on_the_ground_read_at_it_when_its_marker_is_on_the_gro
   let centre_x = -142.06599
   let centre_z = 556.80902
   let slot_at = fn(index) {
-    let angle = 2.0 *. maths.pi() *. int.to_float(index) /. 3.0
+    let angle = maths.pi() *. int.to_float(index) /. 2.0
     #(
       centre_x +. 19.0 *. maths.cos(angle),
       centre_z +. 19.0 *. maths.sin(angle),
@@ -835,6 +839,306 @@ pub fn a_ring_slot_stands_on_the_ground_read_at_it_when_its_marker_is_on_the_gro
         }
       })
       as row.why
+  })
+}
+
+/// The shortest distance across (x, z) between two of the rows, as an infinity when
+/// fewer than two stand.
+fn nearest_pair(rows rows: List(Row)) -> Float {
+  list.fold(list.combination_pairs(rows), 1.0e30, fn(least, pair) {
+    let #(one, other) = pair
+    float.min(
+      least,
+      terrain_support.distance(across: one.x -. other.x, down: one.z -. other.z),
+    )
+  })
+}
+
+/// The 32-bit float a row's position is, the least a gap can lose in the rounding of two
+/// positions of magnitude up to 8192 (a unit in the last place there is 0.00098).
+const float32_slack = 0.001
+
+pub fn units_of_one_creature_at_one_marker_stand_at_least_a_metre_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The 1 m is the server's marked guess: 260 of the 15,671 stored retail rows (1.7 percent)
+  // have a same-creature sibling within 1 m, the 5th percentile of the gap being 1.7 m.
+  // Markers 52902 and 52903 (World 3460, radius 1) are the turret 74862's, which objective
+  // 21316 counts 2 of; counting 2 k of it deals k to each marker. The ring of k slots on a
+  // radius-1 marker is the half-radius 0.5 while that spaces them, wider after.
+  let one_radius = fn(radius, units) {
+    objective_spawn.ring_radius(marker_radius: radius, units:)
+  }
+  assert close(one_radius(1.0, 1), 0.5)
+    as "a creature of one unit asks no more than the half-radius ring its neighbours stand on"
+  assert close(one_radius(1.0, 2), 0.5)
+    as "2 units stand 1 apart on the ring of 0.5, which is half the radius"
+  assert close(
+    one_radius(1.0, 8),
+    1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) },
+  )
+    as "8 units need the radius at which 8 chords of 1 close the circle"
+  assert close(
+    one_radius(1.0, 34),
+    1.0 /. { 2.0 *. maths.sin(maths.pi() /. 34.0) },
+  )
+    as "34 units of one creature need the radius 5.4"
+  assert close(one_radius(40.0, 12), 20.0)
+    as "12 units on a radius-40 marker are 10 apart on the half-radius ring, which stays"
+  let tables = character_tables.content_tables()
+  list.each([1, 2, 8, 34], fn(slots) {
+    use changed <- fixture_tables.changed(
+      table: "QuestObjective",
+      id: 21_316,
+      with: [#("count", Integer(2 * slots))],
+    )
+    let placed =
+      placed_by_the_load(
+        tables: character_tables.content_over(tables: changed),
+        stored: the_world_holds_spawns(tables:),
+        factions: creature_faction.none(),
+      )
+    let rows = of_creatures(placed:, creatures: [turret])
+    assert list.length(rows) == 2 * slots
+      as "the count of units is dealt, k to each of the two markers"
+    let near = fn(centre_x, centre_z) {
+      list.filter(rows, fn(row: Row) {
+        terrain_support.distance(
+          across: row.x -. centre_x,
+          down: row.z -. centre_z,
+        )
+        <. 10.0
+      })
+    }
+    list.each([near(80.833504, 426.11499), near(114.16, 428.62701)], fn(group) {
+      assert list.length(group) == slots as "k units stand at each marker"
+      assert slots == 1 || nearest_pair(rows: group) >=. 1.0 -. float32_slack
+        as {
+          "the units of "
+          <> int.to_string(slots)
+          <> " slots stand at least 1 m apart (within the float32 rounding of a position)"
+        }
+    })
+  })
+}
+
+pub fn ring_slots_keep_their_spacing_for_any_radius_and_slot_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The invariant of `ring_radius`: the chord between neighbouring slots on the ring
+  // is at least 1, and the ring is no wider than the half-radius ring unless that
+  // ring has them closer.
+  use #(radius, slots) <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(500),
+    qcheck.tuple2(
+      qcheck.bounded_float(from: 0.5, to: 200.0),
+      qcheck.bounded_int(from: 2, to: 80),
+    ),
+  )
+  let ring = objective_spawn.ring_radius(marker_radius: radius, units: slots)
+  let chord = fn(reach) {
+    2.0 *. reach *. maths.sin(maths.pi() /. int.to_float(slots))
+  }
+  assert ring >=. radius /. 2.0 -. 1.0e-9
+    as "the ring is never narrower than half the radius"
+  assert chord(ring) >=. 1.0 -. 1.0e-9
+    as "neighbouring slots stand at least 1 apart"
+  assert chord(radius /. 2.0) <. 1.0 || close(ring, radius /. 2.0)
+    as "the half-radius ring stays when it already spaces the slots"
+}
+
+/// The (x, z) offsets from the centre of the slots of a ring, in slot order.
+fn offsets_of(
+  radius radius: Float,
+  occupants occupants: List(Int),
+) -> List(#(Int, Float, Float)) {
+  let points = objective_spawn.ring_points(marker_radius: radius, occupants:)
+  list.zip(occupants, points)
+  |> list.map(fn(pair) {
+    let #(creature, point) = pair
+    #(
+      creature,
+      point.reach *. maths.cos(point.angle),
+      point.reach *. maths.sin(point.angle),
+    )
+  })
+}
+
+/// The shortest distance between two slots of one creature, an infinity when no creature
+/// has two.
+fn nearest_of_one_creature(slots slots: List(#(Int, Float, Float))) -> Float {
+  list.fold(list.combination_pairs(slots), 1.0e30, fn(least, pair) {
+    let #(#(one, x, z), #(other, other_x, other_z)) = pair
+    case one == other {
+      True ->
+        float.min(
+          least,
+          terrain_support.distance(across: x -. other_x, down: z -. other_z),
+        )
+      False -> least
+    }
+  })
+}
+
+pub fn a_ring_widens_for_the_most_units_of_one_creature_not_for_every_creature_it_stands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Jim approved only that units of ONE creature stand at least 1 m apart; different
+  // creatures may stack, as retail does. WorldLocation2 32779 (radius 1, World 1061) stands
+  // 33 creatures in 34 slots, one of them twice: its ring is the half radius 0.5, where 34
+  // units of one creature would need 5.4.
+  let creatures = terrain_support.span(from: 1, to: 33)
+  let crowd = list.append(creatures, [7])
+  let slots = offsets_of(radius: 1.0, occupants: crowd)
+  assert list.length(slots) == 34 as "a slot for each unit"
+  list.each(slots, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), 0.5)
+      as "33 creatures of 1 or 2 units stand on the half-radius ring of a radius-1 marker"
+  })
+  assert nearest_of_one_creature(slots) >=. 1.0 -. 1.0e-9
+    as "the two units of the creature that stands twice are 1 apart"
+  let singles = offsets_of(radius: 1.0, occupants: creatures)
+  list.each(singles, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), 0.5)
+      as "33 creatures of one unit each stand on the half-radius ring"
+  })
+  // Marker 33429: 18 slots, 4 units of the most-held creature, a ring of 1 / (2 sin (pi / 4)).
+  let held_four =
+    list.append(list.repeat(50_457, 4), terrain_support.span(from: 1, to: 14))
+  let wide = offsets_of(radius: 1.0, occupants: held_four)
+  list.each(wide, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(
+      terrain_support.distance(across: x, down: z),
+      1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) },
+    )
+      as "the ring is the radius four units of one creature need"
+  })
+  assert nearest_of_one_creature(slots: wide) >=. 1.0 -. 1.0e-9
+    as "the four units of one creature stand 1 apart"
+  assert objective_spawn.ring_points(marker_radius: 1.0, occupants: [5])
+    |> list.map(fn(slot) { slot.reach })
+    == [0.0]
+    as "one unit stands at the centre"
+}
+
+pub fn units_of_one_creature_on_a_ring_are_a_metre_apart_for_any_crowd_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The invariant of `ring_points`: whatever the creatures and their counts, no two units of
+  // one creature on a ring stand closer than 1, and the ring is the one the most-held
+  // creature needs (`ring_radius`).
+  use #(radius, occupants) <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(500),
+    qcheck.tuple2(
+      qcheck.bounded_float(from: 0.5, to: 200.0),
+      qcheck.generic_list(
+        qcheck.bounded_int(from: 1, to: 6),
+        qcheck.bounded_int(from: 2, to: 40),
+      ),
+    ),
+  )
+  let slots = offsets_of(radius:, occupants:)
+  assert nearest_of_one_creature(slots:) >=. 1.0 -. 1.0e-9
+    as "two units of one creature stand at least 1 apart"
+  assert list.length(
+      list.unique(list.map(slots, fn(slot) { #(slot.1, slot.2) })),
+    )
+    == list.length(slots)
+    as "no two units, of one creature or two, stand at one place"
+  let most =
+    list.group(occupants, fn(creature) { creature })
+    |> dict.values
+    |> list.map(list.length)
+    |> list.fold(0, int.max)
+  let expected = objective_spawn.ring_radius(marker_radius: radius, units: most)
+  list.each(slots, fn(slot) {
+    let #(_, x, z) = slot
+    assert close(terrain_support.distance(across: x, down: z), expected)
+      as "every slot stands on the ring of the most units of one creature"
+  })
+}
+
+pub fn a_single_slot_on_a_marker_that_stands_on_the_ground_stands_on_the_ground_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Objectives 21296 and 21310 name the boss 73499 at marker 51744 of World 3460, count 1: a
+  // single slot at the centre (429.29544, -388.88251, 253.77565). A unit is lifted at most 2
+  // below the ground (`unit.ground_lift`, references/client-facts.toml); `maxVerticalDistance`
+  // is the player's cylinder test, not a unit's. A raw step is 0.125 of height.
+  let marker_height = -388.88251
+  let at = fn(offset_in_steps: Int) {
+    terrain_support.raw_of(height: marker_height) + offset_in_steps
+  }
+  let cases = [
+    #(
+      "the ground at the marker's height: stands on the read",
+      Some(at(0)),
+      None,
+      True,
+    ),
+    #("the marker 1.5 above the read stands on it", Some(at(-12)), None, True),
+    #("the marker 1.5 below the read stands on it", Some(at(12)), None, True),
+    #(
+      "the marker 2.5 above the read keeps its own height",
+      Some(at(-20)),
+      None,
+      False,
+    ),
+    #(
+      "the marker 2.5 below the read keeps its own height",
+      Some(at(20)),
+      None,
+      False,
+    ),
+    #("no read at the place keeps the marker's height", None, None, False),
+    #(
+      "a marker with maxVerticalDistance 35 is not clamped to its band",
+      Some(at(-12)),
+      Some(35.0),
+      True,
+    ),
+    #(
+      "a marker with maxVerticalDistance 35 keeps its height 2.5 from the read",
+      Some(at(-20)),
+      Some(35.0),
+      False,
+    ),
+  ]
+  let tables = character_tables.content_tables()
+  list.each(cases, fn(row) {
+    let #(why, raw, vertical, on_ground) = row
+    let place = fn(tables) {
+      let grounds = case raw {
+        Some(raw) ->
+          dict.from_list([
+            #(
+              world,
+              terrain_support.ground_with_chunks(chunks: [
+                #(429.29544, 253.77565, raw),
+              ]),
+            ),
+          ])
+        None -> dict.new()
+      }
+      placed_over(tables:, stored: the_world_holds_spawns(tables:), grounds:)
+    }
+    let placed = case vertical {
+      Some(distance) -> {
+        use changed <- fixture_tables.changed(
+          table: "WorldLocation2",
+          id: 51_744,
+          with: [#("maxVerticalDistance", planted_table.Float(distance))],
+        )
+        place(character_tables.content_over(tables: changed))
+      }
+      None -> place(tables)
+    }
+    let assert [boss_row] = of_creatures(placed:, creatures: [boss]) as why
+    let expected = case raw, on_ground {
+      Some(raw), True -> terrain_support.height(raw:)
+      _, _ -> marker_height
+    }
+    assert close(boss_row.y, expected) as why
+    assert close(boss_row.x, 429.29544) && close(boss_row.z, 253.77565)
+      as "the unit stays at the centre"
   })
 }
 
@@ -1089,13 +1393,14 @@ pub fn a_placed_id_names_one_creature_and_world_whatever_stored_rows_are_added_o
   })
 }
 
-pub fn a_creature_a_kill_and_a_click_objective_both_stand_at_one_marker_gets_two_ids_test() -> Nil {
+pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it_once_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Quest 6591 holds objective 16170 (type 5, a click) and 10256 (type 2, a kill of
+  // Creature2 51440), both on marker 40836 in World 22 (`table_rows -- QuestObjective
+  // 10256 16170`), count 1 each; the Jabbithole page of quest 6591 lists one NPC, Pyrius
+  // Octavian. The kill row keeps the rank 438 of the kill triple (kill, 40836, 51440) and the
+  // click triple's block (rank 484) stays unused.
   let tables = character_tables.content_tables()
-  // Objective 10256 (quest 6591) is a type 2 kill of Creature2 51440 and objective 16170 a
-  // type 5 click of it, both at marker 40836 in World 22 (`table_rows -- QuestObjective
-  // 10256 16170`): the creature stands as a kill row and as a click row. The triples (kill,
-  // 40836, 51440) and (click, 40836, 51440) are ranks 438 and 484.
   let placed =
     placed_with_tables(
       tables:,
@@ -1107,9 +1412,8 @@ pub fn a_creature_a_kill_and_a_click_objective_both_stand_at_one_marker_gets_two
   assert numbers_of(of_creatures(placed:, creatures: [51_440]))
     == ranked(ranks: [438])
     as "the kill row takes the rank of the kill triple"
-  assert numbers_of(click_of(placed:, creatures: [51_440]))
-    == ranked(ranks: [484])
-    as "the click row takes the rank of the click triple, above the kill row's"
+  assert click_of(placed:, creatures: [51_440]) == []
+    as "the click objective of the same quest is served by the kill row, so no click row stands"
 }
 
 pub fn a_stored_spawn_at_or_above_the_first_placed_id_is_refused_test() -> Nil {
@@ -1555,7 +1859,17 @@ fn one_objective(
           list.count(placed.rows, fn(row: Row) {
             row.world_id == world_id
             && list.contains(free, row.creature_id)
-            && list.any(own_circles, fn(marker) { stands_in(row:, marker:) })
+            && list.any(own_circles, fn(marker) {
+              stands_in(
+                row:,
+                marker:,
+                units: units_of_one_creature_at(
+                  placed:,
+                  marker:,
+                  creature_id: row.creature_id,
+                ),
+              )
+            })
           })
         assert free == [] || own_rows >= objective.count
           as {
@@ -1618,15 +1932,41 @@ fn marker_world(
   }
 }
 
-/// Whether the row stands within the marker's circle, horizontally.
+/// How many units of the creature stand within 2 m of the marker's circle, of every kind: the
+/// units of one creature on its ring, which stays inside that reach in today's tables (the
+/// widest, 10 units of one creature on a radius-1 marker, is 1.6 across).
+fn units_of_one_creature_at(
+  placed placed: Placed,
+  marker marker: world_location2.WorldLocation2,
+  creature_id creature_id: Int,
+) -> Int {
+  list.count(objective_spawn.rows_of(placed), fn(row: Row) {
+    row.world_id == marker.world_id
+    && row.creature_id == creature_id
+    && terrain_support.distance(
+      across: row.x -. marker.position0,
+      down: row.z -. marker.position2,
+    )
+    <=. marker.radius +. 2.0
+  })
+}
+
+/// Whether the row stands within the marker's circle, horizontally, or the wider ring that
+/// `units` units of its creature need on a small marker to stand 1 m apart.
 fn stands_in(
   row row: Row,
   marker marker: world_location2.WorldLocation2,
+  units units: Int,
 ) -> Bool {
   let dx = row.x -. marker.position0
   let dz = row.z -. marker.position2
-  dx *. dx +. dz *. dz
-  <=. { marker.radius +. 0.01 } *. { marker.radius +. 0.01 }
+  let reach =
+    float.max(
+      marker.radius,
+      objective_spawn.ring_radius(marker_radius: marker.radius, units:),
+    )
+    +. 0.01
+  dx *. dx +. dz *. dz <=. reach *. reach
 }
 
 fn result_ok(found: Result(a, Nil)) -> Bool {
@@ -2797,7 +3137,8 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
   // marker 40836 in World 22; quest 5918's 9002 is on TargetGroup 7874 (Creature2 26436) at
   // marker 19699 in World 22 (`table_rows -- QuestObjective 16170 9002`, `-- TargetGroup 6299
   // 7874`, `-- WorldLocation2 40836 19699`). Objective 10256 of quest 6591 is a type 2 kill of
-  // Creature2 51440 on the same pane and marker. Creature2 26436's own link names quest 5918's
+  // Creature2 51440 on the same pane and marker, so one kill row serves both objectives of the
+  // quest and no click row stands. Creature2 26436's own link names quest 5918's
   // objective 8903, a type 12 objective, which names no click target. Objective 6159's pane
   // lists Creature2 16595, which has no activate spell, at marker 12358 in World 51.
   let pyrius = 51_440
@@ -2805,8 +3146,8 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       why: "a click-table row whose creature has no stored spawn gets one at its marker",
       stored: [#(filler, 22)],
-      clicks: [16_170],
-      creature: pyrius,
+      clicks: [9002],
+      creature: 26_436,
       placed: 1,
     )
   let cases = [
@@ -2814,13 +3155,13 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       ..base,
       why: "a stored row of the creature in the marker's world serves it",
-      stored: [#(filler, 22), #(pyrius, 22)],
+      stored: [#(filler, 22), #(26_436, 22)],
       placed: 0,
     ),
     ClickTarget(
       ..base,
       why: "a stored row of the creature in another world serves no marker",
-      stored: [#(filler, 22), #(pyrius, 51)],
+      stored: [#(filler, 22), #(26_436, 51)],
       placed: 1,
     ),
     ClickTarget(
@@ -2831,9 +3172,17 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ),
     ClickTarget(
       ..base,
-      why: "a type 2 and a type 5 row of one pane and marker place the creature once",
+      why: "a type 5 row of a quest whose type 2 row names the creature at the marker stands no click row",
+      clicks: [16_170],
+      creature: pyrius,
+      placed: 0,
+    ),
+    ClickTarget(
+      ..base,
+      why: "a type 2 and a type 5 row of one pane and marker place the creature once, as the kill row",
       clicks: [16_170, 10_256],
-      placed: 1,
+      creature: pyrius,
+      placed: 0,
     ),
     ClickTarget(
       ..base,
@@ -2844,8 +3193,6 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
     ClickTarget(
       ..base,
       why: "quest 5918's creature is placed once at the marker of 9002, and its link to the type 12 objective 8903 places none",
-      clicks: [9002],
-      creature: 26_436,
     ),
     ClickTarget(
       why: "a pane creature the client offers no click on is not placed",
@@ -2878,26 +3225,19 @@ pub fn the_click_targets_stand_at_the_marker_test() -> Nil {
       kills: set.new(),
       clicks: set.from_list([16_170]),
     )
-  let assert [row] = click_of(placed:, creatures: [pyrius])
-    as "one row of the creature"
-  assert list.length(of_creatures(placed:, creatures: [pyrius])) == 1
-    as "objective 10256's kill row of the same creature and marker stands too"
+  let assert [kill] = of_creatures(placed:, creatures: [pyrius])
+    as "objective 10256's kill row of the creature stands once"
+  assert click_of(placed:, creatures: [pyrius]) == []
+    as "the click objective 16170 of the same quest and marker is served by it"
   let pyrius_marker = the_marker_of(tables:, marker_id: 40_836)
-  list.each(
-    list.append(of_creatures(placed:, creatures: [pyrius]), [row]),
-    fn(on_the_ring) {
-      let dx = on_the_ring.x -. pyrius_marker.position0
-      let dz = on_the_ring.z -. pyrius_marker.position2
-      let assert Ok(across) = float.square_root(dx *. dx +. dz *. dz)
-        as "a sum of squares has a root"
-      assert close(across, pyrius_marker.radius /. 2.0)
-        && close(on_the_ring.y, pyrius_marker.position1)
-        as "the kill row and the click row of one marker stand on its half-radius ring, at its height"
-    },
+  assert stands_at(
+    row: kill,
+    x: pyrius_marker.position0,
+    y: pyrius_marker.position1,
+    z: pyrius_marker.position2,
   )
-  assert shared_places(rows: list.append(placed.rows, placed.click_rows)) == []
-    as "the kill row and the click row of one marker stand on two places"
-  assert row.world_id == 22 && row.area_id == pyrius_marker.world_zone_id
+    as "the one unit stands at the marker's centre"
+  assert kill.world_id == 22 && kill.area_id == pyrius_marker.world_zone_id
     as "the marker's world and zone"
   // Quest 5918's creature 26436 has no kill objective at its marker 19699, so its
   // click row is the marker's only one and stands at the marker's centre.
