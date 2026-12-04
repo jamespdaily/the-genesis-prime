@@ -183,6 +183,10 @@ pub type Reason {
   GroupHoldsSeveralSets
   GuessRefused(spell4_id: Int, rule: String)
   NoStrike(class: NoStrikeClass)
+  /// A creature set aside for a worthless row that no guess reaches, and that no kill objective
+  /// names although a player cannot target it: it has no attack row at run time, so
+  /// `combatant.fights` is false for it and it never punches. `reason` is why no guess reached it.
+  SetAsideNoGuess(reason: Reason)
 }
 
 /// A creature that keeps the punch.
@@ -561,7 +565,8 @@ pub fn judge(
         | NoSharedAttack(..)
         | NoRetailGroupMate
         | GroupHoldsSeveralSets
-        | GuessRefused(..) -> False
+        | GuessRefused(..)
+        | SetAsideNoGuess(..) -> False
       }
     })
   Derived(
@@ -799,6 +804,9 @@ pub fn describe_reason(reason reason: Reason) -> String {
       "a Jabbit, which the retail pages list no attack for"
     NoStrike(class: Splorg) ->
       "a Splorg, which the retail pages list no attack for"
+    SetAsideNoGuess(reason:) ->
+      "its stored auto attack is worth nothing to every caster and it is untargetable, so it has no attack row: "
+      <> describe_reason(reason:)
   }
 }
 

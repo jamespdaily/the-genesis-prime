@@ -1802,13 +1802,55 @@ pub fn the_rows_the_kinds_are_taken_from_leave_out_the_set_aside_and_hold_the_gu
     as "the creature strikes with the rifle's guess"
 }
 
-/// The line the report gives the set-aside creatures.
+/// The label of the lines the report gives the set-aside creatures.
 const set_aside_label = "stored auto attack is worth nothing to every caster"
 
 /// The report's lines that hold `label`.
 fn lines_with(lines lines: List(String), label label: String) -> List(String) {
   list.filter(lines, string.contains(_, label))
 }
+
+/// The report line of the creatures of one kind of apart, guessed from one basis.
+fn apart_line(
+  kind kind: String,
+  basis basis: String,
+  creatures creatures: Int,
+  spawns spawns: Int,
+) -> String {
+  "attack guess, "
+  <> kind
+  <> ", guessed from "
+  <> basis
+  <> ", not counted on the basis lines: "
+  <> creature_attack_guess.counts(creatures:, spawns:)
+}
+
+/// The two report lines of one kind of apart, by the held weapon and by the look share, each
+/// with its creatures and spawns.
+fn apart_lines(
+  kind kind: String,
+  held held: #(Int, Int),
+  look look: #(Int, Int),
+) -> List(String) {
+  [
+    apart_line(
+      kind:,
+      basis: "the held weapon",
+      creatures: held.0,
+      spawns: held.1,
+    ),
+    apart_line(
+      kind:,
+      basis: "the look share of the retail record",
+      creatures: look.0,
+      spawns: look.1,
+    ),
+  ]
+}
+
+/// The kind of apart the set-aside creatures are.
+const set_aside_kind =
+  "creatures whose stored auto attack is worth nothing to every caster"
 
 pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_guess_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -1851,42 +1893,73 @@ pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_
   let after = report(set_aside)
   let before = report(kept)
   assert lines_with(lines: after, label: set_aside_label)
-    |> list.all(string.ends_with(
-      _,
-      creature_attack_guess.counts(creatures: 2, spawns: 4),
-    ))
-    as "a line counts the two creatures and their 4 spawns"
-  assert list.length(lines_with(lines: after, label: set_aside_label)) == 1
-    as "in one line"
+    == apart_lines(kind: set_aside_kind, held: #(2, 4), look: #(0, 0))
+    as "one line for each basis: the two creatures and their 4 spawns are guessed by the held weapon"
   assert lines_with(lines: before, label: set_aside_label)
-    |> list.all(string.ends_with(
-      _,
-      creature_attack_guess.counts(creatures: 0, spawns: 0),
-    ))
-    as "a creature that holds a valid row is not on it"
+    == apart_lines(kind: set_aside_kind, held: #(0, 0), look: #(0, 0))
+    as "a creature that holds a valid row is not on them"
   assert lines_with(lines: after, label: "only a special row")
-    |> list.all(string.ends_with(
-      _,
-      creature_attack_guess.counts(creatures: 0, spawns: 0),
-    ))
+    == apart_lines(
+      kind: "creatures that hold only a special row",
+      held: #(0, 0),
+      look: #(0, 0),
+    )
     as "the two are not under the creatures that hold only a special row"
   let has_row = describe_has_row()
-  assert lines_with(lines: before, label: has_row)
-    |> list.all(string.ends_with(
-      _,
-      creature_attack_guess.counts(creatures: 3, spawns: 5),
-    ))
+  let has_row_line = fn(creatures, spawns) {
+    "attack guess, still punching, "
+    <> has_row
+    <> ": "
+    <> creature_attack_guess.counts(creatures:, spawns:)
+  }
+  assert lines_with(lines: before, label: has_row) == [has_row_line(3, 5)]
     as "with valid rows all three have a row of their own"
-  assert lines_with(lines: after, label: has_row)
-    |> list.all(string.ends_with(
-      _,
-      creature_attack_guess.counts(creatures: 1, spawns: 1),
-    ))
+  assert lines_with(lines: after, label: has_row) == [has_row_line(1, 1)]
     as "the has-a-row line falls by the two creatures and their 4 spawns"
 }
 
 fn describe_has_row() -> String {
   creature_attack_guess.describe_reason(reason: HasRow)
+}
+
+pub fn an_untargetable_creature_set_aside_with_no_guess_never_punches_and_the_report_says_so_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Creature2 30280 (untargetable, only a worthless row) made to hold nothing, so no
+  // weapon and no look mate gives it a guess. It has no row of its own at run time, so
+  // `combatant.fights` is false for it and it never strikes: it is not still punching.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: untargetable_rifle_holder,
+    with: [#("itemIdDisplayItemRight", Integer(0))],
+  )
+  let derived =
+    planned_with(
+      tables:,
+      rows: [worthless_row(creature_id: untargetable_rifle_holder)],
+      creatures: [untargetable_rifle_holder],
+    )
+  assert derived
+    == creature_attack_guess.Derived(
+      guesses: [],
+      punching: [
+        Punch(
+          creature_id: untargetable_rifle_holder,
+          reason: creature_attack_guess.SetAsideNoGuess(NoRetailGroupMate),
+          spawns: 1,
+        ),
+      ],
+      no_strike: [],
+    )
+    as "the untargetable creature that no guess reaches is counted apart from the punching ones"
+  let lines = creature_attack_guess.report(derived:, kill_named: set.new())
+  assert lines_with(lines:, label: "never punches")
+    == [
+      "attack guess, never punches, its stored auto attack is worth nothing to every caster and it is untargetable, so it has no attack row: its look group holds no retail creature with attack rows: "
+      <> creature_attack_guess.counts(creatures: 1, spawns: 1),
+    ]
+    as "the report says it never punches"
+  assert lines_with(lines:, label: "still punching") == []
+    as "and no creature is counted as still punching"
 }
 
 pub fn the_gaps_text_says_a_stored_auto_attack_worth_nothing_is_set_aside_and_the_creature_guessed_test() -> Nil {
@@ -1898,6 +1971,16 @@ pub fn the_gaps_text_says_a_stored_auto_attack_worth_nothing_is_set_aside_and_th
     "a stored auto attack that is worth nothing to every caster",
   )
     as "the entry names the rule"
+  assert string.contains(
+    entry.missing,
+    "has no stat parameter with a value and a multiplier of 0, or a base of 0",
+  )
+    as "the rule's words are damage.gives_nothing's: no stat value, then the multiplier or the base"
+  assert string.contains(
+    entry.missing,
+    "an untargetable creature that no kill objective names has no attack row then and never strikes",
+  )
+    as "a set-aside creature that no guess reaches does not punch when it is untargetable"
   assert string.contains(entry.missing, "is set aside")
     as "the row is set aside"
   assert string.contains(entry.missing, "takes the guess")

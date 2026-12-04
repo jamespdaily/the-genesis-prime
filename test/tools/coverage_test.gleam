@@ -1028,7 +1028,7 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
     list.filter(lines, fn(line) {
       string.contains(line, "not counted on the basis lines")
     })
-  assert list.length(basis_lines) == 4 as "two kinds, each split by two bases"
+  assert list.length(basis_lines) == 6 as "three kinds, each split by two bases"
   let reason_line = fn(reason, creatures, spawns) {
     list.any(lines, fn(line) {
       string.contains(line, "punching")
