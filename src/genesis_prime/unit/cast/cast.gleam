@@ -4092,6 +4092,25 @@ pub fn level_up_started(
   )
 }
 
+/// The server's own cast of Spell4 80529 starts. A stub: it starts nothing yet.
+pub fn sprint_started(
+  cast cast: State,
+  caster _caster: Caster,
+  spell _spell: Spell,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
+}
+
+/// The server's own cast of Spell4 80529 ends. A stub: it ends nothing yet.
+pub fn sprint_ended(
+  cast cast: State,
+  spell _spell: Spell,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
+}
+
 /// The caster's casts, press, hold, thresholds and timers ended by its death.
 fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   let #(cast, aside) = cast_proc.standing_set_aside(cast:)

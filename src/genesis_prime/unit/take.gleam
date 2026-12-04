@@ -442,6 +442,7 @@ fn intended(
       }
     intent_unit.Dashing(kind:, direction:) ->
       dash_step.take_message(entered: state, rules:, kind:, direction:)
+    intent_unit.Sprinting(..) -> #(state, [])
   }
 }
 

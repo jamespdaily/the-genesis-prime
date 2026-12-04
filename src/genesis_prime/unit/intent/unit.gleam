@@ -34,6 +34,7 @@ import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
@@ -69,6 +70,8 @@ pub type Intent {
   /// 0x015C, the dash out of a knockdown, or 0x00DE, the dash key press: both
   /// name a direction.
   Dashing(kind: Kind, direction: Int)
+  /// 0x017E, the sprint key's start or stop.
+  Sprinting(sprint: Sprint)
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.
