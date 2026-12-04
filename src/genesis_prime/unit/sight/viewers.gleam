@@ -1712,9 +1712,10 @@ fn creature_casts_kept(
 /// (`opcode.0x938`) and its Interrupt Armor as stat 21 while it is above 0
 /// (`opcode.0x938.interrupt_armor`: the create's stat list sets it) and its absorption as
 /// stat 22 while it is above 0 (`opcode.0x938`, `0x14064fb40`: the create's stat list sets
-/// it), without its class resource, its Focus and its dash energy: the stat and the ResourceMax
-/// property of the player's own 0x262, stat 1 and stat 9 with properties 38 and 39, are left
-/// out, since a 0x935 goes to the player alone (`opcode.0x262.resource_stats`); property 5,
+/// it), without its class resource, its Focus and its dash and sprint energy: the stat and the
+/// ResourceMax property of the player's own 0x262, stat 1, stat 9 with properties 38 and 39,
+/// and stat 2 with properties 9 and 16, are left out, since a 0x935 goes to the player alone
+/// (`opcode.0x262.resource_stats`); property 5,
 /// the Focus maximum, stays, a gear
 /// property like the rest that 0x93a keeps current; stamped from the map's clock,
 /// from the origin `Joined` carried (`map.server_time`). Its list holds the player's own
@@ -1739,9 +1740,13 @@ fn appearance(
   let focus_stat = unit_fields.resource_stat_id(slot: class_resource.focus_slot)
   let resource_max = unit_fields.resource_max_property(slot:)
   let dash_stat = unit_fields.resource_stat_id(slot: class_resource.dash_slot)
-  let dash_properties = [
+  let sprint_stat =
+    unit_fields.resource_stat_id(slot: class_resource.sprint_slot)
+  let energy_properties = [
     unit_properties.dash_maximum.value,
     unit_properties.dash_refill_multiplier.value,
+    unit_properties.sprint_maximum.value,
+    unit_properties.sprint_refill_multiplier.value,
   ]
   UnitCreatePlayer(
     ..unit,
@@ -1766,8 +1771,12 @@ fn appearance(
               Ok(unit_fields.integer_stat(stat_id: id, value: health))
             id if id == unit_fields.shield_stat ->
               Ok(unit_fields.integer_stat(stat_id: id, value: shield))
-            id if id == resource_stat || id == focus_stat || id == dash_stat ->
-              Error(Nil)
+            id
+              if id == resource_stat
+              || id == focus_stat
+              || id == dash_stat
+              || id == sprint_stat
+            -> Error(Nil)
             _ -> Ok(stat)
           }
         }),
@@ -1784,7 +1793,7 @@ fn appearance(
       ),
       properties: list.filter(unit.tail.properties, fn(property) {
         property.property_id != resource_max
-        && !list.contains(dash_properties, property.property_id)
+        && !list.contains(energy_properties, property.property_id)
       }),
     ),
   )

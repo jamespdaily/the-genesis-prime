@@ -285,11 +285,14 @@ pub fn resource_max_property_answers_5_for_slot_minus_1_and_a_healers_0x262_reso
     assert pool.value == float32.to_bits(1000.0)
     assert max_of(8) == Error(Nil)
       as "property 8 (HealthRegenMultiplier) stays at its default: the Focus maximum is not written to it"
+    let assert Ok(sprint_max) = max_of(9)
+      as "property 9, ResourceMax_0, is the sprint energy's maximum, which every class holds"
+    assert sprint_max.value == float32.to_bits(1000.0)
     assert list.filter(player.tail.properties, fn(property) {
         property.property_id >= 9 && property.property_id <= 15
       })
-      == [slot_max]
-      as "no other resource slot is given a maximum"
+      == [sprint_max, slot_max]
+      as "no other resource slot is given a maximum: the sprint energy's (slot 0) and the class slot's alone"
   })
 }
 
@@ -325,4 +328,46 @@ pub fn a_new_players_0x262_carries_stat_9_as_a_float_at_the_dash_maximum_and_pro
   assert stat_bytes(unit_fields.integer_stat(stat_id: 9, value: 200))
     == message_support.hex("09 64 00 00 00")
     as "stat 9 in the integer form is form 0, which the client stores as 0 (the_same_stat_in_the_integer_form_is_another_form_on_the_wire_test)"
+}
+
+// ---- Sprint energy: stat 2 and properties 9 and 16 ----
+
+pub fn a_new_players_0x262_carries_stat_2_as_a_float_at_the_sprint_maximum_and_properties_9_and_16_at_it_and_the_factor_for_every_class_test() -> Nil {
+  use <- owned_test.run(10_000)
+  class_resource.playable_class_ids()
+  |> list.each(fn(class_id) {
+    let player = entered_player_of(class_id)
+    let assert [stat] =
+      list.filter(player.tail.stats, fn(stat) { stat.stat_id == 2 })
+      as "one stat 2, the sprint energy (slot 0, ApplyUnitStat case 2), whatever the class"
+    assert stat
+      == UnitStat(
+        stat_id: 2,
+        value: unit_stat_value.Float(
+          UnitStatFloat(value: float32.to_bits(1000.0)),
+        ),
+      )
+      as "form 1, the float form the client keeps, at the maximum of 1000 (a marked guess: no client table holds the maximum; full at entry is a guess too)"
+    assert stat_bytes(stat) == message_support.hex("22 00 00 3d 22")
+      as "stat 2 in 5 bits, form 1 in 2, then 1000.0 (0x447A0000); built by hand from the schema (module gap)"
+    let assert [maximum] =
+      list.filter(player.tail.properties, fn(property) {
+        property.property_id == 9
+      })
+      as "one property 9, ResourceMax_0 (UnitProperty2.ResourceMax_0)"
+    assert maximum.base == float32.to_bits(1000.0)
+      && maximum.value == float32.to_bits(1000.0)
+      as "base and value alike (0x1404584b0)"
+    let assert [factor] =
+      list.filter(player.tail.properties, fn(property) {
+        property.property_id == 16
+      })
+      as "one property 16, ResourceRegenMultiplier_0"
+    assert factor.base == float32.to_bits(1.0)
+      && factor.value == float32.to_bits(1.0)
+      as "base and value alike, at 1: a marked guess, since the client's default of 0 would stop the refill"
+  })
+  assert stat_bytes(unit_fields.integer_stat(stat_id: 2, value: 1000))
+    == message_support.hex("02 f4 01 00 00")
+    as "stat 2 in the integer form is form 0, which the client stores as 0 (the_same_stat_in_the_integer_form_is_another_form_on_the_wire_test)"
 }
