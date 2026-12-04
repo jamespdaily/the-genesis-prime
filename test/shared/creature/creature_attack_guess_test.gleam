@@ -1357,8 +1357,20 @@ pub fn the_attack_guess_judges_28256_when_the_pane_names_it_test() -> Nil {
   )
     as "with the kill row accepted it is no longer reported as taking no part in combat"
   assert judged
-    == creature_attack_guess.Derived(guesses: [], punching: [], no_strike: [])
-    as "it is judged, and the exact result is"
+    == creature_attack_guess.Derived(
+      guesses: [
+        Guess(
+          creature_id: 28_256,
+          spells: [32_867, 32_868],
+          basis: HeldWeapon(creature_attack_guess.TwoHandSword),
+          spawns: 0,
+          apart: Some(creature_attack_guess.KillNamedUntargetable),
+        ),
+      ],
+      punching: [],
+      no_strike: [],
+    )
+    as "it is judged: the held two-hand sword's guess, set apart as kill-named and untargetable"
   let with_row =
     list.flat_map([28_256], fn(creature_id) {
       creature_attack_guess.rows_of(creature_id:, spells: claws)
