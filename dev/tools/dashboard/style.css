@@ -257,3 +257,62 @@ h2 {
   color: var(--accent);
   text-align: center;
 }
+/* The Map page: a list of zones beside the picture of the chosen one. The
+   picture is drawn by the data role's colour cut to the PNG's alpha, so the
+   colour follows the light or dark choice with no second picture. */
+.map {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(180px, 1fr) 4fr;
+  align-items: start;
+}
+.zones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.zone:hover {
+  border-color: var(--line-strong);
+}
+.zone.chosen {
+  border-color: var(--accent);
+  border-left-width: 4px;
+}
+.zone .worlds {
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.zone-picture {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 14px 16px;
+}
+.ground {
+  width: 100%;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.scale {
+  display: flex;
+  gap: 24px;
+}

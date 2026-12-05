@@ -13,6 +13,7 @@
 
 import gleam/list
 import gleam/string
+import gleam/uri
 import lustre/attribute
 import lustre/element.{type Element}
 import lustre/element/html
@@ -53,8 +54,8 @@ pub fn runtime_path(page: Page) -> String {
 
 /// The path inside the key prefix of the picture of an asset's ground: the
 /// asset's name, percent-encoded, between `/ground/` and `.png`.
-pub fn picture_path(asset _asset: String) -> String {
-  panic as "the path of an asset's ground picture"
+pub fn picture_path(asset asset: String) -> String {
+  "/ground/" <> uri.percent_encode(asset) <> ".png"
 }
 
 /// The script that restores the person's light or dark choice before the page

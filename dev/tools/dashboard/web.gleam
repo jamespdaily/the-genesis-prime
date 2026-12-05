@@ -8,10 +8,14 @@
 ////     the one refusal (403, empty, sealed)      404, sealed
 //// ```
 ////
-//// - The route table lists `GET` routes and one websocket upgrade for each
-////   page: nothing but the authenticated websocket changes anything. A route is found by its
-////   method and its path inside the key prefix, so a method the table does not
-////   list for a path is not served.
+//// - The route table lists `GET` routes, one websocket upgrade for each page
+////   and one ground picture for each zone: nothing but the authenticated
+////   websocket changes anything. A route is found by its method and the whole of
+////   its path inside the key prefix, so a method the table does not list for a
+////   path, and any other spelling of a listed path, is not served.
+//// - A ground picture is handed on as an outcome (`GroundPicture`) and not
+////   answered here: the cache is asked by the request's own process
+////   (`ground_route`), so this module stays a function of the request.
 //// - A refused request gets one answer whatever its path, so the port tells a
 ////   stranger only that it is open; a path that is not in the table is a 404
 ////   only behind the key.
@@ -72,12 +76,15 @@ pub type Outcome {
 
 /// Every route: each page and its websocket, each file of the allow-list and
 /// the ground picture of each zone.
-pub fn routes(pages: List(Page), _zones: List(Zone)) -> List(Route) {
+pub fn routes(pages: List(Page), zones: List(Zone)) -> List(Route) {
   list.flatten([
     list.map(pages, fn(page) { Route(Get, page.path, PageDocument(page)) }),
     list.map(art.assets(), fn(asset) { Route(Get, asset.path, Asset(asset)) }),
     list.map(pages, fn(page) {
       Route(Get, page.runtime_path(page), Websocket(page))
+    }),
+    list.map(zones, fn(zone) {
+      Route(Get, page.picture_path(zone.folder), Ground(zone.folder))
     }),
   ])
 }
@@ -133,7 +140,7 @@ fn serve(
           bit_array.from_string(page.document(context.pages, page)),
         )),
       )
-    Ground(_asset) -> panic as "the outcome of a listed ground path"
+    Ground(asset) -> GroundPicture(asset)
     Asset(asset) -> {
       let folder = case asset.location {
         art.ClientFonts -> context.client_fonts_folder
@@ -147,13 +154,15 @@ fn serve(
   }
 }
 
-fn content(media_type: String, body: BitArray) -> Response(BitArray) {
+/// A 200 answer of the media type and the body, not yet sealed.
+pub fn content(media_type: String, body: BitArray) -> Response(BitArray) {
   response.new(200)
   |> response.set_header("content-type", media_type)
   |> response.set_body(body)
 }
 
-fn not_found() -> Response(BitArray) {
+/// A 404 answer with no body, not yet sealed.
+pub fn not_found() -> Response(BitArray) {
   response.new(404) |> response.set_body(<<>>)
 }
 

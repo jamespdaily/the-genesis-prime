@@ -217,12 +217,12 @@ pub fn a_zone_whose_picture_cannot_be_made_says_so_instead_of_showing_a_blank_fr
     #(
       "no area file",
       ground_cache.NoGround(ground_picture.NoArea),
-      "the zone's folder holds no ground file",
+      "the folder of the zone holds no ground file",
     ),
     #(
       "no height",
       ground_cache.NoGround(ground_picture.NoHeight),
-      "no place in the zone's ground files has a height",
+      "no place in the ground files of the zone has a height",
     ),
     #(
       "no pixels",

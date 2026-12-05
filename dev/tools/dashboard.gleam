@@ -14,9 +14,14 @@
 ////                         │     follower of each log file ──► Logs runtimes' lines
 ////                         │     follower of each container's log (reads through podman)
 ////                         │     factory of the Logs page's runtimes (one per tab)
+////                         ├── (rebuilt together, the cache first)
+////                         │     ground cache (named) ──► Map runtimes' figures, ground pictures
+////                         │     factory of the Map page's runtimes (one per tab)
 ////                         └── mist on 127.0.0.1:PORT ── web.handle ──► answer
 ////                                                           │ upgrade of a page
 ////                                                  websocket ── a runtime of that page, its own
+////                                                           │ a ground picture
+////                                                  ground_route ── asks the cache from the request's process
 ////                         │
 ////                   entry file published, URL printed
 //// ```
@@ -39,15 +44,25 @@
 ////   must not run) and when the key cannot be kept, whether the entry file
 ////   cannot be written or cannot be published (a key that cannot be kept must
 ////   not be served).
+//// - The Map page's zones are made once at the start from the terrain folder, the
+////   World table and the language file; a folder that cannot be listed, or a
+////   language entry that is damaged, leaves the page with no zone and the log
+////   says why. The tables and the language file are read once in `main`: a
+////   failure there is printed, and the page shows `World <id>` or no worlds.
+//// - A cache that dies is rebuilt together with the Map page's runtimes, whose
+////   sockets then close, so a page does not keep a picture's figures the new cache
+////   has not made.
 //// - A websocket's runtime is started only after the gate allows the upgrade,
 ////   so a refused handshake costs nothing; the runtime is stopped when the
 ////   socket closes.
 
 import envoy
 import genesis_prime/data/language_file.{type LanguageFile}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/world.{type World}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
+import genesis_prime/root/table_loader/server_table
 import gleam/bytes_tree
 import gleam/crypto
 import gleam/erlang/process.{type Pid, type Subject}
@@ -56,7 +71,7 @@ import gleam/http/response.{type Response}
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor
@@ -70,6 +85,7 @@ import tools/dashboard/container_follow
 import tools/dashboard/container_log
 import tools/dashboard/follow
 import tools/dashboard/ground_cache
+import tools/dashboard/ground_route
 import tools/dashboard/ground_zones.{type Zone}
 import tools/dashboard/host
 import tools/dashboard/log_lines
@@ -159,7 +175,7 @@ const default_port = 7700
 
 /// The pages of the dashboard, in the order of the navigation.
 pub fn pages() -> List(Page) {
-  [overview.page(), logs.page()]
+  [overview.page(), logs.page(), map.page()]
 }
 
 /// Reads the settings from the environment.
@@ -173,8 +189,8 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     genesis_home: table_folder.home(),
     client_fonts_folder: table_folder.client_files_path() <> "/UI/Fonts",
     terrain_folder: table_folder.terrain_path(),
-    worlds: [],
-    language: None,
+    worlds: worlds_from_tables(),
+    language: language_from_file(),
     picture_deadline_ms: 30_000,
     figures_deadline_ms: 30_000,
     stylesheet_folder: "dev/tools/dashboard",
@@ -187,6 +203,73 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     container_interval_ms: container_follow.interval_ms,
     container_call_deadline_ms: container_follow.call_deadline_ms,
   ))
+}
+
+/// The worlds of the server's tables, read once from the folder of the client's
+/// extracted tables. With no tables the Map page has no zone that shows a world,
+/// and the reason is printed.
+fn worlds_from_tables() -> List(World) {
+  case server_table.read(from: table_folder.path()) {
+    Ok(tables) -> world.all(tables)
+    Error(error) -> {
+      io.println_error(
+        "dashboard: the Map page has no worlds, the tables could not be read: "
+        <> store.describe(error),
+      )
+      []
+    }
+  }
+}
+
+/// The client's language file, read once. Without it the Map page names a world
+/// `World <id>`, and the reason is printed.
+fn language_from_file() -> Option(LanguageFile) {
+  case language_file.read_file(file: table_folder.language_path()) {
+    Ok(file) -> Some(file)
+    Error(failure) -> {
+      io.println_error(
+        "dashboard: the Map page has no world names, the language file could not be read: "
+        <> language_file.describe_failure(failure),
+      )
+      None
+    }
+  }
+}
+
+/// The zones of the Map page, made once: the asset folders of the terrain folder
+/// with the worlds that stand on them. A folder that cannot be listed or a
+/// language entry that is damaged leaves no zone, and the log says why.
+fn zones_of(settings: Settings) -> List(Zone) {
+  let found =
+    ground_zones.folders(terrain_folder: settings.terrain_folder)
+    |> result.map_error(fn(error) {
+      "the terrain folder "
+      <> settings.terrain_folder
+      <> " cannot be listed: "
+      <> simplifile.describe_error(error)
+    })
+    |> result.try(fn(folders) {
+      ground_zones.of(
+        worlds: settings.worlds,
+        folders:,
+        language: settings.language,
+      )
+      |> result.map_error(fn(refusal) {
+        "the language file refuses an entry: "
+        <> language_file.describe(refusal:)
+      })
+    })
+  case found {
+    Ok(zones) -> zones
+    Error(reason) -> {
+      runtime.log(
+        step.LogWarning,
+        "the dashboard's Map page has no zone, " <> reason,
+        step.no_one,
+      )
+      []
+    }
+  }
 }
 
 /// Starts the dashboard, linked to the caller: a new key, the entry file, the
@@ -206,6 +289,9 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let poller_name = process.new_name("dashboard_poller")
   let poller = process.named_subject(poller_name)
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
+  let ground_cache_name = process.new_name("dashboard_ground_cache")
+  let map_runtimes_name = process.new_name("dashboard_map_runtimes")
+  let zones = zones_of(settings)
   let updater_name = process.new_name("dashboard_updater_log")
   let launchd_name = process.new_name("dashboard_launchd_log")
   let server_name = process.new_name("dashboard_server_log")
@@ -221,7 +307,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     web.Context(
       gate:,
       pages: pages(),
-      zones: [],
+      zones:,
       read_file: fn(path) {
         simplifile.read_bits(path) |> result.replace_error(Nil)
       },
@@ -232,7 +318,20 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     mist.new(fn(request) {
       respond(
         context:,
-        served: Served(runtimes_name:, poller:, log_runtimes_name:, followers:),
+        served: Served(
+          runtimes_name:,
+          poller:,
+          log_runtimes_name:,
+          followers:,
+          ground_cache: ground_cache_name,
+          picture_deadline_ms: settings.picture_deadline_ms,
+          map_runtimes_name:,
+          map_start: map.Start(
+            zones:,
+            cache: ground_cache_name,
+            deadline_ms: settings.figures_deadline_ms,
+          ),
+        ),
         request:,
       )
     })
@@ -326,6 +425,27 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       )
       |> static_supervisor.supervised,
     )
+    |> static_supervisor.add(
+      static_supervisor.new(static_supervisor.RestForOne)
+      |> static_supervisor.restart_tolerance(intensity: 3, period: 5)
+      |> static_supervisor.add(ground_cache.supervised(
+        settings: ground_cache.Settings(
+          zones: list.map(zones, fn(zone) { zone.folder }),
+          make: ground_cache.from_folder(
+            terrain_folder: settings.terrain_folder,
+          ),
+        ),
+        name: ground_cache_name,
+      ))
+      |> static_supervisor.add(
+        lustre.factory(map.app())
+        |> factory_supervisor.restart_strategy(supervision.Temporary)
+        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
+        |> factory_supervisor.named(map_runtimes_name)
+        |> factory_supervisor.supervised,
+      )
+      |> static_supervisor.supervised,
+    )
     |> static_supervisor.add(mist.supervised(server))
     |> static_supervisor.start
   }
@@ -337,24 +457,20 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     Ok(#(owner, tree)) ->
       case secret.publish(pending) {
         Ok(Nil) ->
-          Ok(
-            Running(
-              gate:,
-              owner:,
-              runtimes: factory_supervisor.get_by_name(runtimes_name),
-              log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
-              poller:,
-              updater_log: followers.updater,
-              launchd_log: followers.launchd,
-              server_log: followers.server,
-              database_log: followers.database,
-              ground_cache: process.new_name("dashboard_ground_cache"),
-              map_runtimes: factory_supervisor.get_by_name(process.new_name(
-                "dashboard_map_runtimes",
-              )),
-              zones: [],
-            ),
-          )
+          Ok(Running(
+            gate:,
+            owner:,
+            runtimes: factory_supervisor.get_by_name(runtimes_name),
+            log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
+            poller:,
+            updater_log: followers.updater,
+            launchd_log: followers.launchd,
+            server_log: followers.server,
+            database_log: followers.database,
+            ground_cache: ground_cache_name,
+            map_runtimes: factory_supervisor.get_by_name(map_runtimes_name),
+            zones:,
+          ))
         Error(reason) -> {
           stop_tree(owner:, tree:)
           secret.discard(pending)
@@ -420,10 +536,13 @@ pub fn start_report(gate gate: Gate) -> Report {
 pub fn runtime_count(running running: Running) -> Int {
   factory_supervisor.count_children(running.runtimes)
   + factory_supervisor.count_children(running.log_runtimes)
+  + factory_supervisor.count_children(running.map_runtimes)
 }
 
 /// What the pages' runtimes are started with and where their factories are
-/// named: the Overview's by the poller, the Logs page's by the log followers.
+/// named: the Overview's by the poller, the Logs page's by the log followers, the
+/// Map page's by the zones and the cache; and what a request for a ground picture
+/// asks the cache with.
 type Served {
   Served(
     runtimes_name: process.Name(
@@ -440,6 +559,15 @@ type Served {
       ),
     ),
     followers: logs.Followers,
+    ground_cache: process.Name(ground_cache.Message),
+    picture_deadline_ms: Int,
+    map_runtimes_name: process.Name(
+      factory_supervisor.Message(
+        map.Start,
+        Subject(lustre.RuntimeMessage(map.Message)),
+      ),
+    ),
+    map_start: map.Start,
   )
 }
 
@@ -453,7 +581,15 @@ fn respond(
       response.map(answer, fn(body) {
         mist.Bytes(bytes_tree.from_bit_array(body))
       })
-    web.GroundPicture(_asset) -> panic as "the answer for a ground picture"
+    web.GroundPicture(asset) ->
+      response.map(
+        ground_route.serve(
+          cache: served.ground_cache,
+          asset:,
+          deadline_ms: served.picture_deadline_ms,
+        ),
+        fn(body) { mist.Bytes(bytes_tree.from_bit_array(body)) },
+      )
     web.Upgrade(upgraded_page) ->
       case upgraded_page.key {
         page.OverviewKey ->
@@ -468,7 +604,12 @@ fn respond(
             argument: served.followers,
             request:,
           )
-        page.MapKey -> panic as "the Map page's websocket"
+        page.MapKey ->
+          upgraded(
+            runtimes_name: served.map_runtimes_name,
+            argument: served.map_start,
+            request:,
+          )
       }
   }
 }
