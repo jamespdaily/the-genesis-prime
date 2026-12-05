@@ -116,7 +116,8 @@ pub type Cause {
 }
 
 /// A fact in a reading: never read, read at `read_ms` and fresh as of the
-/// reading, or last read at `read_ms` and stale since.
+/// reading, or last read at `read_ms` and stale since. The health report's
+/// `read_ms` is the time it last changed.
 pub type Section(a) {
   Never(reason: String)
   Fresh(value: a, read_ms: Int)
