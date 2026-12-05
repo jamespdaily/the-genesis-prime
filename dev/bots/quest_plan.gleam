@@ -24,6 +24,17 @@
 ////   `offered` to the log instead, which reads the server's own checks of the row (any flag,
 ////   level, exclusions, item) and the spawns of the landing world, and none left is
 ////   `Finished`: a bot with no quest left at its level ends as `Finished`, the same as a
+////   finished zone. The bot holds no items, so a quest that needs one is never taken, and it
+////   offers a quest whose giver has a spawn without checking its receiver's: a receiver with
+////   no spawn is set aside at the turn-in.
+//// - **Set aside.** With a zone family, a `Stop` that names a quest (a slot the bot has no
+////   action for, a quest with no giver, a departure with no terminal) is a `Pass` instead,
+////   and the bot's own passes (a halt of a step that names its quest) are folded by `sent`
+////   in the same way: `Log.aside` holds the quest, its slot and the words, once, in the
+////   order set aside. `open_quest` and `candidate` skip a quest in it whatever its state, so
+////   the plan goes on to the next quest it is offered. A set-aside quest stays in the
+////   server's log: the bot sends no abandon. A stop that names no quest, or the quest of an
+////   earlier pass, still ends the run, and a plan with no zone family keeps every stop.
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -37,9 +48,6 @@
 //// departure with no terminal is a `Stop`; the spawns a creature stands at are the bot's
 //// to check.
 
-///   finished zone. The bot holds no items, so a quest that needs one is never taken, and it
-///   offers a quest whose giver has a spawn without checking its receiver's: a receiver with
-///   no spawn is a recorded stop at the turn-in.
 import bots/bot_frames
 import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/collect_source
@@ -338,7 +346,14 @@ pub opaque type Log {
     departed: Bool,
     level: Int,
     items: Set(Int),
+    aside: List(Aside),
   )
+}
+
+/// A quest the bot set aside: the slot it could not play (none when the reason names no
+/// slot) and the reason in words.
+pub type Aside {
+  Aside(quest_id: Int, slot: Option(Int), reason: String)
 }
 
 type Held {
@@ -401,6 +416,9 @@ pub type Action {
   TurnIn(quest_id: Int, receivers: List(Int))
   /// Read again for what the server has yet to tell.
   AwaitUpdate(awaiting: Awaiting)
+  /// Set the quest aside: it is neither worked on nor offered again, and the plan goes on to
+  /// the next quest it is offered.
+  Pass(quest_id: Int, slot: Option(Int), reason: String)
   /// The run is over: the departure arrived.
   Finished
   /// The run cannot go on.
@@ -430,6 +448,7 @@ pub fn new() -> Log {
     departed: False,
     level: 1,
     items: set.new(),
+    aside: [],
   )
 }
 
@@ -545,7 +564,20 @@ pub fn sent(log log: Log, action action: Action) -> Log {
       _ -> log.reads_since_told
     },
     departure_sent: log.departure_sent || is_departure(action:),
+    aside: case action {
+      Pass(quest_id:, slot:, reason:) ->
+        case is_set_aside(log:, quest_id:) {
+          True -> log.aside
+          False -> list.append(log.aside, [Aside(quest_id:, slot:, reason:)])
+        }
+      _ -> log.aside
+    },
   )
+}
+
+/// Whether the bot set the quest aside.
+fn is_set_aside(log log: Log, quest_id quest_id: Int) -> Bool {
+  list.any(log.aside, fn(set_aside) { set_aside.quest_id == quest_id })
 }
 
 fn is_departure(action action: Action) -> Bool {
@@ -561,9 +593,15 @@ fn is_departure(action action: Action) -> Bool {
     | DestroyTurret(..)
     | TurnIn(..)
     | AwaitUpdate(..)
+    | Pass(..)
     | Finished
     | Stop(..) -> False
   }
+}
+
+/// The quests the bot set aside, in the order it set them aside.
+pub fn aside(log log: Log) -> List(Aside) {
+  log.aside
 }
 
 /// The quests of the log in the order they were told.
@@ -612,17 +650,29 @@ pub fn next(sources sources: Sources, log log: Log) -> Action {
     when: log.departed && option.is_none(sources.zone_family),
     return: Finished,
   )
-  case list.find_map(log.quests, fn(held) { open_quest(sources:, held:) }) {
+  let action = case
+    list.find_map(log.quests, fn(held) { open_quest(sources:, log:, held:) })
+  {
     Ok(action) -> action
     Error(Nil) -> after_the_open_quests(sources:, log:)
   }
+  case action {
+    Stop(reason:) if log.departed -> passing_a_stop(log:, reason:)
+    _ -> action
+  }
 }
 
-/// The action for a quest that is Accepted or Achieved; none for another state.
+/// The action for a quest that is Accepted or Achieved and not set aside; none for another
+/// state.
 fn open_quest(
   sources sources: Sources,
+  log log: Log,
   held held: Held,
 ) -> Result(Action, Nil) {
+  use <- bool.guard(
+    when: is_set_aside(log:, quest_id: held.quest_id),
+    return: Error(Nil),
+  )
   case held.state {
     Accepted -> Ok(work_on(sources:, held:))
     Achieved -> Ok(finish(sources:, quest_id: held.quest_id))
@@ -630,8 +680,92 @@ fn open_quest(
   }
 }
 
-/// The action for the first open slot of an accepted quest, or the wait for its state
-/// when every required slot is credited.
+/// Past the landing, a stop that names a quest and a slot or none is the pass that sets that
+/// quest aside, with the stop's words, so the plan goes on to the next quest it is offered.
+/// A stop that names no quest, or one already set aside (which would pass it again), stands.
+fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
+  let named = case reason {
+    NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
+      Some(#(quest_id, None))
+    UnhandledObjective(quest_id:, slot:, ..)
+    | NoCollectSource(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    NoNextQuest | UnreadableCheck(..) -> None
+  }
+  case named {
+    Some(#(quest_id, slot)) ->
+      case is_set_aside(log:, quest_id:) {
+        True -> Stop(reason)
+        False -> Pass(quest_id:, slot:, reason: describe(reason:))
+      }
+    None -> Stop(reason)
+  }
+}
+
+/// The quest an action works on and the slot it works at (none for an action on the quest as
+/// a whole); none for an action that names no quest, and for a pass, which already sets one
+/// aside.
+pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
+  case action {
+    Visit(quest_id:, slot:, ..)
+    | Talk(quest_id:, slot:, ..)
+    | UseUnit(quest_id:, slot:, ..)
+    | Press(quest_id:, slot:, ..)
+    | Project(quest_id:, slot:, ..)
+    | Slay(quest_id:, slot:, ..)
+    | DestroyTurret(quest_id:, slot:, ..)
+    | Depart(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    Accept(quest_id:, ..)
+    | TurnIn(quest_id:, ..)
+    | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
+    AwaitUpdate(Grant) | Pass(..) | Finished | Stop(..) -> None
+  }
+}
+
+/// The pass that sets the action's quest aside for these words, at the action's slot; none for
+/// an action that names no quest.
+pub fn passing(action action: Action, reason reason: String) -> Option(Action) {
+  option.map(named(action:), fn(at) {
+    Pass(quest_id: at.0, slot: at.1, reason:)
+  })
+}
+
+/// The words of the reason a plan ends in a stop, which a pass records for the quest it sets
+/// aside.
+pub fn describe(reason reason: Reason) -> String {
+  case reason {
+    UnreadableCheck(why:) -> "the accept checks cannot be made: " <> why
+    NoGiver(quest_id:) -> "no creature gives quest " <> int.to_string(quest_id)
+    UnhandledObjective(quest_id:, slot:, type_number:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is an objective of type "
+      <> int.to_string(type_number)
+      <> ", which the bot has no action for"
+    NoCollectSource(quest_id:, slot:, class:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " collects an item the server gives no source for: "
+      <> class
+    UnknownQuest(quest_id:) ->
+      "the tables hold no row of quest "
+      <> int.to_string(quest_id)
+      <> " or of one of its objectives"
+    NoTerminal(quest_id:) ->
+      "no terminal of the departure of quest "
+      <> int.to_string(quest_id)
+      <> " lands where its receiver is"
+    NoNextQuest -> "no quest is open, granted or eligible"
+  }
+}
+
+/// The action for the first open slot of an accepted quest. With none open and reachable, the
+/// turn-in when every required slot is done, which is the state the client reads as Achieved
+/// (`0x1405fbc40`) whether or not the server tells it, and the wait for its state when a
+/// required slot is open but not yet reachable.
 fn work_on(sources sources: Sources, held held: Held) -> Action {
   case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
     Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
@@ -657,7 +791,11 @@ fn work_on(sources sources: Sources, held held: Held) -> Action {
             objective:,
             stored: stored(slot),
           )
-        Error(Nil) -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+        Error(Nil) ->
+          case quest_row.every_objective_is_done(quest:, done:) {
+            True -> finish(sources:, quest_id: held.quest_id)
+            False -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+          }
       }
     }
   }
@@ -735,6 +873,7 @@ fn candidate(
   use eligible <- result_or_stop(offered)
   let eligible =
     eligible
+    |> list.filter(fn(row) { !is_set_aside(log:, quest_id: row.id) })
     |> list.sort(fn(left, right) {
       case int.compare(left.preq_level, right.preq_level) {
         order.Eq -> int.compare(left.id, right.id)
@@ -821,6 +960,7 @@ fn unplayable(
           | Depart(..)
           | TurnIn(..)
           | AwaitUpdate(..)
+          | Pass(..)
           | Finished -> Error(Nil)
         }
       })
@@ -1240,7 +1380,7 @@ fn brought(
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
-    Finished | Stop(..) -> True
+    Pass(..) | Finished | Stop(..) -> True
   }
 }
 

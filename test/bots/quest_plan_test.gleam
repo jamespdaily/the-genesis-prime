@@ -5,10 +5,10 @@
 //// each test.
 
 import bots/quest_plan.{
-  type Action, Accept, Accepted, Achieved, AwaitUpdate, Completed, Depart,
-  DestroyTurret, Exhausted, Finished, Grant, NoCollectSource, NoGiver,
-  NoNextQuest, NoTerminal, Press, Project, ReadAgain, Slay, StateOf, Stop, Talk,
-  TurnIn, UnhandledObjective, UseUnit, Visit,
+  type Action, type Aside, Accept, Accepted, Achieved, Aside, AwaitUpdate,
+  Completed, Depart, DestroyTurret, Exhausted, Finished, Grant, NoCollectSource,
+  NoGiver, NoNextQuest, NoTerminal, Pass, Press, Project, ReadAgain, Slay,
+  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseUnit, Visit,
 }
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
@@ -24,6 +24,7 @@ import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -51,19 +52,11 @@ fn holding(
   ]
 }
 
-/// The slot of the action's quest the action works on, none for an action of no slot.
+/// The quest and the slot the action works on, none for an action of no slot.
 fn slot_of(action action: Action) -> Result(#(Int, Int), Nil) {
-  case action {
-    Visit(quest_id:, slot:, ..)
-    | Talk(quest_id:, slot:, ..)
-    | UseUnit(quest_id:, slot:, ..)
-    | Press(quest_id:, slot:, ..)
-    | Project(quest_id:, slot:, ..)
-    | Slay(quest_id:, slot:, ..)
-    | DestroyTurret(quest_id:, slot:, ..)
-    | Depart(quest_id:, slot:, ..) -> Ok(#(quest_id, slot))
-    Accept(..) | TurnIn(..) | AwaitUpdate(..) | Finished | Stop(..) ->
-      Error(Nil)
+  case quest_plan.named(action:) {
+    Some(#(quest_id, Some(slot))) -> Ok(#(quest_id, slot))
+    Some(#(_, None)) | None -> Error(Nil)
   }
 }
 
@@ -325,8 +318,12 @@ fn string_of(action action: Action) -> String {
     Accept(quest_id:, ..) -> "an accept of " <> int.to_string(quest_id)
     Visit(..) | Talk(..) | UseUnit(..) | Press(..) | Project(..) | Slay(..) ->
       "a slot's action"
-    DestroyTurret(..) | Depart(..) | TurnIn(..) | AwaitUpdate(..) | Finished ->
-      "an action"
+    DestroyTurret(..)
+    | Depart(..)
+    | TurnIn(..)
+    | AwaitUpdate(..)
+    | Pass(..)
+    | Finished -> "an action"
   }
 }
 
@@ -534,6 +531,46 @@ pub fn a_finished_quest_is_turned_in_or_awaited_by_its_receivers_test() -> Nil {
     == AwaitUpdate(StateOf(10_513))
 }
 
+/// The frames of a held quest with these slots credited as done.
+fn holding_done(quest quest: Int, slots slots: List(Int)) -> List(Frame) {
+  holding(
+    quest:,
+    credits: list.map(slots, fn(slot) { #(slot, done_progress(quest:, slot:)) }),
+  )
+}
+
+pub fn an_accepted_quest_whose_required_slots_are_all_done_is_turned_in_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The client reads a stored Accepted quest as Achieved once every objective without flag
+  // 0x20 is done, and a quest with no objective at once (`0x1405fbc40`; `quest_view.state`),
+  // and the server turns it in on that reading (`quest_turn_in.row_and_state`), so it tells
+  // no 0x35C for it and a plan that waits for one waits for ever.
+  // Quest2 6142 has all six objective columns 0; Creature2 questIdReceive: 26084, 32926 and
+  // 47076 take it.
+  let achieved = plan(frames: [quest_plan_support.told(quest: 6142, state: 2)])
+  let assert TurnIn(quest_id: 6142, receivers:) = achieved
+    as "an Achieved quest is turned in at its receivers"
+  assert receivers == [26_084, 32_926, 47_076]
+  assert plan(frames: holding(quest: 6142, credits: [])) == achieved
+    as "an Accepted quest with no objective gives the turn-in an Achieved one gets, not a wait"
+  // Quest2 5868 holds three objectives, flags 0, 3 and 40 (0x28: optional): slots 0 and 1
+  // done, slot 2 never credited. Creature2 26072, 26199, 26200 and 30240 take it.
+  assert plan(frames: holding_done(quest: 5868, slots: [0, 1]))
+    == TurnIn(5868, [26_072, 26_199, 26_200, 30_240])
+    as "the optional slot left open does not keep an Accepted quest from its turn-in"
+  // Quest2 10525 holds six required objectives and Creature2 73421 takes it: with the sixth
+  // open its action is asked, with all six credited it is turned in.
+  assert slot_of(
+      action: plan(frames: holding_done(quest: 10_525, slots: [0, 1, 2, 3, 4])),
+    )
+    == Ok(#(10_525, 5))
+    as "one required slot still open gives that slot's action"
+  assert plan(frames: holding_done(quest: 10_525, slots: [0, 1, 2, 3, 4, 5]))
+    == TurnIn(10_525, [73_421])
+    as "every required slot done is the turn-in"
+}
+
 pub fn a_quest_that_needs_a_mention_mentions_it_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
@@ -638,6 +675,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     | Depart(..)
     | TurnIn(..)
     | AwaitUpdate(..)
+    | Pass(..)
     | Finished
     | Stop(..) -> Error(Nil)
   }
@@ -1207,6 +1245,226 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
     )
     == Stop(NoNextQuest)
     as "with no zone family the same quests, no departure heard, are a stop"
+}
+
+/// The log of the Exile at level 3 that departed from 10528 and completed it and 3480, its wait
+/// for the next grant out: the log of the Engineer's baseline row at its stop.
+fn engineer_after_3480() -> quest_plan.Log {
+  departed_from_10528()
+  |> quest_plan.hear(frames: [
+    quest_plan_support.told(quest: 10_528, state: 3),
+    quest_plan_support.told(quest: 3480, state: 1),
+    quest_plan_support.told(quest: 3480, state: 3),
+  ])
+  |> quest_plan.with_level(level: 3)
+  |> after_quiet_reads(
+    action: AwaitUpdate(Grant),
+    reads: quest_plan.awaiting_reads + 1,
+  )
+}
+
+/// The quest an action is for, none for an action that names no quest: a pass is for the quest
+/// it sets aside.
+fn quest_of(action action: Action) -> Result(Int, Nil) {
+  case action, quest_plan.named(action:) {
+    Pass(quest_id:, ..), _ -> Ok(quest_id)
+    _, Some(#(quest_id, _)) -> Ok(quest_id)
+    _, None -> Error(Nil)
+  }
+}
+
+/// The quests the plan passes over before it asks for an action that is no pass, in order, and
+/// that action; the log folds each pass as the bot does (`sent`).
+fn after_the_passes(
+  sources sources: quest_plan.Sources,
+  log log: quest_plan.Log,
+  budget budget: Int,
+) -> #(List(Aside), Action) {
+  assert budget > 0 as "the plan passed over more quests than the tables hold"
+  case quest_plan.next(sources:, log:) {
+    Pass(quest_id:, slot:, reason:) as pass -> {
+      let #(passed, action) =
+        after_the_passes(
+          sources:,
+          log: quest_plan.sent(log:, action: pass),
+          budget: budget - 1,
+        )
+      #([Aside(quest_id:, slot:, reason:), ..passed], action)
+    }
+    action -> #([], action)
+  }
+}
+
+pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
+  // deadline: 30 s measured: the planner over the fixture tables, a row at a time
+  use <- owned_test.run(120_000)
+  // Quest2 3667 holds QuestObjective 4770, type 5 with no linked creature (`table_rows --
+  // Quest2 3667`): the plan cannot play it. A quest it set aside stays in the server's log, so
+  // the plan's own rule is that the aside list, not the quest's state, keeps it from being
+  // taken again.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let set_aside =
+    Pass(
+      3667,
+      Some(0),
+      "quest 3667 slot 0 is an objective of type 5, which the bot has no action for",
+    )
+  // Each row: what the server told of 3667 and of another quest after 3480 was completed, and
+  // the quest `next` is for: the open one, or none open (the accept of another quest).
+  let rows = [
+    #("never told", [], Error(Nil)),
+    #(
+      "told Accepted",
+      [quest_plan_support.told(quest: 3667, state: 1)],
+      Error(Nil),
+    ),
+    #(
+      "told Achieved",
+      [quest_plan_support.told(quest: 3667, state: 2)],
+      Error(Nil),
+    ),
+    #(
+      "told Accepted, and 3089 open after it",
+      [
+        quest_plan_support.told(quest: 3667, state: 1),
+        ..holding(quest: 3089, credits: [])
+      ],
+      Ok(3089),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, frames, open) = row
+    let log =
+      engineer_after_3480()
+      |> quest_plan.hear(frames:)
+      |> quest_plan.sent(action: set_aside)
+    let action = quest_plan.next(sources:, log:)
+    assert quest_of(action:) != Ok(3667)
+      as { label <> ": 3667 is set aside, so it is not worked on or offered" }
+    case open {
+      Ok(quest) -> {
+        assert quest_of(action:) == Ok(quest)
+          as { label <> ": the next open quest is worked on" }
+        Nil
+      }
+      Error(Nil) -> {
+        let assert Accept(..) = action
+          as { label <> ": with none open the plan accepts another quest" }
+        Nil
+      }
+    }
+  })
+  // `offered` is the server's own check and holds no aside list: the same log still offers the
+  // quest the plan skips.
+  let log =
+    engineer_after_3480()
+    |> quest_plan.sent(action: set_aside)
+  assert offered(log:, quest: 3667) == Ok(Nil)
+    as "the server would still accept 3667; the plan's aside list is what skips it"
+}
+
+pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left_is_a_finish_test() -> Nil {
+  // deadline: 60 s measured: the planner over the fixture tables and a scan of every quest
+  use <- owned_test.run(180_000)
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let log = engineer_after_3480()
+  // Before: `Stop(UnhandledObjective(3667, 0, 5))` (baseline row 4). QuestObjective 4770 is of
+  // type 5, and no creature links quest 3667's slot 0.
+  let assert Pass(quest_id: 3667, slot: Some(0), reason:) =
+    quest_plan.next(sources:, log:)
+    as "the lowest offered quest has a slot no action fits: it is passed over, not a stop"
+  assert reason
+    == "quest 3667 slot 0 is an objective of type 5, which the bot has no action for"
+  // The calls after it pass over each quest that cannot be played and take the first of the
+  // offered rows (preq_level, then id) that can: the quests offered before it are exactly the
+  // ones passed over.
+  let #(passed, taken) = after_the_passes(sources:, log:, budget: 400)
+  let assert Accept(quest_id: taken, ..) = taken
+    as "the first offered quest whose slots all have actions is accepted"
+  let offered_in_order =
+    quest2.all(tables)
+    |> list.sort(fn(left, right) {
+      case int.compare(left.preq_level, right.preq_level) {
+        order.Eq -> int.compare(left.id, right.id)
+        other -> other
+      }
+    })
+    |> list.filter(fn(row) { offered(log:, quest: row.id) == Ok(Nil) })
+    |> list.map(fn(row) { row.id })
+  assert list.take_while(offered_in_order, fn(id) { id != taken })
+    == list.map(passed, fn(aside) { aside.quest_id })
+    as "every quest offered before the one taken was passed over, in order"
+  assert list.contains(offered_in_order, taken)
+  // Every offered quest set aside leaves nothing to take: the plan is finished, not stopped.
+  let everyone_aside =
+    list.fold(offered_in_order, log, fn(log, quest_id) {
+      quest_plan.sent(
+        log:,
+        action: Pass(quest_id, None, "set aside by the test"),
+      )
+    })
+  assert quest_plan.next(sources:, log: everyone_aside) == Finished
+    as "no offered quest left is a finish, never a stop"
+  // Without the plan past the landing every stop stands: no zone family (the same quest held),
+  // and a zone family before the departure.
+  let held = holding(quest: 3667, credits: [])
+  assert plan(frames: held) == Stop(UnhandledObjective(3667, 0, 5))
+    as "with no zone family the held quest is a stop"
+  assert quest_plan.next(sources:, log: quest_plan_support.heard(frames: held))
+    == Stop(UnhandledObjective(3667, 0, 5))
+    as "with a zone family and no departure heard the held quest is a stop"
+  assert quest_plan.next(
+      sources: quest_plan_support.sources(),
+      log: history(quests: [10_513, 10_528]),
+    )
+    == Stop(NoNextQuest)
+    as "with no zone family and nothing to take the plan stops"
+}
+
+pub fn the_aside_list_keeps_quest_slot_and_words_once_in_the_order_set_aside_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  let first = Pass(3667, Some(0), "quest 3667 slot 0 is an objective of type 5")
+  let second = Pass(5868, None, "no spawn row of Creature2 26072")
+  let log =
+    quest_plan_support.heard(frames: [])
+    |> quest_plan.sent(action: first)
+    |> quest_plan.sent(action: second)
+  assert quest_plan.aside(log:)
+    == [
+      Aside(3667, Some(0), "quest 3667 slot 0 is an objective of type 5"),
+      Aside(5868, None, "no spawn row of Creature2 26072"),
+    ]
+    as "each quest once, in the order set aside, a halt that names no slot holding none"
+  // The same quest again keeps the first entry and its words, and the order.
+  let again =
+    log
+    |> quest_plan.sent(action: Pass(
+      3667,
+      Some(1),
+      "another reason for the same quest",
+    ))
+    |> quest_plan.sent(action: second)
+  assert quest_plan.aside(log: again) == quest_plan.aside(log:)
+    as "a quest set aside twice is one entry, with the words it was first set aside with"
+  // A quest state told later (the server's news of the quest) takes nothing out of the list.
+  let told_later =
+    quest_plan.hear(log:, frames: [
+      quest_plan_support.told(quest: 3667, state: 1),
+      quest_plan_support.told(quest: 5868, state: 3),
+    ])
+  assert quest_plan.aside(log: told_later) == quest_plan.aside(log:)
+    as "hearing the quest's state does not set it aside again or remove it"
 }
 
 pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> Nil {
