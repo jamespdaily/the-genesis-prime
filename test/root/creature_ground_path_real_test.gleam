@@ -6,7 +6,7 @@
 
 import data/world/terrain_support
 import envoy
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain.{type Ground}
@@ -14,7 +14,6 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_ground_path
-import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/creature/spawn_ground
 import gleam/bool
@@ -193,10 +192,22 @@ fn one_if(when when: Bool) -> Int {
   0
 }
 
-/// A started creature of the world database: its stored row, the place the row records and the spawn the
-/// content load made of it.
+/// What the tests read of the spawn the content load made of a started creature. The whole spawn is not kept:
+/// the real world is held in one persistent term for the run, and 32,000 spawns, with their combat values and
+/// bases, filled most of a gigabyte of it.
+type Loaded {
+  Loaded(
+    place: Place,
+    level: Int,
+    creature_id: Creature2Id,
+    display_info_id: Int,
+  )
+}
+
+/// A started creature of the world database: its stored row, the place the row records and what the content
+/// load made of it.
 type Started {
-  Started(row: Row, retail: Place, loaded: Spawn)
+  Started(row: Row, retail: Place, loaded: Loaded)
 }
 
 /// Every started stored creature of every world, each world's ground (the one the load keeps) and the places
@@ -226,7 +237,16 @@ fn real() -> Real {
         use world <- result.try(dict.get(spawns, row.world_id))
         use loaded <- result.try(dict.get(world.by_id, row.id))
         use retail <- result.map(spawn.row_place(row:))
-        Started(row:, retail:, loaded:)
+        Started(
+          row:,
+          retail:,
+          loaded: Loaded(
+            place: loaded.place,
+            level: loaded.level,
+            creature_id: loaded.creature_id,
+            display_info_id: loaded.display_info_id,
+          ),
+        )
       }),
       grounds: dict.from_list(
         list.map(worlds, fn(world_id) {
@@ -408,14 +428,19 @@ pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
     list.filter(real.started, fn(started) {
       start_place.y(started.loaded.place) != started.row.y
     })
+  let lifted_far =
+    list.count(moved, fn(started) {
+      float.absolute_value(start_place.y(started.loaded.place) -. started.row.y)
+      >. 0.25
+    })
   let beyond_reach =
     list.filter(moved, fn(started) {
       result.is_error(within_reach(real:, started:))
     })
   assert list.is_empty(beyond_reach)
     as "a creature whose row is not within 2 of its ground, or has none, keeps the row's y"
-  assert list.length(moved) > 5000
-    as "the creatures above the ground by more than the world data's own rounding are put on it"
+  assert lifted_far > 7000
+    as "the creatures more than 0.25 off the ground, within 2 of it, are put on it"
 }
 
 /// The creatures more than 2 above their ground, more than 2 below it, with no ground under them, placed on a
@@ -457,19 +482,23 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
       )
     })
   let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
-  assert count(spawn_ground.FarAbove) == 5632
+  assert list.length(standings) == 42_442
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows)"
+  assert count(spawn_ground.FarAbove) == 5395
     as "creatures more than 2 above their ground"
-  assert count(spawn_ground.FarBelow) == 3630
+  assert count(spawn_ground.FarBelow) == 3485
     as "creatures more than 2 below their ground"
-  assert count(spawn_ground.NoGroundHere) == 325
+  assert count(spawn_ground.NoGroundHere) == 185
     as "creatures with no ground under them"
   assert list.count(real.started, fn(started) {
       started.row.world_object_id != 0
     })
-    == 393
-    as "creatures placed on a prop (a world object id the row names)"
-  assert count(spawn_ground.OnAProp) == 0
+    == 412
+    as "creatures placed on a prop (a world object id the row names), whatever their height"
+  assert count(spawn_ground.OnAProp) == 324
     as "creatures within 2 of their ground that stand on a prop"
-  assert count(spawn_ground.OverAUnit) == 46
+  assert count(spawn_ground.OverAUnit) == 122
     as "creatures within 2 of their ground that stand over another started unit"
+  assert count(spawn_ground.OnTheGround) == 32_931
+    as "creatures within 2 of their ground that are put on it"
 }

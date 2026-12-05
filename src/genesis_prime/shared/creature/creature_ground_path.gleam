@@ -40,7 +40,7 @@ pub type Height =
 
 /// How far off the ground an end may be: the client lifts a unit to the ground within 2 of it
 /// (`unit.ground_lift`).
-const lift_reach = 2.0
+pub const lift_reach = 2.0
 
 /// How far the path may leave the ground between two via points [guess: the client names none].
 const tolerance = 1.0
@@ -231,22 +231,28 @@ pub fn put_on_the_ground(height height: Height, place place: Place) -> Place {
   |> result.unwrap(place)
 }
 
+/// How far the place is above the ground under it (below it, a negative number); no ground under it is
+/// an error.
+pub fn above_the_ground(
+  height height: Height,
+  place place: Place,
+) -> Result(Float, NoGround) {
+  height(start_place.x(place), start_place.z(place))
+  |> result.map(fn(ground) { start_place.y(place) -. ground })
+}
+
 /// Whether the place is within 2 of the ground under it; no ground under it is not.
 pub fn on_the_ground(height height: Height, place place: Place) -> Bool {
-  height(start_place.x(place), start_place.z(place))
-  |> result.map(fn(ground) {
-    float.absolute_value(start_place.y(place) -. ground) <=. lift_reach
-  })
+  above_the_ground(height:, place:)
+  |> result.map(fn(above) { float.absolute_value(above) <=. lift_reach })
   |> result.unwrap(False)
 }
 
 /// The place put on the ground under it when it is within 2 of it (`on_the_ground`); the place as it
 /// is when it is farther off or has no ground under it.
-pub fn stand_on_the_ground(
-  height _height: Height,
-  place place: Place,
-) -> Place {
-  place
+pub fn stand_on_the_ground(height height: Height, place place: Place) -> Place {
+  use <- bool.guard(when: !on_the_ground(height:, place:), return: place)
+  put_on_the_ground(height:, place:)
 }
 
 /// The samples between `first` and `last` that Douglas-Peucker keeps: the one farthest from
