@@ -11,6 +11,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import tools/dashboard/access
+import tools/dashboard/page as dashboard_page
 import tools/dashboard/web
 import tools/dashboard_support
 import tools/owned_test
@@ -54,6 +55,12 @@ pub fn the_key_rides_in_the_path_and_no_answer_sets_a_cookie_or_can_be_cached_or
   assert page.status == 200
   assert string.contains(result_text(page.body), "lustre-server-component")
   assert_private(page, "the entry page")
+
+  // The same body carries the theme toggle and the script that restores the
+  // choice, under the same headers and with no cookie.
+  assert string.contains(result_text(page.body), "class=\"theme-toggle\"")
+  assert string.contains(result_text(page.body), dashboard_page.theme_script)
+  assert response.get_header(page, "set-cookie") == Error(Nil)
 
   // Every route lives under the prefix: with it the route answers (the
   // websocket upgrades), without it the one refusal. No answer sets a cookie.

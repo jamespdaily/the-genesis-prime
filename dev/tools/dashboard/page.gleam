@@ -7,6 +7,9 @@
 ////   document (`style.css`, not `/style.css`), so it stays under the key
 ////   prefix the document was opened at.
 //// - A view names colours and fonts only by the roles `palette.css` defines.
+//// - The page follows the system's light or dark setting. The button at the
+////   right of the title bar switches it, and `theme_script` keeps the choice
+////   in the browser's storage.
 
 import gleam/list
 import gleam/string
@@ -47,6 +50,35 @@ pub fn runtime_path(page: Page) -> String {
   }
 }
 
+/// The script that restores the person's light or dark choice before the page
+/// paints and switches it when the toggle is clicked. It sets `data-theme` on
+/// the document element, which `palette.css` turns into a colour scheme. Every
+/// access to the browser's storage is inside `try`, because a browser that blocks
+/// storage throws on a read and on a write, and then the choice lasts only for
+/// the visit. Only "light" and "dark" are taken from storage.
+pub const theme_script =
+  "(function () {
+  var root = document.documentElement;
+  try {
+    var saved = localStorage.getItem(\"genesis-theme\");
+    if (saved === \"light\" || saved === \"dark\") {
+      root.setAttribute(\"data-theme\", saved);
+    }
+  } catch (error) {}
+  document.addEventListener(\"click\", function (event) {
+    if (!(event.target instanceof Element) || !event.target.closest(\".theme-toggle\")) {
+      return;
+    }
+    var shown = root.getAttribute(\"data-theme\") ||
+      (matchMedia(\"(prefers-color-scheme: dark)\").matches ? \"dark\" : \"light\");
+    var next = shown === \"dark\" ? \"light\" : \"dark\";
+    root.setAttribute(\"data-theme\", next);
+    try {
+      localStorage.setItem(\"genesis-theme\", next);
+    } catch (error) {}
+  });
+})();"
+
 /// The document served for `current`: its runtime connects to the page's own
 /// runtime path.
 pub fn document(pages pages: List(Page), current current: Page) -> String {
@@ -58,6 +90,7 @@ pub fn document(pages pages: List(Page), current current: Page) -> String {
         attribute.content("width=device-width, initial-scale=1"),
       ]),
       html.title([], "Genesis Prime - " <> current.title),
+      html.script([], theme_script),
       html.link([
         attribute.rel("stylesheet"),
         attribute.href(relative_link("/palette.css")),
@@ -73,6 +106,14 @@ pub fn document(pages pages: List(Page), current current: Page) -> String {
         html.header([attribute.class("bar")], [
           html.span([attribute.class("brand")], [html.text("Genesis Prime")]),
           navigation(pages:, current:),
+          html.button(
+            [
+              attribute.type_("button"),
+              attribute.class("theme-toggle"),
+              attribute.title("Switch between the light and the dark theme"),
+            ],
+            [html.text("Light / dark")],
+          ),
         ]),
         html.main([attribute.class("page")], [
           server_component.element(
