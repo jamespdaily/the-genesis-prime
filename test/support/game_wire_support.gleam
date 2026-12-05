@@ -557,7 +557,7 @@ fn two_players_enter_reading(
     game_client.next(game: second, have: second_have)
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
-    game_client.next(game: first, have: first_have)
+    next_player_create(game: first, have: first_have)
   // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
   // enters. Whether that start reaches the first before or after the map's create of the second
   // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
