@@ -1,7 +1,7 @@
 //// The Overview page: a card for the play service, the play database, the
-//// updater, the live lock and the server's health, each saying its state in
-//// words and in the role that state deserves, as of the latest reading the
-//// poller sent.
+//// updater, the live lock, the server's health and the soak run (Bots), each
+//// saying its state in words and in the role that state deserves, as of the
+//// latest reading the poller sent.
 ////
 //// ```text
 //// poller (host) ──Reading──► runtime (one per tab) ──view──► tab
@@ -18,6 +18,14 @@
 ////   role; a measurement the report has no value for (the first report's busy
 ////   share, a report with no log counts) is idle. Units and the largest whole
 ////   unit of a duration are a guess.
+//// - The Bots card is read-only: it holds no button, form, input or link. Its
+////   states are starting (plain text), running (ok), silent (warn: the run holds
+////   the lock and its memory line is old), finished (ok), stopped (idle: the
+////   launcher stopped the run for a live session or a signal, which is not a
+////   failure), failed and ended without a record (bad), and no soak run on this
+////   host (idle). The last result is the run that ended, with its length, alarm
+////   kinds, early bot ends and memory. A cooldown is shown rounded up to the
+////   minute.
 //// - A state's role is the palette's: green for measurements, amber and red
 ////   for state only. Which state has which role is a guess: a state that needs
 ////   a person to act (a stopped server, a lock whose owner is gone) is bad, a
@@ -42,6 +50,9 @@ import tools/dashboard/host_reading.{
 }
 import tools/dashboard/page.{type Page, OverviewKey, Page}
 import tools/dashboard/read_poll
+import tools/dashboard/soak_reading.{
+  type Bots, type End, type Outcome, type Standing,
+}
 import tools/dashboard/subscription
 
 /// What the Overview holds: the latest reading, once there is one.
@@ -110,6 +121,7 @@ pub fn view(model: Model) -> Element(Message) {
     #("Updater", updater),
     #("Live lock", live_lock),
     #("Health", health),
+    #("Bots", bots),
   ]
   html.section([], [
     html.h2([], [html.text("Overview")]),
@@ -284,6 +296,147 @@ fn health(reading: Reading) -> List(Element(Message)) {
       Shown(duration_words(report.uptime_ms), RoleData, None)
     }),
   ]
+}
+
+fn bots(reading: Reading) -> List(Element(Message)) {
+  [
+    fact(reading, "Soak run", reading.bots, fn(bots: Bots) {
+      case bots {
+        soak_reading.NoSoak -> Shown("no soak run on this host", RoleIdle, None)
+        soak_reading.Soak(standing:, ..) -> standing_shown(standing)
+      }
+    }),
+    fact(reading, "Last result", reading.bots, fn(bots: Bots) {
+      case bots {
+        soak_reading.Soak(standing: soak_reading.Ended(outcome:), ..)
+        | soak_reading.Soak(last: Some(outcome), ..) -> result_shown(outcome)
+        soak_reading.NoSoak | soak_reading.Soak(..) ->
+          Shown("no earlier run", RoleIdle, None)
+      }
+    }),
+    fact(reading, "Cooldown", reading.bots, fn(bots: Bots) {
+      case bots {
+        soak_reading.Soak(cooldown_left_s: Some(seconds), ..) ->
+          Shown(left_words(seconds), RoleIdle, None)
+        soak_reading.NoSoak | soak_reading.Soak(..) ->
+          Shown("none", RoleIdle, None)
+      }
+    }),
+    fact(reading, "Soak last line", reading.bots, fn(bots: Bots) {
+      case bots {
+        soak_reading.Soak(last_line:, ..) if last_line != "" ->
+          Shown(last_line, RolePlain, None)
+        soak_reading.NoSoak | soak_reading.Soak(..) ->
+          Shown("no log line", RoleIdle, None)
+      }
+    }),
+  ]
+}
+
+/// How the soak run stands: its state in words, and for a run going or ended its
+/// run, its memory and the age of its last memory line, or how it ended.
+fn standing_shown(standing: Standing) -> Shown {
+  case standing {
+    soak_reading.Starting -> Shown("starting", RolePlain, None)
+    soak_reading.Running(run:, mib:, age_s:) ->
+      Shown("running", RoleOk, Some(going_words(run:, mib:, age_s:)))
+    soak_reading.Silent(run:, mib:, age_s:) ->
+      Shown("silent", RoleWarn, Some(going_words(run:, mib:, age_s:)))
+    soak_reading.Ended(outcome:) -> {
+      let #(words, role, reason) = end_words(outcome.end)
+      Shown(
+        words,
+        role,
+        Some(string.join([run_words(outcome), ..reason], ", ")),
+      )
+    }
+  }
+}
+
+fn going_words(run run: String, mib mib: Int, age_s age_s: Int) -> String {
+  "run "
+  <> run
+  <> ", "
+  <> int.to_string(mib)
+  <> " MiB, last memory line "
+  <> duration_words(age_s * 1000)
+  <> " ago"
+}
+
+/// What an ended run came to: its end in words, then its run, its reason, its length,
+/// its alarm kinds, its early bot ends and its memory at the start and the end.
+fn result_shown(outcome: Outcome) -> Shown {
+  let #(words, role, reason) = end_words(outcome.end)
+  let length = case outcome.length_s {
+    Some(seconds) -> ["ran " <> duration_words(seconds * 1000)]
+    None -> []
+  }
+  let alarms = case outcome.alarms {
+    [] -> "alarms: none"
+    kinds -> "alarms: " <> string.join(kinds, ", ")
+  }
+  let memory = case outcome.first_mib, outcome.last_mib {
+    Some(first), Some(last) -> [
+      "memory "
+      <> int.to_string(first)
+      <> " MiB at the start, "
+      <> int.to_string(last)
+      <> " MiB at the end",
+    ]
+    Some(first), None -> [
+      "memory " <> int.to_string(first) <> " MiB at the start",
+    ]
+    None, Some(last) -> ["memory " <> int.to_string(last) <> " MiB at the end"]
+    None, None -> ["no memory lines"]
+  }
+  Shown(
+    words,
+    role,
+    Some(string.join(
+      list.flatten([
+        [run_words(outcome)],
+        reason,
+        length,
+        [alarms, "early bot ends: " <> int.to_string(outcome.early_ends)],
+        memory,
+      ]),
+      ", ",
+    )),
+  )
+}
+
+/// The run an outcome belongs to, in words.
+fn run_words(outcome: Outcome) -> String {
+  case outcome.run {
+    Some(run) -> "run " <> run
+    None -> "no run folder"
+  }
+}
+
+/// How a run ended: the state word, its role and the reason, when there is one. A
+/// stop the launcher made for a live session or a signal is a stop, not a failure.
+fn end_words(end: End) -> #(String, Role, List(String)) {
+  case end {
+    soak_reading.RanItsHours -> #("finished", RoleOk, [])
+    soak_reading.StoppedForLiveSession -> #("stopped", RoleIdle, [
+      "for a live session",
+    ])
+    soak_reading.StoppedBySignal -> #("stopped", RoleIdle, [
+      "by a signal to the launcher",
+    ])
+    soak_reading.Failed(event:) -> #("failed", RoleBad, [event])
+    soak_reading.WithoutRecord -> #("ended without a record", RoleBad, [])
+  }
+}
+
+/// "17 min left": a time left, in seconds, rounded up to the minute so a cooldown
+/// that lasts is never shown as passed.
+fn left_words(seconds: Int) -> String {
+  let rounded = case seconds < 60 {
+    True -> seconds
+    False -> { seconds + 59 } / 60 * 60
+  }
+  duration_words(rounded * 1000) <> " left"
 }
 
 const bytes_per_mib = 1_048_576
