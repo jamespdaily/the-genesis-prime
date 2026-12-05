@@ -71,8 +71,9 @@ import gleam/set.{type Set}
 ///   innate costs, whose missing rows fail the load (genesis_prime/unit/movement/dash).
 /// - The level-up fanfares: the plan of each tier of the Level Up spell, the cast a 0x07A5 is
 ///   answered with, built after the ability trees' sources (genesis_prime/unit/spell/level_up).
-/// - The sprint: the plan of Spell4 80529, the cast the server starts for a player out of combat,
-///   built after the ability trees' sources (genesis_prime/unit/spell/sprint_spell).
+/// - The sprints: the plan of Spell4 80529, the cast the server starts for a player out of
+///   combat, and of Spell4 1316, the cast the client's key makes in combat, built after the
+///   ability trees' sources (genesis_prime/unit/spell/sprint_spell).
 /// - The faction levels: each faction's parent and the level of each pair of factions
 ///   that has a relationship (genesis_prime/shared/unit/faction_level).
 /// - The communicator's index: the CommunicatorMessages rows of each quest they
@@ -119,6 +120,7 @@ pub fn all() -> List(store.Derivation) {
     shortcut_spell.derivation(),
     level_up.derivation(),
     sprint_spell.derivation(),
+    sprint_spell.combat_derivation(),
     dash.derivation(),
     limited_action_set.derivation(),
     amp_spec.derivation(),

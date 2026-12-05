@@ -1709,110 +1709,6 @@ pub fn death_stops_the_dash_timer_and_coming_back_fills_the_slot_test() -> Nil {
   assert started(back_effects) == []
 }
 
-type DashEvent {
-  PayDash(points: Int)
-  DashTicks
-  DashMaximumBecomes(points: Float)
-  DashRefillBecomes(factor: Float)
-  DashPlayerDies
-  DashPlayerComesBack
-}
-
-fn dash_event_of(drawn: #(Int, Int)) -> DashEvent {
-  let #(kind, number) = drawn
-  case kind {
-    0 -> PayDash(points: number % 150)
-    1 -> DashTicks
-    2 -> DashMaximumBecomes(points: int.to_float(number % 4 * 100))
-    3 -> DashRefillBecomes(factor: int.to_float(number % 3) *. 0.5)
-    4 -> DashPlayerDies
-    _ -> DashPlayerComesBack
-  }
-}
-
-/// The player after the event, with the maximum and the refill factor it holds and
-/// whether it lives.
-fn dash_after(
-  event event: DashEvent,
-  state state: #(Resources, Float, Float, Bool),
-) -> #(Resources, Float, Float, Bool) {
-  let #(resources, maximum, factor, alive) = state
-  let following = fn(maximum, factor) {
-    class_resource.properties_followed(
-      resources:,
-      properties: class_resource_support.properties_of(
-        class_id: 5,
-        changes: [#(38, maximum), #(39, factor)],
-        level: 1,
-      ),
-    ).0
-  }
-  case event {
-    PayDash(points:) -> #(
-      pay(resources:, slot: 7, amount: points).0,
-      maximum,
-      factor,
-      alive,
-    )
-    DashTicks -> #(dash_tick(resources).0, maximum, factor, alive)
-    DashMaximumBecomes(points:) -> #(
-      following(points, factor),
-      points,
-      factor,
-      alive,
-    )
-    DashRefillBecomes(factor: next) -> #(
-      following(maximum, next),
-      maximum,
-      next,
-      alive,
-    )
-    DashPlayerDies -> #(
-      class_resource.died(resources:).0,
-      maximum,
-      factor,
-      False,
-    )
-    DashPlayerComesBack -> #(
-      class_resource.came_back(resources:).0,
-      maximum,
-      factor,
-      True,
-    )
-  }
-}
-
-pub fn dash_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payments_ticks_and_property_changes_test() -> Nil {
-  use <- owned_test.run(10_000)
-  qcheck.given(
-    qcheck.list_from(qcheck.tuple2(
-      qcheck.bounded_int(from: 0, to: 5),
-      qcheck.bounded_int(from: 0, to: 1200),
-    )),
-    fn(drawn) {
-      list.fold(
-        list.map(drawn, dash_event_of),
-        #(new(5), 200.0, 1.0, True),
-        fn(state, event) {
-          let #(resources, maximum, factor, alive) = dash_after(event:, state:)
-          let held = dash_of(resources)
-          assert held >=. 0.0 && held <=. maximum
-            as "the dash energy stays within [0, the maximum]"
-          let running =
-            list.contains(
-              cancelled(class_resource.left(resources:).1),
-              dash_timer,
-            )
-          assert running == { alive && held <. maximum && factor >. 0.0 }
-            as "the dash timer runs exactly while the player lives, is below the maximum and the refill factor is above 0"
-          #(resources, maximum, factor, alive)
-        },
-      )
-      Nil
-    },
-  )
-}
-
 // ---- Sprint energy: slot 0, stat 2 ----
 
 /// The sprint energy's timer, numbered 16 in `started` and `cancelled`.
@@ -2034,72 +1930,119 @@ pub fn the_sprint_pool_is_slot_0_whatever_the_class_slot_is_test() -> Nil {
   })
 }
 
-type SprintEvent {
-  PaySprint(points: Int)
-  DrainSprint(points: Int)
-  SprintTicks
-  SprintMaximumBecomes(points: Float)
-  SprintRefillBecomes(factor: Float)
-  SprintPlayerDies
-  SprintPlayerComesBack
+/// A meter of the class resource that a timer refills (the dash energy and the sprint energy)
+/// and what its property test needs: its slot, the properties that give its maximum and its
+/// refill factor, its full value at entry, its timer and the sizes of the numbers drawn.
+type Meter {
+  Meter(
+    slot: Int,
+    maximum_property: Int,
+    refill_property: Int,
+    full: Float,
+    timer: Int,
+    tick: fn(Resources) -> #(Resources, List(Effect)),
+    payment_span: Int,
+    maximum_step: Int,
+  )
 }
 
-fn sprint_event_of(drawn: #(Int, Int)) -> SprintEvent {
+fn dash_meter() -> Meter {
+  Meter(
+    slot: 7,
+    maximum_property: 38,
+    refill_property: 39,
+    full: 200.0,
+    timer: dash_timer,
+    tick: dash_tick,
+    payment_span: 150,
+    maximum_step: 100,
+  )
+}
+
+fn sprint_meter() -> Meter {
+  Meter(
+    slot: 0,
+    maximum_property: 9,
+    refill_property: 16,
+    full: 1000.0,
+    timer: sprint_timer,
+    tick: sprint_tick,
+    payment_span: 300,
+    maximum_step: 500,
+  )
+}
+
+type MeterEvent {
+  MeterPays(points: Int)
+  MeterGains(points: Int)
+  MeterTicks
+  MeterMaximumBecomes(points: Float)
+  MeterRefillBecomes(factor: Float)
+  MeterPlayerDies
+  MeterPlayerComesBack
+}
+
+fn meter_event_of(meter meter: Meter, drawn drawn: #(Int, Int)) -> MeterEvent {
   let #(kind, number) = drawn
   case kind {
-    0 -> PaySprint(points: number % 300)
-    1 -> DrainSprint(points: number % 300)
-    2 -> SprintTicks
-    3 -> SprintMaximumBecomes(points: int.to_float(number % 4 * 500))
-    4 -> SprintRefillBecomes(factor: int.to_float(number % 3) *. 0.5)
-    5 -> SprintPlayerDies
-    _ -> SprintPlayerComesBack
+    0 -> MeterPays(points: number % meter.payment_span)
+    1 -> MeterGains(points: number % meter.payment_span)
+    2 -> MeterTicks
+    3 ->
+      MeterMaximumBecomes(points: int.to_float(number % 4 * meter.maximum_step))
+    4 -> MeterRefillBecomes(factor: int.to_float(number % 3) *. 0.5)
+    5 -> MeterPlayerDies
+    _ -> MeterPlayerComesBack
   }
 }
 
 /// The player after the event, with the maximum and the refill factor it holds and
 /// whether it lives.
-fn sprint_after(
-  event event: SprintEvent,
+fn meter_after(
+  meter meter: Meter,
+  event event: MeterEvent,
   state state: #(Resources, Float, Float, Bool),
 ) -> #(Resources, Float, Float, Bool) {
   let #(resources, maximum, factor, alive) = state
   let followed = fn(maximum, factor) {
-    following(resources:, changes: [#(9, maximum), #(16, factor)]).0
+    following(resources:, changes: [
+      #(meter.maximum_property, maximum),
+      #(meter.refill_property, factor),
+    ]).0
   }
   case event {
-    PaySprint(points:) -> #(
-      pay(resources:, slot: 0, amount: points).0,
+    MeterPays(points:) -> #(
+      pay(resources:, slot: meter.slot, amount: points).0,
       maximum,
       factor,
       alive,
     )
-    DrainSprint(points:) -> #(
-      gained(resources:, gains: [Gain(slot: 0, amount: -points)]).0,
+    MeterGains(points:) -> #(
+      gained(resources:, gains: [Gain(slot: meter.slot, amount: -points)]).0,
       maximum,
       factor,
       alive,
     )
-    SprintTicks -> #(sprint_tick(resources).0, maximum, factor, alive)
-    SprintMaximumBecomes(points:) -> #(
+    MeterTicks -> #(meter.tick(resources).0, maximum, factor, alive)
+    MeterMaximumBecomes(points:) -> #(
       followed(points, factor),
       points,
       factor,
       alive,
     )
-    SprintRefillBecomes(factor: next) -> #(
+    MeterRefillBecomes(factor: next) -> #(
       followed(maximum, next),
       maximum,
       next,
       alive,
     )
-    SprintPlayerDies -> #(
+    MeterPlayerDies -> #(
       class_resource.died(resources:).0,
       maximum,
       factor,
       False,
     )
-    SprintPlayerComesBack -> #(
+    MeterPlayerComesBack -> #(
       class_resource.came_back(resources:).0,
       maximum,
       factor,
@@ -2108,8 +2051,10 @@ fn sprint_after(
   }
 }
 
-pub fn sprint_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payments_drains_ticks_and_property_changes_test() -> Nil {
-  use <- owned_test.run(10_000)
+/// Any sequence of payments, gains, ticks, deaths and changes of the meter's two properties
+/// leaves the meter within [0, its maximum], and its timer runs exactly while the player lives,
+/// the meter is below its maximum and its refill factor is above 0.
+fn meter_stays_within_its_maximum(meter meter: Meter) -> Nil {
   qcheck.given(
     qcheck.list_from(qcheck.tuple2(
       qcheck.bounded_int(from: 0, to: 6),
@@ -2117,27 +2062,37 @@ pub fn sprint_energy_stays_between_0_and_the_maximum_through_any_sequence_of_pay
     )),
     fn(drawn) {
       list.fold(
-        list.map(drawn, sprint_event_of),
-        #(new(5), 1000.0, 1.0, True),
+        list.map(drawn, fn(each) { meter_event_of(meter:, drawn: each) }),
+        #(new(5), meter.full, 1.0, True),
         fn(state, event) {
           let #(resources, maximum, factor, alive) =
-            sprint_after(event:, state:)
-          let held = sprint_of(resources)
+            meter_after(meter:, event:, state:)
+          let held = class_resource.value(resources:, slot: meter.slot)
           assert held >=. 0.0 && held <=. maximum
-            as "the sprint energy stays within [0, the maximum]"
+            as "the meter stays within [0, the maximum]"
           let running =
             list.contains(
               cancelled(class_resource.left(resources:).1),
-              sprint_timer,
+              meter.timer,
             )
           assert running == { alive && held <. maximum && factor >. 0.0 }
-            as "the sprint timer runs exactly while the player lives, is below the maximum and the refill factor is above 0"
+            as "the meter's timer runs exactly while the player lives, is below the maximum and the refill factor is above 0"
           #(resources, maximum, factor, alive)
         },
       )
       Nil
     },
   )
+}
+
+pub fn dash_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payments_ticks_and_property_changes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  meter_stays_within_its_maximum(meter: dash_meter())
+}
+
+pub fn sprint_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payments_drains_ticks_and_property_changes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  meter_stays_within_its_maximum(meter: sprint_meter())
 }
 
 pub fn the_dash_meter_and_the_sprint_meter_do_not_share_a_timer_or_a_value_test() -> Nil {

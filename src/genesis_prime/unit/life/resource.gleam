@@ -16,8 +16,9 @@
 //// Changed(slot, value) ─▶ 0x935 to the player's own client only (the server's
 //// choice: a viewer's client shows no other unit's class resource or Focus); slot -1
 //// is Focus, stat 1
-//// a step that moved the class's slot             ─▶ cast.raised (ResourceMoved), left
-////                                                    pending for the caller's proc pass
+//// a step that moved the class's slot or Focus      ─▶ cast.raised (one ResourceMoved for each, the
+////                                                    slot first), left pending for the caller's
+////                                                    proc pass
 //// StartTimer, CancelTimer ─▶ the unit's own timers, as the cast rule's are
 //// ```
 
@@ -32,7 +33,7 @@ import genesis_prime/unit/state as unit_state
 import gleam/list
 
 /// The unit with its resources changed by the rule's step `change`, and the outs for what the
-/// step decided.
+/// step decided. A class without Focus holds none before or after, so its Focus move is no change.
 fn stepped(
   entered entered: unit_state.State,
   change change: fn(class_resource.Resources) ->
@@ -40,19 +41,23 @@ fn stepped(
   fired fired: Bool,
 ) -> #(unit_state.State, List(Out)) {
   let #(resources, effects) = change(entered.resources)
-  let slot = class_resource.slot(resources: entered.resources)
-  let moved =
+  let moved = fn(slot) {
     cast_state.ResourceMoved(
       slot:,
       from: class_resource.value(resources: entered.resources, slot:),
       to: class_resource.value(resources:, slot:),
       fired:,
     )
+  }
+  let facts = [
+    moved(class_resource.slot(resources: entered.resources)),
+    moved(class_resource.focus_slot),
+  ]
   #(
     unit_state.State(
       ..entered,
       resources:,
-      cast: cast.raised(cast: entered.cast, facts: [moved]),
+      cast: cast.raised(cast: entered.cast, facts:),
     ),
     carried(entered:, effects:),
   )

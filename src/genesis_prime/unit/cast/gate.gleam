@@ -291,7 +291,8 @@ fn gates_rolls_needed(gates: List(prerequisite.Prerequisite)) -> Int {
 }
 
 /// The gains of a go, in the order `gains_given` checks them: the spell's own of
-/// the phase, then those of each of these Proxies.
+/// the phase, then those of each of these Proxies. A ticking gain of the spell's own rows
+/// the rule applies is left out: the go arms it (`ticking_gains`) and each tick gives it.
 fn gains_of(
   spell spell: Spell,
   phase phase: Int,
@@ -299,9 +300,23 @@ fn gains_of(
   spent spent: Option(Int),
 ) -> List(spell_plan.Gain) {
   list.append(
-    spell_plan.in_phase(spell:, phase:, spent:, as_kind: spell_plan.as_gain),
+    spell_plan.in_phase(spell:, phase:, spent:, as_kind: spell_plan.as_gain)
+      |> list.filter(fn(gain) { !spell_plan.ticking_gain_applied(gain:) }),
     list.flat_map(proxies, lifted_gains),
   )
+}
+
+/// The ticking gains a go of the phase arms on the caster, each a periodic row whose ticks
+/// give its points (`cast_tick.gains_ticking`): those of the spell's own rows whose ticks
+/// the rule applies (`spell_plan.ticking_gain_applied`), whose tag holds for the points
+/// the cast spent. The other ticking gains are not applied (`gains_given`).
+pub fn ticking_gains(
+  spell spell: Spell,
+  phase phase: Int,
+  spent spent: Option(Int),
+) -> List(spell_plan.Gain) {
+  spell_plan.in_phase(spell:, phase:, spent:, as_kind: spell_plan.as_gain)
+  |> list.filter(fn(gain) { spell_plan.ticking_gain_applied(gain:) })
 }
 
 /// The rolls the check of a gain's prerequisites takes; a ticking gain is not
@@ -1178,7 +1193,7 @@ fn gain_verdict(
 /// What the class resource rule is asked to give for a gain's gift: the resource slot's
 /// points, a class vital's points, or Focus as points (`class_resource.focus_slot`) or as a
 /// share of its maximum.
-fn gift_of(gift gift: spell_plan.Gift) -> class_resource.Gain {
+pub fn gift_of(gift gift: spell_plan.Gift) -> class_resource.Gain {
   case gift {
     spell_plan.SlotPoints(slot:, points:) ->
       class_resource.Gain(slot:, amount: points)

@@ -3444,6 +3444,17 @@ pub fn decoded(
   })
 }
 
+/// The value each 0x93A among the frames gives property `property_id`, in order.
+pub fn property_values(
+  frames frames: List(Frame),
+  property_id property_id: Int,
+) -> List(Int) {
+  decoded(frames, 0x093A, unit_properties_changed.decode)
+  |> list.flat_map(fn(changed) { changed.properties })
+  |> list.filter(fn(entry) { entry.property_id == property_id })
+  |> list.map(fn(entry) { entry.value })
+}
+
 /// A creature's strike on the tests' player that kills it at once: the Beast's
 /// strike with its blow raised to 100000, a blow no creature of the client strikes,
 /// so a test reaches the death in one step. What the death writes does not read

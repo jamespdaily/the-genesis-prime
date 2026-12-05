@@ -29,7 +29,8 @@
 ////   37038, dataBits07 2 and dataBits08 463; 178239 (Spell4 38784) kind 16; 123744
 ////   (Spell4 52371) kind 12 with caster persistence 28926.
 
-import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects.{
@@ -50,6 +51,7 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/spell/effect_row_read
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -1768,6 +1770,7 @@ fn kinds_read() -> List(#(Int, spell_plan.Trigger, String)) {
     #(11, spell_plan.StartsMoving, ".fairly_sure"),
     #(87, spell_plan.ResourceCrosses, ".fairly_sure"),
     #(105, spell_plan.SuitPowerDrops, ".fairly_sure"),
+    #(152, spell_plan.FocusDrops, ".fairly_sure"),
     #(182, spell_plan.LandsTaunt, ".fairly_sure"),
     #(27, spell_plan.LandsSpell, ".27"),
     #(229, spell_plan.LandsPhysicalDamage, ".229_230_231"),
@@ -1796,11 +1799,6 @@ fn kinds_waiting() -> List(#(Int, String, String)) {
     with_record(
       [124, 102, 112],
       "the holder dashing, dodging, or using up its endurance",
-      ".fairly_sure",
-    ),
-    with_record(
-      [152],
-      "the holder's focus dropping below a value",
       ".fairly_sure",
     ),
     with_record(
@@ -1891,4 +1889,79 @@ pub fn the_plan_leaves_a_proc_of_a_kind_the_server_does_not_raise_out_naming_the
   assert planned(effect: Spell4Effects(..row(id: 99_023), data_bits00: 3))
     == Ok(spell_plan.LeftOut(why: spell_plan.ProcOfAnotherKind(kind: 3)))
     as "a kind outside the named ones still reads as another kind"
+}
+
+pub fn every_focus_drops_row_reads_and_gates_on_vital_15_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 152 is 'its focus drops below
+  // a value'. The row holds no number: its holder gate (dataBits09) or event gate (dataBits06)
+  // is a Prerequisite row with a type 71 (a vital as a percent) or type 73 (a vital's
+  // value) condition on vital 15, Focus (`unit/cast/tick` `focus_vital`), so the level a
+  // row waits for is kept in its gate.
+  let tables = client_tables.shared()
+  let rows =
+    list.filter(spell4_effects.all(tables), fn(effect) {
+      effect.effect_type == 14 && effect.data_bits00 == 152
+    })
+  assert list.length(rows) == 24
+    as "the client holds 24 rows of kind 152: a row lost or a new one shows here"
+  assert list.all([91_508, 100_484, 146_785, 148_806], fn(id) {
+    list.any(rows, fn(effect) { effect.id == id })
+  })
+    as "the rows 91508, 100484, 146785 and 148806 are among them"
+  let names_vital_15 = fn(gate_id: Int) {
+    case prerequisite_table.get(tables:, id: PrerequisiteId(gate_id)) {
+      Ok(gate) ->
+        list.any(
+          [
+            #(gate.prerequisite_type_id0, gate.object_id0),
+            #(gate.prerequisite_type_id1, gate.object_id1),
+            #(gate.prerequisite_type_id2, gate.object_id2),
+          ],
+          fn(condition) {
+            { condition.0 == 71 || condition.0 == 73 } && condition.1 == 15
+          },
+        )
+      Error(Nil) -> False
+    }
+  }
+  list.each(rows, fn(effect) {
+    let assert Ok(ProcIsRead(reading:)) =
+      spell_plan.proc_read(spell4_id: effect.spell_id, effect:)
+      as { "row " <> int.to_string(effect.id) <> " of kind 152 reads" }
+    assert reading.trigger == spell_plan.FocusDrops
+      as { "row " <> int.to_string(effect.id) <> " reads as FocusDrops" }
+    assert names_vital_15(reading.holder_gate)
+      || names_vital_15(reading.event_gate)
+      as {
+        "row "
+        <> int.to_string(effect.id)
+        <> " has a gate with a type 71 or 73 condition on vital 15"
+      }
+  })
+}
+
+pub fn the_desperation_amp_holds_one_focus_drops_proc_casting_61166_behind_gates_39625_and_30998_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // EldanAugmentation 459 (class 7) names Spell4 56703, Desperation. Its row 148806
+  // (Spell4Effects, effectType 14, kind 152) casts 61166 at the holder (dataBits01), with a
+  // window of 500 ms and a count of 1 (dataBits04 and dataBits05), the event gate 30998
+  // (dataBits06: type 15, comparison 2, value 61168, the holder is not under the cooldown
+  // spell) and the holder gate 39625 (dataBits09: type 71, vital 15, comparison 6, value
+  // 15, at most 15 percent of the Focus maximum).
+  let amp_plans = spell_plan.amp_plans(fixture_tables.shared())
+  let assert Ok(spell) = dict.get(amp_plans, 56_703)
+    as "the plans hold the AMP's spell"
+  let assert [proc] = spell_plan.payloads(spell:, as_kind: spell_plan.as_proc)
+    as "56703 holds exactly one Proc row"
+  assert proc.effect_id.value == 148_806
+  assert proc.trigger == spell_plan.FocusDrops
+  assert proc.spell.spell4_id.value == 61_166
+  assert proc.limit == InWindow(window_ms: 500, count: 1)
+  assert option.map(proc.holder_gate, fn(gate) { prerequisite.id(gate).value })
+    == Some(39_625)
+  assert option.map(proc.event_gate, fn(gate) { prerequisite.id(gate).value })
+    == Some(30_998)
 }

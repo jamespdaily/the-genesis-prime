@@ -756,6 +756,129 @@ pub fn a_stalker_standing_under_amp_863s_spell_casts_stagger_with_the_two_proxie
     as "with 59208 standing 24582 passes and 147972's +200 is given too"
 }
 
+pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_16_and_61168_blocks_the_next_fall_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // EldanAugmentation 459 (class 7) gives Spell4 56703, whose Spell4Effects 148806 is a
+  // Proc of kind 152 ('its focus drops below a value', `.fairly_sure`) that casts 61166 at
+  // the holder. Its holder gate, Prerequisite 39625, is Vital 15 (Focus) at most 15 percent
+  // (type 71, comparison 6) and its event gate, 30998, is 'not under 61168' (type 15,
+  // comparison 2). 61166 starts 61167 (Focus +150 every 2 s for 8 s) and 61168 (120 s). The
+  // limit is one fire in 500 ms (dataBits04 and 05). Every fall is an event and the gates
+  // decide (a guess, `Spell4Effects.effectType.14.dataBits00.152`, as for kinds 87 and 105);
+  // a Focus pool of 1000 is the server's choice.
+  let desperation = {
+    let assert Ok(spell) =
+      dict.get(spell_plan.amp_plans(fixture_tables.shared()), 56_703)
+      as "the plans hold the AMP's spell"
+    spell
+  }
+  let pool = 1000.0
+  let focus_at = fn(focus: Float) {
+    support.caster_holding(
+      resources: support.focus_after_fall(class_id: 7, from: pool, to: focus),
+    )
+  }
+  let standing = focus_at(pool)
+  let #(state, effects) =
+    cast.standing_changed(
+      cast: cast_state.new(),
+      caster: standing,
+      wanted: support.without_item(spells: [desperation]),
+      now: support.at(ms: 1000),
+    )
+  let #(state, _) =
+    support.answered_as(
+      caster: standing,
+      state:,
+      effects:,
+      at: 1000,
+      struck: [],
+      rolls: [],
+    )
+  // The Focus falls from `from` to `to` at the time, and the pass that matches the procs
+  // follows: the state and the effects.
+  let falls = fn(state: cast_state.State, from: Float, to: Float, ms: Int) {
+    support.then_procs(
+      step: #(
+        cast.raised(cast: state, facts: [
+          cast_state.ResourceMoved(
+            slot: class_resource.focus_slot,
+            from:,
+            to:,
+            fired: False,
+          ),
+        ]),
+        [],
+      ),
+      caster: focus_at(to),
+      at: ms,
+    )
+  }
+  let casts_61166 = fn(effects: List(cast_state.Effect)) {
+    list.count(support.started_in(effects:), fn(start) {
+      start.spell4_id == 61_166
+    })
+  }
+  let #(state, at_16) = falls(state, pool, 160.0, 2000)
+  assert casts_61166(at_16) == 0
+    as "Prerequisite 39625 fails at 16 percent: nothing is cast"
+  let #(state, at_15) = falls(state, 160.0, 150.0, 3000)
+  assert casts_61166(at_15) == 1
+    as "at 15 percent the holder gate passes, and 61166 is cast"
+  let #(state, again) = falls(state, 150.0, 100.0, 3100)
+  assert casts_61166(again) == 0
+    as "a second fall 100 ms later is inside the 500 ms window of the limit, which allows one"
+  let #(state, answered) =
+    support.answered_as(
+      caster: focus_at(100.0),
+      state:,
+      effects: at_15,
+      at: 3100,
+      struck: [],
+      rolls: [],
+    )
+  let #(held, steps) =
+    support.run_timers_until_as(
+      caster: focus_at(100.0),
+      state:,
+      effects: answered,
+      from_ms: 3100,
+      until_ms: 20_000,
+    )
+  let every_step = [#(3100, answered), ..steps]
+  assert list.length(support.starts_of(steps: every_step, spell4_id: 61_167))
+    == 1
+    && list.length(support.starts_of(steps: every_step, spell4_id: 61_168)) == 1
+    as "61166's go starts both its children: the Focus gain and the 120 s guard"
+  // A rise a fired cast makes raises no event. 61167's own +150 is not applied yet (its
+  // row 148808 is not read), so a hand-built fired rise stands in for it.
+  assert cast.raised(cast: held, facts: [
+      cast_state.ResourceMoved(
+        slot: class_resource.focus_slot,
+        from: 100.0,
+        to: 250.0,
+        fired: True,
+      ),
+    ]).pending
+    == []
+    as "a fired rise of Focus raises no event"
+  let #(_, blocked) = falls(held, 300.0, 120.0, 20_000)
+  assert casts_61166(blocked) == 0
+    as "the caster is under 61168, so the event gate 30998 fails and nothing is cast"
+  let #(later, steps) =
+    support.run_timers_until_as(
+      caster: focus_at(100.0),
+      state:,
+      effects: answered,
+      from_ms: 3100,
+      until_ms: 125_000,
+    )
+  assert steps != []
+  let #(_, free) = falls(later, 300.0, 120.0, 125_000)
+  assert casts_61166(free) == 1
+    as "61168 has ended after its 120 s, so a fall to 12 percent fires again"
+}
+
 pub fn gate_casts_starts_its_cooldown_and_names_only_the_caster_in_its_go_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, effects) =

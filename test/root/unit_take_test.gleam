@@ -31,9 +31,12 @@ import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/spell_failed
 import genesis_prime/data/message/sprint.{Sprint}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -42,6 +45,7 @@ import genesis_prime/platform/step/step.{type Now, LogDebug, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/loadout.{Loadout}
 import genesis_prime/shared/player/after_save
@@ -53,8 +57,10 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
@@ -72,22 +78,29 @@ import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report
+import genesis_prime/unit/readiness
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage
+import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/unit_timer
 import gleam/dict
+import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import root/ask_support
 import root/unit_take_support
+import support/connection_rule_support as support
+import support/creature_news_support
+import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
@@ -1235,6 +1248,233 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
     as "the held 0x92 is not in the burst: the shell sends it after the burst and the character's frames of the entry"
   assert unit_entry.held(state: waiting) == [countdown]
     as "the unit's held frames are the 0x92, oldest first, for the shell to send after the burst"
+}
+
+// ---- the creatures the first terrain-ready report writes again ----
+
+/// The unit id of the patrolling creature of the rows below (the creature of the recording that the area ability
+/// missed), set apart from the player's own.
+const patroller_unit = 449
+
+/// A creature that patrols a route of mode 1 at 3 m a second: the route book it walks, its process after its start at
+/// 1,417 ms and the news of its first picture, a create and its walk.
+type Patroller {
+  Patroller(book: store.Key, state: creature.State, news: List(PeerNews))
+}
+
+fn patroller() -> Patroller {
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 1, speed: 3.0),
+    ])
+  let #(state, started) =
+    creature.step(
+      route_support.creature(
+        book: Some(book),
+        x: 0.0,
+        unit_id: patroller_unit,
+        origin_ms: 0,
+        viewers: [1],
+      ),
+      support.input_at_ms(ms: 1417, event: step.OwnEvent(step.Started)),
+    )
+  Patroller(book:, state:, news: creature_news_support.snapshot_burst(started))
+}
+
+/// A unit that took the patroller's news at 1,417 ms while it was `Entering` and was begun at 2,408 ms: the unit as
+/// begun and the frames its client was written by then, each with the time it was written at (the burst, then the
+/// frames the entry held, which the shell writes after it).
+fn begun_after_the_news(
+  unit unit: unit_state.State,
+  patroller patroller: Patroller,
+) -> #(unit_state.State, List(#(Int, Frame))) {
+  let entering =
+    unit_take_support.with_news(
+      state: unit,
+      news: patroller.news,
+      monotonic_ms: 1417,
+    )
+  let #(begun, burst) =
+    unit_take_support.take_at(
+      state: entering,
+      input: from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
+      monotonic_ms: 2408,
+    )
+  #(
+    begun,
+    list.map(
+      list.append(out.frames(outs: burst), unit_entry.held(state: entering)),
+      fn(frame) { #(2408, frame) },
+    ),
+  )
+}
+
+fn terrain_ready() -> unit_input.Input {
+  unit_input.Intended(
+    intent: intent_unit.Moving(
+      movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
+    ),
+  )
+}
+
+/// The 0x638 frames of the patroller among the outs, by the kind 0 each starts with.
+fn patroller_frames(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(out.frames(outs:), fn(frame) {
+    route_support.kind_5_of(frame:, unit_id: patroller_unit)
+    |> result.map(fn(walk) { walk.0 })
+  })
+}
+
+/// A patroller taken while the unit enters is written by the shell after the burst, and the client starts its walk
+/// when it handles that frame, so it is behind the server's place by the time the frame waited (991 ms, about 3 m
+/// here) for the whole stay. The stay's first 0xF2 writes it again from where the server holds it then.
+pub fn a_patroller_taken_while_entering_is_where_the_server_puts_it_after_terrain_ready_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let patroller = patroller()
+  let #(begun, written) =
+    begun_after_the_news(unit: unit_take_support.entering(), patroller:)
+  assert list.any(written, fn(entry) {
+    result.is_ok(route_support.kind_5_of(
+      frame: entry.1,
+      unit_id: patroller_unit,
+    ))
+  })
+    as "the entry held the patroller's walk, which the client takes after the burst"
+  let #(_, ready) =
+    unit_take_support.take_at(
+      state: begun,
+      input: terrain_ready(),
+      monotonic_ms: 6000,
+    )
+  assert patroller_frames(outs: ready) == [6000]
+    as "the first 0xF2 writes the patroller's walk again at its own time"
+  let written =
+    list.append(
+      written,
+      list.map(out.frames(outs: ready), fn(frame) { #(6000, frame) }),
+    )
+  let server =
+    start_place.x(creature_path.place_at(
+      path: route_support.path_of(state: patroller.state),
+      now_ms: 7000,
+    ))
+  let client =
+    route_support.client_x_of(
+      book: patroller.book,
+      unit_id: patroller_unit,
+      written:,
+      client_ms: 7000,
+    )
+  assert float.absolute_value(client -. server) <=. 0.1
+    as {
+      "the client shows the patroller at "
+      <> float.to_string(client)
+      <> " m where the server holds it at "
+      <> float.to_string(server)
+      <> " m"
+    }
+}
+
+/// What a 0xF2 or a zone change at 6,000 ms writes of the patroller, for each unit whose readiness the report finds:
+/// one frame for a stay's first report, which a zone change before it does not use up, none for a report after it
+/// and none for a placed unit whose readiness before the placement was ready.
+pub fn a_later_terrain_ready_or_a_zone_change_frames_no_creature_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(begun, _) =
+    begun_after_the_news(
+      unit: unit_take_support.entering(),
+      patroller: patroller(),
+    )
+  let #(ready, _) =
+    unit_take_support.take_at(
+      state: begun,
+      input: terrain_ready(),
+      monotonic_ms: 6000,
+    )
+  let placed = fn(before) {
+    unit_state.State(
+      ..begun,
+      readiness: readiness.Placed(echo_value: 1, before:),
+    )
+  }
+  let zone_change =
+    unit_input.Intended(intent: intent_unit.Moving(movement: a_zone_change()))
+  let #(zoned, _) =
+    unit_take_support.take_at(
+      state: begun,
+      input: zone_change,
+      monotonic_ms: 6000,
+    )
+  list.each(
+    [
+      #("the first 0xF2 of the stay", begun, terrain_ready(), [6500]),
+      #("a second 0xF2", ready, terrain_ready(), []),
+      #("a zone change before the first 0xF2", begun, zone_change, []),
+      #("the first 0xF2 after a zone change", zoned, terrain_ready(), [6500]),
+      #(
+        "a placed unit whose terrain was not ready",
+        placed(readiness.ClientLoading),
+        terrain_ready(),
+        [6500],
+      ),
+      #(
+        "a placed unit whose readiness before the placement was ready",
+        placed(readiness.ClientReady),
+        terrain_ready(),
+        [],
+      ),
+    ],
+    fn(row) {
+      let #(name, unit, input, expected) = row
+      let #(_, outs) =
+        unit_take_support.take_at(state: unit, input:, monotonic_ms: 6500)
+      assert patroller_frames(outs:) == expected
+        as { name <> ": the kind 0 of each patroller frame it writes" }
+    },
+  )
+}
+
+/// A stay's first 0xF2 writes the creatures again, whichever way the unit came into the world: its first, at the
+/// character's entry from the select screen, and the first of the stay a join from inside the world starts (the
+/// readiness is `InWorldLoading` until it), and no second one of either does.
+pub fn the_first_terrain_ready_of_each_stay_frames_the_creatures_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #("from play", ArrivesFromPlay, readiness.ClientLoading),
+      #("from the world", ArrivesFromWorld, readiness.InWorldLoading),
+    ],
+    fn(row) {
+      let #(name, arrival, loading) = row
+      let #(begun, _) =
+        begun_after_the_news(
+          unit: unit_take_support.entering_by(arrival:),
+          patroller: patroller(),
+        )
+      assert begun.readiness == loading
+        as { name <> ": the readiness the stay starts in" }
+      let #(ready, first) =
+        unit_take_support.take_at(
+          state: begun,
+          input: terrain_ready(),
+          monotonic_ms: 6000,
+        )
+      assert patroller_frames(outs: first) == [6000]
+        as { name <> ": the stay's first 0xF2 frames the patroller" }
+      let #(_, second) =
+        unit_take_support.take_at(
+          state: ready,
+          input: terrain_ready(),
+          monotonic_ms: 6500,
+        )
+      assert patroller_frames(outs: second) == []
+        as { name <> ": its second frames none" }
+    },
+  )
 }
 
 // ---- the sender ----

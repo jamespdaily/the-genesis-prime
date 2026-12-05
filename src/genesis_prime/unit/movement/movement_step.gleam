@@ -4,12 +4,18 @@
 ////
 //// ```
 //// movement message, unit state ─ take ─▶ #(state, outs)
-////   the map told the player is ready,
+////   the map told the player is ready, and the 0x638 of each creature that moves written again (a stay's first 0xF2),
 ////   the zone the client reported, told to the character (the chat's zone channel follows it),
 ////   the zone's welcome, the move told to the map, the viewers and the fighters,
 ////   and the `Moved` event for the character
 //// ```
 ////
+//// - **The stay's first 0xF2 writes each moving creature again from where it is now**
+////   (`frames.moving_creatures_framed`). The entry holds a creature's frames and writes them after the burst, and the
+////   client starts a walk when it handles the frame (`movement_command.kind_5.timing`), so it shows the creature behind
+////   the server's place for the whole stay; a 0x638 needs no reset to replace a running movement
+////   (`opcode.0x638.replaces_running_movement`; read from the client's code, not run live). A later 0xF2, a zone change
+////   and a placed unit whose readiness before was ready write none.
 //// - **A refused message** (a command the client's own code never sends, or a move
 ////   speed setting above 2) ends the connection: an `End` out with the refusal's sentence, the
 ////   last good place saved, nothing written.
@@ -36,6 +42,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import gleam/int
@@ -197,6 +204,13 @@ fn body_moving(
                 seq: entered.move_seq,
               )),
             ),
+            ..list.map(
+              frames.moving_creatures_framed(
+                entered: moved,
+                now_ms: now.monotonic_ms,
+              ),
+              out.Write,
+            )
           ],
         )
         movement.ReportedByTerrainReady, True
