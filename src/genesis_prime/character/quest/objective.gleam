@@ -1493,7 +1493,7 @@ type Settling {
 /// row of the table (the tables test checks every one a quest names), so a missing row
 /// ends the process; a type 38 objective's schematic may have no row (972 rows name none),
 /// and then `Error(Nil)`.
-fn held_item(
+pub fn held_item(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
 ) -> Result(Item2Id, Nil) {
