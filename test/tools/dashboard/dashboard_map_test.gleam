@@ -94,7 +94,7 @@ pub fn the_map_page_lists_each_zone_and_draws_the_first_one_through_a_mask_of_th
         assert string.contains(html, world.name) as what
       })
     })
-    assert count(html, "mask-image") == 1 as what
+    assert dashboard_support.count(html, "mask-image") == 1 as what
   })
 
   // No zone: the page says there is no ground and draws no frame.
@@ -106,10 +106,6 @@ pub fn the_map_page_lists_each_zone_and_draws_the_first_one_through_a_mask_of_th
   assert !string.contains(html, "class=\"ground\"")
   assert map.decide(nothing, map.Chose("Western")) == #(nothing, [])
     as "a choice with no zone listed is refused"
-}
-
-fn count(text: String, word: String) -> Int {
-  list.length(string.split(text, word)) - 1
 }
 
 pub fn choosing_a_zone_changes_only_the_chosen_zone_and_asks_again_test() -> Nil {

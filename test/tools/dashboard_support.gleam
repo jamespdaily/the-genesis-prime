@@ -198,6 +198,11 @@ pub fn answer(
   }
 }
 
+/// How many times `word` appears in `text`.
+pub fn count(text: String, word: String) -> Int {
+  list.length(string.split(text, word)) - 1
+}
+
 /// The answer carries the headers that forbid caching, a referrer and framing,
 /// written out here as the security rule gives them (`web`'s header).
 pub fn assert_sealed(reply: Response(BitArray), what: String) -> Nil {
