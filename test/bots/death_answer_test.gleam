@@ -9,9 +9,13 @@
 ////   none (`death.window`).
 //// - The bot's own order is a choice of the bot, not of the game: Wake Here when it is
 ////   offered, Holocrypt only when it is not.
+//// - Wake Here is enabled only when the player's credits cover its cost, and no currency is
+////   sent, so a cost above 0 leaves it disabled (`death.window`): the bot counts it as not
+////   offered.
 
 import bots/death_answer.{Choose, Stop, Wait}
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
+import gleam/int
 import gleam/list
 import gleam/string
 import tools/owned_test
@@ -26,9 +30,19 @@ fn offering(
   penalty_ms penalty_ms: Int,
   cooldown_ms cooldown_ms: Int,
 ) -> resurrection_window.ResurrectionWindow {
+  costing(choices:, cost: 0, penalty_ms:, cooldown_ms:)
+}
+
+/// An offer as `offering` makes it, with a Wake Here cost.
+fn costing(
+  choices choices: Int,
+  cost cost: Int,
+  penalty_ms penalty_ms: Int,
+  cooldown_ms cooldown_ms: Int,
+) -> resurrection_window.ResurrectionWindow {
   ResurrectionWindow(
     ghost_unit_id: 0x100001,
-    wake_here_cost: 0,
+    wake_here_cost: cost,
     death_penalty_ms: penalty_ms,
     dead: 1,
     choices:,
@@ -40,31 +54,68 @@ fn offering(
 
 pub fn the_bot_answers_a_resurrection_offer_by_its_offered_choices_test() -> Nil {
   use <- owned_test.run(5000)
-  // Each row: the offered byte, and the answer with no countdown running. The bot takes
-  // Wake Here whenever flag 1 is in the byte, whatever else is, and Holocrypt only when
-  // flag 1 is not; a byte with neither is a stop that names the byte (4 asks a caster, 32
-  // exits the instance and 64 spends a service token: none is a choice the bot takes).
+  // Each row: the offered byte, the Wake Here cost, and the answer with no countdown running.
+  // The bot takes Wake Here whenever flag 1 is in the byte and its cost is 0, whatever else
+  // is, and Holocrypt only when Wake Here is not taken; a byte with neither is a stop that
+  // names the byte (4 asks a caster, 32 exits the instance and 64 spends a service token:
+  // none is a choice the bot takes). A cost above 0 leaves the client's Wake Here disabled
+  // (`death.window`), so it counts as not offered: Holocrypt when offered, else a stop.
   let rows = [
-    #(1, Choose(wake_here)),
-    #(3, Choose(wake_here)),
-    #(5, Choose(wake_here)),
-    #(2, Choose(holocrypt)),
-    #(6, Choose(holocrypt)),
-    #(0, Stop(choices: 0)),
-    #(4, Stop(choices: 4)),
-    #(32, Stop(choices: 32)),
-    #(96, Stop(choices: 96)),
+    #(1, 0, Choose(wake_here)),
+    #(3, 0, Choose(wake_here)),
+    #(5, 0, Choose(wake_here)),
+    #(2, 0, Choose(holocrypt)),
+    #(6, 0, Choose(holocrypt)),
+    #(0, 0, Stop(choices: 0)),
+    #(4, 0, Stop(choices: 4)),
+    #(32, 0, Stop(choices: 32)),
+    #(96, 0, Stop(choices: 96)),
+    #(3, 1, Choose(holocrypt)),
+    #(7, 250, Choose(holocrypt)),
+    #(1, 1, Stop(choices: 1)),
+    #(5, 250, Stop(choices: 5)),
   ]
   list.each(rows, fn(row) {
-    let #(choices, expected) = row
-    let offer = offering(choices:, penalty_ms: 0, cooldown_ms: 0)
+    let #(choices, cost, expected) = row
+    let offer = costing(choices:, cost:, penalty_ms: 0, cooldown_ms: 0)
     assert death_answer.answer(offer:, waited_ms: 0) == expected
       as {
         "offered byte "
         <> string.inspect(choices)
+        <> " at cost "
+        <> string.inspect(cost)
         <> ": "
         <> string.inspect(death_answer.answer(offer:, waited_ms: 0))
       }
+  })
+}
+
+pub fn the_bot_sends_a_choice_only_when_its_flag_is_in_the_offered_byte_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Every offered byte, at no cost and at a cost, with no countdown running: flag 1 offers
+  // Wake Here and flag 2 Holocrypt, and the client's window sends a choice only for a flag it
+  // shows enabled (`death.window`; Wake Here only when its cost is 0 as no currency is sent).
+  // The bot takes Wake Here when it can, Holocrypt when it cannot and the byte has flag 2,
+  // and stops with the byte otherwise: never a choice whose flag is not in the byte.
+  int.range(from: 0, to: 256, with: Nil, run: fn(_, choices) {
+    list.each([0, 1, 4000], fn(cost) {
+      let offer = costing(choices:, cost:, penalty_ms: 0, cooldown_ms: 0)
+      let wake_here_enabled = int.bitwise_and(choices, 1) != 0 && cost == 0
+      let expected = case wake_here_enabled, int.bitwise_and(choices, 2) != 0 {
+        True, _ -> Choose(wake_here)
+        False, True -> Choose(holocrypt)
+        False, False -> Stop(choices:)
+      }
+      assert death_answer.answer(offer:, waited_ms: 0) == expected
+        as {
+          "offered byte "
+          <> string.inspect(choices)
+          <> " at cost "
+          <> string.inspect(cost)
+          <> ": "
+          <> string.inspect(death_answer.answer(offer:, waited_ms: 0))
+        }
+    })
   })
 }
 
