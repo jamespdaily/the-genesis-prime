@@ -79,8 +79,9 @@ import tools/dashboard/web
 import tools/dev_exit
 import tools/table_folder
 
-/// Where the dashboard listens, keeps its entry file and reads what it serves,
-/// which script reports the play service, how often it is read and how long a
+/// Where the dashboard listens, keeps its entry file and reads what it serves
+/// (the client's fonts and the folder of the client's ground files, one folder for
+/// each asset), which script reports the play service, how often it is read and how long a
 /// read may run before it is ended, how often the log files are read, the
 /// `podman` program the container logs are read through, how often they are
 /// read and how long one call of it may run, and who is told of the log
@@ -90,6 +91,7 @@ pub type Settings {
     port: Int,
     genesis_home: String,
     client_fonts_folder: String,
+    terrain_folder: String,
     stylesheet_folder: String,
     state_script: String,
     poll_interval_ms: Int,
@@ -153,6 +155,7 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     port:,
     genesis_home: table_folder.home(),
     client_fonts_folder: table_folder.client_files_path() <> "/UI/Fonts",
+    terrain_folder: table_folder.terrain_path(),
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "scripts/workflow/play_service/state.sh",
     poll_interval_ms: host.interval_ms,

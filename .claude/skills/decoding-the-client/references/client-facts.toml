@@ -11754,7 +11754,7 @@ name = "BindPointClick"
 statement = "The click handler of interaction kind 44 (CraftingStation). It looks up the unit the game holds for kind 44; when the unit's creature record word 0x44 is 0 it returns 3. Otherwise it raises the UI event InvokeCraftingWindow with the unit's id, which opens the crafting window on the client, then calls SetInteraction with the unit's id and kind 44."
 proof = "client_trace of 0x1403a0d80, the function 0x14039d880 jumps to (saved C 2580df99bb1ce2aa): a map lookup at the game's offset 0x66c8 for key 0x2c, FindUnit, the test `*(*(unit + 0x18) + 0x44) == 0` returns 3, then FUN_14039e400, RaiseUiEvent with the name InvokeCraftingWindow and the unit's id (call at 0x1403a0e3c), then FUN_1403a71f0 (SetInteraction, record opcode.0x7ea) with the unit's id and 0x2c (call at 0x1403a0e51). The handler is the jump at 0x14039d880, entry 44 of the kind table 0x140c48150 (record 0x140c48150)."
 grade = "fairly sure"
-gap = "That word 0x44 is Creature2.tradeSkillIdStation is matched by meaning, not by FillCreatureInfoBase's offsets. Whether the SetInteraction call sends 0x7ea (its fourth argument) is not shown by the decompile."
+gap = "Word 0x44 is Creature2.tradeSkillIdStation: FillCreatureInfoBase 0x1404852b0 copies row word 0x1e (offset 120) into record word 0x11 (record Creature2.tradeSkillIdTrainer). Whether the SetInteraction call sends 0x7ea (its fourth argument) is not shown by the decompile."
 name = "CraftingStationClick"
 
 ["0x14047a060"]
@@ -14699,7 +14699,7 @@ gap = "That no floater shows for state 3 is read from the floater's condition (s
 statement = "DialogCompleteQuest: sends 0x35d with the response's quest and reward id unchanged, with no state, distance or reward check. Before sending it refuses, with GenericError 'Profession not known: %s' (text 60109), a quest whose fixed rewards include a TradeSkillXp row for a tradeskill the player has not learned. It stores the receiver's completion line (the per-creature override or Quest2.localizedTextIdReceiverSayCompleted) as the say text and leaves the dialog open in state 3, until 0x35c state 3 for the quest, 0x358, the per-frame check failing or Esc."
 proof = "query.py disassemble 0x140557000: 0x1405570c4 cmp [rax+8],4; 0x1405570e4 TradeskillTier; 0x140557144 / 0x140557160 the player's list at game+0x1698; 0x140557169 call 0x1405be150; 0x1405572ce mov edx,0xeacd; 0x14055719e..0x1405571f5 the say text; 0x14055722f SendWorldMessage 0x35d. UpdateGame 0x1403e85d0 line 128. UI/Dialog/Dialog.lua 247-281, 763-765."
 grade = "fairly sure"
-gap = "What fills the tradeskill map at DAT_140c65b90+0x10 is not read."
+gap = "The map holds every Tradeskill row (record 0x1405bcf90), so the refusal falls on any fixed TradeSkillXp row whose TradeskillTier row exists and names a tradeskill the player has no active entry of. A TradeSkillXp row among the choices is never tested (record Quest2Reward.quest2RewardTypeId.4). The run from the say text to the send was read from the listing, not traced live."
 name = "DialogCompleteQuest"
 
 ["0x140554c30"]
@@ -15569,10 +15569,10 @@ grade = "sure"
 name = "LuaMoneyGetAmount"
 
 ["lua.Money.CodeEnumCurrencyType"]
-statement = "Money.CodeEnumCurrencyType: Credits 1, Renown 2, ElderGems 3, CraftingVouchers 4; the same numbers as CurrencyType ids."
-proof = "Saved C 0x140500a10.c (Money registration): the four names pushed with 1.0, 2.0, 3.0, 4.0. gleam run -m tools/table_rows -- CurrencyType."
+statement = "Money.CodeEnumCurrencyType: Credits 1, Renown 2, ElderGems 3, CraftingVouchers 4, Prestige 5, ShadeSilver 6, Glory 7, ProtoCoins 9, Triploons 10, RedEssence 11, BlueEssence 12, GreenEssence 13, PurpleEssence 14, GroupCurrency 15. Ids 1 to 14 are the same numbers as CurrencyType ids. GroupCurrency 15 is not a CurrencyType row: it is the money type of every account currency (C.R.E.D.D., OmniBits, the four essences and the rest) and of War Coins. Money.CodeEnumGroupCurrencyType has WarCoins 1 and a four-letter name for 0."
+proof = "Saved C 0x140500a10.c (8eb22adb6de47956, Money registration): each name of lines 66 to 183 pushed with its double (Credits 0x3ff0000000000000 = 1.0 ... GroupCurrency 0x402e000000000000 = 15.0); CodeEnumGroupCurrencyType at line 195, the name at 0x140b0fd04 pushed with 0, WarCoins at line 214 with 1.0. gleam run -m tools/table_rows -- CurrencyType. Type 15 for account currencies: Money:SetAccountCurrencyType 0x140502250 and the 0x967 handler 0x140005730 both store 15 as the money type."
 grade = "fairly sure"
-gap = "Read from the saved C; the enum's other entries, if any, are not listed here."
+gap = "Each value's double was read in the saved C, not checked byte by byte in the listing; the name at 0x140b0fd04 was not read."
 
 ["opcode.0xdd.with_0x919"]
 statement = "Sending 0xdd and 0x919 for one gain does not add the amount twice, in either order: 0x919 kind 0 sets the absolute credit total and 0xdd changes no total, it only prints the chat line and adds to LootStack's recent-gains display. Two 0xdd for one gain print two lines and add twice to that display, so one gain takes one 0xdd. No other client path shows a credit gain: 0x919 prints nothing below the cap, Vendor.lua posts nothing to chat on a sale, and the PlayerCurrencyChanged listeners only redraw. The account currency message 0x967 raises its own Currency loot event for the gain (new total minus old, when above), so it needs no 0xdd."
@@ -18937,7 +18937,7 @@ name = "GetTradeskillTierRow"
 statement = "Message 0x856 (LoadProfessions): each 0x3c-byte profession record sets the tradeskill entry's word 8 = record word 0 (tradeskill id), word 0x50 = record word 4 (XP), word 0xc = record word 8 & 1 (active), and word 0x54 = the number of leading tiers whose requiredXp (TradeskillTier offset 0xc) is at most the XP. Tier 1 rows have requiredXp 0, so a learned tradeskill measures tier 1 or more. The server sets the measured tier only through the XP it sends."
 proof = "Saved C 0x1405e4cd0.c (2580df99bb1ce2aa): the handler writes entry +8, +0x50, +0xc, and counts entries of the tier map DAT_140c65b90 (count +0xc, entries 0x30 apart from +0x20) whose threshold <= XP into +0x54. Reader 0x1400a3900 / record reader 0x1400a3850: five 32-bit fields then 0x28 bytes. Saved C 0x1405bcf90.c (8eb22adb6de47956): fills a tier map from TradeskillTier, piVar30[(tier-1)*0xc+8] = row offset 0xc (requiredXp), highest tier kept at +0xc."
 grade = "fairly sure"
-gap = "That DAT_140c65b90 is the map 0x1405bcf90 fills is inferred from the matching layout; 0x1405bcf90's only caller 0x1405be7d0 is not traced. Whether the map is per tradeskill or shared is not read."
+gap = "The map is per tradeskill and is the one 0x1405bcf90 fills (record 0x1405bcf90). Not read: what the record's words 0xc to 0x40 (the message's words 3 to 14, which 0x1405e52f0 copies) mean."
 
 ["Prerequisite.prerequisiteTypeId.61"]
 statement = "Prerequisite type 61 ('Path mission count is incorrect', text 114976): the number of completed missions in PathEpisode objectId (the current episode when objectId is 0), compared with value by the comparison (1 to 6 as ComparePrerequisiteValue). Missions whose PathMission.pathMissionFlags (offset 0x34) has bit 0x40 are not counted. With no path object or no such episode the count is 0. Quest2 accept content: 6 quests; (4, 6) 3 and (4, 10) 3; objectIds 13 (Soldier episode) and 16 (Scientist episode), both world 22, zone 483; each row also holds a type 11 condition."
@@ -19051,3 +19051,240 @@ proof = "Saved C 0x14039c1e0.c (hash 6ba38d868f75acff): the word at unit record 
 grade = "fairly sure"
 gap = "The unit+0x18 -> +0x6c word is not named. Creature2.bindPointId sits at row offset 376 (0x178), not 0x6c, so +0x6c is a copied field of the unit's record, not the raw row; its source is not traced."
 name = "CastBindPointSpell"
+
+["opcode.0x967"]
+statement = "Message 0x967 (2407), server to client: one account currency's new total. Body in wire order: the AccountCurrencyType id (5 bits, unsigned), the new total (64 bits), the Signature bonus (64 bits) and a second bonus word (64 bits). The client stores the total as the account's held amount of that currency, the value AccountItemLib.GetAccountCurrency returns. When the new total equals the old one nothing else happens. When it is greater (compared signed), the client raises a Currency loot event for the gain (new total minus old): the chat line 'You receive' with the gain, with the Signature part named when the Signature word is above 0, and with an essence bonus suffix when the computed essence bonus is above 0. The essence bonus is computed from the player's reward property 39 (AccountCurrency) for that currency, applied to the gain less both bonus words, and only when the two bonus words add up to more than 0 and less than the gain; so 0 in both bonus words means no bonus text. A gain of Fortune Coin (5) also starts tutorial 395; a first gain of OmniBits (6) also shows communicator message 7969 (GameFormula 1343). In every case where the total changed, the client raises AccountCurrencyChanged for the in-game UI and the character-select screen. The id is never bounds-checked: an id above 18 writes outside the client's 19 account totals, so the server must send only ids 1 to 18."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 226): id 0x967, record 0x20, reader 0x140082110. Case of HandleMessages0966To0980: 0x1400042f1 to 0x140004306 jmp 0x140005730. See records 0x140082110, 0x140005730 and 0x1403ac0e0. ChatLog.lua lines 743 to 760 (UI/ChatLog/ChatLog.lua): monNew, monSignatureBonus and monEssenceBonus of the Currency loot event. gleam run -m tools/table_rows -- GameFormula 1343 (dataint0 7969); gleam run -m tools/table_rows -- Tutorial 395."
+grade = "fairly sure"
+gap = "The meaning of the fourth word on its own is not read: the client uses it only summed with the Signature word. The name of reward modifier kind 10, the only kind the essence bonus counts, is not read. The communicator call for OmniBits passes arguments the listing does not set right before the call (see 0x140005730)."
+
+["0x140082110"]
+statement = "Reads message 0x967: the AccountCurrencyType id (5 bits, unsigned), then three 64-bit words: the new total, the Signature bonus and a second bonus word."
+proof = "Saved C 0x140082110.c (8eb22adb6de47956): ReadBits32(reader, record, 5) to the record's first word; ReadUint64 0x14006c120 three times to the words at 8, 0x10 and 0x18. ReadBits32 0x14006c090 zero-extends. Registered in 0x14006c290 line 226 with record size 0x20."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "ReadAccountCurrencySet"
+
+["0x140005730"]
+statement = "Handles message 0x967: stores the new total of one account currency, and on a gain raises the Currency loot event, the Fortune Coin tutorial or the first OmniBits communicator message, then AccountCurrencyChanged. Equal totals return at once. With no in-game UI object (at the character-select screen) the loot event and the in-game AccountCurrencyChanged are skipped; the character-select event is still raised. The loot event's three amounts are: the gain, the Signature word, and the essence bonus from 0x1403ac0e0; each a Money of type GroupCurrency 15 naming the account currency."
+proof = "Saved C 0x140005730.c (62cf432bb170fc9e) and query.py decode 0x140005730..0x1400058be: 0x140005754 movsxd rax, [rdx] (the id); 0x14000575a lea rcx, [rcx+rax*8]; 0x140005762 mov rdx, [rcx+0xd0] (old total); 0x140005769 mov [rcx+0xd0], rax (new total); 0x140005774 cmp rdx, r9; 0x140005777 jz 0x140005a69 (equal: return 0); 0x14000577d mov rcx, [0x140c65898]; 0x140005799 jz 0x1400059dd (no game UI); 0x14000579f cmp r9, rdx; 0x1400057a2 jle 0x14000595d (signed); 0x1400057a8 sub r9, rdx (gain); 0x1400057ab mov rdx, [rsi+0x18]; 0x1400057b9 mov rdi, [rsi+0x10]; 0x1400057bd add rdx, rdi (bonus total, the fifth argument); call 0x1403ac0e0 with rcx = game UI + 0x1bf8, r8d = id, r9 = gain; record type 2 at 0x140005815; +0x4d0 = {gain, 0xf, 0, id}, +0x4e8 = {word 0x10, 0xf, 0, id}, +0x500 = {essence bonus, 0xf, 0, id}, +0x4c8 = 0; 0x14000588c call 0x140427fa0 (RaiseChannelUpdateLoot). Id 5: TriggerTutorial with 0x18b at 0x1400058f1. Id 6: GameFormula 0x53f dataint0 to 0x140005951 call 0x14043b7b0 (the 0x757 communicator handler). The account object is the game's 0x15d0 object: receiver 0x140014f10 0x14001559a mov rcx, [r12+0x14d0] then 0x1400155b7 call 0x140003fb0. AccountCurrencyChanged raised through the throttled events of 0x1404218a0 (callback 0x140426b20, string 0x140afeb60), 0x140434560 (callback 0x140435690) and 0x140020730 (callback 0x140023d30, string 0x1409e71d0)."
+grade = "fairly sure"
+gap = "For id 6 the listing does not set the communicator call's first and third arguments right before the call, so which object and flag it passes, and the exact once-only flag, are not traced."
+name = "HandleAccountCurrencySet"
+
+["0x1403ac0e0"]
+statement = "Computes the essence bonus part of an account currency gain. Given the gain, the account currency id and a bonus total, it returns 0 when the bonus total is 0, when the gain is not above it (unsigned), or when the player has no reward property 39 (AccountCurrency) entry for that id. Otherwise, for a float property (value type 0 or 2) it sums, over the entry's modifiers of kind 10, the gain less the bonus total times the modifier's float value, truncated; for an integer property (value type 1) it sums the kind 10 modifiers' integer values."
+proof = "Saved C 0x1403ac0e0.c (8eb22adb6de47956) and query.py decode 0x1403ac0e0..0x1403ac220 and 0x1403ac33f..0x1403ac369: 0x1403ac0e4 mov r11, [rsp+0x30]; 0x1403ac0ec jz (return 0); 0x1403ac0f2 cmp r9, r11; 0x1403ac0f5 jbe (return 0); 0x1403ac0fb mov r10, [rcx+0x8] (the map head); 0x1403ac110 mov ecx, [rax+0x20]; 0x1403ac113 cmp ecx, 0x27; 0x1403ac11a cmp [rax+0x24], r8d; float branch 0x1403ac1a7 sub r9, r11 then cvtsi2ss, mulss [modifier+0xc], cvttss2si per kind 10 modifier; integer branch 0x1403ac350 cmp [rcx], 0xa; 0x1403ac355 mov eax, [rcx+0xc]. The property map is the one message 0x92c fills (record opcode.0x92c); property 39 is AccountCurrency (record AccountItemLib.CodeEnumRewardProperty.names)."
+grade = "fairly sure"
+gap = "The name of modifier kind 10 is not read. Whether the float sum's 2^64 adjustment is ever reached is not read."
+name = "AccountCurrencyEssenceBonus"
+
+["opcode.0x966"]
+statement = "Message 0x966 (2406), server to client: the account's currency totals. Body in wire order: a count (32 bits), then that many entries of an AccountCurrencyType id (5 bits, unsigned) and a total (64 bits). The client stores each total as the held amount, skips ids 1, 2 and 3 (C.R.E.D.D., Realm Transfer, Character Rename Token), raises no loot event, and raises AccountCurrencyChanged for the in-game UI (when it exists) and the character-select screen. The id is not bounds-checked above: an id above 18 writes outside the 19 totals."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 940): id 0x966, record 0x10, reader 0x1400a0430. Case of HandleMessages0966To0980: 0x1400042d7 to 0x1400042ec jmp 0x140005600. See records 0x1400a0430 and 0x140005600."
+grade = "fairly sure"
+gap = "What the client does with ids 1 to 3, if they reach it another way, is not read."
+
+["0x1400a0430"]
+statement = "Reads message 0x966: a count (32 bits), then that many entries of an AccountCurrencyType id (5 bits) and a 64-bit total."
+proof = "Saved C 0x1400a0430.c (8eb22adb6de47956): ReadBits32 32 bits (the count); AllocateMessageSpace 0x1403374e0 with count << 4; per entry ReadBits32 5 bits to the entry's first word and ReadUint64 0x14006c120 to its word at 8."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "ReadAccountCurrencyList"
+
+["0x140005600"]
+statement = "Handles message 0x966: for each entry whose id is not 1, 2 or 3, stores the total as the account's held amount of that currency, then raises AccountCurrencyChanged for the in-game UI (when it exists) and the character-select screen. It raises no loot event."
+proof = "Saved C 0x140005600.c (2580df99bb1ce2aa) and query.py decode: 0x14000562b movsxd rcx, [r10]; 0x14000562e lea eax, [rcx-0x1]; 0x140005631 cmp eax, 0x2; 0x140005634 jbe (skip); 0x14000563a mov [r11+rcx*8+0xd0], rax."
+grade = "fairly sure"
+gap = "Why ids 1 to 3 are skipped is not read in the client."
+name = "HandleAccountCurrencyList"
+
+["0x140003bd0"]
+statement = "Zeroes the account's 19 currency totals (ids 0 to 18). It runs when the account object is built, on login accepted (message 0x591) and when the client returns to the login stage. No call from world entry was found."
+proof = "Saved C 0x140003bd0.c (8eb22adb6de47956): zeroes 0x98 bytes from the object's 0xd0. Callers: 0x140003970 (builds the 0x210-byte account object, stored by 0x14000b690 line 1327), 0x140003ab0, 0x14000b690 and 0x1400114e0. 0x1400114e0 (saved C 8eb22adb6de47956 line 115) is called by 0x1400370d0 line 38 (the 0x591 handler, record opcode.0x591), by 0x140036bf0 line 27 (builds the Login stage) and by 0x140012c10 line 503."
+grade = "fairly sure"
+gap = "0x140012c10 is reached only through data at 0x140b55130 and 0x140dc7eac; when it runs is not read. 0x140003ab0 is not read."
+name = "ResetAccountCurrencies"
+
+["opcode.0x966.order"]
+statement = "When the server sends 0x966 and 0x967. Both login accepted (0x591) and a return to the login stage zero the client's account totals, and 0x967 shows a gain as new total minus the held total. So after each 0x591 the server must send 0x966 with the account's totals before the first 0x967; otherwise the first gain line shows the whole total. The client puts no order between 0x966 and the character list: the character-select screen re-reads PromotionToken on AccountCurrencyChanged, so sending 0x966 right after 0x591 serves that screen. No reset was found at world entry, so a resend there is not needed by the client. 0x966 ignores ids 1 to 3; quest rewards name only ids 6 and 15 to 18."
+proof = "Records 0x140003bd0, 0x140005730 and 0x140005600. UI/PreGame/CharacterSelection/CharacterSelect.lua line 56 (registers AccountCurrencyChanged), line 103 (reads PromotionToken), lines 1130 to 1139 (re-reads it on the event). gleam run -m tools/table_rows -- Quest2Reward quest2RewardTypeId=7 (objectId 6, 15, 16, 17 and 18 only)."
+grade = "fairly sure"
+gap = "When 0x140012c10 runs, and so whether some other client step also zeroes the totals, is not read."
+
+["0x1404e5640"]
+statement = "AccountItemLib.GetAccountCurrency(id): returns a Money of type GroupCurrency 15 naming the id, with the account's held total of that currency, or 0 for an id of 19 or more."
+proof = "Saved C 0x1404e5640.c (8eb22adb6de47956): reads the game's 0x15d0 object at 0xd0 + id x 8 only when id < 0x13; builds Money {amount, 15, 0, id}. Name pairs at 0x140b69960, 0x140b69700 and 0x140b69500 point to 0x1404e5640."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "LuaGetAccountCurrency"
+
+["opcode.0xdd.account_currency"]
+statement = "An account currency gain needs no 0xdd: message 0x967 raises its own Currency loot event. 0xdd cannot name an account currency at all: its type field is 4 bits and it builds a Money of that CurrencyType, never of GroupCurrency 15. The client never sends 0xdd. Which character currency gains retail announced with 0xdd is not in the client."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 580): 0xdd, size 0x18, no sizer, no writer, reader 0x140090150. Records opcode.0xdd and 0x140005730."
+grade = "fairly sure"
+gap = "Which gains the server should announce with 0xdd for character currencies is a server rule the client does not hold."
+
+["Quest2Reward.quest2RewardTypeId.10"]
+statement = "Quest rewards of type 10 (rotation essence) reach the reward window as type 7 (account currency). The reward builder drops the type 10 row itself and, for each type 10 row, adds one account currency reward per essence the quest's zone rotation names: idReward the type 10 row's id, eType 7, eAccountCurrencyType the essence's AccountCurrencyType id, nAmount the row's objectAmount times the rotation multiplier, truncated. The rotation comes from the quest's WorldZone rewardRotationContentId: with no zone, a content id of 0 or no rotation data, no type 10 reward is shown. The essence list and multiplier come from GetQuestRotationRewards 0x140638ad0, which needs the server's rotation messages (0x7c8 family, or 0x7ca)."
+proof = "Saved C 0x140665c80.c (02ce70b035ab663d) lines 97 to 110: multiplier defaults to 1.0 (0x140b79ed0); FUN_14024db80 looks up WorldZone (string 'WorldZone' at 0x140a6e3e8) by the Quest2 row's worldZoneId (offset 0x38); 0x140665d74 cmp [0x140c65c20], r12; 0x140665d82 mov edx, [rax+0x24] (rewardRotationContentId); 0x140665d98 mov r8d, [rax] (the Quest2 ID); 0x140665da9 call 0x140638ad0. Type 10 branch: the row collected by FUN_140033260, then goto past the append. Lines 382 and 830: 0x140667790 called with the essence list. gleam run -m tools/table_rows -- Quest2 --columns (worldZoneId offset 56); gleam run -m tools/table_rows -- WorldZone --columns (rewardRotationContentId offset 36)."
+grade = "fairly sure"
+gap = "The rows the builder handles after the expansion (saved C line 833 on, entries of kind 1 from the item list) are not read."
+
+["0x140667790"]
+statement = "Adds the rotation essence rewards to a quest's reward list: for each essence id in the rotation list and each type 10 Quest2Reward row, one entry with idReward the row's id, eType 7, eAccountCurrencyType the essence id and nAmount the row's objectAmount times the multiplier, truncated to an integer."
+proof = "Saved C 0x140667790.c (8eb22adb6de47956): double loop; line 157 stores 0x401c000000000000 (7.0) as eType; nAmount = (double)(int)((float)row.objectAmount * multiplier); eAccountCurrencyType from the list."
+grade = "fairly sure"
+gap = "Read from the saved C; the float conversion of objectAmount was not checked in the listing."
+name = "AppendRotationEssenceRewards"
+
+["0x140638ad0"]
+statement = "Builds a quest's rotation rewards: given a RewardRotationContent id and a quest id, it fills a list of essence AccountCurrencyType ids, a list of RewardRotationItem rows and a multiplier. If the server's per-quest rotation list (messages 0x7c8, 0x7cb, 0x7c9, 0x7c7) holds entries whose content type is that content row's contentTypeEnum and whose second word is the quest id, it uses them: kind 2 names a RewardRotationEssence row, whose accountCurrencyTypeId is added; kind 1 names a RewardRotationItem row; the multiplier is the player's reward property 38 (RotationEssences) value for data 0 times its value for data (content id << 16 | quest id low 16 bits), each 1.0 when absent or not float. Otherwise it uses the content type's rotation from message 0x7ca (asking with 0x7cc when expired): every essence and item entry not yet expired is added, and the multiplier is the product of the unexpired RewardRotationModifier rows with rewardPropertyId 38. It never checks RewardRotationEssence minPlayerLevel or worldDifficultyFlags."
+proof = "Saved C 0x140638ad0.c (8eb22adb6de47956): FUN_14022fb40 looks up RewardRotationContent ('RewardRotationContent' 0x140a6cb30); scan of the reward object 0x140c65c20 list at 0x140 (0x14-byte entries) matching entry[0] to the content row's word at 4 and entry[1] to the quest id; kind byte 2: RewardRotationEssence ('RewardRotationEssence' 0x140a6cba0) row word at 4 appended; kind byte 1: FUN_14022ff80 (RewardRotationItem 0x140a6cb68); property map at the game UI's 0x1c00 (the head of the map at 0x1bf8, as 0x1403ac0fb mov r10, [rcx+0x8] reads) searched for key 0x26 with data 0 and with param_2 << 0x10 | param_3 & 0xffff, value type 0 or 2 read as float. Fallback: FUN_140636c40 (sends 0x7cc via SendRewardRotationRequest when expired) returns the 0x7ca rotation; lists at 0x10 (essence, FUN_1402303c0), 0 (items) and 0x20 (modifiers, 'RewardRotationModifier' 0x140a6cbd8, rows with word at 4 == 0x26 multiply by the float at 0xc), each entry kept only while its FILETIME at 8 is after GetSystemTimeAsFileTime. Callers: 0x140665c80 at 0x140665da9 and 0x1404dd130 at 0x1404dd2a3. Property 38 is RotationEssences (record AccountItemLib.CodeEnumRewardProperty.names). gleam run -m tools/table_rows -- RewardRotationModifier rewardPropertyId=38 (16 rows)."
+grade = "fairly sure"
+gap = "The 0x7ca map is keyed by content id (0x140636c40) and 0x14063a0e0 uses the 0x7c8 entry's second word as that key, while this function compares the same word to the quest id; which one the server's entries hold is open. Lua caller 0x1404dd130 is not read."
+name = "GetQuestRotationRewards"
+
+["opcode.0x7c8"]
+statement = "Message 0x7c8 (1992), server to client: the whole per-quest rotation list. Body in wire order: a count (32 bits), then that many entries of: a RewardRotationContent content type (3 bits), a 32-bit id (compared to the quest id by quest rewards), a 32-bit reward id, a kind (8 bits: 1 item, 2 essence, 3 a third list) and a 32-bit flags value. The client clears its list, stores and sorts the entries, and marks each matching rotation reward when its flags allow (bit 0 for kinds 1 and 3, bit 31 for kind 2). Message 0x7cb adds or updates one entry, 0x7c9 updates the flags of one existing entry, and 0x7c7 removes one; each has the same 0x14-byte entry."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 lines 982 to 985): 0x7c8 record 0x10 reader 0x1400a1f80; 0x7cb, 0x7c9 and 0x7c7 record 0x14 reader 0x1400a2040 (0x1400a204b jmp 0x1400a1ee0). Reader 0x1400a1f80 (saved C 8eb22adb6de47956): ReadBits32 32, space count x 0x14, 0x1400a1ee0 per entry. 0x1400a1ee0 (saved C 8eb22adb6de47956): ReadBits32 3, ReadBits32 32, ReadBits32 32, ReadBits8 8, ReadBits32 32. HandleWorldMessage jump table at 0x1403ec719 (jump_tables.read_function on 0x1403ec6a0): entry 0x7c8 to 0x1403f125c (0x1403f125f call 0x140636840), 0x7cb to 0x1403f126b (call 0x1406368d0), 0x7c9 to 0x1403f127a (call 0x1406369c0), 0x7c7 to 0x1403f1289 (call 0x140636ac0). 0x14063a0e0 (saved C 8eb22adb6de47956): kind 1 or 3 mask 1, kind 2 mask 0x80000000; when the flags hold the mask, the 0x7ca rotation entry with that reward id gets its done mark."
+grade = "fairly sure"
+gap = "The meaning of the second word is open (see 0x140638ad0's gap); the third list kind 3 (FUN_140230800) is not named; the done mark's effect in the UI is not read."
+
+["RewardRotationEssence.worldDifficultyFlags"]
+statement = "worldDifficultyFlags is read natively only when the rotation reward list is built for Lua (GameLib.GetRewardRotation and GetRewardRotations): an essence row is listed only if its minPlayerLevel is at most a level the client reads from the player, and its flags hold bit 1 for one difficulty argument (0) or bit 2 for the other. The listed reward is nRewardType 2, strIcon the AccountCurrencyType icon, and monReward a Money of 1 of that account currency. Quest rewards (GetQuestRotationRewards) do not read it. The table has 20 rows, all minPlayerLevel 50; 12 have flags 1 and 8 have flags 2."
+proof = "Saved C 0x140639c80.c (8eb22adb6de47956): compares the row's word at 8 (minPlayerLevel) to the game UI's 0x78 object's word at 0x38; flag bit 1 when param_3 == 0 else bit 2 of the row's word at 0xc; pushes 'nRewardType' 2, 'strIcon' via FUN_1401e87e0 (AccountCurrencyType row, 'AccountCurrencyType' 0x140a69090), 'monReward' Game.Money {1, 0xf, 0, id}. Callers: 0x140634870 (from GetRewardRotation 0x140709210 and 0x140636d10) and 0x140639060 (from 0x14073c340). gleam run -m tools/table_rows -- RewardRotationEssence --columns (minPlayerLevel offset 8, worldDifficultyFlags offset 12) and gleam run -m tools/table_rows -- RewardRotationEssence."
+grade = "fairly sure"
+gap = "Which difficulty each argument value means (normal or veteran), and that the 0x78 object's word is the player's level, are not read."
+
+["0x140639c80"]
+statement = "Adds one RewardRotationEssence row to a Lua rotation reward table when the player's level reaches the row's minPlayerLevel and the row's worldDifficultyFlags hold the bit for the requested difficulty (bit 1 or bit 2); returns 1 when added, else 0."
+proof = "Saved C 0x140639c80.c (8eb22adb6de47956); see record RewardRotationEssence.worldDifficultyFlags."
+grade = "fairly sure"
+gap = "The difficulty argument's meaning and the level source are not read."
+name = "PushRotationEssenceReward"
+
+["Quest2Reward.quest2RewardTypeId.7.id_check"]
+statement = "Neither the reward builder nor the reward windows check that a type 7 reward's AccountCurrencyType id names a row. The builder passes any id below 19 (none at all for 19 or more); Money:SetAccountCurrencyType takes any number. A missing row, such as id 10, would show no name, and its icon lookup returns no string, which GetDenomInfo then reads: the Dialog and QuestLog reward code calls GetDenomInfo, so such a reward would make the client read address 0. The server must never send a type 7 reward with id 10, or an id of a row with no icon. Quest2Reward's ten type 7 rows use only 6 and 15 to 18."
+proof = "Saved C 0x140665c80.c (02ce70b035ab663d) lines 752 to 773: eAccountCurrencyType set only when objectId < 0x13, nAmount = objectAmount. 0x140502250 (saved C 8eb22adb6de47956): sets type 0xf, the word at 0x10 to 0, the word at 0x14 to the argument, no row lookup. 0x1405022c0 (GetDenomInfo, name 0x140b0fcd8 paired with it at 0x140c59890) calls 0x140503600 with the account id. 0x140503600 (saved C e9b6b6af37d00314 line 194) and listing: 0x140503b61 call 0x140505820; 0x140503b6a cmp word ptr [rax], dx with no null test. 0x140505820 (saved C 8eb22adb6de47956) returns 0 when FUN_1401e87e0 finds no AccountCurrencyType row or the row's iconName offset is 0 or past the string area. UI/Dialog/Dialog.lua lines 391 to 395 and 480 to 486, UI/QuestLog/QuestLog.lua lines 1462 to 1466. gleam run -m tools/table_rows -- AccountCurrencyType (no row 10; row 4 iconName empty)."
+grade = "fairly sure"
+gap = "Whether a fault handler around Lua calls turns the read of address 0 into a Lua error rather than a crash is not read. Whether row 4's empty iconName is stored as offset 0 (so it also faults) is not read."
+
+["0x140502250"]
+statement = "Money:SetAccountCurrencyType(id): makes the Money an account currency (type GroupCurrency 15) naming the id, or 0 when the argument is missing. It checks no table row."
+proof = "Saved C 0x140502250.c (8eb22adb6de47956). Name 0x140b0fb90 paired with 0x140502250 at bytes at 0x140c59870."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "LuaMoneySetAccountCurrencyType"
+
+["0x1405022c0"]
+statement = "Money:GetDenomInfo(): returns the Money's denominations as Lua tables, built from its type, group type and account currency id; for an account currency the icon and name come from its AccountCurrencyType row."
+proof = "Saved C 0x1405022c0.c (8eb22adb6de47956): calls 0x140503600 with the type, the words at 0xc and 0x10, and the word at 0x14 as fifth argument, then 0x140505590. Name 0x140b0fcd8 paired with 0x1405022c0 at bytes at 0x140c59890."
+grade = "fairly sure"
+gap = "The fields of each denomination table are not read."
+name = "LuaMoneyGetDenomInfo"
+
+["0x140505820"]
+statement = "Returns an AccountCurrencyType row's icon name, or no string when the row is missing or its icon offset is 0 or out of range."
+proof = "Saved C 0x140505820.c (8eb22adb6de47956): FUN_1401e87e0 (looks up 'AccountCurrencyType' 0x140a69090), the row's 64-bit word at 8 checked against 0 and 0x140c3fe70, added to 0x140c3fe68. gleam run -m tools/table_rows -- AccountCurrencyType --columns (iconName offset 8)."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "AccountCurrencyIconName"
+
+["opcode.0x860"]
+statement = "Message 0x860, world server to client: one tradeskill's state. Body: one 60-byte profession record, the same as each record of the login list 0x856: the tradeskill id, the XP, an active flag (bit 0), two more 32-bit words, each 32 bits, then 40 bytes taken raw. The client finds the character's entry for that tradeskill, or creates one at XP 0 and not active, and overwrites its id, XP, active flag and the twelve words after them. After login it is the only message that sets a tradeskill's XP or active flag, so it is the message that tells the client a tradeskill was learned, dropped or gained XP (record 0x1405e52f0 has the effects)."
+proof = "Reader 0x1400a3850 (saved C 8eb22adb6de47956): five 32-bit reads then ReadBytesAsBits of 0x28 bytes; registered at 0x14006c290 line 1030 with a 60-byte record; the 0x856 reader 0x1400a3900 calls it once per record. HandleWorldMessage 0x1403ec6a0 jump table 0x1403f1344 entry 0x860-97 is the case 0x1403ec945 (scratch cases.py), which calls 0x1405e52f0 with game+0x1698. The other cases that reach game+0x1698 (0x85f 0x1403b6760, 0x85e 0x1405e5760, 0x84c 0x1405e57f0, 0x853 0x1405e6690, 0x854 0x1405e6830) write no XP or active flag."
+grade = "fairly sure"
+gap = "The meaning of record words 3 and 4 and of the 40 raw bytes is not read. No recording holds an 0x860, so the field order is from the reader alone."
+
+["0x1405e52f0"]
+statement = "Applies message 0x860 to the character's tradeskill list. It stores the id, the XP exactly as sent (no clamp to any table limit) and the active flag, then measures the tier: the count of the tradeskill's leading tiers whose requiredXp is at most the XP, stopping at the highest tier. With no Tradeskill row for the id it stops there and raises no event. With a player present: when the active flag changed it writes a chat line 'Profession learned: %s' (text 60108, flag was off) or 'Profession dropped: %s' (text 215978, flag was on) with the tradeskill's name, raises TradeSkillFloater with that line and, when now active, starts the Tradeskill row's tutorial and, unless the tradeskill has flag 2 (harvesting) or is 22 (Runecrafting), raises TradeSkills_Learned with the id. When the XP changed it writes a line from text 196978 with the change (new minus old) and the name. When the tier changed it writes a line from text 196979 with the name and the tier, adds every TradeskillSchematic2 row of the tradeskill to the entry's schematic list, and learns each such row with flags bit 0 and a tier at most the new one that is not learned yet (as message 0x85f does). It ends with ProfessionUpdated unless the id is 22. en-US.bin holds no text for 196978 or 196979, so those two lines show no words in English."
+proof = "Saved C 0x1405e52f0.c (hash e9b6b6af37d00314) lines 27-46 the copies (entry +8 id, +0x50 XP, +0xc word 2 & 1, +0x10..+0x3c words 3-14), 47-65 the tier count over the record's tier entries 0x30 apart from +0x20 up to the count at +0xc, 66 the player test (game+0x78), 118-155 the TradeskillSchematic2 walk (row word 2 tradeSkillId, word 7 tier, word 8 flags bit 0; 0x140003460 append, 0x1405e5900 learn). Listing: 0x1405e53f9 mov edx,0xeacc; 0x1405e53fe mov eax,0x34baa; cmovne; 0x1405e540e mov edx,[rsi+4] (Tradeskill name); 0x1405e54be test byte [rsi+0x10],2; 0x1405e54c7 cmp r9d,0x16; 0x1405e5506 mov edx,0x2fd72; 0x1405e5527 sub r8d,ebp; 0x1405e559e the 0x2fd73 line. client_files.py text 60108 215978 196978 196979: the first two are found, the last two are absent."
+grade = "fairly sure"
+gap = "The chat channel 0x140003890 writes to (its second argument 2) and the entry's schematic list at +0x68 are not named. Whether a server that sends 0x860 with the XP above the top tier's requiredXp shows any error is not read beyond this function: nothing here refuses it."
+name = "UpdateProfession"
+
+["0x1405e4aa0"]
+statement = "Clears the character's tradeskill list: frees every entry with its four lists and sets the count to 0. The login list handler 0x1405e4cd0 calls it first, so each message 0x856 replaces the whole list rather than adding to it."
+proof = "Saved C 0x1405e4aa0.c (hash 8eb22adb6de47956): a loop over param_1[1] entries freeing the lists at +0x78, +0x68, +0x58, +0x40 and the entry (0x14018b900), then param_1[1] = 0. Called at the start of 0x1405e4cd0 (saved C 0x1405e4cd0.c)."
+grade = "fairly sure"
+gap = "Read from the saved C only. Whether the server sends 0x856 more than once a session is not shown by the client."
+name = "ClearProfessions"
+
+["opcode.0x857"]
+statement = "Message 0x857, client to world server: learn a tradeskill. Body: the tradeskill id, 32 bits, then the id of the tradeskill it replaces, 32 bits (0 when the Lua caller gives none). The client sends it only from Lua CraftingLib.LearnTradeskill (record 0x140593db0), which the tradeskill trainer window calls."
+proof = "Writer 0x14007ec70 (saved C 8eb22adb6de47956): two 32-bit writes; registered at 0x14006c290 line 1097. Sender 0x140593db0: SendWorldMessage(game, 0x857, {arg 1, arg 2}). UI/TradeskillTrainer/TradeskillTrainer.lua line 209 CraftingLib.LearnTradeskill(id) and line 225 LearnTradeskill(id, idSwap)."
+grade = "fairly sure"
+gap = "The client reads no reply of its own for 0x857: what the server sends back (an 0x860 with the active flag on for the new tradeskill, and one with it off for a replaced one, is the reading of 0x1405e52f0) has no recording."
+
+["0x140593db0"]
+statement = "Lua CraftingLib.LearnTradeskill(idTradeskill, idReplaced): reads both ids as whole numbers (a missing one is 0), returns without sending when the character already has that tradeskill active, and otherwise sends message 0x857 with the two ids. It tests no trainer, slot count, cooldown or cost."
+proof = "Saved C 0x140593db0.c (hash 8eb22adb6de47956): two calls of 0x1400f26a0 (listing 0x140593dfd xor r8d,r8d, the default 0; 0x140593e0b and 0x140593e20 the calls for arguments 1 and 2), the walk of game+0x1698 testing entry +8 == id and +0xc != 0 then return 0, else SendWorldMessage 0x857 and return 1. Name pair slot 0x140b6ccf0 with the name 0x140b208b8 (scratch luanames.py)."
+grade = "fairly sure"
+gap = "The Lua return value (0 or 1 results, with no value pushed) is not read further; the UI does not use it."
+name = "LuaLearnTradeskill"
+
+["Tradeskill.flags"]
+statement = "Tradeskill.flags bits, as the client tests them: 1 hobby (bIsHobby; a trainer for all tradeskills does not list it), 2 harvesting (bIsHarvesting; becoming active raises no TradeSkills_Learned event), 4 circuit-board crafting (bIsCircuitBoardCrafting; crafting stations, properties and power cores), 8 coordinate crafting (bIsCoordinateCrafting; crafting stations and the coordinate crafting path), 16 auto-learn (bIsAutoLearn; a trainer for all tradeskills does not list it). Rows (13): Weaponsmith 1, Armorer 12, Outfitter 14 and Tailor 21 are 4; Cooking 2 is 9; Mining 13, Survivalist 15 and Relic Hunter 18 are 2; Technologist 16 and Architect 17 are 8; Fishing 19 is 3; Farmer 20 is 19; Runecrafting 22 is 16."
+proof = "GetTradeskillInfo 0x140592910: 0x140592b7a and ebx,1 (bIsHobby), 0x140592c4a bit 0x10 (bIsAutoLearn), 0x140592d0e bit 2 (bIsHarvesting), 0x140592dda bit 4 (bIsCircuitBoardCrafting), 0x140592e9e bit 8 (bIsCoordinateCrafting). GetTrainerTradeskills 0x14065efc0 tests 1 and 0x10; UpdateProfession 0x1405e52f0 at 0x1405e54be tests 2; GetCraftingStationTradeskills 0x14065f3b0 and 0x1403a0e80 test 4 or 8; GetSchematicInfo 0x140599010, CraftItem 0x1405a1970 and 0x1405e47c0 test 8; GetAvailableProperties 0x14059c210, GetAvailablePowerCores 0x14059c630 and 0x1405e5b90 test 4; GetAvailableAdditives 0x14059bc00 and GetTradeskillTalentRespecCost 0x14059aaa0 test 1. The client copies the column into its record by 0x1405bcf90. gleam run -m tools/table_rows -- Tradeskill (13 rows)."
+grade = "fairly sure"
+gap = "What GetAvailableAdditives and GetTradeskillTalentRespecCost do differently for a hobby is not read. No other bit is tested in the functions above; other readers of the record's flags word may exist."
+
+["Tradeskill.localizedTextIdName"]
+statement = "Tradeskill.localizedTextIdName is the tradeskill's display name, used by the reward window, the learned and dropped lines, the refusal 'Profession not known: %s' and CraftingLib.GetTradeskillInfo's strName. Names: 1 Weaponsmith 194385, 2 Cooking 195708, 12 Armorer 200733, 13 Mining 203064, 14 Outfitter 203123, 15 Survivalist 208916, 16 Technologist 213972, 17 Architect 213973, 18 Relic Hunter 213974, 19 Fishing 213975, 20 Farmer 213976, 21 Tailor 266589, 22 Runecrafting 451464. localizedTextIdDescription is the description (strDescription)."
+proof = "0x1405bcf90 copies row word 1 to record +4 and word 2 to +8; readers of record +4: GetRewardData 0x140665c80 (0x1406662b4 and the fixed path), UpdateProfession at 0x1405e540e, DialogCompleteQuest 0x140557000, GetTradeskillInfo 0x140592910. gleam run -m tools/table_rows -- Tradeskill; client_files.py text for the 13 ids."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing; the texts were read in en-US.bin only."
+
+["0x1405bcf90"]
+statement = "Builds the client's tradeskill map from its own tables, once, when the client first finds the map missing: one record per Tradeskill row, keyed by the row id, with the name, description, flags, tutorialId, maxAdditives and the four axis names (not achievementCategoryId). Then, for each TradeskillTier row with a tier from 1 to 10, it fills that tier's entry of its tradeskill's record: requiredXp, learnXp, craftXp, failXp, questXp, itemLevelMin, maxAdditives, achievementCategoryId and relearnCost (not firstCraftXp), and keeps the highest tier. The map is what the completion refusal, the reward window and 0x860 look tradeskills up in, so every Tradeskill row is known."
+proof = "Saved C 0x1405bcf90.c (hash 8eb22adb6de47956) lines 1-208: AllocMemory 0x238 per Tradeskill row; +0 id, +4 name, +8 description, +0x10 flags, +0x14 tutorialId, +0x18 maxAdditives, +0x200..+0x20c axis names; insert keyed by id in param_1+0x10, a duplicate not inserted. Line 209 onward: TradeskillTier rows with tier 0 or >= 0xb skipped; entry 0x30 bytes from +0x20; highest tier at +0xc. Caller 0x1405be7d0 (saved C 8eb22adb6de47956) line 38 FUN_1405bcf90(DAT_140c65b90); 0x1403e68f0 line 207-215 allocates DAT_140c65b90 when 0 and calls 0x1405be7d0. Lookup 0x1405be150 reads DAT_140c65b90+0x10."
+grade = "fairly sure"
+gap = "The tier entry's word that holds -1 and when 0x1403e68f0 first runs (before or after login) are not read."
+name = "BuildTradeskillMap"
+
+["0x1405be150"]
+statement = "Returns the client's tradeskill record for a tradeskill id from the map 0x1405bcf90 builds, or none when the Tradeskill table has no such row."
+proof = "Saved C 0x1405be150.c (hash 8eb22adb6de47956): a tree search of DAT_140c65b90+0x10 with key at node+0x20, value node+0x28, 0 when not found."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "TradeskillById"
+
+["0x1405be210"]
+statement = "The tradeskill XP a TradeSkillXp reward gives: with no TradeskillTier row for the tier id, 0; with an amount of 100, the tier's questXp; otherwise amount x 0.01 x questXp in single precision, truncated to a whole number. The reward window shows it as nXP."
+proof = "Saved C 0x1405be210.c (hash 8eb22adb6de47956): 0x140246480(tier); row +0x1c (TradeskillTier.questXp, offset 28); `if (param_3 != 100)` (float)amount * DAT_140b79d3c * (float)questXp, the constant 0.01f at 0x140b79d3c. Called by GetRewardData at 0x140666cc7; the choice path computes the same inline at 0x1406661de-0x140666215."
+grade = "fairly sure"
+gap = "The server's own award is not shown by the client: this is what the window shows, not what the server must grant."
+name = "TradeskillQuestXp"
+
+["Quest2Reward.quest2RewardTypeId.4"]
+statement = "A TradeSkillXp reward (type 4): objectId is a TradeskillTier id and objectAmount a percent of that tier's questXp. The reward window's entry has idReward, eType 4, strTradeskill (the name of the tier's tradeskill) and nXP (record 0x1405be210); with no tier row or no Tradeskill row there is no entry. The UI draws it with the icon ClientSprites:Icon_ItemMisc_tool_0001 and the text Dialog_TradeskillXPReward (CommDisp_TradeXPReward in the communicator) with nXP and strTradeskill. The completion refusal tests only fixed rows: a type 4 row among the choices is shown and can be chosen with no tradeskill check. The only such row, 2559 (tier 5, Weaponsmith tier 5, amount 100, so 900 XP), belongs to quest 5503, which has no Quest2 row."
+proof = "GetRewardData 0x140665c80: fixed path 0x140666cc7 call 0x1405be210, 0x140666cf1 lea r8 'strTradeskill', 0x140666d30 lea r8 'nXP', 0x140666d4f call 0x1400f06f0; choice path 0x1406661e6 call 0x140246480, 0x1406661bc call 0x1405be150, 0x14066623d 'strTradeskill', 0x14066627c 'nXP'. DialogCompleteQuest 0x140557000 walks the list SplitQuestRewards 0x140551ac0 fills as its third argument, the fixed list (record 0x140551ac0). UI/Dialog/Dialog.lua 365-367 and 440-444, QuestLog/QuestLog.lua 1438, CommDisplay/CommDisplay.lua 450-456. gleam run -m tools/table_rows -- Quest2Reward 2559, TradeskillTier 5, Quest2 5503 (no row)."
+grade = "fairly sure"
+gap = "Read from the listing and the UI Lua, not traced live."
+
+["Quest2Reward.quest2RewardTypeId.5"]
+statement = "A GrantTradeskill reward (type 5): objectId is a Tradeskill id; objectAmount is not read. The reward window's entry has idReward, eType 5 and strTradeskill, the tradeskill's name, and no amount; with no Tradeskill row there is no entry. The UI writes the name as the reward's text with the icon ClientSprites:Icon_ItemMisc_tool_0001 and an empty tooltip. The client runs no check for it at completion. The one row, 3793 (quest 6380, Tailor 21, amount 1), is on a quest no creature gives or receives: no column whose name holds 'quest' in any client table names 6380 other than Quest2Reward.quest2Id; achievement 6698 (Apprentice's Capstone Completion) lists it in a checklist."
+proof = "GetRewardData 0x140665c80: fixed 0x140666d5e cmp ecx,5, 0x140666d63 mov edx,[r15+0xc], call 0x1405be150, else jump 0x140666fdc; choice 0x1406662af / 0x1406662b4 (saved C lines 270-283). UI/Dialog/Dialog.lua 368-370 and 445-449, CommDisplay/CommDisplay.lua 458-463. Table scan (scratch scan.py over ~/.genesis-prime/tables, every type 3 column whose name matches 'quest', value 6380): only Quest2Reward 3793 quest2Id. A scan of every column for 6380 also finds AchievementChecklist 9839 objectId (achievement 6698), Quest2 4649 objective02 (an objective id) and unrelated ids."
+grade = "fairly sure"
+gap = "Quest 6380's title text 245381 is not in en-US.bin, and nothing in the client says how a player got the quest; a server script or a retail record would have to settle it."
+
+["Creature2.tradeSkillIdTrainer"]
+statement = "Creature2.tradeSkillIdTrainer makes a creature a tradeskill trainer: the client copies it into the creature record, and Unit:GetTrainerTradeskills lists, for -1, every tradeskill that is neither a hobby nor auto-learn, for a positive id that one tradeskill, and for 0 nil. 28 rows hold -1 (the Crafting Trainers Thorpe, Oaklee, Trixion, Posca, Cryax, Molli and Craftmaster Tullio) and one holds 17: 31898 Archie the Architect. Creature2.tradeSkillIdStation, copied next to it, is the crafting station's tradeskill."
+proof = "FillCreatureInfoBase 0x1404852b0 (saved C hash 49fd5a78aaad3411) lines 26-28: record word 0xf <- row word 0x1c (trainerClassIdMask, offset 112), word 0x10 <- 0x1d (tradeSkillIdTrainer, offset 116), word 0x11 <- 0x1e (tradeSkillIdStation, offset 120). GetTrainerTradeskills 0x14065efc0 (saved C 8eb22adb6de47956) reads *(unit+0x18)+0x40: 0 returns nil, -1 walks the Tradeskill rows skipping flags 1 and 0x10. Scan (scratch scan.py): tradeSkillIdTrainer -1 on rows 19938 32407 35788 36167 36168 36417 36426 36447 36457 36465 40987 40995 41003 41012 41021 41029 41038 41048 41057 41067 41075 41083 41091 41099 41107 41115 71171 71172, 17 on 31898; names by client_files.py text."
+grade = "fairly sure"
+gap = "That the unit's record at +0x18 is the one FillCreatureInfoBase fills is from the other creature-record facts, not traced here. Which of the 29 creatures are spawned, and where, is not in the client."
+
+["0x14065efc0"]
+statement = "Lua Unit:GetTrainerTradeskills(): for the unit's creature tradeSkillIdTrainer value, nil when the unit is missing or the value is 0; for -1 a list of every tradeskill whose flags have neither hobby (1) nor auto-learn (16); for a positive value that tradeskill. Each entry holds the tradeskill id and its name. The trainer window lists these, skipping hobbies."
+proof = "Saved C 0x14065efc0.c (hash 8eb22adb6de47956) lines 24-60: FindUnit, `*(*(unit+0x18)+0x40) == 0` returns nil, `iVar9 == -1` walks 0x140242cf0 / 0x140242da0 and 0x1405be150 with `(flags & 1) == 0 && (flags & 0x10) == 0`. Slot 0x140c5b408 (scratch luanames.py). UI/TradeskillTrainer/TradeskillTrainer.lua line 64."
+grade = "fairly sure"
+gap = "What a value below -1 gives is not read."
+name = "LuaGetTrainerTradeskills"
+
+["0x140592910"]
+statement = "Lua CraftingLib.GetTradeskillInfo(id): the tradeskill's strName, strDescription, the five flag booleans, nXpMax (the highest tier's requiredXp, or 0 with no tiers), nTierMax, tXpTiers, tAxisNames and, from the character's entry, bIsActive, nXp, eTier, nXpForTier and nXpForNextTier. It clamps nothing: nXp is the XP the server sent. The UI shows nXp against nXpForNextTier; no UI Lua reads nXpMax."
+proof = "Saved C 0x140592910.c (hash 8eb22adb6de47956) and listing: 0x140592ad5 mov r11d,[rdi+8*rax+0x20] (requiredXp of entry highest-1); the flag tests at 0x140592b7a, 0x140592c4a, 0x140592d0e, 0x140592dda, 0x140592e9e. Slot 0x140b6ccd0 (scratch luanames.py). grep nXpMax over ~/.genesis-prime/client-files/UI: only LuaDocData/data.xml line 10372 (marked Deprecated)."
+grade = "fairly sure"
+gap = "Whether retail capped XP at the top tier's requiredXp is a server rule the client does not hold."
+name = "LuaGetTradeskillInfo"
