@@ -28,9 +28,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{Gain}
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
-import genesis_prime/connection/intent
 import genesis_prime/data/message/quest_accept
-import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/reputation_changed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -636,16 +634,11 @@ fn turning_in(
   quest_id quest_id: Int,
   facts facts: unit_facts.Facts,
 ) -> character_message.Message {
-  let assert Ok(body) =
-    quest_turn_in_message.encode(quest_turn_in_message.QuestTurnIn(
-      quest_id:,
-      reward_id: 0,
-      by_communicator: 0,
-    ))
-    as "a quest and a reward fit the message"
-  let assert Ok(asked) = intent.for_character(message_id: 0x035D, body:)
-    as "the body is one the client's reader accepts"
-  character_message.Forwarded(seq: 1, intent: asked, facts:)
+  character_message.Forwarded(
+    seq: 1,
+    intent: character_intent_support.turn_in_of(quest_id:),
+    facts:,
+  )
 }
 
 /// Quest 3721 (faction 609 at level 6 or above, comparison 0; Item2 6167) is taken from Dorian
@@ -653,7 +646,7 @@ fn turning_in(
 /// added, else the relationship): a Dominion character whose saved standing with 609 is 2500
 /// is at level 6 (`0x1407a2a00`: 2000 and above), so it may accept; with no standing the
 /// relationship 1231 (609 to the Dominion, 5) is below 6 and the accept is refused and logged
-/// once as `refused 6`; and after a turn-in of quest 3163 whose reputation column gives 609
+/// once with the client's code 6; and after a turn-in of quest 3163 whose reputation column gives 609
 /// 2500 (an override), the same accept is taken, as the turn-in's gain is held.
 pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
   use <- owned_test.run(60_000)
