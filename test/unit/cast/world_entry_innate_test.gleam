@@ -25,6 +25,7 @@ import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/item/gear
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
@@ -102,6 +103,7 @@ pub fn the_entry_sends_the_innate_after_the_abilities_and_0x19f_after_0x19d_for_
         0x0111,
         0x0111,
         0x0111,
+        0x0111,
         0x01A0,
         0x019D,
         0x019F,
@@ -138,14 +140,16 @@ pub fn the_innates_item_is_its_spell4_base_at_location_4_bag_index_3_with_reason
       ))
       |> list.filter(fn(added) { added.held_item.item.location == 4 })
     assert list.map(held, fn(added) { added.held_item.item.item_id })
-      == list.append(abilities, [innate_base])
-      as "opcode.0x111.ability_bag: the item id of an ability is its Spell4Base"
+      == list.append(abilities, [innate_base, recall_spells.recall_item_base])
+      as "opcode.0x111.ability_bag: the item id of an ability is its Spell4Base, the Recall Ability item's after the innate's"
     assert list.map(held, fn(added) { added.held_item.item.bag_index })
-      == [0, 1, 2, 3]
-      as "the innate is held after the three abilities, at index 3"
+      == [0, 1, 2, 3, 4]
+      as "the innate is held after the three abilities, at index 3, and the Recall Ability item after it"
     assert list.all(held, fn(added) { added.held_item.reason == 49 })
       as "opcode.0x111.ability_bag: reason 49 holds the item with no book change"
-    let assert Ok(innate) = list.last(held)
+    let assert Ok(innate) =
+      list.find(held, fn(added) { added.held_item.item.bag_index == 3 })
+      as "the bag holds an item at index 3"
     assert innate.held_item.item.item_id == innate_base
       && innate.held_item.item.location == 4
       && innate.held_item.item.bag_index == 3
@@ -176,7 +180,7 @@ pub fn one_0x1a0_sets_tier_1_of_the_abilities_and_the_innate_in_action_sets_0_to
     assert tiers.tiers
       == list.flat_map(
         list.append(
-          list.append(abilities, [innate_base]),
+          list.append(abilities, [innate_base, recall_spells.recall_item_base]),
           world_entry_support.alternate_bases(class_id:, level: 1),
         ),
         fn(base) {
@@ -185,7 +189,7 @@ pub fn one_0x1a0_sets_tier_1_of_the_abilities_and_the_innate_in_action_sets_0_to
           })
         },
       )
-      as "opcode.0x1a0: tier 1 of all four bases and of the alternates of the abilities, in each of the four action sets"
+      as "opcode.0x1a0: tier 1 of the three abilities, the innate and the Recall Ability item, and of the alternates of the abilities, in each of the four action sets"
   })
 }
 
@@ -277,8 +281,8 @@ pub fn a_class_with_no_innate_is_sent_neither_the_innates_item_nor_0x19f_and_wan
             added.held_item.item.location == 4
           }),
         )
-        == 3
-        as "the Class row names no innate: the three abilities only"
+        == 4
+        as "the Class row names no innate: the three abilities and the Recall Ability item"
       assert !list.contains(cast_support.ids(frames:), 0x019F)
         as "0x19f is sent only with an innate to point the button at"
       assert entered.loadout.innate == None

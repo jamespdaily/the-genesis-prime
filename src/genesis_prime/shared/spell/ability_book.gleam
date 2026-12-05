@@ -1,6 +1,6 @@
 //// The abilities a character holds at a level, as the ability bag the client's press names
-//// by index: the class's level-1 abilities, its innate, then each ability the level has
-//// reached. The bag is a function of the class and the level alone, so a character that
+//// by index: the class's level-1 abilities, its innate, the Recall Ability item, then each
+//// ability the level has reached. The bag is a function of the class and the level alone, so a character that
 //// levels in a session and one that logs in at that level hold the same bag in the same
 //// order, and nothing about the bag is saved.
 ////
@@ -10,9 +10,14 @@
 //// ```
 ////
 //// - **The bag** is the level-1 abilities in bar order, the innate at the index the
-////   abilities number (3), then the later abilities whose level is at or below the character's, by
-////   level then SpellLevel id (genesis_prime/shared/item/loadout). The client's own check of whether an
+////   abilities number (3), the Recall Ability item after it, then the later abilities whose
+////   level is at or below the character's, by level then SpellLevel id
+////   (genesis_prime/shared/item/loadout). The client's own check of whether an
 ////   ability is available asks the same rows against the unit's level (`0x1403bb040`).
+//// - **The Recall Ability item** is in every character's bag (Jim's decision, whose client
+////   has no rule for who holds it): the Recall frame's button walks the bag from index 0 for
+////   the first item of Spell4Base 7575 (`0x1405c9900`), so the slot is the server's pick, a
+////   guess: after the innate, so a rise's abilities keep the indexes `granted` gives them.
 //// - **A rise grants** the later abilities above the old level and at or below the new one,
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
@@ -23,9 +28,10 @@
 ////   `spell_plan.unplanned` lists them, and `give_unplanned_abilities` in
 ////   genesis_prime/root/table_loader/derivation holds the one switch that leaves them out.
 
-import genesis_prime/data/table/id.{type Spell4BaseId}
+import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
 import gleam/list
 import gleam/option.{None, Some}
@@ -36,7 +42,11 @@ pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
     Some(held) -> list.append(loadout.abilities, [held.active_base])
     None -> loadout.abilities
   }
-  list.append(start, granted(loadout:, from_level: 1, to_level: level))
+  list.flatten([
+    start,
+    [Spell4BaseId(recall_spells.recall_item_base)],
+    granted(loadout:, from_level: 1, to_level: level),
+  ])
 }
 
 /// The ability book as the client holds it at a level: the bag, then the alternate each

@@ -17,6 +17,7 @@ import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
@@ -82,14 +83,30 @@ pub fn held_plans(
 ) -> spell_plan.Plans {
   let tables = rules.tables
   server_proxy.planted_into(
-    plans: held_tier.plans_of(
-      plans: spell_plan.plans_with_later(tables),
-      tier_plans: spell_plan.tier_plans(tables),
-      tiers: spell_tier.tiers(tables),
-      held: entered.copies.bars.held_tiers,
+    plans: with_recall_item(
+      plans: held_tier.plans_of(
+        plans: spell_plan.plans_with_later(tables),
+        tier_plans: spell_plan.tier_plans(tables),
+        tiers: spell_tier.tiers(tables),
+        held: entered.copies.bars.held_tiers,
+      ),
+      activations: activations(rules:),
     ),
     proxies: rules.server_proxies,
   )
+}
+
+/// The plans with the Recall Ability item's spell under its Spell4Base: the item is in every
+/// bag (genesis_prime/shared/spell/ability_book) and its Spell4 is planned among the activate
+/// spells, not the ability trees.
+fn with_recall_item(
+  plans plans: spell_plan.Plans,
+  activations activations: activate.Activations,
+) -> spell_plan.Plans {
+  case activate.recall_item_spell(activations:) {
+    Ok(spell) -> dict.insert(plans, recall_spells.recall_item_base, spell)
+    Error(Nil) -> plans
+  }
 }
 
 /// The activate spells' plans and prerequisites the cast rule reads

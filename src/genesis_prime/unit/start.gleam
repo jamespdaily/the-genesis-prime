@@ -78,6 +78,10 @@ pub type UnitStart {
     moving: Bool,
     /// The visibility prerequisites of the world that fail for the character as it enters.
     hidden: Set(PrerequisiteId),
+    /// Whether the character holds a bind point, which the unit's casts read for the Recall
+    /// frame's button (`lua.RecallFrame.RefreshDefaultCommand`); a bind in the stay reaches the
+    /// unit as `BindHeld`.
+    bind_held: Bool,
     /// The character's values the unit reads, at the revisions the character holds: a copy the
     /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
     /// unconfirmed (genesis_prime/unit/player/copies `entering`).

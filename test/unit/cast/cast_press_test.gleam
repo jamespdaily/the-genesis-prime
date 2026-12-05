@@ -176,8 +176,9 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
   )
 }
 
-/// The level 10 Esper as the recording has it: the ability bag the loadout gives (Telekinetic
-/// Storm, base 19024, at bag index 11), the book, and the class resource full.
+/// The level 10 Esper: the ability bag the loadout gives (Telekinetic Storm, base 19024, at
+/// bag index 12: the Recall Ability item sits after the innate, and a recording of this server
+/// taken before the item had the Storm at 11), the book, and the class resource full.
 fn level_10_esper(
   tables tables: table_store.Tables,
 ) -> #(cast_state.Caster, Int) {
@@ -226,8 +227,8 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
   let #(caster, bag_index) = level_10_esper(tables:)
-  assert bag_index == 11
-    as "the recording's loadout puts Telekinetic Storm at bag index 11"
+  assert bag_index == 12
+    as "the bag puts Telekinetic Storm at bag index 12: one after the 11 an earlier recording of this server shows, since the Recall Ability item now sits after the innate"
   let #(_, first) =
     support.pressed_raw_in(
       plans:,
@@ -238,7 +239,7 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
       at: 1000,
     )
   assert support.refused_in(effects: first) == []
-    as "a press of bag index 11 is not refused with a 0x7fc (SpellUnknown): the ability is built"
+    as "a press of bag index 12 is not refused with a 0x7fc (SpellUnknown): the ability is built"
   // The child 32828 holds row 62036: the area rule's ticking row, struck at its go.
   let assert Ok(area) =
     spell_area.of_spell(

@@ -9,7 +9,7 @@
 ////   Log                 ─▶ a log line
 ////   ToLink(m)           ─▶ the link rule takes it at once; its writes follow the effects before it
 ////   ToUnit(m)           ─▶ a tell to the unit: Copy, ReportNow, Release, Begin, Place, Leave,
-////                          Say, Probe, DepartureHeld
+////                          Say, Probe, DepartureHeld, BindHeld
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
@@ -670,7 +670,8 @@ fn to_unit(
         | unit_message.Say(..)
         | unit_message.Probe(..)
         | unit_message.Place(..)
-        | unit_message.DepartureHeld(..) -> session
+        | unit_message.DepartureHeld(..)
+        | unit_message.BindHeld(..) -> session
       }
       carried_out(
         session:,
@@ -690,7 +691,8 @@ fn to_unit(
 }
 
 /// A message of the character for a connection that holds no unit: a line said is logged as an
-/// error and not told, and any other is the character's bug.
+/// error and not told, a bind saved is not told (the next unit starts with the bind point the
+/// character holds), and any other is the character's bug.
 fn without_a_unit(
   session session: Session,
   original original: Session,
@@ -714,6 +716,8 @@ fn without_a_unit(
           ),
         ]),
       )
+    unit_message.BindHeld(..) ->
+      carried_out(session:, original:, now:, outs: rest, written:)
     unit_message.Copy(..)
     | unit_message.ReportNow(..)
     | unit_message.Release(..)

@@ -17,6 +17,7 @@ import genesis_prime/data/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/spell/spell_surge
 import gleam/int
@@ -96,8 +97,9 @@ pub fn the_spellslinger_book_is_its_bag_then_its_alternates_test() -> Nil {
       Spell4BaseId(20_684),
       Spell4BaseId(20_325),
       Spell4BaseId(31_213),
+      Spell4BaseId(recall_spells.recall_item_base),
     ]
-    as "the fixture's Spellslinger bag: Quick Draw, Charged Shot, Gate, Spell Surge"
+    as "the fixture's Spellslinger bag: Quick Draw, Charged Shot, Gate, Spell Surge, then the Recall Ability item"
   assert spell_plan.book(plans: spell_tables.fixture_plans(), bag:)
     == list.append(bag, [Spell4BaseId(52_215), Spell4BaseId(20_685)])
     as "the bag, then the alternate base of each bag ability in bag order (Spell4.spell4IdMechanicAlternateSpell); Gate and Spell Surge name none"

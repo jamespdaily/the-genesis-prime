@@ -140,6 +140,9 @@ pub type Caster {
     /// What the player holds of its own, which the prerequisite types on the player's
     /// items (13, 14 and 246), ability book (214) and world difficulty (143) read.
     checker: prerequisite.Checker,
+    /// Whether the player holds a bind point: the Recall frame shows its button, and the
+    /// client sends a press of the Recall Ability item, only then (`lua.RecallFrame`).
+    bind_held: Bool,
   )
 }
 
@@ -951,8 +954,10 @@ pub type PressedFrom {
   /// passed-in value at that level (genesis_prime/unit/spell/passed_in_value), which the cast's
   /// heals and absorbs read in place of the player's own.
   Item(item_level: Int, passed_in: Float)
-  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`): its last go raises
-  /// `Recalled` with the action, and the cast counts no objective.
+  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`), or of the Recall
+  /// frame's button, which presses the Recall Ability item's bag slot and recalls to the bind
+  /// point (`RecallBind`): its last go raises `Recalled` with the action, and the cast counts
+  /// no objective.
   Recall(action: RecallAction)
 }
 
