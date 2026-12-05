@@ -60,6 +60,6 @@ pub fn worst_off(height height: Height, places places: List(Place)) -> Float {
 }
 
 fn off(height height: Height, at at: Place) -> Result(Float, NoGround) {
-  height(start_place.x(at), start_place.z(at))
-  |> result.map(fn(ground) { float.absolute_value(start_place.y(at) -. ground) })
+  creature_ground_path.above_the_ground(height:, place: at)
+  |> result.map(float.absolute_value)
 }
