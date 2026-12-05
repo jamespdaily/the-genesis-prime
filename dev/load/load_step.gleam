@@ -184,7 +184,7 @@ fn until(samples samples: List(Sample), to to: Int) -> List(Sample) {
 }
 
 /// The samples taken from `from` to `to` milliseconds, both included.
-fn within(
+pub fn within(
   samples samples: List(Sample),
   from from: Int,
   to to: Int,

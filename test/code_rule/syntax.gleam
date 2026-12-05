@@ -112,6 +112,20 @@ pub fn erlang_externals(
   })
 }
 
+/// The byte offset where a function starts, once for each of its
+/// `@external(erlang, ...)` attributes that `accepts` says yes to (given the
+/// Erlang module and function it names).
+pub fn external_starts(
+  module module: glance.Module,
+  accepts accepts: fn(#(String, String)) -> Bool,
+) -> List(Int) {
+  list.flat_map(module.functions, fn(definition) {
+    erlang_externals(definition.attributes)
+    |> list.filter(accepts)
+    |> list.map(fn(_external) { definition.definition.location.start })
+  })
+}
+
 /// A name an expression refers to.
 pub type Reference {
   /// `module.name`, written with the module's name as the qualifier.
@@ -215,6 +229,16 @@ pub fn references_to(
   from modules: List(String),
   named functions: List(String),
 ) -> List(Reference) {
+  references_where(module:, from: modules, accepts: list.contains(functions, _))
+}
+
+/// `references_to` for every name that `accepts` says yes to, where the names
+/// to skip are fewer than the names to take.
+pub fn references_where(
+  module module: glance.Module,
+  from modules: List(String),
+  accepts accepts: fn(String) -> Bool,
+) -> List(Reference) {
   let imports =
     list.filter_map(module.imports, fn(definition) {
       case list.contains(modules, definition.definition.module) {
@@ -229,15 +253,24 @@ pub fn references_to(
   let unqualified =
     imports
     |> list.flat_map(fn(import_) { import_.unqualified_values })
-    |> list.filter(fn(value) { list.contains(functions, value.name) })
+    |> list.filter(fn(value) { accepts(value.name) })
     |> list.map(fn(value) { option.unwrap(value.alias, value.name) })
   list.filter(references(module), fn(reference) {
     case reference {
       Qualified(qualifier:, name:, ..) ->
-        list.contains(qualifiers, qualifier) && list.contains(functions, name)
+        list.contains(qualifiers, qualifier) && accepts(name)
       Unqualified(name:, ..) -> list.contains(unqualified, name)
     }
   })
+}
+
+/// Whether a name of a module's value is a constructor (it starts with a
+/// capital) and not a function or a constant.
+pub fn is_constructor(name: String) -> Bool {
+  case string.first(name) {
+    Ok(first) -> string.lowercase(first) != first
+    Error(Nil) -> False
+  }
 }
 
 /// Every name the function binds anywhere in it: its parameters, `let` and

@@ -167,6 +167,7 @@ pub fn settings_over(
       connection_shutdown_ms: 2 * ask_support.beyond_the_test_ms,
       login: login(scripts, players),
       game: game(scripts, players),
+      health: None,
     )),
   )
 }

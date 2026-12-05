@@ -1,8 +1,10 @@
 //// What the dashboard's reading tests share: the text the state script prints
 //// when everything is healthy (`scripts/workflow/play_service/state.sh`'s contract, one
-//// `key=value` line for each fact), changes to it, and the reading that text
-//// gives, written out value by value.
+//// `key=value` line for each fact; the health fact is three lines, the folder
+//// and the file's bytes as hex), changes to it, and the reading that text gives,
+//// written out value by value.
 
+import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
 import gleam/list
 import gleam/option.{Some}
@@ -15,21 +17,72 @@ import tools/dashboard/host_reading.{
 /// The last line of the updater's log in a planted report.
 pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"
 
+/// The sitting folder a healthy report's health file is in.
+pub const health_folder = "2026-12-05-102458-play-b0ad5aa"
+
+/// A later play sitting's folder: a newer name than `health_folder`, as a
+/// restarted server makes.
+pub const newer_health_folder = "2026-12-05-110112-play-c1d2e3f"
+
+/// A health report as the Overview holds it: with the folder it was read from,
+/// `health_folder`.
+pub fn shown_health(report: health_report.Report) -> host_reading.Health {
+  host_reading.Health(folder: health_folder, report:)
+}
+
+/// The health report a healthy report holds.
+pub fn healthy_health() -> health_report.Report {
+  health_report.Report(
+    generation: 2,
+    seq: 12,
+    uptime_ms: 60_000,
+    busy_share: Some(0.123),
+    memory_bytes: 123_456_789,
+    processes: 1234,
+    log: Some(health_report.Counts(warning: 3, error: 1, critical_or_worse: 0)),
+  )
+}
+
+/// The text of a health report's file: the record the play server writes.
+pub fn record_text(report: health_report.Report) -> String {
+  health_report.frame(health_report.encode(report))
+}
+
+/// The bytes of a health report's file as the script prints them: the record
+/// as lowercase hex.
+pub fn record_hex(report: health_report.Report) -> String {
+  hex_of(record_text(report))
+}
+
+/// The lowercase hex of a text's bytes, two digits each.
+pub fn hex_of(text: String) -> String {
+  bit_array.base16_encode(bit_array.from_string(text)) |> string.lowercase
+}
+
+/// The three lines the script prints for a health file it read, with `hex` as
+/// the file's bytes.
+pub fn health_lines(hex hex: String) -> List(#(String, String)) {
+  [#("health", "read"), #("health_folder", health_folder), #("health_hex", hex)]
+}
+
 /// What the script prints with everything healthy and nobody connected.
 pub fn healthy_lines() -> List(#(String, String)) {
-  [
-    #("machine", "up"),
-    #("server", "running"),
-    #("server_revision", "9d2015a0"),
-    #("server_address", "192.168.1.5"),
-    #("database", "running"),
-    #("database_ready", "yes"),
-    #("game_connections", "0"),
-    #("held", "no"),
-    #("update_lock", "free"),
-    #("live_lock", "free"),
-    #("updater_last_line", last_line),
-  ]
+  list.append(
+    [
+      #("machine", "up"),
+      #("server", "running"),
+      #("server_revision", "9d2015a0"),
+      #("server_address", "192.168.1.5"),
+      #("database", "running"),
+      #("database_ready", "yes"),
+      #("game_connections", "0"),
+      #("held", "no"),
+      #("update_lock", "free"),
+      #("live_lock", "free"),
+      #("updater_last_line", last_line),
+    ],
+    health_lines(hex: record_hex(healthy_health())),
+  )
 }
 
 /// A change to the healthy lines: a key set to a value (added when the
@@ -97,7 +150,7 @@ fn section(value: a, freshness: Freshness) -> Section(a) {
 }
 
 /// The reading composed at `composed_ms` that holds the facts of the healthy
-/// lines, every fact in the same freshness. The one place the six facts are
+/// lines, every fact in the same freshness. The one place the seven facts are
 /// listed.
 pub fn every_fact(
   composed_ms composed_ms: Int,
@@ -111,6 +164,7 @@ pub fn every_fact(
     database: section(ready_database(), freshness),
     updater: section(idle_updater(), freshness),
     live_lock: section(LiveLockFree, freshness),
+    health: section(shown_health(healthy_health()), freshness),
   )
 }
 

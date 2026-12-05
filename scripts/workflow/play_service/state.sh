@@ -43,6 +43,21 @@
 #                                          the owner record's fields, each when it holds one
 #   updater_last_line=                     the last line of the updater's log, empty when
 #                                          there is no log
+#   health=read|missing|unreadable         the health report the play server writes
+#                                          (health.rec in its sitting folder), from the
+#                                          newest folder $home/sittings/*-play-* by name
+#                                          (the rule game_connection_open uses): read, or
+#                                          missing when there is no such folder or it has no
+#                                          health.rec (an older folder's file is never read
+#                                          in its place), or unreadable; the Podman machine
+#                                          is not asked, so the lines are printed with it down
+#   health_folder=                         the name of that folder, when there is one
+#   health_hex=                            with health=read: the file's first 4096 bytes as
+#                                          lowercase hex, two digits a byte, empty for an
+#                                          empty file. Hex because the record's reader needs
+#                                          the whole text, final newline and trailing bytes
+#                                          included, and a line of this contract cannot carry
+#                                          them; the script does not judge the record
 #
 # A fact that could not be read prints `KEY=unreadable` and `KEY_reason=WHY` (one line
 # of words); the other facts are still printed. The script ends 0 whenever it printed.
@@ -279,6 +294,26 @@ live_lock_report() {
   if [ -n "$folder" ]; then printf 'live_lock_folder=%s\n' "$folder"; fi
 }
 
+# health_report: the health lines (see the header). The file is copied out first so that
+# a failed read is told from an empty file by head's own status.
+health_report() {
+  local folder name
+  folder=$(find "$home/sittings" -maxdepth 1 -type d -name '*-play-*' 2>/dev/null | sort | tail -n 1)
+  if [ -z "$folder" ]; then
+    printf 'health=missing\nhealth_reason=no play sitting folder\n'
+    return 0
+  fi
+  name=${folder##*/}
+  printf 'health_folder=%s\n' "$name"
+  if [ ! -e "$folder/health.rec" ]; then
+    printf 'health=missing\nhealth_reason=no health.rec in %s\n' "$name"
+  elif head -c 4096 "$folder/health.rec" >"$scratch/health" 2>/dev/null; then
+    printf 'health=read\nhealth_hex=%s\n' "$(od -An -v -tx1 <"$scratch/health" | tr -d ' \n')"
+  else
+    unreadable health "health.rec in $name could not be read"
+  fi
+}
+
 if machine_report; then
   server_report
   database_report
@@ -287,5 +322,6 @@ fi
 if [ -e "$state/held" ]; then echo held=yes; else echo held=no; fi
 update_lock_report
 live_lock_report
+health_report
 printf 'updater_last_line=%s\n' "$(tail -n 1 "$log_file" 2>/dev/null | tr -d '\r')"
 exit 0

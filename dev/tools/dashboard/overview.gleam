@@ -1,6 +1,7 @@
 //// The Overview page: a card for the play service, the play database, the
-//// updater and the live lock, each saying its state in words and in the role
-//// that state deserves, as of the latest reading the poller sent.
+//// updater, the live lock and the server's health, each saying its state in
+//// words and in the role that state deserves, as of the latest reading the
+//// poller sent.
 ////
 //// ```text
 //// poller (host) ──Reading──► runtime (one per tab) ──view──► tab
@@ -13,13 +14,19 @@
 //// - A fact last read some time ago is shown with its last value, dimmed,
 ////   with its age and why it is stale; a fact never read says why.
 //// - A reason or a line that came from a script is text, never markup.
+//// - The Health card is measurements only, so every value is in the measurement
+////   role; a measurement the report has no value for (the first report's busy
+////   share, a report with no log counts) is idle. Units and the largest whole
+////   unit of a duration are a guess.
 //// - A state's role is the palette's: green for measurements, amber and red
 ////   for state only. Which state has which role is a guess: a state that needs
 ////   a person to act (a stopped server, a lock whose owner is gone) is bad, a
 ////   state that passes by itself (starting, a lock being taken) warns, and a
 ////   state with nothing to do is idle.
 
+import genesis_prime/platform/health/report as health_report
 import gleam/erlang/process.{type Subject}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -97,22 +104,21 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
 
 /// The Overview's content.
 pub fn view(model: Model) -> Element(Message) {
+  let cards = [
+    #("Play service", play_service),
+    #("Play database", play_database),
+    #("Updater", updater),
+    #("Live lock", live_lock),
+    #("Health", health),
+  ]
   html.section([], [
     html.h2([], [html.text("Overview")]),
-    html.div([attribute.class("grid")], case model.reading {
-      None -> [
-        card("Play service", None),
-        card("Play database", None),
-        card("Updater", None),
-        card("Live lock", None),
-      ]
-      Some(reading) -> [
-        card("Play service", Some(play_service(reading))),
-        card("Play database", Some(play_database(reading))),
-        card("Updater", Some(updater(reading))),
-        card("Live lock", Some(live_lock(reading))),
-      ]
-    }),
+    html.div(
+      [attribute.class("grid")],
+      list.map(cards, fn(entry) {
+        card(entry.0, option.map(model.reading, entry.1))
+      }),
+    ),
   ])
 }
 
@@ -235,6 +241,58 @@ fn live_lock(reading: Reading) -> List(Element(Message)) {
   ]
 }
 
+fn health(reading: Reading) -> List(Element(Message)) {
+  let report_fact = fn(name, show: fn(health_report.Report) -> Shown) {
+    fact(reading, name, reading.health, fn(health: host_reading.Health) {
+      show(health.report)
+    })
+  }
+  let count = fn(count) { Shown(int.to_string(count), RoleData, None) }
+  let log_count = fn(report: health_report.Report, of) {
+    case report.log {
+      Some(counts) -> count(of(counts))
+      None -> Shown("not counted", RoleIdle, None)
+    }
+  }
+  [
+    report_fact("Busy share", fn(report) {
+      case report.busy_share {
+        Some(share) ->
+          Shown(tenths(float.round(share *. 1000.0)) <> " %", RoleData, None)
+        None -> Shown("no sample yet", RoleIdle, None)
+      }
+    }),
+    report_fact("Memory", fn(report) {
+      Shown(
+        tenths({ report.memory_bytes * 10 + bytes_per_mib / 2 } / bytes_per_mib)
+          <> " MiB",
+        RoleData,
+        None,
+      )
+    }),
+    report_fact("Processes", fn(report) { count(report.processes) }),
+    report_fact("Warnings", fn(report) {
+      log_count(report, fn(counts) { counts.warning })
+    }),
+    report_fact("Errors", fn(report) {
+      log_count(report, fn(counts) { counts.error })
+    }),
+    report_fact("Critical or worse", fn(report) {
+      log_count(report, fn(counts) { counts.critical_or_worse })
+    }),
+    report_fact("Uptime", fn(report) {
+      Shown(duration_words(report.uptime_ms), RoleData, None)
+    }),
+  ]
+}
+
+const bytes_per_mib = 1_048_576
+
+/// A count of tenths as a decimal: 123 is "12.3".
+fn tenths(tenths: Int) -> String {
+  int.to_string(tenths / 10) <> "." <> int.to_string(tenths % 10)
+}
+
 fn process_words(pid: Option(Int)) -> String {
   case pid {
     Some(pid) -> " (process " <> int.to_string(pid) <> ")"
@@ -338,18 +396,23 @@ fn role_class(role: Role) -> String {
   }
 }
 
-/// "stale 12 s: the reason", the age in the largest whole unit.
+/// "stale 12 s: the reason".
 fn stale_words(cause: host_reading.Cause, age_ms: Int) -> String {
-  let seconds = int.max(0, age_ms) / 1000
-  let age = case seconds {
-    seconds if seconds < 60 -> int.to_string(seconds) <> " s"
-    seconds if seconds < 3600 -> int.to_string(seconds / 60) <> " min"
-    seconds -> int.to_string(seconds / 3600) <> " h"
-  }
   let reason = case cause {
     host_reading.ReadFailed(reason:) -> reason
     host_reading.NoNewReading ->
       "no new reading for " <> int.to_string(int.max(0, age_ms) / 1000) <> " s"
+    host_reading.Unchanged ->
+      "the report has not changed for " <> duration_words(age_ms)
   }
-  "stale " <> age <> ": " <> reason
+  "stale " <> duration_words(age_ms) <> ": " <> reason
+}
+
+/// A length of time in the largest whole unit: "5 s", "3 min", "138 h".
+fn duration_words(ms: Int) -> String {
+  case int.max(0, ms) / 1000 {
+    seconds if seconds < 60 -> int.to_string(seconds) <> " s"
+    seconds if seconds < 3600 -> int.to_string(seconds / 60) <> " min"
+    seconds -> int.to_string(seconds / 3600) <> " h"
+  }
 }

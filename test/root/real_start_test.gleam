@@ -24,9 +24,11 @@
 
 import data/world/terrain_support
 import envoy
+import genesis_prime/platform/health/report.{type Report}
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bool
+import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option
@@ -36,9 +38,12 @@ import load/load_player.{Account}
 import pog
 import root/real_start_node
 import root/serving_node.{type Node}
+import simplifile
+import support/already_there
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/event_wait
 import support/fixed_seed
 import support/recording_support
 import tools/import_world_data
@@ -64,10 +69,13 @@ fn ready_line() -> String {
 
 /// Starts a node that runs the server on the tables in `tables`, on a migrated
 /// database of its own that holds the bot's account and, when `spawns` is true, the
-/// spawns of the tutorial's opening, and hands the node to `body`.
+/// spawns of the tutorial's opening, and hands the node to `body`. `environment` is added to
+/// the node's variables: a node that is not to record gives GENESIS_RECORD_DIR as empty, so
+/// the test VM's own value is not the node's.
 fn with_node(
   tables tables: String,
   spawns spawns: Bool,
+  environment environment: List(#(String, String)),
   body body: fn(Node) -> a,
 ) -> a {
   let database = database_support.new_database(on: database_support.shared())
@@ -117,6 +125,7 @@ fn with_node(
       #("GENESIS_CLIENT_FILES_DIR", table_folder.client_files_path()),
       #("GENESIS_GAME_ADDRESS", "127.0.0.1"),
       #("GENESIS_REALM_NAME", "Boot"),
+      ..environment
     ]),
   ))
 }
@@ -212,11 +221,23 @@ fn is_above_zero(count: String) -> Bool {
   }
 }
 
+/// The variable that makes a node record, given empty: the node records nothing.
+const not_recording = [#("GENESIS_RECORD_DIR", "")]
+
+/// The report the health file holds now, none while the file is missing or is being written.
+fn health_report(file file: String) -> option.Option(Report) {
+  option.from_result(simplifile.read(file)) |> option.then(report.latest)
+}
+
 pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_start")
   use <- unitest.guard(client_tables.present())
-  use node <- with_node(tables: client_tables.folder(), spawns: True)
+  use node <- with_node(
+    tables: client_tables.folder(),
+    spawns: True,
+    environment: not_recording,
+  )
   expect_output(node:, text: ready_line())
   expect_output(node:, text: "scenario passed")
   let printed = serving_node.output(node)
@@ -254,7 +275,11 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
   use <- owned_test.run(120_000)
   use <- unitest.tag("registry")
   use empty <- recording_support.in_folder
-  use node <- with_node(tables: empty, spawns: False)
+  use node <- with_node(
+    tables: empty,
+    spawns: False,
+    environment: not_recording,
+  )
   assert !serving_node.await_output(node, ready_line())
     as "the node ended without the ready line"
   let report = unreached_report(node:, wanted: ready_line())
@@ -267,7 +292,11 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
 pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
-  use node <- with_node(tables: client_tables.folder(), spawns: False)
+  use node <- with_node(
+    tables: client_tables.folder(),
+    spawns: False,
+    environment: not_recording,
+  )
   expect_output(node:, text: ready_line())
   assert !serving_node.await_output(node, "scenario passed")
     as "the bot cannot finish the opening on a database with no spawns"
@@ -305,4 +334,61 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
   assert string.length(digits) == 64
     && list.all(string.to_graphemes(digits), list.contains(hex, _))
     as "the report holds the node's seed for its game connection, 64 hex digits"
+}
+
+/// Source: `src/genesis_prime.gleam` (`run` fills `health` in and `start` installs the handler
+/// after the two primary-filter calls: the one place both are reached, since `start` is
+/// private) and `genesis_prime_step_runtime_ffi.erl:13-40` (the real server's two primary
+/// filters, `progress_reports` and `crash_report_mailboxes`, and the primary level info). A
+/// report whose `log` is not null is one whose coverage check held over those filters, so a
+/// rename of `without_mailboxes` or a changed argument fails here. The dashboard is a
+/// development tool, so the client has no say.
+pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_start")
+  use <- unitest.guard(client_tables.present())
+  use folder <- recording_support.in_folder
+  use node <- with_node(
+    tables: client_tables.folder(),
+    spawns: True,
+    environment: [
+      #("GENESIS_RECORD_DIR", folder),
+      #("GENESIS_PLAY_ACCOUNT", real_start_node.account_login_name),
+      // The node inherits this test VM's variables, so a developer's own list of accounts to
+      // keep would name accounts this database does not hold. The seeded account named
+      // again adds none (`sitting.accounts_to_keep` drops repeats).
+      #("GENESIS_RECORD_ACCOUNTS", real_start_node.account_login_name),
+    ],
+  )
+  expect_output(node:, text: ready_line())
+  let file = folder <> "/health.rec"
+  let found = process.new_subject()
+  event_wait.until("the node's first health report", fn() {
+    case health_report(file:) {
+      option.Some(first) -> {
+        process.send(found, first)
+        True
+      }
+      option.None -> False
+    }
+  })
+  let assert Ok(first) =
+    already_there.look(
+      found,
+      because: "the wait above sends the report in this process before it ends",
+    )
+    as "the report the wait found"
+  assert option.is_some(first.log)
+    as "the handler is registered and the logger's filters are the ones the server knows"
+  assert first.processes > 0 as "the node runs processes"
+  assert first.memory_bytes > 0 as "the node holds memory"
+  assert first.uptime_ms >= 0 as "the uptime is a number"
+  assert case first.busy_share {
+    option.None -> True
+    option.Some(share) -> share >=. 0.0 && share <=. 1.0
+  }
+    as "the busy share is none or a share from 0.0 to 1.0"
+  serving_node.terminate(node)
+  assert serving_node.await_exit(node) == 0
+    as "SIGTERM ends the node with status 0"
 }
