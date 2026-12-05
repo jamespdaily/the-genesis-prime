@@ -38,7 +38,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
-import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, HeldItem,
 }
@@ -49,7 +48,6 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
-import gleam/result
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -597,7 +595,12 @@ fn sent_over_settles(
 ) -> List(Int) {
   let log = player_done(tables:, quest:, scripts:, done_mask:)
   let settled =
-    settled_with(log:, tables:, items: held_for(tables:, quest:), held:).log
+    settled_with(
+      log:,
+      tables:,
+      items: quest_support.held_for(tables:, quest:),
+      held:,
+    ).log
   let done =
     list.index_map(quest.objectives, fn(_, index) { index })
     |> list.filter(quest_view.objective_done(
@@ -631,42 +634,6 @@ fn sent_over_settles(
         sent:,
       )
   }
-}
-
-/// The items a player who did the quest's collect (type 4) and make (type 33) objectives
-/// holds: each objective's item, in its count, in the bags. The rule counts these
-/// objectives from the held items at every settle, so the done bits mean nothing without
-/// them.
-fn held_for(
-  tables tables: table_store.Tables,
-  quest quest: quest_row.Quest,
-) -> List(HeldItem) {
-  list.filter_map(quest.objectives, fn(objective) {
-    let item2_id = case
-      objective_kind.collected_item(objective.kind),
-      objective_kind.output_schematic(objective.kind)
-    {
-      Ok(item2_id), _ -> Ok(item2_id)
-      Error(Nil), Ok(#(schematic_id, _)) ->
-        tradeskill_schematic2.get(tables:, id: schematic_id)
-        |> result.map(tradeskill_schematic2.item2_id_output)
-      Error(Nil), Error(Nil) -> Error(Nil)
-    }
-    use item2_id <- result.map(item2_id)
-    HeldItem(
-      item_guid: objective.objective_id,
-      item2_id:,
-      location: 1,
-      bag_index: 0,
-      stack_count: objective.count,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: option.None,
-      ),
-    )
-  })
 }
 
 /// The log of a quest in which every required objective that is open and not one of the

@@ -21,12 +21,10 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
-import genesis_prime/platform/store/store
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/list
-import gleam/option.{None}
 import gleam/set
 import shared/creature/spawn_support
 import support/client_tables
@@ -65,37 +63,6 @@ fn type_17_slots(tables tables: table_store.Tables) -> List(Slot) {
   })
 }
 
-/// The stacks the player holds so that every collect objective of the quest but the
-/// slot's is at its count, for the settle counts those from the items held: none of
-/// them is a visit, so the walk would otherwise lose them.
-fn held_for(
-  tables tables: table_store.Tables,
-  quest quest: quest_row.Quest,
-  except index: Int,
-) -> List(store.HeldItem) {
-  list.index_map(quest.objectives, fn(objective, at) { #(at, objective) })
-  |> list.filter_map(fn(pair) {
-    let #(at, objective) = pair
-    case at == index, rule.held_item(tables:, objective:) {
-      False, Ok(item2_id) ->
-        Ok(store.HeldItem(
-          item_guid: at + 1,
-          item2_id:,
-          location: 0,
-          bag_index: at,
-          stack_count: objective.count,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-          ),
-        ))
-      _, _ -> Error(Nil)
-    }
-  })
-}
-
 /// The quest of the slot accepted with every other objective done and the slot's open,
 /// settled for a player standing in these zones.
 fn visit(
@@ -113,7 +80,7 @@ fn visit(
     rule.settle(
       log:,
       tables:,
-      items: held_for(tables:, quest:, except: slot.index),
+      items: quest_support.held_for(tables:, quest:),
       zones:,
       place: place_support.live_character_place(),
       standing: fn() { [] },
