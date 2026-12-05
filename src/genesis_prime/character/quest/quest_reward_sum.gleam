@@ -4,7 +4,8 @@
 //// `genesis_prime/character/quest/quest_currency_reward` and
 //// `genesis_prime/character/quest/quest_account_currency_reward`) adds first. A currency's change
 //// is an absolute total the client stores (`opcode.0x919`); a faction's change is one the
-//// client adds to its standing (`opcode.0x1a5`).
+//// client adds to its standing (`opcode.0x1a5`); an account currency's change is an amount the
+//// store adds to the account's total. The sum is one per object; each caller decides what it means.
 
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import gleam/dict

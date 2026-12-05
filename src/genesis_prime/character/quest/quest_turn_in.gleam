@@ -1094,7 +1094,7 @@ fn left_out(
   }
   let kinds = [
     #(
-      has(CurrencyLeft) || currencies_left != [],
+      currencies_left != [],
       #("currency reward", line("a reward of a currency but credits")),
     ),
     #(
@@ -1136,7 +1136,6 @@ fn left_out(
 
 /// The reward kinds the server leaves out, one for each line `left_out` gives.
 type Left {
-  CurrencyLeft
   RotationLeft
   TradeskillLeft
   NotLeft
@@ -1372,7 +1371,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a cap on an account currency: the client's AccountCurrencyType table has no cap column, so the server sets none; a total past the 64-bit range fails inside the database, the whole turn-in rolls back and the store's worker ends, which the supervisor rebuilds. The largest type 7 amount in the client's table is 5000",
+      missing: "a cap on an account currency: the client's AccountCurrencyType table has no cap column, so the server sets none; a total past the 64-bit range fails inside the database, the whole turn-in rolls back, the store's worker ends and is not restarted, the turn-in's answer is lost and the player's connection ends (reason 8); the next login opens a new worker. The largest type 7 amount in the client's table is 5000",
     ),
     gap.Entry(
       area: "Quest turn-in",
