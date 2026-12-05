@@ -37,7 +37,6 @@ import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/casting
 import gleam/bool
 import gleam/dict
-import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -775,17 +774,9 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
   }
   let pool = 1000.0
   let focus_at = fn(focus: Float) {
-    let #(resources, _) =
-      class_resource.pay(
-        resources: support.holding_focus(class_id: 7, focus: pool),
-        payments: [
-          class_resource.Payment(
-            slot: class_resource.focus_slot,
-            amount: float.round(pool -. focus),
-          ),
-        ],
-      )
-    support.caster_holding(resources:)
+    support.caster_holding(
+      resources: support.focus_after_fall(class_id: 7, from: pool, to: focus),
+    )
   }
   let standing = focus_at(pool)
   let #(state, effects) =
@@ -859,7 +850,8 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
     == 1
     && list.length(support.starts_of(steps: every_step, spell4_id: 61_168)) == 1
     as "61166's go starts both its children: the Focus gain and the 120 s guard"
-  // The gain of 61167 is a fired cast's: its rises raise no event.
+  // A rise a fired cast makes raises no event. 61167's own +150 is not applied yet (its
+  // row 148808 is not read), so a hand-built fired rise stands in for it.
   assert cast.raised(cast: held, facts: [
       cast_state.ResourceMoved(
         slot: class_resource.focus_slot,
@@ -869,7 +861,7 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
       ),
     ]).pending
     == []
-    as "the +150 of 61167 raises no event"
+    as "a fired rise of Focus raises no event"
   let #(_, blocked) = falls(held, 300.0, 120.0, 20_000)
   assert casts_61166(blocked) == 0
     as "the caster is under 61168, so the event gate 30998 fails and nothing is cast"

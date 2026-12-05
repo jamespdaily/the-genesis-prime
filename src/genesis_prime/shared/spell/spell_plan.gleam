@@ -678,7 +678,7 @@ pub type Trigger {
   SuitPowerDrops
   /// 152: the holder's Focus falls. A guess (`Spell4Effects.effectType.14.dataBits00.152`,
   /// text 581211 'its focus drops below a value'): only a fall counts, and the row's gate
-  /// says whether it is below the row's number.
+  /// says whether it is below the level the gate names.
   FocusDrops
   /// 182: a strike of the holder's lands a Taunt state on a foe. A guess (`.fairly_sure`,
   /// text 'Landing a Taunt'): what a taunt does to the foe is not part of the event.

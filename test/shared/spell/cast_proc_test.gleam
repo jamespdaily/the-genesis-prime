@@ -73,7 +73,6 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/player_address
 import gleam/bool
 import gleam/dict
-import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -4307,7 +4306,7 @@ fn resource_fires(
       cast_state.ResourceMoved(slot:, from:, to:, fired:),
     ])
   let resources = case slot == class_resource.focus_slot {
-    True -> focus_after_fall(class_id:, from:, to:)
+    True -> support.focus_after_fall(class_id:, from:, to:)
     False -> support.holding(class_id:, value: to)
   }
   case slot == class_resource.focus_slot {
@@ -4325,26 +4324,6 @@ fn resource_fires(
   let caster = support.caster_holding(resources:)
   let #(_, effects) = support.then_procs(step: #(state, []), caster:, at: 2000)
   starts_of(spell4_id: 250_201, effects:)
-}
-
-/// A class's Focus after a fall: the pool is `from` and full, and a payment takes the
-/// Focus down to `to`.
-fn focus_after_fall(
-  class_id class_id: Int,
-  from from: Float,
-  to to: Float,
-) -> class_resource.Resources {
-  let #(resources, _) =
-    class_resource.pay(
-      resources: support.holding_focus(class_id:, focus: from),
-      payments: [
-        class_resource.Payment(
-          slot: class_resource.focus_slot,
-          amount: float.round(from -. to),
-        ),
-      ],
-    )
-  resources
 }
 
 pub fn proc_resource_crossed_fires_test() -> Nil {

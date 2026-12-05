@@ -408,7 +408,6 @@ pub fn the_unread_focus_uses_are_listed_as_gaps_test() -> Nil {
   // What each gap names, and why the server leaves it.
   [
     #("threshold row", "a Focus cost on a stage's threshold row"),
-    #("103", "Proc kind 103"),
     #("focusfinalmultiplier", "FocusFinalMultiplier"),
     #("group member", "a group member's Focus"),
     #("share above 1.0", "a Focus share above 1.0"),
