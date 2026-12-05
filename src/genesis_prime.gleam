@@ -718,6 +718,7 @@ fn game(
       projector_landings: content_projector_landing.landings(key: spawns),
       reused_unit_objectives: content_spawn.reused_unit_objectives(key: spawns),
       loaded_spawns: content_spawn.loaded_spawns(key: spawns),
+      bind_places: content_spawn.bind_places(key: spawns),
       arrival_objectives: objective_set.read(
         key: spawns,
         table: arrival_objective.table,

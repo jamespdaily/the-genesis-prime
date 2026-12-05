@@ -148,6 +148,7 @@ import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
@@ -173,6 +174,7 @@ import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
@@ -645,6 +647,7 @@ fn read(
         factions: factions_for_spawns,
         vendor_creatures:,
         routes:,
+        grounds: result.unwrap(grounds, or: dict.new()),
         refused: list.append(refusals_before, refusals_after) != [],
       )
     Error(Nil) -> nothing_judged()
@@ -717,6 +720,10 @@ fn read(
       content_spawn.put_loaded_spawns(
         key:,
         loaded: spawn.loaded_spawns(rows: spawn_rows),
+      )
+      content_spawn.put_bind_places(
+        key:,
+        places: bind_creature.landings(tables:, rows:),
       )
       content_spawn.put_reused_unit_objectives(
         key:,
@@ -828,6 +835,7 @@ fn judge_spawns(
   factions factions: creature_faction.Factions,
   vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
   routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
+  grounds grounds: dict.Dict(Int, Ground),
   refused refused: Bool,
 ) -> Judged {
   runtime.log(step.LogInfo, "planning the spawn rows", step.no_one)
@@ -844,6 +852,7 @@ fn judge_spawns(
         Ok(book) -> content_spawn_route.bound_of(book:)
         Error(..) -> spawn.no_bound
       },
+      grounds:,
     )
   let worlds = spawn.world_ids(plan:)
   runtime.log(

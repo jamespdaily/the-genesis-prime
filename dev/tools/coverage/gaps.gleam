@@ -57,6 +57,7 @@ import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/look
@@ -129,6 +130,7 @@ pub fn registry() -> List(Entry) {
     creature_special.gaps(),
     creature_drop.gaps(),
     creature_route.gaps(),
+    spawn_ground.gaps(),
     movement.gaps(),
     movement_kind_4.gaps(),
     movement_path.gaps(),

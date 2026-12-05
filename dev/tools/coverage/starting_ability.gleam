@@ -684,6 +684,7 @@ fn counted_namings(
         | effect_kind.UnitState
         | effect_kind.NpcExecutionDelay
         | effect_kind.QuestAdvance
+        | effect_kind.Teleport
         | effect_kind.Unread(..) -> []
       }
       named(table: "Spell4Effects", id: effect.id, columns: [

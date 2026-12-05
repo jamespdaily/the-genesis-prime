@@ -121,6 +121,7 @@ import genesis_prime/data/world/spawn_id.{
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
@@ -145,6 +146,7 @@ import genesis_prime/shared/creature/creature_unit_type.{
   type CreatureUnitType, NonPlayer, Turret,
 }
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
+import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -613,10 +615,12 @@ pub fn select(
     factions:,
     vendor_creatures:,
     bound_of: no_bound,
+    grounds: dict.new(),
   )
 }
 
-/// `select` with the creatures that walk a route found by the sphere of their route (`routed_world_spawns`).
+/// `select` with the creatures that walk a route found by the sphere of their route (`routed_world_spawns`),
+/// and each world's creatures put on the ground it has in `grounds` (`spawn_ground`).
 pub fn select_routed(
   rows rows: List(Row),
   tables tables: table_store.Tables,
@@ -626,6 +630,7 @@ pub fn select_routed(
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+  grounds grounds: Dict(Int, Ground),
 ) -> Selection {
   let catalog = catalog(tables:, kinds:, kills:)
   let #(_shared, judged_by_checks) =
@@ -645,7 +650,13 @@ pub fn select_routed(
   let started = started_in(judged:, indexes:)
   let objects = sent_in(judged:, indexes:)
   Selection(
-    worlds: worlds_of(started:, objects:, worlds: catalog.worlds, bound_of:),
+    worlds: worlds_of(
+      started:,
+      objects:,
+      worlds: catalog.worlds,
+      bound_of:,
+      grounds:,
+    ),
     refusals: refusals_in(judged),
     out_of_range_levels: out_of_range_in(started),
     coverage: coverage_of(judged),
@@ -805,6 +816,7 @@ pub opaque type Plan {
     factions: Factions,
     vendor_creatures: Set(Creature2Id),
     bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+    grounds: Dict(Int, Ground),
     rows_by_world: Dict(Int, List(Row)),
     world_ids: List(Int),
     indexes: Dict(SpawnId, Int),
@@ -865,6 +877,7 @@ pub fn plan_routed(
   factions factions: Factions,
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+  grounds grounds: Dict(Int, Ground),
 ) -> Plan {
   let catalog = catalog(tables:, kinds:, kills:)
   let #(cache, candidates, refusals, unseen) =
@@ -926,6 +939,7 @@ pub fn plan_routed(
     factions:,
     vendor_creatures:,
     bound_of:,
+    grounds:,
     rows_by_world: worlds_of_rows,
     world_ids: set.union(
       catalog.worlds,
@@ -1065,14 +1079,22 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
     True ->
       Some(case started, objects {
         [], [] -> no_spawns()
-        _, _ ->
+        _, _ -> {
           // `worlds_of` hands each world's rows over as `list.group` leaves them, the
           // last row first, and the cells keep that order.
+          let spawns = list.reverse(list.map(started, fn(one) { one.spawn }))
+          let objects = list.reverse(objects)
           routed_world_spawns(
-            spawns: list.reverse(list.map(started, fn(one) { one.spawn })),
-            objects: list.reverse(objects),
+            spawns: grounded_in(
+              grounds: plan.grounds,
+              world_id:,
+              spawns:,
+              objects:,
+            ),
+            objects:,
             bound_of: plan.bound_of,
           )
+        }
       })
   }
   WorldJudged(
@@ -2309,6 +2331,7 @@ fn worlds_of(
   objects objects: List(StaticObject),
   worlds worlds: Set(Int),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
+  grounds grounds: Dict(Int, Ground),
 ) -> Dict(Int, WorldSpawns) {
   let started_by_world =
     list.group(started, fn(checked) {
@@ -2325,19 +2348,41 @@ fn worlds_of(
       dict.insert(found, world_id, no_spawns())
     }),
     fn(found, world_id) {
+      let spawns =
+        dict.get(started_by_world, world_id)
+        |> result.unwrap([])
+        |> list.map(fn(one) { one.spawn })
+      let objects = dict.get(objects_by_world, world_id) |> result.unwrap([])
       dict.insert(
         found,
         world_id,
         routed_world_spawns(
-          spawns: dict.get(started_by_world, world_id)
-            |> result.unwrap([])
-            |> list.map(fn(one) { one.spawn }),
-          objects: dict.get(objects_by_world, world_id) |> result.unwrap([]),
+          spawns: grounded_in(grounds:, world_id:, spawns:, objects:),
+          objects:,
           bound_of:,
         ),
       )
     },
   )
+}
+
+/// The world's spawns with each creature's place put on the ground (`spawn_ground.grounded`); as they
+/// are for a world that has no ground in `grounds`.
+fn grounded_in(
+  grounds grounds: Dict(Int, Ground),
+  world_id world_id: Int,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+) -> List(Spawn) {
+  case dict.get(grounds, world_id) {
+    Ok(ground) ->
+      spawn_ground.grounded(
+        height: fn(x, z) { terrain.height_at(ground:, x:, z:) },
+        spawns:,
+        objects:,
+      )
+    Error(Nil) -> spawns
+  }
 }
 
 /// The static object types in the coverage's order, by the type's number.

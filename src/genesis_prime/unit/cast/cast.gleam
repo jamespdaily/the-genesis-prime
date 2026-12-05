@@ -53,6 +53,8 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/recall_action
+import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
@@ -100,14 +102,14 @@ import genesis_prime/unit/cast/state.{
   NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
   NotBuilt, NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
   PressNotBuilt, PressRefused, PressedAt, ProcDue, QuestAdvanceDue,
-  QuestAdvanced, QuestButton, Reached, Refuse, RepeatHeld, Resolution,
-  ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing,
-  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
-  StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
+  QuestAdvanced, QuestButton, Reached, Recall, Recalled, Refuse, RepeatHeld,
+  Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage,
+  Standing, StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts,
+  State, StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
   UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
-  UnknownAnswer, UnknownCancel, UnreadItemPrerequisite, UnreadLinkPrerequisite,
-  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  UnknownAnswer, UnknownCancel, UnknownRecallAction, UnreadItemPrerequisite,
+  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
+  WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -230,9 +232,50 @@ pub fn bind(
   |> press_settled(cast:, caster:, now_ms:)
 }
 
+/// The caster's 0x831, a press of one of the Stuck window's recall buttons, decided: the
+/// client's cast of the action's recall spell on the caster (`opcode.0x831`), which runs its
+/// time out (`activate.recall_spell`), and whose last go raises `Recalled` with the action.
+/// The prerequisite, the cooldown group and a running cast refuse it as any press of the
+/// caster's own spell is refused. The house and death recalls are refused as not built, and an
+/// action the client never sends (`Other`) ends the connection. A dead caster is not refused
+/// here: the three spells name Spell4Conditions 19, which has no bit for the caster's death,
+/// so the bind recall's refusal of the dead waits for the character, at the cast's go.
+pub fn recall(
+  cast cast: State,
+  press press: stuck_recall.StuckRecall,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  recall_pressed(cast:, press:, caster:, activations:, now_ms:)
+  |> press_settled(cast:, caster:, now_ms:)
+}
+
 /// What a press answered, a refusal's frame or a dropped repeat, or the connection's end.
 type Answer =
   Result(#(State, List(Effect)), Refusal)
+
+/// The answer to a press whose client cast id is not above the highest the state took: a
+/// repeat, which starts nothing and is logged once as a warning.
+fn repeat_dropped(
+  cast cast: State,
+  what what: String,
+  client_cast_id client_cast_id: Int,
+) -> Answer {
+  Ok(
+    #(cast, [
+      Log(
+        level: LogWarning,
+        text: "the "
+          <> what
+          <> " has the client cast id "
+          <> int.to_string(client_cast_id)
+          <> ", not above the highest the state took: a repeat, which starts nothing",
+      ),
+    ]),
+  )
+}
 
 fn bind_pressed(
   cast cast: State,
@@ -251,17 +294,10 @@ fn bind_pressed(
   let unit_id = press.target_unit_id
   use <- bool.guard(
     when: cast_state.press_refused(cast:, client_cast_id:),
-    return: Ok(
-      #(cast, [
-        Log(
-          level: LogWarning,
-          text: "the bind cast of unit "
-            <> int.to_string(unit_id)
-            <> " has the client cast id "
-            <> int.to_string(client_cast_id)
-            <> ", not above the highest the state took: a repeat, which starts nothing",
-        ),
-      ]),
+    return: repeat_dropped(
+      cast:,
+      what: "bind cast of unit " <> int.to_string(unit_id),
+      client_cast_id:,
     ),
   )
   let decided = {
@@ -324,6 +360,93 @@ fn bind_pressed(
   case decided {
     Ok(answer) -> answer
     Error(answer) -> answer
+  }
+}
+
+fn recall_pressed(
+  cast cast: State,
+  press press: stuck_recall.StuckRecall,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  now_ms now_ms: Int,
+) -> Answer {
+  use spell4_id <- result.try(
+    activate.recall_spell(activations:, action: press.action)
+    |> result.replace_error(
+      UnknownRecallAction(action: recall_action.to_value(press.action)),
+    ),
+  )
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let client_cast_id = press.client_cast_id
+  use <- bool.guard(
+    when: cast_state.press_refused(cast:, client_cast_id:),
+    return: repeat_dropped(cast:, what: "recall cast", client_cast_id:),
+  )
+  use <- recall_built(cast:, action: press.action, client_cast_id:, spell4_id:)
+  case activation_plan(cast:, client_cast_id:, activations:, spell4_id:) {
+    Error(answer) -> answer
+    Ok(#(spell, _effects, _dropped, _limits)) ->
+      accepted_press(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        spell: cast_press.shortcut_spell_of(spell:),
+        primary_target: caster.unit_id,
+        role: Shortcut(
+          interaction: cast_press.interaction_of(spell:),
+          aimed: None,
+          from: Recall(action: press.action),
+        ),
+        target_subject: None,
+        dropping: fn(cast) { #(cast, []) },
+      )
+      |> result.map(fn(pressed) {
+        case pressed {
+          CastBegan(taken: #(after, effects)) -> #(
+            cast_state.press_recorded(cast: after, client_cast_id:),
+            effects,
+          )
+          PressAnswered(taken:) -> taken
+        }
+      })
+  }
+}
+
+/// Runs `built` for the recall whose effect the server builds, the bind recall's Teleport. The
+/// house recall's HousingTeleport (Spell4Effects type 22, Spell4 49882) and the death recall's
+/// SupportStuck (type 130, Spell4 52577) are not built, so their press is refused as an unbuilt
+/// cast: a cast bar and the spell's cooldown groups would be the only thing the player got.
+fn recall_built(
+  cast cast: State,
+  action action: recall_action.RecallAction,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  built built: fn() -> Answer,
+) -> Answer {
+  let refused = fn(why) {
+    cast_press.not_built_refusal(
+      cast:,
+      client_cast_id:,
+      spell4_id:,
+      key: UnbuiltSpell(spell4_id:),
+      result: cast_result.IllegalSpellCast,
+      why:,
+    )
+  }
+  case action {
+    recall_action.RecallBind | recall_action.Other(_) -> built()
+    recall_action.RecallHouse ->
+      refused(
+        "the house recall is not built: its effect is HousingTeleport, Spell4Effects type 22",
+      )
+    recall_action.RecallDeath ->
+      refused(
+        "the death recall is not built: its effect is SupportStuck, Spell4Effects type 130",
+      )
   }
 }
 
@@ -4687,7 +4810,7 @@ fn start(
       },
       caster_item_level: case pressed {
         Some(Item(item_level:, ..)) -> item_level
-        Some(QuestButton) | None -> 0
+        Some(QuestButton) | Some(Recall(..)) | None -> 0
       },
     )
   let live =
@@ -4732,7 +4855,8 @@ fn start(
         Activation(activating:, ..) -> activation_counted_with(activating:)
         Shortcut(from: QuestButton, aimed:, ..) ->
           WithCast(spell4_id: spell.spell4_id.value, target: aimed)
-        Shortcut(from: Item(..), ..) -> WithNothing
+        Shortcut(from: Item(..), ..) | Shortcut(from: Recall(..), ..) ->
+          WithNothing
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
@@ -5461,6 +5585,16 @@ fn go(
         ]
         False -> []
       }
+      // A recall's last go raises the recall, as the activation is applied: a cast stopped
+      // before it moves nobody.
+      let recalled = case live.pressed, live.gone == go_count {
+        Some(Recall(action:)), True -> [Recalled(action:)]
+        Some(Recall(..)), False
+        | Some(QuestButton), _
+        | Some(Item(..)), _
+        | None, _
+        -> []
+      }
       let #(cast, quest_advances) =
         quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
       #(
@@ -5491,6 +5625,7 @@ fn go(
           finished,
           activated,
           bound,
+          recalled,
           counted,
           quest_advances,
           armed,

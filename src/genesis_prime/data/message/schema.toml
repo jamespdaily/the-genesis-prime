@@ -2763,6 +2763,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0831
+name = "stuck_recall"
+direction = "client_to_server"
+evidence = "opcode.0x831"
+summary = "the client pressed a recall button of the Stuck window and started its own cast of the recall spell: the action (1 the bind recall, 2 the house recall, 3 the death recall) and its own id for the cast; the client waits for the server's start of the cast (0x7FD) under that id"
+fields = [
+  { name = "action", kind = "unsigned", bits = 3, evidence = "opcode.0x831", named_by = "opcode.0x831", values_type = "RecallAction", values = [ { value = 1, name = "recall_bind", evidence = "opcode.0x831" }, { value = 2, name = "recall_house", evidence = "opcode.0x831" }, { value = 3, name = "recall_death", evidence = "opcode.0x831" } ] },
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x831", named_by = "opcode.0x831" },
+]
+
+[[message]]
 id = 0x087F
 name = "unit_cc_state_applied"
 direction = "server_to_client"

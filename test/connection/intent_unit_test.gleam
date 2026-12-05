@@ -40,8 +40,10 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/recall_action.{RecallBind}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/sprint.{Sprint}
+import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -122,6 +124,7 @@ fn rows() -> List(Row) {
     )
   let activate = CastActivate(client_cast_id: 4, target_unit_id: 9)
   let bind = CastBindPoint(client_cast_id: 5, target_unit_id: 10)
+  let recall = StuckRecall(action: RecallBind, client_cast_id: 6)
   let shortcut =
     CastObjectiveAbility(
       client_cast_id: 5,
@@ -248,6 +251,12 @@ fn rows() -> List(Row) {
       encoded: cast_bind_point.encode(bind),
       expected: unit.Binding(bind),
       why: "0x0098 is the right-click of a bind point",
+    ),
+    row(
+      message_id: 0x0831,
+      encoded: stuck_recall.encode(recall),
+      expected: unit.Recalling(recall),
+      why: "0x0831 is the press of a recall button of the Stuck window",
     ),
     row(
       message_id: 0x009D,

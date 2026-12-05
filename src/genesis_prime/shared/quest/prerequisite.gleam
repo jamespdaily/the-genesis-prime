@@ -274,6 +274,12 @@ type Condition {
   /// Type 143: the checker's world difficulty against the value
   /// (`Prerequisite.prerequisiteTypeId.143`, `0x14049ef70`).
   WorldDifficulty(comparison: Comparison, value: Int)
+  /// Type 204: whether the client's own player is in a duel in progress
+  /// (`Prerequisite.prerequisiteTypeId.204`, `0x14049db50`). No other unit is.
+  InDuel(comparison: Comparison)
+  /// Type 269: the Healthy Gaming state the client holds against the objectId, for a
+  /// player character or a ghost (`Prerequisite.prerequisiteTypeId.269`, `0x14049cb30`).
+  HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
   /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
   /// the day the server holds public events.
@@ -390,14 +396,25 @@ pub fn player_of(
 /// Normal. The server holds one world difficulty for all.
 pub const world_difficulty = 0
 
+/// Whether the client holds a duel (type 204). The client sets it when 0x0895 arrives and
+/// clears it at 0x0894; the server sends neither, so no player is in one.
+pub const in_duel = False
+
+/// The Healthy Gaming state the client holds (type 269): 0 until a 0x04DA arrives. The
+/// server sends none, so the state is 0.
+pub const healthy_gaming_state = 0
+
 /// What the player whose client runs the check holds of its own, apart from the check's
 /// units: its items as the store saved them, its ability book (the abilities in bar
-/// order, then its innate) and the world difficulty the client was told.
+/// order, then its innate), the world difficulty the client was told, whether it holds a
+/// duel and its Healthy Gaming state.
 pub type Checker {
   Checker(
     items: List(HeldItem),
     book: List(Spell4BaseId),
     world_difficulty: Int,
+    in_duel: Bool,
+    healthy_gaming_state: Int,
   )
 }
 
@@ -959,6 +976,8 @@ pub fn live_cast_of(
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | InDuel(..)
+    | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
@@ -1205,6 +1224,9 @@ fn condition_of(
     14 -> item_held(type_id:, comparison:, value:, locations: 0x303)
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
     143 -> WorldDifficulty(comparison: comparison_of(comparison), value:)
+    204 -> InDuel(comparison: comparison_of(comparison))
+    269 ->
+      HealthyGamingState(relation: relation_of(code: comparison), object_id:)
     118 ->
       ObjectiveStatus(
         comparison: comparison_of(comparison),
@@ -1287,6 +1309,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | InDuel(..)
+    | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
@@ -1342,6 +1366,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | InDuel(..)
+      | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
@@ -1401,6 +1427,8 @@ pub fn objective_links(
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | InDuel(..)
+      | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
@@ -1463,6 +1491,8 @@ pub fn press_unread_types(
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | InDuel(..)
+      | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | NoCase -> []
     }
@@ -1529,6 +1559,8 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | InDuel(..)
+      | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
@@ -1717,6 +1749,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | InDuel(..)
+    | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
@@ -1887,6 +1921,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | InDuel(..)
+    | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
@@ -2222,6 +2258,30 @@ fn condition_decided(
       Some(checker) ->
         equality_verdict(comparison:, equal: checker.world_difficulty == value)
     })
+    // The first unit must be the client's own player (`0x14049db50`); the duel the client
+    // holds is the checker's `in_duel`.
+    InDuel(comparison:) -> #(rolls, case subject.first_unit, subject.checker {
+      UnknownUnit, _ -> NotRead(prerequisite_type: 204)
+      NonPlayer(..), _ | OtherPlayer, _ -> Fails
+      TheChecker, None -> NotRead(prerequisite_type: 204)
+      TheChecker, Some(checker) -> asked(comparison:, holds: checker.in_duel)
+    })
+    // A player character or a ghost, which the client holds the one state for
+    // (`0x14049cb30`); a creature fails.
+    HealthyGamingState(relation:, object_id:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        UnknownUnit, _ -> NotRead(prerequisite_type: 269)
+        NonPlayer(..), _ -> Fails
+        TheChecker, None | OtherPlayer, None -> NotRead(prerequisite_type: 269)
+        TheChecker, Some(checker) | OtherPlayer, Some(checker) ->
+          verdict_of(compare(
+            relation:,
+            measured: checker.healthy_gaming_state,
+            value: object_id,
+          ))
+      },
+    )
     // The server holds no public event, so every objective has status 0
     // (`Prerequisite.prerequisiteTypeId.118`).
     ObjectiveStatus(comparison:, value:, ..) -> #(

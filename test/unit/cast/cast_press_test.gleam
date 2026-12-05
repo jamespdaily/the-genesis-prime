@@ -143,6 +143,8 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
             items: [],
             book: [base],
             world_difficulty: 0,
+            in_duel: False,
+            healthy_gaming_state: 0,
           ),
         )
       let assert Ok(resolution) =
@@ -202,7 +204,13 @@ fn level_10_esper(
         class_id: esper,
         level: 10,
       ),
-      checker: prerequisite.Checker(items: [], book:, world_difficulty: 0),
+      checker: prerequisite.Checker(
+        items: [],
+        book:,
+        world_difficulty: 0,
+        in_duel: False,
+        healthy_gaming_state: 0,
+      ),
     )
   let assert Ok(index) =
     list.index_map(bag, fn(base, index) { #(base, index) })

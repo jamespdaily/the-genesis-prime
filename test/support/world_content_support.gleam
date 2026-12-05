@@ -36,9 +36,10 @@ import tools/owned_test
 pub const pinned_spawn_sha256 =
   "e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002"
 
-/// The content a load put under `key`, with the manifest it recorded.
+/// The content a load put under `key`, with the manifest it recorded and the database the world
+/// database's spawn file was imported into, which holds the rows as the world database records them.
 pub type WorldContent {
-  WorldContent(key: Key, manifest: Manifest)
+  WorldContent(key: Key, manifest: Manifest, database: String)
 }
 
 /// Whether both folders the load reads are there: the world database is named, and the
@@ -109,5 +110,5 @@ fn load() -> WorldContent {
     as "the real world database loads over the client's whole tables and the real ground"
   let assert Some(manifest) = manifest.of(key)
     as "the load recorded a manifest of the spawn file it read"
-  WorldContent(key:, manifest:)
+  WorldContent(key:, manifest:, database:)
 }

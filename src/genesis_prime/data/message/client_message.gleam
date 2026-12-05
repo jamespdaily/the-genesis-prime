@@ -86,6 +86,7 @@ import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -151,6 +152,7 @@ pub type ClientMessage {
   ReplayLevelUp(message: ReplayLevelUp)
   CancelCast(message: CancelCast)
   ClientSideInteractionResult(message: ClientSideInteractionResult)
+  StuckRecall(message: StuckRecall)
   ChooseResurrection(message: ChooseResurrection)
   WatchdogReport(message: WatchdogReport)
   FrameTimeReport(message: FrameTimeReport)
@@ -279,6 +281,7 @@ pub fn decode(
         client_side_interaction_result.decode,
         ClientSideInteractionResult,
       )
+    0x0831 -> decoded(body, message_id, stuck_recall.decode, StuckRecall)
     0x015A ->
       decoded(body, message_id, choose_resurrection.decode, ChooseResurrection)
     0x023C -> decoded(body, message_id, watchdog_report.decode, WatchdogReport)
@@ -388,6 +391,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CancelCast(message:) -> cancel_cast.encode(message)
     ClientSideInteractionResult(message:) ->
       client_side_interaction_result.encode(message)
+    StuckRecall(message:) -> stuck_recall.encode(message)
     ChooseResurrection(message:) -> choose_resurrection.encode(message)
     WatchdogReport(message:) -> watchdog_report.encode(message)
     FrameTimeReport(message:) -> frame_time_report.encode(message)
@@ -467,6 +471,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     ReplayLevelUp(..) -> replay_level_up.message_id
     CancelCast(..) -> cancel_cast.message_id
     ClientSideInteractionResult(..) -> client_side_interaction_result.message_id
+    StuckRecall(..) -> stuck_recall.message_id
     ChooseResurrection(..) -> choose_resurrection.message_id
     WatchdogReport(..) -> watchdog_report.message_id
     FrameTimeReport(..) -> frame_time_report.message_id
@@ -545,6 +550,7 @@ pub fn name(message: ClientMessage) -> String {
     ReplayLevelUp(..) -> "replay_level_up"
     CancelCast(..) -> "cancel_cast"
     ClientSideInteractionResult(..) -> "client_side_interaction_result"
+    StuckRecall(..) -> "stuck_recall"
     ChooseResurrection(..) -> "choose_resurrection"
     WatchdogReport(..) -> "watchdog_report"
     FrameTimeReport(..) -> "frame_time_report"
