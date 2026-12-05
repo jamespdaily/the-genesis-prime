@@ -1852,15 +1852,16 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "a route that is walked once restarts from its start when it ends, at most once a second, by one timer of the server's: the client alone would leave the creature at the end; a one-way spawn that stands on its last node starts at the route's start",
+      missing: "a creature on a route of data mode 0 or 3 does not stand at the route's last node, as the client holds it: an open route (first and last travelled node 1 unit or more apart) is walked back and forth (mode 1 or 4) and a closed one as a loop (mode 2 or 5). The server chose this walk; the client has no rule for it",
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "an open loop route jumps from its last point back to its first, as the client draws it",
+      missing: int.to_string(jumping_open_loops)
+        <> " spawns whose route is an open loop (data mode 2 or 5, first and last travelled node 1 unit or more apart) jump from the last point back to the first, as the client draws it",
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "the walk modes 11 to 15 are walked as one-way routes: no route in the world database uses them, so no client run or recording shows them",
+      missing: "the sampler walks the modes 11 to 15 as one-way routes, as the client does, and the route book refuses a spawn route in them at load: no route in the world database uses them, so no client run or recording shows them",
     ),
   ]
 }

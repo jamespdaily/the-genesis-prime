@@ -83,7 +83,7 @@ pub fn the_coverage_measure_lists_the_route_gaps_once_each_test() -> Nil {
       "subdivision",
       "facing and speed",
       "5,000 seconds",
-      "restarts from its start",
+      "does not stand at the route's last node",
       "open loop",
       "modes 11 to 15",
       "90 of them",

@@ -11,11 +11,13 @@
 ////   32 bits the client sorts by; rows with an equal ordinal keep the table's row order, and ids and
 ////   gaps do not matter (`Spline2Node.ordinal`, `LoadWorldSplines` `0x140633380`).
 //// - **Nodes whose spline has no Spline2 row** are left out, as the client's load leaves them out.
+//// - **The mode walked** is the row's data mode by the route's join (`walked_mode`): an open one-way route walks back
+////   and forth, a closed one walks round, modes 9 to 15 are refused, every other mode is its own.
 //// - **The load fails** for a spawn whose route names a spline with no Spline2 row, a spline of another
-////   world than the spawn's, one `creature_route.build` refuses (fewer than 4 nodes, a pass of no
-////   time, an offset with no half float), or a spawn that stands farther than `node_tolerance` from every
-////   travelled node of its spline; the refusal names the spawn and the spline, and the load lists every
-////   refused route, not only the first.
+////   world than the spawn's, a mode the book does not walk, one `creature_route.build` refuses (fewer than 4
+////   nodes, a pass of no time, an offset with no half float), or a spawn that stands farther than
+////   `node_tolerance` from every travelled node of its spline; the refusal names the spawn and the spline, and the
+////   load lists every refused route, not only the first.
 //// - **The start** of a spawn's creature is the route time at which the walk reaches the node the spawn stands
 ////   on (`creature_route.arrival_ms`), worked out once here (`start_elapsed_ms`).
 
@@ -227,6 +229,39 @@ pub fn build(
   }
 }
 
+/// The distance from a spline's first travelled node to its last (the nodes between its first and last, which only
+/// shape the curve); 0 for a spline of fewer than 3 nodes.
+fn join_of(nodes nodes: List(creature_route.Node)) -> Float {
+  let travelled = list.drop(nodes, 1) |> list.take(list.length(nodes) - 2)
+  case travelled, list.last(travelled) {
+    [first, ..], Ok(last) ->
+      creature_route.distance(first.position, last.position)
+    _, _ -> 0.0
+  }
+}
+
+/// How far apart the first and the last travelled node of a one-way route are for the route to be open: the
+/// closed one-way routes of the world database are within 0.85 and the open ones start at 2.12.
+pub const open_join = 1.0
+
+/// The mode the server walks and sends for a row's data mode, by the join of its route, or `Error` for a mode it
+/// does not walk (9 to 15). The client's mode 0 holds the route's last node and mode 3 holds its first, and a unit
+/// that holds is a creature the server must keep walking; which way it keeps walking is the server's own choice
+/// [guess] (Jim, 2026-12-05): an open one-way route walks back and forth (mode 0 as client mode 1, mode 3 as mode
+/// 4, the client's modes that turn at both ends, `SplineWalkModePosition` `0x1407a3400`), and a closed one walks
+/// round (mode 0 as mode 2, mode 3 as mode 5, the loops). Every other mode is walked as it is. A mode above 15 is
+/// passed on and the route refuses it.
+pub fn walked_mode(mode mode: Int, join join: Float) -> Result(Int, Nil) {
+  case mode, join >=. open_join {
+    0, True -> Ok(1)
+    0, False -> Ok(2)
+    3, True -> Ok(4)
+    3, False -> Ok(5)
+    9, _ | 10, _ | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ -> Error(Nil)
+    other, _ -> Ok(other)
+  }
+}
+
 fn route_of(
   spawn_route spawn_route: SpawnRoute,
   places places: Dict(Int, creature_route.Vector),
@@ -248,13 +283,17 @@ fn route_of(
         spline_world: spline.world_id,
       ))
     True -> {
+      let nodes =
+        ordered_nodes(rows: result.unwrap(dict.get(nodes_of, spline_id), []))
+      use walked <- result.try(
+        walked_mode(mode:, join: join_of(nodes:))
+        |> result.replace_error(ModeNotWalked(spawn_id:, spline_id:, mode:)),
+      )
       use route <- result.try(
         creature_route.build(
           curve: spline_kind.kind_of(spline.spline_type),
-          nodes: ordered_nodes(
-            rows: result.unwrap(dict.get(nodes_of, spline_id), []),
-          ),
-          mode_number: mode,
+          nodes:,
+          mode_number: walked,
           speed:,
           offset:,
         )

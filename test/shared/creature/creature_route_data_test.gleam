@@ -312,12 +312,13 @@ fn open_loops(
   })
 }
 
-/// No spawn route of data mode 0 or 3 (the routes the client walks once) jumps: the server's place of each, over two
-/// of its periods (a pass for a one-way route as it was), moves at most as far in a step as the route's own
-/// continuous motion does in one period, plus 0.001 and, for a loop, its join (the hop that closes it). The step is
-/// 10 ms, longer for a route of a long period so that none is sampled more than 2,000 times a period. The open loops
-/// (data modes 2 and 5 with a join of 1 unit or more) are counted, and the count is the one the route's gap states
-/// (`creature_route.jumping_open_loops`).
+/// No spawn route of data mode 0 or 3 (the routes the client walks once) jumps: the server's place of each, a creature
+/// created on its spawn's node and sampled over two periods (a pass for a one-way route as it was), moves at most as
+/// far in a step as the route's own continuous motion does over the same samples, plus 0.001. The step is 10 ms,
+/// longer for a route of a long period so that none is sampled more than 2,000 times a period. The samples of the
+/// route's own motion start where the creature's do, so a curved leg is measured at the same points; a closed route
+/// walked as a loop has its seam (under 1 unit) in both. The open loops (data modes 2 and 5 with a join of 1 unit or
+/// more) are counted, and the count is the one the route's gap states (`creature_route.jumping_open_loops`).
 pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
@@ -349,28 +350,23 @@ pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil
       None, None -> panic as { name <> " has neither a period nor a pass" }
     }
     let step_ms = int.max(10, float.truncate(span /. 2000.0))
+    let key = RouteKey(content:, spawn_id: row.spawn_id)
+    let start_ms = float.round(creature_route_book.start_elapsed_ms(key:))
     let continuous =
       walk.biggest_step(
-        place_at: fn(elapsed_ms) {
-          creature_route.drawn_at(route:, elapsed_ms:)
+        place_at: fn(ms) {
+          creature_route.drawn_at(route:, elapsed_ms: start_ms + ms)
         },
-        step_ms:,
-        until_ms: float.truncate(span),
-      )
-    let hop = case creature_route.mode_of(route:).number {
-      2 | 5 -> join_of(route:)
-      _ -> 0.0
-    }
-    let biggest =
-      walk.biggest_step(
-        place_at: walk.walked_place(key: RouteKey(
-          content:,
-          spawn_id: row.spawn_id,
-        )),
         step_ms:,
         until_ms: float.truncate(2.0 *. span),
       )
-    assert biggest <=. continuous +. 0.001 +. hop
+    let biggest =
+      walk.biggest_step(
+        place_at: walk.walked_place(key:),
+        step_ms:,
+        until_ms: float.truncate(2.0 *. span),
+      )
+    assert biggest <=. continuous +. 0.001
       as {
         name
         <> " jumps: its place moved "
@@ -379,8 +375,6 @@ pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil
         <> int.to_string(step_ms)
         <> " ms, the route's own motion moves "
         <> float.to_string(continuous)
-        <> " and its join is "
-        <> float.to_string(hop)
       }
   })
   let count = open_loops(rows: routes, book:)

@@ -181,7 +181,7 @@ pub fn route_of(
 
 /// The server's place, as a vector, of the creature of `key`'s route at monotonic time `now_ms`: a creature created at
 /// time 0 standing on its spawn's node (`creature_route_phase.created`), its place the path's (`creature_path.routed_at`
-/// and `place_at`), so a one-way route's restart and a loop's wrap are in it.
+/// and `place_at`), so a one-way route's pass count and a loop's wrap are in it.
 pub fn walked_place(key key: RouteKey) -> fn(Int) -> creature_route.Vector {
   let #(route, _) = creature_route_book.found(key:)
   let #(base_ms, _) =
