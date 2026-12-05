@@ -139,6 +139,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, type DropLists,
 }
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/buyback.{type Buyback}
@@ -202,7 +203,8 @@ pub type Rules {
 
 /// What the quest rules read of the content load (genesis_prime/connection/state
 /// `Settings`): the objectives that count a unit again, the scripted ones a settle leaves open
-/// or completes at a marker, the script rows, the tutorial chain, and the creatures that sell.
+/// or completes at a marker, the script rows, the tutorial chain, the creatures that sell and the
+/// creature-set value of each creature that has one.
 pub type QuestRules {
   QuestRules(
     reused_unit_objectives: Set(Int),
@@ -211,6 +213,7 @@ pub type QuestRules {
     script_rows: ScriptRows,
     tutorial_chain: Chain,
     vendors: Vendors,
+    creature_sets: Sets,
   )
 }
 
@@ -1582,6 +1585,7 @@ fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
     creature_id: credit.creature_id,
     faction_id: credit.faction_id,
     unit_race_id: creature2.unit_race_id(row),
+    set_id: 0,
   )
 }
 

@@ -4,8 +4,11 @@
 //// - types 1, 3 and 12 name the unit's Creature2 id, current Faction2 id and UnitRace
 ////   id; each is a member when any non-zero data word equals it, and types 2, 4 and 13
 ////   are their negations.
-//// - types 5 to 9 name a unit's race, class and 0x262 tagged value, which the server
-////   does not hold: no unit is a member of them.
+//// - types 5 to 8 name a unit's race and class, which the server does not hold: no unit
+////   is a member of them.
+//// - type 9 is a member when a non-zero data word equals the unit's creature-set value
+////   (the third tagged entry of its 0x262, `TargetGroup.type.9`); a unit that carries 0
+////   is in no type 9 group, and the words are not Creature2 ids.
 //// - type 10 is a member when every sub-group its words name (not the group's own id)
 ////   is one, type 11 when any is; a missing row is not a member, and neither is a
 ////   type the client has no case for.
@@ -33,11 +36,15 @@ const faction = 200
 
 const race = 170
 
+/// The creature-set value of a unit that carries one.
+const set = 22_680
+
 fn unit() -> target_group.Unit {
   Unit(
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(faction),
     unit_race_id: UnitRaceId(race),
+    set_id: 0,
   )
 }
 
@@ -105,9 +112,18 @@ pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
     #(90_022, 6, [creature]),
     #(90_023, 7, [creature]),
     #(90_024, 8, [creature]),
-    #(90_025, 9, [creature]),
     #(90_026, 14, [creature]),
     #(90_027, 0, [creature]),
+    // Type 9 by the creature-set value; the creature id is not a set value.
+    #(90_025, 9, [creature]),
+    #(90_028, 9, [0, 7, set]),
+    #(90_029, 9, [0, 0]),
+    #(90_030, 9, [creature, faction, race]),
+    // Types 10 and 11 over type 9 sub-groups.
+    #(90_031, 10, [90_028, 90_001]),
+    #(90_032, 10, [90_028, 90_030]),
+    #(90_033, 11, [90_030, 90_028]),
+    #(90_034, 11, [90_030, 90_029]),
   ])
   let member = fn(group) {
     target_group.contains(tables:, group:, unit: unit())
@@ -144,9 +160,32 @@ pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
     as "type 11 skips the group's own id and finds the other"
   assert !member(90_020) as "type 11 with only its own id has no sub-group"
 
-  assert [90_021, 90_022, 90_023, 90_024, 90_025, 90_026, 90_027]
+  assert [90_021, 90_022, 90_023, 90_024, 90_026, 90_027]
     |> list.all(fn(group) { !member(group) })
-    as "types 5 to 9 are never members, a gap of the server (it holds no race, class or 0x262 set value; server rules reach type 9 groups, open issue #901); any type the client has no case for is never a member"
+    as "types 5 to 8 are never members, a gap of the server (it holds no race or class of a unit); any type the client has no case for is never a member"
+  let in_set = fn(group, value) {
+    target_group.contains(tables:, group:, unit: Unit(..unit(), set_id: value))
+  }
+  assert in_set(90_028, set)
+    as "type 9: a non-zero word equals the unit's creature-set value"
+  assert !in_set(90_028, set + 1)
+    as "type 9: a unit of another set is no member"
+  assert !in_set(90_025, set)
+    as "type 9: a word equal to the creature id is not the set value"
+  assert !in_set(90_030, set)
+    as "type 9: words equal to the creature, faction or race ids are not the set value"
+  assert !in_set(90_028, 0) && !in_set(90_029, 0)
+    as "a unit whose set value is 0 is in no type 9 group, the group's zero words included"
+  assert !member(90_028) as "the fixture unit carries no set value"
+  assert in_set(90_031, set)
+    as "type 10 over a type 9 sub-group and a type 1 sub-group follows both"
+  assert !in_set(90_031, set + 1)
+    as "type 10: the unit of another set fails the type 9 sub-group"
+  assert !in_set(90_032, set)
+    as "type 10: a type 9 sub-group the set value does not match fails the group"
+  assert in_set(90_033, set)
+    as "type 11 over type 9 sub-groups is a member when one holds the unit"
+  assert !in_set(90_034, set) as "type 11: no type 9 sub-group holds the unit"
   assert !member(99_998) as "a group with no row is not a member"
 
   assert target_group.contains(

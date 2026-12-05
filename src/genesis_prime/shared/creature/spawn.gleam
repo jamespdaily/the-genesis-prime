@@ -138,6 +138,7 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/creature_spawn.{
   type AttackEffect, type CombatContext, type CreatureValues, type Spawn,
   AttackEffect, CombatContext, CreatureValues, Spawn,
@@ -613,6 +614,7 @@ pub fn select(
     formulas:,
     kinds:,
     factions:,
+    sets: creature_set.none(),
     vendor_creatures:,
     bound_of: no_bound,
     grounds: dict.new(),
@@ -628,6 +630,7 @@ pub fn select_routed(
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   factions factions: Factions,
+  sets sets: Sets,
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
@@ -647,7 +650,7 @@ pub fn select_routed(
     })
   let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
   let indexes = checklist_indexes(tables:, judged:)
-  let started = started_in(judged:, indexes:)
+  let started = started_in(judged:, indexes:, sets:)
   let objects = sent_in(judged:, indexes:)
   Selection(
     worlds: worlds_of(
@@ -736,6 +739,7 @@ fn refusal_of(row row: Row, error error: SpawnError) -> Refusal {
 fn started_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
+  sets sets: Sets,
 ) -> List(Checked) {
   list.filter_map(judged, fn(one) {
     case one {
@@ -746,6 +750,10 @@ fn started_in(
             spawn: Spawn(
               ..checked.spawn,
               checklist_index: index_of(indexes, checked.spawn.id),
+              set_id: creature_set.value_of(
+                sets:,
+                creature2_id: checked.spawn.creature_id.value,
+              ),
             ),
           ),
         )
@@ -814,6 +822,7 @@ pub opaque type Plan {
     formulas: Formulas,
     kinds: Kinds,
     factions: Factions,
+    sets: Sets,
     vendor_creatures: Set(Creature2Id),
     bound_of: fn(SpawnId, Place) -> Option(RouteBound),
     grounds: Dict(Int, Ground),
@@ -875,6 +884,7 @@ pub fn plan_routed(
   formulas formulas: Formulas,
   kinds kinds: Kinds,
   factions factions: Factions,
+  sets sets: Sets,
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
@@ -937,6 +947,7 @@ pub fn plan_routed(
     formulas:,
     kinds:,
     factions:,
+    sets:,
     vendor_creatures:,
     bound_of:,
     grounds:,
@@ -1072,7 +1083,7 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
         | ObjectDead(..) -> one
       })
     })
-  let started = started_in(judged:, indexes: plan.indexes)
+  let started = started_in(judged:, indexes: plan.indexes, sets: plan.sets)
   let objects = sent_in(judged:, indexes: plan.indexes)
   let spawns = case set.contains(plan.catalog.worlds, world_id) {
     False -> None
@@ -1153,6 +1164,7 @@ fn checklist_candidate(
       creature_id: Creature2Id(creature.id),
       faction_id: Faction2Id(faction_id),
       unit_race_id: creature2.unit_race_id(creature),
+      set_id: 0,
     ),
   )
 }
@@ -2708,6 +2720,7 @@ fn load_checks(
         world_object_id: row.world_object_id,
         visibility: visibility_of(creature:),
         checklist_index: 0,
+        set_id: 0,
       ),
     ),
     shared,

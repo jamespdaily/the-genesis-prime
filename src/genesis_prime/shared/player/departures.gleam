@@ -294,6 +294,7 @@ fn counts_its_terminal(
               creature_id: Creature2Id(terminal.creature_id),
               faction_id: Faction2Id(creature.faction_id),
               unit_race_id: creature2.unit_race_id(creature),
+              set_id: 0,
             ),
           )
         Error(Nil) -> False

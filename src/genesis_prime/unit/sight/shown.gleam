@@ -191,6 +191,7 @@ pub fn target_of(
             creature_id:,
             faction_id: Faction2Id(faction_id),
             unit_race_id: creature2.unit_race_id(row),
+            set_id: 0,
           ),
           checklist_index,
         )

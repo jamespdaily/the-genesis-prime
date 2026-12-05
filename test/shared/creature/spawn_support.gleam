@@ -40,6 +40,7 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_guard_spells
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
@@ -119,6 +120,7 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
     bases: loaded_beast().bases,
     context: loaded_beast().context,
     checklist_index: 0,
+    set_id: 0,
   )
 }
 
@@ -847,8 +849,19 @@ pub fn started_over_kinds(
   rows rows: List(Row),
   kinds kinds: Kinds,
 ) -> List(Spawn) {
+  started_with_sets(tables:, rows:, kinds:, sets: creature_set.none())
+}
+
+/// The same with these creature sets, which the start gives each spawn of a creature that has
+/// one (`Spawn.set_id`).
+pub fn started_with_sets(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> List(Spawn) {
   let selection =
-    spawn.select(
+    spawn.select_routed(
       kills: set.new(),
       rows:,
       tables:,
@@ -856,6 +869,9 @@ pub fn started_over_kinds(
       kinds:,
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
+      sets:,
+      bound_of: spawn.no_bound,
+      grounds: dict.new(),
     )
   let assert Ok(world) = dict.get(selection.worlds, 3460)
     as "the rows are in World 3460"
@@ -891,6 +907,7 @@ pub fn planned_on(
       kinds: kinds(),
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
+      sets: creature_set.none(),
       bound_of:,
       grounds: dict.from_list([#(3460, ground)]),
     )

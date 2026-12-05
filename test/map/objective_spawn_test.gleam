@@ -1681,6 +1681,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
           creature_id: Creature2Id(row.creature_id),
           faction_id: id.Faction2Id(row.faction_id),
           unit_race_id: creature2.unit_race_id(creature),
+          set_id: 0,
         ),
       )
     })

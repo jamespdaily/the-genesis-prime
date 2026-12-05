@@ -2415,3 +2415,29 @@ Quest2	9741	quest rewarding 10 Elder Gems (type 3, currency 3)	quest_currency_re
 Quest2	7282	quest rewarding 10 Crafting Vouchers (type 3, currency 4)	quest_currency_reward_test
 Quest2	9760	quest rewarding 25 Shades Eve currency (type 3, currency 6)	quest_currency_reward_test
 Quest2	9758	quest rewarding 10 Winterfest currency (type 3, currency 9)	quest_currency_reward_test
+Quest2	4536	quest whose objective 6176 (type 8) counts the units of TargetGroup 1584, a type 9 group of creature-set words 16040 to 16042	creature_set_kill_test
+Creature2	16632	a creature the creature_set table gives set 16040 (retail record: quest 4536)	creature_set_kill_test
+Creature2	16631	a creature of quest 4536 the creature_set table gives no set	creature_set_kill_test
+Creature2	23302	a Toxic Fraz Ripper the creature_set table gives set 22680 (retail record: quest 5347, QuestObjective 7898)	creature_set_test, creature_unit_test
+TargetGroup	2351	QuestObjective 7898 names this type 9 group, which holds sets 22680 and 22681	creature_set_test, creature_unit_test
+Creature2	23301	a creature the creature_set table gives set 22680 (retail record: quest 5347, QuestObjective 7898)	creature_set_load_test
+Creature2	22456	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23656	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23657	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	22458	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23658	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23519	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	22460	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23660	a creature the creature_set table gives set 23050 (retail record: quest 5397, QuestObjective 7941)	creature_set_load_test
+Creature2	23589	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	29639	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	9634	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	23588	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	61532	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	15756	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	23427	a creature the creature_set table gives set 60157 (server choice: quest 9426, QuestObjective 17983)	creature_set_load_test
+Creature2	59015	a creature the creature_set table gives set 58915 (server choice: quest 9475, QuestObjective 18095)	creature_set_load_test
+Creature2	59017	a creature the creature_set table gives set 58915 (server choice: quest 9475, QuestObjective 18095)	creature_set_load_test
+TargetGroup	2362	QuestObjective 7941 names this group, whose sub-groups hold set 23050	creature_set_load_test
+TargetGroup	9166	QuestObjective 17983 names this group, whose sub-groups hold set 60157	creature_set_load_test
+TargetGroup	9008	QuestObjective 18095 names this group, whose sub-groups hold set 58915	creature_set_load_test

@@ -1334,6 +1334,7 @@ fn advance_event(
                 creature_id: Creature2Id(creature_id),
                 faction_id: Faction2Id(0),
                 unit_race_id: creature2.unit_race_id(row),
+                set_id: 0,
               ),
               checklist_index: 0,
               unit: objective_event.SpawnedUnit(unit_id:, spawn_id:),

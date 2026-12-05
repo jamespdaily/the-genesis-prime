@@ -164,6 +164,7 @@ fn counts_once(
         creature_id: Creature2Id(creature.id),
         faction_id: Faction2Id(0),
         unit_race_id: creature2.unit_race_id(creature),
+        set_id: 0,
       ),
       checklist_index: 0,
       unit: quest_support.unit_ref(unit_id: 1),

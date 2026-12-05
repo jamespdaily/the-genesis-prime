@@ -44,6 +44,7 @@ pub fn of_facts(
               creature_id: talkable.creature_id,
               faction_id: Faction2Id(talkable.faction_id),
               unit_race_id: creature2.unit_race_id(row),
+              set_id: 0,
             ),
             checklist_index: talkable.checklist_index,
             place: talkable.place,

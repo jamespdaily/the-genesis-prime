@@ -1903,6 +1903,7 @@ fn the_server_counts_a_use(
       creature_id: Creature2Id(creature),
       faction_id: Faction2Id(creature_row.faction_id),
       unit_race_id: creature2.unit_race_id(creature_row),
+      set_id: 0,
     )
   let all_done = int.bitwise_shift_left(1, found.slots) - 1
   let assert Ok(log) =

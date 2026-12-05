@@ -16,13 +16,15 @@ import gleam/result
 import gleam/set.{type Set}
 
 /// What the client's tester reads of a unit (`0x140b66440`): the unit's Creature2 id,
-/// its current Faction2 id (the one its 0x262 gave it, which its spawn row holds) and
-/// the UnitRace id of its Creature2 row.
+/// its current Faction2 id (the one its 0x262 gave it, which its spawn row holds), the
+/// UnitRace id of its Creature2 row and its creature-set value (the third tagged entry of
+/// its 0x262, 0 for a unit that carries none).
 pub type Unit {
   Unit(
     creature_id: Creature2Id,
     faction_id: Faction2Id,
     unit_race_id: UnitRaceId,
+    set_id: Int,
   )
 }
 
@@ -53,7 +55,28 @@ pub fn listed_creatures(
   tables tables: table_store.Tables,
   group group: Int,
 ) -> List(Int) {
-  listed(tables:, group:, path: []) |> list.unique
+  leaves(tables:, group:, path: [], of_row: fn(row) {
+    list.map(creatures_in(row:), fn(creature) { creature.value })
+  })
+  |> list.unique
+}
+
+/// The creature-set values a group holds, each once, depth first through the groups a
+/// type 10 or 11 group names: the non-zero words of a type 9 group. The other types hold
+/// no set value.
+pub fn set_words_of(
+  tables tables: table_store.Tables,
+  group group: Int,
+) -> List(Int) {
+  leaves(tables:, group:, path: [], of_row: set_words_in) |> list.unique
+}
+
+/// Every creature-set value the table's type 9 groups hold, the words a creature's set
+/// value can match. No other value can ever make a unit a member of a type 9 group.
+pub fn set_words(tables tables: table_store.Tables) -> Set(Int) {
+  target_group.all(tables)
+  |> list.flat_map(set_words_in)
+  |> set.from_list
 }
 
 /// The Creature2 ids a kill objective's placed target names: the one creature of a type 2
@@ -99,10 +122,13 @@ pub fn kill_targets(
   })
 }
 
-fn listed(
+/// What `of_row` takes from each group that names no sub-group, depth first through the
+/// groups a type 10 or 11 group names (a group already on `path` ends the walk there).
+fn leaves(
   tables tables: table_store.Tables,
   group group: Int,
   path path: List(Int),
+  of_row of_row: fn(TargetGroup) -> List(Int),
 ) -> List(Int) {
   use <- bool.guard(when: list.contains(path, group), return: [])
   case target_group.get(tables:, id: TargetGroupId(group)) {
@@ -111,9 +137,9 @@ fn listed(
       case target_group_kind.names_sub_groups(target_group_kind.of_row(row)) {
         True ->
           list.flat_map(others(words: words_of(row:), row:), fn(sub) {
-            listed(tables:, group: sub, path: [group, ..path])
+            leaves(tables:, group: sub, path: [group, ..path], of_row:)
           })
-        False -> list.map(creatures_in(row:), fn(creature) { creature.value })
+        False -> of_row(row)
       }
     }
   }
@@ -194,6 +220,15 @@ fn creatures_in(row row: TargetGroup) -> List(Creature2Id) {
       |> list.filter(fn(word) { word != 0 })
       |> list.map(Creature2Id)
     False -> []
+  }
+}
+
+/// The non-zero words of a row of type 9, none for any other type.
+fn set_words_in(row: TargetGroup) -> List(Int) {
+  case target_group_kind.of_row(row) {
+    target_group_kind.BySet ->
+      words_of(row:) |> list.filter(fn(word) { word != 0 })
+    _ -> []
   }
 }
 
