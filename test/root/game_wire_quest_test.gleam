@@ -300,6 +300,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
       level: bot_measure.level_reached(frames: played.frames),
       last_quest: bot_measure.last_quest(frames: played.frames),
       after_landing: bot_measure.finished_after_landing(frames: played.frames),
+      set_aside: played.aside,
     )
   case row.key == "Medic Exile" || row.key == "Medic Dominion" {
     True -> {
@@ -521,5 +522,36 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       == list.length(bot_measure.route(faction_id: faction_of(key)))
     })
       as { key <> " passes every checkpoint of the tutorial, to the landing" }
+  })
+  // A quest the bot cannot play is set aside and the next one is played: the Engineer Exile
+  // sets aside quest 3667 (slot 0, QuestObjective 4770, type 5 with no linked creature) and
+  // finishes at least 3 quests after the landing (the baseline at `fb3d1c4f8` held 2); each
+  // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
+  // 26200 and 30240) have no spawn, naming the first of them, and finishes at least 3.
+  list.each(measured, fn(row) {
+    let sets_aside = fn(quest_id) {
+      list.filter(row.set_aside, fn(aside) { aside.quest_id == quest_id })
+    }
+    case string.ends_with(row.key, " Dominion"), row.key == "Engineer Exile" {
+      True, _ -> {
+        assert row.after_landing >= 3
+          as { row.key <> " finishes at least 3 quests after the landing" }
+        let assert [aside] = sets_aside(5868)
+          as { row.key <> " sets aside quest 5868 once" }
+        assert string.contains(aside.reason, "26072")
+          as { row.key <> " names Creature2 26072: " <> aside.reason }
+      }
+      False, True -> {
+        assert row.after_landing >= 3
+          as { row.key <> " finishes at least 3 quests after the landing" }
+        let assert [aside] = sets_aside(3667)
+          as { row.key <> " sets aside quest 3667 once" }
+        assert aside.slot == Some(0)
+          as { row.key <> " names slot 0 of quest 3667" }
+        assert string.contains(aside.reason, "type 5")
+          as { row.key <> " names the objective's type: " <> aside.reason }
+      }
+      False, False -> Nil
+    }
   })
 }

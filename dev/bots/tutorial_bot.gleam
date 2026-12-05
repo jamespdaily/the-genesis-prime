@@ -79,9 +79,14 @@ pub type Env {
 }
 
 /// The path played to its end: every frame the server wrote, in the order read,
-/// beginning with the entry's.
+/// beginning with the entry's, the stop that ended it (none for a plan that finished) and
+/// the quests the bot set aside on the way.
 pub type Played {
-  Played(frames: List(Frame), stopped: Option(Stop))
+  Played(
+    frames: List(Frame),
+    stopped: Option(Stop),
+    aside: List(quest_plan.Aside),
+  )
 }
 
 /// A run that could not go on and is no stop: the step it was in, why, and every frame the
@@ -165,6 +170,23 @@ pub fn describe(stop stop: Stop) -> String {
       <> " stands within sight of its spawn rows"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+  }
+}
+
+/// Whether a halt of this stop, past the landing, sets its quest aside and lets the run go on
+/// (the stop names what a quest needs), or ends the run (the stop names the bot's unit, loadout
+/// or fight).
+pub fn sets_quest_aside(stop stop: Stop) -> Bool {
+  case stop {
+    MissingSpawn(..)
+    | NoUnitStands(..)
+    | StuckAfterTheLanding(..)
+    | Unplayable(..)
+    | QuestGranted(..)
+    | NoFightingAbility(..)
+    | PressRefused(..)
+    | PressRefusedDead(..)
+    | ChargeNotBroken(..) -> False
   }
 }
 
@@ -571,7 +593,11 @@ fn go(
   case quest_plan.next(sources: bot.env.sources, log: bot.log) {
     quest_plan.Finished -> Ok(played(bot))
     quest_plan.Stop(reason:) ->
-      Ok(Played(frames: frames_of(bot), stopped: Some(Unplayable(reason:))))
+      Ok(Played(
+        frames: frames_of(bot),
+        stopped: Some(Unplayable(reason:)),
+        aside: quest_plan.aside(log: bot.log),
+      ))
     action -> step(bot, name_of(action:), carry_out(_, action:), go(_, until:))
   }
 }
@@ -606,6 +632,7 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "await its next state")
     quest_plan.AwaitUpdate(quest_plan.Grant) ->
       "the next quest: await the server's grant"
+    quest_plan.Pass(quest_id:, ..) -> quest(quest_id, "set aside")
     quest_plan.Finished -> "finished"
     quest_plan.Stop(..) -> "stopped"
   }
@@ -653,7 +680,7 @@ fn carry_out(
     quest_plan.TurnIn(quest_id:, receivers:) ->
       turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
-    quest_plan.Finished | quest_plan.Stop(..) ->
+    quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
       Error(Blocked("an action that ends the plan was carried out"))
   })
   judged(bot: heard_since(bot:, began:), action:, before:)
@@ -721,7 +748,8 @@ fn judged(
             False ->
               Error(Blocked(name_of(action:) <> " brought no relevant change"))
           }
-        quest_plan.Finished | quest_plan.Stop(..) -> Ok(bot)
+        quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
+          Ok(bot)
       }
   }
 }
@@ -738,7 +766,11 @@ fn frames_of(bot: Bot) -> List(Frame) {
 
 /// The path played to its end.
 fn played(bot: Bot) -> Played {
-  Played(frames: frames_of(bot), stopped: None)
+  Played(
+    frames: frames_of(bot),
+    stopped: None,
+    aside: quest_plan.aside(log: bot.log),
+  )
 }
 
 /// The bot standing where the entry placed it, holding the entry's frames.
@@ -795,11 +827,16 @@ fn step(
           Ok(Played(
             frames: frames_of(bot),
             stopped: Some(StuckAfterTheLanding(step: name, reason:)),
+            aside: quest_plan.aside(log: bot.log),
           ))
         False -> Error(Stuck(step: name, reason:, frames: frames_of(bot)))
       }
     Error(Stopped(bot: stopped, stop:)) ->
-      Ok(Played(frames: frames_of(stopped), stopped: Some(stop)))
+      Ok(Played(
+        frames: frames_of(stopped),
+        stopped: Some(stop),
+        aside: quest_plan.aside(log: stopped.log),
+      ))
   }
 }
 

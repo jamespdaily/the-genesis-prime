@@ -336,7 +336,14 @@ pub opaque type Log {
     departed: Bool,
     level: Int,
     items: Set(Int),
+    aside: List(Aside),
   )
+}
+
+/// A quest the bot set aside: the slot it could not play (none when the reason names no
+/// slot) and the reason in words.
+pub type Aside {
+  Aside(quest_id: Int, slot: Option(Int), reason: String)
 }
 
 type Held {
@@ -399,6 +406,9 @@ pub type Action {
   TurnIn(quest_id: Int, receivers: List(Int))
   /// Read again for what the server has yet to tell.
   AwaitUpdate(awaiting: Awaiting)
+  /// Set the quest aside: it is neither worked on nor offered again, and the plan goes on to
+  /// the next quest it is offered.
+  Pass(quest_id: Int, slot: Option(Int), reason: String)
   /// The run is over: the departure arrived.
   Finished
   /// The run cannot go on.
@@ -428,6 +438,7 @@ pub fn new() -> Log {
     departed: False,
     level: 1,
     items: set.new(),
+    aside: [],
   )
 }
 
@@ -559,9 +570,15 @@ fn is_departure(action action: Action) -> Bool {
     | DestroyTurret(..)
     | TurnIn(..)
     | AwaitUpdate(..)
+    | Pass(..)
     | Finished
     | Stop(..) -> False
   }
+}
+
+/// The quests the bot set aside, in the order it set them aside.
+pub fn aside(log log: Log) -> List(Aside) {
+  log.aside
 }
 
 /// The quests of the log in the order they were told.
@@ -819,6 +836,7 @@ fn unplayable(
           | Depart(..)
           | TurnIn(..)
           | AwaitUpdate(..)
+          | Pass(..)
           | Finished -> Error(Nil)
         }
       })
@@ -1238,7 +1256,7 @@ fn brought(
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
-    Finished | Stop(..) -> True
+    Pass(..) | Finished | Stop(..) -> True
   }
 }
 

@@ -20,6 +20,7 @@
 
 import bots/bot_frames
 import bots/game_client
+import bots/quest_plan
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -246,6 +247,8 @@ pub type Measured {
     last_quest: Int,
     /// The quests told Completed after the landing.
     after_landing: Int,
+    /// The quests the bot set aside, in the order it set them aside.
+    set_aside: List(quest_plan.Aside),
   )
 }
 
@@ -412,15 +415,18 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         "stopped: " <> reason -> Ok(Stopped(reason:))
         _ -> Error(UnknownEnding(key:))
       })
-      Ok(Measured(
-        key:,
-        route:,
-        reached:,
-        ended:,
-        level:,
-        last_quest:,
-        after_landing:,
-      ))
+      Ok(
+        Measured(
+          key:,
+          route:,
+          reached:,
+          ended:,
+          level:,
+          last_quest:,
+          after_landing:,
+          set_aside: [],
+        ),
+      )
     }
     _ -> Error(BadLine(line:))
   }
