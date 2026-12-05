@@ -42,6 +42,15 @@ fn healthy_report() -> Report {
   )
 }
 
+/// What the script prints when there is no play sitting folder: no folder, and
+/// the reason.
+const no_sitting_folder = [
+  support.Set("health", "missing"),
+  support.Set("health_reason", "no play sitting folder"),
+  support.Drop("health_folder"),
+  support.Drop("health_hex"),
+]
+
 /// The lines of a report whose machine is down, with no container line and no
 /// health line.
 fn machine_down_lines() -> List(#(String, String)) {
@@ -414,12 +423,7 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
     ),
     ReadRow(
       "no play sitting folder: the script names none and says why",
-      support.changed([
-        support.Set("health", "missing"),
-        support.Set("health_reason", "no play sitting folder"),
-        support.Drop("health_folder"),
-        support.Drop("health_hex"),
-      ]),
+      support.changed(no_sitting_folder),
       Report(
         ..healthy,
         health: health_unreadable_unnamed("no play sitting folder"),
@@ -480,14 +484,29 @@ fn good_run(changes: List(support.Change)) -> Outcome {
   )
 }
 
+/// A read in which the health file of the play sitting `folder`, the newest,
+/// holds `hex`.
+fn file_in(folder: String, hex: String) -> Outcome {
+  good_run([
+    support.Set("health_folder", folder),
+    support.Set("health_hex", hex),
+  ])
+}
+
 /// A read in which the health file holds `hex`.
 fn run_with_health_hex(hex: String) -> Outcome {
-  good_run([support.Set("health_hex", hex)])
+  file_in(support.health_folder, hex)
+}
+
+/// A read in which the health file of the folder `folder` holds the record of
+/// `report`.
+fn gives_in(folder: String, report: health_report.Report) -> Outcome {
+  file_in(folder, support.record_hex(report))
 }
 
 /// A read in which the health file holds the record of `report`.
 fn gives(report: health_report.Report) -> Outcome {
-  run_with_health_hex(support.record_hex(report))
+  gives_in(support.health_folder, report)
 }
 
 /// A report with the sequence number `seq` and the uptime that goes with it.
@@ -500,11 +519,18 @@ fn empty_file() -> Outcome {
   run_with_health_hex("")
 }
 
-/// A read in which the health file holds a record cut short.
-fn cut_record() -> Outcome {
-  run_with_health_hex(
+/// A read in which the health file of the folder `folder` holds a record cut
+/// short.
+fn cut_record_in(folder: String) -> Outcome {
+  file_in(
+    folder,
     support.hex_of(string.drop_end(support.record_text(health_at(1)), 5)),
   )
+}
+
+/// A read in which the health file holds a record cut short.
+fn cut_record() -> Outcome {
+  cut_record_in(support.health_folder)
 }
 
 /// A read in which the health file holds a record with a wrong checksum.
@@ -516,55 +542,22 @@ fn bad_checksum() -> Outcome {
 
 const no_file = "no health.rec in 2026-12-05-102458-play-b0ad5aa"
 
-/// A read in which the newest play sitting has no health file.
-fn missing_file() -> Outcome {
-  good_run([
-    support.Set("health", "missing"),
-    support.Set("health_reason", no_file),
-    support.Drop("health_hex"),
-  ])
-}
-
 const no_file_in_newer = "no health.rec in 2026-12-05-110112-play-c1d2e3f"
 
-/// A read in which a newer play sitting's folder is the newest and has no health
-/// file yet.
-fn newer_missing_file() -> Outcome {
+/// A read in which the newest play sitting, the folder `folder`, has no health
+/// file.
+fn missing_file_in(folder: String) -> Outcome {
   good_run([
-    support.Set("health_folder", support.newer_health_folder),
+    support.Set("health_folder", folder),
     support.Set("health", "missing"),
-    support.Set("health_reason", no_file_in_newer),
+    support.Set("health_reason", "no health.rec in " <> folder),
     support.Drop("health_hex"),
   ])
 }
 
-/// A read in which the newer play sitting's file holds the record of `report`.
-fn newer_gives(report: health_report.Report) -> Outcome {
-  good_run([
-    support.Set("health_folder", support.newer_health_folder),
-    support.Set("health_hex", support.record_hex(report)),
-  ])
-}
-
-/// A read in which the newer play sitting's file holds a record cut short.
-fn newer_cut_record() -> Outcome {
-  good_run([
-    support.Set("health_folder", support.newer_health_folder),
-    support.Set(
-      "health_hex",
-      support.hex_of(string.drop_end(support.record_text(health_at(1)), 5)),
-    ),
-  ])
-}
-
-/// A read in which there is no play sitting folder, so the script names none.
-fn no_sitting_folder() -> Outcome {
-  good_run([
-    support.Set("health", "missing"),
-    support.Set("health_reason", "no play sitting folder"),
-    support.Drop("health_folder"),
-    support.Drop("health_hex"),
-  ])
+/// A read in which the newest play sitting has no health file.
+fn missing_file() -> Outcome {
+  missing_file_in(support.health_folder)
 }
 
 /// A run of the state script that ended with a status other than 0.
@@ -614,9 +607,15 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
   let stale = fn(report, read_ms) {
     Stale(support.shown_health(report), host_reading.Unchanged, read_ms)
   }
-  let in_newer = fn(report) {
-    Health(folder: support.newer_health_folder, report:)
+  let failed = fn(report, reason, read_ms) {
+    Stale(
+      support.shown_health(report),
+      host_reading.ReadFailed(reason),
+      read_ms,
+    )
   }
+  let newer = support.newer_health_folder
+  let in_newer = fn(report) { Health(folder: newer, report:) }
   let rows = [
     // The reader's rules, step 1: a cold start. Nothing valid has been read, so
     // there is no report to show, never a zero one.
@@ -739,24 +738,8 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
     // A failed run of the whole script is the same failure for every card.
     HealthRow("a failed run after a good report", [
       step(0, gives(first), fresh(first, 0)),
-      step(
-        3000,
-        exited_one(),
-        Stale(
-          support.shown_health(first),
-          host_reading.ReadFailed(exited_one_reason),
-          0,
-        ),
-      ),
-      step(
-        5000,
-        deadline(),
-        Stale(
-          support.shown_health(first),
-          host_reading.ReadFailed(deadline_reason),
-          0,
-        ),
-      ),
+      step(3000, exited_one(), failed(first, exited_one_reason, 0)),
+      step(5000, deadline(), failed(first, deadline_reason, 0)),
       step(7000, gives(first), fresh(first, 0)),
     ]),
     HealthRow("a failed run before any report", [
@@ -767,15 +750,15 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
     // while the newer file stays invalid. Its first good report is a change.
     HealthRow("a newer folder with no report shows no report, never the older", [
       step(0, gives(first), fresh(first, 0)),
-      step(4000, newer_missing_file(), Never(no_file_in_newer)),
-      step(15_000, newer_missing_file(), Never(no_file_in_newer)),
-      step(20_000, newer_cut_record(), Never("not a whole health report")),
-      step(22_000, newer_gives(second), Fresh(in_newer(second), 22_000)),
+      step(4000, missing_file_in(newer), Never(no_file_in_newer)),
+      step(15_000, missing_file_in(newer), Never(no_file_in_newer)),
+      step(20_000, cut_record_in(newer), Never("not a whole health report")),
+      step(22_000, gives_in(newer, second), Fresh(in_newer(second), 22_000)),
       // From then on the newer folder's rule is the same folder's rule.
-      step(24_000, newer_cut_record(), Fresh(in_newer(second), 22_000)),
+      step(24_000, cut_record_in(newer), Fresh(in_newer(second), 22_000)),
       step(
         37_000,
-        newer_missing_file(),
+        missing_file_in(newer),
         Stale(in_newer(second), host_reading.Unchanged, 22_000),
       ),
     ]),
@@ -783,7 +766,7 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
     // shown report is no one's current report.
     HealthRow("a read that names no folder shows no report", [
       step(0, gives(first), fresh(first, 0)),
-      step(4000, no_sitting_folder(), Never("no play sitting folder")),
+      step(4000, good_run(no_sitting_folder), Never("no play sitting folder")),
     ]),
     // A failed run stales the card; the next good run must not turn the old
     // folder's report fresh again when it finds a newer folder with no report.
@@ -791,16 +774,8 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
       "a stale report is not made fresh by a newer folder with no report",
       [
         step(0, gives(first), fresh(first, 0)),
-        step(
-          3000,
-          exited_one(),
-          Stale(
-            support.shown_health(first),
-            host_reading.ReadFailed(exited_one_reason),
-            0,
-          ),
-        ),
-        step(5000, newer_missing_file(), Never(no_file_in_newer)),
+        step(3000, exited_one(), failed(first, exited_one_reason, 0)),
+        step(5000, missing_file_in(newer), Never(no_file_in_newer)),
       ],
     ),
     // The same folder keeps the rule of the report staying: after a failed run an
@@ -809,15 +784,7 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
       "after a failed run an invalid read from the same folder is judged by the bound",
       [
         step(0, gives(first), fresh(first, 0)),
-        step(
-          3000,
-          exited_one(),
-          Stale(
-            support.shown_health(first),
-            host_reading.ReadFailed(exited_one_reason),
-            0,
-          ),
-        ),
+        step(3000, exited_one(), failed(first, exited_one_reason, 0)),
         step(5000, missing_file(), fresh(first, 0)),
         step(15_000, missing_file(), stale(first, 0)),
       ],
@@ -826,7 +793,7 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
     // sitting's report, a change.
     HealthRow("the same report from a newer folder is a change", [
       step(0, gives(first), fresh(first, 0)),
-      step(4000, newer_gives(first), Fresh(in_newer(first), 4000)),
+      step(4000, gives_in(newer, first), Fresh(in_newer(first), 4000)),
     ]),
   ]
   list.each(rows, fn(row) {
