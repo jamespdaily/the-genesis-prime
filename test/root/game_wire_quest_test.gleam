@@ -47,7 +47,7 @@ import gleam/float
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -529,10 +529,11 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   })
   // A quest the bot cannot play is set aside and the next one is played. Each Exile row plays
   // the type 5 quests of its zone by the class of script the server gives them: 3667 (slot 0,
-  // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in)
-  // as played, and 3781 (slot 0, a stand-in alone) as stood in, which the server credits on
-  // accept and the bot only waits for; it still sets aside 3673, a checklist whose group
-  // lists no creature. Each
+  // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in) as
+  // played. It waits on 3781 (slot 0, a stand-in alone) for the server's credit and sets it
+  // aside at its turn-in, whose receivers (Creature2 12959 and 16622) have no spawn row in
+  // this world data. It still sets aside 3673, a checklist whose group lists no creature, and
+  // 3486, whose slot 1 is a type 32 objective no creature links. Each
   // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
   // 26200 and 30240) have no spawn, naming the first of them, finishes the run instead of
   // stopping there, and finishes at least 3 quests after the landing; its other asides are the
@@ -583,7 +584,7 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       False -> {
         assert row.after_landing >= 3
           as { row.key <> " finishes at least 3 quests after the landing" }
-        list.each([3667, 4526, 3781], fn(quest_id) {
+        list.each([3667, 4526], fn(quest_id) {
           assert sets_aside(quest_id) == []
             as {
               row.key
@@ -592,8 +593,24 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
               <> " by its script class and does not set it aside"
             }
         })
-        assert row.stood_in >= 1
-          as { row.key <> " finishes 3781, a quest of stand-in slots alone" }
+        let assert [past_the_stand_in] = sets_aside(3781)
+          as { row.key <> " sets aside quest 3781 once" }
+        assert past_the_stand_in.slot == None
+          && string.contains(past_the_stand_in.reason, "12959")
+          as {
+            row.key
+            <> " waits on the stand-in slot of 3781 and sets it aside at its turn-in, naming Creature2 12959: "
+            <> past_the_stand_in.reason
+          }
+        let assert [type_32] = sets_aside(3486)
+          as { row.key <> " sets aside quest 3486 once" }
+        assert type_32.slot == Some(1)
+          && string.contains(type_32.reason, "type 32")
+          as {
+            row.key
+            <> " stops at the type 32 slot 1 of quest 3486: "
+            <> type_32.reason
+          }
         let assert [aside] = sets_aside(3673)
           as { row.key <> " still sets aside the checklist 3673 once" }
         assert aside.slot == Some(0)

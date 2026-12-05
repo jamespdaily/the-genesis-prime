@@ -15,10 +15,11 @@
 ////   (`held_objective`): no player action completes them.
 //// - Quest 1805 slot 1 (6807) is of type 32 and no creature links it.
 //// - Quest 6142 has no objective; quest 10518 slots 1 to 3 are linked by a creature.
+//// - Quest 3769 slot 0 (4849, marker WorldLocation2 48831) is a named action: Spell4Effects
+////   89873 (effectType 42) names the quest and the index.
 ////
-//// The fixture has no row of a named action: quest 3176 slot 0 (4125) has no marker and no
-//// effect names it, so it stands in with its quest. The edits that make it one stand in for
-//// the client's rows that do (Spell4Effects effectType 42 names a quest and an index).
+//// The kill, click and place classes with nothing to play are edits of rows: a pane that
+//// lists no creature, and a marker the server cannot place a unit at.
 
 import bots/quest_plan.{
   type Action, type Sources, AwaitUpdate, HeldObjective, Press, Scripts, Slay,
@@ -81,8 +82,11 @@ pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_te
   // A held slot is a stop naming it, never a wait.
   list_held(sources:)
 
+  assert at(3769, 0)
+    == Stop(UnhandledObjective(quest_id: 3769, slot: 0, type_number: 5))
+    as "a named action is done by a cast the bot has no action for: a stop naming type 5"
+
   // Rows no client row has, as edits.
-  named_action_is_a_stop()
   a_kill_script_with_no_creature_in_its_pane_is_a_stop()
   a_place_script_with_no_marker_is_a_stop()
 }
@@ -104,41 +108,6 @@ fn list_held(sources sources: Sources) -> Nil {
 
 fn at_held(sources: Sources, quest: Int, slot: Int) -> Action {
   plan_at(sources:, quest:, slot:)
-}
-
-fn named_action_is_a_stop() -> Nil {
-  // Quest 3176 slot 0 gets a marker (WorldLocation2 7778, as 3667's) and a Spell4Effects row
-  // of effectType 42 that names it.
-  let assert Ok(rows) =
-    fixture_tables.change(
-      rows: fixture_tables.rows(),
-      table: "QuestObjective",
-      id: 4125,
-      with: [#("worldLocationsIdIndicator00", Integer(7778))],
-    )
-    as "QuestObjective 4125 is in the fixture"
-  let assert Ok(rows) =
-    fixture_tables.add(
-      rows:,
-      table: "Spell4Effects",
-      copy_of: 224_716,
-      id: 900_001,
-      with: [
-        #("effectType", Integer(42)),
-        #("dataBits00", Integer(3176)),
-        #("dataBits01", Integer(0)),
-      ],
-    )
-    as "the row is added"
-  fixture_tables.on_rows(rows:, reaching: [], body: fn(tables) {
-    assert plan_at(
-        sources: quest_plan_support.sources_over(tables:),
-        quest: 3176,
-        slot: 0,
-      )
-      == Stop(UnhandledObjective(quest_id: 3176, slot: 0, type_number: 5))
-      as "a named action is done by a cast the bot has no action for: a stop naming type 5"
-  })
 }
 
 fn a_kill_script_with_no_creature_in_its_pane_is_a_stop() -> Nil {

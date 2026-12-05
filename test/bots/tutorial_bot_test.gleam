@@ -896,11 +896,14 @@ pub fn a_wait_on_a_stand_in_slot_ends_by_the_slots_credit_or_by_the_bound_test()
   assert acts(never) == []
     as "the bound ends the wait with nothing sent for the slot"
   // Past the landing the same wait sets the quest aside at its slot, and the run goes on.
-  // The edit makes both slots of 3480, the zone's lowest quest, stand-ins (type 5).
+  // The edit makes both slots of 3480, the zone's lowest quest, type 5, and takes from
+  // Creature2 11070 its link to slot 0 (its prerequisite 2672), so no creature links them
+  // and they are stand-ins.
   fixture_tables.changes(
     edits: [
       #("QuestObjective", 4470, [#("type", Integer(5))]),
       #("QuestObjective", 4565, [#("type", Integer(5))]),
+      #("Creature2", 11_070, [#("prerequisiteIdAnimState", Integer(0))]),
     ],
     body: fn(tables) {
       let run =

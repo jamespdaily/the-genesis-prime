@@ -838,33 +838,61 @@ pub fn describe(reason reason: Reason) -> String {
 }
 
 /// Whether every required slot of the quest is a stand-in script (`objective.script_of`) the
-/// server credits by its own guess, so the quest finishes by no work of the bot's: the bot's
-/// measure counts such a finish apart from a played one.
-pub fn stood_in(sources _sources: Sources, quest_id _quest_id: Int) -> Bool {
-  False
+/// server credits by its own guess, none of them held open, and at least one slot is
+/// required: the quest finishes by no work of the bot's, and the bot's measure counts such a
+/// finish apart from a played one.
+pub fn stood_in(sources sources: Sources, quest_id quest_id: Int) -> Bool {
+  case quest_row.quest_of(tables: sources.tables, id: quest_id) {
+    Error(..) -> False
+    Ok(quest) ->
+      case
+        list.index_map(quest.objectives, fn(objective, slot) {
+          #(slot, objective)
+        })
+        |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
+      {
+        [] -> False
+        required ->
+          list.all(required, fn(entry) {
+            stands_in(sources:, quest_id:, slot: entry.0, row: entry.1)
+          })
+      }
+  }
 }
 
-/// The action for the first open slot of an accepted quest. With none open and reachable, the
-/// turn-in when every required slot is done, which is the state the client reads as Achieved
-/// (`0x1405fbc40`) whether or not the server tells it, and the wait for its state when a
-/// required slot is open but not yet reachable.
+/// The action for the first open slot of an accepted quest that is not a stand-in: a
+/// stand-in is done by the server and no work of the bot's brings it, so the bot works on
+/// the other slots first and waits for the credit of the first stand-in once only
+/// stand-ins are open. With none open and reachable, the turn-in when every required slot is
+/// done, which is the state the client reads as Achieved (`0x1405fbc40`) whether or not the
+/// server tells it, and the wait for its state when a required slot is open but not yet
+/// reachable.
 fn work_on(sources sources: Sources, held held: Held) -> Action {
   case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
     Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
     Ok(quest) -> {
       let stored = fn(slot) { result.unwrap(dict.get(held.progress, slot), 0) }
       let done = fn(slot) { slot_done(quest:, slot:, stored: stored(slot)) }
-      case
+      let open =
         list.index_map(quest.objectives, fn(objective, slot) {
           #(slot, objective)
         })
-        |> list.find(fn(entry) {
+        |> list.filter(fn(entry) {
           let #(slot, objective) = entry
           !is_optional(objective:)
           && !done(slot)
           && quest_row.reachable_when(quest:, index: slot, done:)
         })
-      {
+      let to_play =
+        list.find(open, fn(entry) {
+          !stands_in(
+            sources:,
+            quest_id: held.quest_id,
+            slot: entry.0,
+            row: entry.1,
+          )
+        })
+      case result.lazy_or(to_play, fn() { list.first(open) }) {
         Ok(#(slot, objective)) ->
           slot_action(
             sources:,
@@ -1105,12 +1133,10 @@ pub fn slot_action(
         Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
         Error(Nil) -> unhandled
       }
-    objective_kind.Scripted | objective_kind.CollectVirtualItem(..) ->
-      case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
-        [creature, ..] ->
-          use_or_press(tables:, quest_id:, slot:, creature: creature.value)
-        [] -> unhandled
-      }
+    objective_kind.Scripted ->
+      scripted_action(sources:, quest_id:, slot:, row: objective, unhandled:)
+    objective_kind.CollectVirtualItem(..) ->
+      linked_use(tables:, quest_id:, slot:, unhandled:)
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
@@ -1154,6 +1180,104 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
+  }
+}
+
+/// The use of the first creature a quest link names for the slot, else the stop.
+fn linked_use(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  unhandled unhandled: Action,
+) -> Action {
+  case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
+    [creature, ..] ->
+      use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+    [] -> unhandled
+  }
+}
+
+/// The class of script the server gives the slot (`objective.script_of`), read from the
+/// server's own sets.
+fn script_class(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+) -> objective.Script {
+  objective.script_of(
+    tables: sources.tables,
+    quest_id:,
+    index: slot,
+    objective: row,
+    arrival_objectives: sources.scripts.arrivals,
+    scripts: sources.scripts.rows,
+  )
+}
+
+/// Whether the slot is a stand-in script the server credits by its own guess, and not one
+/// it holds open: no action of the bot completes it, so the bot reads until the server
+/// credits it.
+fn stands_in(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+) -> Bool {
+  use <- bool.guard(
+    when: set.contains(sources.scripts.held, row.objective_id),
+    return: False,
+  )
+  case script_class(sources:, quest_id:, slot:, row:) {
+    objective.StandInOnAccept | objective.StandInWithQuest -> True
+    objective.NotScripted
+    | objective.UsedByCreature
+    | objective.Optional
+    | objective.NamedAction
+    | objective.PlaceScript
+    | objective.KillScript
+    | objective.ClickScript -> False
+  }
+}
+
+/// The action of a type 5 slot by the class of script the server gives it
+/// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
+/// rule that counts it): a held slot is a stop; a use of the creature that links it; the
+/// visit of its marker for a place script; the kill or the use of a creature of its reward
+/// pane for a kill or a click script; the wait for the server's credit for a stand-in. A
+/// slot the server completes by a named action (a spell effect or an item) has no action
+/// the bot takes, so it is the stop of an unhandled objective.
+fn scripted_action(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+  unhandled unhandled: Action,
+) -> Action {
+  let tables = sources.tables
+  use <- bool.guard(
+    when: set.contains(sources.scripts.held, row.objective_id),
+    return: Stop(HeldObjective(quest_id:, slot:)),
+  )
+  let pane = target_group.listed_creatures(tables:, group: row.reward_pane)
+  case script_class(sources:, quest_id:, slot:, row:) {
+    objective.UsedByCreature ->
+      linked_use(tables:, quest_id:, slot:, unhandled:)
+    objective.StandInOnAccept | objective.StandInWithQuest ->
+      AwaitUpdate(StandIn(quest_id:, slot:))
+    objective.PlaceScript ->
+      first_marker(tables:, objective_id: row.objective_id)
+      |> result.map(Visit(quest_id:, slot:, place: _))
+      |> result.unwrap(or: unhandled)
+    objective.KillScript ->
+      kill(sources:, quest_id:, slot:, creatures: pane, unhandled:)
+    objective.ClickScript ->
+      case pane {
+        [creature, ..] -> use_or_press(tables:, quest_id:, slot:, creature:)
+        [] -> unhandled
+      }
+    objective.NamedAction | objective.Optional | objective.NotScripted ->
+      unhandled
   }
 }
 
