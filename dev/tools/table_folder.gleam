@@ -28,29 +28,35 @@ pub fn home() -> String {
   )
 }
 
+/// The folder the environment variable names, else the folder of that name under the
+/// home folder.
+fn folder_named(
+  variable variable: String,
+  else_under_home name: String,
+) -> String {
+  case envoy.get(variable) {
+    Ok(folder) -> folder
+    Error(Nil) -> home() <> "/" <> name
+  }
+}
+
 /// The folder of the client's extracted game tables.
 pub fn path() -> String {
-  case envoy.get("GENESIS_TABLE_DIR") {
-    Ok(folder) -> folder
-    Error(Nil) -> home() <> "/tables"
-  }
+  folder_named(variable: "GENESIS_TABLE_DIR", else_under_home: "tables")
 }
 
 /// The folder of the client's extracted ground files: one folder for each asset, each
 /// holding that asset's `.heights` files.
 pub fn terrain_path() -> String {
-  case envoy.get("GENESIS_TERRAIN_DIR") {
-    Ok(folder) -> folder
-    Error(Nil) -> home() <> "/terrain"
-  }
+  folder_named(variable: "GENESIS_TERRAIN_DIR", else_under_home: "terrain")
 }
 
 /// The folder of the client's other extracted files, among them `en-US.bin`.
 pub fn client_files_path() -> String {
-  case envoy.get("GENESIS_CLIENT_FILES_DIR") {
-    Ok(folder) -> folder
-    Error(Nil) -> home() <> "/client-files"
-  }
+  folder_named(
+    variable: "GENESIS_CLIENT_FILES_DIR",
+    else_under_home: "client-files",
+  )
 }
 
 /// The client's text file `en-US.bin`.
