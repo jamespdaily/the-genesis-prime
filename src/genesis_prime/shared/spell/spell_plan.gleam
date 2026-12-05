@@ -4389,6 +4389,16 @@ fn gain_row_of(
   }
 }
 
+/// Whether the cast rule applies the ticks of a gain (`gate.ticking_gains`): a ticking gain of
+/// slot 0, the sprint energy, behind no prerequisite. The condition is read once at a go, not at
+/// each tick, so a gated ticking gain, and one of any other slot, is left unapplied.
+pub fn ticking_gain_applied(gain gain: Gain) -> Bool {
+  case gain {
+    TickingGain(gift: SlotPoints(slot: 0, ..), condition: Always, ..) -> True
+    TickingGain(..) | Gain(..) -> False
+  }
+}
+
 /// The schedule of a periodic row whose tickTime is `tick_ms`: its own (`ticking.schedule_of`),
 /// or, for one that lasts until removed (flags bit 2), the open schedule that ticks until its
 /// node ends (`ticking.open_schedule_of`), as a periodic Proxy and a resource gain read it.
@@ -5997,9 +6007,10 @@ fn kind_reading(
     effect_kind.VitalModifier ->
       gain_row_of(tables:, spell4_id:, effect:)
       |> result.map(fn(gain) {
-        case gain {
-          Gain(..) -> Applied(read_as(GainEffect(gain:)))
-          TickingGain(..) -> Held(read_as(GainEffect(gain:)))
+        case gain, ticking_gain_applied(gain:) {
+          Gain(..), _ | TickingGain(..), True ->
+            Applied(read_as(GainEffect(gain:)))
+          TickingGain(..), False -> Held(read_as(GainEffect(gain:)))
         }
       })
     effect_kind.Fluff | effect_kind.Scale | effect_kind.RavelSignal ->

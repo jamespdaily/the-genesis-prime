@@ -19,9 +19,11 @@
 ////   change).
 //// - Spell4Effects 73046: a periodic Proxy to Spell4 40931 "Warrior - Kinetic Drive - Add
 ////   Cell", whose effect 91480 is type 1, vital 6, +45 behind caster prerequisite 19619 (type
-////   15: a live cast of Spell4 42908). The Proxy's own gate is Prerequisite 24579 (type 3
-////   class 1, type 15 a live cast of 59197, type 28 InCombat): only a Warrior in combat with
-////   Kinetic Drive up gets the +45 of its class slot (vital 6 is slot 1).
+////   15, comparison 2, value 42908: it passes when the unit is under no cast of Spell4 42908,
+////   Overdrive; `Prerequisite.prerequisiteTypeId.15`). The Proxy's own gate is Prerequisite
+////   24579 (type 3 class 1, type 15 a live cast of 59197, type 28 InCombat): only a Warrior in
+////   combat with Kinetic Drive up and no Overdrive gets the +45 of its class slot (vital 6 is
+////   slot 1).
 
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/quest/prerequisite
@@ -181,7 +183,7 @@ pub fn sprint_started_below_25_starts_no_cast_and_pays_nothing_test() -> Nil {
     as "at 25 the cost is met"
 }
 
-pub fn the_drain_takes_25_from_slot_0_at_250_ms_and_again_every_250_ms_until_the_cast_ends_test() -> Nil {
+pub fn the_drain_takes_25_from_slot_0_500_ms_after_the_start_and_again_every_250_ms_until_the_cast_ends_test() -> Nil {
   use <- owned_test.run(60_000)
   let caster = holding(class_id: 1, energy: full)
   let #(state, effects) = started(state: cast_state.new(), caster:, at: 1000)
@@ -345,12 +347,12 @@ pub fn a_combat_sprint_zeroes_property_16_and_its_end_restores_it_test() -> Nil 
     as "the end takes the modifier off, so property 16 is its own again"
 }
 
-pub fn a_warriors_combat_sprint_adds_45_of_slot_1_each_250_ms_only_while_spell_42908_lives_test() -> Nil {
+pub fn a_warriors_combat_sprint_adds_45_of_slot_1_at_each_drain_tick_only_while_spell_42908_does_not_live_test() -> Nil {
   use <- owned_test.run(60_000)
   let warrior =
     cast_state.Caster(..holding(class_id: 1, energy: full), in_combat: True)
-  // Every Spell4 whose live cast Prerequisite 24579 and 19619 name: Kinetic Drive 59197 and
-  // Overdrive 42908.
+  // Every Spell4 whose live cast Prerequisite 24579 and 19619 name: Kinetic Drive 59197, which
+  // 24579 asks for, and Overdrive 42908, which 19619 asks not to be under.
   let with_kinetic_drive =
     standing(state: cast_state.new(), caster: warrior, spell4_id: 59_197)
   let with_both =
@@ -383,22 +385,25 @@ pub fn a_warriors_combat_sprint_adds_45_of_slot_1_each_250_ms_only_while_spell_4
       }
     })
   }
-  assert slot_1_gains(with_both, warrior)
+  assert slot_1_gains(with_kinetic_drive, warrior)
     == [
       #(1500, [Gain(slot: 1, amount: 45)]),
       #(1750, [Gain(slot: 1, amount: 45)]),
       #(2000, [Gain(slot: 1, amount: 45)]),
     ]
-    as "Proxy 73046 (delay 250, tick 250) casts Spell4 40931 at each tick, whose effect 91480 gives +45 of vital 6, slot 1, with 42908 live"
-  assert slot_1_gains(with_kinetic_drive, warrior) == []
-    as "without a live 42908 the caster prerequisite 19619 fails: no gain"
+    as "Proxy 73046 (delay 250, tick 250) casts Spell4 40931 at each tick, 500, 750 and 1000 ms after the start, whose effect 91480 gives +45 of vital 6, slot 1, with Kinetic Drive up and no 42908"
+  assert slot_1_gains(with_both, warrior) == []
+    as "with a live 42908 the caster prerequisite 19619 (type 15, comparison 2) fails: no gain"
   assert slot_1_gains(cast_state.new(), warrior) == []
     as "without a live Kinetic Drive 59197 the Proxy's gate 24579 fails: no tick casts it"
-  assert slot_1_gains(with_both, cast_state.Caster(..warrior, in_combat: False))
+  assert slot_1_gains(
+      with_kinetic_drive,
+      cast_state.Caster(..warrior, in_combat: False),
+    )
     == []
     as "out of combat 24579's type 28 fails"
   let engineer =
     cast_state.Caster(..holding(class_id: 2, energy: full), in_combat: True)
-  assert slot_1_gains(with_both, engineer) == []
+  assert slot_1_gains(with_kinetic_drive, engineer) == []
     as "another class fails 24579's type 3 (class 1): the other classes get nothing"
 }

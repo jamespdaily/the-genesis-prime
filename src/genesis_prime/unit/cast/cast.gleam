@@ -3573,6 +3573,7 @@ fn ticking_proxy_of(row row: cast_state.Ticking) -> Result(Proxy, Nil) {
     kind: cast_state.ticking_kind(row:),
     damage: fn(_) { Error(Nil) },
     heal: fn(_, _, _) { Error(Nil) },
+    gain: fn(_) { Error(Nil) },
     proxy: fn(proxy, _, _, _) { Ok(proxy) },
   )
 }
@@ -4096,6 +4097,34 @@ pub fn level_up_started(
   spell spell: Spell,
   now now: Now,
 ) -> #(State, List(Effect)) {
+  own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the cast
+/// of Spell4 1316 starts as the server's own does (`level_up_started`), and its go pays the 25
+/// of slot 0 the press reserved, as an accepted press's does. A press the slot cannot pay is
+/// refused as any cost is, with result 50 (`spell_plan.cost_of`), and starts nothing.
+pub fn sprint_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+) -> Result(#(State, List(Effect)), CostRefusal) {
+  use paid <- result.map(cast_cost.costs_paid(
+    costs: spell.costs,
+    resources: cast_cost.unreserved(cast:, resources: caster.resources),
+  ))
+  own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments)
+}
+
+/// A cast of the player's own that no press asked for, with the points its go pays.
+fn own_cast_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+  reserved reserved: List(Payment),
+) -> #(State, List(Effect)) {
   start(
     cast:,
     caster:,
@@ -4112,20 +4141,8 @@ pub fn level_up_started(
       fired: False,
     ),
     spent: None,
-    reserved: [],
+    reserved:,
   )
-}
-
-/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the cast
-/// of Spell4 1316 starts as the server's own does (`level_up_started`), after its slot 0 cost
-/// is paid. Not yet carried out: it starts nothing and pays nothing.
-pub fn sprint_started(
-  cast cast: State,
-  caster _caster: Caster,
-  spell _spell: Spell,
-  now _now: Now,
-) -> Result(#(State, List(Effect)), CostRefusal) {
-  Ok(#(cast, []))
 }
 
 /// The server's own casts of this spell end, live or lingering, each as an early end does: the
@@ -4834,7 +4851,7 @@ fn go(
       let aimed =
         Aimed(
           ..aimed,
-          ticking: list.append(
+          ticking: list.flatten([
             aimed.ticking,
             cast_tick.proxies_ticking(
               proxies: periodic,
@@ -4849,7 +4866,11 @@ fn go(
                   option.from_result(dict.get(poses, live.primary_target))
               },
             ),
-          ),
+            cast_tick.gains_ticking(
+              gains: cast_gate.ticking_gains(spell:, phase:, spent: live.spent),
+              caster:,
+            ),
+          ]),
         )
       let go_message =
         cast_frame.go_message(

@@ -658,13 +658,12 @@ pub fn a_gain_of_vital_5_is_a_slot_0_gift_test() -> Nil {
   })
 }
 
-pub fn spell_1316_plans_with_its_drain_as_a_ticking_gain_that_starts_at_250_ms_and_repeats_every_250_ms_test() -> Nil {
+pub fn spell_1316_plans_with_its_drain_as_a_ticking_gain_of_delay_250_ms_and_tick_250_ms_with_no_end_of_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 1922 holds delayTime 250, tickTime 250, durationTime 0 and flags bit 2
   // (until removed): the open schedule of a row that never ends by time. By the schedule's
   // convention (`ticking`: tick k lands delay + k * tick after the go) the first drain lands
-  // 500 ms after the go, so "starts at 250 ms" is the row's delayTime, not the first tick's
-  // time.
+  // 500 ms after the go: the 250 ms is the row's delayTime, not the first tick's time.
   let tables = fixture_tables.shared()
   let assert Ok(sprint) = spell_tables.planned_alone(tables:, spell4_id: 1316)
     as "Spell4 1316 plans"
@@ -689,7 +688,7 @@ pub fn spell_1316_plans_with_its_drain_as_a_ticking_gain_that_starts_at_250_ms_a
       duration_ms: 0,
       count: ticking.UntilTheNodeEnds,
     )
-    as "the drain starts at 250 ms and repeats every 250 ms with no end of its own"
+    as "the drain has delay 250 ms and tick 250 ms with no end of its own"
   // The plan also holds the periodic Proxy 73046 of the Warrior's Kinetic Drive child.
   let assert [proxy] = proxies_of(sprint, 73_046)
     as "the plan holds the Proxy 73046"
