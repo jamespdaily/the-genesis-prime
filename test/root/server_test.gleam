@@ -21,6 +21,8 @@
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/health/health
+import genesis_prime/platform/health/report.{Reading}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/root/server
@@ -30,15 +32,17 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor
-import gleam/otp/supervision.{Permanent}
+import gleam/otp/supervision.{Permanent, Temporary}
 import map/map_support
 import root/ask_support
 import root/supervisor_flags.{Flags}
 import support/already_there
 import support/driven_time
+import support/health_support
 import support/login_support
 import support/place_support
-import support/supervisor_children.{ChildSettings}
+import support/recording_support
+import support/supervisor_children.{type ChildSettings, ChildSettings}
 import tools/log_capture
 import tools/open_wait
 import tools/owned_test
@@ -52,13 +56,11 @@ pub fn the_servers_own_settings_let_the_tree_restart_3_times_in_10_seconds_test(
     as "the limit the tree's doc comment states, which the settings the server starts with carry into its supervisor"
 }
 
-pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started = login_support.start(time:)
-  let settings = started.settings
-  let pool_name = settings.pool.pool_name
-  let assert Ok(pool) = process.named(pool_name) as "the pool is registered"
+/// The pool, the store, the writers, the hand-off and Sessions of a started tree, each
+/// found by the name its settings give it.
+fn the_first_five(settings: server.Settings) -> List(process.Pid) {
+  let assert Ok(pool) = process.named(settings.pool.pool_name)
+    as "the pool is registered"
   let assert Ok(store) = process.named(settings.store)
     as "the store is registered"
   let assert Ok(writers) = process.named(settings.writers)
@@ -67,8 +69,31 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
     as "the hand-off is registered"
   let assert Ok(sessions) = process.named(settings.sessions)
     as "Sessions is registered"
+  [pool, store, writers, hand_off, sessions]
+}
+
+/// What each of the tree's nine children states, in start order.
+fn the_nine_children_settings() -> List(ChildSettings) {
+  [
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+    ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: None),
+    ChildSettings(restart: Permanent, shutdown_ms: Some(5000)),
+  ]
+}
+
+pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let settings = started.settings
   let children = supervisor_children.in_start_order(started.tree)
-  assert list.take(children, 5) == [pool, store, writers, hand_off, sessions]
+  assert list.take(children, 5) == the_first_five(settings)
     as "the pool starts first, then the store, the writers, the hand-off and Sessions"
   assert list.length(children) == 9
     as "the world subtree, the login subtree, the game subtree and the closer follow Sessions"
@@ -76,17 +101,7 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
     == Flags(static_supervisor.OneForOne, 3, 10)
     as "one-for-one, 3 restarts in 10 seconds"
   assert supervisor_children.settings_in_start_order(started.tree)
-    == [
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
-      ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: None),
-      ChildSettings(restart: Permanent, shutdown_ms: Some(5000)),
-    ]
+    == the_nine_children_settings()
     as "each child is permanent; the pool, the store, the writers and the three subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
   let assert [_, _, _, _, _, world, _, game, _closer] = children
   let world_children = supervisor_children.in_start_order(world)
@@ -131,7 +146,37 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
     ]
     as "the registry stops within a second; the listener is a supervisor"
   let _reason = ask_support.stop_tree(started.tree)
-  Nil
+
+  // With the health setting set, the status supervisor starts first, before the pool, so the
+  // report is written while the rest starts and a sampler that is gone never takes a child
+  // with it (it is temporary, in a supervisor of its own that allows 3 restarts in 60 s).
+  use folder <- recording_support.in_folder
+  let rig = health_support.rig(folder:)
+  let idle =
+    health.Settings(..rig.settings, sample: fn() {
+      Reading(online: 1, times: None)
+    })
+  let with_health =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(..settings, health: Some(idle))
+    })
+  let children = supervisor_children.in_start_order(with_health.tree)
+  assert list.length(children) == 10
+    as "the status supervisor is one more child than the nine the tree holds without it"
+  let assert [status, ..nine] = children
+    as "the tree holds the status supervisor and the nine"
+  assert list.take(nine, 5) == the_first_five(with_health.settings)
+    as "the pool, the store, the writers, the hand-off and Sessions follow the status supervisor in the same order"
+  assert supervisor_children.settings_in_start_order(with_health.tree)
+    == [
+      ChildSettings(restart: Temporary, shutdown_ms: None),
+      ..the_nine_children_settings()
+    ]
+    as "the status supervisor is temporary and a supervisor; the nine state what they state without it"
+  assert supervisor_flags.read(status)
+    == Flags(static_supervisor.OneForOne, 3, 60)
+    as "the status supervisor is one-for-one and allows 3 restarts in 60 seconds"
+  login_support.stop(with_health)
 }
 
 /// The most connections a listener holds and how many acceptors it runs, as

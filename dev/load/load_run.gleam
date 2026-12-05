@@ -402,10 +402,25 @@ fn start_server() -> Settings {
 /// `start_server` with the settings changed by `change` before the tree starts,
 /// for a run that must not take the client's default ports.
 pub fn start_server_with(change change: fn(Settings) -> Settings) -> Settings {
+  start_server_sampling(sampling: True, change:)
+}
+
+/// `start_server_with`, with the harness's own sampler started in the node only when `sampling`
+/// is true: it switches the schedulers' wall time on and keeps it on
+/// (`load_sample_ffi:start`), so a run that must have the flag off, or that has the server's own
+/// health sampler switch it on, starts with `sampling` false. The samples `load_sample.take`
+/// gives then hold no busy or total time until something else has switched the flag on.
+pub fn start_server_sampling(
+  sampling sampling: Bool,
+  change change: fn(Settings) -> Settings,
+) -> Settings {
   log_to_null()
   runtime.show_info_lines()
   runtime.keep_mailboxes_out_of_crash_reports()
-  load_sample.start()
+  case sampling {
+    True -> load_sample.start()
+    False -> Nil
+  }
   let #(tables, _count) = genesis_prime.load_tables()
   let spawns = genesis_prime.load_content(tables:)
   let settings = genesis_prime.settings(tables:, spawns:)

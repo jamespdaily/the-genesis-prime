@@ -6,7 +6,7 @@
 %% (followed by `/`). Gives the line of each, or the line where the text stops
 %% scanning.
 -module(erlang_calls_ffi).
--export([lines/2, atom_lines/2, timed_receive_lines/1, zero_receives/1]).
+-export([lines/2, module_lines/2, atom_lines/2, timed_receive_lines/1, zero_receives/1]).
 
 %% Reads Text with the scanner and gives Fun the tokens; text that does not
 %% scan gives the line where it stops.
@@ -99,13 +99,26 @@ function_name(Name) -> atom_to_binary(Name).
 
 lines(Text, Targets) ->
     Wanted = [{binary_to_atom(M), binary_to_atom(F)} || {target, M, F} <- Targets],
-    scanned(Text, fun(Tokens) -> walk(Tokens, none, none, Wanted, []) end).
+    scanned(Text, fun(Tokens) ->
+        walk(Tokens, none, none,
+             fun(Module, Name) -> lists:member({Module, Name}, Wanted) end, [])
+    end).
 
-%% Before is the token just before the current one, BeforeThat the one before.
+%% The line of each call or fun reference of any function of the named modules,
+%% read as `lines` reads it.
+module_lines(Text, Modules) ->
+    Wanted = [binary_to_atom(M) || M <- Modules],
+    scanned(Text, fun(Tokens) ->
+        walk(Tokens, none, none,
+             fun(Module, _Name) -> lists:member(Module, Wanted) end, [])
+    end).
+
+%% Before is the token just before the current one, BeforeThat the one before;
+%% Wanted says for a module and a name whether the reference counts.
 walk([], _, _, _, Found) ->
     lists:reverse(Found);
 walk([{atom, Anno, Name} = Token | Rest], Before, BeforeThat, Wanted, Found) ->
-    Counts = lists:member({module_of(Before, BeforeThat), Name}, Wanted)
+    Counts = Wanted(module_of(Before, BeforeThat), Name)
         andalso called_or_referred(Rest),
     Next = case Counts of
                true -> [erl_anno:line(Anno) | Found];
