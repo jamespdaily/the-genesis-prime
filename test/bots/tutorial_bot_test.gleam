@@ -26,17 +26,26 @@ import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_turn_in
+import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
@@ -1129,8 +1138,18 @@ fn run_past_the_landing_with(
   more more: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
+  run_past_the_landing_answering(more:, spawned:, first: fn(_, _) { [] })
+}
+
+/// `run_past_the_landing_with` where `first` is asked about the peer and the messages the
+/// client sent before the run's own answers (`departure_run_answering`).
+fn run_past_the_landing_answering(
+  more more: List(Frame),
+  spawned spawned: List(Int),
+  first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
+) -> PeerRun {
   let tables = fixture_tables.shared()
-  departure_run(
+  departure_run_answering(
     quest: 10_528,
     terminal: 73_606,
     spell4_id: 34_680,
@@ -1140,12 +1159,22 @@ fn run_past_the_landing_with(
     ),
     landing: list.append(exile_landing(), more),
     spawned: list.append([73_606, 53_532, 11_061], spawned),
+    first:,
   )
 }
 
 /// The messages of an id the client sent, in order.
 fn sent_of(run run: PeerRun, id id: Int) -> List(Frame) {
   list.filter(run.sent, fn(frame) { frame.message_id == id })
+}
+
+/// The echo values of the 0x635 the client sent, in order.
+fn echoes_of(run run: PeerRun) -> List(Int) {
+  list.map(sent_of(run:, id: client_control_echoed.message_id), fn(frame) {
+    let assert Ok(echoed) = client_control_echoed.decode(frame.body)
+      as "0x635 decodes"
+    echoed.echo_value
+  })
 }
 
 pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
@@ -1157,13 +1186,7 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
   let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
     as "the run goes on to its end, not a failure"
-  let echoes =
-    list.map(sent_of(run:, id: 0x0635), fn(frame) {
-      let assert Ok(echoed) = client_control_echoed.decode(frame.body)
-        as "0x635 decodes"
-      echoed.echo_value
-    })
-  assert echoes == [5, 9]
+  assert echoes_of(run:) == [5, 9]
     as "the entry's 0x636 is answered with 5, the landing's with 9"
   let zones =
     list.map(sent_of(run:, id: 0x00F2), fn(frame) {
@@ -1202,7 +1225,9 @@ pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_
   // carry out, a quest or slot the tables give no action for): the quest is set aside and the
   // run goes on. The rest are about the bot's unit, loadout or fight, which every later quest
   // would meet again: a death refuses every press after it, so setting a quest aside for it
-  // would set every later quest aside. The case is exhaustive, so a new stop must be placed.
+  // would set every later quest aside, and the same holds for a unit that dies again and again
+  // or that no choice of the server's offer brings back. The case is exhaustive, so a new stop
+  // must be placed.
   let names_its_quest = fn(stop: tutorial_bot.Stop) -> Bool {
     case stop {
       tutorial_bot.MissingSpawn(..)
@@ -1213,6 +1238,9 @@ pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_
       | tutorial_bot.NoFightingAbility(..)
       | tutorial_bot.PressRefused(..)
       | tutorial_bot.PressRefusedDead(..)
+      | tutorial_bot.RepeatedDeath(..)
+      | tutorial_bot.NoChoiceOffered(..)
+      | tutorial_bot.ChoiceRefused(..)
       | tutorial_bot.ChargeNotBroken(..) -> False
     }
   }
@@ -1229,6 +1257,13 @@ pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_
       results: [57],
       killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
     ),
+    tutorial_bot.RepeatedDeath(
+      quest_id: Some(3480),
+      deaths: 3,
+      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    ),
+    tutorial_bot.NoChoiceOffered(choices: 4),
+    tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 2),
     tutorial_bot.PressRefused(client_cast_id: 3, results: [14]),
     tutorial_bot.NoFightingAbility(error: fight_plan.NoKiller(bag: [#(0, 1)])),
     tutorial_bot.QuestGranted(quest_id: 10_521),
@@ -2097,7 +2132,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
       results: [57],
       killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
     ))
-    == "press 3 refused with result 57, the bot's unit was dead (the bot does not handle its death), last struck by unit 584 of Creature2 51126"
+    == "press 3 refused with result 57, the bot's unit was dead and the bot sent no choice for it, last struck by unit 584 of Creature2 51126"
   assert string.ends_with(
     tutorial_bot.describe(stop: tutorial_bot.PressRefusedDead(
       client_cast_id: 3,
@@ -2107,68 +2142,761 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
     "with no strike on it in the frames",
   )
 
-  // The same death past the landing is still the end of the run: the accept of 3480 is
-  // answered, the press on its creature (Creature2 11070, unit 0x2400, standing beside the
-  // player) is answered with the death of the bot's own unit and a refusal (result 57), and
-  // no quest is set aside for it, since every later press would be refused the same way.
-  let tables = fixture_tables.shared()
+  // The same death before the landing is still a stop: the press on the departure's terminal
+  // (unit 0x2002) kills the bot's own unit and the server offers the window (0x1b3), and the
+  // bot sends no 0x15a, since the pre-landing plan keeps every stop it has. The death past the
+  // landing is answered (the test of the bot that dies after the landing).
   let own = exile_unit()
-  // The departure's own press (on the terminal, unit 0x2002) is left to the helper's answers;
-  // the accept of 3480 is told, and the press on the creature of 3480 (unit 0x2400) is the
-  // one that dies, so the death comes past the landing.
-  let dies_at_the_press = fn(_, sent: List(Frame)) -> List(Frame) {
-    let accepted =
-      list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
-    case accepted, presses_at(sent:, unit: 0x2400) {
-      True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
-      False, [client_cast_id, ..] -> [
-        death(unit_id: own, dead: 1),
-        message_support.encoded_frame(
-          0x07FC,
-          spell_cast_refused.encode(SpellCastRefused(
-            client_cast_id:,
-            spell4_id: 1817,
-            result: cast_result.from_value(57),
-          )),
-        ),
-      ]
-      False, [] -> []
-    }
-  }
   let run =
     departure_run_answering(
       quest: 10_528,
       terminal: 73_606,
       spell4_id: 34_680,
-      sources: quest_plan_support.zone_sources_over(
-        tables:,
-        spawned: quest_plan_support.everyone_spawned(tables:),
-      ),
-      landing: list.append(
-        exile_landing(),
-        tutorial_bot_support.standing_beside_the_player(
-          unit_id: 0x2400,
-          creature_id: 11_070,
-        ),
-      ),
-      spawned: [73_606, 53_532, 11_061, 11_070],
-      first: dies_at_the_press,
+      sources: quest_plan_support.sources(),
+      landing: [],
+      spawned: [73_606],
+      first: fn(_, sent) {
+        case presses_at(sent:, unit: 0x2002) {
+          [client_cast_id, ..] ->
+            list.flatten([
+              the_killing_blow(own:),
+              [
+                death(unit_id: own, dead: 1),
+                offer(dead: 1, cooldown_ms: 0),
+                refused_as_dead(client_cast_id:),
+              ],
+            ])
+          [] -> []
+        }
+      },
     )
   let assert Ok(played) = run.ended
-    as "a death past the landing ends the run in a stop, not in a failure"
-  let assert Some(tutorial_bot.PressRefusedDead(results:, ..)) = played.stopped
+    as "a death before the landing ends the run in a stop, not in a failure"
+  let assert Some(tutorial_bot.PressRefusedDead(results:, killer:, ..)) =
+    played.stopped
     as "the refused press of a dead bot is the stop"
   assert results == [57]
+  assert killer
+    == Some(tutorial_bot.Killer(
+      unit_id: killer_unit,
+      creature_id: Some(killer_creature),
+    ))
+    as "the stop names the unit that struck the bot and its Creature2"
+  assert choices_sent(run:) == []
+    as "a death before the landing is not answered, whatever the server offers"
+
+  // The press on the creature of 3480 past the landing kills the bot in the same way, and
+  // there the offer is answered: the refused press is no stop, and the run goes on.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Revives(dying_again: 0),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended
+    as "a death past the landing ends the run in no failure"
+  assert case played.stopped {
+    Some(tutorial_bot.PressRefusedDead(..)) -> False
+    _ -> True
+  }
+    as "a death past the landing is no refused-press stop"
+  assert list.length(choices_sent(run:)) == 1
+    as "a death past the landing is answered with one choice"
+}
+
+/// The unit that strikes the bot dead in the death scenarios: a unit of Creature2 51126, the
+/// creature the baseline's deaths name (rows Warrior, ESPer, Spellslinger, Stalker and Medic
+/// Exile, whose killers are Creature2 36331 and 51126).
+const killer_unit = 0x2600
+
+const killer_creature = 51_126
+
+/// The server's 0x1b3 to a bot whose unit died, as it writes it (`death.server_choices`):
+/// Wake Here and Holocrypt, no cost and no death penalty, and Wake Here's cooldown. The one
+/// that closes the window when the unit is back has `dead` 0.
+fn offer(dead dead: Int, cooldown_ms cooldown_ms: Int) -> Frame {
+  message_support.encoded_frame(
+    0x01B3,
+    resurrection_window.encode(ResurrectionWindow(
+      ghost_unit_id: ghost_unit,
+      wake_here_cost: 0,
+      death_penalty_ms: 0,
+      dead:,
+      choices: 3,
+      caster_asked: 0,
+      wake_here_cooldown_ms: cooldown_ms,
+      forced_release_ms: 0,
+    )),
+  )
+}
+
+/// The ghost's unit in the death scenarios, as the offer names it.
+const ghost_unit = 0x100001
+
+/// The echo value of the 0x636 that gives the ghost control with the death
+/// (`player_life.died`), and of the one that gives the body control when the unit comes back
+/// (`player_life.came_back`): the values the bot's 0x635 must carry (`opcode.0x635`).
+const ghost_echo = 21
+
+const body_echo = 22
+
+/// A 0x636 that gives the unit control, with the echo value the client answers it with.
+fn control(unit_id unit_id: Int, echo_value echo_value: Int) -> Frame {
+  message_support.encoded_frame(
+    0x0636,
+    client_control_granted.encode(ClientControlGranted(
+      echo_value:,
+      reset_movement: 0,
+      unit_id:,
+    )),
+  )
+}
+
+/// What the server writes when the bot's unit dies, in its order (`player_life.died`): the
+/// 0x88c of the unit, the offer with the cooldown, and the ghost's 0x636.
+fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
+  [
+    death(unit_id: own, dead: 1),
+    offer(dead: 1, cooldown_ms:),
+    control(unit_id: ghost_unit, echo_value: ghost_echo),
+  ]
+}
+
+/// What the server writes when the unit comes back, in its order (`player_life.came_back`):
+/// the 0x88c of the unit alive, the offer closed and the body's 0x636.
+fn coming_back(own own: Int) -> List(Frame) {
+  [
+    death(unit_id: own, dead: 0),
+    offer(dead: 0, cooldown_ms: 0),
+    control(unit_id: own, echo_value: body_echo),
+  ]
+}
+
+/// The frames of the creature that kills the bot's unit: its creation, its cast (0x7ff) and
+/// the go (0x7f4) with a killing blow on the bot's own unit. The cast's spell is not read.
+fn the_killing_blow(own own: Int) -> List(Frame) {
+  [
+    tutorial_bot_support.created_creature(
+      unit_id: killer_unit,
+      creature_id: killer_creature,
+    ),
+    cast_frame.started_frame(start: started(
+      cast_id: 90,
+      spell4_id: 1000,
+      root: 1000,
+      caster: killer_unit,
+    )),
+    cast_frame.went_frame(go: SpellGo(
+      cast_id: 90,
+      ignore_cooldown: 0,
+      destination: SpellPosition(x: 0, y: 0, z: 0),
+      targets: [
+        SpellTargetInfo(
+          unit_id: own,
+          index: 0,
+          flags: 0,
+          instance_count: 1,
+          combat_result: combat_result.Hit,
+          effects: [
+            SpellEffectInfo(
+              spell4_effects_id: 1,
+              instance_id: 1,
+              delay_ms: 0,
+              lifetime_ms: 0,
+              result: spell_effect_result.Damage(
+                SpellEffectDamage(
+                  description: SpellDamageDescription(
+                    raw_damage: 999,
+                    scaled_raw_damage: 999,
+                    absorbed: 0,
+                    shield_absorbed: 0,
+                    health_damage_with_overkill: 999,
+                    overkill: 900,
+                    glance: 0,
+                    killed: 1,
+                    combat_result: combat_result.Hit,
+                    damage_type: damage_type.Physical,
+                    hits: [],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      initial_positions: [],
+      telegraph_positions: [],
+      missiles: [],
+      phase: 0,
+    )),
+  ]
+}
+
+/// The 0x7fc that refuses a press with result 57, as a dead unit's press is refused.
+fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
+  message_support.encoded_frame(
+    0x07FC,
+    spell_cast_refused.encode(SpellCastRefused(
+      client_cast_id:,
+      spell4_id: 1817,
+      result: cast_result.from_value(57),
+    )),
+  )
+}
+
+/// A step of the bot at a unit that the scripted peer lets kill the bot: the unit the bot
+/// presses or talks to, how many of its visits end in the bot's death (those after go through),
+/// the visits counted so far (one send each), and what the peer answers a visit that goes
+/// through, given the peer and the client cast id of the press (0 for a talk): the frames the
+/// bot reads at once, after the peer has written to the connection what the bot waits for.
+type Deadly {
+  Deadly(
+    unit: Int,
+    kills: Int,
+    visits: process.Subject(Nil),
+    through: fn(tutorial_bot_support.Peer, Int) -> List(Frame),
+  )
+}
+
+/// A deadly step at the unit; its visits are counted from none.
+fn deadly(
+  unit unit: Int,
+  kills kills: Int,
+  through through: fn(tutorial_bot_support.Peer, Int) -> List(Frame),
+) -> Deadly {
+  Deadly(unit:, kills:, visits: process.new_subject(), through:)
+}
+
+/// How many times the scripted peer has bumped the counter, in the run's process.
+fn count(of counter: process.Subject(Nil)) -> Int {
+  let bumped =
+    already_there.drained(
+      from: counter,
+      because: "the peer counted itself, in this process",
+    )
+  list.each(bumped, process.send(counter, _))
+  list.length(bumped)
+}
+
+/// The press on the creature of 3480 (unit 0x2400) that kills the bot `kills` times, and goes
+/// through after: the server confirms the press, and its go counts the objective, which the bot
+/// waits for on the connection.
+fn the_press_of_3480_kills(kills kills: Int) -> Deadly {
+  deadly(unit: 0x2400, kills:, through: fn(peer, client_cast_id) {
+    tutorial_bot_support.write_frames(peer:, frames: [
+      quest_plan_support.credited(quest: 3480, slot: 0, progress: 3),
+    ])
+    [
+      cast_frame.confirmed_frame(
+        client_cast_id:,
+        start: started(cast_id: 70, spell4_id: 1817, root: 1817, caster: 0x2001),
+      ),
+    ]
+  })
+}
+
+/// The talk to Creature2 10334 (unit 0x2500) for 3170 that kills the bot `kills` times, and goes
+/// through after: the server counts its objective.
+fn the_talk_of_3170_kills(kills kills: Int) -> Deadly {
+  deadly(unit: 0x2500, kills:, through: fn(_, _) {
+    [quest_plan_support.credited(quest: 3170, slot: 0, progress: 1)]
+  })
+}
+
+/// How the scripted peer answers the bot's unit once it has written the death.
+type Aftermath {
+  /// Writes nothing to the bot's choice: the server's way to refuse one.
+  Refuses
+  /// Brings the unit back at each choice; the first `dying_again` of the choices are answered
+  /// with the unit back and dead again in the same write.
+  Revives(dying_again: Int)
+  /// Offers Wake Here with this cooldown, and brings the unit back at the choice the bot sends
+  /// once it has waited the cooldown out.
+  WaitedOut(cooldown_ms: Int)
+  /// Offers Wake Here with this cooldown, and writes the unit back with the window closed in the
+  /// first read the bot makes while it waits.
+  ClosedWhileWaiting(cooldown_ms: Int)
+}
+
+/// The Wake Here cooldown the peer's offers hold.
+fn cooldown_of(aftermath aftermath: Aftermath) -> Int {
+  case aftermath {
+    Refuses | Revives(..) -> 0
+    WaitedOut(cooldown_ms:) | ClosedWhileWaiting(cooldown_ms:) -> cooldown_ms
+  }
+}
+
+/// What a scripted peer that kills the bot has written and read, counted in the run's process:
+/// the deaths it wrote, the choices it read, the reads in which the bot waited for the offer
+/// and the windows it closed.
+type Tally {
+  Tally(
+    deaths: process.Subject(Nil),
+    choices: process.Subject(Nil),
+    waits: process.Subject(Nil),
+    closes: process.Subject(Nil),
+  )
+}
+
+/// The answers of a scripted peer that kills the bot at its deadly steps. The accept of 3480 is
+/// told. A visit to a deadly step the bot is to die at writes the killing blow, the death, and,
+/// for a press, its refusal as a dead unit's; every later visit goes through. The bot's 0x15a
+/// and the reads it makes while it waits are answered as the aftermath says.
+fn killing_at(
+  own own: Int,
+  spots spots: List(Deadly),
+  aftermath aftermath: Aftermath,
+) -> fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame) {
+  let tally =
+    Tally(
+      deaths: process.new_subject(),
+      choices: process.new_subject(),
+      waits: process.new_subject(),
+      closes: process.new_subject(),
+    )
+  fn(peer, sent: List(Frame)) -> List(Frame) {
+    let accepted =
+      list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
+    let chose =
+      list.any(sent, fn(frame) {
+        frame.message_id == choose_resurrection.message_id
+      })
+    let visited =
+      list.find_map(spots, fn(spot) {
+        case
+          presses_at(sent:, unit: spot.unit),
+          talked_to(sent:, unit: spot.unit)
+        {
+          [client_cast_id, ..], _ -> Ok(#(spot, client_cast_id))
+          [], True -> Ok(#(spot, 0))
+          [], False -> Error(Nil)
+        }
+      })
+    case accepted, visited, chose {
+      True, _, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
+      False, Ok(#(spot, client_cast_id)), _ ->
+        at_a_visit(own:, spot:, client_cast_id:, aftermath:, tally:, peer:)
+      False, Error(Nil), True -> to_a_choice(own:, aftermath:, tally:)
+      False, Error(Nil), False -> to_a_wait(own:, aftermath:, tally:)
+    }
+  }
+}
+
+/// What the peer writes to a visit to a deadly step: the death when the step has kills left,
+/// else what the step lets through.
+fn at_a_visit(
+  own own: Int,
+  spot spot: Deadly,
+  client_cast_id client_cast_id: Int,
+  aftermath aftermath: Aftermath,
+  tally tally: Tally,
+  peer peer: tutorial_bot_support.Peer,
+) -> List(Frame) {
+  let before = count(of: spot.visits)
+  process.send(spot.visits, Nil)
+  case before < spot.kills {
+    True -> {
+      process.send(tally.deaths, Nil)
+      list.flatten([
+        the_killing_blow(own:),
+        dying(own:, cooldown_ms: cooldown_of(aftermath:)),
+        case client_cast_id {
+          0 -> []
+          _ -> [refused_as_dead(client_cast_id:)]
+        },
+      ])
+    }
+    False -> spot.through(peer, client_cast_id)
+  }
+}
+
+/// What the peer writes to the bot's 0x15a.
+fn to_a_choice(
+  own own: Int,
+  aftermath aftermath: Aftermath,
+  tally tally: Tally,
+) -> List(Frame) {
+  let before = count(of: tally.choices)
+  process.send(tally.choices, Nil)
+  case aftermath {
+    Refuses -> []
+    Revives(dying_again:) if before < dying_again -> {
+      process.send(tally.deaths, Nil)
+      list.append(coming_back(own:), dying(own:, cooldown_ms: 0))
+    }
+    Revives(..) | WaitedOut(..) | ClosedWhileWaiting(..) -> coming_back(own:)
+  }
+}
+
+/// What the peer writes to a read in which the bot sent nothing: when the bot's offer still
+/// stands, the bot is waiting for its countdown. A bot that waits more than three times
+/// for one offer is waiting without end, and the peer ends the run.
+fn to_a_wait(
+  own own: Int,
+  aftermath aftermath: Aftermath,
+  tally tally: Tally,
+) -> List(Frame) {
+  let standing =
+    count(of: tally.deaths) > count(of: tally.choices) + count(of: tally.closes)
+  case standing, aftermath {
+    False, _ | True, Refuses | True, Revives(..) -> []
+    True, ClosedWhileWaiting(..) -> {
+      process.send(tally.closes, Nil)
+      coming_back(own:)
+    }
+    True, WaitedOut(..) -> {
+      process.send(tally.waits, Nil)
+      case count(of: tally.waits) > 3 {
+        True ->
+          panic as "the bot waited out the same offer's countdown again and again"
+        False -> []
+      }
+    }
+  }
+}
+
+/// The run of the Exile's departure past the landing, over the peer that kills the bot at the
+/// deadly steps; `more` are frames the landing holds besides the zone's, and the bot knows a
+/// spawn of the creatures `spawned` besides the terminal, the receiver and the giver of 3480
+/// and the creature it presses for 3480 (Creature2 11070, unit 0x2400, standing beside the
+/// player).
+fn run_killed_at(
+  spots spots: List(Deadly),
+  aftermath aftermath: Aftermath,
+  more more: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
+  run_past_the_landing_answering(
+    more: list.append(
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+      ),
+      more,
+    ),
+    spawned: [11_070, ..spawned],
+    first: killing_at(own: exile_unit(), spots:, aftermath:),
+  )
+}
+
+/// The choices the bot sent in its 0x15a, in order.
+fn choices_sent(
+  run run: PeerRun,
+) -> List(choose_resurrection.ChooseResurrection) {
+  list.filter_map(sent_of(run:, id: choose_resurrection.message_id), fn(frame) {
+    choose_resurrection.decode(frame.body)
+    |> result.replace_error(Nil)
+  })
+}
+
+/// The positions in the run's sent messages of the ones the test picks.
+fn positions_of(run run: PeerRun, which which: fn(Frame) -> Bool) -> List(Int) {
+  list.index_map(run.sent, fn(frame, index) { #(frame, index) })
+  |> list.filter_map(fn(sent) {
+    case which(sent.0) {
+      True -> Ok(sent.1)
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_bot_that_dies_after_the_landing_answers_the_offer_and_plays_the_next_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The accept of 3480 is answered, and the first press on its creature (Creature2 11070, unit
+  // 0x2400) kills the bot's own unit: the killing blow of a unit of Creature2 51126, its 0x88c,
+  // the server's 0x1b3 (choices 3, no countdown) and the refusal of the press. The bot sends its
+  // 0x15a (its own unit, choice 1, value 0), the peer marks the unit alive, and the bot presses
+  // the creature again: the quest is resumed, not set aside.
+  let own = exile_unit()
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Revives(dying_again: 0),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended
+    as "a death past the landing is answered: the run does not fail"
+  assert choices_sent(run:)
+    == [
+      choose_resurrection.ChooseResurrection(
+        unit_id: own,
+        choice: 1,
+        caster_unit_id: 0,
+      ),
+    ]
+    as "one 0x15a, of the bot's own unit, Wake Here, value 0"
+  let assert [first_press, second_press] =
+    positions_of(run:, which: fn(frame) {
+      presses_at(sent: [frame], unit: 0x2400) != []
+    })
+    as "the creature is pressed twice: the press the death interrupted, then again"
+  let assert [choice] =
+    positions_of(run:, which: fn(frame) {
+      frame.message_id == choose_resurrection.message_id
+    })
+    as "the bot answers the offer once"
+  assert first_press < choice && choice < second_press
+    as "the choice is sent after the interrupted press and before the next one"
+  assert list.length(list.unique(presses_at(sent: run.sent, unit: 0x2400))) == 2
+    as "each press carries a cast id of its own"
+  assert list.all(played.aside, fn(aside) {
+    aside.quest_id != 3480 || aside.slot != Some(0)
+  })
+    as "the interrupted step is not set aside"
+  assert case played.stopped {
+    Some(tutorial_bot.PressRefusedDead(..)) -> False
+    _ -> True
+  }
+    as "the death is no stop"
+}
+
+pub fn the_bot_answers_the_control_the_server_gives_its_ghost_and_its_body_with_the_echo_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client answers each 0x636 with a 0x635 of the same echo value (`opcode.0x635`, at
+  // 0x14057a65c). The server ends the death's frames with the ghost's 0x636 and the answer's
+  // with the body's (`player_life`), so the bot echoes the ghost's value before its choice and
+  // the body's after it, and before the press it plays next.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Revives(dying_again: 0),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(_) = run.ended
+    as "a death past the landing is answered: the run does not fail"
+  assert echoes_of(run:) == [5, 9, ghost_echo, body_echo]
+    as "the entry's and the landing's echoes, then the ghost's and the body's"
+  let assert [_, _, ghost_at, body_at] =
+    positions_of(run:, which: fn(frame) {
+      frame.message_id == client_control_echoed.message_id
+    })
+    as "four 0x635 are sent"
+  let assert [choice] =
+    positions_of(run:, which: fn(frame) {
+      frame.message_id == choose_resurrection.message_id
+    })
+    as "the bot answers the offer once"
+  let assert [_, second_press] =
+    positions_of(run:, which: fn(frame) {
+      presses_at(sent: [frame], unit: 0x2400) != []
+    })
+    as "the creature is pressed twice"
+  assert ghost_at < choice
+    as "the ghost's 0x636 is echoed before the choice, as the client does when it reads it"
+  assert choice < body_at && body_at < second_press
+    as "the body's 0x636 is echoed after the choice and before the next press"
+}
+
+pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // The first choice brings the unit back, and the same write kills it again (the server's
+  // 0x88c alive and dead, with an offer after each): the bot's unit is dead after the answer,
+  // and the server did take the choice. The next offer is answered, and the quest is resumed.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Revives(dying_again: 1),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended as "a second death does not fail the run"
+  assert case played.stopped {
+    Some(tutorial_bot.ChoiceRefused(..))
+    | Some(tutorial_bot.RepeatedDeath(..)) -> False
+    _ -> True
+  }
+    as "a death after a taken choice is no refusal, and two deaths are under the limit"
+  assert list.length(choices_sent(run:)) == 2
+    as "each of the two offers is answered"
+  assert list.length(list.unique(presses_at(sent: run.sent, unit: 0x2400))) == 2
+    as "the quest is resumed after the second answer: the press is made again"
+
+  // Three deaths of the same quest are the limit, whether each comes after the press or in the
+  // answer's frames: the bot answers the first two and stops at the third, naming its killer.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Revives(dying_again: 2),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended as "the stop at the limit is no failure"
+  assert played.stopped
+    == Some(tutorial_bot.RepeatedDeath(
+      quest_id: Some(3480),
+      deaths: 3,
+      killer: Some(tutorial_bot.Killer(
+        unit_id: killer_unit,
+        creature_id: Some(killer_creature),
+      )),
+    ))
+    as "the third death, the second in an answer's frames, ends the run naming the quest and the killer"
+  assert list.length(choices_sent(run:)) == 2
+    as "the first and the second death are answered, the third is not"
+}
+
+pub fn a_bot_that_waits_for_the_countdown_chooses_once_after_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The offer holds a Wake Here cooldown of 4000 ms (`death.window`): the bot asks the
+  // environment to move the clock by 4000 ms once, reads, and sends its choice, one 0x15a
+  // for the one offer. A bot that forgot the time it had waited would ask for the 4000 ms again
+  // and again; the peer ends the run at the fourth wait.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: WaitedOut(cooldown_ms: 4000),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(_) = run.ended
+    as "a death with a countdown is answered: the run does not fail"
+  assert list.filter(run.advances, fn(ms) { ms == 4000 }) == [4000]
+    as "the clock is moved by the cooldown once"
+  assert list.length(choices_sent(run:)) == 1 as "one choice, after the wait"
+  let assert [choice] =
+    positions_of(run:, which: fn(frame) {
+      frame.message_id == choose_resurrection.message_id
+    })
+    as "the bot answers the offer once"
+  let assert [first_press, second_press] =
+    positions_of(run:, which: fn(frame) {
+      presses_at(sent: [frame], unit: 0x2400) != []
+    })
+    as "the creature is pressed twice"
+  assert first_press < choice && choice < second_press
+    as "the choice comes between the press the death interrupted and the next one"
+}
+
+pub fn a_bot_whose_unit_is_back_before_the_countdown_ends_sends_no_choice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server writes the unit back with the window closed (0x88c alive, 0x1b3 closed) in the
+  // read the bot makes while it waits for the cooldown (the unit came back by other means, as
+  // the client's window closes when the server closes it). The offer the bot holds then is
+  // none, and the unit is alive: the bot sends no 0x15a, and plays the quest on.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: ClosedWhileWaiting(cooldown_ms: 4000),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended
+    as "a unit that came back while the bot waited does not fail the run"
+  assert list.contains(run.advances, 4000) as "the bot waited for the cooldown"
+  assert choices_sent(run:) == []
+    as "the window closed: the bot sends no choice for it"
+  assert list.length(list.unique(presses_at(sent: run.sent, unit: 0x2400))) == 2
+    as "the quest is resumed: the press is made again"
+  assert case played.stopped {
+    Some(tutorial_bot.ChoiceRefused(..))
+    | Some(tutorial_bot.RepeatedDeath(..)) -> False
+    _ -> True
+  }
+    as "a unit that came back is no refusal and no repeated death"
+}
+
+pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_its_killer_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // The creature of 3480 kills the bot at every press: the first and the second death are
+  // answered, the third ends the run with the stop that names the quest, the killer and 3.
+  let killer =
+    tutorial_bot.Killer(
+      unit_id: killer_unit,
+      creature_id: Some(killer_creature),
+    )
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 3)],
+      aftermath: Revives(dying_again: 0),
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended
+    as "the third death ends the run in a stop, not in a failure"
+  assert played.stopped
+    == Some(tutorial_bot.RepeatedDeath(
+      quest_id: Some(3480),
+      deaths: 3,
+      killer: Some(killer),
+    ))
+    as "the stop names the quest, the killer and the count"
+  assert list.length(choices_sent(run:)) == 2
+    as "the first and the second death are answered, the third is not"
+  assert tutorial_bot.describe(stop: tutorial_bot.RepeatedDeath(
+      quest_id: Some(3480),
+      deaths: 3,
+      killer: Some(killer),
+    ))
+    == "the bot's unit died 3 times on quest 3480, last struck by unit 9728 of Creature2 51126"
+  assert played.aside == [] as "a stop that names the bot sets no quest aside"
+
+  // A death on another quest starts its own count: the bot dies twice at the talk of 3170 and
+  // twice at the press of 3480, four deaths in the run and two on each quest, and all four are
+  // answered.
+  let run =
+    run_killed_at(
+      spots: [
+        the_talk_of_3170_kills(kills: 2),
+        the_press_of_3480_kills(kills: 2),
+      ],
+      aftermath: Revives(dying_again: 0),
+      more: [
+        quest_plan_support.told(quest: 3170, state: 1),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2500,
+          creature_id: 10_334,
+        )
+      ],
+      spawned: [10_334],
+    )
+  let assert Ok(played) = run.ended
+    as "two deaths on each of two quests do not fail the run"
+  assert list.length(choices_sent(run:)) == 4
+    as "each of the four deaths is answered"
+  assert case played.stopped {
+    Some(tutorial_bot.RepeatedDeath(..)) -> False
+    _ -> True
+  }
+    as "a count of its own for each quest: no stop for the run's four deaths"
+}
+
+pub fn a_refusal_of_the_choice_stops_the_bot_with_the_servers_answer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server refuses a 0x15a it does not take with no frame (a log line only), so the peer
+  // answers the bot's choice with nothing and the unit stays dead.
+  let run =
+    run_killed_at(
+      spots: [the_press_of_3480_kills(kills: 1)],
+      aftermath: Refuses,
+      more: [],
+      spawned: [],
+    )
+  let assert Ok(played) = run.ended
+    as "a refused choice ends the run in a stop, not in a failure"
+  assert played.stopped
+    == Some(tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 0))
+    as "the stop names the choice, the offered byte and what the server wrote after it"
+  assert tutorial_bot.describe(stop: tutorial_bot.ChoiceRefused(
+      choice: 1,
+      offered: 3,
+      frame_count: 0,
+    ))
+    == "the bot chose 1 of the offered byte 3 and its unit stayed dead: the server wrote 0 frames after the choice and none marked the unit alive"
+  assert list.length(choices_sent(run:)) == 1
+    as "the choice is sent once: the bot does not wait for the unit without end"
   assert played.aside == [] as "a stop that names the bot sets no quest aside"
 }
 
 pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() -> Nil {
   use <- owned_test.run(180_000)
-  // A dead unit cannot act (baseline rows 1 to 3, 5 and 6: the five Exile deaths come away
-  // from a press, and every step after one would meet the same death), so a halt of a bot whose
-  // own unit the server marked dead (0x88c) is the end of the run whatever it names: an
-  // unanswered visit, talk or accept, or a receiver with no spawn, each of which sets its quest
-  // aside while the bot lives. The death comes in the landing's frames, before the step.
+  // A dead unit cannot act, and a bot can be brought back only by the server's offer
+  // (`death_answer`): a halt of a bot whose own unit the server marked dead (0x88c) and made
+  // no offer for is the end of the run whatever it names: an unanswered visit, talk or accept,
+  // or a receiver with no spawn, each of which sets its quest aside while the bot lives. The
+  // death comes in the landing's frames, before the step, with no 0x1b3 after it.
   let dead = death(unit_id: exile_unit(), dead: 1)
   let no_change = "brought no relevant change"
   // Each row: what the landing holds besides the death (a quest the server told, a creature

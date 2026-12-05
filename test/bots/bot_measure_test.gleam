@@ -11,6 +11,7 @@
 import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
 import bots/quest_plan.{Aside}
+import bots/tutorial_bot
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
@@ -584,6 +585,73 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
     "\t3\t3741\t6\t3667:0:a step with no action | 5868:-:no spawn row of Creature2 26072",
   )
     as { "the line to record holds the new column: " <> text }
+}
+
+pub fn the_baseline_line_keeps_the_death_count_and_compares_by_quests_finished_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The stop of a bot whose unit died three times on one quest (`tutorial_bot.RepeatedDeath`)
+  // is recorded in its words, which name the quest, the killer and the count.
+  let reason =
+    tutorial_bot.describe(stop: tutorial_bot.RepeatedDeath(
+      quest_id: Some(3480),
+      deaths: 3,
+      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    ))
+  let baseline =
+    past_the_landing(
+      level: 3,
+      last_quest: 3480,
+      after_landing: 2,
+      ended: Stopped(reason:),
+    )
+  assert string.contains(
+    bot_measure.baseline_line(baseline),
+    "the bot's unit died 3 times on quest 3480, last struck by unit 584 of Creature2 51126",
+  )
+    as {
+      "the line keeps the count, the quest and the killer: "
+      <> bot_measure.baseline_line(baseline)
+    }
+  assert bot_measure.parse_baseline(bot_measure.baseline_line(baseline) <> "\n")
+    == Ok([baseline])
+    as "the line round-trips with the stop that names the death count"
+  // Fewer quests finished after the landing is less far whatever the stop; more is a gain.
+  let other_stop = Stopped(reason: "no spawn row of Creature2 12737")
+  let cases = [
+    #(Measured(..baseline, after_landing: 1), "Regression", "fewer, same stop"),
+    #(
+      Measured(..baseline, after_landing: 1, ended: Finished),
+      "Regression",
+      "fewer, and finished",
+    ),
+    #(
+      Measured(..baseline, after_landing: 1, ended: other_stop),
+      "Regression",
+      "fewer, another stop",
+    ),
+    #(Measured(..baseline, after_landing: 3), "Gain", "more, same stop"),
+    #(
+      Measured(..baseline, after_landing: 3, ended: Finished),
+      "Gain",
+      "more, and finished",
+    ),
+    #(
+      Measured(..baseline, after_landing: 3, ended: other_stop),
+      "Gain",
+      "more, another stop",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(measured, expected, why) = row
+    let kind = case bot_measure.compare_row(baseline:, measured:) {
+      Error(bot_measure.Regression(..)) -> "Regression"
+      Error(bot_measure.Gain(..)) -> "Gain"
+      Error(bot_measure.Changed(..)) -> "Changed"
+      Error(bot_measure.NotComparable(..)) -> "NotComparable"
+      Ok(Nil) -> "equal"
+    }
+    assert kind == expected as { why <> ": " <> kind }
+  })
 }
 
 pub fn the_levels_and_the_last_quest_come_from_the_frames_test() -> Nil {
