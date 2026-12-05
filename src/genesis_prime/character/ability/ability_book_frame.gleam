@@ -8,6 +8,7 @@
 //// a bar      ─▶ 0x019D (one action set)              the shortcuts the bar slots hold
 //// the AMPs   ─▶ 0x01A3 (one action set)              the AMPs the set holds, which replace the client's list
 //// a save     ─▶ 0x00B2 (one bit)                     the answer to the builder's Save
+//// a bind     ─▶ 0x017B (the Recall item's entry)     the redraw of the Recall frame's button
 //// ```
 
 import genesis_prime/data/message/ability_tier.{AbilityTier}
@@ -17,11 +18,13 @@ import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/spell_update.{SpellUpdate}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -161,6 +164,25 @@ pub fn held_ability(
     time_left_ms: 0,
     reason: held_from_the_start,
   )
+}
+
+/// 0x017B of the Recall Ability item at the tier the book shows (`first_tier`), active, in the
+/// first action set: the entry the book already holds, so the client changes nothing and
+/// raises AbilityBookChange, which the Recall frame answers by deciding again whether to show
+/// its button (`opcode.0x17b`, `lua.RecallFrame.RefreshDefaultCommand`). Which set and which
+/// activation a retail server sent is not known (a guess: the book's own values).
+pub fn recall_item_repeated() -> Frame {
+  let body =
+    bit_stream.must(
+      SpellUpdate(
+        spell4_base_id: recall_spells.recall_item_base,
+        tier: first_tier,
+        action_set_index: 0,
+        activated: 1,
+      ),
+      spell_update.encode,
+    )
+  Frame(message_id: spell_update.message_id, body:)
 }
 
 /// 0x01A0 with one entry for each ability and each of the action sets, the tier from

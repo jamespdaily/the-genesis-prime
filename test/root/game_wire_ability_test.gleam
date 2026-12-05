@@ -20,6 +20,7 @@ import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/table/id.{XpPerLevelId}
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/spell/recall_spells
 import gleam/bool
 import gleam/list
 import gleam/option.{Some}
@@ -38,10 +39,10 @@ import tools/owned_test
 import unit/spell/level_up_support
 
 /// The Medic of the marker ring that levels from 3 to 4 on the kill at slot 0: its abilities
-/// are the level-1 three and the innate, then SpellLevel 614's base 26038 (Fissure) at bag
-/// index 4, written after the level and before the properties, on the whole server and again
+/// are the level-1 three, the innate and the Recall Ability item, then SpellLevel 614's base
+/// 26038 (Fissure) at bag index 5, written after the level and before the properties, on the whole server and again
 /// at the entry of the relog. Fissure is planned (its second spell's hit telegraphs 2996 to 2998
-/// are placed by flag 8, the position the cast holds), so the press of slot 4 is accepted: it is
+/// are placed by flag 8, the position the cast holds), so the press of slot 5 is accepted: it is
 /// confirmed, not refused, and the child's start carries the press pose. The Medic stands 8 m
 /// from the ring's other creature and faces it. Which creatures each go strikes is the job of
 /// the strike tests and of the whole-server test of Fissure among still Beasts. The clock is
@@ -94,8 +95,8 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
       added.held_item.item.item_id,
       added.held_item.reason,
     )
-    == #(4, 4, 26_038, 49)
-    as "opcode.0x111.ability_level_up: SpellLevel 614's base at the slot after the bag of 4, reason 49"
+    == #(4, 5, 26_038, 49)
+    as "opcode.0x111.ability_level_up: SpellLevel 614's base at the slot after the bag of 5 (three abilities, the innate, the Recall Ability item), reason 49"
   let assert Ok(tiers) = ability_tiers.decode(book.body)
   assert tiers.tiers
     == list.map([0, 1, 2, 3], fn(action_set_index) {
@@ -128,7 +129,7 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
   game_client.press_ability(
     game:,
     client_cast_id: 50,
-    bag_index: 4,
+    bag_index: 5,
     target: other.unit_id,
   )
   // The unit writes the confirm and the child's start through the link, which the connection's
@@ -166,7 +167,7 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
   assert confirmed.yaw == float32.to_bits(facing_the_creature)
     && child_started.yaw == float32.to_bits(facing_the_creature)
     as "opcode.0x7fd, opcode.0x7ff: the yaw the client turns the picture by is the facing the Medic had at the press (the client's own yaw is the caster's facing, a marked guess)"
-  // The relog at level 4 holds the same five abilities, the new one in slot 4.
+  // The relog at level 4 holds the same abilities and the Recall Ability item, the new one in slot 5.
   let #(second_entry, _) =
     game_client.camp_and_play(game:, have:, character_id: character)
   assert location_4_items(frames: second_entry)
@@ -175,9 +176,10 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
       #(1, 16_322),
       #(2, 26_543),
       #(3, 46_615),
-      #(4, 26_038),
+      #(4, recall_spells.recall_item_base),
+      #(5, 26_038),
     ]
-    as "the entry's location-4 items are the level-1 three, the innate and Fissure's base in slot 4: a relog holds the book a rise made"
+    as "the entry's location-4 items are the level-1 three, the innate, the Recall Ability item and Fissure's base in slot 5: a relog holds the book a rise made"
   game_client.close(game:)
   login_support.stop(started)
 }

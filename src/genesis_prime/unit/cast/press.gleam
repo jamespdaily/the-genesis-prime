@@ -84,6 +84,7 @@ import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/shared/spell/target_mechanic
@@ -605,7 +606,11 @@ fn is_held(held held: Spell, ability ability: Spell) -> Bool {
   == Some(ability.spell4_base_id)
 }
 
-/// The ability the player holds at the bag index, as the plans have it.
+/// The ability the player holds at the bag index, as the plans have it. The Recall Ability item
+/// is held only with a bind point: the Recall frame shows its button only then
+/// (`lua.RecallFrame.RefreshDefaultCommand`), so a press of it without one is the press of
+/// an ability the player does not hold, which the server refuses as unknown (a guess: the
+/// client never sends it).
 pub fn ability_at(
   caster caster: Caster,
   plans plans: Plans,
@@ -613,7 +618,12 @@ pub fn ability_at(
 ) -> Result(Spell, Nil) {
   list.drop(caster.abilities, bag_index)
   |> list.first
-  |> result.try(fn(base) { spell_plan.in_plans(plans:, base:) })
+  |> result.try(fn(base) {
+    case base.value == recall_spells.recall_item_base && !caster.bind_held {
+      True -> Error(Nil)
+      False -> spell_plan.in_plans(plans:, base:)
+    }
+  })
 }
 
 /// The primary target of a press of `spell` at the unit its message names, judged by the

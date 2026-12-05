@@ -70,6 +70,7 @@ import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/unit/bind_faction
@@ -4793,7 +4794,12 @@ fn start(
     Shortcut(from:, ..) -> Some(from)
     Child(from:, ..) -> from
     Passive(from:) -> from
-    Base(..) | Stage(..) | Activation(..) -> None
+    Base(ability:, ..) ->
+      case ability.spell4_base_id.value == recall_spells.recall_item_base {
+        True -> Some(Recall(action: recall_action.RecallBind))
+        False -> None
+      }
+    Stage(..) | Activation(..) -> None
   }
   let start_message =
     cast_frame.started_message(

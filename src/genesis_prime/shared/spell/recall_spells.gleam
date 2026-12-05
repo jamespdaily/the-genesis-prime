@@ -1,18 +1,20 @@
-//// The spells of the Stuck window's recall buttons (`opcode.0x831`), read from the
-//// GameFormula rows the client reads them from.
+//// The spells of the recall buttons: the Stuck window's (`opcode.0x831`) and the Recall frame's,
+//// read from the GameFormula rows the client reads them from.
 ////
 //// ```
 //// button 1 ─▶ GameFormula 971 dataint0 ─▶ Spell4 49881 (bind recall, a Teleport row)
 //// button 2 ─▶ GameFormula 972 dataint0 ─▶ Spell4 49882 (house recall, a HousingTeleport row)
 //// button 3 ─▶ GameFormula 994 dataint0 ─▶ Spell4 52577 (death recall, a SupportStuck row)
+//// Recall frame ─▶ the ability bag's item of Spell4Base 7575 ─▶ GameFormula 777 dataint0 ─▶ Spell4 8568 (a Teleport row)
 //// ```
 ////
 //// - The client's own mapping is `0x14053bfc0` (`opcode.0x831`): a missing row gives the
 ////   fixed fallback 49881, 49882 or 52577, which the server does not copy: a missing row
 ////   fails the load of the activations (genesis_prime/shared/spell/activate).
-//// - GameFormula 777's dataint0 (Spell4 8568) is another spell with a Teleport row. It
-////   shares the cooldown group 168 with the bind recall's spell, but no recall button casts it
-////   and its Teleport row is not read (`plays_teleport`). No code of the client names the
+//// - GameFormula 777's dataint0 (Spell4 8568) is the tier 1 row of Spell4Base 7575, the Recall
+////   Ability item the Recall frame's button casts (`0x1405c9900`). Its Teleport row is played
+////   as the bind recall's is (`plays_teleport`): the player goes to the bind point. It shares
+////   the cooldown group 168 with the bind recall's spell. No code of the client names the
 ////   row, so the tables are the only evidence that the two share a cooldown.
 
 import genesis_prime/data/message/recall_action.{
@@ -33,14 +35,17 @@ pub const house_formula = 972
 /// The GameFormula row of the death recall's spell (button 3).
 pub const death_formula = 994
 
-/// The GameFormula row of another Teleport spell that shares the bind recall's cooldown group
-/// (see the module doc).
-pub const shared_teleport_formula = 777
+/// The GameFormula row of the Recall Ability item's spell, which shares the bind recall's
+/// cooldown group (see the module doc).
+pub const item_formula = 777
 
-/// The Spell4 of each recall button, and the Teleport spell that shares the bind recall's
-/// cooldown group.
+/// The Spell4Base of the Recall Ability item, which the Recall frame's button finds in the
+/// ability bag by walking it from index 0 (`0x1405c9900`, `lua.RecallFrame.RecallActionBtn`).
+pub const recall_item_base = 7575
+
+/// The Spell4 of each recall button, and of the Recall Ability item the Recall frame casts.
 pub type Recalls {
-  Recalls(bind: Int, house: Int, death: Int, shared_teleport: Int)
+  Recalls(bind: Int, house: Int, death: Int, item: Int)
 }
 
 /// The recall spells of the tables, or the id of the GameFormula row the tables lack.
@@ -48,11 +53,8 @@ pub fn recalls_of(tables tables: table_store.Tables) -> Result(Recalls, Int) {
   use bind <- result.try(spell_of(tables:, formula: bind_formula))
   use house <- result.try(spell_of(tables:, formula: house_formula))
   use death <- result.try(spell_of(tables:, formula: death_formula))
-  use shared_teleport <- result.map(spell_of(
-    tables:,
-    formula: shared_teleport_formula,
-  ))
-  Recalls(bind:, house:, death:, shared_teleport:)
+  use item <- result.map(spell_of(tables:, formula: item_formula))
+  Recalls(bind:, house:, death:, item:)
 }
 
 /// The spell of a button's action, or none for an action the client never sends.
@@ -68,22 +70,23 @@ pub fn of_action(
   }
 }
 
-/// The Spell4 ids of the recall spells and the shared Teleport spell, for those whose
+/// The Spell4 ids of the recall spells and the Recall Ability item's, for those whose
 /// GameFormula rows the tables hold.
 pub fn spell_ids(tables tables: table_store.Tables) -> List(Int) {
   list.filter_map(
-    [bind_formula, house_formula, death_formula, shared_teleport_formula],
+    [bind_formula, house_formula, death_formula, item_formula],
     fn(formula) { spell_of(tables:, formula:) },
   )
 }
 
-/// Whether the spell is the one whose Teleport row the recall plays: the bind recall's spell.
-/// No button casts the shared Teleport spell, so its row is not played.
+/// Whether the spell is one whose Teleport row the recall plays: the bind recall's spell and the
+/// Recall Ability item's.
 pub fn plays_teleport(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
   spell_of(tables:, formula: bind_formula) == Ok(spell4_id)
+  || spell_of(tables:, formula: item_formula) == Ok(spell4_id)
 }
 
 /// The dataint0 of a GameFormula row, or the row's id when the tables lack it.

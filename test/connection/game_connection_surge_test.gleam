@@ -470,14 +470,14 @@ pub fn a_spellslinger_entry_lists_its_alternates_in_the_ability_book_test() -> N
     list.filter(entry, fn(frame) { frame.message_id == 0x01A0 })
   let assert Ok(tiers) = ability_tiers.decode(tiers_frame.body)
     as "0x1a0 decodes"
-  let book = [27_638, 20_684, 20_325, 31_213, 52_215, 20_685]
+  let book = [27_638, 20_684, 20_325, 31_213, 7575, 52_215, 20_685]
   assert tiers.tiers
     == list.flat_map(book, fn(base) {
       list.map([0, 1, 2, 3], fn(action_set_index) {
         AbilityTier(spell4_base_id: base, tier: 1, action_set_index:)
       })
     })
-    as "opcode.0x1a0: the bag's four bases, then the alternates of Quick Draw (52215) and Charged Shot (20685) that Spell4.spell4IdMechanicAlternateSpell names, each at tier 1 in each of the four action sets"
+    as "opcode.0x1a0: the bag's four bases and the Recall Ability item (7575, recall_spells.recall_item_base), then the alternates of Quick Draw (52215) and Charged Shot (20685) that Spell4.spell4IdMechanicAlternateSpell names, each at tier 1 in each of the four action sets"
   let assert [set_frame] =
     list.filter(entry, fn(frame) { frame.message_id == 0x019D })
   let assert Ok(set) = action_set.decode(set_frame.body) as "0x19d decodes"
