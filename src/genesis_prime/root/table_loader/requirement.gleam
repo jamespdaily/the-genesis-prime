@@ -10,6 +10,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/link/dropped
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/departures
@@ -41,6 +42,8 @@ import gleam/list
 ///   terminals (genesis_prime/shared/player/departures).
 /// - The Creature2 row of each creature a collect objective's reward pane lists
 ///   (genesis_prime/character/quest/collect_source).
+/// - The BindPoint row of each Creature2 row whose bindPointId is not 0
+///   (genesis_prime/shared/creature/bind_creature).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 pub fn all() -> List(store.Requirement) {
@@ -58,5 +61,6 @@ pub fn all() -> List(store.Requirement) {
     vendor_sale.requirements(),
     quest_turn_in.requirements(),
     collect_source.requirements(),
+    bind_creature.requirements(),
   ])
 }

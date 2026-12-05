@@ -404,8 +404,7 @@ pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil 
       at: 1000,
     )
     as "a recipe item that is no proxy starts its cast, as the refusals answer with Frames"
-  assert press.teaches == [982]
-    as "and its press carries the recipe to teach"
+  assert press.teaches == [982] as "and its press carries the recipe to teach"
   Nil
 }
 
@@ -1016,7 +1015,7 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
         })
         == [row.refused]
         as row.why
-      assert after.item_press_watermark == None
+      assert after.press_watermark == None
         && support.started_timers(effects:) == []
         as "a refusal takes no press id and starts nothing"
     },
@@ -1047,7 +1046,7 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
     as "the press names the client's cast id, the item's spell and the place"
   let #(started, effects) =
     cast.item_started(cast: cast_state.new(), start:, now: support.at(ms: 1000))
-  assert started.item_press_watermark == Some(clients_cast_id)
+  assert started.press_watermark == Some(clients_cast_id)
     as "the cast made from the passed press records the press id"
   assert support.frames_of(
       message_id: spell_cast_confirmed.message_id,
@@ -1106,7 +1105,7 @@ pub fn a_resent_press_starts_nothing_and_spends_nothing_test() -> Nil {
   assert pressed_with(state: first, client_cast_id: 5, at: 6000) == Dropped
     as "an id below the highest taken, never seen, is refused"
   assert case pressed_with(state: first, client_cast_id: 10, at: 6000) {
-    Began(after) -> after.item_press_watermark == Some(10)
+    Began(after) -> after.press_watermark == Some(10)
     Dropped -> False
   }
     as "an id one above the highest starts and raises it"
@@ -1915,7 +1914,6 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
     as "a recipe the player holds is answered, not started"
   assert support.refused_with(effects:) == [#(clients_cast_id, 36_956, 180)]
     as "with 180 for the item's spell"
-  assert after.item_press_watermark == None
-    && support.started_timers(effects:) == []
+  assert after.press_watermark == None && support.started_timers(effects:) == []
     as "it takes no press id and starts nothing, so no spend follows and the item keeps its charge"
 }

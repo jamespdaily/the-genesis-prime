@@ -18,7 +18,7 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn and a place save are covered; any other ask is a mistake of the test.
+/// ask, a recipe learn, a bind and a place save are covered; any other ask is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
   request request: store.Request,
@@ -52,8 +52,21 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Bind(store.SaveBindPoint(..) as bind) -> {
+      let #(epoch, _) = account_store_support.loaded(stored:)
+      let assert Ok(session_epoch) = store.session_epoch(epoch)
+        as "a login's epoch is 1 or more"
+      store.Bind(
+        store.SaveBindPoint(
+          ..bind,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Login(..) | store.Select(..) | store.World(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a bind and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }

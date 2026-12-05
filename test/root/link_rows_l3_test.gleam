@@ -618,6 +618,7 @@ pub fn select_rows_3_test() -> Nil {
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
         schematics: [],
         reward_tracks: [],
+        bind_point_id: 0,
       ),
       tables:,
     )
