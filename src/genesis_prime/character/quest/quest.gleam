@@ -688,8 +688,9 @@ fn exclusions(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
 /// Check 6: the reputation the quest needs (`0x140552eb0`). Each named faction (Quest2
 /// `factionIdPreq0` to `02`) is read on its own: the player's faction's level toward it, as
 /// the standings the character holds make it (`faction_level.level_with`), against the level the
-/// slot needs. Comparison 0 refuses a level below the need, and any other comparison refuses
-/// a level above it.
+/// slot needs. The faction read from is the player's base faction (unit word 0x110 of
+/// `0x140552eb0`), not the current one. Comparison 0 refuses a level below the need, and any
+/// other comparison refuses a level above it.
 fn reputation(
   tables tables: table_store.Tables,
   quest quest: Quest2,
@@ -724,7 +725,7 @@ fn reputation(
         faction_level.level_with(
           levels:,
           held:,
-          from: asker.factions.current,
+          from: asker.factions.base,
           to: faction,
         )
       case refuses_above {
@@ -744,10 +745,10 @@ const counted_locations = [0, 1, 8, 9]
 /// stacks there (a stack's `stack_count`), which a collect objective takes as its
 /// progress. The client also adds the supply satchel's count of the Item2
 /// (`0x1403ac840`); the server holds no satchel items, so none is counted here. Locations 8
-/// and 9 are counted as the client counts them, and the server never places an item there
-/// itself; a client move (0x182) is the only way an item gets there, and no client text
-/// names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a gap, listed in
-/// `gaps()`.
+/// and 9 are counted as the client counts them. The server places no item there and refuses
+/// a move there (the inventory's 3 to 99 guard), so the count is 0 there on both sides; no
+/// client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a
+/// gap, listed in `gaps()`.
 pub fn held_count(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
@@ -998,7 +999,7 @@ pub fn gaps() -> List(gap.Entry) {
   |> list.append([
     gap.Entry(
       area: "Quest acceptance",
-      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named: the server counts what it holds there and never places an item there itself",
+      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",
     ),
     gap.Entry(
       area: "Quest objectives",

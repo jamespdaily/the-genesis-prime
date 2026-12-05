@@ -616,6 +616,24 @@ pub fn accept_compares_each_named_faction_by_its_own_comparison_test() -> Nil {
   assert unknown(4, True) == Refused(code: 6)
 }
 
+/// Check 6 reads the faction object at unit word 0x110 (`0x140552eb0`), which is the base
+/// faction: `SetUnitBaseFaction` (`0x14045ac60`) fills 0x110 and `SetUnitFaction`
+/// (`0x14045ab70`) replaces only 0x118. Quest 1866 allows either side, so check 1 passes for
+/// both; relationship 1014 gives faction 438 to Dominion 0 and 1207 gives it to Exile 10, and
+/// the quest needs level 6.
+pub fn accept_reads_the_reputation_from_the_base_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let exile_asker = quest_request_support.asker(log: [])
+  let dominion_by_birth =
+    Asker(..exile_asker, factions: Factions(current: 167, base: dominion))
+  assert verdict_of(1866, dominion_by_birth) == Refused(code: 6)
+    as "a Dominion base faction reads relationship 1014 (0), whatever the current faction is"
+  let exile_by_birth =
+    Asker(..exile_asker, factions: Factions(current: dominion, base: 167))
+  assert verdict_of(1866, exile_by_birth) == Acceptable
+    as "an Exile base faction reads relationship 1207 (10), whatever the current faction is"
+}
+
 pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
   use <- owned_test.run(10_000)
   // 3627: Dominion, preq_flags 8, preq_item 6873.
@@ -658,11 +676,11 @@ pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
 }
 
 const locations_8_and_9 =
-  "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named: the server counts what it holds there and never places an item there itself"
+  "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is"
 
 /// `0x1403ac840` with mask 0x303 counts locations 0, 1, 8 and 9. InventoryConstructor
 /// `0x1403faa60` builds 8 and 9 and no client text names them, so the server counts what it
-/// holds there (a client move, 0x182, is the only way an item gets there) and says so.
+/// holds there (nothing: it places no item there and refuses a move there) and says so.
 pub fn held_count_counts_locations_8_and_9_and_names_them_a_gap_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")

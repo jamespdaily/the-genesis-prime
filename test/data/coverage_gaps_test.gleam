@@ -61,7 +61,7 @@ pub fn the_registry_is_not_empty_and_each_entry_is_plain_and_unique_test() -> Ni
     entries,
     Entry(
       area: "Quest acceptance",
-      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named: the server counts what it holds there and never places an item there itself",
+      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",
     ),
   )
     as "the registry holds the quest module's entry for item locations 8 and 9"
