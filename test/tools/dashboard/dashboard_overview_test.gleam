@@ -86,7 +86,9 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
   }
   let live = fn(lock) { Reading(..fresh(), live_lock: Fresh(lock, at)) }
   let health = support.healthy_health()
-  let with_health = fn(report) { Reading(..fresh(), health: Fresh(report, at)) }
+  let with_health = fn(report) {
+    Reading(..fresh(), health: Fresh(support.shown_health(report), at))
+  }
   let busy = fn(share) {
     with_health(health_report.Report(..health, busy_share: share))
   }
@@ -447,7 +449,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
 
 pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_says_so_test() -> Nil {
   use <- owned_test.run(5000)
-  let report = support.healthy_health()
+  let health = support.shown_health(support.healthy_health())
   // Each fact of the card with the value the healthy report gives it.
   let values = [
     #("Busy share", "12.3 %"),
@@ -473,14 +475,14 @@ pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_s
   let rows = [
     #(
       "the report has not changed for 17 s: the values are kept, dimmed, with the age and why",
-      reading(Stale(report, host_reading.Unchanged, read_ms)),
+      reading(Stale(health, host_reading.Unchanged, read_ms)),
       ["stale 17 s", "the report has not changed for 17 s"],
       True,
     ),
     #(
       "the state script failed: the same values with its reason",
       reading(Stale(
-        report,
+        health,
         host_reading.ReadFailed("the state script exited with status 1"),
         read_ms,
       )),

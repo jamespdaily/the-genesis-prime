@@ -20,6 +20,16 @@ pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"
 /// The sitting folder a healthy report's health file is in.
 pub const health_folder = "2026-12-05-102458-play-b0ad5aa"
 
+/// A later play sitting's folder: a newer name than `health_folder`, as a
+/// restarted server makes.
+pub const newer_health_folder = "2026-12-05-110112-play-c1d2e3f"
+
+/// A health report as the Overview holds it: with the folder it was read from,
+/// `health_folder`.
+pub fn shown_health(report: health_report.Report) -> host_reading.Health {
+  host_reading.Health(folder: health_folder, report:)
+}
+
 /// The health report a healthy report holds.
 pub fn healthy_health() -> health_report.Report {
   health_report.Report(
@@ -154,7 +164,7 @@ pub fn every_fact(
     database: section(ready_database(), freshness),
     updater: section(idle_updater(), freshness),
     live_lock: section(LiveLockFree, freshness),
-    health: section(healthy_health(), freshness),
+    health: section(shown_health(healthy_health()), freshness),
   )
 }
 

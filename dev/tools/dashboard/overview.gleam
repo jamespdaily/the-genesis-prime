@@ -242,6 +242,11 @@ fn live_lock(reading: Reading) -> List(Element(Message)) {
 }
 
 fn health(reading: Reading) -> List(Element(Message)) {
+  let report_fact = fn(name, show: fn(health_report.Report) -> Shown) {
+    fact(reading, name, reading.health, fn(health: host_reading.Health) {
+      show(health.report)
+    })
+  }
   let count = fn(count) { Shown(int.to_string(count), RoleData, None) }
   let log_count = fn(report: health_report.Report, of) {
     case report.log {
@@ -250,14 +255,14 @@ fn health(reading: Reading) -> List(Element(Message)) {
     }
   }
   [
-    fact(reading, "Busy share", reading.health, fn(report) {
+    report_fact("Busy share", fn(report) {
       case report.busy_share {
         Some(share) ->
           Shown(tenths(float.round(share *. 1000.0)) <> " %", RoleData, None)
         None -> Shown("no sample yet", RoleIdle, None)
       }
     }),
-    fact(reading, "Memory", reading.health, fn(report) {
+    report_fact("Memory", fn(report) {
       Shown(
         tenths({ report.memory_bytes * 10 + bytes_per_mib / 2 } / bytes_per_mib)
           <> " MiB",
@@ -265,19 +270,17 @@ fn health(reading: Reading) -> List(Element(Message)) {
         None,
       )
     }),
-    fact(reading, "Processes", reading.health, fn(report) {
-      count(report.processes)
-    }),
-    fact(reading, "Warnings", reading.health, fn(report) {
+    report_fact("Processes", fn(report) { count(report.processes) }),
+    report_fact("Warnings", fn(report) {
       log_count(report, fn(counts) { counts.warning })
     }),
-    fact(reading, "Errors", reading.health, fn(report) {
+    report_fact("Errors", fn(report) {
       log_count(report, fn(counts) { counts.error })
     }),
-    fact(reading, "Critical or worse", reading.health, fn(report) {
+    report_fact("Critical or worse", fn(report) {
       log_count(report, fn(counts) { counts.critical_or_worse })
     }),
-    fact(reading, "Uptime", reading.health, fn(report) {
+    report_fact("Uptime", fn(report) {
       Shown(duration_words(report.uptime_ms), RoleData, None)
     }),
   ]

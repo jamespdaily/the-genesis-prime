@@ -94,6 +94,18 @@ pub type Unreadable {
   Unreadable(reason: String)
 }
 
+/// The health report the Overview shows and the play sitting folder its file
+/// was read from.
+pub type Health {
+  Health(folder: String, report: health_report.Report)
+}
+
+/// Why a read gave no health report, and the folder the script named (none when
+/// it named none, as when there is no play sitting folder).
+pub type HealthUnreadable {
+  HealthUnreadable(folder: Option(String), reason: String)
+}
+
 /// One fact as the report gave it, or why it could not be read.
 pub type Report {
   Report(
@@ -103,7 +115,7 @@ pub type Report {
     database: Result(Database, Unreadable),
     updater: Result(Updater, Unreadable),
     live_lock: Result(LiveLock, Unreadable),
-    health: Result(health_report.Report, Unreadable),
+    health: Result(Health, HealthUnreadable),
   )
 }
 
@@ -135,7 +147,7 @@ pub type Reading {
     database: Section(Database),
     updater: Section(Updater),
     live_lock: Section(LiveLock),
-    health: Section(health_report.Report),
+    health: Section(Health),
   )
 }
 
@@ -417,11 +429,25 @@ fn live_lock(lines: Dict(String, String)) -> Result(LiveLock, Unreadable) {
   }
 }
 
-/// The health fact: the report in the file the script carried as hex, or why
-/// there is none. The whole text goes to `health_report.latest`, which accepts
-/// exactly one whole record and nothing else (a cut, empty, mixed or
-/// trailing-bytes text is none).
-fn health(
+/// The health fact: the report in the file the script carried as hex, with the
+/// folder the script named, or why there is none and the folder named, if any.
+fn health(lines: Dict(String, String)) -> Result(Health, HealthUnreadable) {
+  let folder = dict.get(lines, "health_folder") |> result.unwrap("") |> present
+  case health_report_of(lines), folder {
+    Ok(report), Some(folder) -> Ok(Health(folder:, report:))
+    Ok(_), None ->
+      Error(HealthUnreadable(
+        folder:,
+        reason: "the report has no health_folder line",
+      ))
+    Error(Unreadable(reason:)), _ -> Error(HealthUnreadable(folder:, reason:))
+  }
+}
+
+/// The report in the health file, or why there is none. The whole text goes to
+/// `health_report.latest`, which accepts exactly one whole record and nothing
+/// else (a cut, empty, mixed or trailing-bytes text is none).
+fn health_report_of(
   lines: Dict(String, String),
 ) -> Result(health_report.Report, Unreadable) {
   case dict.get(lines, "health") {
@@ -620,15 +646,16 @@ fn merged(
 }
 
 /// A fact's merge, with the two rules that differ between facts as arguments:
-/// `after` makes the section from the section shown and what a report gave
-/// (a run of the whole script that failed is every fact's failure and always
-/// goes through `after_fact`), and `waiting` judges a fresh section while a read
-/// is still running.
+/// `after` makes the section from the section shown and what a report gave (a
+/// fact's value or why it has none, with whatever else the report says of it;
+/// a run of the whole script that failed is every fact's failure and always goes
+/// through `after_fact`), and `waiting` judges a fresh section while a read is
+/// still running.
 fn merged_by(
   before before: Option(Section(a)),
   input input: Input,
-  pick pick: fn(Report) -> Result(a, Unreadable),
-  after after: fn(Option(Section(a)), Result(a, Unreadable)) -> Section(a),
+  pick pick: fn(Report) -> read,
+  after after: fn(Option(Section(a)), read) -> Section(a),
   waiting waiting: fn(a, Int) -> Section(a),
   now_ms now_ms: Int,
 ) -> Section(a) {
@@ -663,10 +690,10 @@ fn after_fact(
 /// time of the last change alone, and the report is stale once that time is
 /// `health_stale_after_ms` old, with a read running or not.
 fn merged_health(
-  before before: Option(Section(health_report.Report)),
+  before before: Option(Section(Health)),
   input input: Input,
   now_ms now_ms: Int,
-) -> Section(health_report.Report) {
+) -> Section(Health) {
   merged_by(
     before:,
     input:,
@@ -678,33 +705,33 @@ fn merged_health(
 }
 
 fn after_health(
-  before before: Option(Section(health_report.Report)),
-  read read: Result(health_report.Report, Unreadable),
+  before before: Option(Section(Health)),
+  read read: Result(Health, HealthUnreadable),
   now_ms now_ms: Int,
-) -> Section(health_report.Report) {
+) -> Section(Health) {
   let shown = case before {
     Some(Fresh(value:, read_ms:)) | Some(Stale(value:, read_ms:, ..)) ->
       Some(#(value, read_ms))
     Some(Never(_)) | None -> None
   }
   case read, shown {
-    Ok(report), Some(#(value, read_ms)) if report == value ->
+    Ok(health), Some(#(value, read_ms)) if health == value ->
       judged(value:, read_ms:, now_ms:)
-    Ok(report), Some(_) | Ok(report), None ->
-      Fresh(value: report, read_ms: now_ms)
-    Error(Unreadable(..)), Some(#(value, read_ms)) ->
+    Ok(health), Some(_) | Ok(health), None ->
+      Fresh(value: health, read_ms: now_ms)
+    Error(HealthUnreadable(..)), Some(#(value, read_ms)) ->
       judged(value:, read_ms:, now_ms:)
-    Error(Unreadable(reason:)), None -> Never(reason:)
+    Error(HealthUnreadable(reason:, ..)), None -> Never(reason:)
   }
 }
 
 /// A report last changed at `read_ms`: fresh until it has been the same for
 /// `health_stale_after_ms`.
 fn judged(
-  value value: health_report.Report,
+  value value: Health,
   read_ms read_ms: Int,
   now_ms now_ms: Int,
-) -> Section(health_report.Report) {
+) -> Section(Health) {
   use <- bool.guard(
     when: now_ms - read_ms >= health_stale_after_ms,
     return: Stale(value:, cause: Unchanged, read_ms:),
