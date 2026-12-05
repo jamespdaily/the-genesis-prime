@@ -34,7 +34,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
-import genesis_prime/platform/store/store.{HeldReputation}
+import genesis_prime/platform/store/store.{CurrencyChange, HeldReputation}
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/int
@@ -339,8 +339,8 @@ pub fn turn_in_still_logs_the_other_left_out_reward_types_test() -> Nil {
   let ending = " the server does not give; the turn-in goes on without it"
   let cases = [
     #(
-      "type 3, currency 6",
-      with_row(3, 6, 10),
+      "type 3, currency 8, which the client has no CurrencyType row for",
+      with_row(3, 8, 10),
       "a reward of a currency but credits",
     ),
     #("type 5, a new tradeskill", with_row(5, 1, 1), "a tradeskill reward"),
@@ -364,6 +364,16 @@ pub fn turn_in_still_logs_the_other_left_out_reward_types_test() -> Nil {
       as { why <> ": one line, for its own kind" }
     assert string.ends_with(text, kind <> ending) as why
   })
+  {
+    use tables <- support.with_changes(changes: with_row(3, 6, 10))
+    let #(turn_in, effects) =
+      support.asked(scene: support.scene(quest_id: 5859), tables:)
+    assert effects == []
+      as "a type 3 row of currency 6 has no left-out line: the server gives it"
+    assert turn_in.currencies
+      == [CurrencyChange(currency_type_id: 6, held: 0, after: 10)]
+      as "and the turn-in holds its change"
+  }
   {
     use tables <- support.with_changes(changes: with_row(2, 927, 100))
     let #(turn_in, effects) =

@@ -564,6 +564,7 @@ fn items(
       action_sets:,
       credits_held:,
       credits_after:,
+      currencies: _,
       placed:,
       reputations:,
     ) ->

@@ -242,6 +242,7 @@ pub type TurnIn {
     credited: experience.Credited,
     credits_held: Int,
     credits_after: Int,
+    currencies: List(store.CurrencyChange),
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
   )
@@ -618,6 +619,7 @@ fn rewarded(
       credited:,
       credits_held:,
       credits_after:,
+      currencies: [],
       placed:,
       gains: reputation.gains,
     ),
@@ -1190,6 +1192,7 @@ pub fn request(
     action_sets:,
     credits_held: turn_in.credits_held,
     credits_after: turn_in.credits_after,
+    currencies: turn_in.currencies,
     placed: turn_in.placed,
     reputations: reputation_standing.saved(gains: turn_in.gains),
   ))
