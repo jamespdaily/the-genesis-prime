@@ -15569,10 +15569,10 @@ grade = "sure"
 name = "LuaMoneyGetAmount"
 
 ["lua.Money.CodeEnumCurrencyType"]
-statement = "Money.CodeEnumCurrencyType: Credits 1, Renown 2, ElderGems 3, CraftingVouchers 4; the same numbers as CurrencyType ids."
-proof = "Saved C 0x140500a10.c (Money registration): the four names pushed with 1.0, 2.0, 3.0, 4.0. gleam run -m tools/table_rows -- CurrencyType."
+statement = "Money.CodeEnumCurrencyType: Credits 1, Renown 2, ElderGems 3, CraftingVouchers 4, Prestige 5, ShadeSilver 6, Glory 7, ProtoCoins 9, Triploons 10, RedEssence 11, BlueEssence 12, GreenEssence 13, PurpleEssence 14, GroupCurrency 15. Ids 1 to 14 are the same numbers as CurrencyType ids. GroupCurrency 15 is not a CurrencyType row: it is the money type of every account currency (C.R.E.D.D., OmniBits, the four essences and the rest) and of War Coins. Money.CodeEnumGroupCurrencyType has WarCoins 1 and a four-letter name for 0."
+proof = "Saved C 0x140500a10.c (8eb22adb6de47956, Money registration): each name of lines 66 to 183 pushed with its double (Credits 0x3ff0000000000000 = 1.0 ... GroupCurrency 0x402e000000000000 = 15.0); CodeEnumGroupCurrencyType at line 195, the name at 0x140b0fd04 pushed with 0, WarCoins at line 214 with 1.0. gleam run -m tools/table_rows -- CurrencyType. Type 15 for account currencies: Money:SetAccountCurrencyType 0x140502250 and the 0x967 handler 0x140005730 both store 15 as the money type."
 grade = "fairly sure"
-gap = "Read from the saved C; the enum's other entries, if any, are not listed here."
+gap = "Each value's double was read in the saved C, not checked byte by byte in the listing; the name at 0x140b0fd04 was not read."
 
 ["opcode.0xdd.with_0x919"]
 statement = "Sending 0xdd and 0x919 for one gain does not add the amount twice, in either order: 0x919 kind 0 sets the absolute credit total and 0xdd changes no total, it only prints the chat line and adds to LootStack's recent-gains display. Two 0xdd for one gain print two lines and add twice to that display, so one gain takes one 0xdd. No other client path shows a credit gain: 0x919 prints nothing below the cap, Vendor.lua posts nothing to chat on a sale, and the PlayerCurrencyChanged listeners only redraw. The account currency message 0x967 raises its own Currency loot event for the gain (new total minus old, when above), so it needs no 0xdd."
@@ -19051,3 +19051,142 @@ proof = "Saved C 0x14039c1e0.c (hash 6ba38d868f75acff): the word at unit record 
 grade = "fairly sure"
 gap = "The unit+0x18 -> +0x6c word is not named. Creature2.bindPointId sits at row offset 376 (0x178), not 0x6c, so +0x6c is a copied field of the unit's record, not the raw row; its source is not traced."
 name = "CastBindPointSpell"
+
+["opcode.0x967"]
+statement = "Message 0x967 (2407), server to client: one account currency's new total. Body in wire order: the AccountCurrencyType id (5 bits, unsigned), the new total (64 bits), the Signature bonus (64 bits) and a second bonus word (64 bits). The client stores the total as the account's held amount of that currency, the value AccountItemLib.GetAccountCurrency returns. When the new total equals the old one nothing else happens. When it is greater (compared signed), the client raises a Currency loot event for the gain (new total minus old): the chat line 'You receive' with the gain, with the Signature part named when the Signature word is above 0, and with an essence bonus suffix when the computed essence bonus is above 0. The essence bonus is computed from the player's reward property 39 (AccountCurrency) for that currency, applied to the gain less both bonus words, and only when the two bonus words add up to more than 0 and less than the gain; so 0 in both bonus words means no bonus text. A gain of Fortune Coin (5) also starts tutorial 395; a first gain of OmniBits (6) also shows communicator message 7969 (GameFormula 1343). In every case where the total changed, the client raises AccountCurrencyChanged for the in-game UI and the character-select screen. The id is never bounds-checked: an id above 18 writes outside the client's 19 account totals, so the server must send only ids 1 to 18."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 226): id 0x967, record 0x20, reader 0x140082110. Case of HandleMessages0966To0980: 0x1400042f1 to 0x140004306 jmp 0x140005730. See records 0x140082110, 0x140005730 and 0x1403ac0e0. ChatLog.lua lines 743 to 760 (UI/ChatLog/ChatLog.lua): monNew, monSignatureBonus and monEssenceBonus of the Currency loot event. gleam run -m tools/table_rows -- GameFormula 1343 (dataint0 7969); gleam run -m tools/table_rows -- Tutorial 395."
+grade = "fairly sure"
+gap = "The meaning of the fourth word on its own is not read: the client uses it only summed with the Signature word. The name of reward modifier kind 10, the only kind the essence bonus counts, is not read. The communicator call for OmniBits passes arguments the listing does not set right before the call (see 0x140005730)."
+
+["0x140082110"]
+statement = "Reads message 0x967: the AccountCurrencyType id (5 bits, unsigned), then three 64-bit words: the new total, the Signature bonus and a second bonus word."
+proof = "Saved C 0x140082110.c (8eb22adb6de47956): ReadBits32(reader, record, 5) to the record's first word; ReadUint64 0x14006c120 three times to the words at 8, 0x10 and 0x18. ReadBits32 0x14006c090 zero-extends. Registered in 0x14006c290 line 226 with record size 0x20."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "ReadAccountCurrencySet"
+
+["0x140005730"]
+statement = "Handles message 0x967: stores the new total of one account currency, and on a gain raises the Currency loot event, the Fortune Coin tutorial or the first OmniBits communicator message, then AccountCurrencyChanged. Equal totals return at once. With no in-game UI object (at the character-select screen) the loot event and the in-game AccountCurrencyChanged are skipped; the character-select event is still raised. The loot event's three amounts are: the gain, the Signature word, and the essence bonus from 0x1403ac0e0; each a Money of type GroupCurrency 15 naming the account currency."
+proof = "Saved C 0x140005730.c (62cf432bb170fc9e) and query.py decode 0x140005730..0x1400058be: 0x140005754 movsxd rax, [rdx] (the id); 0x14000575a lea rcx, [rcx+rax*8]; 0x140005762 mov rdx, [rcx+0xd0] (old total); 0x140005769 mov [rcx+0xd0], rax (new total); 0x140005774 cmp rdx, r9; 0x140005777 jz 0x140005a69 (equal: return 0); 0x14000577d mov rcx, [0x140c65898]; 0x140005799 jz 0x1400059dd (no game UI); 0x14000579f cmp r9, rdx; 0x1400057a2 jle 0x14000595d (signed); 0x1400057a8 sub r9, rdx (gain); 0x1400057ab mov rdx, [rsi+0x18]; 0x1400057b9 mov rdi, [rsi+0x10]; 0x1400057bd add rdx, rdi (bonus total, the fifth argument); call 0x1403ac0e0 with rcx = game UI + 0x1bf8, r8d = id, r9 = gain; record type 2 at 0x140005815; +0x4d0 = {gain, 0xf, 0, id}, +0x4e8 = {word 0x10, 0xf, 0, id}, +0x500 = {essence bonus, 0xf, 0, id}, +0x4c8 = 0; 0x14000588c call 0x140427fa0 (RaiseChannelUpdateLoot). Id 5: TriggerTutorial with 0x18b at 0x1400058f1. Id 6: GameFormula 0x53f dataint0 to 0x140005951 call 0x14043b7b0 (the 0x757 communicator handler). The account object is the game's 0x15d0 object: receiver 0x140014f10 0x14001559a mov rcx, [r12+0x14d0] then 0x1400155b7 call 0x140003fb0. AccountCurrencyChanged raised through the throttled events of 0x1404218a0 (callback 0x140426b20, string 0x140afeb60), 0x140434560 (callback 0x140435690) and 0x140020730 (callback 0x140023d30, string 0x1409e71d0)."
+grade = "fairly sure"
+gap = "For id 6 the listing does not set the communicator call's first and third arguments right before the call, so which object and flag it passes, and the exact once-only flag, are not traced."
+name = "HandleAccountCurrencySet"
+
+["0x1403ac0e0"]
+statement = "Computes the essence bonus part of an account currency gain. Given the gain, the account currency id and a bonus total, it returns 0 when the bonus total is 0, when the gain is not above it (unsigned), or when the player has no reward property 39 (AccountCurrency) entry for that id. Otherwise, for a float property (value type 0 or 2) it sums, over the entry's modifiers of kind 10, the gain less the bonus total times the modifier's float value, truncated; for an integer property (value type 1) it sums the kind 10 modifiers' integer values."
+proof = "Saved C 0x1403ac0e0.c (8eb22adb6de47956) and query.py decode 0x1403ac0e0..0x1403ac220 and 0x1403ac33f..0x1403ac369: 0x1403ac0e4 mov r11, [rsp+0x30]; 0x1403ac0ec jz (return 0); 0x1403ac0f2 cmp r9, r11; 0x1403ac0f5 jbe (return 0); 0x1403ac0fb mov r10, [rcx+0x8] (the map head); 0x1403ac110 mov ecx, [rax+0x20]; 0x1403ac113 cmp ecx, 0x27; 0x1403ac11a cmp [rax+0x24], r8d; float branch 0x1403ac1a7 sub r9, r11 then cvtsi2ss, mulss [modifier+0xc], cvttss2si per kind 10 modifier; integer branch 0x1403ac350 cmp [rcx], 0xa; 0x1403ac355 mov eax, [rcx+0xc]. The property map is the one message 0x92c fills (record opcode.0x92c); property 39 is AccountCurrency (record AccountItemLib.CodeEnumRewardProperty.names)."
+grade = "fairly sure"
+gap = "The name of modifier kind 10 is not read. Whether the float sum's 2^64 adjustment is ever reached is not read."
+name = "AccountCurrencyEssenceBonus"
+
+["opcode.0x966"]
+statement = "Message 0x966 (2406), server to client: the account's currency totals. Body in wire order: a count (32 bits), then that many entries of an AccountCurrencyType id (5 bits, unsigned) and a total (64 bits). The client stores each total as the held amount, skips ids 1, 2 and 3 (C.R.E.D.D., Realm Transfer, Character Rename Token), raises no loot event, and raises AccountCurrencyChanged for the in-game UI (when it exists) and the character-select screen. The id is not bounds-checked above: an id above 18 writes outside the 19 totals."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 940): id 0x966, record 0x10, reader 0x1400a0430. Case of HandleMessages0966To0980: 0x1400042d7 to 0x1400042ec jmp 0x140005600. See records 0x1400a0430 and 0x140005600."
+grade = "fairly sure"
+gap = "What the client does with ids 1 to 3, if they reach it another way, is not read."
+
+["0x1400a0430"]
+statement = "Reads message 0x966: a count (32 bits), then that many entries of an AccountCurrencyType id (5 bits) and a 64-bit total."
+proof = "Saved C 0x1400a0430.c (8eb22adb6de47956): ReadBits32 32 bits (the count); AllocateMessageSpace 0x1403374e0 with count << 4; per entry ReadBits32 5 bits to the entry's first word and ReadUint64 0x14006c120 to its word at 8."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "ReadAccountCurrencyList"
+
+["0x140005600"]
+statement = "Handles message 0x966: for each entry whose id is not 1, 2 or 3, stores the total as the account's held amount of that currency, then raises AccountCurrencyChanged for the in-game UI (when it exists) and the character-select screen. It raises no loot event."
+proof = "Saved C 0x140005600.c (2580df99bb1ce2aa) and query.py decode: 0x14000562b movsxd rcx, [r10]; 0x14000562e lea eax, [rcx-0x1]; 0x140005631 cmp eax, 0x2; 0x140005634 jbe (skip); 0x14000563a mov [r11+rcx*8+0xd0], rax."
+grade = "fairly sure"
+gap = "Why ids 1 to 3 are skipped is not read in the client."
+name = "HandleAccountCurrencyList"
+
+["0x140003bd0"]
+statement = "Zeroes the account's 19 currency totals (ids 0 to 18). It runs when the account object is built, on login accepted (message 0x591) and when the client returns to the login stage. No call from world entry was found."
+proof = "Saved C 0x140003bd0.c (8eb22adb6de47956): zeroes 0x98 bytes from the object's 0xd0. Callers: 0x140003970 (builds the 0x210-byte account object, stored by 0x14000b690 line 1327), 0x140003ab0, 0x14000b690 and 0x1400114e0. 0x1400114e0 (saved C 8eb22adb6de47956 line 115) is called by 0x1400370d0 line 38 (the 0x591 handler, record opcode.0x591), by 0x140036bf0 line 27 (builds the Login stage) and by 0x140012c10 line 503."
+grade = "fairly sure"
+gap = "0x140012c10 is reached only through data at 0x140b55130 and 0x140dc7eac; when it runs is not read. 0x140003ab0 is not read."
+name = "ResetAccountCurrencies"
+
+["opcode.0x966.order"]
+statement = "When the server sends 0x966 and 0x967. Both login accepted (0x591) and a return to the login stage zero the client's account totals, and 0x967 shows a gain as new total minus the held total. So after each 0x591 the server must send 0x966 with the account's totals before the first 0x967; otherwise the first gain line shows the whole total. The client puts no order between 0x966 and the character list: the character-select screen re-reads PromotionToken on AccountCurrencyChanged, so sending 0x966 right after 0x591 serves that screen. No reset was found at world entry, so a resend there is not needed by the client. 0x966 ignores ids 1 to 3; quest rewards name only ids 6 and 15 to 18."
+proof = "Records 0x140003bd0, 0x140005730 and 0x140005600. UI/PreGame/CharacterSelection/CharacterSelect.lua line 56 (registers AccountCurrencyChanged), line 103 (reads PromotionToken), lines 1130 to 1139 (re-reads it on the event). gleam run -m tools/table_rows -- Quest2Reward quest2RewardTypeId=7 (objectId 6, 15, 16, 17 and 18 only)."
+grade = "fairly sure"
+gap = "When 0x140012c10 runs, and so whether some other client step also zeroes the totals, is not read."
+
+["0x1404e5640"]
+statement = "AccountItemLib.GetAccountCurrency(id): returns a Money of type GroupCurrency 15 naming the id, with the account's held total of that currency, or 0 for an id of 19 or more."
+proof = "Saved C 0x1404e5640.c (8eb22adb6de47956): reads the game's 0x15d0 object at 0xd0 + id x 8 only when id < 0x13; builds Money {amount, 15, 0, id}. Name pairs at 0x140b69960, 0x140b69700 and 0x140b69500 point to 0x1404e5640."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "LuaGetAccountCurrency"
+
+["opcode.0xdd.account_currency"]
+statement = "An account currency gain needs no 0xdd: message 0x967 raises its own Currency loot event. 0xdd cannot name an account currency at all: its type field is 4 bits and it builds a Money of that CurrencyType, never of GroupCurrency 15. The client never sends 0xdd. Which character currency gains retail announced with 0xdd is not in the client."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 line 580): 0xdd, size 0x18, no sizer, no writer, reader 0x140090150. Records opcode.0xdd and 0x140005730."
+grade = "fairly sure"
+gap = "Which gains the server should announce with 0xdd for character currencies is a server rule the client does not hold."
+
+["Quest2Reward.quest2RewardTypeId.10"]
+statement = "Quest rewards of type 10 (rotation essence) reach the reward window as type 7 (account currency). The reward builder drops the type 10 row itself and, for each type 10 row, adds one account currency reward per essence the quest's zone rotation names: idReward the type 10 row's id, eType 7, eAccountCurrencyType the essence's AccountCurrencyType id, nAmount the row's objectAmount times the rotation multiplier, truncated. The rotation comes from the quest's WorldZone rewardRotationContentId: with no zone, a content id of 0 or no rotation data, no type 10 reward is shown. The essence list and multiplier come from GetQuestRotationRewards 0x140638ad0, which needs the server's rotation messages (0x7c8 family, or 0x7ca)."
+proof = "Saved C 0x140665c80.c (02ce70b035ab663d) lines 97 to 110: multiplier defaults to 1.0 (0x140b79ed0); FUN_14024db80 looks up WorldZone (string 'WorldZone' at 0x140a6e3e8) by the Quest2 row's worldZoneId (offset 0x38); 0x140665d74 cmp [0x140c65c20], r12; 0x140665d82 mov edx, [rax+0x24] (rewardRotationContentId); 0x140665d98 mov r8d, [rax] (the Quest2 ID); 0x140665da9 call 0x140638ad0. Type 10 branch: the row collected by FUN_140033260, then goto past the append. Lines 382 and 830: 0x140667790 called with the essence list. gleam run -m tools/table_rows -- Quest2 --columns (worldZoneId offset 56); gleam run -m tools/table_rows -- WorldZone --columns (rewardRotationContentId offset 36)."
+grade = "fairly sure"
+gap = "The rows the builder handles after the expansion (saved C line 833 on, entries of kind 1 from the item list) are not read."
+
+["0x140667790"]
+statement = "Adds the rotation essence rewards to a quest's reward list: for each essence id in the rotation list and each type 10 Quest2Reward row, one entry with idReward the row's id, eType 7, eAccountCurrencyType the essence id and nAmount the row's objectAmount times the multiplier, truncated to an integer."
+proof = "Saved C 0x140667790.c (8eb22adb6de47956): double loop; line 157 stores 0x401c000000000000 (7.0) as eType; nAmount = (double)(int)((float)row.objectAmount * multiplier); eAccountCurrencyType from the list."
+grade = "fairly sure"
+gap = "Read from the saved C; the float conversion of objectAmount was not checked in the listing."
+name = "AppendRotationEssenceRewards"
+
+["0x140638ad0"]
+statement = "Builds a quest's rotation rewards: given a RewardRotationContent id and a quest id, it fills a list of essence AccountCurrencyType ids, a list of RewardRotationItem rows and a multiplier. If the server's per-quest rotation list (messages 0x7c8, 0x7cb, 0x7c9, 0x7c7) holds entries whose content type is that content row's contentTypeEnum and whose second word is the quest id, it uses them: kind 2 names a RewardRotationEssence row, whose accountCurrencyTypeId is added; kind 1 names a RewardRotationItem row; the multiplier is the player's reward property 38 (RotationEssences) value for data 0 times its value for data (content id << 16 | quest id low 16 bits), each 1.0 when absent or not float. Otherwise it uses the content type's rotation from message 0x7ca (asking with 0x7cc when expired): every essence and item entry not yet expired is added, and the multiplier is the product of the unexpired RewardRotationModifier rows with rewardPropertyId 38. It never checks RewardRotationEssence minPlayerLevel or worldDifficultyFlags."
+proof = "Saved C 0x140638ad0.c (8eb22adb6de47956): FUN_14022fb40 looks up RewardRotationContent ('RewardRotationContent' 0x140a6cb30); scan of the reward object 0x140c65c20 list at 0x140 (0x14-byte entries) matching entry[0] to the content row's word at 4 and entry[1] to the quest id; kind byte 2: RewardRotationEssence ('RewardRotationEssence' 0x140a6cba0) row word at 4 appended; kind byte 1: FUN_14022ff80 (RewardRotationItem 0x140a6cb68); property map at the game UI's 0x1c00 (the head of the map at 0x1bf8, as 0x1403ac0fb mov r10, [rcx+0x8] reads) searched for key 0x26 with data 0 and with param_2 << 0x10 | param_3 & 0xffff, value type 0 or 2 read as float. Fallback: FUN_140636c40 (sends 0x7cc via SendRewardRotationRequest when expired) returns the 0x7ca rotation; lists at 0x10 (essence, FUN_1402303c0), 0 (items) and 0x20 (modifiers, 'RewardRotationModifier' 0x140a6cbd8, rows with word at 4 == 0x26 multiply by the float at 0xc), each entry kept only while its FILETIME at 8 is after GetSystemTimeAsFileTime. Callers: 0x140665c80 at 0x140665da9 and 0x1404dd130 at 0x1404dd2a3. Property 38 is RotationEssences (record AccountItemLib.CodeEnumRewardProperty.names). gleam run -m tools/table_rows -- RewardRotationModifier rewardPropertyId=38 (16 rows)."
+grade = "fairly sure"
+gap = "The 0x7ca map is keyed by content id (0x140636c40) and 0x14063a0e0 uses the 0x7c8 entry's second word as that key, while this function compares the same word to the quest id; which one the server's entries hold is open. Lua caller 0x1404dd130 is not read."
+name = "GetQuestRotationRewards"
+
+["opcode.0x7c8"]
+statement = "Message 0x7c8 (1992), server to client: the whole per-quest rotation list. Body in wire order: a count (32 bits), then that many entries of: a RewardRotationContent content type (3 bits), a 32-bit id (compared to the quest id by quest rewards), a 32-bit reward id, a kind (8 bits: 1 item, 2 essence, 3 a third list) and a 32-bit flags value. The client clears its list, stores and sorts the entries, and marks each matching rotation reward when its flags allow (bit 0 for kinds 1 and 3, bit 31 for kind 2). Message 0x7cb adds or updates one entry, 0x7c9 updates the flags of one existing entry, and 0x7c7 removes one; each has the same 0x14-byte entry."
+proof = "Registration in 0x14006c290 (saved C c46bd29540ae9b90 lines 982 to 985): 0x7c8 record 0x10 reader 0x1400a1f80; 0x7cb, 0x7c9 and 0x7c7 record 0x14 reader 0x1400a2040 (0x1400a204b jmp 0x1400a1ee0). Reader 0x1400a1f80 (saved C 8eb22adb6de47956): ReadBits32 32, space count x 0x14, 0x1400a1ee0 per entry. 0x1400a1ee0 (saved C 8eb22adb6de47956): ReadBits32 3, ReadBits32 32, ReadBits32 32, ReadBits8 8, ReadBits32 32. HandleWorldMessage jump table at 0x1403ec719 (jump_tables.read_function on 0x1403ec6a0): entry 0x7c8 to 0x1403f125c (0x1403f125f call 0x140636840), 0x7cb to 0x1403f126b (call 0x1406368d0), 0x7c9 to 0x1403f127a (call 0x1406369c0), 0x7c7 to 0x1403f1289 (call 0x140636ac0). 0x14063a0e0 (saved C 8eb22adb6de47956): kind 1 or 3 mask 1, kind 2 mask 0x80000000; when the flags hold the mask, the 0x7ca rotation entry with that reward id gets its done mark."
+grade = "fairly sure"
+gap = "The meaning of the second word is open (see 0x140638ad0's gap); the third list kind 3 (FUN_140230800) is not named; the done mark's effect in the UI is not read."
+
+["RewardRotationEssence.worldDifficultyFlags"]
+statement = "worldDifficultyFlags is read natively only when the rotation reward list is built for Lua (GameLib.GetRewardRotation and GetRewardRotations): an essence row is listed only if its minPlayerLevel is at most a level the client reads from the player, and its flags hold bit 1 for one difficulty argument (0) or bit 2 for the other. The listed reward is nRewardType 2, strIcon the AccountCurrencyType icon, and monReward a Money of 1 of that account currency. Quest rewards (GetQuestRotationRewards) do not read it. The table has 20 rows, all minPlayerLevel 50; 12 have flags 1 and 8 have flags 2."
+proof = "Saved C 0x140639c80.c (8eb22adb6de47956): compares the row's word at 8 (minPlayerLevel) to the game UI's 0x78 object's word at 0x38; flag bit 1 when param_3 == 0 else bit 2 of the row's word at 0xc; pushes 'nRewardType' 2, 'strIcon' via FUN_1401e87e0 (AccountCurrencyType row, 'AccountCurrencyType' 0x140a69090), 'monReward' Game.Money {1, 0xf, 0, id}. Callers: 0x140634870 (from GetRewardRotation 0x140709210 and 0x140636d10) and 0x140639060 (from 0x14073c340). gleam run -m tools/table_rows -- RewardRotationEssence --columns (minPlayerLevel offset 8, worldDifficultyFlags offset 12) and gleam run -m tools/table_rows -- RewardRotationEssence."
+grade = "fairly sure"
+gap = "Which difficulty each argument value means (normal or veteran), and that the 0x78 object's word is the player's level, are not read."
+
+["0x140639c80"]
+statement = "Adds one RewardRotationEssence row to a Lua rotation reward table when the player's level reaches the row's minPlayerLevel and the row's worldDifficultyFlags hold the bit for the requested difficulty (bit 1 or bit 2); returns 1 when added, else 0."
+proof = "Saved C 0x140639c80.c (8eb22adb6de47956); see record RewardRotationEssence.worldDifficultyFlags."
+grade = "fairly sure"
+gap = "The difficulty argument's meaning and the level source are not read."
+name = "PushRotationEssenceReward"
+
+["Quest2Reward.quest2RewardTypeId.7.id_check"]
+statement = "Neither the reward builder nor the reward windows check that a type 7 reward's AccountCurrencyType id names a row. The builder passes any id below 19 (none at all for 19 or more); Money:SetAccountCurrencyType takes any number. A missing row, such as id 10, would show no name, and its icon lookup returns no string, which GetDenomInfo then reads: the Dialog and QuestLog reward code calls GetDenomInfo, so such a reward would make the client read address 0. The server must never send a type 7 reward with id 10, or an id of a row with no icon. Quest2Reward's ten type 7 rows use only 6 and 15 to 18."
+proof = "Saved C 0x140665c80.c (02ce70b035ab663d) lines 752 to 773: eAccountCurrencyType set only when objectId < 0x13, nAmount = objectAmount. 0x140502250 (saved C 8eb22adb6de47956): sets type 0xf, the word at 0x10 to 0, the word at 0x14 to the argument, no row lookup. 0x1405022c0 (GetDenomInfo, name 0x140b0fcd8 paired with it at 0x140c59890) calls 0x140503600 with the account id. 0x140503600 (saved C e9b6b6af37d00314 line 194) and listing: 0x140503b61 call 0x140505820; 0x140503b6a cmp word ptr [rax], dx with no null test. 0x140505820 (saved C 8eb22adb6de47956) returns 0 when FUN_1401e87e0 finds no AccountCurrencyType row or the row's iconName offset is 0 or past the string area. UI/Dialog/Dialog.lua lines 391 to 395 and 480 to 486, UI/QuestLog/QuestLog.lua lines 1462 to 1466. gleam run -m tools/table_rows -- AccountCurrencyType (no row 10; row 4 iconName empty)."
+grade = "fairly sure"
+gap = "Whether a fault handler around Lua calls turns the read of address 0 into a Lua error rather than a crash is not read. Whether row 4's empty iconName is stored as offset 0 (so it also faults) is not read."
+
+["0x140502250"]
+statement = "Money:SetAccountCurrencyType(id): makes the Money an account currency (type GroupCurrency 15) naming the id, or 0 when the argument is missing. It checks no table row."
+proof = "Saved C 0x140502250.c (8eb22adb6de47956). Name 0x140b0fb90 paired with 0x140502250 at bytes at 0x140c59870."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "LuaMoneySetAccountCurrencyType"
+
+["0x1405022c0"]
+statement = "Money:GetDenomInfo(): returns the Money's denominations as Lua tables, built from its type, group type and account currency id; for an account currency the icon and name come from its AccountCurrencyType row."
+proof = "Saved C 0x1405022c0.c (8eb22adb6de47956): calls 0x140503600 with the type, the words at 0xc and 0x10, and the word at 0x14 as fifth argument, then 0x140505590. Name 0x140b0fcd8 paired with 0x1405022c0 at bytes at 0x140c59890."
+grade = "fairly sure"
+gap = "The fields of each denomination table are not read."
+name = "LuaMoneyGetDenomInfo"
+
+["0x140505820"]
+statement = "Returns an AccountCurrencyType row's icon name, or no string when the row is missing or its icon offset is 0 or out of range."
+proof = "Saved C 0x140505820.c (8eb22adb6de47956): FUN_1401e87e0 (looks up 'AccountCurrencyType' 0x140a69090), the row's 64-bit word at 8 checked against 0 and 0x140c3fe70, added to 0x140c3fe68. gleam run -m tools/table_rows -- AccountCurrencyType --columns (iconName offset 8)."
+grade = "fairly sure"
+gap = "Read from the saved C, not instruction by instruction."
+name = "AccountCurrencyIconName"

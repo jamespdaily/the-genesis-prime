@@ -1275,6 +1275,32 @@ pub fn an_activate_cast_on_a_creature_with_an_open_link_starts_test() -> Nil {
     as "nothing is refused or logged"
 }
 
+/// Creature2 24251, the Exile Mine: no questAnim column, prerequisiteIdAnimState 29979
+/// (type 6 on quest 5595 or quest 5593 not in state 0), activate spell 42303 with cast time
+/// 2000 and maximum range 3.0.
+const the_exile_mine = 24_251
+
+pub fn an_activate_cast_on_the_exile_mine_with_neither_quest_met_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // An empty quest log reads state 0 for quests 5595 and 5593, so Prerequisite 29979 fails and
+  // the client's unit word 0x1900 is 1 (`0x14046c4d0`): it offers nothing
+  // (`0x140479560.anim_state_exit`), so a 0x97 on the mine is a press the client never sends.
+  // `objective_link.of` has the link's own tests; this one is the cast rule's refusal of it.
+  let effects =
+    clicked(
+      creature_id: the_exile_mine,
+      quests: quest_support.view_of(rows: []),
+    )
+  assert support.started_timers(effects:) == [] && support.tells(effects:) == []
+    as "no cast starts"
+  assert support.refusal_results(effects:)
+    == [cast_result.to_value(cast_result.TargetIsNotUseable)]
+    as "the 0x97 is answered as a use of nothing: result 100"
+  let assert [#(LogWarning, line)] = support.logs(effects:)
+    as "the refusal is logged once"
+  assert string.contains(line, "closed")
+}
+
 pub fn a_closed_quest_anim_link_refuses_a_creature_whose_prerequisite_link_is_open_test() -> Nil {
   use <- owned_test.run(10_000)
   // Quest 9110's objective 5 (18164, flags 3) waits for the objectives before it, so the
