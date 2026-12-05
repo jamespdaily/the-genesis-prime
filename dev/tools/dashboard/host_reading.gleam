@@ -18,6 +18,7 @@
 ////   reads every 2 s, so 6 s of silence is three misses.
 //// - A fact never read stays unread, with the reason of the last attempt.
 
+import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
@@ -93,13 +94,16 @@ pub type Report {
     database: Result(Database, Unreadable),
     updater: Result(Updater, Unreadable),
     live_lock: Result(LiveLock, Unreadable),
+    health: Result(health_report.Report, Unreadable),
   )
 }
 
-/// Why a fact is stale: its read failed, or no read has ended for too long.
+/// Why a fact is stale: its read failed, no read has ended for too long, or
+/// (the health report only) the report has not changed for too long.
 pub type Cause {
   ReadFailed(reason: String)
   NoNewReading
+  Unchanged
 }
 
 /// A fact in a reading: never read, read at `read_ms` and fresh as of the
@@ -121,6 +125,7 @@ pub type Reading {
     database: Section(Database),
     updater: Section(Updater),
     live_lock: Section(LiveLock),
+    health: Section(health_report.Report),
   )
 }
 
@@ -156,6 +161,7 @@ pub fn parse(output output: BitArray) -> Result(Report, Unreadable) {
             database: database(lines),
             updater: updater(lines),
             live_lock: live_lock(lines),
+            health: health(lines),
           ))
         }
       }
@@ -395,6 +401,12 @@ fn live_lock(lines: Dict(String, String)) -> Result(LiveLock, Unreadable) {
   }
 }
 
+fn health(
+  _lines: Dict(String, String),
+) -> Result(health_report.Report, Unreadable) {
+  Error(Unreadable("the health report is not read yet"))
+}
+
 // MERGING ---------------------------------------------------------------------
 
 /// What a reading is made from: a report, the reason no report was made, or
@@ -513,6 +525,7 @@ fn merge(
       pick: fn(report: Report) { report.live_lock },
       now_ms:,
     ),
+    health: Never("the health report is not merged yet"),
   )
 }
 

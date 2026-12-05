@@ -9,7 +9,7 @@
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{
   type Ran, type Scene, Answer,
@@ -506,10 +506,157 @@ pub fn state_sh_reports_the_updaters_last_log_line_test() -> Nil {
   })
 }
 
+/// The play sittings the health rows plant: the older folder's name sorts
+/// before the newer one's, as the date-times in them do.
+const older_sitting = "2026-12-04-090000-play-aaaaaaa"
+
+const newer_sitting = "2026-12-05-102458-play-bbbbbbb"
+
+/// A sitting of a live session, not of the play server: its name has no `-play-`.
+const session_sitting = "2026-12-05-110000-session"
+
+fn plant_sittings(
+  scene: Scene,
+  sittings: List(#(String, Option(String))),
+) -> Nil {
+  list.each(sittings, fn(sitting) {
+    support.plant_sitting(scene:, name: sitting.0, health: sitting.1)
+  })
+}
+
+fn health_rows() -> List(Row) {
+  let reads = fn(name, sittings, folder, hex) {
+    Row(..row(name, plant_sittings(_, sittings)), present: [
+      #("health", "read"),
+      #("health_folder", folder),
+      #("health_hex", hex),
+    ])
+  }
+  let missing = fn(name, plant, folder, reason) {
+    Row(
+      ..row(name, plant),
+      present: [#("health", "missing"), #("health_reason", reason)],
+      absent: case folder {
+        Some(_) -> ["health_hex"]
+        None -> ["health_hex", "health_folder"]
+      },
+    )
+  }
+  let no_play_sitting = "no play sitting folder"
+  [
+    reads(
+      "one play sitting with a whole record",
+      [#(newer_sitting, Some("ok 1\n"))],
+      newer_sitting,
+      "6f6b20310a",
+    ),
+    reads(
+      "a record without its final newline: none is added",
+      [#(newer_sitting, Some("ok 1"))],
+      newer_sitting,
+      "6f6b2031",
+    ),
+    reads(
+      "a record with trailing bytes: they are printed",
+      [#(newer_sitting, Some("ok 1\nx"))],
+      newer_sitting,
+      "6f6b20310a78",
+    ),
+    reads("an empty file", [#(newer_sitting, Some(""))], newer_sitting, ""),
+    reads(
+      "a file of 5000 bytes: the first 4096",
+      [#(newer_sitting, Some(string.repeat("a", 5000)))],
+      newer_sitting,
+      string.repeat("61", 4096),
+    ),
+    Row(
+      ..reads(
+        "two sittings, the older folder's file the newer in time",
+        [#(older_sitting, Some("old\n")), #(newer_sitting, Some("new\n"))],
+        newer_sitting,
+        "6e65770a",
+      ),
+      plant: fn(scene) {
+        plant_sittings(scene, [
+          #(older_sitting, Some("old\n")),
+          #(newer_sitting, Some("new\n")),
+        ])
+        support.make_young(support.sitting_health_path(
+          scene:,
+          name: older_sitting,
+        ))
+        support.make_old(support.sitting_health_path(
+          scene:,
+          name: newer_sitting,
+        ))
+      },
+    ),
+    missing(
+      "the newer folder has no health.rec: the older folder's record is not printed",
+      plant_sittings(_, [
+        #(older_sitting, Some("old\n")),
+        #(newer_sitting, None),
+      ]),
+      Some(newer_sitting),
+      "no health.rec in " <> newer_sitting,
+    ),
+    reads(
+      "a newer folder that is not a play sitting is passed over",
+      [#(older_sitting, Some("old\n")), #(session_sitting, Some("live\n"))],
+      older_sitting,
+      "6f6c640a",
+    ),
+    missing("no sittings folder", fn(_) { Nil }, None, no_play_sitting),
+    missing(
+      "a sittings folder with no play sitting",
+      plant_sittings(_, [#(session_sitting, Some("live\n"))]),
+      None,
+      no_play_sitting,
+    ),
+    Row(
+      ..reads(
+        "the Podman machine is down: the health lines are still printed",
+        [#(newer_sitting, Some("ok 1\n"))],
+        newer_sitting,
+        "6f6b20310a",
+      ),
+      no_calls: ["container", "exec", "lsof"],
+    ),
+  ]
+}
+
+pub fn state_sh_prints_the_newest_play_sittings_health_file_whole_as_hex_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(health_rows(), check_row(_, machine_down))
+
+  // A file the script cannot read is a fact that could not be read, not a failed
+  // run: the other facts are still printed and the script ends with status 0.
+  use scene <- support.with_scene
+  machine_down(scene)
+  support.plant_sitting(scene:, name: newer_sitting, health: Some("ok 1\n"))
+  let assert Ok(Nil) =
+    simplifile.set_permissions_octal(
+      support.sitting_health_path(scene:, name: newer_sitting),
+      0o000,
+    )
+  let ran = run_state(scene, [])
+  let report = support.report(ran)
+  assert ran.status == 0 as { "the script ended: " <> ran.output }
+  assert dict.get(report, "health") == Ok("unreadable") as ran.output
+  assert dict.get(report, "health_folder") == Ok(newer_sitting) as ran.output
+  assert dict.get(report, "health_reason")
+    == Ok("health.rec in " <> newer_sitting <> " could not be read")
+    as ran.output
+  assert dict.get(report, "health_hex") == Error(Nil)
+    as { "no bytes of a file that could not be read: " <> ran.output }
+  assert dict.get(report, "held") == Ok("no") as ran.output
+  assert dict.has_key(report, "updater_last_line") as ran.output
+}
+
 const every_key = [
   "machine", "server", "server_revision", "server_address", "database",
   "database_ready", "game_connections", "held", "update_lock", "live_lock",
-  "updater_last_line",
+  "updater_last_line", "health",
 ]
 
 pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {

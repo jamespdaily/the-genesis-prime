@@ -507,6 +507,27 @@ pub fn plant_home_file(
   Nil
 }
 
+/// Plants the folder `name` under the home's `sittings`, with its `health.rec`
+/// holding `health` when there is some.
+pub fn plant_sitting(
+  scene scene: Scene,
+  name name: String,
+  health health: Option(String),
+) -> Nil {
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(scene.home <> "/sittings/" <> name)
+  case health {
+    Some(text) ->
+      plant_home_file(scene:, name: "sittings/" <> name <> "/health.rec", text:)
+    None -> Nil
+  }
+}
+
+/// The path of the `health.rec` of the sitting folder `name`.
+pub fn sitting_health_path(scene scene: Scene, name name: String) -> String {
+  scene.home <> "/sittings/" <> name <> "/health.rec"
+}
+
 /// The hold the way `stop.sh --hold` makes it.
 pub fn plant_hold(scene: Scene) -> Nil {
   plant_home_file(scene:, name: "play-service/held", text: "")

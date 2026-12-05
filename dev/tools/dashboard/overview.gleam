@@ -350,6 +350,7 @@ fn stale_words(cause: host_reading.Cause, age_ms: Int) -> String {
     host_reading.ReadFailed(reason:) -> reason
     host_reading.NoNewReading ->
       "no new reading for " <> int.to_string(int.max(0, age_ms) / 1000) <> " s"
+    host_reading.Unchanged -> "the report has not changed"
   }
   "stale " <> age <> ": " <> reason
 }
