@@ -315,9 +315,11 @@ pub fn ended_status(folder: String) -> Result(Int, Nil) {
   |> result.try(int.parse)
 }
 
-/// Whether the launcher's process has ended, by its `ended` file in the run's folder.
+/// Whether the launcher's process has ended: its `ended` file holds a status. The process
+/// creates the file and only then writes the status (`simplifile.write`), so a file that
+/// exists is not yet the end; a reader that took it so read an empty status.
 pub fn has_ended(folder: String) -> Bool {
-  result.unwrap(simplifile.is_file(folder <> "/ended"), False)
+  result.is_ok(ended_status(folder))
 }
 
 /// Runs the launcher as `run_until` does and ends it with the live lock (it stops its bots
