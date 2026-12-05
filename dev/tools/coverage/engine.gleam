@@ -231,8 +231,9 @@ fn quest_objectives() -> EngineDeclaration {
 
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
-/// rewards (`0x140551ac0`). Items (type 1) and credits (type 3, currency 1) are given by the
-/// turn-in (genesis_prime/character/quest/quest_turn_in).
+/// rewards (`0x140551ac0`). Items (type 1), reputation (type 2) and money (type 3, every
+/// currency the CurrencyType table has a row for) are given by the turn-in
+/// (genesis_prime/character/quest/quest_turn_in).
 fn quest_rewards() -> EngineDeclaration {
   let not_given = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
@@ -250,12 +251,7 @@ fn quest_rewards() -> EngineDeclaration {
       },
     ),
     handled: Listed(ids: [1, 2, 3]),
-    partial: [
-      not_given(
-        3,
-        "rows of a currency but credits (objectId other than 1), which no turn-in gives",
-      ),
-    ],
+    partial: [],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [

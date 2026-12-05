@@ -1071,10 +1071,13 @@ pub fn full_inventory_answers_inventory_full_test() -> Nil {
 
 pub fn left_out_reward_kinds_are_logged_once_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Quest 9578 has a currency 6 row (10) and the item 49083; a reputation faction is
+  // Quest 9578 has a currency 6 row (10) and the item 49083. The currency row is changed to
+  // currency 8, which the client has no CurrencyType row for, so the server leaves it out
+  // (a row of currency 6 is given: quest_currency_reward_test). A reputation faction is
   // added to its row, which the server gives and so does not log.
   use tables <- support.with_changes(changes: [
     support.receiving(9578),
+    #("Quest2Reward", 6707, [#("objectId", Integer(8))]),
     #("Quest2", 9578, [#("faction2IdRewardReputation00", Integer(609))]),
   ])
   let scene =
@@ -1093,6 +1096,7 @@ pub fn left_out_reward_kinds_are_logged_once_test() -> Nil {
     as "the experience is paid: 242"
   assert turn_in.credits_after == 121
     as "the credits are paid: trunc(12 ^ 1.93 x 1 + 0.5)"
+  assert turn_in.currencies == [] as "the row of currency 8 gives no change"
   let texts =
     list.map(effects, fn(effect) {
       let assert Log(level: LogWarning, text:) = effect
