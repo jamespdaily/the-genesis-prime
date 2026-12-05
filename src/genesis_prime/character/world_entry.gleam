@@ -664,7 +664,7 @@ pub fn loaded(
         schematics:,
         reward_tracks:,
         bind_point_id:,
-        account_currencies: _,
+        account_currencies: held_account_currencies,
       )
     ->
       Ok(case character.place {
@@ -699,7 +699,9 @@ pub fn loaded(
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
-                    account_currencies: account_currency.from_held(held: []),
+                    account_currencies: account_currency.from_held(
+                      held: held_account_currencies,
+                    ),
                     quests: log,
                     lost:,
                     action_sets:,
@@ -723,7 +725,9 @@ pub fn loaded(
                     unset:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
-                    account_currencies: account_currency.from_held(held: []),
+                    account_currencies: account_currency.from_held(
+                      held: held_account_currencies,
+                    ),
                     quests: log,
                     lost:,
                     action_sets:,

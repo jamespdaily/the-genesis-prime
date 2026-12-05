@@ -8959,8 +8959,8 @@ fn login_account_currencies(
   #(store.session_epoch_number(session_epoch), account_currencies)
 }
 
-/// A turn-in of the quest 1001 that holds the credits at `credits` and adds these account
-/// currency amounts, with the stacks `placed` made.
+/// A turn-in of the quest 1001 that holds the credits at `credits`, leaves them at
+/// `credits_after` and adds these account currency amounts, with the stacks `placed` made.
 fn turn_in_account_currencies(
   store store: Store,
   account account: AccountId,
@@ -8968,6 +8968,7 @@ fn turn_in_account_currencies(
   epoch epoch: Int,
   sequence sequence: Int,
   credits credits: Int,
+  credits_after credits_after: Int,
   placed placed: List(store.Placed),
   adds adds: List(#(Int, Int)),
 ) -> store.Answer {
@@ -8980,7 +8981,7 @@ fn turn_in_account_currencies(
     quests: [completed_quest(1001)],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     credits_held: credits,
-    credits_after: credits,
+    credits_after:,
     currencies: [],
     placed:,
     reputations: [],
@@ -9018,6 +9019,7 @@ pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
       epoch:,
       sequence: 1,
       credits: 1000,
+      credits_after: 1145,
       placed: two_made(bag_index: 5),
       adds: [#(6, 1), #(15, 100)],
     )
@@ -9038,6 +9040,7 @@ pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
       epoch:,
       sequence: 1,
       credits: 1145,
+      credits_after: 1145,
       placed: [],
       adds: [#(6, 4)],
     )
@@ -9052,6 +9055,7 @@ pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
       epoch:,
       sequence: 2,
       credits: 1145,
+      credits_after: 1145,
       placed: [],
       adds: [],
     )
@@ -9085,6 +9089,7 @@ pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_
       epoch:,
       sequence: 1,
       credits: 1000,
+      credits_after: 1000,
       placed: [],
       adds: [#(6, 2)],
     )
@@ -9103,6 +9108,7 @@ pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_
       epoch: other_epoch,
       sequence: 1,
       credits: 0,
+      credits_after: 0,
       placed: [],
       adds: [#(6, 3)],
     )
@@ -9117,6 +9123,7 @@ pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_
       epoch:,
       sequence: 1,
       credits: 1000,
+      credits_after: 1000,
       placed: [],
       adds: [#(6, 1)],
     )
@@ -9142,6 +9149,7 @@ pub fn a_refused_turn_in_adds_nothing_to_the_account_total_test() -> Nil {
       epoch:,
       sequence:,
       credits: 1000,
+      credits_after: 1000,
       placed:,
       adds:,
     )
@@ -9210,6 +9218,7 @@ pub fn two_characters_of_one_account_share_one_account_total_test() -> Nil {
       epoch:,
       sequence: 1,
       credits: 1000,
+      credits_after: 1000,
       placed: [],
       adds: [#(6, 2), #(15, 100)],
     )
@@ -9226,6 +9235,7 @@ pub fn two_characters_of_one_account_share_one_account_total_test() -> Nil {
       epoch:,
       sequence: 1,
       credits: 0,
+      credits_after: 0,
       placed: [],
       adds: [#(6, 1)],
     )
@@ -9263,6 +9273,7 @@ pub fn the_character_load_returns_the_account_totals_test() -> Nil {
       epoch:,
       sequence: 1,
       credits: 1000,
+      credits_after: 1000,
       placed: [],
       adds: [#(18, 5000), #(6, 1), #(15, 100)],
     )
