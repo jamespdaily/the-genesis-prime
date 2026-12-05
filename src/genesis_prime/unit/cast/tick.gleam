@@ -1626,8 +1626,10 @@ pub fn finished_effects(cast_id cast_id: Int) -> List(Effect) {
 /// 0 to 6; the getter type 71 and 73 call is not read case by case, so the same
 /// mapping is taken for it). A slot the class does not hold is no vital, so a
 /// prerequisite of it is not read. The same slot is the resource slot a type 64 condition
-/// names by its number, and every other slot reads 0.0 as the client's unit holds it
-/// (`class_resource`, `0x140454380`). A player holds no difficulty. The caster stands on
+/// names by its number, and every other slot reads 0.0 (`class_resource`, `0x140454380`).
+/// The client's unit holds real values in slot 0 (the sprint energy) and slot 7 (the dash
+/// energy); costs and caster requirements read them, but prerequisites are not given them
+/// yet. A player holds no difficulty. The caster stands on
 /// its own point, facing its own yaw, for both units of a type 108 condition
 /// (`Spell4Effects.prerequisiteIdTargetApply`: the caster is both units of a caster-side
 /// check).

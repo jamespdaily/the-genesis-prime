@@ -23,17 +23,20 @@
 ////                                         an Engineer above 0: StartTimer(empty_timer, 5000)
 //// a dash (slot 7, genesis_prime/unit/movement/dash) ─▶ pay ─▶ Changed(7, value) ─▶ 0x935 of stat 9; below the maximum: StartTimer(dash_timer, 250)
 //// dash_timer ─▶ + 6.25 x property 39, clamped to the maximum (property 38) ─▶ Changed; below it again ─▶ StartTimer(dash_timer)
+//// a cost of slot 0 (genesis_prime/shared/spell/spell_plan `SlotCost`) ─▶ pay ─▶ Changed(0, value) ─▶ 0x935 of stat 2; below the maximum: StartTimer(sprint_timer, 250)
+//// sprint_timer ─▶ + 12.5 x property 16, clamped to the maximum (property 9) ─▶ Changed; below it again ─▶ StartTimer(sprint_timer)
 //// the combat flag sets ─▶ CancelTimer(refill_timer), CancelTimer(empty_timer)
 //// refill_timer ─▶ the slot at its max ─▶ Changed
 //// empty_timer ─▶ the slot at 0 ─▶ Changed
-//// died ─▶ every timer cancelled;  came_back ─▶ the slot at its start, Focus at its pool, the dash energy at its maximum ─▶ Changed when they moved
-//// the player's properties change (genesis_prime/shared/unit/unit_properties) ─▶ properties_followed: Focus's pool and numbers, the dash energy's maximum and factor
+//// died ─▶ every timer cancelled;  came_back ─▶ the slot at its start, Focus at its pool, the dash and sprint energy at their maximum ─▶ Changed when they moved
+//// the player's properties change (genesis_prime/shared/unit/unit_properties) ─▶ properties_followed: Focus's pool and numbers, the dash and sprint energy's maximum and factor
 //// ```
 ////
 //// - **The slot** a class's resource lives in is the one its bar reads: 1 for the
 ////   Warrior, Engineer, Esper and Medic, 3 for the Stalker, 4 for the Spellslinger
 ////   (`0x14064fdb0`). A slot the class does not hold stays 0 with a maximum of 0
-////   (`0x140454380`, `UnitProperty2.ResourceMax_0`).
+////   (`0x140454380`, `UnitProperty2.ResourceMax_0`), except slots 0 and 7, which every
+////   player holds as the sprint and the dash energy (below).
 //// - **The start** is the client's text: the Medic's, Stalker's and Spellslinger's
 ////   start full, the Warrior's, Engineer's and Esper's empty
 ////   (`LocalizedEnum.CRB_StalkerResource`).
@@ -79,16 +82,23 @@
 ////   pool x the share x the tick (genesis_prime/shared/combat/focus), on `focus_timer`, which runs
 ////   exactly while the pool is below its maximum and the player lives. A class that holds
 ////   no Focus holds 0 of it with a maximum of 0 and ignores a payment of it.
-//// - **Dash energy** is a third pool held beside the class slot and Focus by every class, as
-////   slot 7: stat 9 of the player's unit and 0x935 (`ApplyUnitStat` 0x1403d9a60 case 9), with
-////   its maximum the player's property 38 (at least 0) and its refill factor property 39
-////   (`UnitProperty2.ResourceMax_7.dash`). Each dash pays 100 of it (genesis_prime/unit/movement/dash).
-////   It starts full at the maximum the 0x262 lists (`dash_maximum`, 200), refills
-////   `dash_refill_per_second` in `dash_tick_ms` ticks times the factor (both guesses: no
-////   client table holds a rate), on `dash_timer`, which runs exactly while the player lives,
-////   the energy is below its maximum and the factor is above 0. A change of either property
-////   follows (`properties_followed`): a lowered maximum clamps the energy, a maximum of 0
-////   empties it. Coming back fills it, as health and shield come back full (the server's
+//// - **Dash energy and sprint energy** are two more pools held beside the class slot and
+////   Focus by every class, one meter built twice (`Meter`): the dash as slot 7, stat 9 of the
+////   player's unit and 0x935 (`ApplyUnitStat` 0x1403d9a60 case 9), with its maximum the
+////   player's property 38 (at least 0) and its refill factor property 39
+////   (`UnitProperty2.ResourceMax_7.dash`); the sprint as slot 0, stat 2 (case 2), with its
+////   maximum property 9 and its refill factor property 16 (`UnitProperty2.ResourceMax_0`,
+////   `ResourceRegenMultiplier_0`). No class holds slot 0 as its own, so a payment or gain of
+////   slot 0 is the sprint's. Each dash pays 100 of the dash energy
+////   (genesis_prime/unit/movement/dash); a cost of type 5 reads slot 0 (`CheckInnateCost`
+////   0x1403b3320, `spell_plan.slot_of`), which Spell4 1316 sets at 25.
+////   Each starts full at the maximum the 0x262 lists (`dash_maximum`, 200; `sprint_maximum`,
+////   1000, a guess), refills `dash_refill_per_second` or `sprint_refill_per_second` in
+////   `dash_tick_ms` or `sprint_tick_ms` ticks times the factor (all guesses: no client table
+////   holds a rate), on `dash_timer` or `sprint_timer`, which runs exactly while the player
+////   lives, the energy is below its maximum and the factor is above 0. A change of either
+////   property follows (`properties_followed`): a lowered maximum clamps the energy, a maximum
+////   of 0 empties it. Coming back fills it, as health and shield come back full (the server's
 ////   choice).
 //// - **Death** stops every timer; **coming back** sets the slot to its start (the
 ////   server's choice, as health and shield come back full). The resources are not
@@ -98,7 +108,7 @@ import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/class
-import genesis_prime/data/table/id.{type ClassId, ClassId}
+import genesis_prime/data/table/id.{type ClassId, type UnitProperty2Id, ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/focus
@@ -452,16 +462,27 @@ pub opaque type Resources {
     running: Set(TimerId),
     /// The Focus held; none for a class that holds none.
     focus: Option(Pool),
-    /// The dash energy held, slot 7.
-    dash: DashEnergy,
+    /// The dash energy (slot 7) and the sprint energy (slot 0), in timer-id order.
+    meters: List(Meter),
   )
 }
 
-/// The dash energy held, resource slot 7 (stat 9), whatever the class: its value, its
-/// maximum (the player's property 38, at least 0) and the factor the refill is
-/// multiplied by (property 39).
-type DashEnergy {
-  DashEnergy(value: Float, maximum: Float, refill_factor: Float)
+/// An energy every player holds whatever its class, apart from the class's own slot: the
+/// slot it is reached as, the timer and the numbers of its refill, the properties that give
+/// its maximum (at least 0) and the factor the refill is multiplied by, and its value now.
+/// The dash energy and the sprint energy are two of them, one rule serving both.
+type Meter {
+  Meter(
+    slot: Int,
+    timer: TimerId,
+    per_second: Float,
+    tick_ms: Int,
+    maximum_property: UnitProperty2Id,
+    factor_property: UnitProperty2Id,
+    value: Float,
+    maximum: Float,
+    refill_factor: Float,
+  )
 }
 
 /// The Focus held now, the numbers its rules read and the formulas it reads them through.
@@ -524,6 +545,12 @@ pub const focus_timer = TimerId(14)
 /// The timer of the dash energy's refill.
 pub const dash_timer = TimerId(15)
 
+/// The timer of the sprint energy's refill.
+pub const sprint_timer = TimerId(16)
+
+/// The resource slot of the sprint energy: stat 2 (`opcode.0x935`).
+pub const sprint_slot = 0
+
 /// The resource slot of the dash energy: stat 9 (`opcode.0x15c`).
 pub const dash_slot = 7
 
@@ -546,6 +573,51 @@ const dash_tick_ms = 250
 /// above 0.
 pub const dash_refill_factor = 1.0
 
+/// The sprint energy a new player holds and the maximum its 0x262 lists as property 9: a
+/// guess, since no client table holds a value for it (its default is 0), the same 1000 as
+/// the maximum of a class's own bar.
+pub const sprint_maximum = 1000.0
+
+/// The sprint energy's refill in points a second, before property 16's factor: a guess, as
+/// the maximum is, so that an empty one fills in 20 seconds.
+const sprint_refill_per_second = 50.0
+
+/// The time between ticks of the sprint energy's refill: a guess, the dash's.
+const sprint_tick_ms = 250
+
+/// What a new player's property 16 is, the factor the sprint refill is multiplied by: a
+/// guess of 1, since the client's default (UnitProperty2 16 defaultValue 0.0) would stop the
+/// refill. Spell4 1316's effect 1923 sets it to x0 while the sprint runs.
+pub const sprint_refill_factor = 1.0
+
+/// The dash energy before its maximum and value are read from the player's properties.
+const dash_meter =
+  Meter(
+    slot: dash_slot,
+    timer: dash_timer,
+    per_second: dash_refill_per_second,
+    tick_ms: dash_tick_ms,
+    maximum_property: unit_properties.dash_maximum,
+    factor_property: unit_properties.dash_refill_multiplier,
+    value: 0.0,
+    maximum: 0.0,
+    refill_factor: 0.0,
+  )
+
+/// The sprint energy before its maximum and value are read from the player's properties.
+const sprint_meter =
+  Meter(
+    slot: sprint_slot,
+    timer: sprint_timer,
+    per_second: sprint_refill_per_second,
+    tick_ms: sprint_tick_ms,
+    maximum_property: unit_properties.sprint_maximum,
+    factor_property: unit_properties.sprint_refill_multiplier,
+    value: 0.0,
+    maximum: 0.0,
+    refill_factor: 0.0,
+  )
+
 /// Every timer of this rule, in timer-id order.
 const timers = [
   regen_timer,
@@ -554,6 +626,7 @@ const timers = [
   empty_timer,
   focus_timer,
   dash_timer,
+  sprint_timer,
 ]
 
 /// Whether the timer is one of this rule's, for the connection to hand it to
@@ -600,29 +673,61 @@ pub fn new(
       }
       None -> None
     },
-    dash: dash_of(properties:),
+    meters: list.map([dash_meter, sprint_meter], fn(meter) {
+      let meter = numbered(meter:, properties:)
+      Meter(..meter, value: float32.rounded(meter.maximum))
+    }),
   )
 }
 
-/// The dash energy of a player entering with these properties: full.
-fn dash_of(properties properties: Properties) -> DashEnergy {
-  let energy = dash_numbers(properties:)
-  DashEnergy(..energy, value: float32.rounded(energy.maximum))
-}
-
-/// The dash energy's maximum and refill factor from the properties, with the value 0.
-fn dash_numbers(properties properties: Properties) -> DashEnergy {
-  DashEnergy(
-    value: 0.0,
+/// The meter taking the maximum and refill factor of the player's properties.
+fn numbered(meter meter: Meter, properties properties: Properties) -> Meter {
+  Meter(
+    ..meter,
     maximum: float.max(
       0.0,
-      unit_properties.value(properties:, property: unit_properties.dash_maximum),
+      unit_properties.value(properties:, property: meter.maximum_property),
     ),
     refill_factor: unit_properties.value(
       properties:,
-      property: unit_properties.dash_refill_multiplier,
+      property: meter.factor_property,
     ),
   )
+}
+
+/// The meter of the resource slot `slot`: none for a slot that is not the dash's or the
+/// sprint's.
+fn meter_at(
+  resources resources: Resources,
+  slot slot: Int,
+) -> Result(Meter, Nil) {
+  list.find(resources.meters, fn(meter) { meter.slot == slot })
+}
+
+/// The resources with the meter in place of the one of its slot.
+fn with_meter(resources resources: Resources, meter meter: Meter) -> Resources {
+  Resources(
+    ..resources,
+    meters: list.map(resources.meters, fn(held) {
+      case held.slot == meter.slot {
+        True -> meter
+        False -> held
+      }
+    }),
+  )
+}
+
+/// Each meter taken in turn by `step`, which changes its own meter alone, the effects
+/// joined in the meters' order.
+fn each_meter(
+  resources resources: Resources,
+  step step: fn(Resources, Meter) -> #(Resources, List(Effect)),
+) -> #(Resources, List(Effect)) {
+  list.fold(resources.meters, #(resources, []), fn(so_far, meter) {
+    let #(resources, effects) = so_far
+    let #(resources, more) = step(resources, meter)
+    #(resources, list.append(effects, more))
+  })
 }
 
 /// The base pool of Focus the class holds, in points: what the worn items add to,
@@ -669,26 +774,36 @@ pub fn slot(resources resources: Resources) -> Int {
   resources.resource.slot
 }
 
-/// The value of the resource slot `slot`: 0 for one the class does not hold.
+/// The value of the resource slot `slot`: 0 for one the player does not hold.
 pub fn value(resources resources: Resources, slot slot: Int) -> Float {
   use <- bool.guard(when: slot == focus_slot, return: case resources.focus {
     Some(pool) -> pool.value
     None -> 0.0
   })
-  use <- bool.guard(when: slot == dash_slot, return: resources.dash.value)
-  use <- bool.guard(when: slot != resources.resource.slot, return: 0.0)
-  resources.value
+  case meter_at(resources:, slot:) {
+    Ok(meter) -> meter.value
+    Error(Nil) ->
+      case slot == resources.resource.slot {
+        True -> resources.value
+        False -> 0.0
+      }
+  }
 }
 
-/// The maximum of the resource slot `slot`: 0 for one the class does not hold.
+/// The maximum of the resource slot `slot`: 0 for one the player does not hold.
 pub fn max(resources resources: Resources, slot slot: Int) -> Float {
   use <- bool.guard(when: slot == focus_slot, return: case resources.focus {
     Some(pool) -> pool.numbers.maximum
     None -> 0.0
   })
-  use <- bool.guard(when: slot == dash_slot, return: resources.dash.maximum)
-  use <- bool.guard(when: slot != resources.resource.slot, return: 0.0)
-  resources.resource.max
+  case meter_at(resources:, slot:) {
+    Ok(meter) -> meter.maximum
+    Error(Nil) ->
+      case slot == resources.resource.slot {
+        True -> resources.resource.max
+        False -> 0.0
+      }
+  }
 }
 
 /// The slots of the class that name the vital, in slot order
@@ -776,19 +891,23 @@ pub fn paid(
 ) -> Resources {
   list.fold(payments, resources, fn(resources, payment) {
     let points = int.to_float(int.absolute_value(payment.amount))
-    case payment.slot == resources.resource.slot, payment.slot == focus_slot {
-      _, _ if payment.slot == dash_slot ->
-        Resources(
-          ..resources,
-          dash: DashEnergy(
-            ..resources.dash,
+    case
+      meter_at(resources:, slot: payment.slot),
+      payment.slot == resources.resource.slot,
+      payment.slot == focus_slot
+    {
+      Ok(meter), _, _ ->
+        with_meter(
+          resources:,
+          meter: Meter(
+            ..meter,
             value: clamped_to(
-              value: resources.dash.value -. points,
-              maximum: resources.dash.maximum,
+              value: meter.value -. points,
+              maximum: meter.maximum,
             ),
           ),
         )
-      True, _ ->
+      Error(Nil), True, _ ->
         Resources(
           ..resources,
           value: clamped_to(
@@ -796,7 +915,7 @@ pub fn paid(
             maximum: resources.resource.max,
           ),
         )
-      False, True ->
+      Error(Nil), False, True ->
         case resources.focus {
           Some(pool) ->
             Resources(
@@ -813,13 +932,13 @@ pub fn paid(
             )
           None -> resources
         }
-      False, False -> resources
+      Error(Nil), False, False -> resources
     }
   })
 }
 
-/// The payments taken: a change for each one of the class's slot, of Focus or of the dash
-/// energy, then the timers a pool below its maximum starts.
+/// The payments taken: a change for each one of the class's slot, of Focus, of the dash
+/// energy or of the sprint energy, then the timers a pool below its maximum starts.
 pub fn pay(
   resources resources: Resources,
   payments payments: List(Payment),
@@ -829,7 +948,7 @@ pub fn pay(
       let #(resources, changes) = so_far
       case
         payment.slot == resources.resource.slot
-        || payment.slot == dash_slot
+        || result.is_ok(meter_at(resources:, slot: payment.slot))
         || { payment.slot == focus_slot && option.is_some(resources.focus) }
       {
         False -> so_far
@@ -847,20 +966,22 @@ pub fn pay(
     })
   let #(resources, timers) = refills(resources:)
   let #(resources, focus_timers) = focus_refills(resources:)
-  let #(resources, dash_timers) = dash_refills(resources:)
+  let #(resources, meter_timers) = each_meter(resources:, step: meter_refills)
   #(
     resources,
-    list.flatten([list.reverse(changes), timers, focus_timers, dash_timers]),
+    list.flatten([list.reverse(changes), timers, focus_timers, meter_timers]),
   )
 }
 
 /// The gains of a go, each applied in the order given and clamped to [0, max] where it
 /// lands: the class slot's (a `Gain` of its slot, or a `ClassVitalGain` of the vital the
 /// class's slot names) and Focus's (a `Gain` of `focus_slot`, or a `FocusShare` of the
-/// maximum). The effects are a change for each slot gain that moved it, then one for each
-/// Focus gain that moved it, then the drain's wait restarted for a class that drains and
-/// whose slot a gain landed in, then the timers a living slot and the Focus pool need. A
-/// gain the class does not hold, and every gain of a dead player, changes nothing.
+/// maximum), and the dash energy's and the sprint energy's (a `Gain` of their slots). The
+/// effects are a change for each slot gain that moved it, then one for each Focus gain that
+/// moved it and each dash or sprint gain that moved it, then the drain's wait restarted for a
+/// class that drains and whose slot a gain landed in, then the timers a living slot, the
+/// Focus pool and the two energies need. A gain the player does not hold, and every gain of
+/// a dead player, changes nothing.
 pub fn gain(
   resources resources: Resources,
   gains gains: List(Gain),
@@ -893,8 +1014,18 @@ pub fn gain(
         }
       })
   }
+  let meter_gains =
+    list.filter_map(gains, fn(gain) {
+      case gain {
+        Gain(slot:, amount:) ->
+          meter_at(resources:, slot:)
+          |> result.map(fn(_) { #(slot, amount) })
+        ClassVitalGain(..) | FocusShare(..) -> Error(Nil)
+      }
+    })
   use <- bool.guard(
-    when: !resources.alive || { slot_amounts == [] && focus_gains == [] },
+    when: !resources.alive
+      || { slot_amounts == [] && focus_gains == [] && meter_gains == [] },
     return: #(resources, []),
   )
   let #(resources, slot_changes) =
@@ -940,6 +1071,25 @@ pub fn gain(
         }
       }
     })
+  let #(resources, meter_changes) =
+    list.fold(meter_gains, #(resources, []), fn(so_far, gain) {
+      let #(resources, changes) = so_far
+      let #(slot, amount) = gain
+      case meter_at(resources:, slot:) {
+        Error(Nil) -> so_far
+        Ok(meter) -> {
+          let next =
+            clamped_to(
+              value: meter.value +. int.to_float(amount),
+              maximum: meter.maximum,
+            )
+          #(
+            with_meter(resources:, meter: Meter(..meter, value: next)),
+            list.append(moved(slot:, from: meter.value, to: next), changes),
+          )
+        }
+      }
+    })
   let #(resources, drain, timers) = case slot_amounts {
     [] -> #(resources, [], [])
     [_, ..] -> {
@@ -964,14 +1114,20 @@ pub fn gain(
     [] -> #(resources, [])
     [_, ..] -> focus_refills(resources:)
   }
+  let #(resources, meter_timers) = case meter_gains {
+    [] -> #(resources, [])
+    [_, ..] -> each_meter(resources:, step: meter_refills)
+  }
   #(
     resources,
     list.flatten([
       list.reverse(slot_changes),
       list.reverse(focus_changes),
+      list.reverse(meter_changes),
       drain,
       timers,
       focus_timers,
+      meter_timers,
     ]),
   )
 }
@@ -1026,8 +1182,8 @@ fn started(
 }
 
 /// A timer of the rule fired: a tick of the refill over time, the Medic's refill, a
-/// tick of the Warrior's drain, the Esper's empty, or a tick of Focus's or the dash energy's
-/// refill. A timer that fires after its
+/// tick of the Warrior's drain, the Esper's empty, or a tick of Focus's, the dash energy's
+/// or the sprint energy's refill. A timer that fires after its
 /// cancel, or after death, changes nothing.
 pub fn timer_fired(
   resources resources: Resources,
@@ -1042,7 +1198,18 @@ pub fn timer_fired(
     when: timer == focus_timer,
     return: focus_ticked(resources:),
   )
-  use <- bool.guard(when: timer == dash_timer, return: dash_ticked(resources:))
+  case list.find(resources.meters, fn(meter) { meter.timer == timer }) {
+    Ok(meter) -> meter_ticked(resources:, meter:)
+    Error(Nil) -> slot_timer_fired(resources:, timer:)
+  }
+}
+
+/// A timer of the class's own slot fired: a tick of the refill over time, the Medic's
+/// refill, a tick of the Warrior's drain or the Esper's empty.
+fn slot_timer_fired(
+  resources resources: Resources,
+  timer timer: TimerId,
+) -> #(Resources, List(Effect)) {
   case timer, resources.resource {
     _, Resource(regen: Some(Regen(per_tick:, ..)), ..) if timer == regen_timer ->
       changed_to(resources:, value: resources.value +. per_tick)
@@ -1171,72 +1338,74 @@ fn focus_ticked(resources resources: Resources) -> #(Resources, List(Effect)) {
   }
 }
 
-/// The dash energy set to `value`: a change when it moved, then the timer a living player
-/// below the maximum needs (`dash_refills`).
-fn dash_changed_to(
+/// The meter set to `value`: a change when it moved, then the timer a living player below
+/// the maximum needs (`meter_refills`).
+fn meter_changed_to(
   resources resources: Resources,
+  meter meter: Meter,
   value value: Float,
 ) -> #(Resources, List(Effect)) {
-  let next = clamped_to(value:, maximum: resources.dash.maximum)
-  let change = moved(slot: dash_slot, from: resources.dash.value, to: next)
+  let next = Meter(..meter, value: clamped_to(value:, maximum: meter.maximum))
   let #(resources, timers) =
-    dash_refills(
-      resources: Resources(
-        ..resources,
-        dash: DashEnergy(..resources.dash, value: next),
-      ),
-    )
-  #(resources, list.append(change, timers))
-}
-
-/// The dash timer, which runs exactly while the player lives, the energy is below its
-/// maximum and the refill factor is above 0 (`timer_kept`).
-fn dash_refills(resources resources: Resources) -> #(Resources, List(Effect)) {
-  let dash = resources.dash
-  timer_kept(
-    resources:,
-    timer: dash_timer,
-    wanted: resources.alive
-      && dash.value <. dash.maximum
-      && dash.refill_factor >. 0.0,
-    after_ms: dash_tick_ms,
+    meter_refills(resources: with_meter(resources:, meter: next), meter: next)
+  #(
+    resources,
+    list.append(
+      moved(slot: meter.slot, from: meter.value, to: next.value),
+      timers,
+    ),
   )
 }
 
-/// A tick of the dash energy's refill: the rate a second over the tick, times the factor.
-fn dash_ticked(resources resources: Resources) -> #(Resources, List(Effect)) {
-  let per_tick =
-    dash_refill_per_second
-    *. int.to_float(dash_tick_ms)
-    /. 1000.0
-    *. resources.dash.refill_factor
-  dash_changed_to(resources:, value: resources.dash.value +. per_tick)
+/// The meter's timer, which runs exactly while the player lives, the energy is below its
+/// maximum and the refill factor is above 0 (`timer_kept`).
+fn meter_refills(
+  resources resources: Resources,
+  meter meter: Meter,
+) -> #(Resources, List(Effect)) {
+  timer_kept(
+    resources:,
+    timer: meter.timer,
+    wanted: resources.alive
+      && meter.value <. meter.maximum
+      && meter.refill_factor >. 0.0,
+    after_ms: meter.tick_ms,
+  )
 }
 
-/// The dash energy taking the maximum and refill factor of the player's properties as they
-/// now stand: a value above a lowered maximum is clamped to it, and the timer follows.
-fn dash_followed(
+/// A tick of the meter's refill: the rate a second over the tick, times the factor.
+fn meter_ticked(
   resources resources: Resources,
+  meter meter: Meter,
+) -> #(Resources, List(Effect)) {
+  let per_tick =
+    meter.per_second
+    *. int.to_float(meter.tick_ms)
+    /. 1000.0
+    *. meter.refill_factor
+  meter_changed_to(resources:, meter:, value: meter.value +. per_tick)
+}
+
+/// The meter taking the maximum and refill factor of the player's properties as they now
+/// stand: a value above a lowered maximum is clamped to it, and the timer follows.
+fn meter_followed(
+  resources resources: Resources,
+  meter meter: Meter,
   properties properties: Properties,
 ) -> #(Resources, List(Effect)) {
-  let numbers = dash_numbers(properties:)
-  dash_changed_to(
-    resources: Resources(
-      ..resources,
-      dash: DashEnergy(
-        ..resources.dash,
-        maximum: numbers.maximum,
-        refill_factor: numbers.refill_factor,
-      ),
-    ),
-    value: resources.dash.value,
+  let followed = numbered(meter:, properties:)
+  meter_changed_to(
+    resources: with_meter(resources:, meter: followed),
+    meter: followed,
+    value: meter.value,
   )
 }
 
 /// The player's properties changed (genesis_prime/shared/unit/unit_properties): Focus takes the
 /// new numbers, the pool and the shares the tick reads, the cost modifier and the level,
 /// a pool above a lowered maximum is clamped to it (one change), and a raised maximum
-/// starts the timer; the dash energy takes the new maximum and refill factor the same way.
+/// starts the timer; the dash energy and the sprint energy take the new maximum and refill
+/// factor the same way.
 /// A class that holds no Focus has none to change.
 pub fn properties_followed(
   resources resources: Resources,
@@ -1253,8 +1422,11 @@ pub fn properties_followed(
         value: pool.value,
       )
   }
-  let #(resources, dash_effects) = dash_followed(resources:, properties:)
-  #(resources, list.append(focus_effects, dash_effects))
+  let #(resources, meter_effects) =
+    each_meter(resources:, step: fn(resources, meter) {
+      meter_followed(resources:, meter:, properties:)
+    })
+  #(resources, list.append(focus_effects, meter_effects))
 }
 
 /// The player's combat flag changed (genesis_prime/unit/life/player_life): in combat the
@@ -1289,8 +1461,10 @@ pub fn died(resources resources: Resources) -> #(Resources, List(Effect)) {
   #(Resources(..resources, alive: False, in_combat: False), cancels)
 }
 
-/// The player came back: the slot is set to its start and Focus to its pool, each with a
-/// change when it moved.
+/// The player came back: the slot is set to its start, Focus to its pool and the dash and
+/// sprint energy to their maximum, each with a change when it moved. The fill of the dash
+/// and sprint energy on coming back is a guess, as the class slot's and Focus's is: no
+/// client row or record says what the client's unit holds after a return.
 pub fn came_back(resources resources: Resources) -> #(Resources, List(Effect)) {
   let #(resources, slot) =
     changed_to(
@@ -1299,9 +1473,11 @@ pub fn came_back(resources resources: Resources) -> #(Resources, List(Effect)) {
     )
   let #(resources, focus) =
     focus_changed_to(resources:, value: max(resources:, slot: focus_slot))
-  let #(resources, dash) =
-    dash_changed_to(resources:, value: resources.dash.maximum)
-  #(resources, list.flatten([slot, focus, dash]))
+  let #(resources, meters) =
+    each_meter(resources:, step: fn(resources, meter) {
+      meter_changed_to(resources:, meter:, value: meter.maximum)
+    })
+  #(resources, list.flatten([slot, focus, meters]))
 }
 
 /// The player left the world, or its connection ended: every timer is cancelled,
@@ -1322,7 +1498,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Dash energy",
-      missing: "the refill of the dash energy, 25 points a second in 250 ms ticks, and the factor of 1 a new player's refill is multiplied by are guesses, as the client's tables hold no refill rate and its default for the factor is 0; the maximum of 200 is read from the rows that disable a dash or add one",
+      missing: "the refill of the dash energy, 25 points a second in 250 ms ticks, and the factor of 1 a new player's refill is multiplied by are guesses, as the client's tables hold no refill rate and its default for the factor is 0; the maximum of 200 is read from the rows that disable a dash or add one; that a player who comes back holds the full dash energy is a guess too; a prerequisite of type 64 that names slot 7 reads 0 in place of the dash energy the client's unit holds",
+    ),
+    gap.Entry(
+      area: "Sprint energy",
+      missing: "the maximum of 1000 a new player holds in full, the refill of 50 points a second in 250 ms ticks and the factor of 1 it is multiplied by are guesses, as the client's tables hold no value for property 9, no refill rate and its default for property 16 is 0; that a player who comes back holds the full sprint energy is a guess too; the combat sprint's cost of 25 and its stop of the refill (Spell4 1316) are not planned, so the energy refills in combat as well; a prerequisite of type 73 on vital 5 is not read and one of type 64 that names slot 0 reads 0 in place of the sprint energy the client's unit holds",
     ),
   ]
 }
