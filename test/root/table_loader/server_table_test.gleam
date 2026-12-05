@@ -1,6 +1,8 @@
 //// The tables the server loads at its start (`genesis_prime/data/table/loader/
 //// server_table`). Expected values are these.
 //// - The list: the tables the server's rules read, each with a committed fixture file. Of the client's 384,
+////   the BindPoint table (the bind points a character may hold and a terminal names,
+////   `genesis_prime/character/bind_point_held` and `genesis_prime/shared/creature/bind_creature`),
 ////   the Creature2 table with its ArcheType, Difficulty, DisplayGroupEntry,
 ////   DisplayInfo, OutfitGroupEntry, OverrideProperties, Resist and Tier, with
 ////   InstancePortal and PathMission
@@ -57,6 +59,7 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
     |> list.sort(string.compare)
     == [
       "ActionSlotPrereq",
+      "BindPoint",
       "CCStateAdditionalData",
       "CCStates",
       "CharacterCreation",

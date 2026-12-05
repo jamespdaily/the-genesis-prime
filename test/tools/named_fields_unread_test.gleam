@@ -36,7 +36,7 @@ fn definitions() -> List(#(String, Field)) {
 pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_test() -> Nil {
   use <- owned_test.run(5000)
   let all = definitions()
-  assert list.length(all) == 1146
+  assert list.length(all) == 1153
     as "field definitions of the schema's messages and records"
   let unread =
     list.filter(all, fn(definition) {
