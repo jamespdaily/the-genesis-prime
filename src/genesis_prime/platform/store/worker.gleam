@@ -65,17 +65,18 @@ import genesis_prime/platform/store/store.{
   type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
   type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
   ActionSetRefused, ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow,
-  Bind, BindNotHeld, Bought, BuyFromVendor, Character, CharacterCreated,
-  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
-  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
-  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
-  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForWorld, HealthRefused,
-  HeldCurrency, HeldItem, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
-  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
-  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
-  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
-  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused,
+  Bind, BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, Character,
+  CharacterCreated, CharacterDeleted, CharacterLoaded, CharacterRenamed,
+  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
+  FindAccount, ForBind, ForItems, ForLogin, ForMove, ForSchematics, ForSelect,
+  ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade, ItemWords, Items,
+  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
+  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
+  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
+  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
+  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
+  RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
   SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
   SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
 }
@@ -382,11 +383,35 @@ fn schematics(
 /// character, the epoch and the sequence. A bind stored is `BindSaved`, one a later login or a
 /// newer write fenced out `BindNotHeld`, and a refusal of the id check `BindRefused`;
 /// `Error(Nil)` when the database is away.
-fn bind(
-  _pool: pog.Connection,
-  _request: BindRequest,
-) -> Result(BindAnswer, Nil) {
-  Ok(BindNotHeld)
+fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
+  let SaveBindPoint(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    save_sequence:,
+    bind_point_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_bind_point(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        save_sequence,
+        bind_point_id,
+      )
+    })
+  case attempted {
+    Ok([sql.SaveBindPointRow(saved: 0)]) -> Ok(BindNotHeld)
+    Ok([sql.SaveBindPointRow(saved: _)]) -> Ok(BindSaved)
+    Ok(_) -> panic as "the statement returns exactly one row"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(BindRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
 }
 
 /// Runs one of the player's items' requests: each is one transaction, the
