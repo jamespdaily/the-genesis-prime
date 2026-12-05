@@ -256,9 +256,9 @@ pub fn a_soak_run_is_judged_from_its_lock_its_events_and_the_age_of_its_last_mem
       standing(Starting, None),
     ),
     Row(
-      "the lock is held and the newest folder has ended, as in the launch of the next run: starting, the ended run the last result",
+      "the lock is held and the newest folder has ended, as while the launcher stops its bots and server after the end event: that run's end, not starting",
       facts(lock: "held", extra: [], runs: [stopped_run()]),
-      standing(Starting, kept),
+      standing(Ended(stopped()), None),
     ),
     Row(
       "the lock is being taken: starting, the newest folder being the run before",

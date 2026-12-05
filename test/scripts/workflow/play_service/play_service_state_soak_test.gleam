@@ -31,6 +31,32 @@ fn soak_lines(ran: Ran) -> List(#(String, String)) {
   })
 }
 
+/// A run folder whose log `log` (`events.log`, `rss.log` or `alarms.log`) holds a
+/// line and no one may read.
+fn plant_unreadable_log(scene: Scene, log: String) -> Nil {
+  support.plant_soak_run(
+    scene:,
+    id: "2026-12-05-043324",
+    events: [started],
+    rss: ["rss t=1796463509 mib=1996"],
+    alarms: ["t=1796436272 memory-growth: rss grew"],
+  )
+  let assert Ok(Nil) =
+    simplifile.set_permissions_octal(
+      support.soak_path(scene) <> "/runs/2026-12-05-043324/" <> log,
+      0o000,
+    )
+  Nil
+}
+
+/// What the script prints when `log` of the run folder above cannot be read.
+fn unreadable_log_lines(log: String) -> List(#(String, String)) {
+  [
+    #("soak", "unreadable"),
+    #("soak_reason", log <> " in 2026-12-05-043324 could not be read"),
+  ]
+}
+
 /// Starts a process that runs `command` in the background, and returns its
 /// process id once `ps` names the command by `word`.
 fn start(command command: String, word word: String) -> Int {
@@ -249,25 +275,18 @@ pub fn state_sh_prints_the_soak_run_the_way_its_folder_and_lock_say_test() -> Ni
     ),
     Row(
       "an events file that cannot be read is a soak that could not be read",
-      fn(scene) {
-        support.plant_soak_run(
-          scene:,
-          id: "2026-12-05-043324",
-          events: [started],
-          rss: [],
-          alarms: [],
-        )
-        let assert Ok(Nil) =
-          simplifile.set_permissions_octal(
-            support.soak_path(scene) <> "/runs/2026-12-05-043324/events.log",
-            0o000,
-          )
-        Nil
-      },
-      [
-        #("soak", "unreadable"),
-        #("soak_reason", "events.log in 2026-12-05-043324 could not be read"),
-      ],
+      plant_unreadable_log(_, "events.log"),
+      unreadable_log_lines("events.log"),
+    ),
+    Row(
+      "a memory file that cannot be read is a soak that could not be read",
+      plant_unreadable_log(_, "rss.log"),
+      unreadable_log_lines("rss.log"),
+    ),
+    Row(
+      "an alarms file that cannot be read is a soak that could not be read",
+      plant_unreadable_log(_, "alarms.log"),
+      unreadable_log_lines("alarms.log"),
     ),
   ]
   list.each(rows, check)

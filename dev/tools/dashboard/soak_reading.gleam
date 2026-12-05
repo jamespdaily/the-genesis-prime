@@ -6,9 +6,10 @@
 //// - The lock says whether a launcher runs: `held` (a running `run.sh` owns it),
 ////   `taking` (its taker is still writing it), or `stale` and `free` (none).
 //// - The newest run folder by name is the going run while the lock is held and
-////   the folder has no end event. The launcher takes the lock before it makes the
-////   run's folder, so for a moment the newest folder is the run before, already
-////   ended: that is a start, and the ended run is the last result.
+////   the folder has no end event. With the lock held and the newest folder ended,
+////   the launcher is stopping that run's bots and server (it writes the end event
+////   first and removes the lock only when it exits), or has taken the lock for the
+////   next run and not yet made its folder: the card shows the ended run.
 //// - A run ends at its first end event (`class`): a stop or a failure the
 ////   launcher wrote. Later events change nothing: the bots write "ended" lines
 ////   after a stop. A run the launcher is gone from, with no end event, ended
@@ -288,9 +289,12 @@ fn standing(
   now now: Int,
 ) -> Result(#(Standing, Option(Outcome)), Nil) {
   case lock, runs {
+    // run.sh writes a run's end event first, stops its bots and server after it, and
+    // removes the lock only when it exits: a held lock over an ended newest run is that
+    // stop, or the next launch before it makes its folder. Both show the ended run.
     Held, [newest, ..older] ->
       case ended(newest) {
-        True -> Ok(#(Starting, Some(outcome(newest))))
+        True -> Ok(#(Ended(outcome(newest)), None))
         False ->
           Ok(#(
             going(newest, now),

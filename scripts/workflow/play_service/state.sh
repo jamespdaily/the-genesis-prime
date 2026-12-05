@@ -349,21 +349,37 @@ health_report() {
   fi
 }
 
-# soak_whole_lines FILE: the file's whole lines on standard output: the last line is left
-# out when it has no newline, because run.sh may be writing it. A missing or empty file
-# prints nothing; one that could not be read fails.
-soak_whole_lines() {
-  [ -s "$1" ] || return 0
-  tail -c 1 "$1" >"$scratch/soak.final" 2>/dev/null || return 1
-  if [ "$(od -An -v -tx1 <"$scratch/soak.final" | tr -d ' \n')" = 0a ]; then
-    cat "$1" 2>/dev/null
-  else
-    sed '$d' "$1" 2>/dev/null
-  fi
+# soak_print KEY FILE: each non-empty whole line of the file as a KEY= line, without its
+# carriage return. The last line is left out when it has no newline, because run.sh may be
+# writing it: `read` fails on it, so the loop never sees it. A missing or empty file prints
+# nothing; one that could not be read fails. The loop runs no process.
+soak_print() {
+  local line
+  [ -s "$2" ] || return 0
+  {
+    while IFS= read -r line; do
+      line=${line%$'\r'}
+      [ -z "$line" ] || printf '%s=%s\n' "$1" "$line"
+    done <"$2"
+  } 2>/dev/null
 }
 
-# soak_print KEY: each non-empty line of standard input as a KEY= line.
-soak_print() { tr -d '\r' | awk -v key="$1" 'length($0) > 0 { print key "=" $0 }'; }
+# soak_rss_ends FILE: the first and the last non-empty whole line of the memory log as
+# soak_rss_first= and soak_rss_last= lines, read as soak_print reads.
+soak_rss_ends() {
+  local line first= last=
+  [ -s "$1" ] || return 0
+  {
+    while IFS= read -r line; do
+      line=${line%$'\r'}
+      if [ -n "$line" ]; then
+        [ -n "$first" ] || first=$line
+        last=$line
+      fi
+    done <"$1"
+  } 2>/dev/null || return 1
+  [ -z "$first" ] || printf 'soak_rss_first=%s\nsoak_rss_last=%s\n' "$first" "$last"
+}
 
 # soak_owner_runs PID: whether the process is alive and its command is a run.sh, as the
 # soak launcher's is (a pid the system gave to another program after the launcher ended
@@ -402,9 +418,11 @@ soak_lock_report() {
 # soak_first_line KEY FILE: the file's first line as a KEY= line, when the file has a
 # non-empty one; a file that exists and could not be read sets soak_problem.
 soak_first_line() {
-  [ -e "$2" ] || return 0
-  if head -n 1 "$2" >"$scratch/soak.lines" 2>/dev/null; then
-    soak_print "$1" <"$scratch/soak.lines"
+  local line=
+  [ -s "$2" ] || return 0
+  if { IFS= read -r line <"$2" || [ -n "$line" ]; } 2>/dev/null; then
+    line=${line%$'\r'}
+    [ -z "$line" ] || printf '%s=%s\n' "$1" "$line"
   else
     soak_problem="${2##*/} could not be read"
   fi
@@ -415,22 +433,15 @@ soak_first_line() {
 soak_run_report() {
   local name=${1##*/}
   printf 'soak_run=%s\n' "$name"
-  if soak_whole_lines "$1/events.log" >"$scratch/soak.lines"; then
-    soak_print soak_event <"$scratch/soak.lines"
-  else
+  if ! soak_print soak_event "$1/events.log"; then
     soak_problem="events.log in $name could not be read"
     return 0
   fi
-  if soak_whole_lines "$1/rss.log" >"$scratch/soak.lines"; then
-    head -n 1 "$scratch/soak.lines" | soak_print soak_rss_first
-    tail -n 1 "$scratch/soak.lines" | soak_print soak_rss_last
-  else
+  if ! soak_rss_ends "$1/rss.log"; then
     soak_problem="rss.log in $name could not be read"
     return 0
   fi
-  if soak_whole_lines "$1/alarms.log" >"$scratch/soak.lines"; then
-    soak_print soak_alarm <"$scratch/soak.lines"
-  else
+  if ! soak_print soak_alarm "$1/alarms.log"; then
     soak_problem="alarms.log in $name could not be read"
   fi
 }
