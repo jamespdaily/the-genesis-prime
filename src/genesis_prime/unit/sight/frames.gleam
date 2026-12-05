@@ -608,8 +608,9 @@ pub fn moving_creatures_framed(
 /// the unit far from where it was meant, `movement_command.kind_0`), the walk mode 0, the state, move and rotation
 /// defaults, each with its blend bit 1, so the client takes the pace and the facing from the route
 /// (`movement_command.kind_5.pace_and_facing`), and kind 5: the spline, the data's speed as a 32-bit float
-/// (-1.0 is the spline's own timing), start position 0, the offset as the half floats it was rounded to, the walk
-/// mode and `creature_route_phase.time_offset`, with blend 0 and the two unread bits 0
+/// (-1.0 is the spline's own timing), start position 0, the offset as the half floats it was rounded to, the mode
+/// the route is walked in (`creature_route_book.walked_mode`, not the row's data mode) and
+/// `creature_route_phase.time_offset`, with blend 0 and the two unread bits 0
 /// (`movement_command.kind_5.fields`).
 fn route_frame(
   entered entered: unit_state.State,
@@ -643,7 +644,7 @@ fn route_frame(
         offset_x:,
         offset_y:,
         offset_z:,
-        mode: row.mode,
+        mode: creature_route.mode_of(route:).number,
         time_offset: creature_route_phase.time_offset(
           route:,
           base_ms:,

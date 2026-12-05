@@ -1,10 +1,9 @@
-//// The timer ids of a creature (`genesis_prime/unit/creature/creature`): the route's restart timer is 0 and no other
-//// timer of the creature is. Expected values come from these places.
+//// The timer ids of a creature (`genesis_prime/unit/creature/creature`) and the timers beside a route. Expected
+//// values come from these places.
 //// - The ids the rule documents: the fixed ones 1 (corpse) to 6 (shield), a fight timer 7 times its generation plus
 ////   0, 1, 2, 3 or 6, a control's 4 above a multiple of 7 from 11, a guard's 5 above one from 12; the generations
-////   start at 1, so 0 is the one id nothing issues.
-//// - The shell: a timer id that runs is not started again (the process would end), so each arming of the route
-////   timer is a cancel then a start.
+////   start at 1, so 0 is the one id nothing issues. A creature on a route has no timer of its own: the client
+////   repeats the route (`creature_route_book.walked_mode` builds none that ends).
 //// - The held unit state of the tests is state 6 for 8,500 ms (`inbound_support.rows`).
 
 import genesis_prime/data/message/crowd_control_state
@@ -23,7 +22,6 @@ import genesis_prime/unit/creature/creature_guard
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/string
 import map/map_support
 import qcheck
 import shared/creature/spawn_support
@@ -43,11 +41,10 @@ pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
   assert creature.timer_kind(timer: TimerId(-1)) == creature.NoticeDue
     as "id -1 is the notice's"
   assert creature.notice_timer == TimerId(-1) as "the notice timer is id -1"
-  assert list.map([0, 1, 2, 3, 4, 5, 6], fn(number) {
+  assert list.map([1, 2, 3, 4, 5, 6], fn(number) {
       creature.timer_kind(timer: TimerId(number))
     })
     == [
-      creature.RouteRestart,
       creature.Corpse,
       creature.ArmorRefill,
       creature.DelayedDespawn,
@@ -55,7 +52,7 @@ pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
       creature.ChaseArrives,
       creature.ShieldRecovers,
     ]
-    as "ids 0 to 6 are the route's, the corpse's, the refill's, the despawn's, the held states', the chase's and the shield's"
+    as "ids 1 to 6 are the corpse's, the refill's, the despawn's, the held states', the chase's and the shield's"
   list.each(numbers(from: 7, to: 5000), fn(number) {
     let id = TimerId(number)
     let again = case creature.timer_kind(timer: id) {
@@ -63,7 +60,6 @@ pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
       creature.Control(number:) -> creature.control_timer(control: number)
       creature.Guard(timer:) -> creature.guard_timer_id(timer:)
       creature.NoticeDue
-      | creature.RouteRestart
       | creature.Corpse
       | creature.ArmorRefill
       | creature.DelayedDespawn
@@ -115,7 +111,7 @@ pub fn every_creature_timer_id_has_one_meaning_test() -> Nil {
     let TimerId(number) = entry.1
     number >= 7
   })
-    as "no generated id is one of the fixed 0 to 6"
+    as "no generated id is one of the fixed ones (0 to 6)"
   let ids =
     list.map(generated, fn(entry) {
       let TimerId(number) = entry.1
@@ -166,8 +162,8 @@ fn fired(
   )
 }
 
-/// What a firing sends the map (by name) and the timers it starts and cancels other than the route's own. A
-/// creature that leaves its route stands its viewers first (`0x638(placed)`): that line is the route's own.
+/// What a firing sends the map (by name) and the timers it starts and cancels. A creature that leaves its route
+/// stands its viewers first (`0x638(placed)`): that line is the route's own.
 fn outcome(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.append(
     list.filter(creature_news_support.said_to_the_map(taken), fn(line) {
@@ -175,16 +171,14 @@ fn outcome(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
     }),
     list.filter_map(support.effects_of(taken), fn(effect) {
       case effect {
-        OwnEffect(step.StartServiceTimer(timer: TimerId(id), after_ms:))
-          if id != 0
-        ->
+        OwnEffect(step.StartServiceTimer(timer: TimerId(id), after_ms:)) ->
           Ok(
             "start "
             <> int.to_string(id)
             <> " after "
             <> int.to_string(after_ms),
           )
-        OwnEffect(step.CancelServiceTimer(timer: TimerId(id))) if id != 0 ->
+        OwnEffect(step.CancelServiceTimer(timer: TimerId(id))) ->
           Ok("cancel " <> int.to_string(id))
         _ -> Error(Nil)
       }
@@ -192,8 +186,8 @@ fn outcome(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   )
 }
 
-/// A creature with a delayed despawn (timer 3) and a held unit state (timer 4) pending, on a one-way route of 10 s
-/// or on none: the despawn due at `despawn_ms`, the state ending at `state_ends_ms`.
+/// A creature with a delayed despawn (timer 3) and a held unit state (timer 4) pending, on a back and forth route
+/// of 20 s or on none: the despawn due at `despawn_ms`, the state ending at `state_ends_ms`.
 fn busy(
   book book: Option(store.Key),
   despawn_ms despawn_ms: Int,
@@ -216,101 +210,33 @@ fn busy(
   )
 }
 
-/// The route restart beside the despawn and the held state's end. The shield (6) and refill (2) timers cannot run
-/// beside a live route timer (the strike that starts them ends the route), so their rows are in
-/// `the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_the_route_timer_test`.
-pub fn route_restart_runs_beside_despawn_shield_refill_and_held_state_expiry_test() -> Nil {
+/// The despawn and the held state's end of a creature on a route, beside those of the same creature on none: a
+/// route adds no timer and no effect to either.
+pub fn a_routed_creature_despawns_and_ends_a_held_state_as_a_plain_one_does_test() -> Nil {
   use <- owned_test.run(60_000)
   let book =
     route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+      route_support.plain(spawn: 1, mode: 1, speed: 10.0),
     ])
-  // In turn: the held state ends at 9,500, the route restarts at 10,000, the despawn is due at 12,000. Each
-  // firing reaches its own handler: the state's and the despawn's effects equal those of the same creature with no
-  // route (the differential), and the restart sends one 0x638 and re-arms.
   let routed = busy(book: Some(book), despawn_ms: 12_000, state_ends_ms: 9500)
   let plain = busy(book: None, despawn_ms: 12_000, state_ends_ms: 9500)
+  assert route_support.running(steps: [started(book: Some(book)).1]) == []
+    as "walking a route, no timer runs"
   let #(routed, state_end) = fired(state: routed, at_ms: 9500, timer: 4)
   let #(plain, plain_state_end) = fired(state: plain, at_ms: 9500, timer: 4)
   assert outcome(taken: state_end) == outcome(taken: plain_state_end)
     as "the held state's end is the same with a route"
-  let #(routed, restart) = fired(state: routed, at_ms: 10_000, timer: 0)
-  assert creature_news_support.said_to_the_map(restart) == ["0x638 to all"]
-    as "the restart sends one 0x638"
   let #(_, despawn) = fired(state: routed, at_ms: 12_000, timer: 3)
   let #(_, plain_despawn) = fired(state: plain, at_ms: 12_000, timer: 3)
   assert outcome(taken: despawn) == outcome(taken: plain_despawn)
     as "the despawn is the same with a route"
-  // At the same millisecond, in every order: 10,000 for all three.
-  list.each(
-    [[0, 3, 4], [0, 4, 3], [3, 0, 4], [3, 4, 0], [4, 0, 3], [4, 3, 0]],
-    fn(order) {
-      let start =
-        busy(book: Some(book), despawn_ms: 10_000, state_ends_ms: 10_000)
-      let twin = busy(book: None, despawn_ms: 10_000, state_ends_ms: 10_000)
-      let #(_, _, restarts) =
-        list.fold(order, #(start, twin, 0), fn(held, timer) {
-          let #(state, twin, restarts) = held
-          let #(state, taken) = fired(state:, at_ms: 10_000, timer:)
-          case timer {
-            0 -> #(
-              state,
-              twin,
-              restarts
-                + list.count(
-                creature_news_support.said_to_the_map(taken),
-                fn(line) { line == "0x638 to all" },
-              ),
-            )
-            _ -> {
-              let #(twin, twin_taken) =
-                fired(state: twin, at_ms: 10_000, timer:)
-              assert outcome(taken:) == outcome(taken: twin_taken)
-                as {
-                  "timer "
-                  <> int.to_string(timer)
-                  <> " in order "
-                  <> string.inspect(order)
-                }
-              #(state, twin, restarts)
-            }
-          }
-        })
-      assert restarts <= 1 as "the route restarts at most once"
-    },
-  )
 }
 
-pub fn a_route_timer_firing_after_its_path_left_the_route_does_nothing_test() -> Nil {
+pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_left_the_route_test() -> Nil {
   use <- owned_test.run(60_000)
   let book =
     route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
-    ])
-  // The despawn at 5,000 leaves the route (its timer is cancelled with it); a firing already waiting is dropped by
-  // the shell, and one that is not does nothing.
-  let state = busy(book: Some(book), despawn_ms: 5000, state_ends_ms: 9500)
-  let #(state, despawned) = fired(state:, at_ms: 5000, timer: 3)
-  assert list.contains(
-    support.effects_of(despawned),
-    OwnEffect(step.CancelServiceTimer(timer: TimerId(0))),
-  )
-    as "the despawn cancels the route timer"
-  let #(state, late) = fired(state:, at_ms: 10_000, timer: 0)
-  assert creature_news_support.said_to_the_map(late) == []
-    && support.effects_of(late) == []
-    as "a late firing changes and sends nothing"
-  let assert creature_path.Standing(..) =
-    creature_fight.path_of(state: creature.fight(state))
-    as "the creature stays where it is"
-  Nil
-}
-
-pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_the_route_timer_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let book =
-    route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+      route_support.plain(spawn: 1, mode: 1, speed: 10.0),
     ])
   // A shielded creature (the level 3 Megatech Battlebot, at the route's first node) that wears 2 points of armor.
   let shielded = spawn_support.megatech_battlebot()
@@ -333,8 +259,8 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
       ),
       support.input_at_ms(ms: 0, event: OwnEvent(Started)),
     )
-  assert route_support.running(steps: [started]) == [0]
-    as "walking: only the route's restart timer runs, no shield or armor timer"
+  assert route_support.running(steps: [started]) == []
+    as "walking: no timer runs, no shield or armor timer"
   let #(state, struck) =
     creature.step(
       state,
@@ -350,31 +276,22 @@ pub fn the_shield_and_armor_timers_start_only_after_the_strike_that_cancelled_th
       ),
     )
   let after = route_support.running(steps: [started, struck])
-  assert !list.contains(after, 0) as "the strike cancelled the route timer"
   assert list.contains(after, 2) && list.contains(after, 6)
-    as "and the armor refill (2) and the shield's reboot (6) run in its place, so the three never ran together"
+    as "the strike starts the armor refill (2) and the shield's reboot (6)"
   assert list.contains(
     route_support.timer_lines(taken: struck),
     "start 2 after 10000",
   )
     as "the refill waits its 10 s from the strike"
-  let #(state, refilled) = fired(state:, at_ms: 15_000, timer: 2)
-  assert !list.any(route_support.timer_lines(taken: refilled), fn(line) {
-    string.starts_with(line, "start 0")
-  })
-    as "the refill's firing starts no route timer"
+  let #(state, _) = fired(state:, at_ms: 15_000, timer: 2)
   let assert creature_path.Standing(..) =
     creature_fight.path_of(state: creature.fight(state))
     as "a refill or a shield tick does not put the fighting creature back on its route"
-  let #(state, shield) = fired(state:, at_ms: 20_000, timer: 6)
+  let #(state, _) = fired(state:, at_ms: 20_000, timer: 6)
   let assert creature_path.Standing(..) =
     creature_fight.path_of(state: creature.fight(state))
     as "nor does the shield's"
-  assert !list.contains(
-    route_support.running(steps: [started, struck, refilled, shield]),
-    0,
-  )
-    as "no route timer starts again"
+  Nil
 }
 
 /// The player of connection 1, ready at x = `x`, as the map's ring names it.
@@ -388,34 +305,16 @@ fn player_at(x x: Float) -> step.RingMember {
   )
 }
 
-/// What the step does in order: the news the creature sends the map (by name) and the route timer's own start and
-/// cancel (`start 0 after ..`, `cancel 0`); the other timers are left out.
-fn news_and_route_timer(
-  taken taken: QuietServiceStep(creature.Outgoing),
-) -> List(String) {
-  list.flat_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.Send(to: step.Map(..), ..)) ->
-        creature_news_support.said_to_the_map(step.Effects([effect]))
-      OwnEffect(step.StartServiceTimer(timer: TimerId(0), after_ms:)) -> [
-        "start 0 after " <> int.to_string(after_ms),
-      ]
-      OwnEffect(step.CancelServiceTimer(timer: TimerId(0))) -> ["cancel 0"]
-      _ -> []
-    }
-  })
-}
-
-pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_test() -> Nil {
+pub fn an_approached_that_starts_a_fight_stands_the_viewers_at_the_walked_place_first_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A one-way route of 100 units (10 s): a notice at 5 s, with the creature at x = 50 and the player at 55.
+  // A back and forth route of 100 units (10 s a pass): a notice at 5 s, with the creature at x = 50 and the player
+  // at 55.
   let book =
     route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+      route_support.plain(spawn: 1, mode: 1, speed: 10.0),
     ])
   let #(state, begun) = started(book: Some(book))
-  assert route_support.running(steps: [begun]) == [0]
-    as "walking: the route's timer runs"
+  assert route_support.running(steps: [begun]) == [] as "walking: no timer runs"
   let #(state, noticed) =
     creature.step(
       state,
@@ -424,34 +323,17 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
         event: OwnEvent(Told(creature.Approached(member: player_at(x: 55.0)))),
       ),
     )
-  // The news first (the viewers placed at the walked place with the reset, the threat, the combat state), the
-  // timer's cancel after it, once, in the one step.
-  let lines = news_and_route_timer(taken: noticed)
-  let assert [first, ..] = lines as "the notice sends news"
+  // The news first: the viewers placed at the walked place with the reset, the threat, the combat state.
+  let assert [first, ..] = creature_news_support.said_to_the_map(noticed)
+    as "the notice sends news"
   assert first == "0x638(placed) to all"
     as "the first news stands the viewers at the walked place"
-  assert list.filter(lines, fn(line) { string.starts_with(line, "cancel") })
-    == ["cancel 0"]
-    as "the route timer is cancelled once"
-  let assert Ok(last_news) =
-    list.last(
-      list.filter(lines, fn(line) { !string.starts_with(line, "cancel") }),
-    )
-  assert list.last(lines) == Ok("cancel 0") && last_news != "cancel 0"
-    as "and last: after the news, in the same step"
-  assert !list.contains(route_support.running(steps: [begun, noticed]), 0)
-    as "no route timer runs after the fight (G-8)"
-  // Rows: a route timer that fires late, a fight timer of the first generation that fires late.
-  list.each([#("the route timer", 0), #("a home arrival", 8)], fn(row) {
-    let #(_, late) = fired(state:, at_ms: 12_000, timer: row.1)
-    assert creature_news_support.said_to_the_map(late) == []
-      && !list.contains(route_support.running(steps: [begun, noticed, late]), 0)
-      as {
-        row.0 <> " that fires late changes nothing and starts no route timer"
-      }
-  })
+  // A fight timer of the first generation that fires late changes nothing.
+  let #(_, late) = fired(state:, at_ms: 12_000, timer: 8)
+  assert creature_news_support.said_to_the_map(late) == []
+    as "a home arrival that fires late changes nothing"
   // A creature the map respawns (a `RingAtStart` ring, a clock phase of 5 s) with the player in its ring: it fights from
-  // its start, and no route timer runs when the step ends. (A crash restart takes the `Approached` path, which test 9 covers.)
+  // its start. (A crash restart takes the `Approached` path, which test 9 covers.)
   let rebuilt =
     route_support.creature_ringed(
       spawn: spawn_support.battle_beast(number: 1, x: 0.0),
@@ -466,13 +348,12 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       rebuilt,
       support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
     )
-  assert !list.contains(route_support.running(steps: [restarted]), 0)
-    && list.contains(
-      news_and_route_timer(taken: restarted),
-      "0x638(placed) to all",
-    )
-    as "a respawned creature with a player in range starts its fight and leaves no route timer running"
-  // The same creature with the player 50 from where it is: no fight, and the route timer keeps running.
+  assert list.contains(
+    creature_news_support.said_to_the_map(restarted),
+    "0x638(placed) to all",
+  )
+    as "a respawned creature with a player in range starts its fight"
+  // The same creature with the player 100 from where it is: no fight.
   let #(_, unmoved) =
     creature.step(
       route_support.creature_ringed(
@@ -485,12 +366,11 @@ pub fn an_approached_that_starts_a_fight_cancels_the_route_timer_after_its_news_
       ),
       support.input_at_ms(ms: 5000, event: OwnEvent(Started)),
     )
-  assert list.contains(route_support.running(steps: [unmoved]), 0)
-    && !list.contains(
-      news_and_route_timer(taken: unmoved),
-      "0x638(placed) to all",
-    )
-    as "a player out of range of where the rebuilt creature is starts no fight: its route timer runs"
+  assert !list.contains(
+    creature_news_support.said_to_the_map(unmoved),
+    "0x638(placed) to all",
+  )
+    as "a player out of range of where the rebuilt creature is starts no fight"
 }
 
 // The notice timer (id -1) of a patroller of a still player: it runs while the creature rests on its route, and
@@ -692,7 +572,7 @@ fn inputs() -> qcheck.Generator(List(Input)) {
   qcheck.generic_list(
     qcheck.map(
       qcheck.tuple3(
-        qcheck.bounded_int(from: 0, to: 10),
+        qcheck.bounded_int(from: 0, to: 9),
         qcheck.bounded_int(from: 0, to: 199),
         qcheck.bounded_int(from: 1, to: 3000),
       ),
@@ -808,8 +688,7 @@ pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_i
               controls: [],
             ),
           )
-        9 -> route_support.fire(state:, at_ms:, timer: creature.notice_timer)
-        _ -> route_support.fire(state:, at_ms:, timer: step.TimerId(0))
+        _ -> route_support.fire(state:, at_ms:, timer: creature.notice_timer)
       }
       let armed = creature.notice_armed(state:)
       assert armed == creature.notice_wanted(state:, now_ms: at_ms)
@@ -829,122 +708,4 @@ pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_i
       #(state, at_ms)
     })
   assert last_ms >= 1000 as "the clock moved on"
-}
-
-/// The milliseconds after which the first line `start 0 after N` of the step starts the route timer, or none.
-fn route_timer_start(
-  taken taken: QuietServiceStep(creature.Outgoing),
-) -> Option(Int) {
-  let prefix = "start 0 after "
-  list.find_map(route_support.timer_lines(taken:), fn(line) {
-    case string.starts_with(line, prefix) {
-      True -> int.parse(string.drop_start(line, string.length(prefix)))
-      False -> Error(Nil)
-    }
-  })
-  |> option.from_result
-}
-
-pub fn a_one_way_patroller_that_rejoins_has_its_route_timer_armed_for_the_pass_end_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A one-way route (mode 0) of a leg of 100 at 10 a second restarts every 10 s. Struck at 5 s and leashed at 20 s,
-  // the creature runs back and reaches the walker at 25.25 s (52.5); the pass ends at 30 s, 4,750 ms later.
-  // A route that loops (mode 2) repeats by itself, so it needs no timer.
-  list.each(
-    [
-      #("one-way, mode 0", 0, Some(4750)),
-      #("back and forth, mode 2", 2, None),
-    ],
-    fn(row) {
-      let #(label, mode, expected) = row
-      let book =
-        route_support.installed([
-          route_support.plain(spawn: 1, mode:, speed: 10.0),
-        ])
-      let #(state, _) = started(book: Some(book))
-      let leashed = route_support.leashed_from(state:)
-      let #(state, arrived) =
-        route_support.fire(
-          state: leashed.state,
-          at_ms: leashed.arrives_at_ms,
-          timer: leashed.arrival,
-        )
-      let assert creature_path.Routed(..) =
-        creature_fight.path_of(state: creature.fight(state))
-        as { label <> ": it is on its route" }
-      case expected, route_timer_start(taken: arrived) {
-        Some(due), Some(after_ms) -> {
-          assert int.absolute_value(after_ms - due) <= 5
-            && list.take_while(
-              route_support.timer_lines(taken: arrived),
-              fn(line) { !string.starts_with(line, "start 0 ") },
-            )
-            == ["cancel 0"]
-            as {
-              label
-              <> ": the route timer is started for the pass end, after one cancel (the shell may not start a running id)"
-            }
-        }
-        None, None -> Nil
-        _, _ ->
-          panic as {
-            label <> ": the route timer is armed or not as the mode says"
-          }
-      }
-    },
-  )
-}
-
-pub fn a_patroller_that_leaves_and_rejoins_leaves_one_route_timer_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let book =
-    route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
-    ])
-  let #(state, begun) = started(book: Some(book))
-  let leashed = route_support.leashed_from(state:)
-  let #(_, arrived) =
-    route_support.fire(
-      state: leashed.state,
-      at_ms: leashed.arrives_at_ms,
-      timer: leashed.arrival,
-    )
-  let steps = list.flatten([[begun], leashed.steps, [arrived]])
-  // The timer is cancelled at the first strike, started at the rejoin, and runs once at the end.
-  let #(_, _, wrong) =
-    list.fold(steps, #(False, 0, []), fn(held, taken) {
-      let #(running, index, wrong) = held
-      let lines = route_support.timer_lines(taken:)
-      let started_without_cancel =
-        list.any(lines, fn(line) { string.starts_with(line, "start 0 ") })
-        && running
-        && list.take_while(lines, fn(line) {
-          !string.starts_with(line, "start 0 ")
-        })
-        != ["cancel 0"]
-      let running =
-        list.fold(lines, running, fn(running, line) {
-          case line {
-            "cancel 0" -> False
-            _ ->
-              case string.starts_with(line, "start 0 ") {
-                True -> True
-                False -> running
-              }
-          }
-        })
-      #(running, index + 1, case started_without_cancel {
-        True -> [index, ..wrong]
-        False -> wrong
-      })
-    })
-  assert wrong == []
-    as "no step starts the route timer while it runs: each start follows a cancel"
-  assert route_support.running(steps: [begun]) == [0]
-    && !list.contains(route_support.running(steps: [begun, ..leashed.steps]), 0)
-    && list.contains(route_support.running(steps:), 0)
-    as "it runs from the start, not after the fight, and once more at the rejoin"
-  assert list.contains(route_support.timer_lines(taken: arrived), "cancel 0")
-    && route_timer_start(taken: arrived) != None
-    as "the rejoin cancels and starts it in one step"
 }
