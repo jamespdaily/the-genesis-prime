@@ -282,7 +282,6 @@ pub fn run_until(
   then then: fn() -> Nil,
 ) -> Ran {
   let ended = scene.folder <> "/ended"
-  let has_ended = fn() { result.unwrap(simplifile.is_file(ended), False) }
   process.spawn_unlinked(fn() {
     let Ran(output:, status:) = run(scene:, extra:)
     let assert Ok(Nil) = simplifile.write(ended <> ".out", output)
@@ -290,7 +289,7 @@ pub fn run_until(
     Nil
   })
   event_wait.until("the launcher's state the row waits for, or its end", fn() {
-    condition() || has_ended()
+    condition() || has_ended(scene.folder)
   })
   case condition() {
     True -> then()
@@ -302,11 +301,25 @@ pub fn run_until(
       }
     }
   }
-  event_wait.until("the launcher to end", has_ended)
-  let assert Ok(status) = simplifile.read(ended)
+  event_wait.until("the launcher to end", fn() { has_ended(scene.folder) })
   let assert Ok(output) = simplifile.read(ended <> ".out")
-  let assert Ok(status) = int.parse(status)
+  let assert Ok(status) = ended_status(scene.folder)
   Ran(output:, status:)
+}
+
+/// The status the launcher ended with, read from the `ended` file `run_until` has its process
+/// write in the run's folder; `Error` while the file is missing or holds no whole number.
+pub fn ended_status(folder: String) -> Result(Int, Nil) {
+  simplifile.read(folder <> "/ended")
+  |> result.replace_error(Nil)
+  |> result.try(int.parse)
+}
+
+/// Whether the launcher's process has ended: its `ended` file holds a status. The process
+/// creates the file and only then writes the status (`simplifile.write`), so a file that
+/// exists is not yet the end; a reader that took it so read an empty status.
+pub fn has_ended(folder: String) -> Bool {
+  result.is_ok(ended_status(folder))
 }
 
 /// Runs the launcher as `run_until` does and ends it with the live lock (it stops its bots
