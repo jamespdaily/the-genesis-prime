@@ -550,7 +550,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
           as { row.key <> " names Creature2 26072: " <> aside.reason }
         list.each(row.set_aside, fn(other) {
           assert other.quest_id == 5868
-            || string.contains(other.reason, "brought no relevant change")
             || other.quest_id == 8967
             && string.contains(
               other.reason,

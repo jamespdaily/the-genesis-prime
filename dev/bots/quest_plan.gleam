@@ -399,8 +399,10 @@ pub type ChecklistClass {
   NoCreatureInGroup
   /// The group's creatures are offered only through a quest link.
   LinkOnly
-  /// The first activate spell of every creature of the group has a prerequisite on the
-  /// player, which the bot does not evaluate.
+  /// A creature of the group has an activate spell with a prerequisite on the player, which the
+  /// bot does not evaluate, and no creature of the group has a press the bot can plan. The
+  /// server counts a use of any unit of the group whatever spell it casts, so a creature whose
+  /// first activate spell is gated may still be counted when a later spell is not.
   GatedByPrerequisite
 }
 
@@ -798,7 +800,7 @@ pub fn describe(reason reason: Reason) -> String {
         LinkOnly ->
           " is a checklist and its creatures are offered only through a quest link"
         GatedByPrerequisite ->
-          " is a checklist and every creature it counts needs a prerequisite of the player to be pressed"
+          " is a checklist and a creature it counts has an activate spell that needs a prerequisite of the player, which the bot does not evaluate"
       }
     NoNextQuest -> "no quest is open, granted or eligible"
   }
