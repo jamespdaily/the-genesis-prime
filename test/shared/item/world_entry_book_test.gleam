@@ -8,15 +8,21 @@
 //// - `opcode.0x19d`: the action set holds the three level-1 abilities in bar slots 0 to 2,
 ////   whatever the level: a later ability is placed by the player (the book window's own
 ////   request).
+//// - `0x1403ba550`: the add of an ability item makes its book entry with the tier 1 Spell4 of
+////   the base; Spell4 8568 is the tier 1 row of Spell4Base 7575, the Recall Ability item the
+////   Recall frame's button finds from bag index 0 (`0x1405c9900`).
 //// - `SpellLevel.spell4Id.no_prerequisite`: the rows after level 1 and their bases are the
 ////   ones `ability_book_test` lists; Class `spell4IdInnateAbilityActive00` gives the innate.
 
 import character/world_entry_support
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/item/loadout
 import gleam/list
 import shared/spell/ability_book_support as support
+import support/fixture_tables
 import tools/owned_test
 
 /// A class's level-1 abilities and innate, and the bases after the innate at a level.
@@ -101,4 +107,47 @@ pub fn the_bag_a_rejoin_sends_is_the_one_the_session_holds_test() -> Nil {
   assert support.added_in(frames: rejoin_frames)
     == support.added_in(frames: entry_frames)
     as "the rejoin's location-4 items are the entry of a Medic at level 4, Fissure's base 26038 at slot 4"
+}
+
+/// Spell4Base 7575, the Recall Ability item.
+const recall_item = 7575
+
+pub fn the_recall_item_enters_the_ability_bag_with_its_book_entry_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The book entry the add makes casts the tier 1 Spell4 of the base: Spell4 8568.
+  let assert Ok(recall_spell) =
+    spell4.get(tables: fixture_tables.shared(), id: Spell4Id(8568))
+    as "the fixture holds Spell4 8568"
+  assert spell4.spell4_base_id_base_spell(recall_spell)
+    == Spell4BaseId(recall_item)
+    && recall_spell.tier_index == 1
+    as "Spell4 8568 is the tier 1 row of Spell4Base 7575"
+  list.each(cases(), fn(case_) {
+    let #(frames, _) =
+      world_entry_support.entering(class_id: case_.class_id, level: case_.level)
+    // The slot is the server's pick (guess): the one after the innate, so each rise's
+    // abilities follow at the indexes `ability_book.granted` gives them.
+    let recall_slot = list.length(case_.level_one) + 1
+    assert list.filter(support.added_in(frames:), fn(added) {
+        added.base == recall_item
+      })
+      == [
+        support.Added(
+          bag_index: recall_slot,
+          base: recall_item,
+          reason: 49,
+          item_guid: loadout.item_guid(
+            character_number: 42,
+            location: 4,
+            bag_index: recall_slot,
+          ),
+        ),
+      ]
+      as "one 0x0111 of location 4 adds the Recall Ability item, at the slot after the innate"
+    assert list.filter(support.tiers_in(frames:), fn(tier) {
+        tier.spell4_base_id == recall_item
+      })
+      == support.tiers_of(bases: [recall_item])
+      as "opcode.0x1a0: the book holds the item at tier 1 in each of the four sets"
+  })
 }

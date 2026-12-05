@@ -64,6 +64,7 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
@@ -605,7 +606,41 @@ pub fn caster() -> Caster {
       in_duel: False,
       healthy_gaming_state: 0,
     ),
+    bind_held: True,
   )
+}
+
+/// The bag index of the Recall Ability item in `recall_item_caster`: after the 21 abilities
+/// of `abilities`.
+pub const recall_item_bag_index = 21
+
+/// The default caster with the Recall Ability item (Spell4Base 7575) at the bag index
+/// `recall_item_bag_index`, holding a bind point.
+pub fn recall_item_caster() -> Caster {
+  let caster = caster()
+  cast_state.Caster(
+    ..caster,
+    abilities: list.append(caster.abilities, [
+      Spell4BaseId(recall_spells.recall_item_base),
+    ]),
+  )
+}
+
+/// The same caster with no bind point: the Recall frame shows no button.
+pub fn recall_item_caster_without_a_bind() -> Caster {
+  cast_state.Caster(..recall_item_caster(), bind_held: False)
+}
+
+/// The plans with the recall spell, Spell4 8568 (GameFormula 777), under the Spell4Base of the
+/// Recall Ability item, as the unit's held plans hold it.
+pub fn recall_item_plans() -> Plans {
+  let assert Ok(activate.Planned(spell:, ..)) =
+    activate.planned_of(
+      activations: activate.activations(tables: fixture_tables.shared()),
+      spell4_id: 8568,
+    )
+    as "Spell4 8568, the recall item's spell, is planned"
+  plans_with(spell:)
 }
 
 /// What a unit is to a caster whose picture shows nothing: unseen.

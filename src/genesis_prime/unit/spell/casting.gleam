@@ -1024,6 +1024,7 @@ pub fn caster_of(
     schematics: entered.copies.schematics,
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
+    bind_held: False,
   )
 }
 

@@ -37,6 +37,10 @@ pub const death_formula = 994
 /// (see the module doc).
 pub const shared_teleport_formula = 777
 
+/// The Spell4Base of the Recall Ability item, which the Recall frame's button finds in the
+/// ability bag by walking it from index 0 (`0x1405c9900`, `lua.RecallFrame.RecallActionBtn`).
+pub const recall_item_base = 7575
+
 /// The Spell4 of each recall button, and the Teleport spell that shares the bind recall's
 /// cooldown group.
 pub type Recalls {

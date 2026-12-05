@@ -18978,3 +18978,76 @@ name = "ReputationToLevel"
 statement = "The PeriodicQuestGroup a periodic quest is drawn in. The client reads it only for rows with questRepeatPeriodEnum not 0 and periodicQuestWeight not 0; an unknown or 0 id joins group 1, which offers every quest. In the shipped table 231 of 5194 Quest2 rows name a group; one of them, quest 9943 (group 50, weight 1), has questRepeatPeriodEnum 0, so the client never puts it in a group and CanAcceptQuest's periodic check passes it. That leaves 230 rows drawn in a named group, plus 984 periodic rows with group 0 that join group 1 (1214 periodic rows, none with weight 0)."
 proof = "Loader: record 0x1405a7c90.periodic_quests (saved C 0x1405a7c90.c). Accept check: record 0x140552e30 (saved C 0x140552e30.c: questRepeatPeriodEnum 0 returns 1); llvm-objdump of 0x140552e30: 0x140552e34 cmp dword ptr [rax + 0x1b4], 0x0 (Quest2 offset 436, questRepeatPeriodEnum) and 0x140552e3d mov eax, 0x1 (passes). Rows: `gleam run -m tools/table_rows -- Quest2`, counted over the ID, questRepeatPeriodEnum, periodicQuestGroupId and periodicQuestWeight fields: 231 rows with periodicQuestGroupId not 0; row ID 9943 has questRepeatPeriodEnum 0, periodicQuestGroupId 50, periodicQuestWeight 1; 1214 rows with questRepeatPeriodEnum not 0, of which 230 have periodicQuestGroupId not 0, 984 have 0, and 0 have periodicQuestWeight 0."
 grade = "sure"
+
+["0x1403cbb10"]
+statement = "HandleBindPointSet: the world message handler of 0x16d. Stores the 16-bit BindPoint id at game 0x1694, sets game 0x6f98 to 1, and triggers tutorial 74 (0x4a). Returns 0. No UI event and no shortcut refresh."
+proof = "Saved C 0x1403cbb10.c (hash e9b6b6af37d00314), whole body: mov [rcx+0x1694], ax; mov dword [rcx+0x6f98], 1; call TriggerTutorial with 0x4a. Dispatch and reader in opcode.0x16d: call 0x1403cbb10 at 0x1403ef399."
+grade = "sure"
+gap = ""
+name = "HandleBindPointSet"
+
+["0x1406fbe80"]
+statement = "GameLib.HasBindPoint: true when the BindPoint table has a row whose id is the word at game 0x1694 (set by 0x25e and 0x16d); false for 0 or for an id with no row."
+proof = "Saved C 0x1406fbe80.c (hash 8eb22adb6de47956): lVar2 = FUN_1401ed460(*(game+0x1694)); *puVar1 = (lVar2 != 0); the call to 0x1401ed460 is followed by test rax, rax / setne. FindBindPointRow in record 0x1401ed460. Lua name paired in opcode.0x25e."
+grade = "sure"
+gap = ""
+name = "LuaHasBindPoint"
+
+["0x1401ed460"]
+statement = "FindBindPointRow: returns the BindPoint table row for an id, or null when the table has no such row."
+proof = "Saved C 0x1401ed460.c (hash 8eb22adb6de47956): a row lookup on the table named by PTR_u_BindPoint_140a69480. BindPoint has 62 rows of 12 bytes (`gleam run -m tools/table_rows -- BindPoint`)."
+grade = "fairly sure"
+gap = "The lookup's search loop is read as the client's generic id lookup, not traced step by step."
+name = "FindBindPointRow"
+
+["0x140200220"]
+statement = "FindGameFormulaRow: returns the GameFormula table row for an id, or null. Callers read dataint0 at row offset 4."
+proof = "Saved C 0x140200220.c (hash 8eb22adb6de47956): the same lookup shape as 0x1401ed460 on the GameFormula table. Offset 4 is dataint0: `gleam run -m tools/table_rows -- GameFormula 777` gives dataint0 8568, which 0x14077f830 passes to 0x1405c7960 from *(row+4)."
+grade = "fairly sure"
+gap = "Offset 4 matched to dataint0 by the column order of the extracted table, not by a second reader."
+name = "FindGameFormulaRow"
+
+["0x14077f830"]
+statement = "RefreshRecallShortcut: slot 0x30 (refresh) of the game command shortcut table 0x140b77370, the shortcut type 3 that MakeGameCommandShortcuts puts at GCBar entry 18 (CodeEnumRecallCommand.BindPoint). On each refresh: with no player (game 0x78 is 0) or with no BindPoint row for game 0x1694, it clears the shortcut's spell (0xf0 = 0, 0xd0/0xd8 to defaults) and stops. Otherwise, when the shortcut holds no spell (0x114 is 0), it sets the spell to GameFormula 777's dataint0 (Spell4 8568, base 7575) through 0x1405c7960, then refreshes the usable state (RefreshShortcutUsable). So the button picks up a new bind point on its next refresh with no event."
+proof = "Saved C 0x14077f830.c (hash 90c9bd90a6f6a3c3): the two resets, FUN_1401ed460(*(game+0x1694)), FUN_140200220(0x309), FUN_1405c7960(param_1,*(row+4)), RefreshShortcutUsable. Table bytes from WildStar64.exe through check_support.client_pe: 0x140b77370 slot 0x30 = 0x14077f830, 0x40 = 0x1405c9b90 (ShortcutInput), 0x50 = 0x1405c9900 (AbilityShortcutInput). MakeGameCommandShortcuts 0x1405b3270 (saved C 2580df99bb1ce2aa): _DAT_140c89e10 (array 0x140c89d80 + 18*8) = new shortcut type 3 with table PTR_FUN_140b77370. The button update 0x1406c7e60 (saved C 27b5bfedf49d718d) calls ResolveButtonShortcut and then slot 0x30. `table_rows -- GameFormula 777`: dataint0 8568; `table_rows -- Spell4 8568`: base 7575."
+grade = "fairly sure"
+gap = "How often the window system calls 0x1406c7e60 (each frame or on a dirty flag) is not traced; the claim 'next refresh' rests on it being called while the frame is shown. The fields 0xd0, 0xd8 and 0xf0 are not named."
+name = "RefreshRecallShortcut"
+
+["0x1405c7960"]
+statement = "SetShortcutSpellById: gives a shortcut a Spell4 by id, using the player's own copy of the spell when the player has one, else the client's spell registry entry, through SetShortcutSpell 0x1405c7620. Spell id 0 returns an error and sets nothing."
+proof = "Saved C 0x1405c7960.c (hash cabfc399c345589f)."
+grade = "fairly sure"
+gap = "The player's spell copy lookup is read by its callees' names, not traced."
+name = "SetShortcutSpellById"
+
+["GameLib.CodeEnumRecallCommand"]
+statement = "GameLib.CodeEnumRecallCommand values: BindPoint 18, House 19, Warplot 21, Illium 28, Thayd 29. Each is also the GCBar content id of its game command shortcut (RecallFrame sets SetContentId to the value)."
+proof = "Enum registration in 0x140709460 (saved C 8eb22adb6de47956: call 0x14070b2dc with the name string); listing from 0x14070b2dc: name string 'CodeEnumRecallCommand' at 0x140b43ec0, then BindPoint (0x140b43eb0) = 0x12, House (0x140b43ea8) = 0x13, Warplot (0x140b43ea0) = 0x15, Illium (0x1409f8a7c) = 0x1c, Thayd (0x140b43e94) = 0x1d. RecallFrame.lua RefreshDefaultCommand: wndMain:FindChild('RecallActionBtn'):SetContentId(eDefaultCommand); RecallFrame.xml RecallActionBtn ContentType GCBar ContentId 18."
+grade = "sure"
+gap = ""
+
+["lua.RecallFrame.RefreshDefaultCommand"]
+statement = "RecallFrame's RefreshDefaultCommand is the only place the frame's button is shown or hidden. It shows the frame when a default command is set and is not BindPoint, or is BindPoint and GameLib.HasBindPoint() is true (and the hud.SkillsBarDisplay option allows it); otherwise it hides it. ResetDefaultCommand falls back to BindPoint even without a bind point, so a player with none sees no button. It runs on: the document load after ActionBarReady, CharacterCreated, PersonaUpdateCharacterStats, OptionsUpdated_HUDPreferences, and the GuildResult paths. AbilityBookChange runs OnAbilityBookChange, which closes the menu and restarts the recall timer (0.001 s), whose tick also calls RefreshDefaultCommand. So after a bind point arrives in 0x16d, a frame hidden for lack of one appears only when one of those events comes next."
+proof = "$HOME/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua: OnDocumentReady event registrations; RefreshDefaultCommand lines 97-172 (the Show test on HasBindPoint at about lines 98-101); ResetDefaultCommand; OnAbilityBookChange and RefreshRecallTimer. ActionBarFrame.lua:690 fires ActionBarReady. Raisers: CharacterCreated only 0x25e (record lua.event.CharacterCreated); PersonaUpdateCharacterStats in record lua.event.PersonaUpdateCharacterStats; AbilityBookChange in records opcode.0x111.ability_bag, opcode.0x1a0, opcode.0x17b, opcode.0x169, opcode.0xb2."
+grade = "fairly sure"
+gap = "That the recall timer's tick reaches RefreshDefaultCommand is read from the Lua, not watched in a recording. Whether a hidden frame's shortcut still refreshes is not traced."
+
+["lua.RecallFrame.RecallActionBtn"]
+statement = "Pressing the Recall frame's main button casts through the ability bag, not a Lua call: the button is an ActionBarButton on GCBar 18 with no ButtonSignal, so the press goes ActionBarButtonInput, ShortcutInput (slot 0x40) and AbilityShortcutInput (slot 0x50) with Spell4Base 7575. That finds the first ability bag slot, lowest index first, whose item names base 7575; the client does not fix the slot, so the server chooses it when it adds the item (0x111, location 4). With no such item the press does nothing and shows nothing. Spell 8568 has Spell4 tag 6, not 3, 4, 5 or 10, and target type 0, so with spell.holdToContinueCasting on the client sends 0x4db (bag index, target, 1 on press then 0 on release); with it off it sends 0x9a on release (cast id, bag index, target, press bit). Before sending, the client checks the cooldowns 168 (20 minutes) and global 100 and prerequisite 37806."
+proof = "RecallFrame.xml: RecallActionBtn Class ActionBarButton, ContentType GCBar, ContentId 18, no ButtonSignal (the menu entries' buttons have ButtonSignal OnRecallBtn). Table 0x140b77370 slots in record 0x14077f830. AbilityShortcutInput 0x1405c9900 (saved C 5c0332ef738ce6d5) lines 13-28: loop over game 0xa90 for count 0xa98, first item with *(item+0x40) == shortcut 0x118, then GetAbilityItemSpell; line 58 CastAbilityBagSpell(game, *(item+0x24), ...). Records 0x1405c9900, opcode.0x4db, opcode.0x9a, opcode.0x111.ability_bag, opcode.0xd5.input_flags. `table_rows -- Spell4 8568`: spell4TagId00 6, spellCoolDown 1200000, spellCoolDownId00 168, spellCoolDownIdGlobal 100, prerequisiteIdCasterCast 37806; `table_rows -- Spell4Base 7575`: spell4TargetMechanicId 1; `table_rows -- Spell4TargetMechanics 1`: targetType 0."
+grade = "fairly sure"
+gap = "That shortcut 0x118 holds the Spell4Base id (7575) after 0x1405c7960 is read from SetShortcutSpell's name and the ability shortcut's use of it, not traced in 0x1405c7620. No recording of a recall press exists."
+
+["lua.event.PersonaUpdateCharacterStats"]
+statement = "The client raises PersonaUpdateCharacterStats through a throttled event (interval 0x32), armed by three world message handlers: 0x569, 0x568, and 0x93a when its unit is the player. The 0x569 handler also sets game 0x6f98 and scans the shortcuts for a type 3 shortcut whose spell id is 0x309."
+proof = "0x140429790 (saved C 2580df99bb1ce2aa): RaiseUiEvent(param_1,'PersonaUpdateCharacterStats',''). The event object is held at GameMgr+0x1240. ConstructGameMgr 0x1404218a0 (saved C 2580df99bb1ce2aa) line 162 sets the event object at +0x1240 with callback 0x140429790, interval 0x32 and tag 0x544e5645. RaiseThrottledUiEvent 0x1400a8020 (record). Callers of it on +0x1240: 0x1403b7300 (saved C e9b6b6af37d00314), 0x1403b74e0 (saved C e9b6b6af37d00314), 0x1403da360 (saved C 2580df99bb1ce2aa, player test). Message ids from HandleWorldMessage 0x1403ec6a0's jump table: 0x1403eee88 is 0x569, 0x1403eee9a is 0x568, 0x1403ed63a is 0x93a."
+grade = "fairly sure"
+gap = "The unit of interval 0x32 (milliseconds or ticks) is not read. Other callers of 0x140429790 beyond the throttled object were not searched. The content of 0x568, 0x569 and 0x93a is not decoded here. The 0x569 scan compares against 0x309 at shortcut+0xc; whether that is GameFormula 777 or a Spell4 id is not settled."
+
+["0x14039c1e0"]
+statement = "CastBindPointSpell: for a clicked bind point unit, checks that the clicked unit's record holds a nonzero bind point word that names a BindPoint row, else returns 0x1f. Takes Spell4 GameFormula 472 dataint0 (8566), starts the local cast and sends 0x98 with the cast id and the unit id. When the player is busy it defers the action; a cast refusal is reported as a cast failure."
+proof = "Saved C 0x14039c1e0.c (hash 6ba38d868f75acff): the word at unit record offset 0x6c, and the busy flag at game 0x6490 offset 0x1cc. Record opcode.0x98."
+grade = "fairly sure"
+gap = "The unit+0x18 -> +0x6c word is not named. Creature2.bindPointId sits at row offset 376 (0x178), not 0x6c, so +0x6c is a copied field of the unit's record, not the raw row; its source is not traced."
+name = "CastBindPointSpell"

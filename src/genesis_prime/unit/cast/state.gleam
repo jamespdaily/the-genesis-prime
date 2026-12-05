@@ -140,6 +140,9 @@ pub type Caster {
     /// What the player holds of its own, which the prerequisite types on the player's
     /// items (13, 14 and 246), ability book (214) and world difficulty (143) read.
     checker: prerequisite.Checker,
+    /// Whether the player holds a bind point: the Recall frame shows its button, and the
+    /// client sends a press of the Recall Ability item, only then (`lua.RecallFrame`).
+    bind_held: Bool,
   )
 }
 

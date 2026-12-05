@@ -2216,6 +2216,19 @@ fields = [
 ]
 
 [[message]]
+id = 0x017B
+name = "spell_update"
+direction = "server_to_client"
+evidence = "opcode.0x17b"
+summary = "one ability of the ability book is activated or deactivated in an action set: the Spell4Base id, the tier, the action set index and the activated flag; it changes only a base the book already holds, and always makes the client raise its AbilityBookChange event, which the Recall frame answers by showing or hiding its button"
+fields = [
+  { name = "spell4_base_id", kind = "unsigned", bits = 18, evidence = "opcode.0x17b", named_by = "opcode.0x17b" },
+  { name = "tier", kind = "unsigned", bits = 4, evidence = "opcode.0x17b", named_by = "opcode.0x17b" },
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x17b", named_by = "opcode.0x17b" },
+  { name = "activated", kind = "unsigned", bits = 1, evidence = "opcode.0x17b", named_by = "opcode.0x17b" },
+]
+
+[[message]]
 id = 0x01A3
 name = "action_set_amps"
 direction = "server_to_client"

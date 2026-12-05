@@ -19,11 +19,18 @@
 ////   does not build, so their presses are refused at the press as not built.
 //// - Spell4 49881's Spell4Conditions 19 (conditionMask 224, no bit 1) leaves the caster alive
 ////   or dead, so a dead player's press is the character's to refuse (`character_recall_rule_test`).
+//// - The Recall frame's button (`lua.RecallFrame.RecallActionBtn`, `0x1405c9900`) presses the
+////   first Ability item of the bag whose Spell4Base is 7575, as a bag press: hold-to-continue
+////   sends the 0x4DB (key down, key up), and hold off sends the 0x9A. Spell4 8568 (GameFormula
+////   777) holds castTime 10000, spellCoolDown 1200000 and the group 168. The frame shows the
+////   button only with a bind point (`RecallFrame.lua:98-101`), so a press without one is bytes
+////   the client never makes: the server refuses it as an ability the player does not hold.
 //// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
 ////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears
 ////   the cast, and a go that did not happen raises no `Recalled`.
 //// The whole-server test holds the move itself (`a_recall_from_the_stuck_window_lands_at_the_terminal_test`).
 
+import connection/intent_support
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
@@ -35,6 +42,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate.{Planned}
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import gleam/int
@@ -427,5 +435,241 @@ pub fn a_house_or_death_recall_is_refused_as_not_built_test() -> Nil {
       )
     assert confirms(effects: bind, client_cast_id: client_cast_id + 1)
       as "a refused press holds no cast and no cooldown: the bind recall starts"
+  })
+}
+
+/// The client's cast id of its first bag press of the recall item, and of the next.
+const bag_cast_id = 9
+
+/// The key of the recall item goes down (`held` 1) or up (`held` 0): the client's 0x4DB,
+/// taken by the rule for this caster, which has no client cast id.
+fn key_of_the_recall_item(
+  state state: State,
+  caster caster: cast_state.Caster,
+  held held: Int,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(taken) =
+    cast.take(
+      target_of: support.nothing_shown,
+      cast: state,
+      asked: intent_support.held(body: support.hold_body(
+        bag_index: support.recall_item_bag_index,
+        target: 0,
+        held:,
+      )),
+      caster:,
+      plans: support.recall_item_plans(),
+      now: support.at(ms:),
+    )
+    as "a 0x4db that fits the message is taken: a refusal is a 0x7fc, never an error"
+  taken
+}
+
+/// The client's 0x9A press of the recall item under the client cast id, taken by the rule
+/// for this caster.
+fn bag_press_of_the_recall_item(
+  state state: State,
+  caster caster: cast_state.Caster,
+  client_cast_id client_cast_id: Int,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(taken) =
+    cast.take(
+      target_of: support.nothing_shown,
+      cast: state,
+      asked: intent_support.pressed(body: support.press_body(
+        client_cast_id:,
+        bag_index: support.recall_item_bag_index,
+        target: 0,
+        press: 1,
+      )),
+      caster:,
+      plans: support.recall_item_plans(),
+      now: support.at(ms:),
+    )
+    as "a 0x9a that fits the message is taken: a refusal is a 0x7fc, never an error"
+  taken
+}
+
+/// The Spell4 ids the effects start casts of, in order.
+fn started_spells(effects effects: List(Effect)) -> List(Int) {
+  list.map(support.started_told(effects:), fn(start) { start.0 })
+}
+
+pub fn a_bag_press_of_the_recall_item_runs_the_recall_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = support.recall_item_caster()
+  // Spell4 8568's row (GameFormula 777 dataint0): castTime 10000, spellCoolDown 1200000 and
+  // the cooldown group 168 (SpellCoolDown 168: 1200000 ms).
+  let recall_item_spell =
+    support.ability_in(
+      plans: support.recall_item_plans(),
+      base: recall_spells.recall_item_base,
+    )
+  assert recall_item_spell.spell4_id == Spell4Id(8568)
+    as "the recall item's spell is Spell4 8568"
+  assert recall_item_spell.cast_time_ms == cast_ms
+    as "Spell4 8568's castTime is 10000"
+  assert recall_item_spell.cooldown_groups
+    == [cooldown.Group(id: 168, time_ms: 1_200_000)]
+    as "Spell4 8568 runs the cooldown group 168 for 1200000 ms from its go"
+  let #(state, started) =
+    bag_press_of_the_recall_item(
+      state: cast_state.new(),
+      caster:,
+      client_cast_id: bag_cast_id,
+      at: pressed_at,
+    )
+  assert confirms(effects: started, client_cast_id: bag_cast_id)
+    as "the press is accepted with one 0x7fd under the client's own cast id"
+  assert started_spells(effects: started) == [8568]
+    as "the cast is of Spell4 8568, told to the map"
+  assert recalls(effects: started) == []
+    as "the press moves nobody: the teleport is the cast's last go"
+  let go_ms = pressed_at + cast_ms
+  // One millisecond short of the cast's 10000 ms nothing has moved.
+  let #(_, early) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: go_ms - 1,
+    )
+  assert recalls_of(steps: early) == []
+    as "Spell4 8568's castTime is 10000: nothing moves before it has run"
+  // At its end the cast's go raises the bind recall, as Part B's recall does.
+  let #(went, steps) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: go_ms,
+    )
+  assert recalls_of(steps:) == [#(go_ms, RecallBind)]
+    as "the last go, at the end of the 10000 ms, raises one recall of the bind action"
+  // The group's 1,200,000 ms run from the go: a second press inside them is refused with
+  // the group's result, 16, and one at their end starts again.
+  let again = fn(at) {
+    bag_press_of_the_recall_item(
+      state: went,
+      caster:,
+      client_cast_id: bag_cast_id + 1,
+      at:,
+    )
+  }
+  let #(_, inside) = again(go_ms + 1_199_000)
+  assert support.refusal_results(effects: inside)
+    == [cast_result.to_value(cast_result.SpellGroupCooldown)]
+    as "a second press inside the cooldown is refused with SpellGroupCooldown"
+  assert started_spells(effects: inside) == [] as "and starts no cast"
+  let #(_, ready) = again(go_ms + 1_200_000)
+  assert started_spells(effects: ready) == [8568]
+    as "1,200,000 ms after the go the group is ready and the recall starts"
+}
+
+pub fn a_bag_press_of_the_recall_item_without_a_bind_point_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The Recall frame shows its button only with a bind point (RecallFrame.lua:98-101), so the
+  // client never sends the press: the server's own choice is to refuse it as it refuses a bag
+  // index that holds no ability (guess).
+  let refused_unknown = [cast_result.to_value(cast_result.SpellUnknown)]
+  let without = support.recall_item_caster_without_a_bind()
+  let #(_, pressed) =
+    bag_press_of_the_recall_item(
+      state: cast_state.new(),
+      caster: without,
+      client_cast_id: bag_cast_id,
+      at: pressed_at,
+    )
+  assert support.refusal_results(effects: pressed) == refused_unknown
+    as "a 0x9a press with no bind point is refused as an unknown spell"
+  assert started_spells(effects: pressed) == []
+    && support.started_timers(effects: pressed) == []
+    && !confirms(effects: pressed, client_cast_id: bag_cast_id)
+    as "and nothing is cast"
+  let #(_, key_down) =
+    key_of_the_recall_item(
+      state: cast_state.new(),
+      caster: without,
+      held: 1,
+      at: pressed_at,
+    )
+  assert support.refusal_results(effects: key_down) == refused_unknown
+    as "a 0x4db key down with no bind point is refused as an unknown spell"
+  assert started_spells(effects: key_down) == []
+    && support.started_timers(effects: key_down) == []
+    as "and nothing is cast"
+  // The same presses of a player that holds a bind point start the cast: the bind point is
+  // the only difference.
+  let #(_, with_bind) =
+    bag_press_of_the_recall_item(
+      state: cast_state.new(),
+      caster: support.recall_item_caster(),
+      client_cast_id: bag_cast_id,
+      at: pressed_at,
+    )
+  assert started_spells(effects: with_bind) == [8568]
+    as "a player with a bind point is not refused"
+}
+
+/// The wire forms of a press of the recall item, each as the effects of its presses and the
+/// state after them, for a caster: the default hold-to-continue sends a key down and a key up
+/// (0x4DB); hold off sends the press (0x9A).
+fn wire_forms() -> List(
+  #(String, fn(cast_state.Caster) -> #(State, List(Effect))),
+) {
+  [
+    #("0x4db: the key goes down, then up", fn(caster) {
+      let #(down_state, down) =
+        key_of_the_recall_item(
+          state: cast_state.new(),
+          caster:,
+          held: 1,
+          at: pressed_at,
+        )
+      let #(up_state, up) =
+        key_of_the_recall_item(
+          state: down_state,
+          caster:,
+          held: 0,
+          at: pressed_at + 100,
+        )
+      #(up_state, list.append(down, up))
+    }),
+    #("0x9a: the press bit", fn(caster) {
+      bag_press_of_the_recall_item(
+        state: cast_state.new(),
+        caster:,
+        client_cast_id: bag_cast_id,
+        at: pressed_at,
+      )
+    }),
+  ]
+}
+
+pub fn a_press_of_the_recall_item_on_either_wire_form_runs_the_recall_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = support.recall_item_caster()
+  list.each(wire_forms(), fn(form) {
+    let #(wire, pressed_by_form) = form
+    let #(state, effects) = pressed_by_form(caster)
+    assert started_spells(effects:) == [8568]
+      as said(wire, ": the cast is of Spell4 8568, never another spell")
+    let #(_, steps) =
+      support.run_timers_until_as(
+        caster:,
+        state:,
+        effects:,
+        from_ms: pressed_at,
+        until_ms: pressed_at + cast_ms,
+      )
+    assert recalls_of(steps:) == [#(pressed_at + cast_ms, RecallBind)]
+      as said(
+        wire,
+        ": the last go, at the end of the 10000 ms, raises one recall",
+      )
   })
 }

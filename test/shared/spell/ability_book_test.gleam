@@ -10,7 +10,11 @@
 ////   class for `characterLevel` at or below the unit's level, with the prerequisite passed.
 //// - The innate sits at the index the three level-1 abilities number (3): Class
 ////   `spell4IdInnateAbilityActive00` (Warrior 30828, Medic 46615, Spellslinger 31213).
+//// - `0x1405c9900`: the Recall frame's button walks the bag from index 0 for the first item of
+////   Spell4Base 7575, so the bag of every character holds it; the client holds no rule for who
+////   gets it, and every character gets it (guess: the server's own choice).
 
+import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
@@ -268,6 +272,53 @@ pub fn the_book_at_a_level_holds_the_bag_and_the_alternates_the_plans_add_test()
             <> " is no bag id's alternate"
           }
       })
+    })
+  })
+}
+
+/// The faction ids of the two factions a character is made in (Exile 166, Dominion 167).
+const factions = [166, 167]
+
+pub fn the_ability_bag_holds_the_recall_item_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Spell4Base 7575 is the Recall Ability item (`0x1405c9900`): once in the bag of each class
+  // and faction at every level, so the button finds it.
+  let classes = list.map(class.all(tables), class.id)
+  assert classes != [] as "the Class table has rows"
+  list.each(classes, fn(class_id) {
+    let loadouts =
+      list.filter_map(factions, fn(faction_id) {
+        loadout.of(tables:, class_id:, faction_id:)
+      })
+    assert loadouts != []
+      as {
+        "class "
+        <> int.to_string(class_id.value)
+        <> " has a loadout in a faction a character is made in"
+      }
+    list.each(loadouts, fn(held) {
+      list.each(
+        int.range(from: 1, to: 51, with: [], run: fn(all, level) {
+          [level, ..all]
+        }),
+        fn(level) {
+          let recall_items =
+            list.filter(
+              values(bases: ability_book.bag(loadout: held, level:)),
+              fn(base) { base == 7575 },
+            )
+          assert recall_items == [7575]
+            as {
+              "class "
+              <> int.to_string(class_id.value)
+              <> " at level "
+              <> int.to_string(level)
+              <> ": the bag holds the Recall Ability item once"
+            }
+        },
+      )
     })
   })
 }
