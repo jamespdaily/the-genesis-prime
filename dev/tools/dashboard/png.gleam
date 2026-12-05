@@ -1,14 +1,8 @@
 //// A PNG file of a picture of 8-bit greyscale-plus-alpha pixels, which the
 //// dashboard serves for the ground of a zone.
 ////
-//// The signature and each chunk (its length, type, data and CRC-32) come from
-//// the hex package `png` (0.2.1, pure Erlang): its `header/0` and `chunk/2`
-//// through exact types. The rest of that package is not used: its writer is
-//// built on a file handle and a map of options, which no exact Gleam type
-//// states. The pixels are compressed by OTP's `zlib:compress/1`, as the package
-//// would. The package writes the same bytes at the same speed as a writer of the
-//// chunks written here (Western's whole picture, 1728 x 1088 pixels: 10 ms of
-//// smooth ground, 201 ms of noise against 10 and 196 ms).
+//// No Gleam package writes a PNG: OTP's `zlib` compresses the pixels and
+//// `erlang:crc32` checks each chunk, and the rest is the few bytes written here.
 
 import gleam/bit_array
 import gleam/bool
@@ -24,13 +18,19 @@ pub type Refusal {
 }
 
 /// The 8 bytes that open every PNG file.
-@external(erlang, "png", "header")
-fn signature() -> BitArray
+const signature = <<137, 80, 78, 71, 13, 10, 26, 10>>
+
+/// The CRC-32 of `data`.
+@external(erlang, "erlang", "crc32")
+fn crc32(data data: BitArray) -> Int
 
 /// A chunk of a PNG file: the length of `data`, `kind` (4 bytes of text), `data`
 /// and the CRC-32 of `kind` and `data`.
-@external(erlang, "png", "chunk")
-fn chunk(kind kind: BitArray, data data: BitArray) -> BitArray
+fn chunk(kind kind: BitArray, data data: BitArray) -> BitArray {
+  let size = bit_array.byte_size(data)
+  let checksum = crc32(bit_array.concat([kind, data]))
+  <<size:size(32), kind:bits, data:bits, checksum:size(32)>>
+}
 
 /// The zlib stream (RFC 1950) of `raw`.
 @external(erlang, "zlib", "compress")
@@ -57,7 +57,7 @@ pub fn encode(
   let header = <<width:size(32), height:size(32), 8, 4, 0, 0, 0>>
   Ok(
     bit_array.concat([
-      signature(),
+      signature,
       chunk(<<"IHDR":utf8>>, header),
       chunk(<<"IDAT":utf8>>, compress(filtered_rows(pixels, row_bytes))),
       chunk(<<"IEND":utf8>>, <<>>),

@@ -48,7 +48,7 @@ pub fn a_made_folder_and_the_fixture_world_table_give_a_picture_end_to_end_test(
       folders: names,
       language: None,
     )
-  assert zones == [Zone("Protopia", [ZoneWorld(790, "World 790")])]
+  assert zones == Ok([Zone("Protopia", [ZoneWorld(790, "World 790")])])
   let assert Ok(ground) = content_terrain.folder_reader(folder)("Protopia", [])
     as "the made folder is read by the server's reader"
   let assert Ok(picture) = ground_picture.of(ground:)
