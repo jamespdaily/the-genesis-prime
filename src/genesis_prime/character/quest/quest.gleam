@@ -28,8 +28,8 @@
 ////   carries no place, so it takes any of the three.
 //// - **The checks** are the client's, in its order, and the first that does not pass
 ////   decides: `can_accept` gives the code the client would show, or the `Gap` it names when
-////   the server does not read what the check needs (reputation, a prerequisite item's
-////   per-item counter, an unread prerequisite type, a drawn periodic quest, a contract).
+////   the server does not read what the check needs (an unread prerequisite type, a drawn
+////   periodic quest, a contract).
 ////   A quest the server cannot decide is never accepted.
 //// - **Abandon** follows `CanAbandonQuest` (`0x140552930`): a Botched quest (4) may always
 ////   be let go, otherwise Quest2 flags 0x4000 forbid it and an Achieved quest (2) with flags
@@ -52,6 +52,7 @@
 import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/gap
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
@@ -78,6 +79,7 @@ import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -106,11 +108,6 @@ pub type Asked {
 
 /// What the server does not read that a check of the client's needs.
 pub type Gap {
-  /// The reputation a quest requires (Quest2 `factionIdPreq`): the server does not read the standings.
-  Reputation
-  /// A prerequisite item the client may count in its per-item inventory counter,
-  /// which the server does not read.
-  PrerequisiteItemCounter
   /// A prerequisite condition of this PrerequisiteType.
   PrerequisiteType(prerequisite_type: Int)
   /// A periodic quest of a group that offers only some of its quests or limits how
@@ -131,13 +128,15 @@ pub type Verdict {
 }
 
 /// What the checks read of the player: the player the conditions read, the factions,
-/// the log and what the player holds of its own: the checker's items (which the quest
-/// and item checks read too), ability book and world difficulty.
+/// the log, the standings with factions (the reputation check reads them) and what the
+/// player holds of its own: the checker's items (which the quest and item checks read
+/// too), ability book and world difficulty.
 pub type Asker {
   Asker(
     player: prerequisite.Player,
     factions: prerequisite.Factions,
     log: QuestLog,
+    standings: reputation_standing.Standings,
     checker: prerequisite.Checker,
   )
 }
@@ -238,6 +237,10 @@ const wrong_race = 4
 
 const wrong_class = 5
 
+const reputation_wrong = 6
+
+const item_missing = 7
+
 const prerequisite_quests_missing = 8
 
 const excluded = 9
@@ -287,7 +290,7 @@ pub fn can_accept(
     #(0x100, fn() { episode_allows(tables:, quest:, asker:) }),
     #(0x42, fn() { level_and_quests(quest:, asker:, mask:) }),
     #(0x80, fn() { exclusions(quest:, asker:) }),
-    #(0x10, fn() { reputation(quest:) }),
+    #(0x10, fn() { reputation(tables:, quest:, asker:) }),
     #(0x20, fn() { prerequisite_item(quest:, asker:) }),
     #(0x400, fn() { prerequisite_met(tables:, quest:, asker:) }),
     #(0x800, fn() { path(quest:, asker:) }),
@@ -310,10 +313,9 @@ pub fn can_accept(
   }
 }
 
-/// Every `Gap` the quest's own columns reach, for any player: the reputation it names,
-/// its contract flag, the per-item counter of its prerequisite item, the group's draw
-/// of a periodic quest, and each unread type of its prerequisite and the rows that
-/// prerequisite nests. A check stops on the first of these a player meets; this is
+/// Every `Gap` the quest's own columns reach, for any player: its contract flag, the
+/// group's draw of a periodic quest, and each unread type of its prerequisite and the rows
+/// that prerequisite nests. A check stops on the first of these a player meets; this is
 /// the whole of what the quest needs the server to read. A prerequisite or periodic
 /// group row the table lacks is the error.
 pub fn unread_gaps(
@@ -322,7 +324,7 @@ pub fn unread_gaps(
 ) -> Result(List(Gap), CheckError) {
   use own <- result.try(
     list.try_fold(
-      [reputation(quest:), contract(quest:), periodic(tables:, quest:)],
+      [contract(quest:), periodic(tables:, quest:)],
       [],
       fn(found, checked) {
         case checked {
@@ -333,10 +335,6 @@ pub fn unread_gaps(
       },
     ),
   )
-  let item = case quest.preq_item {
-    0 -> []
-    _ -> [PrerequisiteItemCounter]
-  }
   use types <- result.try(case quest.prerequisite_id {
     0 -> Ok([])
     _ ->
@@ -354,7 +352,7 @@ pub fn unread_gaps(
           Error(PrerequisiteNotLoaded(id: quest.prerequisite_id, error:))
       }
   })
-  Ok(list.flatten([list.reverse(own), item, types]))
+  Ok(list.flatten([list.reverse(own), types]))
 }
 
 /// Whether the client marks the creature with a quest dialog for this player
@@ -687,18 +685,56 @@ fn exclusions(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
   }
 }
 
-/// Check 6: the reputation the quest needs, which the server does not read.
-fn reputation(quest quest: Quest2) -> Result(Nil, Stop) {
-  case
-    named(ids: [
-      quest.faction_id_preq0,
-      quest.faction_id_preq01,
-      quest.faction_id_preq02,
-    ])
-  {
-    [] -> Ok(Nil)
-    _ -> Error(Unread(Reputation))
+/// Check 6: the reputation the quest needs (`0x140552eb0`). Each named faction (Quest2
+/// `factionIdPreq0` to `02`) is read on its own: the player's faction's level toward it, as
+/// the standings the character holds make it (`faction_level.level_with`), against the level the
+/// slot needs. The faction read from is the player's base faction (unit word 0x110 of
+/// `0x140552eb0`), not the current one. Comparison 0 refuses a level below the need, and any
+/// other comparison refuses a level above it.
+fn reputation(
+  tables tables: table_store.Tables,
+  quest quest: Quest2,
+  asker asker: Asker,
+) -> Result(Nil, Stop) {
+  let levels = faction_level.of(tables:)
+  let held = fn(faction) {
+    reputation_standing.held(standings: asker.standings, faction2_id: faction)
   }
+  let slots = [
+    #(
+      quest.faction_id_preq0,
+      quest.faction_level_preq0,
+      quest.faction_level_comp_preq0,
+    ),
+    #(
+      quest.faction_id_preq01,
+      quest.faction_level_preq01,
+      quest.faction_level_comp_preq01,
+    ),
+    #(
+      quest.faction_id_preq02,
+      quest.faction_level_preq02,
+      quest.faction_level_comp_preq02,
+    ),
+  ]
+  refuse_when(
+    when: list.any(slots, fn(slot) {
+      let #(faction, needed, refuses_above) = slot
+      use <- bool.guard(when: faction == 0, return: False)
+      let level =
+        faction_level.level_with(
+          levels:,
+          held:,
+          from: asker.factions.base,
+          to: faction,
+        )
+      case refuses_above {
+        False -> level < needed
+        True -> level > needed
+      }
+    }),
+    code: reputation_wrong,
+  )
 }
 
 /// The locations check 7 counts: equipped, the bags, and 8 and 9 (mask 0x303 of
@@ -708,7 +744,11 @@ const counted_locations = [0, 1, 8, 9]
 /// How many of the Item2 the player holds in the counted locations: the sum of the
 /// stacks there (a stack's `stack_count`), which a collect objective takes as its
 /// progress. The client also adds the supply satchel's count of the Item2
-/// (`0x1403ac840`); the server holds no satchel items, so none is counted here.
+/// (`0x1403ac840`); the server holds no satchel items, so none is counted here. Locations 8
+/// and 9 are counted as the client counts them. The server places no item there and refuses
+/// a move there (the inventory's 3 to 99 guard), so the count is 0 there on both sides; no
+/// client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a
+/// gap, listed in `gaps()`.
 pub fn held_count(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
@@ -724,22 +764,21 @@ pub fn held_count(
   })
 }
 
-/// Check 7: the item the quest needs, held in one of the counted locations (check 7 of
-/// `0x140552550` asks for at least one, and a stack holds at least one). An item the
-/// server does not find there may be in the client's per-item inventory counter, which
-/// it does not read.
+/// Check 7: the item the quest needs, 0 for none, held in one of the counted locations
+/// (`0x140552550` refuses a count of 0, and a stack holds at least one).
 fn prerequisite_item(
   quest quest: Quest2,
   asker asker: Asker,
 ) -> Result(Nil, Stop) {
-  use <- bool.guard(when: quest.preq_item == 0, return: Ok(Nil))
-  case
-    held_count(items: asker.checker.items, item2_id: Item2Id(quest.preq_item))
-    > 0
-  {
-    True -> Ok(Nil)
-    False -> Error(Unread(PrerequisiteItemCounter))
-  }
+  refuse_when(
+    when: quest.preq_item != 0
+      && held_count(
+      items: asker.checker.items,
+      item2_id: Item2Id(quest.preq_item),
+    )
+      == 0,
+    code: item_missing,
+  )
 }
 
 /// The prerequisite an id names, loaded with the rows it nests.
@@ -927,9 +966,6 @@ pub fn describe(error error: CheckError) -> String {
 /// What the server does not read, of one kind of `Gap` and with no row's id in it.
 pub fn gap_kind(gap gap: Gap) -> String {
   case gap {
-    Reputation -> "the reputation a quest needs, which the server does not read"
-    PrerequisiteItemCounter ->
-      "a prerequisite item in the per-item inventory counter, which the server does not read"
     PrerequisiteType(..) ->
       "a prerequisite condition of a type the server does not read"
     PeriodicDraw(..) ->
@@ -942,7 +978,7 @@ pub fn gap_kind(gap gap: Gap) -> String {
 /// the type or group it met.
 pub fn describe_gap(gap gap: Gap) -> String {
   case gap {
-    Reputation | PrerequisiteItemCounter | Contract -> gap_kind(gap:)
+    Contract -> gap_kind(gap:)
     PrerequisiteType(prerequisite_type:) ->
       gap_kind(gap:) <> ", type " <> int.to_string(prerequisite_type)
     PeriodicDraw(group_id:) ->
@@ -953,8 +989,6 @@ pub fn describe_gap(gap gap: Gap) -> String {
 /// The kinds of `Gap` in a quest's checks: a quest that needs one is not accepted.
 pub fn gaps() -> List(gap.Entry) {
   [
-    Reputation,
-    PrerequisiteItemCounter,
     PrerequisiteType(prerequisite_type: 0),
     PeriodicDraw(group_id: 0),
     Contract,
@@ -963,6 +997,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(area: "Quest acceptance", missing: gap_kind(gap: kind))
   })
   |> list.append([
+    gap.Entry(
+      area: "Quest acceptance",
+      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",
+    ),
     gap.Entry(
       area: "Quest objectives",
       missing: "the count of an item in the supply satchel, which the client adds to what a collect objective counts: the server holds no satchel items",

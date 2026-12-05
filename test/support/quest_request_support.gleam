@@ -2,6 +2,7 @@
 //// accept.
 
 import genesis_prime/character/quest/quest.{type Asker, Asker}
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/table/id.{RaceId}
@@ -21,6 +22,7 @@ pub fn asker(log log: List(QuestRow)) -> Asker {
     player: prerequisite_support.player(),
     factions: Factions(current: exile, base: exile),
     log: quest_support.log_of(rows: log),
+    standings: reputation_standing.none(),
     checker: prerequisite_support.empty_checker(),
   )
 }
