@@ -60,7 +60,8 @@ pub fn listed(
 
 /// The place of each bind point, keyed by BindPoint id, from its creature's spawn row of
 /// entity type 19 (the first, when a creature has several). A bind point whose creature has
-/// no spawn row has no place.
+/// no spawn row has no place. Nothing in `src` reads it, and the spawn rows it takes come from
+/// the world database, which holds the spawns the client's tables lack.
 pub fn places(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),

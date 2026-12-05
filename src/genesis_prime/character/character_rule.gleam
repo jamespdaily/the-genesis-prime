@@ -33,6 +33,10 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
+////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
+////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
+////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
+////        BindNotHeld and BindRefused ─▶ a log line and no frame
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the bags are
 ////        asked for the picked item (reason 15 in the answer), or the drop is lost with one log line
@@ -2913,8 +2917,8 @@ fn bind_taken(
 }
 
 /// The store answered a bind: a saved id is the character's and the client is told it in 0x016D
-/// (`opcode.0x16d`). A character another login holds, or an id the database refused, changes
-/// nothing and tells nothing, and play goes on.
+/// (`opcode.0x16d`). A character a later login or a newer save holds, or an id the database
+/// refused, changes nothing and tells nothing, and play goes on.
 fn bind_answered(
   state state: State,
   bind_point_id bind_point_id: Int,
@@ -2931,7 +2935,7 @@ fn bind_answered(
         level: LogWarning,
         text: "the bind at "
           <> named
-          <> " changed nothing: a later login holds the character",
+          <> " changed nothing: a later login or a newer save holds the character",
       ),
     ])
     store.BindRefused(constraint:) -> #(state, [

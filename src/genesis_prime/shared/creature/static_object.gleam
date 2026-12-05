@@ -1,8 +1,9 @@
 //// A static object: a world database spawn of unit type 4 (Door), 8
 //// (Collectible), 10 (Simple), 11 (Platform), 12 (Mailbox), 13 (Turret), 14
 //// (InstancePortal), 19 (BindPoint) or 32 (SimpleCollidable), which the client draws from a
-//// Creature2 row and a display and places where its 0x262 says, and nothing
-//// more: it has no process, no fight and no use. The map owns these units
+//// Creature2 row and a display and places where its 0x262 says: it has no process and no
+//// fight, and a player's click may cast at it (an activate cast, or for a type 19 unit a
+//// bind cast, genesis_prime/unit/cast/cast `bind`). The map owns these units
 //// (genesis_prime/map/map): it decides who sees each and tells the
 //// player's connection, which writes the 0x262 this module builds and the 0x355.
 ////

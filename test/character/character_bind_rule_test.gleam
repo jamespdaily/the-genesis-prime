@@ -138,7 +138,7 @@ pub fn a_bind_asks_the_store_then_tells_the_client_test() -> Nil {
   unchanged(Answered(ForBind(BindNotHeld)), [
     Log(
       level: LogWarning,
-      text: "the bind at the bind point 6 changed nothing: a later login holds the character",
+      text: "the bind at the bind point 6 changed nothing: a later login or a newer save holds the character",
     ),
   ])
   unchanged(Answered(ForBind(BindRefused(constraint: "a_check"))), [
