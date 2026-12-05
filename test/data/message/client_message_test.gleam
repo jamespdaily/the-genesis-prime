@@ -15,6 +15,7 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
@@ -374,6 +375,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x0097,
       client_message.CastActivate(message: CastActivate(
         client_cast_id: 0x80002804,
+        target_unit_id: 0x12345,
+      )),
+    ),
+    #(
+      0x0098,
+      client_message.CastBindPoint(message: CastBindPoint(
+        client_cast_id: 0x80002806,
         target_unit_id: 0x12345,
       )),
     ),

@@ -309,6 +309,11 @@ pub type Effect {
     by_item: Bool,
     cast_id: Option(Int),
   )
+  /// The last go of a bind cast (`cast.bind`): the player answered the Transmat Terminal's
+  /// prompt yes (`opcode.0x805`), so the bind point `bind_point_id` is to be the character's
+  /// own. The connection asks the character rule to save it, which tells the client
+  /// (`opcode.0x16d`).
+  Bound(bind_point_id: Int)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -1982,6 +1987,7 @@ pub fn without_cancels(
       | CreatureControlsEnd(..)
       | StealthChanged(..)
       | Activated(..)
+      | Bound(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }

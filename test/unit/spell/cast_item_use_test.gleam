@@ -404,8 +404,7 @@ pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil 
       at: 1000,
     )
     as "a recipe item that is no proxy starts its cast, as the refusals answer with Frames"
-  assert press.teaches == [982]
-    as "and its press carries the recipe to teach"
+  assert press.teaches == [982] as "and its press carries the recipe to teach"
   Nil
 }
 

@@ -302,6 +302,7 @@ fn sent_by(
     character_message.Event(from:, ..)
     | character_message.Spend(from:, ..)
     | character_message.Learn(from:, ..)
+    | character_message.Bind(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -363,6 +364,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a learn")
         True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
+      }
+    character_message.Bind(from:, bind_point_id:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a bind")
+        True -> bind_taken(state:, rules:, bind_point_id:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -644,6 +650,7 @@ fn answered(
         character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
         character_ask.ReadSchematics(answer:) ->
           read_schematics(state:, kind:, answer:)
+        character_ask.ReadBind(answer:) -> read_bind(state:, kind:, answer:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
@@ -694,6 +701,7 @@ fn read_items(
       )
     character_ask.SavingPlace(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -727,6 +735,7 @@ fn read_move(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -751,11 +760,37 @@ fn read_schematics(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.Spending(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
     | character_ask.Joining ->
       panic as "the table reads an answer of the recipes only for a learn"
+  }
+}
+
+/// The store's answer of a saved bind point, read for the bind.
+fn read_bind(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.BindAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.Binding(bind_point_id:) ->
+      bind_answered(state:, bind_point_id:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of a bind only for a bind"
   }
 }
 
@@ -819,6 +854,7 @@ fn read_map(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -865,6 +901,7 @@ fn ended_without_reading(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -911,6 +948,7 @@ fn ended_without_a_save(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -2845,6 +2883,34 @@ fn learn_answered(
       ),
     ])
   }
+}
+
+/// The unit bound the player at the bind point `bind_point_id`.
+fn bind_taken(
+  state state: State,
+  rules rules: Rules,
+  bind_point_id bind_point_id: Int,
+) -> #(State, List(Out)) {
+  asks_items(
+    state:,
+    request: store.Bind(store.SaveBindPoint(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      save_sequence: state.saves.save_sequence,
+      bind_point_id:,
+    )),
+    kind: character_ask.Binding(bind_point_id:),
+  )
+}
+
+/// The store answered a bind.
+fn bind_answered(
+  state state: State,
+  bind_point_id _bind_point_id: Int,
+  answer _answer: store.BindAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// A development command's `!currency`: the info line, then the store is asked to set the

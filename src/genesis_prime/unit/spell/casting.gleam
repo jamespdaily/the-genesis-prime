@@ -116,6 +116,7 @@ import genesis_prime/unit/spell/item_spend as connection_item_spend
 import genesis_prime/unit/spell/item_use
 
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
@@ -237,6 +238,17 @@ pub fn activate_message(
       out.End(text: cast_frame.describe(refusal), notice: None),
     ])
   }
+}
+
+/// The player's right-click of a Transmat Terminal, its 0x98, from inside 0x038C in the
+/// world: not decided yet, so it changes nothing.
+pub fn bind_message(
+  entered entered: unit_state.State,
+  rules _rules: UnitRules,
+  now _now: Now,
+  press _press: CastBindPoint,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [])
 }
 
 /// The player's use of an item, its 0x943, from inside 0x038C in the world: the cast rule
@@ -1436,6 +1448,7 @@ fn effect_carried(
       tick_strike_begins(entered:, rules:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, rules:, now:, asked:)
+    cast_state.Bound(..) -> #(entered, [])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts

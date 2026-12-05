@@ -1,0 +1,7 @@
+test/fixture/world_data_bind/spawn.tsv holds the header and row 25841 of spawn.tsv of the
+wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), copied as it is, under that repository's licence, the GNU Affero General
+Public License, version 3 (the same as this project's). The tests import it as the world database's
+own row: a Transmat Terminal (Creature2 26294, bind point 32, entity type 19) in World 51, area 227.
+
+test/fixture/world_data_bind/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: the terminal walks no route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

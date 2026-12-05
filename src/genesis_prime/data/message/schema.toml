@@ -1940,6 +1940,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0098
+name = "cast_bind_point"
+direction = "client_to_server"
+evidence = "opcode.0x98"
+summary = "the client casts the bind spell of a Transmat Terminal it right-clicked, within the spell's range: its own id for the cast, then the unit id of the terminal, the cast's primary target; the client does not wait for a reply and asks the player the Yes or No question at once"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x98", named_by = "opcode.0x98" },
+  { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x98", named_by = "opcode.0x98" },
+]
+
+[[message]]
 id = 0x0943
 name = "item_use"
 direction = "client_to_server"
@@ -2382,6 +2393,19 @@ summary = "creates a unit of type 12, a mailbox: only the Creature2 id as type d
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 12, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
+name = "unit_create_bind_point"
+direction = "server_to_client"
+evidence = "0x140080d30"
+summary = "creates a unit of type 19, a bind point (a Transmat Terminal): only the Creature2 id as type data, with no quest checklist index, then the values of a player's create as a static object's (the stats the row records, which the client never creates a bind point dead for; the movement commands; both factions; the world object the unit claims; the display info)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 19, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
 ]
@@ -3667,6 +3691,16 @@ fields = [
   { name = "currency_type_id", kind = "unsigned", bits = 4, evidence = "opcode.0xdd", named_by = "opcode.0xdd" },
   { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0xdd", named_by = "opcode.0xdd" },
   { name = "signature_amount", kind = "unsigned", bits = 64, evidence = "opcode.0xdd", named_by = "opcode.0xdd" },
+]
+
+[[message]]
+id = 0x016D
+name = "bind_point"
+direction = "server_to_client"
+evidence = "opcode.0x16d"
+summary = "the character's bind point is now this BindPoint id: the client stores it as the one the Stuck window and the recall button read (the login's 0x25E carries the same field), and starts its bind tutorial; it shows no text and raises no event"
+fields = [
+  { name = "bind_point_id", kind = "unsigned", bits = 16, evidence = "opcode.0x16d", named_by = "opcode.0x16d" },
 ]
 
 [[message]]

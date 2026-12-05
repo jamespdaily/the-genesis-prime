@@ -196,6 +196,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.DashPress(message: press) ->
       ByUnit(unit.Dashing(kind: unit.Press, direction: press.direction))
     client_message.Sprint(message: sprint) -> ByUnit(unit.Sprinting(sprint:))
+    client_message.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_message.SendChatLine(message: line) ->
       ByCharacter(character.Chat(chat.LineAsked(line:)))
     client_message.SendWhisper(message: whisper) ->

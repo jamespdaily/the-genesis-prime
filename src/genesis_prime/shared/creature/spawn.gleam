@@ -480,6 +480,11 @@ pub type LeftOut {
   Dead
 }
 
+/// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
+/// whose own systems the server lacks.
+pub const service_link_gap =
+  "a creature with a trainer, station, taxi, bind or portal link and no quest does not start: the service waits for its own system"
+
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
 /// objects are sent, by type, and how many are left out because the client
@@ -1410,7 +1415,7 @@ type Judged {
 }
 
 /// Whether the client would create the object dead: a type 13 or 32 object with
-/// health 0 (`0x140457bc5`: types 4, 8, 10, 11, 12 and 14 are in the set never
+/// health 0 (`0x140457bc5`: types 4, 8, 10, 11, 12, 14 and 19 are in the set never
 /// created dead, 13 and 32 are not, opcode.0x262.simple).
 fn created_dead(object: StaticObject) -> Bool {
   case object.unit_type {
@@ -1423,7 +1428,8 @@ fn created_dead(object: StaticObject) -> Bool {
     | static_object.Simple
     | static_object.Platform
     | static_object.Mailbox
-    | static_object.InstancePortal -> False
+    | static_object.InstancePortal
+    | static_object.BindPoint -> False
   }
 }
 
@@ -2343,6 +2349,7 @@ pub const object_types = [
   static_object.Mailbox,
   static_object.Turret,
   static_object.InstancePortal,
+  static_object.BindPoint,
   static_object.SimpleCollidable,
 ]
 
@@ -2518,7 +2525,8 @@ fn object_checks(
     | static_object.Simple
     | static_object.Platform
     | static_object.Mailbox
-    | static_object.InstancePortal ->
+    | static_object.InstancePortal
+    | static_object.BindPoint ->
       Ok(#(
         option.map(row.level, float.truncate),
         option.map(row.health, fn(stat) {

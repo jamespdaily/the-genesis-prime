@@ -95,6 +95,7 @@ import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
@@ -839,6 +840,17 @@ fn spawn_coverage_kinds(
   }
 }
 
+/// The coverage run's lines for the bind creatures: how many have a spawn row and how many
+/// have none, each one without, and the gap the service-link left-out reason states.
+pub fn bind_creature_lines(
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
+) -> List(String) {
+  list.append(bind_creature.report(bind_creature.listed(tables:, rows:)), [
+    "left out as a service link: " <> spawn.service_link_gap,
+  ])
+}
+
 /// The spawns that start by world, then the attack guesses by creature.
 fn spawn_coverage_text(
   tables tables: store.Tables,
@@ -867,6 +879,8 @@ fn spawn_coverage_text(
       list.map(started, fn(coverage) {
         "- " <> spawn.describe_coverage(coverage:)
       }),
+      ["", "Bind creatures and the service-link gap:"],
+      list.map(bind_creature_lines(tables:, rows:), fn(line) { "- " <> line }),
       ["", "Creatures that fight on sight:"],
       list.map(
         creature_attack_guess.fights_on_sight_report(

@@ -1,6 +1,6 @@
 //// A static object: a world database spawn of unit type 4 (Door), 8
 //// (Collectible), 10 (Simple), 11 (Platform), 12 (Mailbox), 13 (Turret), 14
-//// (InstancePortal) or 32 (SimpleCollidable), which the client draws from a
+//// (InstancePortal), 19 (BindPoint) or 32 (SimpleCollidable), which the client draws from a
 //// Creature2 row and a display and places where its 0x262 says, and nothing
 //// more: it has no process, no fight and no use. The map owns these units
 //// (genesis_prime/map/map): it decides who sees each and tells the
@@ -35,6 +35,9 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_bind_point.{
+  type UnitCreateBindPoint, UnitCreateBindPoint,
+}
 import genesis_prime/data/message/unit_create_door.{
   type UnitCreateDoor, UnitCreateDoor,
 }
@@ -60,7 +63,7 @@ import gleam/option.{type Option}
 import gleam/result
 
 /// The unit type of a static object, as message 0x262 numbers it
-/// (`0x140649e20`, `world_data.entity_type`): only these eight are static
+/// (`0x140649e20`, `world_data.entity_type`): only these nine are static
 /// objects, so no other type can be one.
 pub type UnitType {
   /// Type 4: a door, drawn from its Creature2 row alone.
@@ -77,6 +80,8 @@ pub type UnitType {
   Turret
   /// Type 14: an instance portal, drawn with a time left.
   InstancePortal
+  /// Type 19: a bind point, a Transmat Terminal, drawn from its Creature2 row alone.
+  BindPoint
   /// Type 32: drawn and solid, and created dead with health 0.
   SimpleCollidable
 }
@@ -158,6 +163,7 @@ pub fn type_number(unit_type unit_type: UnitType) -> Int {
     Mailbox -> 12
     Turret -> static_unit_type.to_value(static_unit_type.Turret)
     InstancePortal -> 14
+    BindPoint -> 19
     SimpleCollidable ->
       static_unit_type.to_value(static_unit_type.SimpleCollidable)
   }
@@ -175,6 +181,8 @@ pub type Created {
   CreatedMailbox(UnitCreateMailbox)
   /// Type 14 (`0x140095ed0`).
   CreatedPortal(UnitCreatePortal)
+  /// Type 19 (`0x140080d30`).
+  CreatedBindPoint(UnitCreateBindPoint)
 }
 
 /// The id of the unit a 0x262 creates.
@@ -184,6 +192,7 @@ pub fn unit_id(created created: Created) -> Int {
     CreatedDoor(message) -> message.unit_id
     CreatedMailbox(message) -> message.unit_id
     CreatedPortal(message) -> message.unit_id
+    CreatedBindPoint(message) -> message.unit_id
   }
 }
 
@@ -194,6 +203,7 @@ pub fn creature_id(created created: Created) -> Creature2Id {
     CreatedDoor(message) -> Creature2Id(message.creature_id)
     CreatedMailbox(message) -> Creature2Id(message.creature_id)
     CreatedPortal(message) -> Creature2Id(message.creature_id)
+    CreatedBindPoint(message) -> Creature2Id(message.creature_id)
   }
 }
 
@@ -202,7 +212,10 @@ pub fn creature_id(created created: Created) -> Creature2Id {
 pub fn checklist_index(created created: Created) -> Int {
   case created {
     CreatedWithChecklist(message) -> message.checklist_index
-    CreatedDoor(_) | CreatedMailbox(_) | CreatedPortal(_) -> 0
+    CreatedDoor(_)
+    | CreatedMailbox(_)
+    | CreatedPortal(_)
+    | CreatedBindPoint(_) -> 0
   }
 }
 
@@ -218,6 +231,7 @@ fn tail_of(created created: Created) -> UnitCreateTail {
     CreatedDoor(message) -> message.tail
     CreatedMailbox(message) -> message.tail
     CreatedPortal(message) -> message.tail
+    CreatedBindPoint(message) -> message.tail
   }
 }
 
@@ -305,6 +319,8 @@ pub fn create(
   case object.unit_type {
     Door -> CreatedDoor(UnitCreateDoor(unit_id:, creature_id:, tail:))
     Mailbox -> CreatedMailbox(UnitCreateMailbox(unit_id:, creature_id:, tail:))
+    BindPoint ->
+      CreatedBindPoint(UnitCreateBindPoint(unit_id:, creature_id:, tail:))
     InstancePortal ->
       CreatedPortal(UnitCreatePortal(
         unit_id:,

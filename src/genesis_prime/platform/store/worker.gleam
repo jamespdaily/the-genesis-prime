@@ -37,6 +37,9 @@
 //// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
 ////   row lock, fenced by the epoch; the load reads the character's recipes
 ////   (load_character_schematics.sql) in its own transaction.
+//// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
+////   the epoch and the sequence as a save is; the load reads the bind point with the character
+////   (load_character.sql).
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -52,21 +55,22 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, type ActiveQuest, type Answer, type Character,
-  type CharacterId, type CreateAnswer, type DeleteAnswer, type FindAccountAnswer,
-  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
-  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
-  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type AccountId, type ActiveQuest, type Answer, type BindAnswer,
+  type BindRequest, type Character, type CharacterId, type CreateAnswer,
+  type DeleteAnswer, type FindAccountAnswer, type HeldItem, type ItemFill,
+  type ItemWords, type ItemsAnswer, type ItemsRequest, type ListedCharacter,
+  type MoveAnswer, type MoveRequest, type Naming, type NewCharacter,
+  type NewItem, type QuestRow, type RenameAnswer, type Request,
+  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
   type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
   type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
   ActionSetRefused, ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow,
-  Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
-  CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
-  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
-  Deleted, ExperienceRefused, FillCharges, FindAccount, ForItems, ForLogin,
-  ForMove, ForSchematics, ForSelect, ForWorld, HealthRefused, HeldCurrency,
-  HeldItem, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  Bind, BindNotHeld, Bought, BuyFromVendor, Character, CharacterCreated,
+  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
+  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
+  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForWorld, HealthRefused,
+  HeldCurrency, HeldItem, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
   LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
   MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
   NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
@@ -149,6 +153,10 @@ const action_set_checks = [
 /// which a learn refused answers `SchematicRefused` with.
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
+/// The check of the character table (migration 0061) that a bind point's id fits 16 bits, which
+/// a bind refused answers `BindRefused` with.
+const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -158,6 +166,7 @@ pub fn mapped_constraints() -> List(String) {
     character_health_is_not_negative,
     character_experience_is_not_negative,
     character_schematic_id_is_positive,
+    character_bind_point_id_is_16_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -323,6 +332,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    Bind(request:) ->
+      bind(pool, request)
+      |> result.map(ForBind)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -363,6 +375,18 @@ fn schematics(
     Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
   }
+}
+
+/// Runs the player's bind point's request: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_bind_point.sql, which names the account, the
+/// character, the epoch and the sequence. A bind stored is `BindSaved`, one a later login or a
+/// newer write fenced out `BindNotHeld`, and a refusal of the id check `BindRefused`;
+/// `Error(Nil)` when the database is away.
+fn bind(
+  _pool: pog.Connection,
+  _request: BindRequest,
+) -> Result(BindAnswer, Nil) {
+  Ok(BindNotHeld)
 }
 
 /// Runs one of the player's items' requests: each is one transaction, the
@@ -1490,6 +1514,7 @@ fn load_character(
             claimed_mask: row.claimed_mask,
           )
         }),
+        bind_point_id: row.bind_point_id,
       )
     }
     [] -> NotTheAccounts

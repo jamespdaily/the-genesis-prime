@@ -202,13 +202,13 @@ import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
   type Aimed, type Aside, type Caster, type Due, type Effect, type HeldProc,
   type Holder, type Live, type ProcHold, type StandingKey, type State,
-  type Struck, Activated, Aside, Broadcast, CancelTimer, CasterChangeEnding,
-  CasterChangeEnds, CasterChangeStarts, ChargeLevel, CooldownEnding,
-  CooldownModifierEnds, CooldownModifierStarts, CreatureControlsEnd,
-  CreatureDespawns, CreatureHoldsUnitStates, Deflected, FindProxyTickUnits,
-  Finish, ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange,
-  HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log,
-  Look, ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
+  type Struck, Activated, Aside, Bound, Broadcast, CancelTimer,
+  CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
+  CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
+  CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
+  FindProxyTickUnits, Finish, ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal,
+  HeldChange, HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer, HitPlayer,
+  Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
@@ -291,6 +291,7 @@ pub fn heals_landed(
       | CreatureDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
+      | Bound(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> []
@@ -335,6 +336,7 @@ pub fn resources_spent(
       | CreatureDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
+      | Bound(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> Error(Nil)

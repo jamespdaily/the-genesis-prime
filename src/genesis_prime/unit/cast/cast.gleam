@@ -44,6 +44,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit
@@ -182,6 +183,20 @@ pub fn activate(
   |> result.map(fn(taken) {
     settled(cast:, fired: False, own: [], step: fn() { taken })
   })
+}
+
+/// The caster's 0x98, the right-click of a Transmat Terminal, decided: the client's cast of
+/// the bind spell (`opcode.0x98`). Not decided yet, so it starts nothing.
+pub fn bind(
+  cast cast: State,
+  press _press: cast_bind_point.CastBindPoint,
+  caster _caster: Caster,
+  activations _activations: activate.Activations,
+  target_of _target_of: fn(Int) -> activate.Target,
+  caster_radius _caster_radius: Float,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(#(cast, []))
 }
 
 /// The caster's 0x943, the use of an item the client sends from StartItemUseCast

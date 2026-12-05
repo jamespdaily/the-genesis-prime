@@ -51,8 +51,8 @@ import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
-  type Verdict, Activated, Broadcast, CancelTimer, Caster, CasterChangeEnds,
-  CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
+  type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
+  CasterChangeEnds, CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
   CreatureHoldsUnitStates, FindProxyTickUnits, ForcedMoveStarts, Gain, Log,
   NotBuilt, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
   Paid, Pay, QuestAdvanced, Refuse, Send, ShortcutCast, StartTimer,
@@ -393,6 +393,7 @@ pub fn after_payments(
         | CreatureHoldsUnitStates(..)
         | StealthChanged(..)
         | Activated(..)
+        | Bound(..)
         | ShortcutCast(..)
         | QuestAdvanced(..) -> resources
       }
