@@ -1,0 +1,396 @@
+//// The tutorial bot's plan for every type 5 and type 32 slot of the client's whole tables
+//// (`bots/quest_plan.slot_action`), against what the server does with the slot. The planner
+//// and the server's rules must agree: a wait the server never ends would leave the bot
+//// waiting for ever, and a visit, a kill or a use the server does not count would leave it
+//// at work that does nothing. The expected values are the server's own rules, run over the
+//// same rows and the sets its migrations seed (`objective.settle`, `objective.counts`) and
+//// the held set: nothing here reads the planner's choice of class.
+////
+//// How many slots each class holds is the coverage measure's to say (posted on the issue
+//// that built this); here a class that holds none fails, so no claim below is empty.
+
+import bots/quest_plan.{
+  AwaitUpdate, DestroyTurret, HeldObjective, Press, Slay, StandIn, Stop,
+  UnhandledObjective, UseUnit, Visit,
+}
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/place_objective
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/id.{QuestObjectiveId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
+import gleam/dict
+import gleam/list
+import gleam/set
+import gleam/string
+import support/client_tables
+import support/place_support
+import support/quest_plan_support
+import support/quest_support
+import support/settle_support
+import tools/owned_test
+import unitest
+
+/// A required type 5 or type 32 slot of a quest of the tables.
+type Slot {
+  Slot(quest: quest_row.Quest, index: Int, objective: quest_row.Objective)
+}
+
+/// Each required slot of type 5 or 32 that a quest of the tables holds, in quest then slot
+/// order. An optional slot (flag 0x20) is one the planner never works on.
+fn required_slots(tables tables: table_store.Tables) -> List(Slot) {
+  quest2.all(tables)
+  |> list.flat_map(fn(row) {
+    case quest_row.quest_of(tables:, id: { quest2.id(row) }.value) {
+      Ok(quest) ->
+        list.index_map(quest.objectives, fn(objective, index) {
+          Slot(quest:, index:, objective:)
+        })
+      Error(..) -> []
+    }
+  })
+  |> list.filter(fn(slot) {
+    let scripted = case slot.objective.kind {
+      objective_kind.Scripted | objective_kind.CollectVirtualItem(..) -> True
+      _ -> False
+    }
+    scripted
+    && !quest_row.has_flag(
+      flags: slot.objective.flags,
+      flag: quest_row.optional_flag,
+    )
+  })
+}
+
+/// What a slot is as a pair, for a failure line: its quest and its slot.
+fn named(slot slot: Slot) -> #(Int, Int) {
+  #(slot.quest.id, slot.index)
+}
+
+/// The QuestObjective row's type number of the slot.
+fn type_number(tables tables: table_store.Tables, slot slot: Slot) -> Int {
+  let assert Ok(row) =
+    quest_objective.get(
+      tables:,
+      id: QuestObjectiveId(slot.objective.objective_id),
+    )
+    as "the slot's objective is a row of the tables"
+  row.type_
+}
+
+pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_every_stop_names_its_reason_test() -> Nil {
+  use <- owned_test.run(900_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = quest_plan_support.sources_over(tables:)
+  let scripts = sources.scripts
+  let planned =
+    list.map(required_slots(tables:), fn(slot) {
+      #(
+        slot,
+        quest_plan.slot_action(
+          sources:,
+          quest_id: slot.quest.id,
+          slot: slot.index,
+          objective: slot.objective,
+          stored: 0,
+        ),
+      )
+    })
+  let waits =
+    list.filter(planned, fn(pair) {
+      case pair.1 {
+        AwaitUpdate(StandIn(..)) -> True
+        _ -> False
+      }
+    })
+  let visits =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        Visit(place:, ..) -> Ok(#(pair.0, place))
+        _ -> Error(Nil)
+      }
+    })
+  let kills =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        Slay(creatures:, ..) -> Ok(#(pair.0, creatures))
+        DestroyTurret(creature:, ..) -> Ok(#(pair.0, [creature]))
+        _ -> Error(Nil)
+      }
+    })
+  let uses =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        UseUnit(creature:, ..) | Press(creature:, ..) -> Ok(#(pair.0, creature))
+        _ -> Error(Nil)
+      }
+    })
+  let stops =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        Stop(reason) -> Ok(#(pair.0, reason))
+        _ -> Error(Nil)
+      }
+    })
+  let other =
+    list.filter(planned, fn(pair) {
+      case pair.1 {
+        AwaitUpdate(StandIn(..))
+        | Visit(..)
+        | Slay(..)
+        | DestroyTurret(..)
+        | UseUnit(..)
+        | Press(..)
+        | Stop(..) -> False
+        _ -> True
+      }
+    })
+    |> list.map(fn(pair) { named(pair.0) })
+  assert other == []
+    as {
+      "slots planned as an action no class of a type 5 or 32 slot has, as quest and slot: "
+      <> string.inspect(other)
+    }
+  assert waits != [] as "some slot is a stand-in the bot waits for"
+  assert visits != [] as "some slot is a place script the bot visits"
+  assert kills != [] as "some slot is a kill script the bot slays"
+  assert uses != []
+    as "some slot is a click script or a linked one the bot uses"
+
+  // A wait: the server credits it once the player has done the rest of the quest.
+  let uncredited =
+    list.group(waits, fn(pair) { { pair.0 }.quest.id })
+    |> dict.to_list
+    |> list.flat_map(fn(entry) {
+      let slots = list.map(entry.1, fn(pair) { pair.0 })
+      let assert [first, ..] = slots as "a group holds a slot"
+      let sent =
+        settle_support.sent_over_settles(
+          tables:,
+          quest: first.quest,
+          scripts: list.map(slots, fn(slot) { slot.index }),
+          place: place_support.live_character_place(),
+          arrivals: scripts.arrivals,
+          rows: scripts.rows,
+          held: set.to_list(scripts.held),
+          done_mask: 0,
+          sent: [],
+        )
+      list.filter(slots, fn(slot) { !list.contains(sent, slot.index) })
+      |> list.map(named)
+    })
+  assert uncredited == []
+    as {
+      "stand-in slots the settles never credit, as quest and slot: "
+      <> string.inspect(uncredited)
+    }
+
+  // A visit: the server counts the player's arrival at the place the bot walks to.
+  let unvisited =
+    list.filter(visits, fn(visit) {
+      let #(slot, place) = visit
+      let sent =
+        settle_support.sent_over_settles(
+          tables:,
+          quest: slot.quest,
+          scripts: [slot.index],
+          place:,
+          arrivals: scripts.arrivals,
+          rows: scripts.rows,
+          held: set.to_list(scripts.held),
+          done_mask: 0,
+          sent: [],
+        )
+      !list.contains(sent, slot.index)
+    })
+    |> list.map(fn(visit) { named(visit.0) })
+  assert unvisited == []
+    as {
+      "place scripts whose arrival the server does not count, as quest and slot: "
+      <> string.inspect(unvisited)
+    }
+
+  // A slay: a kill of each creature it names counts for the slot.
+  let uncounted_kills =
+    list.flat_map(kills, fn(kill) {
+      let #(slot, creatures) = kill
+      list.filter(creatures, fn(creature) {
+        !objective.counts(
+          tables:,
+          event: objective_event.Killed(target: quest_plan_support.unit_of(
+            tables:,
+            creature:,
+          )),
+          quest_id: slot.quest.id,
+          index: slot.index,
+          objective: slot.objective,
+          scripts: scripts.rows,
+        )
+      })
+      |> list.map(fn(creature) { #(named(slot), creature) })
+    })
+  assert uncounted_kills == []
+    as {
+      "creatures a slay names whose kill the server does not count, as quest, slot and creature: "
+      <> string.inspect(uncounted_kills)
+    }
+
+  // A use or a press: a use of the creature counts for the slot.
+  let uncounted_uses =
+    list.filter(uses, fn(use_) {
+      let #(slot, creature) = use_
+      !objective.counts(
+        tables:,
+        event: objective_event.Used(
+          target: quest_plan_support.unit_of(tables:, creature:),
+          checklist_index: 0,
+          unit: quest_support.unit_ref(unit_id: 1),
+          by_item: False,
+        ),
+        quest_id: slot.quest.id,
+        index: slot.index,
+        objective: slot.objective,
+        scripts: scripts.rows,
+      )
+    })
+    |> list.map(fn(use_) { #(named(use_.0), use_.1) })
+  assert uncounted_uses == []
+    as {
+      "creatures a use or press names whose use the server does not count, as quest, slot and creature: "
+      <> string.inspect(uncounted_uses)
+    }
+
+  // A stop names its quest and slot and says why: the server holds the slot open, or the
+  // slot has no action (no creature in its pane, no marker the server can place a unit at,
+  // no creature that links it, or a named action).
+  let misnamed =
+    list.filter(stops, fn(stop) {
+      let #(slot, reason) = stop
+      case reason {
+        HeldObjective(quest_id:, slot: index) ->
+          #(quest_id, index) != named(slot)
+          || !set.contains(scripts.held, slot.objective.objective_id)
+        UnhandledObjective(quest_id:, slot: index, type_number: number) ->
+          #(quest_id, index) != named(slot)
+          || number != type_number(tables:, slot:)
+          || set.contains(scripts.held, slot.objective.objective_id)
+        _ -> True
+      }
+    })
+    |> list.map(fn(stop) {
+      #(named(stop.0), quest_plan.describe(reason: stop.1))
+    })
+  assert misnamed == []
+    as {
+      "stops that do not name their own quest and slot, or whose reason does not hold, as quest, slot and reason: "
+      <> string.inspect(misnamed)
+    }
+  assert list.any(stops, fn(stop) {
+    case stop.1 {
+      HeldObjective(..) -> True
+      _ -> False
+    }
+  })
+    as "some slot is one the server holds open"
+
+  // Every held slot is a stop, never a wait or a work the server would not count.
+  let held_but_played =
+    list.filter(planned, fn(pair) {
+      set.contains(scripts.held, { pair.0 }.objective.objective_id)
+      && case pair.1 {
+        Stop(HeldObjective(..)) -> False
+        _ -> True
+      }
+    })
+    |> list.map(fn(pair) { named(pair.0) })
+  assert held_but_played == []
+    as {
+      "held slots the bot plays or waits for, as quest and slot: "
+      <> string.inspect(held_but_played)
+    }
+
+  // A stop for a reason other than a held slot is a slot with no way to play it: it is no
+  // stand-in (the settles credit those), and its place or its pane has nothing to go to.
+  let stopped_with_a_way =
+    list.filter(stops, fn(stop) {
+      let #(slot, reason) = stop
+      case reason {
+        UnhandledObjective(..) -> has_a_way(tables:, scripts:, slot:)
+        _ -> False
+      }
+    })
+    |> list.map(fn(stop) { named(stop.0) })
+  assert stopped_with_a_way == []
+    as {
+      "slots stopped for want of an action that have one, as quest and slot: "
+      <> string.inspect(stopped_with_a_way)
+    }
+  Nil
+}
+
+/// Whether the slot has a way the server counts, by the rows alone: a stand-in the settles
+/// credit, a place script with a marker a unit can be placed at, a kill or click script
+/// whose reward pane lists a creature, or a slot a creature links.
+fn has_a_way(
+  tables tables: table_store.Tables,
+  scripts scripts: quest_plan.Scripts,
+  slot slot: Slot,
+) -> Bool {
+  let class =
+    objective.script_of(
+      tables:,
+      quest_id: slot.quest.id,
+      index: slot.index,
+      objective: slot.objective,
+      arrival_objectives: scripts.arrivals,
+      scripts: scripts.rows,
+    )
+  let listed =
+    target_group.listed_creatures(tables:, group: slot.objective.reward_pane)
+    != []
+  case class {
+    objective.StandInOnAccept | objective.StandInWithQuest -> True
+    objective.UsedByCreature ->
+      objective_link.creatures_linked(
+        tables:,
+        quest_id: slot.quest.id,
+        index: slot.index,
+      )
+      != []
+    objective.PlaceScript ->
+      case
+        quest_objective.get(
+          tables:,
+          id: QuestObjectiveId(slot.objective.objective_id),
+        )
+      {
+        Ok(row) ->
+          list.any(place_objective.markers(tables:, objective: row), fn(marker) {
+            case start_place.of_row(row: marker) {
+              Ok(_) -> True
+              Error(Nil) -> False
+            }
+          })
+        Error(..) -> False
+      }
+    objective.KillScript | objective.ClickScript -> listed
+    objective.NamedAction | objective.Optional | objective.NotScripted ->
+      case slot.objective.kind {
+        objective_kind.CollectVirtualItem(..) ->
+          objective_link.creatures_linked(
+            tables:,
+            quest_id: slot.quest.id,
+            index: slot.index,
+          )
+          != []
+        _ -> False
+      }
+  }
+}

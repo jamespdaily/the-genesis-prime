@@ -20,7 +20,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -59,37 +59,6 @@ fn plan(frames frames: List(Frame)) -> Action {
   )
 }
 
-/// The frames of a held quest: its 0x35C (Accepted) and each slot's 0x361.
-fn holding(
-  quest quest: Int,
-  credits credits: List(#(Int, Int)),
-) -> List(Frame) {
-  [
-    quest_plan_support.told(quest:, state: 1),
-    ..list.map(credits, fn(credit) {
-      quest_plan_support.credited(quest:, slot: credit.0, progress: credit.1)
-    })
-  ]
-}
-
-/// The frames of a held quest whose slots before `slot` are done
-/// (`quest_plan_support.done_progress`) and whose `slot` holds this stored progress.
-fn holding_at(
-  quest quest: Int,
-  slot slot: Int,
-  progress progress: Int,
-) -> List(Frame) {
-  let before =
-    int.range(from: 0, to: slot, with: [], run: fn(done, earlier) {
-      [
-        #(earlier, quest_plan_support.done_progress(quest:, slot: earlier)),
-        ..done
-      ]
-    })
-    |> list.reverse
-  holding(quest:, credits: list.append(before, [#(slot, progress)]))
-}
-
 /// The quest and the slot the action works on, none for an action of no slot.
 fn slot_of(action action: Action) -> Result(#(Int, Int), Nil) {
   case quest_plan.named(action:) {
@@ -107,10 +76,10 @@ fn walk(
   quest quest: Int,
 ) -> #(List(Action), Action) {
   let start = case first == quest {
-    True -> holding(quest:, credits: [])
+    True -> quest_plan_support.holding(quest:, credits: [])
     False -> [
       quest_plan_support.told(quest: first, state: 3),
-      ..holding(quest:, credits: [])
+      ..quest_plan_support.holding(quest:, credits: [])
     ]
   }
   walking(sources:, log: quest_plan_support.heard(frames: start), asked: [])
@@ -261,7 +230,8 @@ pub fn an_open_slot_of_each_type_asks_for_its_action_test() -> Nil {
   ]
   list.each(cases, fn(row) {
     let #(kind, quest, credits, expected) = row
-    assert plan(frames: holding(quest:, credits:)) == expected
+    assert plan(frames: quest_plan_support.holding(quest:, credits:))
+      == expected
       as { "an open slot of type " <> kind }
   })
 }
@@ -384,7 +354,11 @@ pub fn a_slot_credited_by_the_same_visit_is_not_visited_again_test() -> Nil {
   // 10513's slots 1 and 2 share a marker with 3 and 4 (21279 and 21280 at 51736): the
   // visits that credited slots 0 to 2 leave the third place, 51737 (`bot_measure.route`).
   assert plan(
-      frames: holding(quest: 10_513, credits: [#(0, 1), #(1, 1), #(2, 1)]),
+      frames: quest_plan_support.holding(quest: 10_513, credits: [
+        #(0, 1),
+        #(1, 1),
+        #(2, 1),
+      ]),
     )
     == Visit(10_513, 3, quest_plan_support.place_of(location_id: 51_737))
 }
@@ -394,11 +368,17 @@ pub fn a_kill_count_is_asked_one_kill_at_a_time_until_needed_test() -> Nil {
   use <- owned_test.run(60_000)
   // 21286 holds count 5 with flags 0x600: its progress is the count (`quest_row.needed`).
   list.each([0, 1, 2, 3, 4], fn(killed) {
-    assert plan(frames: holding(quest: 10_518, credits: [#(0, killed)]))
+    assert plan(
+        frames: quest_plan_support.holding(quest: 10_518, credits: [
+          #(0, killed),
+        ]),
+      )
       == Slay(10_518, 0, [73_464])
       as { int.to_string(killed) <> " of 5 is asked one kill more" }
   })
-  assert plan(frames: holding(quest: 10_518, credits: [#(0, 5)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 10_518, credits: [#(0, 5)]),
+    )
     == Press(10_518, 1, 73_463, 2000)
     as "5 of 5 moves on"
 }
@@ -407,14 +387,28 @@ pub fn a_partial_checklist_visits_the_first_place_whose_bit_is_unset_in_the_dire
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   // 21294 counts 3 places (WorldLocation2 51698 to 51700), a bit each (`0x1406113b0`).
-  assert plan(frames: holding(quest: 10_520, credits: [#(0, 0b001)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 10_520, credits: [#(0, 0b001)]),
+    )
     == Visit(10_520, 0, quest_plan_support.place_of(location_id: 51_699))
-  assert plan(frames: holding(quest: 10_520, credits: [#(0, 0b011)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 10_520, credits: [#(0, 0b011)]),
+    )
     == Visit(10_520, 0, quest_plan_support.place_of(location_id: 51_700))
   // 21319 counts 2 units of TargetGroup 14368: one bit set is one talk short.
-  assert plan(frames: holding(quest: 10_525, credits: [#(0, 1), #(1, 0b01)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 10_525, credits: [
+        #(0, 1),
+        #(1, 0b01),
+      ]),
+    )
     == Talk(10_525, 1, [73_422])
-  assert plan(frames: holding(quest: 10_525, credits: [#(0, 1), #(1, 0b11)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 10_525, credits: [
+        #(0, 1),
+        #(1, 0b11),
+      ]),
+    )
     == Talk(10_525, 2, [73_662])
 }
 
@@ -427,7 +421,11 @@ pub fn a_checklist_the_server_counts_only_by_use_is_a_press_even_with_a_directio
   // `place_objective.is_place_counted` is false: the server counts a press of a flare and
   // never a visit to the direction's place. Its activateSpellCastTime is 1500.
   list.each([0, 0b00011], fn(bits) {
-    assert plan(frames: holding_at(quest: 6780, slot: 1, progress: bits))
+    assert plan(frames: quest_plan_support.holding_at(
+        quest: 6780,
+        slot: 1,
+        progress: bits,
+      ))
       == PressOneOf(6780, 1, [Way(creature: 26_016, cast_ms: 1500)])
       as {
         "a flare is pressed with the bits " <> int.to_string(bits) <> " set"
@@ -441,7 +439,11 @@ pub fn a_checklist_with_no_direction_and_an_activate_creature_is_a_press_not_a_s
   // Quest 3886 slot 1 is QuestObjective 5052 (type 14, count 3, no QuestDirection) over
   // TargetGroup 1460, which lists Creature2 13623: spell4IdActivate00 is Spell4 1817 with
   // no prerequisite and activateSpellCastTime is 2000.
-  assert plan(frames: holding_at(quest: 3886, slot: 1, progress: 0))
+  assert plan(frames: quest_plan_support.holding_at(
+      quest: 3886,
+      slot: 1,
+      progress: 0,
+    ))
     == PressOneOf(3886, 1, [Way(creature: 13_623, cast_ms: 2000)])
 }
 
@@ -450,7 +452,11 @@ pub fn a_checklist_group_lists_a_way_for_each_creature_with_an_activate_spell_an
   use <- owned_test.run(60_000)
   // Quest 3907 slot 0 (QuestObjective 5205, TargetGroup 1271): Creature2 13885 and 13960
   // each press Spell4 1817 with no prerequisite, with activateSpellCastTime 2000 and 1000.
-  assert plan(frames: holding_at(quest: 3907, slot: 0, progress: 0))
+  assert plan(frames: quest_plan_support.holding_at(
+      quest: 3907,
+      slot: 0,
+      progress: 0,
+    ))
     == PressOneOf(3907, 0, [
       Way(creature: 13_885, cast_ms: 2000),
       Way(creature: 13_960, cast_ms: 1000),
@@ -460,7 +466,11 @@ pub fn a_checklist_group_lists_a_way_for_each_creature_with_an_activate_spell_an
   // 40184, 40228, 40220 and 40221): the first activate spell of 39065, 40183 and 40184 has
   // the prerequisites 15802, 15804 and 15806, and 40228 has no activate spell, so none is
   // a way; 40220 and 40221 press Spell4 1817 with no prerequisite, 3000 ms each.
-  assert plan(frames: holding_at(quest: 7833, slot: 1, progress: 0))
+  assert plan(frames: quest_plan_support.holding_at(
+      quest: 7833,
+      slot: 1,
+      progress: 0,
+    ))
     == PressOneOf(7833, 1, [
       Way(creature: 40_220, cast_ms: 3000),
       Way(creature: 40_221, cast_ms: 3000),
@@ -496,7 +506,8 @@ pub fn a_checklist_with_no_creature_the_server_counts_by_use_is_a_stop_naming_it
   ]
   list.each(rows, fn(row) {
     let #(quest, slot, class, fragment) = row
-    let action = plan(frames: holding_at(quest:, slot:, progress: 0))
+    let action =
+      plan(frames: quest_plan_support.holding_at(quest:, slot:, progress: 0))
     assert action == Stop(NoChecklistWay(quest_id: quest, slot:, class:))
       as {
         "the checklist of quest "
@@ -590,7 +601,7 @@ pub fn a_quest_the_log_holds_is_worked_before_a_new_candidate_test() -> Nil {
   assert plan(frames: [
       quest_plan_support.told(quest: 10_513, state: 3),
       quest_plan_support.told(quest: 10_518, state: 3),
-      ..holding(quest: 10_529, credits: [])
+      ..quest_plan_support.holding(quest: 10_529, credits: [])
     ])
     == UseUnit(10_529, 0, 73_491)
 }
@@ -626,7 +637,7 @@ pub fn an_objective_kind_with_no_action_is_a_named_stop_test() -> Nil {
       assert quest_plan.next(
           sources: quest_plan_support.sources_over(tables:),
           log: quest_plan_support.heard(
-            frames: holding(quest: 10_518, credits: []),
+            frames: quest_plan_support.holding(quest: 10_518, credits: []),
           ),
         )
         == Stop(UnhandledObjective(10_518, 0, 11))
@@ -646,7 +657,7 @@ pub fn a_finished_quest_is_turned_in_or_awaited_by_its_receivers_test() -> Nil {
     == AwaitUpdate(StateOf(10_513))
   // Every required slot credited and the 0x35C of its completion not yet heard.
   assert plan(
-      frames: holding(quest: 10_513, credits: [
+      frames: quest_plan_support.holding(quest: 10_513, credits: [
         #(0, 1),
         #(1, 1),
         #(2, 1),
@@ -658,7 +669,7 @@ pub fn a_finished_quest_is_turned_in_or_awaited_by_its_receivers_test() -> Nil {
 
 /// The frames of a held quest with these slots credited as done.
 fn holding_done(quest quest: Int, slots slots: List(Int)) -> List(Frame) {
-  holding(
+  quest_plan_support.holding(
     quest:,
     credits: list.map(slots, fn(slot) {
       #(slot, quest_plan_support.done_progress(quest:, slot:))
@@ -679,7 +690,8 @@ pub fn an_accepted_quest_whose_required_slots_are_all_done_is_turned_in_test() -
   let assert TurnIn(quest_id: 6142, receivers:) = achieved
     as "an Achieved quest is turned in at its receivers"
   assert receivers == [26_084, 32_926, 47_076]
-  assert plan(frames: holding(quest: 6142, credits: [])) == achieved
+  assert plan(frames: quest_plan_support.holding(quest: 6142, credits: []))
+    == achieved
     as "an Accepted quest with no objective gives the turn-in an Achieved one gets, not a wait"
   // Quest2 5868 holds three objectives, flags 0, 3 and 40 (0x28: optional): slots 0 and 1
   // done, slot 2 never credited. Creature2 26072, 26199, 26200 and 30240 take it.
@@ -749,7 +761,7 @@ pub fn a_press_waits_its_creatures_cast_time_test() -> Nil {
   ]
   list.each(times, fn(row) {
     let #(quest, credits, creature, cast_ms) = row
-    let action = plan(frames: holding(quest:, credits:))
+    let action = plan(frames: quest_plan_support.holding(quest:, credits:))
     assert cast_time_of(action:) == Ok(#(creature, cast_ms))
       as { "the press of creature " <> int.to_string(creature) }
   })
@@ -763,7 +775,7 @@ pub fn a_press_waits_its_creatures_cast_time_test() -> Nil {
         quest_plan.next(
           sources: quest_plan_support.sources_over(tables:),
           log: quest_plan_support.heard(
-            frames: holding(quest: 10_519, credits: []),
+            frames: quest_plan_support.holding(quest: 10_519, credits: []),
           ),
         )
       assert cast_time_of(action:) == Ok(#(73_498, 2500))
@@ -780,7 +792,7 @@ pub fn a_press_waits_its_creatures_cast_time_test() -> Nil {
         quest_plan.next(
           sources: quest_plan_support.sources_over(tables:),
           log: quest_plan_support.heard(
-            frames: holding(quest: 10_527, credits: [#(0, 1)]),
+            frames: quest_plan_support.holding(quest: 10_527, credits: [#(0, 1)]),
           ),
         )
       assert cast_time_of(action:) == Ok(#(73_419, 1700))
@@ -814,7 +826,10 @@ pub fn a_kill_of_a_guarded_creature_is_a_turret_fight_with_its_loaded_record_tes
   use <- owned_test.run(60_000)
   let before_the_turrets = [#(0, 5), #(1, 1), #(2, 1), #(3, 1)]
   let assert DestroyTurret(quest_id: 10_518, slot: 4, creature: 73_494, kind:) =
-    plan(frames: holding(quest: 10_518, credits: before_the_turrets))
+    plan(frames: quest_plan_support.holding(
+      quest: 10_518,
+      credits: before_the_turrets,
+    ))
     as "the kill of Creature2 73494 is a turret fight"
   // Migrations 0029 and 0030: charge Spell4 85469, interval 3000, guard 85474 and opening
   // 85472, which ends by its Proxy after 15000 ms.
@@ -851,7 +866,7 @@ pub fn a_kill_of_a_guarded_creature_is_a_turret_fight_with_its_loaded_record_tes
   let assert DestroyTurret(kind: changed, ..) =
     quest_plan.next(
       sources:,
-      log: quest_plan_support.heard(frames: holding(
+      log: quest_plan_support.heard(frames: quest_plan_support.holding(
         quest: 10_518,
         credits: before_the_turrets,
       )),
@@ -1028,7 +1043,9 @@ pub fn an_action_is_judged_by_the_change_it_was_for_test() -> Nil {
   use <- owned_test.run(60_000)
   let action = Slay(10_518, 0, [73_464])
   let before =
-    quest_plan_support.heard(frames: holding(quest: 10_518, credits: [#(0, 2)]))
+    quest_plan_support.heard(
+      frames: quest_plan_support.holding(quest: 10_518, credits: [#(0, 2)]),
+    )
   let sent = quest_plan.sent(log: before, action:)
   // A credit that comes in a later read counts once it arrives.
   let first = quest_plan.hear(log: sent, frames: [])
@@ -1062,7 +1079,7 @@ pub fn an_action_is_judged_by_the_change_it_was_for_test() -> Nil {
   // of one creature is: the 0x361 of slot 1 of quest 6780 brings it, one of slot 0 does not.
   let press = PressOneOf(6780, 1, [Way(creature: 26_016, cast_ms: 1500)])
   let held =
-    quest_plan_support.heard(frames: holding_at(
+    quest_plan_support.heard(frames: quest_plan_support.holding_at(
       quest: 6780,
       slot: 1,
       progress: 0b001,
@@ -1148,7 +1165,9 @@ pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Ni
   let plan_for = fn(sources, quest) {
     quest_plan.next(
       sources:,
-      log: quest_plan_support.heard(frames: holding(quest:, credits: [#(0, 1)])),
+      log: quest_plan_support.heard(
+        frames: quest_plan_support.holding(quest:, credits: [#(0, 1)]),
+      ),
     )
   }
   assert plan_for(quest_plan_support.sources(), 10_528)
@@ -1306,15 +1325,6 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
     as "with item 6954 the item check passes"
 }
 
-/// The creature a use or press action of the quest and slot is on.
-fn used_creature(action action: Action) -> Result(#(Int, Int, Int), Nil) {
-  case action {
-    UseUnit(quest_id:, slot:, creature:)
-    | Press(quest_id:, slot:, creature:, ..) -> Ok(#(quest_id, slot, creature))
-    _ -> Error(Nil)
-  }
-}
-
 pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
   // deadline: 5 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
@@ -1322,11 +1332,15 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
   // creatures that link them are Creature2 12919 (questAnimStateId 3741, index 0) and
   // 26132 (questAnimStateId 5857, index 1) (`table_rows -- Creature2 questAnimStateId=3741`).
   // The coverage line of type 32: a use of a linked creature counts.
-  assert used_creature(action: plan(frames: holding(quest: 3741, credits: [])))
+  assert quest_plan_support.used_creature(
+      action: plan(frames: quest_plan_support.holding(quest: 3741, credits: [])),
+    )
     == Ok(#(3741, 0, 12_919))
     as "3741's slot 0 is a use of Creature2 12919"
-  assert used_creature(
-      action: plan(frames: holding(quest: 5857, credits: [#(0, 1)])),
+  assert quest_plan_support.used_creature(
+      action: plan(
+        frames: quest_plan_support.holding(quest: 5857, credits: [#(0, 1)]),
+      ),
     )
     == Ok(#(5857, 1, 26_132))
     as "5857's slot 1 is a use of Creature2 26132"
@@ -1339,7 +1353,7 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
       assert quest_plan.next(
           sources: quest_plan_support.sources_over(tables:),
           log: quest_plan_support.heard(
-            frames: holding(quest: 3741, credits: []),
+            frames: quest_plan_support.holding(quest: 3741, credits: []),
           ),
         )
         == Stop(UnhandledObjective(3741, 0, 32))
@@ -1450,67 +1464,76 @@ fn after_the_passes(
 pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
   // deadline: 30 s measured: the planner over the fixture tables, a row at a time
   use <- owned_test.run(120_000)
-  // Quest2 3667 holds QuestObjective 4770, type 5 with no linked creature (`table_rows --
-  // Quest2 3667`): the plan cannot play it. A quest it set aside stays in the server's log, so
-  // the plan's own rule is that the aside list, not the quest's state, keeps it from being
-  // taken again.
-  let tables = fixture_tables.shared()
-  let sources =
-    quest_plan_support.zone_sources_over(
-      tables:,
-      spawned: quest_plan_support.everyone_spawned(tables:),
-    )
+  // No quest offered after 3480 is a stop once a type 5 slot is played by its script class
+  // (3667 is a place script), so QuestObjective 4770, the one slot of 3667, is edited to type
+  // 11 (cast a spell), a kind the plan has no action for: it cannot play 3667. A quest it set
+  // aside stays in the server's log, so the plan's own rule is that the aside list, not the
+  // quest's state, keeps it from being taken again.
   let set_aside =
     Pass(
       3667,
       Some(0),
-      "quest 3667 slot 0 is an objective of type 5, which the bot has no action for",
+      "quest 3667 slot 0 is an objective of type 11, which the bot has no action for",
     )
-  // Each row: what the server told of 3667 and of another quest after 3480 was completed, and
-  // the quest `next` is for: the open one, or none open (the accept of another quest).
-  let rows = [
-    #("never told", [], Error(Nil)),
-    #(
-      "told Accepted",
-      [quest_plan_support.told(quest: 3667, state: 1)],
-      Error(Nil),
-    ),
-    #(
-      "told Achieved",
-      [quest_plan_support.told(quest: 3667, state: 2)],
-      Error(Nil),
-    ),
-    #(
-      "told Accepted, and 3089 open after it",
-      [
-        quest_plan_support.told(quest: 3667, state: 1),
-        ..holding(quest: 3089, credits: [])
-      ],
-      Ok(3089),
-    ),
-  ]
-  list.each(rows, fn(row) {
-    let #(label, frames, open) = row
-    let log =
-      engineer_after_3480()
-      |> quest_plan.hear(frames:)
-      |> quest_plan.sent(action: set_aside)
-    let action = quest_plan.next(sources:, log:)
-    assert quest_of(action:) != Ok(3667)
-      as { label <> ": 3667 is set aside, so it is not worked on or offered" }
-    case open {
-      Ok(quest) -> {
-        assert quest_of(action:) == Ok(quest)
-          as { label <> ": the next open quest is worked on" }
-        Nil
-      }
-      Error(Nil) -> {
-        let assert Accept(..) = action
-          as { label <> ": with none open the plan accepts another quest" }
-        Nil
-      }
-    }
-  })
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 4770,
+    with: [#("type", Integer(11))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      // Each row: what the server told of 3667 and of another quest after 3480 was completed,
+      // and the quest `next` is for: the open one, or none open (the accept of another quest).
+      let rows = [
+        #("never told", [], Error(Nil)),
+        #(
+          "told Accepted",
+          [quest_plan_support.told(quest: 3667, state: 1)],
+          Error(Nil),
+        ),
+        #(
+          "told Achieved",
+          [quest_plan_support.told(quest: 3667, state: 2)],
+          Error(Nil),
+        ),
+        #(
+          "told Accepted, and 3089 open after it",
+          [
+            quest_plan_support.told(quest: 3667, state: 1),
+            ..quest_plan_support.holding(quest: 3089, credits: [])
+          ],
+          Ok(3089),
+        ),
+      ]
+      list.each(rows, fn(row) {
+        let #(label, frames, open) = row
+        let log =
+          engineer_after_3480()
+          |> quest_plan.hear(frames:)
+          |> quest_plan.sent(action: set_aside)
+        let action = quest_plan.next(sources:, log:)
+        assert quest_of(action:) != Ok(3667)
+          as {
+            label <> ": 3667 is set aside, so it is not worked on or offered"
+          }
+        case open {
+          Ok(quest) -> {
+            assert quest_of(action:) == Ok(quest)
+              as { label <> ": the next open quest is worked on" }
+            Nil
+          }
+          Error(Nil) -> {
+            let assert Accept(..) = action
+              as { label <> ": with none open the plan accepts another quest" }
+            Nil
+          }
+        }
+      })
+    },
+  )
   // `offered` is the server's own check and holds no aside list: the same log still offers the
   // quest the plan skips.
   let log =
@@ -1523,64 +1546,79 @@ pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
 pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left_is_a_finish_test() -> Nil {
   // deadline: 60 s measured: the planner over the fixture tables and a scan of every quest
   use <- owned_test.run(180_000)
-  let tables = fixture_tables.shared()
-  let sources =
-    quest_plan_support.zone_sources_over(
-      tables:,
-      spawned: quest_plan_support.everyone_spawned(tables:),
-    )
-  let log = engineer_after_3480()
-  // Before: `Stop(UnhandledObjective(3667, 0, 5))` (baseline row 4). QuestObjective 4770 is of
-  // type 5, and no creature links quest 3667's slot 0.
-  let assert Pass(quest_id: 3667, slot: Some(0), reason:) =
-    quest_plan.next(sources:, log:)
-    as "the lowest offered quest has a slot no action fits: it is passed over, not a stop"
-  assert reason
-    == "quest 3667 slot 0 is an objective of type 5, which the bot has no action for"
-  // The calls after it pass over each quest that cannot be played and take the first of the
-  // offered rows (preq_level, then id) that can: the quests offered before it are exactly the
-  // ones passed over.
-  let #(passed, taken) = after_the_passes(sources:, log:, budget: 400)
-  let assert Accept(quest_id: taken, ..) = taken
-    as "the first offered quest whose slots all have actions is accepted"
-  let offered_in_order =
-    quest2.all(tables)
-    |> list.sort(fn(left, right) {
-      case int.compare(left.preq_level, right.preq_level) {
-        order.Eq -> int.compare(left.id, right.id)
-        other -> other
-      }
-    })
-    |> list.filter(fn(row) { offered(log:, quest: row.id) == Ok(Nil) })
-    |> list.map(fn(row) { row.id })
-  assert list.take_while(offered_in_order, fn(id) { id != taken })
-    == list.map(passed, fn(aside) { aside.quest_id })
-    as "every quest offered before the one taken was passed over, in order"
-  assert list.contains(offered_in_order, taken)
-  // Every offered quest set aside leaves nothing to take: the plan is finished, not stopped.
-  let everyone_aside =
-    list.fold(offered_in_order, log, fn(log, quest_id) {
-      quest_plan.sent(
-        log:,
-        action: Pass(quest_id, None, "set aside by the test"),
-      )
-    })
-  assert quest_plan.next(sources:, log: everyone_aside) == Finished
-    as "no offered quest left is a finish, never a stop"
-  // Without the plan past the landing every stop stands: no zone family (the same quest held),
-  // and a zone family before the departure.
-  let held = holding(quest: 3667, credits: [])
-  assert plan(frames: held) == Stop(UnhandledObjective(3667, 0, 5))
-    as "with no zone family the held quest is a stop"
-  assert quest_plan.next(sources:, log: quest_plan_support.heard(frames: held))
-    == Stop(UnhandledObjective(3667, 0, 5))
-    as "with a zone family and no departure heard the held quest is a stop"
-  assert quest_plan.next(
-      sources: quest_plan_support.sources(),
-      log: history(quests: [10_513, 10_528]),
-    )
-    == Stop(NoNextQuest)
-    as "with no zone family and nothing to take the plan stops"
+  // QuestObjective 4770, the one slot of 3667, is edited to type 11 (cast a spell), a kind the
+  // plan has no action for: no quest offered after 3480 is otherwise a stop (3667 is a place
+  // script), and 3176 and 10130, the quests of a stop class, are not offered in the zone's family.
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 4770,
+    with: [#("type", Integer(11))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      let log = engineer_after_3480()
+      let assert Pass(quest_id: 3667, slot: Some(0), reason:) =
+        quest_plan.next(sources:, log:)
+        as "the lowest offered quest has a slot no action fits: it is passed over, not a stop"
+      assert reason
+        == "quest 3667 slot 0 is an objective of type 11, which the bot has no action for"
+      // The calls after it pass over each quest that cannot be played and take the first of
+      // the offered rows (preq_level, then id) that can: the quests offered before it are
+      // exactly the ones passed over.
+      let #(passed, taken) = after_the_passes(sources:, log:, budget: 400)
+      let assert Accept(quest_id: taken, ..) = taken
+        as "the first offered quest whose slots all have actions is accepted"
+      let offered_in_order =
+        quest2.all(tables)
+        |> list.sort(fn(left, right) {
+          case int.compare(left.preq_level, right.preq_level) {
+            order.Eq -> int.compare(left.id, right.id)
+            other -> other
+          }
+        })
+        |> list.filter(fn(row) { offered(log:, quest: row.id) == Ok(Nil) })
+        |> list.map(fn(row) { row.id })
+      assert list.take_while(offered_in_order, fn(id) { id != taken })
+        == list.map(passed, fn(aside) { aside.quest_id })
+        as "every quest offered before the one taken was passed over, in order"
+      assert list.contains(offered_in_order, taken)
+      // Every offered quest set aside leaves nothing to take: the plan is finished, not
+      // stopped.
+      let everyone_aside =
+        list.fold(offered_in_order, log, fn(log, quest_id) {
+          quest_plan.sent(
+            log:,
+            action: Pass(quest_id, None, "set aside by the test"),
+          )
+        })
+      assert quest_plan.next(sources:, log: everyone_aside) == Finished
+        as "no offered quest left is a finish, never a stop"
+      // Without the plan past the landing every stop stands: no zone family (the same quest
+      // held), and a zone family before the departure.
+      let held = quest_plan_support.holding(quest: 3667, credits: [])
+      assert quest_plan.next(
+          sources: quest_plan_support.sources_over(tables:),
+          log: quest_plan_support.heard(frames: held),
+        )
+        == Stop(UnhandledObjective(3667, 0, 11))
+        as "with no zone family the held quest is a stop"
+      assert quest_plan.next(
+          sources:,
+          log: quest_plan_support.heard(frames: held),
+        )
+        == Stop(UnhandledObjective(3667, 0, 11))
+        as "with a zone family and no departure heard the held quest is a stop"
+      assert quest_plan.next(
+          sources: quest_plan_support.sources(),
+          log: history(quests: [10_513, 10_528]),
+        )
+        == Stop(NoNextQuest)
+        as "with no zone family and nothing to take the plan stops"
+    },
+  )
 }
 
 pub fn the_aside_list_keeps_quest_slot_and_words_once_in_the_order_set_aside_test() -> Nil {
@@ -1684,12 +1722,19 @@ pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_witho
   use <- owned_test.run(60_000)
   // Quest 3777's slot 2 (QuestObjective 4859, type 4, item 6998) has the reward pane 7534 of
   // Creature2 13120, after slots 0 and 1: the source is a kill of that creature.
-  assert plan(frames: holding(quest: 3777, credits: [#(0, 1), #(1, 1)]))
+  assert plan(
+      frames: quest_plan_support.holding(quest: 3777, credits: [
+        #(0, 1),
+        #(1, 1),
+      ]),
+    )
     == Slay(3777, 2, [13_120])
     as "a collect objective with a reward pane is a kill of the pane's creature"
   // Quest 3089's slot 0 (QuestObjective 4030, type 4, item 5966) is linked by Creature2 9066
   // (questAnimStateId 3089, index 0): the source is a use of that creature.
-  assert used_creature(action: plan(frames: holding(quest: 3089, credits: [])))
+  assert quest_plan_support.used_creature(
+      action: plan(frames: quest_plan_support.holding(quest: 3089, credits: [])),
+    )
     == Ok(#(3089, 0, 9066))
     as "a collect objective with a linked creature is a use of it"
   // With the link cleared, nothing names a source (no pane, no marker): the stop names the
@@ -1702,7 +1747,7 @@ pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_witho
       assert quest_plan.next(
           sources: quest_plan_support.sources_over(tables:),
           log: quest_plan_support.heard(
-            frames: holding(quest: 3089, credits: []),
+            frames: quest_plan_support.holding(quest: 3089, credits: []),
           ),
         )
         == Stop(NoCollectSource(3089, 0, "nothing names a source"))
@@ -1895,15 +1940,7 @@ fn the_server_counts_a_use(
   found found: Checklist,
   creature creature: Int,
 ) -> Bool {
-  let assert Ok(creature_row) =
-    creature2.get(tables:, id: Creature2Id(creature))
-    as "a way is a creature of the tables"
-  let unit =
-    target_group.Unit(
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(creature_row.faction_id),
-      unit_race_id: creature2.unit_race_id(creature_row),
-    )
+  let unit = quest_plan_support.unit_of(tables:, creature:)
   let all_done = int.bitwise_shift_left(1, found.slots) - 1
   let assert Ok(log) =
     quest_log.from_rows(

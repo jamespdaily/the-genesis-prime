@@ -34,6 +34,7 @@ fn medic(reached reached: Int) -> bot_measure.Measured {
     level: 1,
     last_quest: 0,
     after_landing: 0,
+    stood_in: 0,
     set_aside: [],
   )
 }
@@ -50,6 +51,7 @@ fn warrior(
     level: 1,
     last_quest: 0,
     after_landing: 0,
+    stood_in: 0,
     set_aside: [],
   )
 }
@@ -181,6 +183,14 @@ pub fn a_missing_duplicate_or_unknown_baseline_row_fails_test() -> Nil {
     )
   assert list.any(failures, string.contains(_, "Warrior Exile"))
     as "a row the run did not measure fails"
+  // A baseline line of the eight columns written before the stood-in column does not parse,
+  // and the failure holds the line, so a baseline never read as nine columns is not
+  // compared.
+  let eight =
+    "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t3667:0:a step with no action"
+  assert bot_measure.parse_baseline(eight <> "\n")
+    == Error(bot_measure.BadLine(eight))
+    as "an eight-field line fails to parse and the failure names the line"
 }
 
 pub fn a_stop_at_the_same_checkpoint_with_another_reason_fails_test() -> Nil {
@@ -457,6 +467,7 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
         after_landing: 5,
         ended: Finished,
       ),
+      stood_in: 2,
       set_aside: [
         Aside(
           quest_id: 3667,
@@ -482,9 +493,9 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
     <> bot_measure.baseline_line(stopped)
     <> "\n"
   assert bot_measure.baseline_line(finished)
-    == "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t3667:0:quest 3667 slot 0 is an objective of type 5, which the bot has no action for | 5868:-:no spawn row of Creature2 26072"
-    as "the columns come after the ending, in order: level, last quest, quests after the landing, the quests set aside as quest, slot (a dash for none) and reason"
-  assert string.ends_with(bot_measure.baseline_line(stopped), "\t5\tnone")
+    == "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t2\t3667:0:quest 3667 slot 0 is an objective of type 5, which the bot has no action for | 5868:-:no spawn row of Creature2 26072"
+    as "the nine columns come after the ending, in order: level, last quest, quests played after the landing, quests stood in, the quests set aside as quest, slot (a dash for none) and reason"
+  assert string.ends_with(bot_measure.baseline_line(stopped), "\t5\t2\tnone")
     as "a run that set nothing aside holds the word none"
   assert bot_measure.parse_baseline(text) == Ok([finished, stopped])
     as "the lines round-trip"
@@ -509,12 +520,13 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
         after_landing: 5,
         ended: Finished,
       ),
+      stood_in: 2,
       set_aside: aside,
     )
-  // The line holds the list in the eighth column and reads back as it was written, in order.
+  // The line holds the list in the ninth column and reads back as it was written, in order.
   assert bot_measure.parse_baseline(bot_measure.baseline_line(baseline) <> "\n")
     == Ok([baseline])
-    as "the eighth column round-trips, quest, slot and reason of each, in order"
+    as "the ninth column round-trips, quest, slot and reason of each, in order"
   let reversed = Measured(..baseline, set_aside: list.reverse(aside))
   assert bot_measure.parse_baseline(bot_measure.baseline_line(reversed) <> "\n")
     == Ok([reversed])
@@ -527,6 +539,22 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
     ))
     as "a line of the old seven columns is refused"
   let cases = [
+    #(
+      Measured(..baseline, stood_in: 3),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, stood_in: 3),
+      )),
+      "the same quests played with more quests stood in is a change, not a gain",
+    ),
+    #(
+      Measured(..baseline, stood_in: 1),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, stood_in: 1),
+      )),
+      "the same quests played with fewer quests stood in is a change, not a regression",
+    ),
     #(
       Measured(..baseline, set_aside: [
         Aside(quest_id: 3480, slot: None, reason: "stuck"),
@@ -582,7 +610,7 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
     bot_measure.describe_mismatch(bot_measure.Gain(baseline:, measured: gain))
   assert string.contains(
     text,
-    "\t3\t3741\t6\t3667:0:a step with no action | 5868:-:no spawn row of Creature2 26072",
+    "\t3\t3741\t6\t2\t3667:0:a step with no action | 5868:-:no spawn row of Creature2 26072",
   )
     as { "the line to record holds the new column: " <> text }
 }
@@ -684,8 +712,59 @@ pub fn the_levels_and_the_last_quest_come_from_the_frames_test() -> Nil {
     as "the last level told of the bot's own unit, not another unit's"
   assert bot_measure.last_quest(frames:) == 3479
     as "the last quest told Completed, not one told Accepted"
-  assert bot_measure.finished_after_landing(frames:) == 2
+  assert bot_measure.finished_after_landing(frames:, stood_in: fn(_) { False })
+    == bot_measure.Finishes(played: 2, stood_in: 0)
     as "10528 and 3479 after the landing's 0xAD, 3479 once"
-  assert bot_measure.finished_after_landing(frames: entry) == 0
+  assert bot_measure.finished_after_landing(frames: entry, stood_in: fn(_) {
+      False
+    })
+    == bot_measure.Finishes(played: 0, stood_in: 0)
     as "no landing, none after it"
+}
+
+pub fn a_run_counts_a_quest_of_stand_in_slots_alone_in_the_stood_in_column_and_not_as_played_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x35C state 3 tells a quest Completed; the landing is the second 0xAD, so a quest told
+  // before it counts in neither column. A quest is stood in when `stood_in` says so; the
+  // column only counts what the server told Completed.
+  let stood_in = fn(quest_id) { quest_id == 3781 }
+  let done = fn(quest) { quest_plan_support.told(quest:, state: 3) }
+  let after_the_landing = fn(told) {
+    list.flatten([
+      [quest_plan_support.entered_world(), quest_plan_support.entered_world()],
+      told,
+    ])
+  }
+  let cases = [
+    #(
+      after_the_landing([done(3781)]),
+      bot_measure.Finishes(played: 0, stood_in: 1),
+      "a stood-in quest completed after the landing is in the stood-in column alone",
+    ),
+    #(
+      after_the_landing([done(3667)]),
+      bot_measure.Finishes(played: 1, stood_in: 0),
+      "a played quest completed after the landing is in the played column",
+    ),
+    #(
+      after_the_landing([done(3781), done(3667), done(3781), done(3667)]),
+      bot_measure.Finishes(played: 1, stood_in: 1),
+      "a quest told Completed twice counts once, in its own column",
+    ),
+    #(
+      [
+        quest_plan_support.entered_world(),
+        done(3781),
+        done(3667),
+        quest_plan_support.entered_world(),
+      ],
+      bot_measure.Finishes(played: 0, stood_in: 0),
+      "a quest completed before the landing is in neither column",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(frames, expected, why) = row
+    assert bot_measure.finished_after_landing(frames:, stood_in:) == expected
+      as why
+  })
 }
