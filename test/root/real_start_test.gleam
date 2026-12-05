@@ -354,6 +354,10 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
     environment: [
       #("GENESIS_RECORD_DIR", folder),
       #("GENESIS_PLAY_ACCOUNT", real_start_node.account_login_name),
+      // The node inherits this test VM's variables, so a developer's own list of accounts to
+      // keep would name accounts this database does not hold. The seeded account named
+      // again adds none (`sitting.accounts_to_keep` drops repeats).
+      #("GENESIS_RECORD_ACCOUNTS", real_start_node.account_login_name),
     ],
   )
   expect_output(node:, text: ready_line())

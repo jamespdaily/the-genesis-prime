@@ -34,6 +34,7 @@ import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
+import genesis_prime/platform/health/health
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/migration
@@ -126,13 +127,30 @@ pub fn with_sitting(
 
 /// The settings, with the health report's sampler when `read` gives GENESIS_RECORD_DIR: it
 /// writes `health.rec` into that folder, and writes nothing when the folder is unset or empty.
+/// The period of 5 seconds, the restart limit of 3 in 60 seconds and the shutdown allowance of
+/// 1 second are this project's guesses (issue 1805, "Start arguments").
 pub fn with_health(
   settings settings: server.Settings,
   read read: fn(String) -> Result(String, Nil),
 ) -> server.Settings {
   case sitting.record_folder(read:) {
     None -> settings
-    Some(_folder) -> panic as "the health report is not built yet"
+    Some(folder) ->
+      server.Settings(
+        ..settings,
+        health: Some(health.Settings(
+          file: folder <> "/health.rec",
+          counters: health.new_counters(),
+          period_ms: 5000,
+          schedule: health.production_schedule,
+          sample: health.production_sample,
+          restart_intensity: 3,
+          restart_period_s: 60,
+          shutdown_ms: 1000,
+          handler: health.handler_id(),
+          known: health.production_known(),
+        )),
+      )
   }
 }
 
@@ -279,6 +297,7 @@ fn start(
 ) -> Nil {
   runtime.show_info_lines()
   runtime.keep_mailboxes_out_of_crash_reports()
+  option.map(settings.health, health.install)
   let migrations = load_migrations()
   case application.start_server_unless_stopping(settings:) {
     Some(tree) ->

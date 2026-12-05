@@ -4,6 +4,8 @@
 ////
 //// ```
 //// server supervisor (one-for-one, 3 restarts in 10 s)
+////  ├─ status supervisor (one-for-one, 3 restarts in 60 s; only with the health setting)  temporary
+////  │    └─ sampler: writes the health report every 5 s    permanent
 ////  ├─ database pool: pog's pool, named                  permanent
 ////  ├─ store: factory supervisor, named                  permanent
 ////  │    └─ one worker per ask                            temporary
@@ -51,6 +53,10 @@
 //// refused or the migrations differ, so no listener opens first.
 ////
 //// What a restart rebuilds, and what a client sees:
+//// - **The status supervisor** is temporary: when its sampler fails more than three times in
+////   a minute it ends and is not started again, and the tree keeps every other child and its
+////   restart budget. The sampler's restart starts a new generation of the report, with no busy
+////   share in its first (genesis_prime/platform/health/status).
 //// - **The pool** reconnects to Postgres. Asks to the store meanwhile answer
 ////   `Unavailable`.
 //// - **The store** starts with no workers. Asks meanwhile get `NotRunning`;
@@ -129,6 +135,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/group_registry.{type Scope}
 import genesis_prime/platform/hand_off
 import genesis_prime/platform/health/health
+import genesis_prime/platform/health/status
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
@@ -342,6 +349,7 @@ pub fn start(
     intensity: settings.tree_restarts.intensity,
     period: settings.tree_restarts.period_s,
   )
+  |> with_status(settings.health)
   |> supervisor.add(
     pog.supervised(settings.pool)
     |> supervision.restart(supervision.Permanent),
@@ -389,6 +397,18 @@ pub fn start(
     ]),
   )
   |> supervisor.start
+}
+
+/// The tree's first child when the health setting is given: it starts before everything else and
+/// so stops after it.
+fn with_status(
+  builder: supervisor.Builder,
+  health: Option(health.Settings),
+) -> supervisor.Builder {
+  case health {
+    Some(settings) -> supervisor.add(builder, status.supervised(settings))
+    None -> builder
+  }
 }
 
 /// How a rule's ask reaches the process it names: to the store by its name,
