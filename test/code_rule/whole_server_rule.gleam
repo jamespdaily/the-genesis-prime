@@ -80,8 +80,11 @@ import gleam/string
 /// third's create tail and the clear at the leash, which need the map, the creature and three connections under a listener. 203
 /// with the Contracts window's reward tracks at a play: the 0x7D3 and 0x252 after the quest log, read from a character's stored rows, which need the store and the connection together under a listener. 204
 /// with the out-of-combat sprint at an entry: the cast and the speed property the client reads at a play, which need the connection, the unit and the cast flow together under a listener. 205
-/// with the sprint's end at a creature's first strike: the 0x7FE and the speed property back at 1.0 read by the player the creature hit, which need the map, the creature and the connection under a listener. 205 with the three copies of the committed session that the replay's compare reads (a recorded frame left out, a frame the server does not write, a required field changed): each replays the whole server tree over a copy, which only a replay of a whole copy can show. 209 with the bind at a Transmat Terminal, a new cast and store flow: the 0x0098, the client's Yes in the 0x805, the one store request that saves the bind point and the 0x016D, and the 0x025E of the next entry, which need the connection, the unit, the character and the store together under a listener.
-pub const ceiling = 209
+/// with the sprint's end at a creature's first strike: the 0x7FE and the speed property back at 1.0 read by the player the creature hit, which need the map, the creature and the connection under a listener. 205 with the three copies of the committed session that the replay's compare reads (a recorded frame left out, a frame the server does not write, a required field changed): each replays the whole server tree over a copy, which only a replay of a whole copy can show. 209 with the entry of two players in a world with a creature, the second
+/// unit taking its `Begin` before the map's notice of sight: the helper that enters two players must end in that order, which
+/// needs the map, the creature, two units and two connections under a listener, and no layer below shows the helper's own wait.
+/// 210 with the bind at a Transmat Terminal, a new cast and store flow: the 0x0098, the client's Yes in the 0x805, the one store request that saves the bind point and the 0x016D, and the 0x025E of the next entry, which need the connection, the unit, the character and the store together under a listener.
+pub const ceiling = 210
 
 /// A function that starts the server's listener or application.
 pub type Starter {

@@ -133,6 +133,24 @@ pub fn wait_at(gate gate: Gate) -> Nil {
 }
 
 /// The reach of a world's maps whose send holds, in the map's own process, before each notice
+/// of sight (`SeenBy`) by running `hold`, and then carries it out. The map has answered the
+/// joining connection by then (the join's reply is the first effect), so a unit that entered
+/// takes its `Begin` before the notice: the order the real timing leaves open.
+pub fn slowing_sight(
+  hold hold: fn() -> Nil,
+) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
+  fn(reach: Reach(map_message.Outgoing)) {
+    service.Reach(..reach, send: fn(to, outgoing) {
+      case outgoing {
+        map_message.Noticed(notice: map_message.SeenBy(..)) -> hold()
+        _ -> Nil
+      }
+      reach.send(to, outgoing)
+    })
+  }
+}
+
+/// The reach of a world's maps whose send holds, in the map's own process, before each notice
 /// that tells a player another player left its sight (`UnseenBy`, `PlayerUnseen`) by running
 /// `hold` (a sleep of real time, or `wait_at` a gate), and then carries it out. The map is
 /// busy while it holds, as a map is that is slow to send, and it is a participant of the
