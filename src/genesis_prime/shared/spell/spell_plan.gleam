@@ -7174,8 +7174,8 @@ pub fn tag_of(effect effect: spell4_effects.Spell4Effects) -> spend.Tag {
 }
 
 /// What a gain gives, by the vital its dataBits00 names (`Spell4Effects.effectType.1`):
-/// 6 (Resource1) is the points of slot 1 and 8 (Resource3) of slot 3, the innate cost
-/// types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
+/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1 and 8
+/// (Resource3) of slot 3, the innate cost types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
 /// mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's class
 /// that names them. The amount is the points of dataBits02, or, when that is 0 and
 /// dataBits05 is not, a share of the maximum Focus (`Spell4Effects.dataBits05`); any other
@@ -7195,7 +7195,7 @@ fn gift_of(
       data_bits05: effect.data_bits05,
     )
   case vital, points, effect.data_bits05 {
-    6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
+    5, _, _ | 6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
     15, 0, bits if bits != 0 ->
       case float32.of_column(number: bits) {
         Ok(share) if share >. 0.0 && share <=. 1.0 -> Ok(FocusShare(share:))
