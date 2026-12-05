@@ -30,7 +30,6 @@
 ////   the cast, and a go that did not happen raises no `Recalled`.
 //// The whole-server test holds the move itself (`a_recall_from_the_stuck_window_lands_at_the_terminal_test`).
 
-import connection/intent_support
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
@@ -438,58 +437,42 @@ pub fn a_house_or_death_recall_is_refused_as_not_built_test() -> Nil {
   })
 }
 
-/// The client's cast id of its first bag press of the recall item, and of the next.
+/// The client's cast id of the bag press of the recall item (`cast_support.pressed_raw_in`
+/// sends 9).
 const bag_cast_id = 9
 
 /// The key of the recall item goes down (`held` 1) or up (`held` 0): the client's 0x4DB,
-/// taken by the rule for this caster, which has no client cast id.
+/// taken by the rule for this caster.
 fn key_of_the_recall_item(
   state state: State,
   caster caster: cast_state.Caster,
   held held: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let assert Ok(taken) =
-    cast.take(
-      target_of: support.nothing_shown,
-      cast: state,
-      asked: intent_support.held(body: support.hold_body(
-        bag_index: support.recall_item_bag_index,
-        target: 0,
-        held:,
-      )),
-      caster:,
-      plans: support.recall_item_plans(),
-      now: support.at(ms:),
-    )
-    as "a 0x4db that fits the message is taken: a refusal is a 0x7fc, never an error"
-  taken
+  support.key_raw_in(
+    plans: support.recall_item_plans(),
+    state:,
+    caster:,
+    bag_index: support.recall_item_bag_index,
+    held:,
+    at: ms,
+  )
 }
 
-/// The client's 0x9A press of the recall item under the client cast id, taken by the rule
-/// for this caster.
+/// The client's 0x9A press of the recall item, taken by the rule for this caster.
 fn bag_press_of_the_recall_item(
   state state: State,
   caster caster: cast_state.Caster,
-  client_cast_id client_cast_id: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let assert Ok(taken) =
-    cast.take(
-      target_of: support.nothing_shown,
-      cast: state,
-      asked: intent_support.pressed(body: support.press_body(
-        client_cast_id:,
-        bag_index: support.recall_item_bag_index,
-        target: 0,
-        press: 1,
-      )),
-      caster:,
-      plans: support.recall_item_plans(),
-      now: support.at(ms:),
-    )
-    as "a 0x9a that fits the message is taken: a refusal is a 0x7fc, never an error"
-  taken
+  support.pressed_raw_in(
+    plans: support.recall_item_plans(),
+    state:,
+    caster:,
+    bag_index: support.recall_item_bag_index,
+    target: 0,
+    at: ms,
+  )
 }
 
 /// The Spell4 ids the effects start casts of, in order.
@@ -518,7 +501,6 @@ pub fn a_bag_press_of_the_recall_item_runs_the_recall_test() -> Nil {
     bag_press_of_the_recall_item(
       state: cast_state.new(),
       caster:,
-      client_cast_id: bag_cast_id,
       at: pressed_at,
     )
   assert confirms(effects: started, client_cast_id: bag_cast_id)
@@ -552,14 +534,7 @@ pub fn a_bag_press_of_the_recall_item_runs_the_recall_test() -> Nil {
     as "the last go, at the end of the 10000 ms, raises one recall of the bind action"
   // The group's 1,200,000 ms run from the go: a second press inside them is refused with
   // the group's result, 16, and one at their end starts again.
-  let again = fn(at) {
-    bag_press_of_the_recall_item(
-      state: went,
-      caster:,
-      client_cast_id: bag_cast_id + 1,
-      at:,
-    )
-  }
+  let again = fn(at) { bag_press_of_the_recall_item(state: went, caster:, at:) }
   let #(_, inside) = again(go_ms + 1_199_000)
   assert support.refusal_results(effects: inside)
     == [cast_result.to_value(cast_result.SpellGroupCooldown)]
@@ -581,7 +556,6 @@ pub fn a_bag_press_of_the_recall_item_without_a_bind_point_is_refused_test() -> 
     bag_press_of_the_recall_item(
       state: cast_state.new(),
       caster: without,
-      client_cast_id: bag_cast_id,
       at: pressed_at,
     )
   assert support.refusal_results(effects: pressed) == refused_unknown
@@ -608,7 +582,6 @@ pub fn a_bag_press_of_the_recall_item_without_a_bind_point_is_refused_test() -> 
     bag_press_of_the_recall_item(
       state: cast_state.new(),
       caster: support.recall_item_caster(),
-      client_cast_id: bag_cast_id,
       at: pressed_at,
     )
   assert started_spells(effects: with_bind) == [8568]
@@ -643,7 +616,6 @@ fn wire_forms() -> List(
       bag_press_of_the_recall_item(
         state: cast_state.new(),
         caster:,
-        client_cast_id: bag_cast_id,
         at: pressed_at,
       )
     }),

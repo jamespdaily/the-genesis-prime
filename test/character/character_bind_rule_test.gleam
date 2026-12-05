@@ -19,6 +19,7 @@
 ////   in action set 0, activated).
 //// - BindPoint 6 is in the committed rows (the fixture's).
 
+import character/character_loot_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{
@@ -29,7 +30,6 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/spell_update.{SpellUpdate}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
@@ -124,7 +124,10 @@ pub fn a_bind_asks_the_store_then_tells_the_client_test() -> Nil {
   assert list.filter(driver.written_ids(told), fn(id) { id == frame_0x16d })
     == [frame_0x16d]
     as "BindSaved: the client is told once, with 0x016D"
-  assert bodies_of(frames: written_frames(outs: told), message_id: frame_0x16d)
+  assert bodies_of(
+      frames: character_loot_support.written(outs: told),
+      message_id: frame_0x16d,
+    )
     == [<<the_point, 0>>]
     as "opcode.0x16d: the body is the 16-bit id, low byte first"
   assert list.filter(told, fn(out) {
@@ -188,7 +191,10 @@ pub fn a_live_bind_is_followed_by_the_message_that_shows_the_recall_frame_test()
   assert driver.written_ids(told) == [frame_0x16d, frame_0x17b]
     as "the 0x016D that holds the bind point, then the 0x017B that makes the client redraw the Recall frame, and nothing else"
   assert list.map(
-      bodies_of(frames: written_frames(outs: told), message_id: frame_0x17b),
+      bodies_of(
+        frames: character_loot_support.written(outs: told),
+        message_id: frame_0x17b,
+      ),
       spell_update.decode,
     )
     == [
@@ -205,16 +211,6 @@ pub fn a_live_bind_is_followed_by_the_message_that_shows_the_recall_frame_test()
   let #(_, unchanged) = bound_at(state: held, rules:, bind_point_id: the_point)
   assert driver.written_ids(unchanged) == []
     as "a bind to the held point tells nothing, the 0x017B included"
-}
-
-/// The frames the outs write, in order.
-fn written_frames(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
 }
 
 /// The bodies of the frames with this message id, in order.

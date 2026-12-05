@@ -1055,11 +1055,12 @@ pub fn hold_body(
 }
 
 /// The key of the bag index goes down (`held` 1) or up (`held` 0) at the time, for
-/// the abilities of the plans given, taken by the rule; it must be taken, not
+/// the abilities of the plans given and this caster, taken by the rule; it must be taken, not
 /// refused. A go it asks for is a `Strike` effect, not yet written.
 pub fn key_raw_in(
   plans plans: Plans,
   state state: State,
+  caster caster: Caster,
   bag_index bag_index: Int,
   held held: Int,
   at ms: Int,
@@ -1069,7 +1070,7 @@ pub fn key_raw_in(
       target_of: nothing_shown,
       cast: state,
       asked: intent_support.held(body: hold_body(bag_index:, target: 0, held:)),
-      caster: caster(),
+      caster:,
       plans:,
       now: at(ms:),
     )
@@ -1085,7 +1086,8 @@ pub fn key_in(
   held held: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let #(state, effects) = key_raw_in(plans:, state:, bag_index:, held:, at: ms)
+  let #(state, effects) =
+    key_raw_in(plans:, state:, caster: caster(), bag_index:, held:, at: ms)
   answered_with_no_targets(state:, effects:, at: ms)
 }
 

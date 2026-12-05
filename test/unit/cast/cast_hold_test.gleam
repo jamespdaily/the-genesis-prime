@@ -45,6 +45,7 @@ fn key_raw(
   support.key_raw_in(
     plans: support.plans_with_costless_mind_burst(),
     state:,
+    caster: support.caster(),
     bag_index:,
     held:,
     at: ms,
@@ -227,6 +228,7 @@ pub fn a_release_before_the_cast_ends_lets_it_finish_and_starts_no_repeat_test()
         base: 19_102,
       ),
       state:,
+      caster: support.caster(),
       bag_index: telekinetic_strike,
       held: 0,
       at: 1500,
