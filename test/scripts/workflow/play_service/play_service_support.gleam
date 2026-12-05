@@ -515,7 +515,7 @@ pub fn plant_sitting(
   health health: Option(String),
 ) -> Nil {
   let assert Ok(Nil) =
-    simplifile.create_directory_all(scene.home <> "/sittings/" <> name)
+    simplifile.create_directory_all(sitting_path(scene:, name:))
   case health {
     Some(text) ->
       plant_home_file(scene:, name: "sittings/" <> name <> "/health.rec", text:)
@@ -523,9 +523,14 @@ pub fn plant_sitting(
   }
 }
 
+/// The path of the sitting folder `name`.
+pub fn sitting_path(scene scene: Scene, name name: String) -> String {
+  scene.home <> "/sittings/" <> name
+}
+
 /// The path of the `health.rec` of the sitting folder `name`.
 pub fn sitting_health_path(scene scene: Scene, name name: String) -> String {
-  scene.home <> "/sittings/" <> name <> "/health.rec"
+  sitting_path(scene:, name:) <> "/health.rec"
 }
 
 /// The hold the way `stop.sh --hold` makes it.

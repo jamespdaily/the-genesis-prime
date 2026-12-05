@@ -571,7 +571,7 @@ fn health_rows() -> List(Row) {
     ),
     Row(
       ..reads(
-        "two sittings, the older folder's file the newer in time",
+        "two sittings, the older folder and its file the newer in time",
         [#(older_sitting, Some("old\n")), #(newer_sitting, Some("new\n"))],
         newer_sitting,
         "6e65770a",
@@ -589,6 +589,7 @@ fn health_rows() -> List(Row) {
           scene:,
           name: newer_sitting,
         ))
+        support.make_young(support.sitting_path(scene:, name: older_sitting))
       },
     ),
     missing(
