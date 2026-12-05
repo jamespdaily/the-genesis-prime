@@ -1,0 +1,268 @@
+//// The dashboard's palette in its light and dark form. Evidence: the ask of
+//// 2026-12-05 for the Eldan launcher's light mode (the light values are that
+//// launcher's `launcher/priv/dashboard.css:73-82`, read as values, with one
+//// idle grey changed to meet the contrast floor), `palette.css` at 8776e9cbe
+//// for every dark value, and WCAG 2.x 1.4.3 and 1.4.11 for readability. The
+//// client holds no colour data.
+
+import gleam/float
+import gleam/list
+import gleam/result
+import gleam/string
+import tools/dashboard/dashboard_palette_support.{
+  type Colour, type Declaration, type Scheme, type ValueProblem, Colour, Dark,
+  Declaration, Light, Text, Underline,
+} as support
+import tools/owned_test
+
+/// A colour role and the two values it takes.
+type RoleValues {
+  RoleValues(role: String, light: String, dark: String)
+}
+
+/// The 20 colour roles. Dark: `palette.css` at 8776e9cbe, unchanged. Light: the
+/// Eldan launcher's light block, except `--idle`: its `#8f978f` is 2.70 to 1 on
+/// a card, below the dark theme's 2.90 to 1, and `#888f88` is 2.99 to 1.
+const colour_roles = [
+  RoleValues("--ground", "#e9e6da", "#091211"),
+  RoleValues("--surface", "#f6f3e8", "#0f1b1a"),
+  RoleValues("--raised", "#ebe7da", "#152422"),
+  RoleValues("--line", "#d6d1c0", "#1d302d"),
+  RoleValues("--line-strong", "#c2bba5", "#2a423e"),
+  RoleValues("--text", "#0f1f1d", "#e2ebe5"),
+  RoleValues("--text-dim", "#3f4d48", "#a2b5ad"),
+  RoleValues("--text-faint", "#5c6863", "#82978e"),
+  RoleValues("--log-ground", "#fbf9f2", "#070e0d"),
+  RoleValues("--accent", "#a3268a", "#e35fcb"),
+  RoleValues(
+    "--accent-wash",
+    "rgba(163, 38, 138, 0.09)",
+    "rgba(227, 95, 203, 0.13)",
+  ),
+  RoleValues("--on-accent", "#ffffff", "#160a14"),
+  RoleValues("--data", "#376b1a", "#9bd35a"),
+  RoleValues(
+    "--data-wash",
+    "rgba(55, 107, 26, 0.14)",
+    "rgba(155, 211, 90, 0.16)",
+  ),
+  RoleValues("--ok", "#1a6b5d", "#56c7b0"),
+  RoleValues("--warn", "#8c5a00", "#f0b44c"),
+  RoleValues("--warn-wash", "rgba(140, 90, 0, 0.1)", "rgba(240, 180, 76, 0.12)"),
+  RoleValues("--bad", "#b3341c", "#ff6b4f"),
+  RoleValues("--bad-wash", "rgba(179, 52, 28, 0.06)", "rgba(255, 107, 79, 0.1)"),
+  RoleValues("--idle", "#888f88", "#55665f"),
+]
+
+/// The 3 font roles, one value each in both themes: `palette.css` at 8776e9cbe.
+const font_roles = [
+  #(
+    "--font-title",
+    "\"Cube Offc Cond\", \"Arial Narrow\", system-ui, sans-serif",
+  ),
+  #("--font-text", "\"Segoe UI\", system-ui, -apple-system, sans-serif"),
+  #("--font-code", "ui-monospace, \"SF Mono\", Menlo, monospace"),
+]
+
+/// What is wrong with the palette's roles, one line each, in the table's order:
+/// a role missing, a colour role that is not a `light-dark(light, dark)` pair
+/// of colours that parse (a channel above 255 does not), a side that is not the
+/// expected value, a font role that is not its one value, a role the table does
+/// not name.
+fn palette_problems(palette_css: String) -> List(String) {
+  let given = support.palette_roles(palette_css)
+  let colour_problems =
+    list.filter_map(colour_roles, fn(row) {
+      case support.value_of(given, row.role) {
+        Error(Nil) -> Ok(row.role <> ": is missing")
+        Ok(value) ->
+          case colour_role_problem(row, value) {
+            Ok(Nil) -> Error(Nil)
+            Error(problem) ->
+              Ok(row.role <> ": " <> describe_role_problem(problem))
+          }
+      }
+    })
+  let font_problems =
+    list.filter_map(font_roles, fn(row) {
+      case support.value_of(given, row.0) {
+        Error(Nil) -> Ok(row.0 <> ": is missing")
+        Ok(value) if value == row.1 -> Error(Nil)
+        Ok(value) -> Ok(row.0 <> ": is " <> value <> ", not the one font stack")
+      }
+    })
+  let named =
+    list.append(
+      list.map(colour_roles, fn(row) { row.role }),
+      list.map(font_roles, fn(row) { row.0 }),
+    )
+  let unknown =
+    list.filter_map(given, fn(declaration: Declaration) {
+      case list.contains(named, declaration.property) {
+        True -> Error(Nil)
+        False ->
+          Ok(declaration.property <> ": is a role the test does not name")
+      }
+    })
+  list.flatten([colour_problems, font_problems, unknown])
+}
+
+/// What is wrong with one colour role's value.
+type RoleProblem {
+  NotAPair(problem: ValueProblem)
+  BadColour(scheme: Scheme, problem: ValueProblem)
+  WrongValue(scheme: Scheme, found: String, expected: String)
+}
+
+fn describe_role_problem(problem: RoleProblem) -> String {
+  let side = fn(scheme) {
+    case scheme {
+      Light -> "light side"
+      Dark -> "dark side"
+    }
+  }
+  case problem {
+    NotAPair(problem:) -> support.describe(problem)
+    BadColour(scheme:, problem:) ->
+      side(scheme) <> " " <> support.describe(problem)
+    WrongValue(scheme:, found:, expected:) ->
+      side(scheme) <> " is " <> found <> ", expected " <> expected
+  }
+}
+
+fn colour_role_problem(
+  row: RoleValues,
+  value: String,
+) -> Result(Nil, RoleProblem) {
+  use #(light, dark) <- result.try(
+    support.light_dark_sides(value) |> result.map_error(NotAPair),
+  )
+  use _ <- result.try(
+    support.parse_colour(light)
+    |> result.map_error(BadColour(Light, _)),
+  )
+  use _ <- result.try(
+    support.parse_colour(dark)
+    |> result.map_error(BadColour(Dark, _)),
+  )
+  case light == row.light, dark == row.dark {
+    True, True -> Ok(Nil)
+    False, _ -> Error(WrongValue(Light, found: light, expected: row.light))
+    _, False -> Error(WrongValue(Dark, found: dark, expected: row.dark))
+  }
+}
+
+pub fn every_colour_role_has_a_light_and_a_dark_value_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  let palette = support.read(support.palette_path)
+
+  // Every one of the 20 colour roles is a light and a dark value, the dark side
+  // as it was and the light side as chosen; the 3 font roles have one value.
+  assert palette_problems(palette) == []
+
+  // The check can fail: a role with no light side, and a channel above 255.
+  let no_light =
+    string.replace(
+      palette,
+      "--accent: light-dark(#a3268a, #e35fcb);",
+      "--accent: #e35fcb;",
+    )
+  assert no_light != palette as "the planted edit applied"
+  assert palette_problems(no_light)
+    == ["--accent: is not a light-dark(light, dark) pair"]
+  let empty_light =
+    string.replace(
+      palette,
+      "--accent: light-dark(#a3268a, #e35fcb);",
+      "--accent: light-dark(, #e35fcb);",
+    )
+  assert empty_light != palette as "the planted edit applied"
+  assert palette_problems(empty_light)
+    == ["--accent: light-dark( does not hold a light side and a dark side"]
+  let too_bright =
+    string.replace(
+      palette,
+      "rgba(163, 38, 138, 0.09)",
+      "rgba(300, 38, 138, 0.09)",
+    )
+  assert too_bright != palette as "the planted edit applied"
+  assert palette_problems(too_bright)
+    == ["--accent-wash: light side channel 300 is above 255"]
+}
+
+pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_has_no_root_rule_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // The measured fact behind it: the component runs in a shadow root and adopts
+  // the document's sheets, so a custom property on `<html>` inherits in and a
+  // `:root` rule of an adopted sheet matches nothing. The scheme and the two
+  // pins therefore live in palette.css's own rules, and nowhere else.
+  let palette_rules = support.rules(support.read(support.palette_path))
+  let assert Ok(root) = support.declarations_of(palette_rules, ":root")
+    as "the palette has a :root rule"
+  assert support.value_of(root, "color-scheme") == Ok("light dark")
+  assert support.declarations_of(palette_rules, ":root[data-theme=\"light\"]")
+    == Ok([Declaration(property: "color-scheme", value: "light")])
+  assert support.declarations_of(palette_rules, ":root[data-theme=\"dark\"]")
+    == Ok([Declaration(property: "color-scheme", value: "dark")])
+
+  let style_rules = support.rules(support.read(support.style_path))
+  assert style_rules != []
+  list.each(style_rules, fn(rule) {
+    assert !string.contains(rule.selector, ":root") as rule.selector
+    assert !string.contains(rule.selector, "data-theme") as rule.selector
+  })
+}
+
+fn colour_at(palette_css: String, role: String, scheme: Scheme) -> Colour {
+  support.colour(palette_css:, role:, scheme:)
+}
+
+/// Each colour pair whose light ratio is below its floor: 4.5 to 1 for text and
+/// 3 to 1 for the underline, or the dark pair's own ratio where that is lower
+/// (a light theme is held no stricter than the dark one it joins). Left out of
+/// the rule: borders (decorative, as the dark ones are), the washes (the text on
+/// its wash is at least 4.63 to 1 in light, measured) and the faded boxes
+/// (`.fact.stale` and `.lines.stale`, opacity 0.55 in both themes, a stated gap).
+fn unreadable_pairs(palette_css: String) -> List(String) {
+  list.filter_map(support.pairs(), fn(pair) {
+    let ratio = fn(scheme) {
+      support.contrast(
+        colour_at(palette_css, pair.foreground, scheme),
+        colour_at(palette_css, pair.background, scheme),
+      )
+    }
+    let wanted = case pair.kind {
+      Text -> 4.5
+      Underline -> 3.0
+    }
+    case ratio(Light) >=. float.min(wanted, ratio(Dark)) {
+      True -> Error(Nil)
+      False -> Ok(pair.foreground <> " on " <> pair.background)
+    }
+  })
+}
+
+pub fn every_light_pair_is_as_readable_as_its_dark_pair_or_wcag_aa_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // The contrast helper is the WCAG formula: black on white is 21 to 1, and
+  // #767676 on white is 4.54 to 1 (the lightest grey that passes 4.5 on white).
+  let black = Colour(red: 0, green: 0, blue: 0, alpha: 1.0)
+  let white = Colour(red: 255, green: 255, blue: 255, alpha: 1.0)
+  let grey = Colour(red: 0x76, green: 0x76, blue: 0x76, alpha: 1.0)
+  assert float.to_precision(support.contrast(black, white), 2) == 21.0
+  assert float.to_precision(support.contrast(white, black), 2) == 21.0
+  assert float.to_precision(support.contrast(grey, white), 2) == 4.54
+
+  // Every pair the stylesheet draws reaches its floor in light.
+  let palette = support.read(support.palette_path)
+  assert unreadable_pairs(palette) == []
+
+  // The check can fail: Eldan's idle grey is 2.70 to 1 on a card, below the dark
+  // idle's 2.90 to 1, so it is the one pair that fails with it.
+  let eldans_idle = string.replace(palette, "#888f88", "#8f978f")
+  assert eldans_idle != palette as "the planted edit applied"
+  assert unreadable_pairs(eldans_idle) == ["--idle on --surface"]
+}

@@ -47,6 +47,10 @@ pub fn runtime_path(page: Page) -> String {
   }
 }
 
+/// The script that restores the person's light or dark choice before the page
+/// paints.
+pub const theme_script = ""
+
 /// The document served for `current`: its runtime connects to the page's own
 /// runtime path.
 pub fn document(pages pages: List(Page), current current: Page) -> String {
