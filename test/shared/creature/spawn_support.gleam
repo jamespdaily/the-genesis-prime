@@ -867,6 +867,38 @@ pub fn started_over_kinds(
   })
 }
 
+/// The term of World 3460 the planner puts these rows into over `ground`, as the content load does
+/// (`spawn.select_routed`): each stored creature of a row within 2 of the ground starts on it.
+pub fn on_ground(
+  rows rows: List(Row),
+  ground ground: terrain.Ground,
+) -> spawn.WorldSpawns {
+  planned_on(rows:, ground:, bound_of: spawn.no_bound)
+}
+
+/// The same with the creatures that walk a route found by the sphere of their route (`bound_of`).
+pub fn planned_on(
+  rows rows: List(Row),
+  ground ground: terrain.Ground,
+  bound_of bound_of: fn(SpawnId, Place) -> option.Option(spawn.RouteBound),
+) -> spawn.WorldSpawns {
+  let selection =
+    spawn.select_routed(
+      kills: set.new(),
+      rows:,
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: kinds(),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+      bound_of:,
+      grounds: dict.from_list([#(3460, ground)]),
+    )
+  let assert Ok(world) = dict.get(selection.worlds, 3460)
+    as "the rows are in World 3460"
+  world
+}
+
 /// A key whose terms hold these spawns for World 3460 and no spawn for every
 /// other world a test's map may run in, as the content load leaves them. It is
 /// the test's own, erased when the body ends: a test with no spawns takes

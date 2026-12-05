@@ -6,19 +6,24 @@
 
 import data/world/terrain_support
 import envoy
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_ground_path
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/creature/spawn_ground
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import gleam_community/maths
 import shared/creature/creature_ground_path_support as support
@@ -26,6 +31,7 @@ import shared/creature/creature_path_support
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/world_content_support
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -185,4 +191,285 @@ fn chord_of(
 fn one_if(when when: Bool) -> Int {
   use <- bool.guard(when:, return: 1)
   0
+}
+
+/// A started creature of the world database: its stored row, the place the row records and the spawn the
+/// content load made of it.
+type Started {
+  Started(row: Row, retail: Place, loaded: Spawn)
+}
+
+/// Every started stored creature of every world, each world's ground (the one the load keeps) and the places
+/// of its started static objects.
+type Real {
+  Real(
+    started: List(Started),
+    grounds: Dict(Int, Ground),
+    objects: Dict(Int, List(Place)),
+  )
+}
+
+/// The real world as the shared content load made it, read once for the run.
+fn real() -> Real {
+  database_support.once("creature_ground_path_real", fn() {
+    let content = world_content_support.world_content()
+    let stored = content_support.stored_spawns(database: content.database)
+    let worlds = list.unique(list.map(stored, fn(row: Row) { row.world_id }))
+    let spawns =
+      dict.from_list(
+        list.map(worlds, fn(world_id) {
+          #(world_id, content_spawn.world(key: content.key, world_id:))
+        }),
+      )
+    Real(
+      started: list.filter_map(stored, fn(row: Row) {
+        use world <- result.try(dict.get(spawns, row.world_id))
+        use loaded <- result.try(dict.get(world.by_id, row.id))
+        use retail <- result.map(spawn.row_place(row:))
+        Started(row:, retail:, loaded:)
+      }),
+      grounds: dict.from_list(
+        list.map(worlds, fn(world_id) {
+          #(world_id, content_terrain.world(key: content.key, world_id:))
+        }),
+      ),
+      objects: dict.map_values(spawns, fn(_, world) {
+        list.map(dict.values(world.objects), fn(object) { object.place })
+      }),
+    )
+  })
+}
+
+/// The ground of the world a started creature stands in.
+fn ground_of(real real: Real, started started: Started) -> Ground {
+  let assert Ok(ground) = dict.get(real.grounds, started.row.world_id)
+    as "every world with a stored row has a ground"
+  ground
+}
+
+/// The y of the ground under a started creature's row, when it has ground and the row is within 2 of it.
+fn within_reach(
+  real real: Real,
+  started started: Started,
+) -> Result(Float, Nil) {
+  let row = started.row
+  use ground_y <- result.try(result.replace_error(
+    terrain.height_at(ground: ground_of(real:, started:), x: row.x, z: row.z),
+    Nil,
+  ))
+  case float.absolute_value(row.y -. ground_y) <=. 2.0 {
+    True -> Ok(ground_y)
+    False -> Error(Nil)
+  }
+}
+
+/// The started units (creatures and static objects) of each world by the metre cell their x and z fall in, each
+/// as its number (-1 for an object) and x and z: this test's own index, apart from the planner's.
+fn unit_cells(
+  real real: Real,
+) -> Dict(#(Int, Int, Int), List(#(Int, Float, Float))) {
+  let creatures =
+    list.map(real.started, fn(started) {
+      #(started.row.world_id, number_of(started), started.row.x, started.row.z)
+    })
+  let objects =
+    list.flat_map(dict.to_list(real.objects), fn(entry) {
+      list.map(entry.1, fn(place) {
+        #(entry.0, -1, start_place.x(place), start_place.z(place))
+      })
+    })
+  list.fold(list.append(creatures, objects), dict.new(), fn(cells, unit) {
+    let key = cell_of(world: unit.0, x: unit.2, z: unit.3)
+    dict.upsert(cells, key, fn(held) {
+      [#(unit.1, unit.2, unit.3), ..option.unwrap(held, [])]
+    })
+  })
+}
+
+fn number_of(started: Started) -> Int {
+  let spawn_id.SpawnId(number) = started.row.id
+  number
+}
+
+fn cell_of(world world: Int, x x: Float, z z: Float) -> #(Int, Int, Int) {
+  #(world, float.truncate(float.floor(x)), float.truncate(float.floor(z)))
+}
+
+/// Whether another started unit stands within 0.5 of the creature in x and z.
+fn has_a_neighbour(
+  cells cells: Dict(#(Int, Int, Int), List(#(Int, Float, Float))),
+  started started: Started,
+) -> Bool {
+  let row = started.row
+  let own = number_of(started)
+  let #(world, cell_x, cell_z) =
+    cell_of(world: row.world_id, x: row.x, z: row.z)
+  list.any([-1, 0, 1], fn(dx) {
+    list.any([-1, 0, 1], fn(dz) {
+      list.any(
+        result.unwrap(dict.get(cells, #(world, cell_x + dx, cell_z + dz)), []),
+        fn(unit) {
+          let #(number, x, z) = unit
+          let off_x = x -. row.x
+          let off_z = z -. row.z
+          number != own && off_x *. off_x +. off_z *. off_z <=. 0.25
+        },
+      )
+    })
+  })
+}
+
+/// Every stored creature that is not prop-placed, has no other started unit within 0.5, and whose row is within 2
+/// of its ground starts at the ground's y, within 0.001. The checks are this test's own, not the planner's.
+pub fn every_stored_creature_within_two_of_its_ground_starts_on_the_ground_test() -> Nil {
+  // deadline: the import and the load of the whole world, shared with the tests that read it
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  let real = real()
+  let cells = unit_cells(real:)
+  let checked =
+    list.filter_map(real.started, fn(started) {
+      use <- bool.guard(
+        when: started.row.world_object_id != 0
+          || has_a_neighbour(cells:, started:),
+        return: Error(Nil),
+      )
+      use ground_y <- result.map(within_reach(real:, started:))
+      #(started, ground_y)
+    })
+  assert list.length(checked) > 30_000
+    as "most started creatures are within reach of their ground and stand alone"
+  let off =
+    list.filter(checked, fn(each) {
+      let #(started, ground_y) = each
+      float.absolute_value(start_place.y(started.loaded.place) -. ground_y)
+      >. 0.001
+    })
+  let found =
+    int.to_string(list.length(off))
+    <> " of "
+    <> int.to_string(list.length(checked))
+    <> " creatures within 2 of their ground start off it, the first of spawn "
+    <> string_of_first(off)
+  assert list.is_empty(off) as found
+}
+
+fn string_of_first(off: List(#(Started, Float))) -> String {
+  case off {
+    [#(started, ground_y), ..] -> {
+      let spawn_id.SpawnId(number) = started.row.id
+      int.to_string(number)
+      <> " at y "
+      <> float.to_string(start_place.y(started.loaded.place))
+      <> " over ground "
+      <> float.to_string(ground_y)
+    }
+    [] -> "none"
+  }
+}
+
+/// The planned creature of every stored creature row has the row's x, z, facing, world, zone, creature and display,
+/// and its level when the row records one; only y may differ, and only for a row within 2 of its ground.
+pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
+  // deadline: the import and the load of the whole world, shared with the tests that read it
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  let real = real()
+  let other_than_y =
+    list.filter(real.started, fn(started) {
+      let loaded = started.loaded
+      let row = started.row
+      let level_kept = case row.level {
+        Some(stat) -> loaded.level == float.truncate(stat)
+        None -> True
+      }
+      let only_y =
+        loaded.place
+        == start_place.moved(
+          place: started.retail,
+          x: row.x,
+          y: start_place.y(loaded.place),
+          z: row.z,
+        )
+      !{
+        only_y
+        && level_kept
+        && loaded.creature_id == Creature2Id(row.creature_id)
+        && loaded.display_info_id == row.display_info_id
+      }
+    })
+  assert list.is_empty(other_than_y)
+    as "a planned creature differs from its row in more than y, or in its level, creature or display"
+  let moved =
+    list.filter(real.started, fn(started) {
+      start_place.y(started.loaded.place) != started.row.y
+    })
+  let beyond_reach =
+    list.filter(moved, fn(started) {
+      result.is_error(within_reach(real:, started:))
+    })
+  assert list.is_empty(beyond_reach)
+    as "a creature whose row is not within 2 of its ground, or has none, keeps the row's y"
+  assert list.length(moved) > 5000
+    as "the creatures above the ground by more than the world data's own rounding are put on it"
+}
+
+/// The creatures more than 2 above their ground, more than 2 below it, with no ground under them, placed on a
+/// prop, and over another started unit are pinned over the world database's spawn file (the one the pin names):
+/// a creature left in the air or under the ground starts where its row says, so each count falls with the work
+/// that finds the ground those creatures stand on (the collision objects), and this test is then edited.
+pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test() -> Nil {
+  // deadline: the import and the load of the whole world, shared with the tests that read it
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  // The counts were made over the spawn.tsv the pin names; a republished file skips this test until
+  // the pin and the counts are redone together.
+  use <- unitest.guard(
+    world_content_support.spawn_file_sha256()
+    == world_content_support.pinned_spawn_sha256,
+  )
+  let real = real()
+  let units =
+    dict.map_values(
+      list.group(real.started, fn(started) { started.row.world_id }),
+      fn(world_id, started) {
+        spawn_ground.units(places: list.append(
+          list.map(started, fn(each) { each.retail }),
+          result.unwrap(dict.get(real.objects, world_id), []),
+        ))
+      },
+    )
+  let standings =
+    list.map(real.started, fn(started) {
+      let assert Ok(world_units) = dict.get(units, started.row.world_id)
+        as "every world with a started creature has its units"
+      spawn_ground.standing(
+        height: height_of(ground_of(real:, started:)),
+        units: world_units,
+        place: started.retail,
+        world_object_id: started.row.world_object_id,
+      )
+    })
+  let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
+  assert count(spawn_ground.FarAbove) == 5632
+    as "creatures more than 2 above their ground"
+  assert count(spawn_ground.FarBelow) == 3630
+    as "creatures more than 2 below their ground"
+  assert count(spawn_ground.NoGroundHere) == 325
+    as "creatures with no ground under them"
+  assert list.count(real.started, fn(started) {
+      started.row.world_object_id != 0
+    })
+    == 393
+    as "creatures placed on a prop (a world object id the row names)"
+  assert count(spawn_ground.OnAProp) == 0
+    as "creatures within 2 of their ground that stand on a prop"
+  assert count(spawn_ground.OverAUnit) == 46
+    as "creatures within 2 of their ground that stand over another started unit"
 }

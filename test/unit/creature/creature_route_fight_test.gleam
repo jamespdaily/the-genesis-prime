@@ -17,21 +17,27 @@
 ////   (marked): a patroller aggroes the players within `aggro_range` (10) of the place it is at, by the map's
 ////   `sight.squared_distance`, inclusive.
 
+import data/world/terrain_support
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, Started, Told,
 }
+import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{Change}
 import genesis_prime/unit/creature/creature.{type State}
 import genesis_prime/unit/creature/creature_fight
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
@@ -2015,4 +2021,48 @@ pub fn two_sights_at_once_test() -> Nil {
   assert route_support.fights(state: point)
     && !route_support.fights(state: routed)
     as "T6: the point creature aggroes whoever it is told of; the patroller keeps its own range"
+}
+
+pub fn a_routed_creatures_start_is_grounded_and_its_route_nodes_are_not_changed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The route's nodes are at y = 7, the ground under its spawn's row is lower, and the row stands 1 above the ground.
+  let ground = terrain_support.ground_along_x(height: fn(_) { 3.0 }, areas: 1)
+  let assert Ok(ground_y) = terrain.height_at(ground:, x: 0.0, z: 0.0)
+    as "the ground is under the row"
+  let planted = [
+    route_support.Planted(
+      ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+      base: #(0.0, 7.0, 0.0),
+    ),
+  ]
+  let key = route_support.installed(planted)
+  let bound_of =
+    content_spawn_route.bound_of(book: route_support.book_of(planted))
+  let row = spawn.Row(..spawn_support.beast_row(number: 1), y: ground_y +. 1.0)
+  let on = spawn_support.planned_on(rows: [row], ground:, bound_of:)
+  let off =
+    spawn_support.planned_on(rows: [row], ground: terrain.empty(), bound_of:)
+  assert dict.size(on.bounds) == 1 as "the creature walks a route"
+  // The sphere that holds the route is the route's: the ground does not move it.
+  assert on.bounds == off.bounds
+    as "the ground leaves the route's sphere as it was"
+  let assert Ok(planned) = dict.get(on.by_id, SpawnId(1)) as "the row starts"
+  assert start_place.y(planned.place) == ground_y
+    as "the planned spawn, which the walk home and the respawn use, is on the ground"
+  // The creature's own drawn places come from the route's nodes.
+  let #(state, _) =
+    creature.step(
+      route_support.creature_of(
+        spawn: planned,
+        book: Some(key),
+        unit_id: 7,
+        origin_ms: 0,
+        viewers: [1],
+      ),
+      support.input_at_ms(ms: 0, event: OwnEvent(Started)),
+    )
+  let start =
+    creature_path.place_at(path: route_support.path_of(state:), now_ms: 0)
+  assert near(start_place.y(start), 7.0)
+    as "the creature starts at the route's node, not at the ground"
 }

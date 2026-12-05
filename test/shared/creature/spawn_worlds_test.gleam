@@ -80,6 +80,7 @@ fn single_pass(
     factions: creature_faction.none(),
     vendor_creatures: set.new(),
     bound_of: spawn.no_bound,
+    grounds: dict.new(),
   )
 }
 
@@ -99,6 +100,7 @@ fn world_by_world(
       factions: creature_faction.none(),
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
+      grounds: dict.new(),
     )
   let judged =
     list.map(spawn.world_ids(plan:), fn(world_id) {
@@ -352,6 +354,7 @@ fn started_by_world() -> Int {
       factions: creature_faction.none(),
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
+      grounds: dict.new(),
     )
   list.fold(spawn.world_ids(plan:), 0, fn(count, world_id) {
     let found = spawn.judge_world(plan:, world_id:)

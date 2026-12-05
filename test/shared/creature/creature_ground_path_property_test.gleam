@@ -6,8 +6,10 @@
 //// client facts).
 
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain
 import genesis_prime/shared/creature/creature_ground_path
 import genesis_prime/shared/creature/creature_path
+import gleam/float
 import gleam/list
 import gleam_community/maths
 import qcheck
@@ -74,4 +76,47 @@ pub fn random_ground_and_chords_stay_within_one_unit_test() -> Nil {
     as "each via point is on the ground"
   assert list.length(via) + 2 <= creature_path.most_points
     as "and a kind 4 path holds them"
+}
+
+/// A random smooth ground, with no ground at all beyond x = 300, and a random place over it, up to 6 above or
+/// below the ground: a place within 2 of the ground ends on it, at its own x and z, and any other place is the
+/// place as it was.
+pub fn random_ground_and_places_end_on_the_ground_or_unchanged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use #(along_x, along_z, spot, offset) <- qcheck.given(qcheck.tuple4(
+    wave(),
+    wave(),
+    corner(),
+    qcheck.bounded_float(from: -6.0, to: 6.0),
+  ))
+  let ground = fn(x, z) {
+    along_x.0
+    *. maths.sin(along_x.1 *. x +. along_x.2)
+    +. along_z.0
+    *. maths.sin(along_z.1 *. z +. along_z.2)
+  }
+  let height = fn(x, z) {
+    case x >. 300.0 {
+      True -> Error(terrain.NoFile)
+      False -> Ok(ground(x, z))
+    }
+  }
+  let under = ground(spot.0, spot.1)
+  let place = creature_path_support.at(#(spot.0, under +. offset, spot.1))
+  let found = creature_ground_path.stand_on_the_ground(height:, place:)
+  assert start_place.x(found) == spot.0 && start_place.z(found) == spot.1
+    as "the place keeps its x and z"
+  let within =
+    spot.0 <=. 300.0
+    && float.absolute_value(start_place.y(place) -. under) <=. 2.0
+  case within {
+    True -> {
+      assert start_place.y(found) == under
+        as "a place within 2 of the ground ends on it"
+    }
+    False -> {
+      assert found == place
+        as "a place farther off the ground, or with none under it, is as it was"
+    }
+  }
 }
