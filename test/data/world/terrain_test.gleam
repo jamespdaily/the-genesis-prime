@@ -20,6 +20,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/order
 import gleam/result
 import qcheck
 import tools/owned_test
@@ -205,6 +206,33 @@ fn the_cell_reads_as_a_hole_or_as_the_plain_grid(
       Nil
     }
   }
+}
+
+fn row_then_column(a: #(Int, Int), b: #(Int, Int)) -> order.Order {
+  int.compare(a.0, b.0) |> order.break_tie(int.compare(a.1, b.1))
+}
+
+pub fn a_ground_lists_the_row_and_column_of_each_area_it_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The corners of the 128 by 128 areas, the area holding the origin and two
+  // whose row is not their column.
+  let squares = [
+    #(0, 0),
+    #(0, 127),
+    #(127, 0),
+    #(127, 127),
+    #(64, 64),
+    #(63, 66),
+    #(100, 5),
+  ]
+  let flat = terrain_support.flat_file()
+  let ground =
+    terrain_support.ground_of(
+      list.map(squares, fn(square) { #(square.0, square.1, flat) }),
+    )
+  assert list.sort(terrain.squares(ground:), by: row_then_column)
+    == list.sort(squares, by: row_then_column)
+  assert terrain.squares(ground: terrain.empty()) == []
 }
 
 pub fn a_place_outside_the_world_has_no_ground_test() -> Nil {

@@ -353,3 +353,25 @@ pub fn a_ground_with_no_area_has_no_picture_test() -> Nil {
   assert ground_picture.of(ground: terrain.empty())
     == Error(ground_picture.NoArea)
 }
+
+pub fn a_ground_whose_places_all_have_no_height_has_no_picture_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The lowest and the highest height would be of no pixel: one row for each way
+  // every place of an area's file answers no ground.
+  let rows = [
+    #("no chunk: the file holds none", terrain_support.file([])),
+    #("no layer: every chunk holds the client's shared default", {
+      terrain_support.uniform_file(raw: 0x1fff)
+    }),
+    #("a hole: every cell of every chunk has bit 15 set", {
+      terrain_support.uniform_file(raw: terrain_support.flat_raw + 0x8000)
+    }),
+  ]
+  list.each(rows, fn(row) {
+    assert ground_picture.of(ground: terrain_support.ground_at_origin(
+        file: row.1,
+      ))
+      == Error(ground_picture.NoHeight)
+      as row.0
+  })
+}
