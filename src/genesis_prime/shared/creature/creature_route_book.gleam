@@ -229,12 +229,11 @@ pub fn build(
   }
 }
 
-/// The distance from a spline's first travelled node to its last (the nodes between its first and last, which only
-/// shape the curve); 0 for a spline of fewer than 3 nodes.
+/// The distance from a spline's first travelled node to its last (its first and last nodes only shape the curve); 0
+/// for a spline of fewer than 4 nodes.
 fn join_of(nodes nodes: List(creature_route.Node)) -> Float {
-  list.drop(nodes, 1)
-  |> list.take(list.length(nodes) - 2)
-  |> list.map(fn(node) { node.position })
+  list.map(nodes, fn(node) { node.position })
+  |> creature_route.travelled_places
   |> creature_route.join_of
 }
 
@@ -255,7 +254,7 @@ pub fn walked_mode(mode mode: Int, join join: Float) -> Result(Int, Nil) {
     0, False -> Ok(2)
     3, True -> Ok(4)
     3, False -> Ok(5)
-    9, _ | 10, _ | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ -> Error(Nil)
+    other, _ if other >= 9 && other <= 15 -> Error(Nil)
     other, _ -> Ok(other)
   }
 }

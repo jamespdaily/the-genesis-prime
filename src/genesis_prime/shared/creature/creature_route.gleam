@@ -1686,8 +1686,18 @@ pub fn cycle_ms(route route: Route) -> Option(Float) {
 
 /// The travelled nodes' places in order (the first and last nodes of the spline only shape it).
 pub fn travelled(route route: Route) -> List(Vector) {
-  span(1, route.count - 2)
+  span(0, route.count - 1)
   |> list.map(fn(index) { point_of(route.points, index) })
+  |> travelled_places
+}
+
+/// The places of a spline's nodes in order without the first and the last, which only shape the curve; none for fewer
+/// than 3 nodes. The one rule of which nodes are travelled, for the route's own places and for the book's nodes.
+pub fn travelled_places(places places: List(Vector)) -> List(Vector) {
+  list.drop(places, 1)
+  |> list.reverse
+  |> list.drop(1)
+  |> list.reverse
 }
 
 /// The distance from the first of these travelled places to the last, in three dimensions; 0 for fewer than two.
@@ -1860,7 +1870,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "a creature on a route of data mode 0 or 3 does not stand at the route's last node, as the client holds it: an open route (first and last travelled node 1 unit or more apart) is walked back and forth (mode 1 or 4) and a closed one as a loop (mode 2 or 5). The server chose this walk; the client has no rule for it",
+      missing: "a creature on a route of data mode 0 or 3 does not stand at the node where the client's one-way walk ends and holds it (the last node for mode 0, the first for mode 3): an open route (first and last travelled node 1 unit or more apart) is walked back and forth (mode 1 or 4) and a closed one as a loop (mode 2 or 5). The server chose this walk; the client has no rule for it",
     ),
     gap.Entry(
       area: "Creature routes",
@@ -1869,7 +1879,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "the sampler walks the modes 11 to 15 as one-way routes, as the client does, and the route book refuses a spawn route in them at load: no route in the world database uses them, so no client run or recording shows them",
+      missing: "the sampler walks the modes 9 to 15 as one-way routes (9 and 10 as the walks of modes 0 and 3 with a fixed facing, 11 to 15 as the client does), and the route book refuses a spawn route in them at load: no route in the world database uses them, so no client run or recording shows them",
     ),
   ]
 }
