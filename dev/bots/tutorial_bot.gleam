@@ -805,11 +805,7 @@ fn played(bot: Bot) -> Played {
 
 /// The path ended at the stop, holding every frame the bot read.
 fn played_at(bot bot: Bot, stop stop: Stop) -> Played {
-  Played(
-    frames: frames_of(bot),
-    stopped: Some(stop),
-    aside: quest_plan.aside(log: bot.log),
-  )
+  Played(..played(bot), stopped: Some(stop))
 }
 
 /// The bot standing where the entry placed it, holding the entry's frames.
