@@ -525,9 +525,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
   // 26200 and 30240) have no spawn, naming the first of them, finishes the run instead of
   // stopping there, and finishes at least 3 quests after the landing; its other asides are the
-  // visit of 6780 slot 1, which credited nothing, and quest 8967, whose giver (Creature2 51101,
-  // "Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") has no unit within sight
-  // of its spawn rows. A quest the server
+  // turn-in of 5856, whose receiver (Creature2 26025) has no unit within sight of its spawn
+  // rows once the bot has finished 6780 (its prerequisite), and quest 8967, whose giver
+  // (Creature2 51101, "Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") has no
+  // unit within sight of its spawn rows. A quest the server
   // stores as Accepted whose required objectives are all done, or that has none (Quest2 6142
   // has all six objective columns 0), is Achieved as the client reads it (`quest_view.state`,
   // `0x1405fbc40`), and the server's own turn-in check reads it so
@@ -555,11 +556,16 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
               other.reason,
               "no unit of Creature2 51101 stands",
             )
+            || other.quest_id == 5856
+            && string.contains(
+              other.reason,
+              "no unit of Creature2 26025 stands",
+            )
             as {
               row.key
               <> " sets aside quest "
               <> int.to_string(other.quest_id)
-              <> " for a reason other than a change the server never told or the giver of 8967 standing nowhere in sight: "
+              <> " for a reason other than a change the server never told or the giver of 8967 or the receiver of 5856 standing nowhere in sight: "
               <> other.reason
             }
         })
