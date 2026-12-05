@@ -92,6 +92,7 @@
 //// | the server's completion of a quest with a reward choice | the fixed rewards only, the quest Completed |
 //// | the server's completion with no room for a reward item | 0x106 code 27, the quest stays Achieved |
 
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -100,6 +101,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_account_currency_reward
 import genesis_prime/character/quest/quest_currency_reward
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
@@ -252,6 +254,7 @@ pub type TurnIn {
     currencies: List(store.CurrencyChange),
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
+    account_currencies: List(store.AccountCurrencyChange),
   )
 }
 
@@ -266,11 +269,12 @@ pub type Taken {
 
 /// What the store's answer leaves.
 pub type Answered {
-  /// Saved: the items and currencies after it, the effects before the experience's (the
-  /// items) and after it (0x919, 0xDD and 0x35C).
+  /// Saved: the items, currencies and account currencies after it, the effects before the
+  /// experience's (the items) and after it (0x919, 0xDD and 0x35C).
   Saved(
     items: List(HeldItem),
     currencies: Currencies,
+    account_currencies: AccountCurrencies,
     rewards: List(Effect),
     then: List(Effect),
   )
@@ -619,6 +623,8 @@ fn rewarded(
     )
   let other_currencies =
     quest_currency_reward.rewarded(tables:, given:, held: currencies)
+  let account_currencies =
+    quest_account_currency_reward.rewarded(tables:, given:)
   let reputation =
     reputation_standing.rewarded(tables:, row:, given:, standings:)
   Ok(#(
@@ -631,13 +637,17 @@ fn rewarded(
       currencies: other_currencies.changes,
       placed:,
       gains: reputation.gains,
+      account_currencies: account_currencies.changes,
     ),
     list.append(
       left_out(
         quest_id:,
         row:,
         given:,
-        currencies_left: other_currencies.left_out,
+        currencies_left: list.append(
+          other_currencies.left_out,
+          account_currencies.left_out,
+        ),
       ),
       list.map(reputation.without_row, fn(faction2_id) {
         #(
@@ -1133,7 +1143,7 @@ type Left {
 fn left_of(kind: quest_reward_kind.Kind) -> Left {
   case kind {
     quest_reward_kind.Money(_) -> NotLeft
-    quest_reward_kind.AccountCurrency -> CurrencyLeft
+    quest_reward_kind.AccountCurrency -> NotLeft
     quest_reward_kind.RotationEssence -> RotationLeft
     quest_reward_kind.TradeskillExperience
     | quest_reward_kind.TradeskillGrant -> TradeskillLeft
@@ -1207,6 +1217,7 @@ pub fn request(
     currencies: turn_in.currencies,
     placed: turn_in.placed,
     reputations: reputation_standing.saved(gains: turn_in.gains),
+    account_currencies: turn_in.account_currencies,
   ))
 }
 
@@ -1216,11 +1227,12 @@ pub fn answered(
   turn_in turn_in: TurnIn,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  account_currencies account_currencies: AccountCurrencies,
   answer answer: ItemsAnswer,
   now_unix_ms now_unix_ms: Int,
 ) -> Answered {
   case answer {
-    store.TurnedIn(credits:, made:) -> {
+    store.TurnedIn(credits:, made:, ..) -> {
       let grow = list.flat_map(turn_in.placed, fn(one) { one.grow })
       let credits_held =
         currency.held(currencies:, currency_type_id: currency.credits_type)
@@ -1244,6 +1256,7 @@ pub fn answered(
             total: change.after,
           )
         }),
+        account_currencies:,
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {

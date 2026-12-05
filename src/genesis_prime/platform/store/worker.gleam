@@ -567,6 +567,7 @@ fn items(
       currencies:,
       placed:,
       reputations:,
+      account_currencies: _,
     ) ->
       turn_in_quest(
         pool:,
@@ -714,6 +715,7 @@ fn turn_in_quest(
     let assert [first, ..] = rows as "the statement returns a row or none"
     TurnedIn(
       credits: first.amount,
+      account_currencies: [],
       made: list.filter_map(rows, fn(row) {
         case
           row.item_guid,
@@ -1561,6 +1563,7 @@ fn load_character(
           )
         }),
         bind_point_id: row.bind_point_id,
+        account_currencies: [],
       )
     }
     [] -> NotTheAccounts

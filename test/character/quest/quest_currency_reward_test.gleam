@@ -236,7 +236,12 @@ fn after_saving(
       turn_in:,
       items: [],
       currencies: support.held_currencies(scene:),
-      answer: store.TurnedIn(credits: turn_in.credits_after, made: []),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(
+        credits: turn_in.credits_after,
+        made: [],
+        account_currencies: [],
+      ),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"

@@ -2446,6 +2446,7 @@ fn turn_in_answered(
       turn_in:,
       items: state.items,
       currencies: state.currencies,
+      account_currencies: state.account_currencies,
       answer:,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -2461,7 +2462,13 @@ fn turn_in_answered(
         copied: [],
       )
     }
-    quest_turn_in.Saved(items:, currencies:, rewards:, then:) -> {
+    quest_turn_in.Saved(
+      items:,
+      currencies:,
+      account_currencies:,
+      rewards:,
+      then:,
+    ) -> {
       let before = state.quests
       let held_before = state.items
       let state =
@@ -2469,6 +2476,7 @@ fn turn_in_answered(
           ..state,
           items:,
           currencies:,
+          account_currencies:,
           standings: reputation_standing.gained(
             standings: state.standings,
             gains: turn_in.gains,

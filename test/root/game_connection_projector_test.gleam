@@ -179,7 +179,13 @@ fn run_to_with_turn_in_answered(
                 taken:,
                 outcome: step.Answer(
                   FromStore(
-                    store.ForItems(store.TurnedIn(credits: 0, made: [])),
+                    store.ForItems(
+                      store.TurnedIn(
+                        credits: 0,
+                        made: [],
+                        account_currencies: [],
+                      ),
+                    ),
                   ),
                 ),
               )

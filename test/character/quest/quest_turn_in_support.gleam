@@ -7,6 +7,7 @@
 ////   an experience override of 1055.
 //// - Another quest is turned in at him once a row of his `questIdReceive01` names it.
 
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience.{Progress}
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
@@ -120,6 +121,11 @@ pub fn in_bag(
 /// The credits held as the currencies the rule reads.
 pub fn credits(total total: Int) -> Currencies {
   vendor_support.credits(total:)
+}
+
+/// The account currency totals of a player whose account holds none.
+pub fn no_account_currencies() -> AccountCurrencies {
+  account_currency.from_held(held: [])
 }
 
 /// The currencies the scene's player holds: the credits and the other currencies.

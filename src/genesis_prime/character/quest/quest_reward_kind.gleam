@@ -112,6 +112,21 @@ pub fn is_other_currency(kind: Kind) -> Bool {
   }
 }
 
+/// Whether the reward is an account currency: type 7, whose object is an AccountCurrencyType id
+/// (`Quest2Reward.quest2RewardTypeId`, `Quest2Reward.objectId`; Dialog.lua 376 to 406).
+pub fn is_account_currency(kind: Kind) -> Bool {
+  case kind {
+    AccountCurrency -> True
+    Item(_)
+    | Reputation
+    | Money(_)
+    | TradeskillExperience
+    | TradeskillGrant
+    | RotationEssence
+    | Unread(_) -> False
+  }
+}
+
 /// The type number of a reward the server does not read, for the log line that names it.
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {

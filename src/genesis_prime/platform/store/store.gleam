@@ -393,6 +393,20 @@ pub type CurrencyChange {
   CurrencyChange(currency_type_id: Int, held: Int, after: Int)
 }
 
+/// The total an account holds of one account currency, as the account_currency table keeps
+/// it: the client's AccountCurrencyType id (1 or more) and the total, 0 or more. A currency
+/// with no row is 0 and is not listed.
+pub type HeldAccountCurrency {
+  HeldAccountCurrency(account_currency_type_id: Int, amount: Int)
+}
+
+/// One account currency a turn-in adds to: the AccountCurrencyType id and the amount to add
+/// (not a total: the store adds it to what the account holds when it saves, and answers with
+/// the totals), because two characters of one account can each hold a different snapshot.
+pub type AccountCurrencyChange {
+  AccountCurrencyChange(account_currency_type_id: Int, amount: Int)
+}
+
 /// A character's standing with one faction, as the character_reputation table keeps it: the
 /// client's Faction2 id (14 bits, 1 or more) and the standing as the client holds it, a
 /// 32-bit float. A faction with no row stands at the start value
@@ -697,7 +711,9 @@ pub type ItemsRequest {
   /// made as `BuyFromVendor` does it, in one transaction, with each currency of `currencies`
   /// set to its `after` only while the character holds exactly its `held` (as `SetCurrency`
   /// does) and each standing of `reputations` set to its value (the totals after the
-  /// turn-in's gains). Answered by `TurnedIn` with the credits held after and the rows made.
+  /// turn-in's gains) and each account currency of `account_currencies` raised by its
+  /// amount, once the save and the rewards have changed their rows. Answered by `TurnedIn`
+  /// with the credits held after, the rows made and the account totals after.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,
@@ -714,6 +730,7 @@ pub type ItemsRequest {
     currencies: List(CurrencyChange),
     placed: List(Placed),
     reputations: List(HeldReputation),
+    account_currencies: List(AccountCurrencyChange),
   )
 }
 
@@ -852,7 +869,9 @@ pub type WorldAnswer {
   /// has learned (`schematics`, TradeskillSchematic2 ids in id order; none for a character
   /// that learned none) and its reward tracks (`reward_tracks`, by track id; none for a
   /// character with no row) and the BindPoint id it holds (`bind_point_id`, 0 for a character
-  /// that never bound). Asking again takes the
+  /// that never bound) and the totals its account holds of each account currency
+  /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none).
+  /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
     character: Character,
@@ -868,6 +887,7 @@ pub type WorldAnswer {
     schematics: List(Int),
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,
+    account_currencies: List(HeldAccountCurrency),
   )
   /// The account has no character with the id.
   NotTheAccounts
@@ -927,8 +947,14 @@ pub type ItemsAnswer {
   /// currency after it, and `words` the random-stat word each stack sold held, by guid.
   Sold(amount: Int, words: List(SoldWord))
   /// A turn-in's rows are saved: `credits` is what the character holds of credits after
-  /// the turn-in, and `made` the new stacks, each with the guid the database gave it.
-  TurnedIn(credits: Int, made: List(HeldItem))
+  /// the turn-in, `made` the new stacks, each with the guid the database gave it, and
+  /// `account_currencies` the account's total of each currency the turn-in added to, as the
+  /// store held it after the add (none when the turn-in added to none).
+  TurnedIn(
+    credits: Int,
+    made: List(HeldItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
   /// A currency's total is set: `amount` is what the character holds of the request's
   /// currency after it.
   CurrencySet(amount: Int)

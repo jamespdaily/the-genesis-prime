@@ -189,7 +189,11 @@ pub fn the_loftite_railgun_counts_each_hit_toward_up_up_and_away_test() -> Nil {
     connection_support.answer(
       state:,
       taken: last,
-      outcome: step.Answer(FromStore(ForItems(TurnedIn(credits: 0, made: [])))),
+      outcome: step.Answer(
+        FromStore(
+          ForItems(TurnedIn(credits: 0, made: [], account_currencies: [])),
+        ),
+      ),
     )
   // A sixth press: the objective is done, so the client's item check refuses it.
   let #(_, sixth) =
