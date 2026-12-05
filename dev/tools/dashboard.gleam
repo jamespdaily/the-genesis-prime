@@ -62,7 +62,6 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/world.{type World}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
-import genesis_prime/root/table_loader/server_table
 import gleam/bytes_tree
 import gleam/crypto
 import gleam/erlang/process.{type Pid, type Subject}
@@ -206,10 +205,18 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
 }
 
 /// The worlds of the server's tables, read once from the folder of the client's
-/// extracted tables. With no tables the Map page has no zone that shows a world,
-/// and the reason is printed.
+/// extracted tables. Only the World table is read: the Map page uses no other, and
+/// reading every server table delays the start by seconds. With no tables the Map
+/// page has no zone that shows a world, and the reason is printed.
 fn worlds_from_tables() -> List(World) {
-  case server_table.read(from: table_folder.path()) {
+  case
+    store.read(
+      from: table_folder.path(),
+      entries: [world.entry()],
+      requirements: [],
+      derivations: [],
+    )
+  {
     Ok(tables) -> world.all(tables)
     Error(error) -> {
       io.println_error(
@@ -314,27 +321,26 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       client_fonts_folder: settings.client_fonts_folder,
       stylesheet_folder: settings.stylesheet_folder,
     )
+  // Bound here, not read from `settings` inside the handler: the handler's closure
+  // is copied into every connection's process, and `settings` holds every world
+  // row and the language file.
+  let served =
+    Served(
+      runtimes_name:,
+      poller:,
+      log_runtimes_name:,
+      followers:,
+      ground_cache: ground_cache_name,
+      picture_deadline_ms: settings.picture_deadline_ms,
+      map_runtimes_name:,
+      map_start: map.Start(
+        zones:,
+        cache: ground_cache_name,
+        deadline_ms: settings.figures_deadline_ms,
+      ),
+    )
   let server =
-    mist.new(fn(request) {
-      respond(
-        context:,
-        served: Served(
-          runtimes_name:,
-          poller:,
-          log_runtimes_name:,
-          followers:,
-          ground_cache: ground_cache_name,
-          picture_deadline_ms: settings.picture_deadline_ms,
-          map_runtimes_name:,
-          map_start: map.Start(
-            zones:,
-            cache: ground_cache_name,
-            deadline_ms: settings.figures_deadline_ms,
-          ),
-        ),
-        request:,
-      )
-    })
+    mist.new(fn(request) { respond(context:, served:, request:) })
     |> mist.bind(access.loopback)
     |> mist.port(settings.port)
     |> mist.after_start(fn(_port, _scheme, _address) { Nil })

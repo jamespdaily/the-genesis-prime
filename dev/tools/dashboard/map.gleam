@@ -15,6 +15,10 @@
 ////   answer is known by the zone it was asked for, and one for a zone that is no
 ////   longer chosen is dropped. The join of the subject is made in the runtime's
 ////   own process (`subscription`), so an answer the cache gives at once is kept.
+//// - Each ask adds a reply handler and a deadline handler to the runtime's
+////   selector, and they stay for the runtime's life (about 94 bytes each, so about
+////   0.2 MB for a thousand clicks) because lustre 5.7.1 has no call that drops a
+////   handler. They are freed when the tab closes or the cache restarts.
 //// - An ask also arms the page's deadline (`Start.deadline_ms`): a zone still
 ////   awaited when it comes says "no answer", and the next choice, or an answer
 ////   that does come late for the zone still chosen, replaces that.
