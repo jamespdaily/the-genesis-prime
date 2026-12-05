@@ -1602,12 +1602,11 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    27 | 30 | 44 | 76 | 142 | 167 | 295 -> column_reading.Reads
+    19 | 27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 -> column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
-    19 -> open("The function 0x140246480 that fetches it is not read")
     24 -> open("What the bit set holds")
     31 ->
       open(
@@ -1615,7 +1614,6 @@ pub fn prerequisite_type_reading(
       )
     56 | 77 -> open("What the 28-entry table at the unit's word 0x2d8 holds")
     63 -> open("Which unit a VisualEffect's prerequisite is checked against")
-    67 -> open("What slot 0x38 of the mission class returns")
     80 -> open("That slot 0x40 returns the current health in each unit class")
     83 -> open("What words 0xc0 and 0xc8 of the unit hold")
     86 -> open("What bit 0x40 of the unit's word 0x1070 means")
@@ -1635,7 +1633,6 @@ pub fn prerequisite_type_reading(
       )
     107 -> open("The path mission's counted mask")
     113 -> open("What the map at word 0x38 of the object at the global holds")
-    117 -> open("What slot 0x48 tests")
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the two unit words hold")
     155 -> open("slot 0xd0's meaning is not read")
