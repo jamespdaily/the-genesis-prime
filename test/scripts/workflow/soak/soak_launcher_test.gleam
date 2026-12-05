@@ -690,6 +690,7 @@ pub fn both_calls_of_one_bot_use_the_same_name_test() -> Nil {
 }
 
 pub fn a_marker_file_with_no_status_written_yet_is_not_the_end_of_the_run_test() -> Nil {
+  use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
   // The launcher's process creates `ended` and only then writes the status into it
   // (`simplifile.write`), so a reader between the two finds the file empty.
