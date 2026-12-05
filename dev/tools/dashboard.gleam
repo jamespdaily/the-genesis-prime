@@ -44,6 +44,8 @@
 ////   socket closes.
 
 import envoy
+import genesis_prime/data/language_file.{type LanguageFile}
+import genesis_prime/data/table/world.{type World}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import gleam/bytes_tree
@@ -54,6 +56,7 @@ import gleam/http/response.{type Response}
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor
@@ -66,9 +69,12 @@ import tools/dashboard/access.{type Gate, Gate}
 import tools/dashboard/container_follow
 import tools/dashboard/container_log
 import tools/dashboard/follow
+import tools/dashboard/ground_cache
+import tools/dashboard/ground_zones.{type Zone}
 import tools/dashboard/host
 import tools/dashboard/log_lines
 import tools/dashboard/logs
+import tools/dashboard/map
 import tools/dashboard/overview
 import tools/dashboard/page.{type Page}
 import tools/dashboard/script
@@ -85,13 +91,21 @@ import tools/table_folder
 /// read may run before it is ended, how often the log files are read, the
 /// `podman` program the container logs are read through, how often they are
 /// read and how long one call of it may run, and who is told of the log
-/// followers' reads and drops (the containers' included).
+/// followers' reads and drops (the containers' included). The Map page's zones
+/// are the asset folders of the terrain folder, with the worlds of the World
+/// table that stand on them and their names from the language file; its two
+/// deadlines are how long a request waits for a picture and how long a page
+/// waits for a picture's figures.
 pub type Settings {
   Settings(
     port: Int,
     genesis_home: String,
     client_fonts_folder: String,
     terrain_folder: String,
+    worlds: List(World),
+    language: Option(LanguageFile),
+    picture_deadline_ms: Int,
+    figures_deadline_ms: Int,
     stylesheet_folder: String,
     state_script: String,
     poll_interval_ms: Int,
@@ -117,6 +131,9 @@ pub type Running {
     launchd_log: Subject(follow.Message),
     server_log: Subject(container_follow.Message),
     database_log: Subject(container_follow.Message),
+    ground_cache: process.Name(ground_cache.Message),
+    map_runtimes: socket.Runtimes(map.Start, map.Message),
+    zones: List(Zone),
   )
 }
 
@@ -156,6 +173,10 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     genesis_home: table_folder.home(),
     client_fonts_folder: table_folder.client_files_path() <> "/UI/Fonts",
     terrain_folder: table_folder.terrain_path(),
+    worlds: [],
+    language: None,
+    picture_deadline_ms: 30_000,
+    figures_deadline_ms: 30_000,
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "scripts/workflow/play_service/state.sh",
     poll_interval_ms: host.interval_ms,
@@ -200,6 +221,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     web.Context(
       gate:,
       pages: pages(),
+      zones: [],
       read_file: fn(path) {
         simplifile.read_bits(path) |> result.replace_error(Nil)
       },
@@ -315,17 +337,24 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     Ok(#(owner, tree)) ->
       case secret.publish(pending) {
         Ok(Nil) ->
-          Ok(Running(
-            gate:,
-            owner:,
-            runtimes: factory_supervisor.get_by_name(runtimes_name),
-            log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
-            poller:,
-            updater_log: followers.updater,
-            launchd_log: followers.launchd,
-            server_log: followers.server,
-            database_log: followers.database,
-          ))
+          Ok(
+            Running(
+              gate:,
+              owner:,
+              runtimes: factory_supervisor.get_by_name(runtimes_name),
+              log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
+              poller:,
+              updater_log: followers.updater,
+              launchd_log: followers.launchd,
+              server_log: followers.server,
+              database_log: followers.database,
+              ground_cache: process.new_name("dashboard_ground_cache"),
+              map_runtimes: factory_supervisor.get_by_name(process.new_name(
+                "dashboard_map_runtimes",
+              )),
+              zones: [],
+            ),
+          )
         Error(reason) -> {
           stop_tree(owner:, tree:)
           secret.discard(pending)
@@ -424,6 +453,7 @@ fn respond(
       response.map(answer, fn(body) {
         mist.Bytes(bytes_tree.from_bit_array(body))
       })
+    web.GroundPicture(_asset) -> panic as "the answer for a ground picture"
     web.Upgrade(upgraded_page) ->
       case upgraded_page.key {
         page.OverviewKey ->
@@ -438,6 +468,7 @@ fn respond(
             argument: served.followers,
             request:,
           )
+        page.MapKey -> panic as "the Map page's websocket"
       }
   }
 }
