@@ -76,6 +76,7 @@ import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
+import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
@@ -83,6 +84,7 @@ import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
+import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -383,6 +385,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.CastBindPoint(message: CastBindPoint(
         client_cast_id: 0x80002806,
         target_unit_id: 0x12345,
+      )),
+    ),
+    #(
+      0x0831,
+      client_message.StuckRecall(message: StuckRecall(
+        action: RecallDeath,
+        client_cast_id: 0x80002807,
       )),
     ),
     #(

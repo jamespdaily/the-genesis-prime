@@ -124,6 +124,7 @@ import genesis_prime/data/message/cast_objective_ability.{
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -245,6 +246,27 @@ pub fn bind_message(
       activations: unit_rules.activations(rules:),
       target_of: world_cast.target_of,
       caster_radius: world_cast.caster_radius,
+      now:,
+    )
+  })
+}
+
+/// The player's press of a recall button of the Stuck window, its 0x831, from inside 0x038C
+/// in the world: the cast rule decides it as it decides a press of the player's own spell
+/// (`cast.recall`), and its last go raises the recall, which `effect_carried` sends to the
+/// character.
+pub fn recall_message(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  press press: StuckRecall,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, rules:, now:, decide: fn(world_cast) {
+    cast.recall(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_rules.activations(rules:),
       now:,
     )
   })
@@ -1491,6 +1513,14 @@ fn effect_carried(
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,
         bind_point_id:,
+      )),
+    ])
+    cast_state.Recalled(action:) -> #(entered, [
+      out.ToCharacter(message: character_message.Recall(
+        from: entered.address,
+        action:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
     ])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->

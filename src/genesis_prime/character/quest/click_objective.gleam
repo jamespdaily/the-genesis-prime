@@ -137,7 +137,7 @@ fn clickable(
 
 /// Whether the server builds every activate spell the creature's columns name: its plan is
 /// built (`activate.Planned`) and no effect row of the spell is of a type no rule reads
-/// (`effect_kind.is_read`). The activate cast drops a row of a type no rule reads, so a spell
+/// (`effect_kind.is_played_by_press`: a Teleport row is read for the recall spells alone). The activate cast drops a row of a type no rule reads, so a spell
 /// with one does something the server does not, and the click would count while the
 /// spell's real effect is lost. The server cannot tell which column the client picks for a
 /// player, so each must build.
@@ -153,7 +153,7 @@ fn click_built(
       Ok(activate.Planned(..)) ->
         !list.any(spell4_effects.all(tables), fn(effect) {
           effect.spell_id == column.spell4_id
-          && !effect_kind.is_read(effect_type: effect.effect_type)
+          && !effect_kind.is_played_by_press(effect_type: effect.effect_type)
         })
       Ok(activate.NoSpell4Row)
       | Ok(activate.CannotBePlanned(..))

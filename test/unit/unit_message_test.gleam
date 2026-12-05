@@ -630,6 +630,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Spend(..)
       | character_message.Learn(..)
       | character_message.Bind(..)
+      | character_message.Recall(..)
       | character_message.Credited(..)
       | character_message.Timer(..)
       | character_message.Completing(..)

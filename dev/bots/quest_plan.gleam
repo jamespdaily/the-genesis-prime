@@ -264,6 +264,8 @@ fn asker_of(
           items: [],
           book: [],
           world_difficulty: prerequisite.world_difficulty,
+          in_duel: prerequisite.in_duel,
+          healthy_gaming_state: prerequisite.healthy_gaming_state,
         ),
       ))
   }
@@ -1263,6 +1265,8 @@ pub fn offered_choices(
             items: [],
             book: [],
             world_difficulty: prerequisite.world_difficulty,
+            in_duel: prerequisite.in_duel,
+            healthy_gaming_state: prerequisite.healthy_gaming_state,
           ),
         ),
       )

@@ -2275,6 +2275,49 @@ pub fn the_type_112_rows_the_plan_does_not_read_are_counted_as_not_handled_test(
     as "row 3 aims only at another unit, 4 holds an outfit, 5 names no display, 6 stands behind a target prerequisite and 7 has no life: five of the seven are not read"
 }
 
+/// The Spell4 id of the Teleport recall spell: GameFormula 971's bind recall. GameFormula
+/// 777's Spell4 8568 has a Teleport row too, but no recall button casts it.
+const recall_teleport_spells = [49_881]
+
+pub fn the_coverage_run_plays_the_recall_teleports_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let facts = coverage_support.fact_file()
+  let line = coverage_support.partial_line("Spell effects", type_number: 65)
+  assert line.rows == 389
+    as "table_rows -- Spell4Effects effectType=65: 389 rows"
+  let assert HandledWithGap(reason:, fact_key:, unread_rows:) = line.status
+    as "Teleport is handled with a stated gap"
+  assert line.rows - unread_rows == 1
+    as "the row played is the bind recall spell's, 118452 of Spell4 49881: no other Teleport row is read"
+  assert string.contains(reason, "recall")
+    as "the gap names what is played: the bind recall spell"
+  assert fact_key == "Spell4Effects.effectType.65"
+  assert coverage_support.has_record(facts:, key: fact_key)
+    as "the fact the type rests on is a record the fact file holds"
+  // The same split by row: the bind recall spell's row is read, each other Teleport row keeps
+  // its reason.
+  let tables = client_tables.every_table()
+  let teleports =
+    list.filter(spell4_effects.all(client_tables.shared()), fn(row) {
+      row.effect_type == 65
+    })
+  let #(recalls, others) =
+    list.partition(teleports, fn(row) {
+      list.contains(recall_teleport_spells, row.spell_id)
+    })
+  assert list.length(recalls) == 1
+    as "table_rows -- Spell4Effects effectType=65 spellId=49881: one row"
+  assert effect_row.unread_by_type(tables:, effects: recalls) == dict.new()
+    as "the bind recall spell's Teleport row is read"
+  assert list.any(others, fn(row) { row.spell_id == 8568 })
+    as "table_rows -- Spell4Effects effectType=65 spellId=8568: its row is one of the others, because no recall button casts the spell"
+  assert effect_row.unread_by_type(tables:, effects: others)
+    == dict.from_list([#(65, 388)])
+    as "each of the other 388 Teleport rows is still not read"
+}
+
 pub fn the_clients_358_disguise_rows_count_with_a_stated_gap_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("coverage")

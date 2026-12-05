@@ -18,6 +18,7 @@ import genesis_prime/data/message/disconnect_reason.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -43,7 +44,7 @@ import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/projector
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -119,6 +120,10 @@ pub type Settings {
     /// (genesis_prime/root/content/spawn `loaded_spawns`): what a saved quest's used objects are
     /// kept against at the load (genesis_prime/character/quest/quest_log `without_lost_spawns`).
     loaded_spawns: LoadedSpawns,
+    /// Where a recall from the Stuck window lands a player, by BindPoint id, from the content
+    /// load (genesis_prime/root/content/spawn `bind_places`): the character reads it for the
+    /// bind recall (genesis_prime/character/character_rule `recall_taken`).
+    bind_places: Dict(Int, Place),
     /// The scripted objectives that only an instance run or a PvP match can complete, from
     /// the content load (genesis_prime/root/content/objective_set, table `held_objective`): the
     /// settle leaves them open (genesis_prime/character/quest/objective `stand_in_scripts`).
@@ -538,6 +543,7 @@ pub fn character_rules(
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
+    bind_places: session.settings.bind_places,
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,

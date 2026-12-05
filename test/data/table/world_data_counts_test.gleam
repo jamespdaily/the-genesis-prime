@@ -83,11 +83,15 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  Creature2Id, Quest2Id, QuestObjectiveId, WorldId, WorldZoneId,
+}
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world
+import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/readiness
@@ -641,4 +645,51 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   assert list.map(index, fn(one) { prerequisite.id(one).value })
     == [19, 41_795, 41_803]
     as "the World 3460 index holds the prerequisites of its started spawns and sent objects"
+}
+
+/// The place a recall lands a player at, for each of the 44 bind points whose terminal the world
+/// database spawns (`bind_creature.landings`): the world and the zone it names are rows of the
+/// client's World and WorldZone tables, since the map the player joins is the World row's and
+/// the client names the zone from the WorldZone row. A later import that adds a spawn for
+/// another of the 55 terminals changes the count.
+pub fn every_bind_place_names_a_world_row_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let tables = client_tables.with_content_tables()
+  let rows = content_support.stored_spawns(database:)
+  let landings = bind_creature.landings(tables:, rows:)
+  assert dict.size(landings) == 44
+    as "one landing for each bind point whose creature has a spawn row"
+  assert list.sort(dict.keys(landings), int.compare)
+    == list.sort(dict.keys(bind_creature.places(tables:, rows:)), int.compare)
+    as "the landings are for the bind points that have a place, no more and no fewer"
+  let without_world =
+    dict.to_list(landings)
+    |> list.filter(fn(entry) {
+      let world_id = start_place.world_id(entry.1)
+      result.is_error(world.get(tables:, id: WorldId(world_id)))
+    })
+    |> list.map(fn(entry) { entry.0 })
+  assert without_world == []
+    as "every landing's world is a row of the client's World table"
+  let without_zone =
+    dict.to_list(landings)
+    |> list.filter(fn(entry) {
+      let zone_id = start_place.world_zone_id(entry.1)
+      result.is_error(world_zone.get(tables:, id: WorldZoneId(zone_id)))
+    })
+    |> list.map(fn(entry) { entry.0 })
+  assert without_zone == []
+    as "and its zone is a row of the client's WorldZone table"
 }

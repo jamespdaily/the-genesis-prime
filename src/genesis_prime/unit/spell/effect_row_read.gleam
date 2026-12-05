@@ -158,12 +158,16 @@ fn unplayed_why(
     <> int.to_string(effect.effect_type)
     <> ")"
   let suspend = effect.prerequisite_id_target_suspend
-  let is_activate =
-    effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Activate
-  case
-    effect_kind.kind_of(effect_type: effect.effect_type)
-    == effect_kind.GiveSchematic
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  let activation_kind = case
+    kind == effect_kind.Activate,
+    kind == effect_kind.Teleport
   {
+    True, _ -> Some("an Activate")
+    _, True -> Some("a Teleport")
+    _, _ -> None
+  }
+  case kind == effect_kind.GiveSchematic {
     True -> Some(row <> " " <> recipe_why(tables:, effect:))
     False ->
       unplayed_row(
@@ -173,7 +177,7 @@ fn unplayed_why(
         effect:,
         row:,
         suspend:,
-        is_activate:,
+        activation_kind:,
       )
   }
 }
@@ -210,20 +214,23 @@ fn unplayed_row(
   effect effect: Spell4Effects,
   row row: String,
   suspend suspend: Int,
-  is_activate is_activate: Bool,
+  activation_kind activation_kind: Option(String),
 ) -> Option(String) {
-  case is_read(tables:, sources:, place: place_of(effect.spell_id), effect:) {
-    False -> Some(row <> " is not read by any rule")
-    True if is_activate ->
-      Some(row <> " is an Activate row, which an item does not play")
-    True if suspend != 0 ->
+  case
+    is_read(tables:, sources:, place: place_of(effect.spell_id), effect:),
+    activation_kind
+  {
+    False, _ -> Some(row <> " is not read by any rule")
+    True, Some(kind) ->
+      Some(row <> " is " <> kind <> " row, which an item does not play")
+    True, None if suspend != 0 ->
       Some(
         row
         <> " holds the suspend prerequisite "
         <> int.to_string(suspend)
         <> ", which the server does not read",
       )
-    True -> None
+    True, None -> None
   }
 }
 

@@ -71,6 +71,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies.{type Copies, Applied, Copies, Stale}
 import genesis_prime/unit/sight/shown
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -2470,6 +2471,7 @@ fn a_player_at_dorian() -> #(Player, Rules, unit_facts.Facts) {
       realm_name: "Test Realm",
       connection: ConnectionId(1),
       dev_commands: False,
+      bind_places: dict.new(),
     )
   let facts =
     facts_support.at(

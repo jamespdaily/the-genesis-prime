@@ -782,6 +782,7 @@ pub fn with_world_data_on_ground(
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
+          bind_places: content_spawn.bind_places(key:),
         ),
       ),
       world: server.World(..settings.world, spawns: key),

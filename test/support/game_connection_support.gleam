@@ -183,6 +183,7 @@ pub fn settings() -> game_connection.Settings {
     projector_landings: projector_support.landings(),
     reused_unit_objectives: set.new(),
     loaded_spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    bind_places: dict.new(),
     arrival_objectives: set.new(),
     held_objectives: set.new(),
     script_rows: objective.no_rows(),

@@ -23,8 +23,8 @@
 //// - One quest's kill and click objectives that name one creature at one marker stand it
 ////   once, for the larger count: a click want a kill stand of its quest serves is dropped.
 //// - A creature stands with what `spawn.creature_row` gives its Creature2 row.
-//// - A placed id: `first_placed_id` + rank of (kind, marker, creature, nth) (`rank_space`).
-//// - The load refuses a stored row whose id is at or above `first_placed_id` (`refusals`).
+//// - A placed id: `spawn_id.first_placed_id` + rank of (kind, marker, creature, nth) (`rank_space`).
+//// - The load refuses a stored row whose id is at or above `spawn_id.first_placed_id` (`refusals`).
 //// - A pair that is not placed is reported once at the start (`Skipped`).
 //// - Kill types 15 and 46 name no creature to place.
 //// - Click objectives: QuestObjective types 5 and 32, whose creature `objective_link.links` ties.
@@ -628,24 +628,17 @@ fn planned_jobs(
   })
 }
 
-/// The id of the first spawn the server places for a quest, 1,000,000,000: a placed
-/// spawn's id is this plus its rank (`rank_space`), above every id a stored row is
-/// allowed (`refusals`) and inside the 32-bit integer of the spawn table's id and of a
-/// quest's used spawns (migrations 0008 and 0052). A spawn a run alone makes has a negative
-/// id (genesis_prime/platform/address/spawn_source).
-const first_placed_id = 1_000_000_000
-
 /// The stored rows whose id is one the server places from: each is refused, so that a
 /// placed spawn's id never names a stored row too.
 pub fn refusals(stored stored: List(Row)) -> List(Refusal) {
   list.filter_map(stored, fn(row) {
-    case number_of(row:) >= first_placed_id {
+    case spawn_id.is_placed(row.id) {
       True ->
         Ok(refusal.Refusal(
           table: "spawn",
           row: refusal.RowId(number_of(row:)),
           rule: "its id is at or above "
-            <> int.to_string(first_placed_id)
+            <> int.to_string(spawn_id.first_placed_id)
             <> ", where the spawns the server places begin",
         ))
       False -> Error(Nil)
@@ -796,7 +789,7 @@ fn placed_id(
     as "the rank space holds a block for every creature a marker stands"
   assert nth < size
     as "the rank space holds a block as large as the creature's stands at the marker"
-  SpawnId(first_placed_id + start + nth)
+  SpawnId(spawn_id.first_placed_id + start + nth)
 }
 
 /// The creatures one marker stands for the kill objectives, in the order of its
