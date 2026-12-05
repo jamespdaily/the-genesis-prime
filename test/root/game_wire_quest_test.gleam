@@ -39,6 +39,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -510,12 +511,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   list.each(string.split(bot_measure.table(measured), "\n"), fn(line) {
     io.println("bot_measure table\t" <> line)
   })
-  let assert Ok(text) = simplifile.read(baseline_file)
-    as "the committed baseline is readable"
-  let assert Ok(baseline) = bot_measure.parse_baseline(text)
-    as "the committed baseline parses"
-  let failures = bot_measure.compare(baseline:, measured:, rows:)
-  assert failures == [] as { string.join(failures, "\n") }
   list.each(["Medic Exile", "Medic Dominion"], fn(key) {
     assert list.any(measured, fn(row) {
       row.key == key
@@ -528,11 +523,16 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // sets aside quest 3667 (slot 0, QuestObjective 4770, type 5 with no linked creature) and
   // finishes at least 3 quests after the landing (the baseline at `fb3d1c4f8` held 2); each
   // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
-  // 26200 and 30240) have no spawn, naming the first of them, and finishes the run instead of
-  // stopping there. A Dominion row still ends at 2 quests after the landing: every other
-  // quest it is offered is set aside because the server told no change after the accept (a
-  // quest with no objective stays Accepted, `quest_log.store_progress` being the only move to
-  // Achieved) or the visit of 6780 slot 1 credited nothing, so no quest is left to finish.
+  // 26200 and 30240) have no spawn, naming the first of them, finishes the run instead of
+  // stopping there, and finishes at least 3 quests after the landing; its other asides are the
+  // visit of 6780 slot 1, which credited nothing, and quest 8967, whose giver (Creature2 51101,
+  // "Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") has no unit within sight
+  // of its spawn rows. A quest the server
+  // stores as Accepted whose required objectives are all done, or that has none (Quest2 6142
+  // has all six objective columns 0), is Achieved as the client reads it (`quest_view.state`,
+  // `0x1405fbc40`), and the server's own turn-in check reads it so
+  // (`quest_turn_in.row_and_state`): the server never writes a state change for it, so the bot
+  // turns it in instead of waiting for one.
   list.each(measured, fn(row) {
     let sets_aside = fn(quest_id) {
       list.filter(row.set_aside, fn(aside) { aside.quest_id == quest_id })
@@ -541,6 +541,8 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       True, _ -> {
         assert row.ended == bot_measure.Finished
           as { row.key <> " finishes the run: no stop ends it at 5868" }
+        assert row.after_landing >= 3
+          as { row.key <> " finishes at least 3 quests after the landing" }
         let assert [aside] = sets_aside(5868)
           as { row.key <> " sets aside quest 5868 once" }
         assert string.contains(aside.reason, "26072")
@@ -548,11 +550,16 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         list.each(row.set_aside, fn(other) {
           assert other.quest_id == 5868
             || string.contains(other.reason, "brought no relevant change")
+            || other.quest_id == 8967
+            && string.contains(
+              other.reason,
+              "no unit of Creature2 51101 stands",
+            )
             as {
               row.key
               <> " sets aside quest "
               <> int.to_string(other.quest_id)
-              <> " for a reason other than a change the server never told: "
+              <> " for a reason other than a change the server never told or the giver of 8967 standing nowhere in sight: "
               <> other.reason
             }
         })
@@ -570,4 +577,33 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       False, False -> Nil
     }
   })
+  // No row waits for the next state of a quest that has no objective: the plan turns it in.
+  list.each(measured, fn(row) {
+    list.each(row.set_aside, fn(aside) {
+      let has_no_objective = case
+        quest_row.quest_of(tables: fixture_tables.shared(), id: aside.quest_id)
+      {
+        Ok(quest) -> quest.objectives == []
+        Error(..) -> False
+      }
+      assert !{
+        has_no_objective
+        && string.contains(aside.reason, "await its next state")
+      }
+        as {
+          row.key
+          <> " sets aside quest "
+          <> int.to_string(aside.quest_id)
+          <> ", which has no objective, for waiting on its next state: "
+          <> aside.reason
+        }
+    })
+  })
+  // The baseline last: the checks above name the cause of a difference before this one lists it.
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
+  let failures = bot_measure.compare(baseline:, measured:, rows:)
+  assert failures == [] as { string.join(failures, "\n") }
 }
