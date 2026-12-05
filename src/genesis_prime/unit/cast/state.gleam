@@ -972,6 +972,9 @@ pub type Activating {
     by_item: Bool,
     /// The spell's Activate rows, which the go lists on the unit.
     effects: List(activate.ActivateEffect),
+    /// The BindPoint id the cast's last go binds the player at: the bind cast of a Transmat
+    /// Terminal (`cast.bind`) names its own, any other activate cast none.
+    bind_point_id: Option(Int),
   )
 }
 
@@ -1255,12 +1258,12 @@ pub type State {
     /// How many such states the caster has told, which their instance ids are made from
     /// (genesis_prime/shared/spell/crowd_control `instance_id`).
     restrictions_told: Int,
-    /// The highest client cast id of the item presses the caster's state took, once one
-    /// has been. The client's id of a cast is its counter's next value, which rises with
+    /// The highest client cast id of the item and bind presses the caster's state took, once
+    /// one has been. The client's id of a cast is its counter's next value, which rises with
     /// every cast and never resets (`0x140c1e71c`), and a connection cannot press the 2^32
     /// times that would wrap it, so a press whose id is not above this one is a repeat
     /// and starts and spends nothing.
-    item_press_watermark: Option(Int),
+    press_watermark: Option(Int),
     /// What the caster last told each creature of a cast's node on it, by cast id and
     /// unit id: the creature's life and the round told for, and the target
     /// (`creature_view.compared`). It outlives the casts it names, so a node that left the
@@ -1317,7 +1320,7 @@ pub fn new() -> State {
     on_units: dict.new(),
     restrictions: dict.new(),
     restrictions_told: 0,
-    item_press_watermark: None,
+    press_watermark: None,
     creature_told: dict.new(),
   )
 }
@@ -1335,24 +1338,24 @@ pub fn logged_once(
   #(State(..cast, logged: set.insert(cast.logged, key)), [log()])
 }
 
-/// Whether an item press with this client cast id is a repeat: its id is not above the
-/// highest the caster's state took.
-pub fn item_press_refused(
+/// Whether an item or bind press with this client cast id is a repeat: its id is not above
+/// the highest the caster's state took.
+pub fn press_refused(
   cast cast: State,
   client_cast_id client_cast_id: Int,
 ) -> Bool {
-  case cast.item_press_watermark {
+  case cast.press_watermark {
     Some(watermark) -> client_cast_id <= watermark
     None -> False
   }
 }
 
-/// The state with the item press's client cast id taken: the watermark rises to it.
-pub fn item_press_recorded(
+/// The state with the press's client cast id taken: the watermark rises to it.
+pub fn press_recorded(
   cast cast: State,
   client_cast_id client_cast_id: Int,
 ) -> State {
-  State(..cast, item_press_watermark: Some(client_cast_id))
+  State(..cast, press_watermark: Some(client_cast_id))
 }
 
 /// Whether the caster is stealthed: some Stealth row of its casts holds. The client

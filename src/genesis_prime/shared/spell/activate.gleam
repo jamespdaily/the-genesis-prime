@@ -44,11 +44,12 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type Spell4EffectsId, GameFormulaId, PrerequisiteId, Spell4ConditionsId,
-  Spell4EffectsId, Spell4Id,
+  type Spell4EffectsId, BindPointId, GameFormulaId, PrerequisiteId,
+  Spell4ConditionsId, Spell4EffectsId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -75,6 +76,10 @@ import gleam/set.{type Set}
 /// The GameFormula row whose dataint0 is the spell a creature casts when none of its
 /// columns passes (`0x14046c580`).
 const default_spell_formula = 414
+
+/// The GameFormula row whose dataint0 is the spell of the bind cast, the one the client's
+/// Transmat Terminal click casts (`opcode.0x98`, `spell4.8566`).
+const bind_spell_formula = 472
 
 /// One of a creature's four activate columns.
 pub type Column {
@@ -262,6 +267,13 @@ pub type Activations {
     spells: Dict(Int, Planned),
     /// GameFormula 414's dataint0.
     default_spell: Int,
+    /// GameFormula 472's dataint0: the Spell4 of the bind cast (`opcode.0x98`), planned
+    /// among `spells`.
+    bind_spell: Int,
+    /// The BindPoint row each Creature2 with a bindPointId names, by Creature2 id: a creature
+    /// with none, or whose id has no BindPoint row, is no bind creature, since the client offers
+    /// it no bind (`interaction.kind_4.offer`).
+    bind_points: Dict(Int, BindPoint),
   )
 }
 
@@ -279,6 +291,9 @@ pub fn derivation() -> table_store.Derivation {
         NoDefaultSpellFormula ->
           "the table GameFormula has no row "
           <> int.to_string(default_spell_formula)
+        NoBindSpellFormula ->
+          "the table GameFormula has no row "
+          <> int.to_string(bind_spell_formula)
         PrerequisiteNotLoaded(error:) -> spell_plan.describe(error:)
         LinkOrItemPrerequisiteNotLoaded(error:) ->
           prerequisite.describe_load_error(error:)
@@ -290,6 +305,7 @@ pub fn derivation() -> table_store.Derivation {
 /// Why the activations cannot be built from the tables.
 type BuildError {
   NoDefaultSpellFormula
+  NoBindSpellFormula
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
 }
@@ -306,6 +322,11 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     game_formula.get(tables:, id: GameFormulaId(default_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.replace_error(NoDefaultSpellFormula),
+  )
+  use bind_spell <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.replace_error(NoBindSpellFormula),
   )
   let columns =
     creature2.all(tables)
@@ -364,11 +385,23 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     })
       |> dict.from_list,
     default_spell:,
+    bind_spell:,
+    bind_points: bind_points_of(tables:),
   ))
 }
 
-/// The spells an activate cast can name: the default spell (when the tables hold its
-/// GameFormula row), the spells in a creature's activate columns and the spells an item
+/// The BindPoint row each Creature2 with a bindPointId names, by Creature2 id; a creature whose
+/// id has no row is left out.
+fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
+  list.filter_map(creature2.all(tables), fn(row) {
+    bind_point.get(tables:, id: BindPointId(row.bind_point_id))
+    |> result.map(fn(point) { #(row.id, point) })
+  })
+  |> dict.from_list
+}
+
+/// The spells an activate cast can name: the default spell and the bind spell (when the tables
+/// hold their GameFormula rows), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
 /// and whose despawn rows the activate cast drops (`drops_despawn`).
 pub fn activated_spell_ids(
@@ -379,8 +412,13 @@ pub fn activated_spell_ids(
     game_formula.get(tables:, id: GameFormulaId(default_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.unwrap(0)
+  let bind_spell =
+    game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.unwrap(0)
   [
     default_spell,
+    bind_spell,
     ..list.append(
       list.flat_map(creature2.all(tables), fn(row) {
         list.map(creature_of(row:).columns, fn(column) { column.spell4_id })
