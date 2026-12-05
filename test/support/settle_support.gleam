@@ -3,17 +3,13 @@
 
 import genesis_prime/character/quest/objective.{type Advanced}
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
-import gleam/option
-import gleam/result
 import gleam/set.{type Set}
 import shared/creature/spawn_support
 import support/quest_support
@@ -72,7 +68,7 @@ pub fn sent_over_settles(
     settled(
       log:,
       tables:,
-      items: held_for(tables:, quest:),
+      items: quest_support.held_for(tables:, quest:),
       place:,
       arrivals:,
       rows:,
@@ -114,42 +110,6 @@ pub fn sent_over_settles(
         sent:,
       )
   }
-}
-
-/// The items a player who did the quest's collect (type 4) and make (type 33) objectives
-/// holds: each objective's item, in its count, in the bags. The rule counts these
-/// objectives from the held items at every settle, so the done bits mean nothing without
-/// them.
-pub fn held_for(
-  tables tables: table_store.Tables,
-  quest quest: quest_row.Quest,
-) -> List(HeldItem) {
-  list.filter_map(quest.objectives, fn(objective) {
-    let item2_id = case
-      objective_kind.collected_item(objective.kind),
-      objective_kind.output_schematic(objective.kind)
-    {
-      Ok(item2_id), _ -> Ok(item2_id)
-      Error(Nil), Ok(#(schematic_id, _)) ->
-        tradeskill_schematic2.get(tables:, id: schematic_id)
-        |> result.map(tradeskill_schematic2.item2_id_output)
-      Error(Nil), Error(Nil) -> Error(Nil)
-    }
-    use item2_id <- result.map(item2_id)
-    HeldItem(
-      item_guid: objective.objective_id,
-      item2_id:,
-      location: 1,
-      bag_index: 0,
-      stack_count: objective.count,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: option.None,
-      ),
-    )
-  })
 }
 
 /// The log of a quest in which every required objective that is open and not one of the
