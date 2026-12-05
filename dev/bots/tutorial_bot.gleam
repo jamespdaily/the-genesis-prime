@@ -128,6 +128,12 @@ pub type Stop {
   NoUnitStands(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
+  /// The bot's unit died this many times on this quest; `killer` is as in `PressRefusedDead`.
+  RepeatedDeath(quest_id: Option(Int), deaths: Int, killer: Option(Killer))
+  /// The server offered no choice the bot takes: `choices` is the offered byte of its 0x1b3.
+  NoChoiceOffered(choices: Int)
+  /// The bot sent this choice of the offered byte and its unit stayed dead.
+  ChoiceRefused(choice: Int, offered: Int, frames: Int)
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -174,6 +180,7 @@ pub fn describe(stop stop: Stop) -> String {
       <> " stands within sight of its spawn rows"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+    RepeatedDeath(..) | NoChoiceOffered(..) | ChoiceRefused(..) -> ""
   }
 }
 
@@ -190,6 +197,9 @@ pub fn sets_quest_aside(stop stop: Stop) -> Bool {
     | NoFightingAbility(..)
     | PressRefused(..)
     | PressRefusedDead(..)
+    | RepeatedDeath(..)
+    | NoChoiceOffered(..)
+    | ChoiceRefused(..)
     | ChargeNotBroken(..) -> False
   }
 }

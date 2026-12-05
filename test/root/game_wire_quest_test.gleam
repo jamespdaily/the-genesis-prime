@@ -599,11 +599,69 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         }
     })
   })
-  // The baseline last: the checks above name the cause of a difference before this one lists it.
+  // The bot answers its own death (the server's offer, `death_answer`). In the baseline at
+  // `d7325947f` the Exile rows of the Warrior, ESPer, Spellslinger, Stalker and Medic stopped
+  // at level 3 with 1 quest finished after the landing, their unit dead to a level-3 creature;
+  // now no row stops on its death, and each of the five finishes more than 1 quest after the
+  // landing or ends with the stop of a unit that died three times on one quest.
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)
     as "the committed baseline parses"
+  let death_rows = [
+    "Warrior Exile",
+    "ESPer Exile",
+    "Spellslinger Exile",
+    "Stalker Exile",
+    "Medic Exile",
+  ]
+  let stopped_with = fn(row: bot_measure.Measured, words) {
+    case row.ended {
+      bot_measure.Stopped(reason:) -> string.contains(reason, words)
+      bot_measure.Finished -> False
+    }
+  }
+  list.each(measured, fn(row) {
+    assert !stopped_with(row, "the bot does not handle its death")
+      as { row.key <> " stops on its own death: " <> string.inspect(row.ended) }
+  })
+  list.each(death_rows, fn(key) {
+    let assert Ok(row) = list.find(measured, fn(row) { row.key == key })
+      as { key <> " is among the twelve rows" }
+    assert row.after_landing > 1 || stopped_with(row, " times on quest ")
+      as {
+        key
+        <> " finishes "
+        <> int.to_string(row.after_landing)
+        <> " quest(s) after the landing and ends with "
+        <> string.inspect(row.ended)
+      }
+  })
+  // The other seven rows are as the baseline or better after the landing.
+  list.each(measured, fn(row) {
+    case list.contains(death_rows, row.key) {
+      True -> Nil
+      False -> {
+        let assert Ok(before) =
+          list.find(baseline, fn(before) { before.key == row.key })
+          as { row.key <> " has a row in the committed baseline" }
+        assert row.reached >= before.reached
+          && row.after_landing >= before.after_landing
+          as {
+            row.key
+            <> " is less far than the baseline: "
+            <> int.to_string(row.reached)
+            <> " checkpoints and "
+            <> int.to_string(row.after_landing)
+            <> " quests after the landing, the baseline "
+            <> int.to_string(before.reached)
+            <> " and "
+            <> int.to_string(before.after_landing)
+          }
+      }
+    }
+  })
+  // The baseline last: the checks above name the cause of a difference before this one lists it.
   let failures = bot_measure.compare(baseline:, measured:, rows:)
   assert failures == [] as { string.join(failures, "\n") }
 }
