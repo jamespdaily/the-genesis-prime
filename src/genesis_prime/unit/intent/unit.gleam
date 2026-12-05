@@ -36,6 +36,7 @@ import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/sprint.{type Sprint}
+import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
@@ -57,6 +58,9 @@ pub type Intent {
   Activating(press: CastActivate)
   /// 0x0098, the right-click of a Transmat Terminal, the client's cast of the bind spell.
   Binding(press: CastBindPoint)
+  /// 0x0831, the press of a recall button of the Stuck window, the client's cast of the
+  /// recall spell.
+  Recalling(press: StuckRecall)
   /// 0x009D, the press of the button a cast-a-spell objective gave the player.
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x00B3, the use of a unit whose creature has no activate spell.

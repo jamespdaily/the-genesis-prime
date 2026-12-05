@@ -1,13 +1,16 @@
-//// The values of RecallAction that `schema.toml` names, each with the
-//// evidence for its meaning, and `Other` for any value it does not name.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// The values of RecallAction that `schema.toml` names, each with the evidence
+//// for its meaning, and `Other` for any value it does not name.
 
 /// The values of a field, as the client's code names them.
 pub type RecallAction {
-  /// The value 1.
+  /// The value 1, the fact file's `opcode.0x831`.
   RecallBind
-  /// The value 2.
+  /// The value 2, the fact file's `opcode.0x831`.
   RecallHouse
-  /// The value 3.
+  /// The value 3, the fact file's `opcode.0x831`.
   RecallDeath
   /// A value the schema does not name.
   Other(Int)
