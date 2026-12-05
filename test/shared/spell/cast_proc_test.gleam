@@ -4403,8 +4403,9 @@ pub fn a_focus_move_raises_focus_drops_on_a_fall_alone_and_never_resource_crosse
   use <- owned_test.run(10_000)
   // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 152 is 'its focus drops below
   // a value'. Only a fall of Focus is an event and the row's gate says whether the value is
-  // below the row's number (a guess, as for kind 105). No gate of a kind 87 row names the
-  // Focus vital, so a move of Focus raises no `ResourceCrosses`; a class slot keeps it.
+  // below the row's number (a guess, `Spell4Effects.effectType.14.dataBits00.152`, as for
+  // kind 105). No gate of a kind 87 row names the Focus vital, so a move of Focus raises
+  // no `ResourceCrosses`; a class slot keeps it.
   let raised_by = fn(slot, from, to, fired) {
     cast.raised(cast: cast_state.new(), facts: [
       cast_state.ResourceMoved(slot:, from:, to:, fired:),

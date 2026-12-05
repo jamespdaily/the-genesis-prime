@@ -503,9 +503,9 @@ pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_n
   use <- owned_test.run(60_000)
   // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 152 is 'its focus drops below
   // a value', raised at each fall of the Focus a player holds (a guess: the row's gate says
-  // whether the value is below the row's number, as for kinds 87 and 105). A Medic holds an
-  // ungated row that casts Spell4 39127, so the starts of 39127 are the row's fires.
-  // Emission pays 15 at each of its 3 gos.
+  // whether the value is below the row's number, `Spell4Effects.effectType.14.dataBits00.152`,
+  // as for kinds 87 and 105). A Medic holds an ungated row that casts Spell4 39127, so the
+  // starts of 39127 are the row's fires. Emission pays 15 at each of its 3 gos.
   let #(state, _, _, bag_index) =
     game_connection_support.entered_burst_with_spell_trees(
       class_id: 4,

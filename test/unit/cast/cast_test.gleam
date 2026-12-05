@@ -765,7 +765,8 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
   // (type 71, comparison 6) and its event gate, 30998, is 'not under 61168' (type 15,
   // comparison 2). 61166 starts 61167 (Focus +150 every 2 s for 8 s) and 61168 (120 s). The
   // limit is one fire in 500 ms (dataBits04 and 05). Every fall is an event and the gates
-  // decide (a guess, as for kinds 87 and 105); a Focus pool of 1000 is the server's choice.
+  // decide (a guess, `Spell4Effects.effectType.14.dataBits00.152`, as for kinds 87 and 105);
+  // a Focus pool of 1000 is the server's choice.
   let desperation = {
     let assert Ok(spell) =
       dict.get(spell_plan.amp_plans(fixture_tables.shared()), 56_703)
