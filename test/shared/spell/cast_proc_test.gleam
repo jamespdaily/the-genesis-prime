@@ -73,6 +73,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/player_address
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -4276,7 +4277,7 @@ pub fn proc_moving_fires_test() -> Nil {
 
 /// How many times a proc of this kind, gated by the Prerequisite row of one condition set,
 /// fires when the connection reports the holder's slot going from `from` to `to`, with the
-/// holder then at `to`.
+/// holder then at `to`. For Focus (`class_resource.focus_slot`) the change is a fall.
 fn resource_fires(
   trigger trigger: spell_plan.Trigger,
   gate_id gate_id: Int,
@@ -4305,12 +4306,45 @@ fn resource_fires(
     cast.raised(cast: state, facts: [
       cast_state.ResourceMoved(slot:, from:, to:, fired:),
     ])
-  let caster =
-    support.caster_holding(resources: support.holding(class_id:, value: to))
-  assert class_resource.slot(resources: caster.resources) == slot
-    as "the class holds the slot the change names"
+  let resources = case slot == class_resource.focus_slot {
+    True -> focus_after_fall(class_id:, from:, to:)
+    False -> support.holding(class_id:, value: to)
+  }
+  case slot == class_resource.focus_slot {
+    True -> {
+      assert class_resource.focus_held(resources:) == Some(to)
+        as "the class holds the Focus the change ends at"
+      Nil
+    }
+    False -> {
+      assert class_resource.slot(resources:) == slot
+        as "the class holds the slot the change names"
+      Nil
+    }
+  }
+  let caster = support.caster_holding(resources:)
   let #(_, effects) = support.then_procs(step: #(state, []), caster:, at: 2000)
   starts_of(spell4_id: 250_201, effects:)
+}
+
+/// A class's Focus after a fall: the pool is `from` and full, and a payment takes the
+/// Focus down to `to`.
+fn focus_after_fall(
+  class_id class_id: Int,
+  from from: Float,
+  to to: Float,
+) -> class_resource.Resources {
+  let #(resources, _) =
+    class_resource.pay(
+      resources: support.holding_focus(class_id:, focus: from),
+      payments: [
+        class_resource.Payment(
+          slot: class_resource.focus_slot,
+          amount: float.round(from -. to),
+        ),
+      ],
+    )
+  resources
 }
 
 pub fn proc_resource_crossed_fires_test() -> Nil {
@@ -4363,6 +4397,30 @@ pub fn proc_suit_power_drops_fires_test() -> Nil {
   assert drops(20.0, 40.0) == 0 as "a rise raises nothing"
   assert drops(80.0, 60.0) == 0
     as "a fall that ends above 30 percent fails the gate"
+}
+
+pub fn a_focus_move_raises_focus_drops_on_a_fall_alone_and_never_resource_crosses_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 152 is 'its focus drops below
+  // a value'. Only a fall of Focus is an event and the row's gate says whether the value is
+  // below the row's number (a guess, as for kind 105). No gate of a kind 87 row names the
+  // Focus vital, so a move of Focus raises no `ResourceCrosses`; a class slot keeps it.
+  let raised_by = fn(slot, from, to, fired) {
+    cast.raised(cast: cast_state.new(), facts: [
+      cast_state.ResourceMoved(slot:, from:, to:, fired:),
+    ]).pending
+    |> list.map(fn(event) { event.trigger })
+  }
+  let focus = class_resource.focus_slot
+  assert raised_by(focus, 500.0, 100.0, False) == [spell_plan.FocusDrops]
+    as "a fall of Focus raises FocusDrops alone"
+  assert raised_by(focus, 100.0, 500.0, False) == [] as "a rise raises nothing"
+  assert raised_by(focus, 500.0, 500.0, False) == []
+    as "a move that changes nothing raises nothing"
+  assert raised_by(focus, 500.0, 100.0, True) == []
+    as "a fall a fired cast makes raises nothing"
+  assert raised_by(1, 500.0, 100.0, False) == [spell_plan.ResourceCrosses]
+    as "a fall of the class slot (Kinetic Energy) raises ResourceCrosses and no FocusDrops"
 }
 
 // ---- the order inside one step ----
@@ -5688,6 +5746,32 @@ pub fn a_spell_a_proc_fired_raises_no_event_that_fires_a_proc_test() -> Nil {
         ),
       ],
       [0],
+    ),
+    #(
+      "a fall of focus a fired cast makes raises no FocusDrops",
+      [
+        resource_fires(
+          trigger: spell_plan.FocusDrops,
+          gate_id: 39_625,
+          conditions: [#(71, 6, 15, 15)],
+          class_id: 7,
+          slot: class_resource.focus_slot,
+          from: 1000.0,
+          to: 100.0,
+          fired: False,
+        ),
+        resource_fires(
+          trigger: spell_plan.FocusDrops,
+          gate_id: 39_625,
+          conditions: [#(71, 6, 15, 15)],
+          class_id: 7,
+          slot: class_resource.focus_slot,
+          from: 1000.0,
+          to: 100.0,
+          fired: True,
+        ),
+      ],
+      [1, 0],
     ),
     #(
       "a fall of the suit power a fired cast's gain makes raises no SuitPowerDrops",

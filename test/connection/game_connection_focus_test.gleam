@@ -14,6 +14,7 @@
 //// - `table_rows -- ItemStat 12`, `-- ItemBudget 3`, `-- Item2 11671`: boots whose one
 ////   budget share of 1.0 is property 5 (valuePerPoint 1.5) at power level 8.
 
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_place
@@ -25,13 +26,23 @@ import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/message/unit_stat.{UnitStat}
 import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
 import genesis_prime/data/message/unit_stat_value
-import genesis_prime/data/table/id.{ClassId, Item2Id}
-import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/data/table/id.{ClassId, Item2Id, Spell4EffectsId}
+import genesis_prime/platform/step/step.{type ConnectionStep, Now}
 import genesis_prime/platform/store/store.{type HeldItem, Character, HeldItem}
+import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties.{Source}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import gleam/result
@@ -39,7 +50,9 @@ import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
 import support/resource_frames_support as resources
+import support/unit_driver
 import tools/owned_test
+import unit/cast/cast_support
 
 /// Emission's base: an ability a Medic is granted at level 6 (SpellLevel row 1221).
 const emission_base = 38_210
@@ -428,4 +441,134 @@ pub fn a_medics_recharge_sends_the_pool_back_its_focus_and_the_actuators_to_0_as
     is_cast_news,
   )
     as "the map is told the cast to relay to the two viewers watching and nothing of the player's resources"
+}
+
+/// The cast of a unit holding one ungated FocusDrops row on the caster, which casts
+/// `cast_support.salve_proc_spell4_id` at each fall of Focus it is told of.
+fn with_focus_drops_row(cast cast: cast_state.State) -> cast_state.State {
+  let source =
+    Source(cast_id: 2_147_500_000, effect_id: Spell4EffectsId(90_001))
+  let row =
+    spell_plan.ProcRow(
+      ..cast_support.held_proc_row(
+        id: 90_001,
+        holder: spell_plan.HeldByCaster,
+        row: lasting.LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+      ),
+      trigger: spell_plan.FocusDrops,
+      limit: spell_plan.ForLife(count: 1000),
+    )
+  cast_state.State(
+    ..cast,
+    procs: dict.insert(
+      cast.procs,
+      cast_state.ProcHold(source:, holder: None),
+      cast_state.HeldProc(row:, fires_ms: []),
+    ),
+  )
+}
+
+fn holding_a_focus_drops_row(
+  state state: game_connection.State,
+) -> game_connection.State {
+  unit_driver.with_unit(state:, change: fn(unit) {
+    unit_state.State(..unit, cast: with_focus_drops_row(cast: unit.cast))
+  })
+}
+
+/// The casts of the row's spell that these steps write.
+fn row_fires(steps steps: List(ConnectionStep(Request))) -> Int {
+  list.flat_map(steps, fn(taken) {
+    game_connection_support.started_spells(
+      frames: game_connection_support.written(taken),
+    )
+  })
+  |> list.count(fn(spell4_id) { spell4_id == cast_support.salve_proc_spell4_id })
+}
+
+pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 152 is 'its focus drops below
+  // a value', raised at each fall of the Focus a player holds (a guess: the row's gate says
+  // whether the value is below the row's number, as for kinds 87 and 105). A Medic holds an
+  // ungated row that casts Spell4 39127, so the starts of 39127 are the row's fires.
+  // Emission pays 15 at each of its 3 gos.
+  let #(state, _, _, bag_index) =
+    game_connection_support.entered_burst_with_spell_trees(
+      class_id: 4,
+      level: first_level,
+      ability: emission_base,
+    )
+  let #(state, paid) =
+    game_connection_support.pressed_until(
+      state: holding_a_focus_drops_row(state),
+      bag_index:,
+      client_cast_id: 1,
+      ms: 1000,
+      until_ms: 2300,
+    )
+  assert row_fires(steps: paid) == 3
+    as "each payment of 15 Focus is a fall: the row fires at each of the 3 gos"
+  let #(_, refilled) =
+    game_connection_support.fired_at(
+      state:,
+      timer: class_resource.focus_timer,
+      ms: 2730,
+    )
+  assert resources.changes_written(refilled) != []
+    as "the refill tick moves the Focus"
+  assert row_fires(steps: [refilled]) == 0 as "a rise is no event"
+  // Boots that add to the Focus pool: wearing them raises the maximum and a tick fills the
+  // pool above the base; taking them off clamps the value to the base, one fall.
+  let bag = item_place.ItemPlace(location: 1, bag_index: 0)
+  let worn = item_place.ItemPlace(location: 0, bag_index: 4)
+  let state =
+    holding_a_focus_drops_row(
+      medic_holding(items: [boots(location: 1, bag_index: 0)]),
+    )
+  let #(state, equipped) = moved(state:, from: bag, to: worn, ms: 1000)
+  let #(state, ticked) =
+    game_connection_support.fired_at(
+      state:,
+      timer: class_resource.focus_timer,
+      ms: 1500,
+    )
+  assert row_fires(steps: [equipped, ticked]) == 0
+    as "wearing the boots raises the maximum and the tick fills toward it: no fall"
+  let #(_, off) = moved(state:, from: worn, to: bag, ms: 2000)
+  assert list.length(resources.changes_written(off)) == 1
+    as "taking the boots off clamps the Focus: one 0x935"
+  assert row_fires(steps: [off]) == 1
+    as "the clamp is a fall of Focus, so the row fires in the step that took the boots off"
+  // A Warrior holds no Focus: paying Kinetic Energy moves its class slot, which is no fall
+  // of Focus.
+  let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
+  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let now = Now(monotonic_ms: 1000, filetime: 0)
+  let #(gained, _) =
+    casting.cast_effects(
+      entered: unit_state.State(
+        ..entered,
+        cast: with_focus_drops_row(cast: entered.cast),
+      ),
+      rules:,
+      now:,
+      effects: [
+        cast_state.Gain(
+          gains: [class_resource.Gain(slot: 1, amount: 180)],
+          fired: False,
+        ),
+      ],
+    )
+  let #(spent, outs) =
+    casting.cast_effects(entered: gained, rules:, now:, effects: [
+      cast_state.Pay(payments: [
+        class_resource.Payment(slot: 1, amount: 100),
+      ]),
+    ])
+  assert class_resource.value(resources: spent.resources, slot: 1) == 80.0
+    as "the Warrior's payment moved its Kinetic Energy from 180 to 80"
+  assert game_connection_support.started_spells(frames: unit_out.frames(outs:))
+    == []
+    as "no row fires: a payment of the class slot is no fall of Focus"
 }

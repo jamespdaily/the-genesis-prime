@@ -676,6 +676,10 @@ pub type Trigger {
   /// (`.fairly_sure`, text 530326): only a fall counts, and the row's gate says whether
   /// it is below the row's number.
   SuitPowerDrops
+  /// 152: the holder's Focus falls. A guess (`.fairly_sure`, text 581211 'its focus
+  /// drops below a value'): only a fall counts, and the row's gate says whether it is
+  /// below the row's number.
+  FocusDrops
   /// 182: a strike of the holder's lands a Taunt state on a foe. A guess (`.fairly_sure`,
   /// text 'Landing a Taunt'): what a taunt does to the foe is not part of the event.
   LandsTaunt
