@@ -6,6 +6,7 @@
 
 import genesis_prime/character/vendor/vendor.{type Vendor}
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/bind_point.{BindPoint}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/buyback_list.{BuybackList}
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
@@ -132,6 +133,13 @@ pub fn leave_world_frame() -> Frame {
   let body =
     bit_stream.must(LeaveWorld(returning: 1, reason: 0), leave_world.encode)
   Frame(message_id: leave_world.message_id, body:)
+}
+
+/// 0x016D with the bind point the character now holds: the client keeps it for the Stuck window
+/// and the recall button, and shows no text (`opcode.0x16d`).
+pub fn bind_point_frame(bind_point_id bind_point_id: Int) -> Frame {
+  let body = bit_stream.must(BindPoint(bind_point_id:), bind_point.encode)
+  Frame(message_id: bind_point.message_id, body:)
 }
 
 /// 0x106 with the client's code for why an action is refused (`opcode.0x106`).

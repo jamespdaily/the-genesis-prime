@@ -2885,32 +2885,67 @@ fn learn_answered(
   }
 }
 
-/// The unit bound the player at the bind point `bind_point_id`.
+/// The unit bound the player at the bind point `bind_point_id`: the id the character holds is
+/// already its own, and the client never offers it (`interaction.kind_4.offer`), so it asks
+/// nothing and writes nothing; any other is saved by the store first, in the next save number of
+/// the login's epoch, and told on its answer (`bind_answered`).
 fn bind_taken(
   state state: State,
   rules rules: Rules,
   bind_point_id bind_point_id: Int,
 ) -> #(State, List(Out)) {
-  asks_items(
-    state:,
-    request: store.Bind(store.SaveBindPoint(
-      account_id: rules.account_id,
-      character_id: state.character_id,
-      session_epoch: state.saves.session_epoch,
-      save_sequence: state.saves.save_sequence,
-      bind_point_id:,
-    )),
-    kind: character_ask.Binding(bind_point_id:),
-  )
+  case bind_point_id == state.bind_point_id {
+    True -> #(state, [])
+    False -> {
+      let #(saves, save_sequence) = character.next_save(saves: state.saves)
+      asks_items(
+        state: State(..state, saves:),
+        request: store.Bind(store.SaveBindPoint(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          save_sequence:,
+          bind_point_id:,
+        )),
+        kind: character_ask.Binding(bind_point_id:),
+      )
+    }
+  }
 }
 
-/// The store answered a bind.
+/// The store answered a bind: a saved id is the character's and the client is told it in 0x016D
+/// (`opcode.0x16d`). A character another login holds, or an id the database refused, changes
+/// nothing and tells nothing, and play goes on.
 fn bind_answered(
   state state: State,
-  bind_point_id _bind_point_id: Int,
-  answer _answer: store.BindAnswer,
+  bind_point_id bind_point_id: Int,
+  answer answer: store.BindAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "the bind point " <> int.to_string(bind_point_id)
+  case answer {
+    store.BindSaved ->
+      writing(state: State(..state, bind_point_id:), frames: [
+        character_frame.bind_point_frame(bind_point_id:),
+      ])
+    store.BindNotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the bind at "
+          <> named
+          <> " changed nothing: a later login holds the character",
+      ),
+    ])
+    store.BindRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the database refused "
+          <> named
+          <> " by the constraint "
+          <> constraint
+          <> "; nothing was bound",
+      ),
+    ])
+  }
 }
 
 /// A development command's `!currency`: the info line, then the store is asked to set the
