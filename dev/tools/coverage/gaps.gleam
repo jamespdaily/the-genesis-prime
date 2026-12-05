@@ -68,6 +68,7 @@ import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
@@ -151,6 +152,7 @@ pub fn registry() -> List(Entry) {
     collect_source.gaps(),
     class_resource.gaps(),
     dash.gaps(),
+    sprint.gaps(),
     character_select.gaps(),
     cast_press.gaps(),
     activate.gaps(),

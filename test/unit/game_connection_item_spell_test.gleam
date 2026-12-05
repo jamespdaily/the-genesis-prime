@@ -24,7 +24,6 @@ import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store.{AccountId, SpendItem}
@@ -97,22 +96,6 @@ fn a_strike() -> step.Event(
       ),
     ),
   )
-}
-
-/// The properties the step's 0x93a frames carry for this property id, as the value each
-/// gives, in order.
-fn property_values(
-  taken taken: ConnectionStep(Request),
-  property_id property_id: Int,
-) -> List(Int) {
-  connection_support.decoded(
-    connection_support.heard(taken, connection_support.keyed()),
-    0x093A,
-    unit_properties_changed.decode,
-  )
-  |> list.flat_map(fn(changed) { changed.properties })
-  |> list.filter(fn(entry) { entry.property_id == property_id })
-  |> list.map(fn(entry) { entry.value })
 }
 
 /// The heal description amounts the step's 0x7f4 frames carry for the effect row.
@@ -258,7 +241,14 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           assert started.creature_activate == 0
             && started.caster_item_level == item_level
             as scene.why
-          assert list.length(property_values(taken: pressed, property_id:)) == 1
+          assert list.length(connection_support.property_values(
+              frames: connection_support.heard(
+                pressed,
+                connection_support.keyed(),
+              ),
+              property_id:,
+            ))
+            == 1
             as scene.why
           let ends =
             list.filter(
@@ -274,7 +264,13 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
               #(state, list.append(taken, [more]))
             })
           assert list.flat_map(ended.1, fn(taken) {
-              property_values(taken:, property_id:)
+              connection_support.property_values(
+                frames: connection_support.heard(
+                  taken,
+                  connection_support.keyed(),
+                ),
+                property_id:,
+              )
             })
             |> list.length
             == 1

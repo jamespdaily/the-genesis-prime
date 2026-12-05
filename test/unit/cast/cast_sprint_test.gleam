@@ -12,6 +12,10 @@
 ////   finish that takes the node off.
 //// - `opcode.0x93a`: the change of property 100 reaches the client as the caster's change
 ////   (`CasterChangeStarts`, `CasterChangeEnds`).
+//// - Spell4 1316 "Sprint - Tier 1", the combat sprint, holds the same two rows as 80529 under
+////   its own ids (1921 and 125583, prerequisites 22421 and 22422) and stands in the same
+////   stack group 26, so its rows of these tests repeat the spell's (`cast_sprint_combat_test`
+////   holds the rest of its rows).
 
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/spell/lasting
@@ -28,6 +32,7 @@ import support/fixture_tables
 import support/place_support
 import tools/owned_test
 import unit/cast/cast_support as support
+import unit/cast/class_resource_support
 
 /// The unit id of the caster of `support.caster()`.
 const caster_unit = 7
@@ -56,6 +61,23 @@ fn sprinter() -> Spell {
     )
     as "the Sprinter special is planned"
   spell
+}
+
+fn combat_sprint() -> Spell {
+  sprint_spell.combat_spell(tables: fixture_tables.shared())
+}
+
+/// The state and effects of the combat sprint started at `ms` for a Warrior holding a full
+/// sprint meter, its go answered.
+fn combat_started(state state: State, at ms: Int) -> #(State, List(Effect)) {
+  support.sprint_started(
+    state:,
+    caster: support.caster_holding(
+      resources: class_resource_support.resources_of(1),
+    ),
+    spell: combat_sprint(),
+    at: ms,
+  )
 }
 
 /// The state and effects of the sprint started at `ms`, its go answered.
@@ -142,6 +164,25 @@ pub fn sprint_cast_raises_property_100_by_half_and_its_end_restores_1_test() -> 
     cast.sprint_ended(cast: state, spell: sprint(), now: support.at(ms: 9000))
   assert list.contains(support.caster_change_ends(effects: ended), source)
     as "the end takes the modifier off, so property 100 is 1.0 again"
+  // Spell4 1316, the combat sprint: effect 1921 holds the same +0.5.
+  let #(combat, combat_effects) =
+    combat_started(state: cast_state.new(), at: 1000)
+  let assert [combat_start] = support.started_in(effects: combat_effects)
+  assert speed_changes(effects: combat_effects) == [#(1921, 0.5)]
+    as "Spell4Effects 1921 of Spell4 1316: property 100, +0.5, for a caster without the Sprinter special"
+  let combat_source =
+    support.source_of(cast_id: combat_start.cast_id, effect_id: 1921)
+  let #(_, combat_ended) =
+    cast.sprint_ended(
+      cast: combat,
+      spell: combat_sprint(),
+      now: support.at(ms: 9000),
+    )
+  assert list.contains(
+    support.caster_change_ends(effects: combat_ended),
+    combat_source,
+  )
+    as "its end takes the modifier off, so property 100 is 1.0 again"
 }
 
 pub fn sprint_cast_with_the_sprinter_prerequisite_raises_it_by_0_65_test() -> Nil {
@@ -155,6 +196,15 @@ pub fn sprint_cast_with_the_sprinter_prerequisite_raises_it_by_0_65_test() -> Ni
   let #(_, without) = started(state: cast_state.new(), at: 1000)
   assert speed_changes(effects: without) == [#(213_328, 0.5)]
     as "Prerequisite 22421 (comparison 2): without it the row is 0.5"
+  // Spell4 1316: effect 125583 holds the 0.65 behind the same Prerequisite 22422.
+  let #(_, combat) = combat_started(state: wearing_the_sprinter(), at: 1000)
+  let assert [#(combat_effect, combat_flat)] = speed_changes(effects: combat)
+  assert combat_effect == 125_583
+    as "Spell4Effects 125583 of Spell4 1316: the row for a caster holding the Sprinter special"
+  assert place_support.near(left: combat_flat, right: 0.65)
+  let #(_, combat_without) = combat_started(state: cast_state.new(), at: 1000)
+  assert speed_changes(effects: combat_without) == [#(1921, 0.5)]
+    as "without it the row is 1921's 0.5"
 }
 
 pub fn sprint_cast_ends_with_0x7fe_and_leaves_no_lingering_node_test() -> Nil {
@@ -196,4 +246,25 @@ pub fn sprint_cast_replaces_another_of_stack_group_26_test() -> Nil {
     as "and the first's property change ends"
   assert dict.size(state.casts) + dict.size(state.lingering) == 1
     as "one sprint cast stands"
+  // Spell4 1316 stands in the same group: each replaces the other.
+  assert combat_sprint().stack == lasting.Stack(group_id: 26, cap: 1)
+    as "Spell4 1316's stack group is 26 too"
+  let #(free, _) = started(state: cast_state.new(), at: 1000)
+  let #(combat, combat_effects) = combat_started(state: free, at: 2000)
+  let assert [combat_start] = support.started_in(effects: combat_effects)
+  assert list.length(
+      support.removed_targets(support.writes(effects: combat_effects)),
+    )
+    == 1
+    as "the combat sprint takes the free sprint off the caster with a 0x811"
+  assert dict.size(combat.casts) + dict.size(combat.lingering) == 1
+    as "one cast stands: 80529 then 1316 leaves one"
+  let #(both, back) = started(state: combat, at: 3000)
+  let assert [free_start] = support.started_in(effects: back)
+  assert support.removed_targets(support.writes(effects: back))
+    == [#(combat_start.cast_id, [caster_unit])]
+    as "and the free sprint takes the combat sprint off in its turn"
+  assert dict.size(both.casts) + dict.size(both.lingering) == 1
+    as "one cast stands: 1316 then 80529 leaves one"
+  assert free_start.spell4_id == sprint_id
 }

@@ -511,6 +511,10 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "The client's cast request word, which it sets for the presses the ride spells make, is read as 0 for every press, so the caster's Ability Restriction is checked for those presses too.",
     ),
     gap.Entry(
+      area: "Casting",
+      missing: "The combat sprint (Spell4 1316, which the client's key frame starts in combat) runs the press check without the spell's TargetCast prerequisite 35864, which is of type 56 and not read (a normal press of the spell is refused as not built), and the check reads only the dead bit of its caster conditions row 1 (mask 225), not the bits with the values 32, 64 and 128.",
+    ),
+    gap.Entry(
       area: "Focus",
       missing: "A Focus cost on a stage's threshold row is refused as a vital the server does not hold, and a Focus cost on a per-tick effect row is not read.",
     ),

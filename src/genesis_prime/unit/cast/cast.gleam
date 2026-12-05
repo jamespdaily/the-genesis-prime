@@ -3917,6 +3917,7 @@ fn ticking_proxy_of(row row: cast_state.Ticking) -> Result(Proxy, Nil) {
     kind: cast_state.ticking_kind(row:),
     damage: fn(_) { Error(Nil) },
     heal: fn(_, _, _) { Error(Nil) },
+    gain: fn(_) { Error(Nil) },
     proxy: fn(proxy, _, _, _) { Ok(proxy) },
   )
 }
@@ -4440,6 +4441,50 @@ pub fn level_up_started(
   spell spell: Spell,
   now now: Now,
 ) -> #(State, List(Effect)) {
+  own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the press
+/// check of any press (`press.verdict`: dead, a running cast, the caster's held states, the
+/// cooldowns, the caster requirements and the costs) and then the cast of Spell4 1316 as the
+/// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
+/// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
+/// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
+/// prerequisite 35864 (type 56, which the server does not read) is left out, as it would make
+/// the check refuse every press as not built (`cast_cost.gaps`).
+pub fn sprint_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+) -> Result(#(State, List(Effect)), PressRefusal) {
+  case
+    cast_press.verdict(
+      cast:,
+      caster:,
+      spell: spell_plan.Spell(..spell, target_cast: None),
+      now_ms: now.monotonic_ms,
+      is_release: False,
+      target_subject: None,
+    )
+  {
+    Accept(paid:) ->
+      Ok(own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments))
+    Refuse(result:) -> Error(PressRefused(result:))
+    Hold(..) -> Error(PressRefused(result: cast_result.SpellGlobalCooldown))
+    HoldForCast -> Error(PressRefused(result: cast_result.SpellAlreadyCasting))
+    NotBuilt(result:, why:) -> Error(PressNotBuilt(result:, why:))
+  }
+}
+
+/// A cast of the player's own that no press asked for, with the points its go pays.
+fn own_cast_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+  reserved reserved: List(Payment),
+) -> #(State, List(Effect)) {
   start(
     cast:,
     caster:,
@@ -4456,18 +4501,12 @@ pub fn level_up_started(
       fired: False,
     ),
     spent: None,
-    reserved: [],
+    reserved:,
   )
 }
 
-/// The server's own casts of this spell end, live or lingering, each as an early end does: the
-/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
-/// changes nothing, so the end may be asked for twice.
-pub fn sprint_ended(
-  cast cast: State,
-  spell spell: Spell,
-  now now: Now,
-) -> #(State, List(Effect)) {
+/// The ids of the casts of this spell the caster holds, live or lingering.
+fn spell_cast_ids(cast cast: State, spell spell: Spell) -> List(Int) {
   let live =
     dict.filter(cast.casts, fn(_, live) {
       live.spell.spell4_id == spell.spell4_id
@@ -4478,6 +4517,22 @@ pub fn sprint_ended(
     })
   list.append(dict.keys(live), dict.keys(lingering))
   |> list.unique
+}
+
+/// Whether the caster holds a cast of this spell, live or lingering.
+pub fn spell_stands(cast cast: State, spell spell: Spell) -> Bool {
+  spell_cast_ids(cast:, spell:) != []
+}
+
+/// The server's own casts of this spell end, live or lingering, each as an early end does: the
+/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
+/// changes nothing, so the end may be asked for twice.
+pub fn sprint_ended(
+  cast cast: State,
+  spell spell: Spell,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  spell_cast_ids(cast:, spell:)
   |> list.map(fn(cast_id) { #(cast_id, Nil) })
   |> folded_by_cast_id(cast:, step: fn(cast, entry) {
     case cast_ended_by_id(cast:, cast_id: entry.0, now_ms: now.monotonic_ms) {
@@ -5166,7 +5221,7 @@ fn go(
       let aimed =
         Aimed(
           ..aimed,
-          ticking: list.append(
+          ticking: list.flatten([
             aimed.ticking,
             cast_tick.proxies_ticking(
               proxies: periodic,
@@ -5181,7 +5236,11 @@ fn go(
                   option.from_result(dict.get(poses, live.primary_target))
               },
             ),
-          ),
+            cast_tick.gains_ticking(
+              gains: cast_gate.ticking_gains(spell:, phase:, spent: live.spent),
+              caster:,
+            ),
+          ]),
         )
       let go_message =
         cast_frame.go_message(
