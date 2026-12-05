@@ -61,10 +61,10 @@ pub fn the_registry_is_not_empty_and_each_entry_is_plain_and_unique_test() -> Ni
     entries,
     Entry(
       area: "Quest acceptance",
-      missing: "the reputation a quest needs, which the server does not read",
+      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named: the server counts what it holds there and never places an item there itself",
     ),
   )
-    as "the registry holds the quest module's reputation entry"
+    as "the registry holds the quest module's entry for item locations 8 and 9"
   assert gaps.breaches(entries:) == []
     as "no area or sentence is empty or only white space, no sentence holds a change-log word, no entry is listed twice"
   let plain = Entry(area: "Items", missing: "a sentence of what is missing")

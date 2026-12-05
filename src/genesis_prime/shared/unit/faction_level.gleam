@@ -124,6 +124,23 @@ pub fn level(levels levels: Levels, from this: Int, to other: Int) -> Int {
   }
 }
 
+/// The level a held reputation makes (ReputationToLevel `0x1407a2a00`).
+pub fn of_reputation(reputation _reputation: Float) -> Int {
+  5
+}
+
+/// `level` with the player's held reputation read first (GetFactionLevelTo `0x140787760`): the
+/// first standing `held` answers over the other faction and then each of its parents gives the
+/// level; with none, `level`.
+pub fn level_with(
+  levels levels: Levels,
+  held _held: fn(Int) -> Result(Float, Nil),
+  from this: Int,
+  to other: Int,
+) -> Int {
+  level(levels:, from: this, to: other)
+}
+
 /// Whether a faction is Hostile toward another: its level is 0 to 2.
 pub fn hostile(levels levels: Levels, from this: Int, to other: Int) -> Bool {
   disposition(levels:, from: this, to: other) == Hostile

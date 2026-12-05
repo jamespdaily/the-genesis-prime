@@ -18,15 +18,26 @@
 ////   comes from a call no decode has read (`0x1403cae70`).
 
 import character/quest/quest_turn_in_support as support
+import character/world_entry_support
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{Gain}
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
+import genesis_prime/connection/intent
+import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/reputation_changed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{HeldReputation}
+import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -34,8 +45,13 @@ import gleam/option
 import gleam/result
 import gleam/set
 import gleam/string
+import support/character_intent_support
+import support/character_rule_driver_support as driver
 import support/client_tables
+import support/facts_support
 import support/planted_table.{type Cell, Float, Integer}
+import support/quest_request_support
+import support/quest_walker_support
 import support/vendor_support
 import tools/owned_test
 import unitest
@@ -515,4 +531,193 @@ pub fn every_reputation_reward_names_a_faction_row_test() -> Nil {
     })
   assert problems == []
     as "every reputation reward names a Faction2 row and every type 2 row gives its faction"
+}
+
+/// `0x140787760` reads the standing the player's reputation lookup holds, which has only what the
+/// 0x25E list sent (a saved standing) or a 0x1A5 change added (a gain); for any other faction it
+/// falls back to the relationship. So `held` answers a standing only for those, and `standing`
+/// keeps answering the start value 0 for the rest (the turn-in adds a gain to it).
+pub fn held_answers_only_a_sent_standing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let loaded =
+    reputation_standing.from_held(held: [
+      HeldReputation(faction2_id: 260, value: 50.5),
+      HeldReputation(faction2_id: 261, value: 0.0),
+    ])
+  assert reputation_standing.held(standings: loaded, faction2_id: 260)
+    == Ok(50.5)
+    as "a saved standing is held"
+  assert reputation_standing.held(standings: loaded, faction2_id: 261)
+    == Ok(0.0)
+    as "a saved standing of 0 is held: the 0x25E list sent it"
+  assert reputation_standing.held(standings: loaded, faction2_id: 609)
+    == Error(Nil)
+    as "a faction the list did not send is not held"
+  assert reputation_standing.standing(standings: loaded, faction2_id: 609)
+    == reputation_standing.start_value
+    as "the turn-in still adds a gain to the start value"
+  let gained =
+    reputation_standing.gained(standings: loaded, gains: [
+      Gain(faction2_id: 609, amount: 94, after: 94.0),
+    ])
+  assert reputation_standing.held(standings: gained, faction2_id: 609)
+    == Ok(94.0)
+    as "a gained standing is held: the 0x1A5 change added it"
+  assert reputation_standing.held(standings: gained, faction2_id: 260)
+    == Ok(50.5)
+    as "a gain leaves the others held"
+  assert reputation_standing.held(standings: gained, faction2_id: 905)
+    == Error(Nil)
+    as "a faction neither sent nor gained is not held"
+  assert reputation_standing.held(
+      standings: reputation_standing.none(),
+      faction2_id: 260,
+    )
+    == Error(Nil)
+    as "no standing is held for a character with none"
+}
+
+/// A Dominion character of class 2 and level 4 whose store holds these standings, quest 3721's
+/// item (Item2 6167, in a bag) beside the Novice set and these quest rows, with the rules for
+/// it and Dorian Walker in reach.
+fn a_dominion_holding(
+  tables tables: table_store.Tables,
+  reputations reputations: List(store.HeldReputation),
+  quests quests: List(store.QuestRow),
+) -> #(State, Rules, unit_facts.Facts) {
+  let character =
+    world_entry_support.character(class: 2, faction: 166, level: 4)
+  let #(_, played, _) =
+    world_entry_support.entry_at_played_holding_standings(
+      tables:,
+      character:,
+      items: list.append(world_entry_support.novice_items(character:), [
+        support.in_bag(guid: 900, item2_id: 6167, index: 40, count: 1),
+      ]),
+      quests:,
+      reputations:,
+      now: world_entry_support.now(),
+    )
+  #(
+    played,
+    world_entry_support.character_rules(character: played, tables:),
+    facts_support.at(
+      picture: quest_walker_support.walker(
+        gap: 1.0,
+        alive: True,
+        hostile: False,
+      ),
+      now_ms: 0,
+    ),
+  )
+}
+
+/// The client's 0x35B accept of this quest from the giver, as the unit forwards it.
+fn accepting(
+  quest_id quest_id: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Quest(asked: character_intent_support.quest(
+      message_id: quest_accept.message_id,
+      body: quest_request_support.accept_body(
+        location: 300,
+        bag_index: 4_294_967_295,
+        quest_id:,
+      ),
+    )),
+    facts:,
+  )
+}
+
+/// The client's 0x35D turn-in of this quest to Dorian Walker, with no reward chosen.
+fn turning_in(
+  quest_id quest_id: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  let assert Ok(body) =
+    quest_turn_in_message.encode(quest_turn_in_message.QuestTurnIn(
+      quest_id:,
+      reward_id: 0,
+      by_communicator: 0,
+    ))
+    as "a quest and a reward fit the message"
+  let assert Ok(asked) = intent.for_character(message_id: 0x035D, body:)
+    as "the body is one the client's reader accepts"
+  character_message.Forwarded(seq: 1, intent: asked, facts:)
+}
+
+/// Quest 3721 (faction 609 at level 6 or above, comparison 0; Item2 6167) is taken from Dorian
+/// Walker (`0x140552eb0` with the standing the character's 0x25E list sent or a 0x1A5 change
+/// added, else the relationship): a Dominion character whose saved standing with 609 is 2500
+/// is at level 6 (`0x1407a2a00`: 2000 and above), so it may accept; with no standing the
+/// relationship 1231 (609 to the Dominion, 5) is below 6 and the accept is refused and logged
+/// once as `refused 6`; and after a turn-in of quest 3163 whose reputation column gives 609
+/// 2500 (an override), the same accept is taken, as the turn-in's gain is held.
+pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- support.with_changes(changes: [
+    #("Creature2", 74_812, [#("questIdGiven00", planted_table.Integer(3721))]),
+    support.receiving(3163),
+    #("Quest2", 3163, [
+      #("rewardReputationOverride00", planted_table.Float(2500.0)),
+    ]),
+  ])
+  let accepted = fn(state: State) {
+    quest_log.stored_state(log: state.quests, quest_id: 3721) == 1
+  }
+  // A saved standing of 2500 with faction 609.
+  let #(saved, rules, facts) =
+    a_dominion_holding(
+      tables:,
+      reputations: [HeldReputation(faction2_id: 609, value: 2500.0)],
+      quests: [],
+    )
+  let #(after_saved, outs) =
+    driver.steps(state: saved, rules:, messages: [accepting(3721, facts:)])
+  assert accepted(after_saved)
+    as "a saved standing of 2500 with 609 is level 6: the accept is taken"
+  assert driver.warnings(outs) == []
+    as "an accept the client's check passes logs nothing"
+  // No standing: the relationship's level 5 is below 6.
+  let #(none, rules, facts) =
+    a_dominion_holding(tables:, reputations: [], quests: [])
+  let #(after_none, outs) =
+    driver.steps(state: none, rules:, messages: [accepting(3721, facts:)])
+  assert !accepted(after_none)
+    as "with no standing the Dominion's relationship level 5 is below 6: the accept is refused"
+  let assert [line] = driver.warnings(outs)
+    as "the refusal is logged once, and nothing is sent"
+  assert string.contains(line, "refused 6") as "the line names the code"
+  // A turn-in gives 609 the standing, held from then on.
+  let #(none, rules, facts) =
+    a_dominion_holding(tables:, reputations: [], quests: [
+      support.achieved(quest_id: 3163),
+    ])
+  let #(turning, asked) =
+    driver.steps(state: none, rules:, messages: [turning_in(3163, facts:)])
+  let assert [character_rule.Ask(request: store.Items(request), ..)] = asked
+    as "the turn-in asks the store to save"
+  let assert store.TurnInQuest(credits_after:, ..) = request
+    as "the ask is a turn-in"
+  let #(turned, _) =
+    driver.steps(state: turning, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: store.ForItems(
+            answer: store.TurnedIn(credits: credits_after, made: []),
+          ),
+        ),
+      ),
+    ])
+  assert reputation_standing.held(standings: turned.standings, faction2_id: 609)
+    == Ok(2500.0)
+    as "the turn-in's gain is held"
+  let #(after_gain, outs) =
+    driver.steps(state: turned, rules:, messages: [accepting(3721, facts:)])
+  assert accepted(after_gain)
+    as "after the turn-in gave 609 2500 the same accept is taken"
+  assert driver.warnings(outs) == []
+    as "the accept the client's check passes logs nothing"
 }
