@@ -207,6 +207,32 @@ fn the_cell_reads_as_a_hole_or_as_the_plain_grid(
   }
 }
 
+pub fn a_ground_lists_the_row_and_column_of_each_area_it_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The corners of the 128 by 128 areas, the area holding the origin and two
+  // whose row is not their column.
+  let squares = [
+    #(0, 0),
+    #(0, 127),
+    #(127, 0),
+    #(127, 127),
+    #(64, 64),
+    #(63, 66),
+    #(100, 5),
+  ]
+  let flat = terrain_support.flat_file()
+  let ground =
+    terrain_support.ground_of(
+      list.map(squares, fn(square) { #(square.0, square.1, flat) }),
+    )
+  // The seven squares are all different, so the same length and each one found
+  // make the list the same set.
+  let found = terrain.squares(ground:)
+  assert list.length(found) == list.length(squares)
+  assert list.all(squares, list.contains(found, _))
+  assert terrain.squares(ground: terrain.empty()) == []
+}
+
 pub fn a_place_outside_the_world_has_no_ground_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.given(

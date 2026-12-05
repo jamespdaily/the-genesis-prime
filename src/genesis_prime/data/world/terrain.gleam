@@ -100,6 +100,12 @@ fn area_key(row row: Int, column column: Int) -> Int {
   row * 128 + column
 }
 
+/// The row and column of every area the ground holds, in no order.
+pub fn squares(ground ground: Ground) -> List(#(Int, Int)) {
+  dict.keys(ground.areas)
+  |> list.map(fn(key) { #(key / 128, key % 128) })
+}
+
 /// The area of a `.heights` file's bytes, or an error when they are not exactly the
 /// size of one.
 pub fn area_from_file(bytes: BitArray) -> Result(Area, Nil) {
