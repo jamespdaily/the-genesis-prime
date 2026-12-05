@@ -59,6 +59,8 @@ pub type Refusal {
   /// The spawn stands farther than `node_tolerance` from every travelled node of its spline (`nearest` is the
   /// distance to the nearest), or it has no place to stand on one.
   OffRoute(spawn_id: Int, spline_id: Int, nearest: Option(Float))
+  /// The row's walk mode is one the book does not walk (9 to 15).
+  ModeNotWalked(spawn_id: Int, spline_id: Int, mode: Int)
 }
 
 /// One spawn's route in the book.

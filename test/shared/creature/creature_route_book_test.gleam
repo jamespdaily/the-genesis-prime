@@ -5,16 +5,21 @@
 ////   nodes of a spline that has no Spline2 row are left out.
 //// - The sampler's own refusals (`0x1407a4700`: fewer than 4 nodes; `0x1407a4ce0`: a rate of 0 never moves
 ////   the unit) and the world of a spline (Spline2.worldId).
+//// - The client's walk modes (`SplineWalkModePosition`, `0x1407a3400`): modes 0 and 3 walk once and hold the end
+////   node; modes 1 and 4 turn at both ends, 2 and 5 wrap. Which mode the server walks and sends for a row's mode is
+////   the server's own choice [guess] (Jim, 2026-12-05: an open one-way route walks back instead of jumping).
 //// Each row names the spawn and the spline it refuses.
 
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
-  type SpawnRoute, NoSpline, OffRoute, OtherWorld, RouteKey, SpawnRoute,
-  Unusable,
+  type SpawnRoute, ModeNotWalked, NoSpline, OffRoute, OtherWorld, RouteKey,
+  SpawnRoute, Unusable,
 }
 import gleam/dict
+import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
@@ -362,4 +367,112 @@ pub fn the_book_holds_the_start_of_each_spawn_by_its_node_test() -> Nil {
       spawn_id: 8,
     ))
     == 2000.0
+}
+
+/// The nodes of spline 1 along x whose first travelled node is the origin and whose last is `join` away from it:
+/// the nodes at -10, 0, `join` and `join` + 10, at speed 5.
+fn joined_by(join join: Float) -> List(Spline2Node) {
+  [
+    node(1, 1, 0, #(-10.0, 0.0, 0.0), 0.0, 0.0),
+    node(2, 1, 1, #(0.0, 0.0, 0.0), 0.0, 0.0),
+    node(3, 1, 2, #(join, 0.0, 0.0), join /. 5.0, 0.0),
+    node(4, 1, 3, #(join +. 10.0, 0.0, 0.0), join /. 5.0, 0.0),
+  ]
+}
+
+/// The row of spawn 7 on spline 1 in this data mode.
+fn walking(mode mode: Int) -> SpawnRoute {
+  SpawnRoute(..route(spawn: 7, spline: 1, world: 51, speed: 5.0), mode:)
+}
+
+/// The book of spawn 7's row in this mode over nodes whose join is this long, or its refusals.
+fn built_in_mode(
+  mode mode: Int,
+  join join: Float,
+) -> Result(creature_route_book.RouteBook, List(creature_route_book.Refusal)) {
+  let routes = [walking(mode:)]
+  creature_route_book.build(
+    routes:,
+    places: on_the_first_node(routes),
+    splines: [Spline2(id: 1, world_id: 51, spline_type: 0)],
+    nodes: joined_by(join:),
+  )
+}
+
+/// The mode a route is walked and sent in, by the mode of its row and the join of its route (the distance from its
+/// first travelled node to its last). The client holds a mode 0 or 3 route at its end, so an open one is walked
+/// back and forth (modes 1 and 4) and a closed one round (modes 2 and 5); every other mode is walked as it is.
+pub fn the_walked_mode_of_each_data_mode_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let walked = fn(mode, join) {
+    let assert Ok(book) = built_in_mode(mode:, join:) as "the row builds a book"
+    let assert Ok(route) = creature_route_book.route(book:, spawn_id: 7)
+      as "the book holds the route of spawn 7"
+    creature_route.mode_of(route:).number
+  }
+  list.each(
+    [
+      #("data mode 0 with a join of 2.12 is open: back and forth", 0, 2.12, 1),
+      #(
+        "data mode 3 with a join of 2.12 is open: back and forth from the end",
+        3,
+        2.12,
+        4,
+      ),
+      #("data mode 0 with a join of 0.84 is closed: a loop", 0, 0.84, 2),
+      #(
+        "data mode 3 with a join of 0.84 is closed: a backward loop",
+        3,
+        0.84,
+        5,
+      ),
+      #("a join of exactly 1.0 is open for mode 0", 0, 1.0, 1),
+      #("a join of exactly 1.0 is open for mode 3", 3, 1.0, 4),
+      #("a join just under 1.0 is closed for mode 0", 0, 0.999, 2),
+      #("a join just under 1.0 is closed for mode 3", 3, 0.999, 5),
+    ],
+    fn(row) {
+      let #(reason, mode, join, expected) = row
+      assert walked(mode, join) == expected as reason
+    },
+  )
+  list.each([1, 2, 4, 5, 6, 7, 8], fn(mode) {
+    list.each([2.12, 0.84], fn(join) {
+      assert walked(mode, join) == mode
+        as {
+          "mode "
+          <> int.to_string(mode)
+          <> " with a join of "
+          <> float.to_string(join)
+          <> " walks its own mode"
+        }
+    })
+  })
+}
+
+/// A row in a mode the book does not walk (9 to 15, which no spawn route of the world database uses) is refused
+/// when the book is built, naming the spawn, the spline and the mode; a mode above 15 is still the sampler's refusal.
+pub fn a_route_in_modes_9_to_15_is_refused_at_load_naming_the_mode_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let refused = fn(mode) {
+    built_in_mode(mode:, join: 10.0) |> result.map(creature_route_book.size)
+  }
+  list.each([9, 10, 11, 12, 13, 14, 15], fn(mode) {
+    assert refused(mode)
+      == Error([ModeNotWalked(spawn_id: 7, spline_id: 1, mode:)])
+      as { "mode " <> int.to_string(mode) <> " is refused naming the mode" }
+  })
+  assert refused(16)
+    == Error([
+      Unusable(
+        spawn_id: 7,
+        spline_id: 1,
+        refusal: creature_route.NoSuchMode(number: 16),
+      ),
+    ])
+    as "a mode above 15 is the sampler's refusal, as before"
+  list.each([0, 1, 2, 3, 4, 5, 6, 7, 8], fn(mode) {
+    assert refused(mode) == Ok(1)
+      as { "mode " <> int.to_string(mode) <> " is walked" }
+  })
 }

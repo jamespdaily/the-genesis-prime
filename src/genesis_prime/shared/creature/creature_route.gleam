@@ -1798,6 +1798,11 @@ pub fn node_at(
   }
 }
 
+/// How many spawn routes of the world database are open loops (data mode 2 or 5 whose first and last travelled node
+/// are 1 unit or more apart): they jump from the last point back to the first, as the client draws them. The gap
+/// states it and the world-data test counts it.
+pub const jumping_open_loops = 148
+
 /// What the walking of routes leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [

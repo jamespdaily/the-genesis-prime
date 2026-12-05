@@ -8,19 +8,25 @@
 ////   route's horizontal direction; the offset is the half floats a kind 5 carries. Marked M.
 //// - The bound's own definition (`creature_route.bound`): the sphere around the box of the travelled nodes,
 ////   grown by a third of the longest leg for a curve and by the offset's length.
+//// - The client's walk modes (`SplineWalkModePosition`, `0x1407a3400`): a route of mode 2 or 5 jumps from its last point
+////   back to its first, so an open one (the two more than 1 unit apart) is a jump the client draws too.
 //// These tests read the whole files, so they are tagged `world_data` and skipped where either is missing.
 
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
-import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
+import genesis_prime/shared/creature/creature_route_book.{
+  type SpawnRoute, RouteKey, SpawnRoute,
+}
 import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import support/owned_key
 import support/route_notice_support as notice
+import support/route_walk_support as walk
 import support/route_world_data
 import tools/owned_test
 import unitest
@@ -279,4 +285,110 @@ fn steps(first: Int, last: Int) -> List(Int) {
     [number, ..all]
   })
   |> list.reverse
+}
+
+/// The distance from the first travelled node of a route to its last, in three dimensions.
+fn join_of(route route: Route) -> Float {
+  case creature_route.travelled(route:) {
+    [first, ..more] ->
+      case list.last(more) {
+        Ok(last) -> notice.spaced(first, last)
+        Error(Nil) -> 0.0
+      }
+    [] -> 0.0
+  }
+}
+
+/// How many of these spawn routes are open loops: data mode 2 or 5 with a join of 1 unit or more.
+fn open_loops(
+  rows rows: List(SpawnRoute),
+  book book: creature_route_book.RouteBook,
+) -> Int {
+  list.count(rows, fn(row: SpawnRoute) {
+    let assert Ok(route) =
+      creature_route_book.route(book:, spawn_id: row.spawn_id)
+      as "the route is in the book"
+    { row.mode == 2 || row.mode == 5 } && join_of(route:) >=. 1.0
+  })
+}
+
+/// No spawn route of data mode 0 or 3 (the routes the client walks once) jumps: the server's place of each, over two
+/// of its periods (a pass for a one-way route as it was), moves at most as far in a step as the route's own
+/// continuous motion does in one period, plus 0.001 and, for a loop, its join (the hop that closes it). The step is
+/// 10 ms, longer for a route of a long period so that none is sampled more than 2,000 times a period. The open loops
+/// (data modes 2 and 5 with a join of 1 unit or more) are counted, and the count is the one the route's gap states
+/// (`creature_route.jumping_open_loops`).
+pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(route_world_data.world_data_present())
+  let spawns = route_world_data.spawns()
+  let routes = route_world_data.spawn_routes(spawns:)
+  let book =
+    route_world_data.route_book_of(
+      tables: route_world_data.tables(),
+      spawns:,
+      routes:,
+    )
+  let content = owned_key.new_fixture_key()
+  creature_route_book.put(key: content, book:)
+  let one_way = list.filter(routes, fn(row) { row.mode == 0 || row.mode == 3 })
+  assert list.length(one_way) == 193
+    as "the world database has 193 spawn routes of data mode 0 or 3"
+  list.each(one_way, fn(row) {
+    let name = "spawn " <> int.to_string(row.spawn_id)
+    let assert Ok(route) =
+      creature_route_book.route(book:, spawn_id: row.spawn_id)
+      as "the route is in the book"
+    let span = case
+      creature_route.period_ms(route:),
+      creature_route.cycle_ms(route:)
+    {
+      Some(period), _ -> period
+      None, Some(pass) -> pass
+      None, None -> panic as { name <> " has neither a period nor a pass" }
+    }
+    let step_ms = int.max(10, float.truncate(span /. 2000.0))
+    let continuous =
+      walk.biggest_step(
+        place_at: fn(elapsed_ms) {
+          creature_route.drawn_at(route:, elapsed_ms:)
+        },
+        step_ms:,
+        until_ms: float.truncate(span),
+      )
+    let hop = case creature_route.mode_of(route:).number {
+      2 | 5 -> join_of(route:)
+      _ -> 0.0
+    }
+    let biggest =
+      walk.biggest_step(
+        place_at: walk.walked_place(key: RouteKey(
+          content:,
+          spawn_id: row.spawn_id,
+        )),
+        step_ms:,
+        until_ms: float.truncate(2.0 *. span),
+      )
+    assert biggest <=. continuous +. 0.001 +. hop
+      as {
+        name
+        <> " jumps: its place moved "
+        <> float.to_string(biggest)
+        <> " in "
+        <> int.to_string(step_ms)
+        <> " ms, the route's own motion moves "
+        <> float.to_string(continuous)
+        <> " and its join is "
+        <> float.to_string(hop)
+      }
+  })
+  let count = open_loops(rows: routes, book:)
+  assert count == creature_route.jumping_open_loops
+    as {
+      "the world database has "
+      <> int.to_string(count)
+      <> " open loops (data modes 2 and 5 with a join of 1 unit or more), the gap states "
+      <> int.to_string(creature_route.jumping_open_loops)
+    }
 }

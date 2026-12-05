@@ -395,6 +395,49 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
     as "the phase is rounded once"
 }
 
+/// A creature on an open route of data mode 0 (data mode 3) over a leg of 100 at speed 10 sends its viewers kind 5 mode 1
+/// (mode 4), whose offset is the back-and-forth phase, and starts no route timer: not at its creation, and not for a
+/// creation at the end of what was a pass (10 s), where it stands at the turn and walks back.
+pub fn an_open_one_way_creature_sends_the_walked_mode_and_arms_no_route_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([#(0, 1, 5340), #(3, 4, 15_340)], fn(row) {
+    let #(data_mode, walked_mode, offset) = row
+    let label = "data mode " <> int.to_string(data_mode)
+    let book =
+      route_support.installed([
+        route_support.plain(spawn: 1, mode: data_mode, speed: 10.0),
+      ])
+    let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
+    assert route_support.timer_lines(taken: first) == []
+      as { label <> ": its creation starts no route timer" }
+    let walk =
+      route_support.kind_5_at(
+        path: route_support.path_of(state:),
+        now_ms: 25_340,
+      ).1
+    assert walk.mode == walked_mode
+      as {
+        label
+        <> ": the kind 5 carries mode "
+        <> int.to_string(walked_mode)
+        <> ", it carries "
+        <> int.to_string(walk.mode)
+      }
+    assert walk.time_offset == offset
+      as {
+        label
+        <> ": the offset is the back-and-forth phase, the elapsed time reduced by the period"
+      }
+    let #(late, at_the_old_end) = started_on(book:, x: 0.0, at_ms: 10_000)
+    assert route_support.timer_lines(taken: at_the_old_end) == []
+      as { label <> ": a creation at the old pass end starts no route timer" }
+    assert near(server_x(state: late, now_ms: 10_000), 100.0, 0.001)
+      as { label <> ": at the old pass end it stands at the turn" }
+    assert near(server_x(state: late, now_ms: 10_100), 99.0, 0.001)
+      as { label <> ": and walks back, not to the start" }
+  })
+}
+
 pub fn a_mode_8_route_encodes_the_period_with_each_end_pause_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // The first pause is 5 s, the last 3 s and one pass 52 s of walking: T + D is 60 s, and the period is
