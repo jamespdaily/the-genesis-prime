@@ -478,6 +478,7 @@ pub fn two_players_enter_saved_each(
     second_health:,
     first_acts:,
     reads_the_sprint: True,
+    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
   )
 }
 
@@ -497,6 +498,41 @@ pub fn two_players_enter_with_late_sends(
     second_health: None,
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: False,
+    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+  )
+}
+
+/// The two points of the second player's entry at which a test acts: `before_second` runs once
+/// the first player has entered and before the second's play is sent; `after_second_entry` runs
+/// once the second client has read its entry burst, which ends with the 0x1BC that the unit's
+/// `Begin` step writes, so the unit has taken `Begin` (and started its sprint) by then.
+pub type Around {
+  Around(before_second: fn() -> Nil, after_second_entry: fn() -> Nil)
+}
+
+fn no_hook() -> Nil {
+  Nil
+}
+
+/// As `two_players_enter`, for a server whose maps hold the notice of sight until the test lets
+/// it go: `around_second` shuts the hold before the second plays and opens it once the second
+/// unit has taken its `Begin`. The second player's sprint then starts with no viewer and is in
+/// its create (`Around`), the order the real timing sometimes leaves; the entry still ends.
+pub fn two_players_enter_around_second(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+  around_second around_second: Around,
+) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health: None,
+    second_health: None,
+    first_acts: fn(_, have) { #([], have) },
+    reads_the_sprint: True,
+    around_second:,
   )
 }
 
@@ -509,6 +545,7 @@ fn two_players_enter_reading(
   first_acts first_acts: fn(game_client.Game, BitArray) ->
     #(List(Frame), BitArray),
   reads_the_sprint reads_the_sprint: Bool,
+  around_second around_second: Around,
 ) -> TwoEntered {
   let #(first, first_character) =
     new_player_at_level(
@@ -550,9 +587,11 @@ fn two_players_enter_reading(
   let #(first_burst, first_have) =
     game_client.read_entry_kept(game: first, have: <<>>)
   let #(first_acted, first_have) = first_acts(first, first_have)
+  around_second.before_second()
   send_play(game: second, character_id: second_character)
   let #(second_entry, second_have) =
     game_client.read_entry_kept(game: second, have: <<>>)
+  around_second.after_second_entry()
   let #(seen_first, second_have) =
     game_client.next(game: second, have: second_have)
   let second_burst = list.append(second_entry, [seen_first])
