@@ -699,9 +699,10 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
   }
 }
 
-/// The pass that sets the action's quest aside for these words, at the action's slot; none for
-/// an action that names no quest.
-pub fn passing(action action: Action, reason reason: String) -> Option(Action) {
+/// The quest an action works on and the slot it works at (none for an action on the quest as
+/// a whole); none for an action that names no quest, and for a pass, which already sets one
+/// aside.
+pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
   case action {
     Visit(quest_id:, slot:, ..)
     | Talk(quest_id:, slot:, ..)
@@ -710,14 +711,20 @@ pub fn passing(action action: Action, reason reason: String) -> Option(Action) {
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
-    | Depart(quest_id:, slot:, ..) ->
-      Some(Pass(quest_id:, slot: Some(slot), reason:))
+    | Depart(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     Accept(quest_id:, ..)
     | TurnIn(quest_id:, ..)
-    | AwaitUpdate(StateOf(quest_id:)) ->
-      Some(Pass(quest_id:, slot: None, reason:))
+    | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
     AwaitUpdate(Grant) | Pass(..) | Finished | Stop(..) -> None
   }
+}
+
+/// The pass that sets the action's quest aside for these words, at the action's slot; none for
+/// an action that names no quest.
+pub fn passing(action action: Action, reason reason: String) -> Option(Action) {
+  option.map(named(action:), fn(at) {
+    Pass(quest_id: at.0, slot: at.1, reason:)
+  })
 }
 
 /// The words of the reason a plan ends in a stop, which a pass records for the quest it sets
@@ -753,8 +760,10 @@ pub fn describe(reason reason: Reason) -> String {
   }
 }
 
-/// The action for the first open slot of an accepted quest, or the wait for its state
-/// when every required slot is credited.
+/// The action for the first open slot of an accepted quest. With none open and reachable, the
+/// turn-in when every required slot is done, which is the state the client reads as Achieved
+/// (`0x1405fbc40`) whether or not the server tells it, and the wait for its state when a
+/// required slot is open but not yet reachable.
 fn work_on(sources sources: Sources, held held: Held) -> Action {
   case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
     Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
@@ -780,7 +789,11 @@ fn work_on(sources sources: Sources, held held: Held) -> Action {
             objective:,
             stored: stored(slot),
           )
-        Error(Nil) -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+        Error(Nil) ->
+          case quest_row.every_objective_is_done(quest:, done:) {
+            True -> finish(sources:, quest_id: held.quest_id)
+            False -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+          }
       }
     }
   }

@@ -52,23 +52,11 @@ fn holding(
   ]
 }
 
-/// The slot of the action's quest the action works on, none for an action of no slot.
+/// The quest and the slot the action works on, none for an action of no slot.
 fn slot_of(action action: Action) -> Result(#(Int, Int), Nil) {
-  case action {
-    Visit(quest_id:, slot:, ..)
-    | Talk(quest_id:, slot:, ..)
-    | UseUnit(quest_id:, slot:, ..)
-    | Press(quest_id:, slot:, ..)
-    | Project(quest_id:, slot:, ..)
-    | Slay(quest_id:, slot:, ..)
-    | DestroyTurret(quest_id:, slot:, ..)
-    | Depart(quest_id:, slot:, ..) -> Ok(#(quest_id, slot))
-    Accept(..)
-    | TurnIn(..)
-    | AwaitUpdate(..)
-    | Pass(..)
-    | Finished
-    | Stop(..) -> Error(Nil)
+  case quest_plan.named(action:) {
+    Some(#(quest_id, Some(slot))) -> Ok(#(quest_id, slot))
+    Some(#(_, None)) | None -> Error(Nil)
   }
 }
 
@@ -1276,22 +1264,13 @@ fn engineer_after_3480() -> quest_plan.Log {
   )
 }
 
-/// The quest an action is for, none for an action that names no quest.
+/// The quest an action is for, none for an action that names no quest: a pass is for the quest
+/// it sets aside.
 fn quest_of(action action: Action) -> Result(Int, Nil) {
-  case action {
-    Accept(quest_id:, ..)
-    | Visit(quest_id:, ..)
-    | Talk(quest_id:, ..)
-    | UseUnit(quest_id:, ..)
-    | Press(quest_id:, ..)
-    | Project(quest_id:, ..)
-    | Slay(quest_id:, ..)
-    | DestroyTurret(quest_id:, ..)
-    | Depart(quest_id:, ..)
-    | TurnIn(quest_id:, ..)
-    | Pass(quest_id:, ..)
-    | AwaitUpdate(StateOf(quest_id:)) -> Ok(quest_id)
-    AwaitUpdate(Grant) | Finished | Stop(..) -> Error(Nil)
+  case action, quest_plan.named(action:) {
+    Pass(quest_id:, ..), _ -> Ok(quest_id)
+    _, Some(#(quest_id, _)) -> Ok(quest_id)
+    _, None -> Error(Nil)
   }
 }
 
