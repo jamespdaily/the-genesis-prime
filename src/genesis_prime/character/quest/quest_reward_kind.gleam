@@ -97,6 +97,21 @@ pub fn is_reputation(kind: Kind) -> Bool {
   }
 }
 
+/// Whether the reward is money of a currency but credits: type 3 whose object is not currency 1
+/// (`Quest2Reward.quest2RewardTypeId`, `Quest2Reward.objectId`).
+pub fn is_other_currency(kind: Kind) -> Bool {
+  case kind {
+    Money(currency:) -> !currency_kind.is_credits(currency)
+    Item(_)
+    | Reputation
+    | TradeskillExperience
+    | TradeskillGrant
+    | AccountCurrency
+    | RotationEssence
+    | Unread(_) -> False
+  }
+}
+
 /// The type number of a reward the server does not read, for the log line that names it.
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {

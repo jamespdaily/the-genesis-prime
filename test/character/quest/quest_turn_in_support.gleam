@@ -55,6 +55,7 @@ pub type Scene {
     level: Int,
     experience: Int,
     credits: Int,
+    other_currencies: List(store.HeldCurrency),
     reputations: List(store.HeldReputation),
     picture: shown.Picture,
     proficiencies: Int,
@@ -79,6 +80,7 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     level: 1,
     experience: 0,
     credits: 0,
+    other_currencies: [],
     reputations: [],
     picture: quest_walker_support.walker(gap: 1.0, alive: True, hostile: False),
     proficiencies: 0,
@@ -120,6 +122,21 @@ pub fn credits(total total: Int) -> Currencies {
   vendor_support.credits(total:)
 }
 
+/// The currencies the scene's player holds: the credits and the other currencies.
+pub fn held_currencies(scene scene: Scene) -> Currencies {
+  list.fold(
+    scene.other_currencies,
+    credits(total: scene.credits),
+    fn(held, row) {
+      currency.with_amount(
+        currencies: held,
+        currency_type_id: row.currency_type_id,
+        total: row.amount,
+      )
+    },
+  )
+}
+
 /// The 0x35D the scene's player sends.
 pub fn body(scene scene: Scene) -> BitArray {
   let assert Ok(body) =
@@ -144,7 +161,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
     progress: Progress(experience: scene.experience, level: scene.level),
-    currencies: credits(total: scene.credits),
+    currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     item_proficiencies: scene.proficiencies,
     tables:,
@@ -258,7 +275,7 @@ pub fn server_taken(
     quest_id: scene.quest_id,
     asker: asker(scene:),
     progress: Progress(experience: scene.experience, level: scene.level),
-    currencies: credits(total: scene.credits),
+    currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     item_proficiencies: scene.proficiencies,
     tables:,

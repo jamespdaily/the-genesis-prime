@@ -2410,3 +2410,8 @@ Creature2	13623	the Skeech Hut: an ungated activate spell, cast time 2000 ms	que
 Creature2	24251	Exile Mine: no questAnim column, prerequisiteIdAnimState 29979 (type 6 on quests 5595 or 5593)	objective_link_test, cast_activate_test
 Quest2	5593	Exile Mine quest: Prerequisite 29979 slot 1 reads its state	objective_link_test, cast_activate_test
 Quest2	5595	Exile Mine quest: Prerequisite 29979 slot 0 reads its state	objective_link_test, cast_activate_test
+Quest2	7980	quest rewarding 150 Renown (Quest2Reward type 3, currency 2)	quest_currency_reward_test
+Quest2	9741	quest rewarding 10 Elder Gems (type 3, currency 3)	quest_currency_reward_test
+Quest2	7282	quest rewarding 10 Crafting Vouchers (type 3, currency 4)	quest_currency_reward_test
+Quest2	9760	quest rewarding 25 Shades Eve currency (type 3, currency 6)	quest_currency_reward_test
+Quest2	9758	quest rewarding 10 Winterfest currency (type 3, currency 9)	quest_currency_reward_test
