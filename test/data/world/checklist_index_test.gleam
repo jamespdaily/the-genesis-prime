@@ -23,7 +23,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/checklist_index.{Candidate}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
-import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -34,6 +33,7 @@ import simplifile
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/quest_support
 import tools/owned_test
 import unitest
 
@@ -410,19 +410,6 @@ fn measure_spawns_of(creature creature: Int) -> List(Int) {
   })
 }
 
-/// The count of the checklist objective at the slot of the quest.
-fn count_at(
-  tables tables: table_store.Tables,
-  quest quest: Int,
-  slot slot: Int,
-) -> Int {
-  let assert Ok(row) = quest_row.quest_of(tables:, id: quest)
-    as "the fixture holds the quest"
-  let assert [objective, ..] = list.drop(row.objectives, slot)
-    as "the quest has the slot"
-  objective.count
-}
-
 pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their_checklists_count_test() -> Nil {
   use <- owned_test.run(60_000)
   // The measure's world data holds 12 spawns of Creature2 26016, the Signal Flares that
@@ -456,7 +443,8 @@ pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their
         }
       assert set.size(set.from_list(held)) == spawns
         as { "the " <> name <> " hold distinct indexes" }
-      assert set.size(set.from_list(held)) >= count_at(tables:, quest:, slot:)
+      assert set.size(set.from_list(held))
+        >= quest_support.objective_at(tables:, quest_id: quest, index: slot).count
         as { "the " <> name <> " reach the count of their objective" }
     },
   )

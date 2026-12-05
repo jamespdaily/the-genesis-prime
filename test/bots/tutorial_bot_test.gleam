@@ -3021,14 +3021,9 @@ fn cast_ids_of(frames frames: List(Frame)) -> List(Int) {
 
 /// The client cast ids of the activate presses (0x0097) at the unit, in order.
 fn presses_at(sent sent: List(Frame), unit unit: Int) -> List(Int) {
-  cast_ids_of(
-    frames: list.filter(sent, fn(frame) {
-      case cast_activate.decode(frame.body) {
-        Ok(press) -> frame.message_id == 0x0097 && press.target_unit_id == unit
-        Error(..) -> False
-      }
-    }),
-  )
+  activations_in(sent:)
+  |> list.filter(fn(press) { press.target_unit_id == unit })
+  |> list.map(fn(press) { press.client_cast_id })
 }
 
 pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
