@@ -11,7 +11,7 @@
 ////   Prerequisite 30178 (type 204, the client's duel state: set by 0x895, cleared by 0x894)
 ////   and 37806 (type 269, the Healthy Gaming state of 0x4DA: refused only while it is 2).
 ////   Spell4 49882 holds the same prerequisite and group 169.
-//// - Spell4 8568 (GameFormula 777), another Teleport spell no recall button casts, holds the
+//// - Spell4 8568 (GameFormula 777), the Recall Ability item's Teleport spell, holds the
 ////   group 168 too, so it shares the bind recall's cooldown. A cooldown is not saved at
 ////   logout: the server saves no spell cooldown, so a recall on cooldown is ready again after a
 ////   new login.
