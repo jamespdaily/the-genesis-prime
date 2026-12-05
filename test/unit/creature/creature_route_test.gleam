@@ -43,7 +43,6 @@ import support/connection_rule_support as support
 import support/creature_news_support
 import support/game_connection_support
 import support/map_spawn_support
-import support/place_support
 import support/route_walk_support as route_support
 import support/simple_unit_support
 import tools/owned_test
@@ -533,11 +532,6 @@ type Row {
   )
 }
 
-/// A place at x and z on the ground of the creature tests' world.
-fn spot(x x: Float, z z: Float) -> start_place.Place {
-  place_support.at(world_id: 3460, world_zone_id: 6009, x:, y: 0.0, z:)
-}
-
 /// The news that show a creature of unit `unit_id` that walks no route: its create alone, as its process sends it.
 fn created(unit_id unit_id: Int) -> List(PeerNews) {
   let #(_, taken) =
@@ -631,12 +625,12 @@ fn left_out_row(
   )
 }
 
-/// A run of 100 from the origin along x to 50 and then along z to 50, at 10 units a second from `started_ms`.
+/// A run of 100 from the origin along x through 30 and 80 to 100, at 10 units a second from `started_ms`.
 fn a_run(started_ms started_ms: Int) -> creature_path.Path {
   creature_path.Running(
-    from: spot(x: 0.0, z: 0.0),
-    via: [spot(x: 50.0, z: 0.0)],
-    to: spot(x: 50.0, z: 50.0),
+    from: route_support.at(0.0),
+    via: [route_support.at(30.0), route_support.at(80.0)],
+    to: route_support.at(100.0),
     started_ms:,
     speed: 10.0,
   )
@@ -645,8 +639,8 @@ fn a_run(started_ms started_ms: Int) -> creature_path.Path {
 /// A throw through x = 0, 10 and 20 at 1,000, 2,000 and 3,000 ms.
 fn the_throw() -> creature_path.Path {
   creature_path.Timed(
-    first: #(1000, spot(x: 0.0, z: 0.0)),
-    rest: [#(2000, spot(x: 10.0, z: 0.0)), #(3000, spot(x: 20.0, z: 0.0))],
+    first: #(1000, route_support.at(0.0)),
+    rest: [#(2000, route_support.at(10.0)), #(3000, route_support.at(20.0))],
     turned_to: None,
   )
 }
@@ -691,7 +685,7 @@ fn rows() -> List(Row) {
       framed: [
         Runs(
           time_ms: 7000,
-          points: [#(50.0, 0.0, 10.0), #(50.0, 0.0, 50.0)],
+          points: [#(60.0, 0.0, 0.0), #(80.0, 0.0, 0.0), #(100.0, 0.0, 0.0)],
           speed: 10.0,
         ),
       ],
@@ -703,7 +697,12 @@ fn rows() -> List(Row) {
       framed: [
         Runs(
           time_ms: 9000,
-          points: [#(0.0, 0.0, 0.0), #(50.0, 0.0, 0.0), #(50.0, 0.0, 50.0)],
+          points: [
+            #(0.0, 0.0, 0.0),
+            #(30.0, 0.0, 0.0),
+            #(80.0, 0.0, 0.0),
+            #(100.0, 0.0, 0.0),
+          ],
           speed: 10.0,
         ),
       ],
@@ -768,7 +767,7 @@ fn rows() -> List(Row) {
           PeerNews(
             unit_id: 8,
             news: unit_news.CreaturePlaced(
-              place: spot(x: 50.0, z: 20.0),
+              place: route_support.at(50.0),
               at_ms: 3000,
             ),
           ),

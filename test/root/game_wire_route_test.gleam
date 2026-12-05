@@ -388,6 +388,18 @@ pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test()
     message_id: terrain_loaded.message_id,
     body: loaded,
   )
+  // The stay's first 0xF2 writes the creature's walk again from where its route holds it now. The driven clock has not
+  // moved since the first walk, so it is the same walk.
+  let #(again, have) =
+    await_settled(
+      time:,
+      game: player,
+      have:,
+      what: "the creature's walk again at the first 0xF2",
+      found: fn(frames) { walks_of(frames:, unit:) != [] },
+    )
+  assert walks_of(frames: again, unit:) == [first_walk]
+    as "the first 0xF2 writes the walk of the route once, from the route's time now"
   // The creature starts at its spawn point and walks back along its route: 60 s on it has walked 30 units.
   driven_time.advance(time:, ms: 60_000)
   let walked_x =
