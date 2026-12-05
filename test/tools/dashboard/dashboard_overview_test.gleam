@@ -7,6 +7,7 @@
 //// server is bad, a starting one warns); the words and roles are written out
 //// in each row.
 
+import genesis_prime/platform/health/report as health_report
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -14,8 +15,8 @@ import lustre/element
 import tools/dashboard/dashboard_reading_support as support
 import tools/dashboard/host_reading.{
   type Reading, Database, Fresh, LiveLockClient, LiveLockGone, LiveLockOwnerless,
-  LiveLockRun, MachineDown, Reading, Server, UpdateLockFree, UpdateLockGone,
-  UpdateLockOwnerless, UpdateLockRun, Updater,
+  LiveLockRun, MachineDown, Never, Reading, Server, Stale, UpdateLockFree,
+  UpdateLockGone, UpdateLockOwnerless, UpdateLockRun, Updater,
 }
 import tools/dashboard/overview.{Model}
 import tools/owned_test
@@ -84,6 +85,17 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
     )
   }
   let live = fn(lock) { Reading(..fresh(), live_lock: Fresh(lock, at)) }
+  let health = support.healthy_health()
+  let with_health = fn(report) {
+    Reading(..fresh(), health: Fresh(support.shown_health(report), at))
+  }
+  let busy = fn(share) {
+    with_health(health_report.Report(..health, busy_share: share))
+  }
+  let uptime = fn(uptime_ms) {
+    with_health(health_report.Report(..health, uptime_ms:))
+  }
+  let counts = fn(log) { with_health(health_report.Report(..health, log:)) }
   let cases = [
     Case(
       name: "the server runs: its revision and address are shown",
@@ -286,6 +298,126 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       role: "role-bad",
       absent: [],
     ),
+    Case(
+      name: "a busy share of 0.123 is 12.3 percent, a measurement",
+      reading: busy(Some(0.123)),
+      fact: "Busy share",
+      words: [">12.3 %<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a busy share of 0.0 is 0.0 percent",
+      reading: busy(Some(0.0)),
+      fact: "Busy share",
+      words: [">0.0 %<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a busy share of 1.0 is 100.0 percent",
+      reading: busy(Some(1.0)),
+      fact: "Busy share",
+      words: [">100.0 %<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "123456789 bytes of memory are 117.7 MiB",
+      reading: fresh(),
+      fact: "Memory",
+      words: [">117.7 MiB<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "1234 processes are a count",
+      reading: fresh(),
+      fact: "Processes",
+      words: [">1234<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "3 warnings are a count",
+      reading: fresh(),
+      fact: "Warnings",
+      words: [">3<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "1 error is a count",
+      reading: fresh(),
+      fact: "Errors",
+      words: [">1<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "no critical lines is a count of 0",
+      reading: fresh(),
+      fact: "Critical or worse",
+      words: [">0<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "5000 ms of uptime is 5 s",
+      reading: uptime(5000),
+      fact: "Uptime",
+      words: [">5 s<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "180000 ms of uptime is 3 min",
+      reading: uptime(180_000),
+      fact: "Uptime",
+      words: [">3 min<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "500000000 ms of uptime is 138 h",
+      reading: uptime(500_000_000),
+      fact: "Uptime",
+      words: [">138 h<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a first report has no busy share yet",
+      reading: busy(None),
+      fact: "Busy share",
+      words: [">no sample yet<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "a report with no log counts says so for warnings",
+      reading: counts(None),
+      fact: "Warnings",
+      words: [">not counted<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "a report with no log counts says so for errors",
+      reading: counts(None),
+      fact: "Errors",
+      words: [">not counted<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "a report with no log counts says so for critical or worse",
+      reading: counts(None),
+      fact: "Critical or worse",
+      words: [">not counted<"],
+      role: "role-idle",
+      absent: [],
+    ),
   ]
   list.each(cases, fn(row) {
     let found = fact(html_of(row.reading), row.fact)
@@ -312,5 +444,91 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       },
     )
     assert !string.contains(found, "stale") as { row.name <> ": a fresh fact" }
+  })
+}
+
+pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_says_so_test() -> Nil {
+  use <- owned_test.run(5000)
+  let health = support.shown_health(support.healthy_health())
+  // Each fact of the card with the value the healthy report gives it.
+  let values = [
+    #("Busy share", "12.3 %"),
+    #("Memory", "117.7 MiB"),
+    #("Processes", "1234"),
+    #("Warnings", "3"),
+    #("Errors", "1"),
+    #("Critical or worse", "0"),
+    #("Uptime", "1 min"),
+  ]
+  let read_ms = 1000
+  let composed_ms = 18_000
+  let reading = fn(health) {
+    Reading(
+      ..support.every_fact(
+        composed_ms:,
+        freshness: support.AllFresh(read_ms: composed_ms),
+      ),
+      health:,
+    )
+  }
+  let folder = "2026-12-05-102458-play-b0ad5aa"
+  let rows = [
+    #(
+      "the report has not changed for 17 s: the values are kept, dimmed, with the age and why",
+      reading(Stale(health, host_reading.Unchanged, read_ms)),
+      ["stale 17 s", "the report has not changed for 17 s"],
+      True,
+    ),
+    #(
+      "the state script failed: the same values with its reason",
+      reading(Stale(
+        health,
+        host_reading.ReadFailed("the state script exited with status 1"),
+        read_ms,
+      )),
+      ["stale 17 s", "the state script exited with status 1"],
+      True,
+    ),
+    #(
+      "no report was ever read: each fact says why",
+      reading(Never("no health.rec in " <> folder)),
+      ["No reading: no health.rec in " <> folder],
+      False,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, reading, words, has_value) = row
+    let html = html_of(reading)
+    list.each(values, fn(named) {
+      let found = fact(html, named.0)
+      list.each(words, fn(word) {
+        assert string.contains(found, word)
+          as { name <> ": " <> named.0 <> ": " <> word }
+      })
+      case has_value {
+        True -> {
+          assert string.contains(found, ">" <> named.1 <> "<")
+            as { name <> ": " <> named.0 <> " keeps " <> named.1 }
+          assert string.contains(found, "fact stale")
+            as { name <> ": " <> named.0 <> " is dimmed" }
+        }
+        False -> {
+          assert !string.contains(found, "role-")
+            as { name <> ": " <> named.0 <> " shows no value" }
+          assert !string.contains(found, "stale")
+            as { name <> ": " <> named.0 <> " is not dimmed" }
+        }
+      }
+    })
+  })
+
+  // No reading at all: the Health card says so, beside the four others.
+  let html = element.to_string(overview.view(Model(reading: None)))
+  let assert [_, ..cards] = string.split(html, "<div class=\"card\">")
+    as "the view holds no card"
+  assert list.length(cards) == 5 as "five cards"
+  assert list.any(cards, string.contains(_, ">Health<")) as "a Health card"
+  list.each(cards, fn(card) {
+    assert string.contains(card, "No reading yet") as card
   })
 }
