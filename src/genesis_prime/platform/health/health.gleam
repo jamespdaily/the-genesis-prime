@@ -6,7 +6,7 @@
 //// exception to one owner for each piece of state, which Jim approved on 2026-12-05).
 
 import genesis_prime/platform/health/coverage.{
-  type Known, type LoggerView, Known,
+  type Known, type LoggerView, Filter, Known,
 }
 import genesis_prime/platform/health/report.{type Counts, type Reading}
 import genesis_prime/platform/step/runtime
@@ -57,9 +57,33 @@ pub fn new_counters() -> Counters
 @external(erlang, "genesis_prime_health_ffi", "handler_id")
 pub fn handler_id() -> Atom
 
-/// The filters the real server puts on the logger (`start` adds them).
+/// The filters the real server puts on the logger, which cannot stop a warning: OTP's progress
+/// filter stops progress reports and returns `ignore` for every other event
+/// (`logger_filters.erl:197-200`), and `without_mailboxes` returns the event, edited or not
+/// (`genesis_prime_step_runtime_ffi.erl:34-40`). `start` adds both
+/// (`genesis_prime_step_runtime_ffi.erl:13-31`). A filter is known by its function and its
+/// arguments, not by its id, so a renamed `without_mailboxes` is no longer known and the
+/// report's `log` is null.
 pub fn production_known() -> Known {
-  Known(primary: [], handler: [])
+  Known(
+    primary: [
+      Filter(
+        id: "progress_reports",
+        module: "logger_filters",
+        name: "progress",
+        arity: 2,
+        args: "stop",
+      ),
+      Filter(
+        id: "crash_report_mailboxes",
+        module: "genesis_prime_step_runtime_ffi",
+        name: "without_mailboxes",
+        arity: 2,
+        args: "no_extra",
+      ),
+    ],
+    handler: [],
+  )
 }
 
 /// The runtime's scheduler reading.
@@ -67,7 +91,8 @@ pub fn production_known() -> Known {
 pub fn production_sample() -> Reading
 
 /// Asks the timer for a `Tick` to `subject` after `delay_ms`.
-pub fn production_schedule(_subject: Subject(Tick), _delay_ms: Int) -> Nil {
+pub fn production_schedule(subject: Subject(Tick), delay_ms: Int) -> Nil {
+  let _timer = process.send_after(subject, delay_ms, Tick)
   Nil
 }
 
