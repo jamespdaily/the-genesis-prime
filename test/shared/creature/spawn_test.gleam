@@ -3552,17 +3552,12 @@ fn beast_above(
   x x: Float,
   above above: Float,
 ) -> Row {
-  spawn.Row(
-    ..spawn_support.beast_row(number:),
-    x:,
-    y: under(ground:, x:) +. above,
-    z: 10.0,
-  )
+  beast_row_at(number:, x:, y: under(ground:, x:) +. above)
 }
 
 /// A Battle Beast row at `x`, z = 10, at the height `y` itself, for the rows whose distance to another unit is
 /// the point (the ground's height is only about 2, so a row at `y` of 0 to 2.01 is within 2 of it).
-fn beast_at(number number: Int, x x: Float, y y: Float) -> Row {
+fn beast_row_at(number number: Int, x x: Float, y y: Float) -> Row {
   spawn.Row(..spawn_support.beast_row(number:), x:, y:, z: 10.0)
 }
 
@@ -3602,14 +3597,14 @@ pub fn a_prop_placed_creature_and_a_creature_over_another_started_unit_keep_thei
   // The edges of the guess, each creature over a unit that stands exactly 0.1 below it, exactly 2.0 below it,
   // exactly 0.5 along from it, and 2.01 below it (past the 2.0).
   let edges = [
-    beast_at(number: 11, x: 600.0, y: 0.0),
-    beast_at(number: 12, x: 600.0, y: 0.1),
-    beast_at(number: 13, x: 700.0, y: 0.0),
-    beast_at(number: 14, x: 700.0, y: 2.0),
-    beast_at(number: 15, x: 800.0, y: 0.0),
-    beast_at(number: 16, x: 800.5, y: 1.0),
-    beast_at(number: 17, x: 900.0, y: 0.0),
-    beast_at(number: 18, x: 900.0, y: 2.01),
+    beast_row_at(number: 11, x: 600.0, y: 0.0),
+    beast_row_at(number: 12, x: 600.0, y: 0.1),
+    beast_row_at(number: 13, x: 700.0, y: 0.0),
+    beast_row_at(number: 14, x: 700.0, y: 2.0),
+    beast_row_at(number: 15, x: 800.0, y: 0.0),
+    beast_row_at(number: 16, x: 800.5, y: 1.0),
+    beast_row_at(number: 17, x: 900.0, y: 0.0),
+    beast_row_at(number: 18, x: 900.0, y: 2.01),
   ]
   assert list.all(edges, fn(row) {
     float.absolute_value(row.y -. under(ground:, x: row.x)) <=. 2.0
