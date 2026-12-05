@@ -1299,6 +1299,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       credited:,
       credits_held: 0,
       credits_after: 0,
+      currencies: [],
       placed: [],
       gains: [],
     )

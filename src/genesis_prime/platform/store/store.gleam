@@ -386,6 +386,13 @@ pub type HeldCurrency {
   HeldCurrency(currency_type_id: Int, amount: Int)
 }
 
+/// One currency a turn-in changes: the currency type (`HeldCurrency`'s), the amount the
+/// rule read as held (the fence: the store changes it only while the character holds exactly
+/// that, a missing row reading as 0) and the amount after the reward.
+pub type CurrencyChange {
+  CurrencyChange(currency_type_id: Int, held: Int, after: Int)
+}
+
 /// A character's standing with one faction, as the character_reputation table keeps it: the
 /// client's Faction2 id (14 bits, 1 or more) and the standing as the client holds it, a
 /// 32-bit float. A faction with no row stands at the start value
@@ -687,9 +694,10 @@ pub type ItemsRequest {
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
-  /// made as `BuyFromVendor` does it, in one transaction, with each standing of
-  /// `reputations` set to its value (the totals after the turn-in's gains). Answered by
-  /// `TurnedIn` with the credits held after and the rows made.
+  /// made as `BuyFromVendor` does it, in one transaction, with each currency of `currencies`
+  /// set to its `after` only while the character holds exactly its `held` (as `SetCurrency`
+  /// does) and each standing of `reputations` set to its value (the totals after the
+  /// turn-in's gains). Answered by `TurnedIn` with the credits held after and the rows made.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,
@@ -703,6 +711,7 @@ pub type ItemsRequest {
     action_sets: ActionSets,
     credits_held: Int,
     credits_after: Int,
+    currencies: List(CurrencyChange),
     placed: List(Placed),
     reputations: List(HeldReputation),
   )

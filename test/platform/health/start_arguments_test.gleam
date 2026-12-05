@@ -7,10 +7,12 @@
 
 import genesis_prime
 import genesis_prime/platform/health/health
+import genesis_prime/platform/health/tree
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/driven_time
+import support/factory_support
 import support/login_support
 import tools/owned_test
 
@@ -43,6 +45,8 @@ pub fn the_health_setting_is_none_when_the_record_directory_is_unset_or_empty_an
     shutdown_ms:,
     sample:,
     schedule:,
+    supervisors:,
+    count_bound_ms:,
     ..,
   )) = set.health
     as "a folder gives the health report's settings"
@@ -59,4 +63,28 @@ pub fn the_health_setting_is_none_when_the_record_directory_is_unset_or_empty_an
   assert genesis_prime.with_health(settings:, read: list.key_find([], _)).health
     == None
     as "the server's own settings carry no health report"
+
+  // The row of the watched supervisors: the five report keys in the report's order, each leading
+  // to the process that holds the setting's own name. A process holds each name (of whatever
+  // kind), and the world's registry holds its own name, which is not among the five.
+  let world = settings.world
+  let holders = [
+    factory_support.hold(settings.store),
+    factory_support.hold(settings.writers),
+    factory_support.hold(world.creature_supervisor),
+    factory_support.hold(world.unit_supervisor),
+    factory_support.hold(world.map_supervisor),
+  ]
+  let registry = factory_support.hold(world.maps)
+  assert list.map(supervisors, fn(watched) { watched.key })
+    == [tree.Store, tree.Writers, tree.Creatures, tree.Units, tree.Maps]
+    as "the watched report keys are store, writers, creatures, units and maps, in that order"
+  assert list.map(supervisors, fn(watched) { watched.find() })
+    == list.map(holders, Ok)
+    as "each key leads to the process holding the setting's name, in the same order"
+  assert !list.any(supervisors, fn(watched) { watched.find() == Ok(registry) })
+    as "the registry of the maps is not one of the five"
+  assert count_bound_ms == 200 as "the bound of a count call is 200 ms"
+  assert count_bound_ms * list.length(supervisors) < period_ms
+    as "the bound times the names is under the period"
 }

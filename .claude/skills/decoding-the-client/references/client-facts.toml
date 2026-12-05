@@ -11754,7 +11754,7 @@ name = "BindPointClick"
 statement = "The click handler of interaction kind 44 (CraftingStation). It looks up the unit the game holds for kind 44; when the unit's creature record word 0x44 is 0 it returns 3. Otherwise it raises the UI event InvokeCraftingWindow with the unit's id, which opens the crafting window on the client, then calls SetInteraction with the unit's id and kind 44."
 proof = "client_trace of 0x1403a0d80, the function 0x14039d880 jumps to (saved C 2580df99bb1ce2aa): a map lookup at the game's offset 0x66c8 for key 0x2c, FindUnit, the test `*(*(unit + 0x18) + 0x44) == 0` returns 3, then FUN_14039e400, RaiseUiEvent with the name InvokeCraftingWindow and the unit's id (call at 0x1403a0e3c), then FUN_1403a71f0 (SetInteraction, record opcode.0x7ea) with the unit's id and 0x2c (call at 0x1403a0e51). The handler is the jump at 0x14039d880, entry 44 of the kind table 0x140c48150 (record 0x140c48150)."
 grade = "fairly sure"
-gap = "That word 0x44 is Creature2.tradeSkillIdStation is matched by meaning, not by FillCreatureInfoBase's offsets. Whether the SetInteraction call sends 0x7ea (its fourth argument) is not shown by the decompile."
+gap = "Word 0x44 is Creature2.tradeSkillIdStation: FillCreatureInfoBase 0x1404852b0 copies row word 0x1e (offset 120) into record word 0x11 (record Creature2.tradeSkillIdTrainer). Whether the SetInteraction call sends 0x7ea (its fourth argument) is not shown by the decompile."
 name = "CraftingStationClick"
 
 ["0x14047a060"]
@@ -14699,7 +14699,7 @@ gap = "That no floater shows for state 3 is read from the floater's condition (s
 statement = "DialogCompleteQuest: sends 0x35d with the response's quest and reward id unchanged, with no state, distance or reward check. Before sending it refuses, with GenericError 'Profession not known: %s' (text 60109), a quest whose fixed rewards include a TradeSkillXp row for a tradeskill the player has not learned. It stores the receiver's completion line (the per-creature override or Quest2.localizedTextIdReceiverSayCompleted) as the say text and leaves the dialog open in state 3, until 0x35c state 3 for the quest, 0x358, the per-frame check failing or Esc."
 proof = "query.py disassemble 0x140557000: 0x1405570c4 cmp [rax+8],4; 0x1405570e4 TradeskillTier; 0x140557144 / 0x140557160 the player's list at game+0x1698; 0x140557169 call 0x1405be150; 0x1405572ce mov edx,0xeacd; 0x14055719e..0x1405571f5 the say text; 0x14055722f SendWorldMessage 0x35d. UpdateGame 0x1403e85d0 line 128. UI/Dialog/Dialog.lua 247-281, 763-765."
 grade = "fairly sure"
-gap = "What fills the tradeskill map at DAT_140c65b90+0x10 is not read."
+gap = "The map holds every Tradeskill row (record 0x1405bcf90), so the refusal falls on any fixed TradeSkillXp row whose TradeskillTier row exists and names a tradeskill the player has no active entry of. A TradeSkillXp row among the choices is never tested (record Quest2Reward.quest2RewardTypeId.4). The run from the say text to the send was read from the listing, not traced live."
 name = "DialogCompleteQuest"
 
 ["0x140554c30"]
@@ -18937,7 +18937,7 @@ name = "GetTradeskillTierRow"
 statement = "Message 0x856 (LoadProfessions): each 0x3c-byte profession record sets the tradeskill entry's word 8 = record word 0 (tradeskill id), word 0x50 = record word 4 (XP), word 0xc = record word 8 & 1 (active), and word 0x54 = the number of leading tiers whose requiredXp (TradeskillTier offset 0xc) is at most the XP. Tier 1 rows have requiredXp 0, so a learned tradeskill measures tier 1 or more. The server sets the measured tier only through the XP it sends."
 proof = "Saved C 0x1405e4cd0.c (2580df99bb1ce2aa): the handler writes entry +8, +0x50, +0xc, and counts entries of the tier map DAT_140c65b90 (count +0xc, entries 0x30 apart from +0x20) whose threshold <= XP into +0x54. Reader 0x1400a3900 / record reader 0x1400a3850: five 32-bit fields then 0x28 bytes. Saved C 0x1405bcf90.c (8eb22adb6de47956): fills a tier map from TradeskillTier, piVar30[(tier-1)*0xc+8] = row offset 0xc (requiredXp), highest tier kept at +0xc."
 grade = "fairly sure"
-gap = "That DAT_140c65b90 is the map 0x1405bcf90 fills is inferred from the matching layout; 0x1405bcf90's only caller 0x1405be7d0 is not traced. Whether the map is per tradeskill or shared is not read."
+gap = "The map is per tradeskill and is the one 0x1405bcf90 fills (record 0x1405bcf90). Not read: what the record's words 0xc to 0x40 (the message's words 3 to 14, which 0x1405e52f0 copies) mean."
 
 ["Prerequisite.prerequisiteTypeId.61"]
 statement = "Prerequisite type 61 ('Path mission count is incorrect', text 114976): the number of completed missions in PathEpisode objectId (the current episode when objectId is 0), compared with value by the comparison (1 to 6 as ComparePrerequisiteValue). Missions whose PathMission.pathMissionFlags (offset 0x34) has bit 0x40 are not counted. With no path object or no such episode the count is 0. Quest2 accept content: 6 quests; (4, 6) 3 and (4, 10) 3; objectIds 13 (Soldier episode) and 16 (Scientist episode), both world 22, zone 483; each row also holds a type 11 condition."
@@ -19190,3 +19190,101 @@ proof = "Saved C 0x140505820.c (8eb22adb6de47956): FUN_1401e87e0 (looks up 'Acco
 grade = "fairly sure"
 gap = "Read from the saved C, not instruction by instruction."
 name = "AccountCurrencyIconName"
+
+["opcode.0x860"]
+statement = "Message 0x860, world server to client: one tradeskill's state. Body: one 60-byte profession record, the same as each record of the login list 0x856: the tradeskill id, the XP, an active flag (bit 0), two more 32-bit words, each 32 bits, then 40 bytes taken raw. The client finds the character's entry for that tradeskill, or creates one at XP 0 and not active, and overwrites its id, XP, active flag and the twelve words after them. After login it is the only message that sets a tradeskill's XP or active flag, so it is the message that tells the client a tradeskill was learned, dropped or gained XP (record 0x1405e52f0 has the effects)."
+proof = "Reader 0x1400a3850 (saved C 8eb22adb6de47956): five 32-bit reads then ReadBytesAsBits of 0x28 bytes; registered at 0x14006c290 line 1030 with a 60-byte record; the 0x856 reader 0x1400a3900 calls it once per record. HandleWorldMessage 0x1403ec6a0 jump table 0x1403f1344 entry 0x860-97 is the case 0x1403ec945 (scratch cases.py), which calls 0x1405e52f0 with game+0x1698. The other cases that reach game+0x1698 (0x85f 0x1403b6760, 0x85e 0x1405e5760, 0x84c 0x1405e57f0, 0x853 0x1405e6690, 0x854 0x1405e6830) write no XP or active flag."
+grade = "fairly sure"
+gap = "The meaning of record words 3 and 4 and of the 40 raw bytes is not read. No recording holds an 0x860, so the field order is from the reader alone."
+
+["0x1405e52f0"]
+statement = "Applies message 0x860 to the character's tradeskill list. It stores the id, the XP exactly as sent (no clamp to any table limit) and the active flag, then measures the tier: the count of the tradeskill's leading tiers whose requiredXp is at most the XP, stopping at the highest tier. With no Tradeskill row for the id it stops there and raises no event. With a player present: when the active flag changed it writes a chat line 'Profession learned: %s' (text 60108, flag was off) or 'Profession dropped: %s' (text 215978, flag was on) with the tradeskill's name, raises TradeSkillFloater with that line and, when now active, starts the Tradeskill row's tutorial and, unless the tradeskill has flag 2 (harvesting) or is 22 (Runecrafting), raises TradeSkills_Learned with the id. When the XP changed it writes a line from text 196978 with the change (new minus old) and the name. When the tier changed it writes a line from text 196979 with the name and the tier, adds every TradeskillSchematic2 row of the tradeskill to the entry's schematic list, and learns each such row with flags bit 0 and a tier at most the new one that is not learned yet (as message 0x85f does). It ends with ProfessionUpdated unless the id is 22. en-US.bin holds no text for 196978 or 196979, so those two lines show no words in English."
+proof = "Saved C 0x1405e52f0.c (hash e9b6b6af37d00314) lines 27-46 the copies (entry +8 id, +0x50 XP, +0xc word 2 & 1, +0x10..+0x3c words 3-14), 47-65 the tier count over the record's tier entries 0x30 apart from +0x20 up to the count at +0xc, 66 the player test (game+0x78), 118-155 the TradeskillSchematic2 walk (row word 2 tradeSkillId, word 7 tier, word 8 flags bit 0; 0x140003460 append, 0x1405e5900 learn). Listing: 0x1405e53f9 mov edx,0xeacc; 0x1405e53fe mov eax,0x34baa; cmovne; 0x1405e540e mov edx,[rsi+4] (Tradeskill name); 0x1405e54be test byte [rsi+0x10],2; 0x1405e54c7 cmp r9d,0x16; 0x1405e5506 mov edx,0x2fd72; 0x1405e5527 sub r8d,ebp; 0x1405e559e the 0x2fd73 line. client_files.py text 60108 215978 196978 196979: the first two are found, the last two are absent."
+grade = "fairly sure"
+gap = "The chat channel 0x140003890 writes to (its second argument 2) and the entry's schematic list at +0x68 are not named. Whether a server that sends 0x860 with the XP above the top tier's requiredXp shows any error is not read beyond this function: nothing here refuses it."
+name = "UpdateProfession"
+
+["0x1405e4aa0"]
+statement = "Clears the character's tradeskill list: frees every entry with its four lists and sets the count to 0. The login list handler 0x1405e4cd0 calls it first, so each message 0x856 replaces the whole list rather than adding to it."
+proof = "Saved C 0x1405e4aa0.c (hash 8eb22adb6de47956): a loop over param_1[1] entries freeing the lists at +0x78, +0x68, +0x58, +0x40 and the entry (0x14018b900), then param_1[1] = 0. Called at the start of 0x1405e4cd0 (saved C 0x1405e4cd0.c)."
+grade = "fairly sure"
+gap = "Read from the saved C only. Whether the server sends 0x856 more than once a session is not shown by the client."
+name = "ClearProfessions"
+
+["opcode.0x857"]
+statement = "Message 0x857, client to world server: learn a tradeskill. Body: the tradeskill id, 32 bits, then the id of the tradeskill it replaces, 32 bits (0 when the Lua caller gives none). The client sends it only from Lua CraftingLib.LearnTradeskill (record 0x140593db0), which the tradeskill trainer window calls."
+proof = "Writer 0x14007ec70 (saved C 8eb22adb6de47956): two 32-bit writes; registered at 0x14006c290 line 1097. Sender 0x140593db0: SendWorldMessage(game, 0x857, {arg 1, arg 2}). UI/TradeskillTrainer/TradeskillTrainer.lua line 209 CraftingLib.LearnTradeskill(id) and line 225 LearnTradeskill(id, idSwap)."
+grade = "fairly sure"
+gap = "The client reads no reply of its own for 0x857: what the server sends back (an 0x860 with the active flag on for the new tradeskill, and one with it off for a replaced one, is the reading of 0x1405e52f0) has no recording."
+
+["0x140593db0"]
+statement = "Lua CraftingLib.LearnTradeskill(idTradeskill, idReplaced): reads both ids as whole numbers (a missing one is 0), returns without sending when the character already has that tradeskill active, and otherwise sends message 0x857 with the two ids. It tests no trainer, slot count, cooldown or cost."
+proof = "Saved C 0x140593db0.c (hash 8eb22adb6de47956): two calls of 0x1400f26a0 (listing 0x140593dfd xor r8d,r8d, the default 0; 0x140593e0b and 0x140593e20 the calls for arguments 1 and 2), the walk of game+0x1698 testing entry +8 == id and +0xc != 0 then return 0, else SendWorldMessage 0x857 and return 1. Name pair slot 0x140b6ccf0 with the name 0x140b208b8 (scratch luanames.py)."
+grade = "fairly sure"
+gap = "The Lua return value (0 or 1 results, with no value pushed) is not read further; the UI does not use it."
+name = "LuaLearnTradeskill"
+
+["Tradeskill.flags"]
+statement = "Tradeskill.flags bits, as the client tests them: 1 hobby (bIsHobby; a trainer for all tradeskills does not list it), 2 harvesting (bIsHarvesting; becoming active raises no TradeSkills_Learned event), 4 circuit-board crafting (bIsCircuitBoardCrafting; crafting stations, properties and power cores), 8 coordinate crafting (bIsCoordinateCrafting; crafting stations and the coordinate crafting path), 16 auto-learn (bIsAutoLearn; a trainer for all tradeskills does not list it). Rows (13): Weaponsmith 1, Armorer 12, Outfitter 14 and Tailor 21 are 4; Cooking 2 is 9; Mining 13, Survivalist 15 and Relic Hunter 18 are 2; Technologist 16 and Architect 17 are 8; Fishing 19 is 3; Farmer 20 is 19; Runecrafting 22 is 16."
+proof = "GetTradeskillInfo 0x140592910: 0x140592b7a and ebx,1 (bIsHobby), 0x140592c4a bit 0x10 (bIsAutoLearn), 0x140592d0e bit 2 (bIsHarvesting), 0x140592dda bit 4 (bIsCircuitBoardCrafting), 0x140592e9e bit 8 (bIsCoordinateCrafting). GetTrainerTradeskills 0x14065efc0 tests 1 and 0x10; UpdateProfession 0x1405e52f0 at 0x1405e54be tests 2; GetCraftingStationTradeskills 0x14065f3b0 and 0x1403a0e80 test 4 or 8; GetSchematicInfo 0x140599010, CraftItem 0x1405a1970 and 0x1405e47c0 test 8; GetAvailableProperties 0x14059c210, GetAvailablePowerCores 0x14059c630 and 0x1405e5b90 test 4; GetAvailableAdditives 0x14059bc00 and GetTradeskillTalentRespecCost 0x14059aaa0 test 1. The client copies the column into its record by 0x1405bcf90. gleam run -m tools/table_rows -- Tradeskill (13 rows)."
+grade = "fairly sure"
+gap = "What GetAvailableAdditives and GetTradeskillTalentRespecCost do differently for a hobby is not read. No other bit is tested in the functions above; other readers of the record's flags word may exist."
+
+["Tradeskill.localizedTextIdName"]
+statement = "Tradeskill.localizedTextIdName is the tradeskill's display name, used by the reward window, the learned and dropped lines, the refusal 'Profession not known: %s' and CraftingLib.GetTradeskillInfo's strName. Names: 1 Weaponsmith 194385, 2 Cooking 195708, 12 Armorer 200733, 13 Mining 203064, 14 Outfitter 203123, 15 Survivalist 208916, 16 Technologist 213972, 17 Architect 213973, 18 Relic Hunter 213974, 19 Fishing 213975, 20 Farmer 213976, 21 Tailor 266589, 22 Runecrafting 451464. localizedTextIdDescription is the description (strDescription)."
+proof = "0x1405bcf90 copies row word 1 to record +4 and word 2 to +8; readers of record +4: GetRewardData 0x140665c80 (0x1406662b4 and the fixed path), UpdateProfession at 0x1405e540e, DialogCompleteQuest 0x140557000, GetTradeskillInfo 0x140592910. gleam run -m tools/table_rows -- Tradeskill; client_files.py text for the 13 ids."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing; the texts were read in en-US.bin only."
+
+["0x1405bcf90"]
+statement = "Builds the client's tradeskill map from its own tables, once, when the client first finds the map missing: one record per Tradeskill row, keyed by the row id, with the name, description, flags, tutorialId, maxAdditives and the four axis names (not achievementCategoryId). Then, for each TradeskillTier row with a tier from 1 to 10, it fills that tier's entry of its tradeskill's record: requiredXp, learnXp, craftXp, failXp, questXp, itemLevelMin, maxAdditives, achievementCategoryId and relearnCost (not firstCraftXp), and keeps the highest tier. The map is what the completion refusal, the reward window and 0x860 look tradeskills up in, so every Tradeskill row is known."
+proof = "Saved C 0x1405bcf90.c (hash 8eb22adb6de47956) lines 1-208: AllocMemory 0x238 per Tradeskill row; +0 id, +4 name, +8 description, +0x10 flags, +0x14 tutorialId, +0x18 maxAdditives, +0x200..+0x20c axis names; insert keyed by id in param_1+0x10, a duplicate not inserted. Line 209 onward: TradeskillTier rows with tier 0 or >= 0xb skipped; entry 0x30 bytes from +0x20; highest tier at +0xc. Caller 0x1405be7d0 (saved C 8eb22adb6de47956) line 38 FUN_1405bcf90(DAT_140c65b90); 0x1403e68f0 line 207-215 allocates DAT_140c65b90 when 0 and calls 0x1405be7d0. Lookup 0x1405be150 reads DAT_140c65b90+0x10."
+grade = "fairly sure"
+gap = "The tier entry's word that holds -1 and when 0x1403e68f0 first runs (before or after login) are not read."
+name = "BuildTradeskillMap"
+
+["0x1405be150"]
+statement = "Returns the client's tradeskill record for a tradeskill id from the map 0x1405bcf90 builds, or none when the Tradeskill table has no such row."
+proof = "Saved C 0x1405be150.c (hash 8eb22adb6de47956): a tree search of DAT_140c65b90+0x10 with key at node+0x20, value node+0x28, 0 when not found."
+grade = "fairly sure"
+gap = "Read from the saved C only."
+name = "TradeskillById"
+
+["0x1405be210"]
+statement = "The tradeskill XP a TradeSkillXp reward gives: with no TradeskillTier row for the tier id, 0; with an amount of 100, the tier's questXp; otherwise amount x 0.01 x questXp in single precision, truncated to a whole number. The reward window shows it as nXP."
+proof = "Saved C 0x1405be210.c (hash 8eb22adb6de47956): 0x140246480(tier); row +0x1c (TradeskillTier.questXp, offset 28); `if (param_3 != 100)` (float)amount * DAT_140b79d3c * (float)questXp, the constant 0.01f at 0x140b79d3c. Called by GetRewardData at 0x140666cc7; the choice path computes the same inline at 0x1406661de-0x140666215."
+grade = "fairly sure"
+gap = "The server's own award is not shown by the client: this is what the window shows, not what the server must grant."
+name = "TradeskillQuestXp"
+
+["Quest2Reward.quest2RewardTypeId.4"]
+statement = "A TradeSkillXp reward (type 4): objectId is a TradeskillTier id and objectAmount a percent of that tier's questXp. The reward window's entry has idReward, eType 4, strTradeskill (the name of the tier's tradeskill) and nXP (record 0x1405be210); with no tier row or no Tradeskill row there is no entry. The UI draws it with the icon ClientSprites:Icon_ItemMisc_tool_0001 and the text Dialog_TradeskillXPReward (CommDisp_TradeXPReward in the communicator) with nXP and strTradeskill. The completion refusal tests only fixed rows: a type 4 row among the choices is shown and can be chosen with no tradeskill check. The only such row, 2559 (tier 5, Weaponsmith tier 5, amount 100, so 900 XP), belongs to quest 5503, which has no Quest2 row."
+proof = "GetRewardData 0x140665c80: fixed path 0x140666cc7 call 0x1405be210, 0x140666cf1 lea r8 'strTradeskill', 0x140666d30 lea r8 'nXP', 0x140666d4f call 0x1400f06f0; choice path 0x1406661e6 call 0x140246480, 0x1406661bc call 0x1405be150, 0x14066623d 'strTradeskill', 0x14066627c 'nXP'. DialogCompleteQuest 0x140557000 walks the list SplitQuestRewards 0x140551ac0 fills as its third argument, the fixed list (record 0x140551ac0). UI/Dialog/Dialog.lua 365-367 and 440-444, QuestLog/QuestLog.lua 1438, CommDisplay/CommDisplay.lua 450-456. gleam run -m tools/table_rows -- Quest2Reward 2559, TradeskillTier 5, Quest2 5503 (no row)."
+grade = "fairly sure"
+gap = "Read from the listing and the UI Lua, not traced live."
+
+["Quest2Reward.quest2RewardTypeId.5"]
+statement = "A GrantTradeskill reward (type 5): objectId is a Tradeskill id; objectAmount is not read. The reward window's entry has idReward, eType 5 and strTradeskill, the tradeskill's name, and no amount; with no Tradeskill row there is no entry. The UI writes the name as the reward's text with the icon ClientSprites:Icon_ItemMisc_tool_0001 and an empty tooltip. The client runs no check for it at completion. The one row, 3793 (quest 6380, Tailor 21, amount 1), is on a quest no creature gives or receives: no column whose name holds 'quest' in any client table names 6380 other than Quest2Reward.quest2Id; achievement 6698 (Apprentice's Capstone Completion) lists it in a checklist."
+proof = "GetRewardData 0x140665c80: fixed 0x140666d5e cmp ecx,5, 0x140666d63 mov edx,[r15+0xc], call 0x1405be150, else jump 0x140666fdc; choice 0x1406662af / 0x1406662b4 (saved C lines 270-283). UI/Dialog/Dialog.lua 368-370 and 445-449, CommDisplay/CommDisplay.lua 458-463. Table scan (scratch scan.py over ~/.genesis-prime/tables, every type 3 column whose name matches 'quest', value 6380): only Quest2Reward 3793 quest2Id. A scan of every column for 6380 also finds AchievementChecklist 9839 objectId (achievement 6698), Quest2 4649 objective02 (an objective id) and unrelated ids."
+grade = "fairly sure"
+gap = "Quest 6380's title text 245381 is not in en-US.bin, and nothing in the client says how a player got the quest; a server script or a retail record would have to settle it."
+
+["Creature2.tradeSkillIdTrainer"]
+statement = "Creature2.tradeSkillIdTrainer makes a creature a tradeskill trainer: the client copies it into the creature record, and Unit:GetTrainerTradeskills lists, for -1, every tradeskill that is neither a hobby nor auto-learn, for a positive id that one tradeskill, and for 0 nil. 28 rows hold -1 (the Crafting Trainers Thorpe, Oaklee, Trixion, Posca, Cryax, Molli and Craftmaster Tullio) and one holds 17: 31898 Archie the Architect. Creature2.tradeSkillIdStation, copied next to it, is the crafting station's tradeskill."
+proof = "FillCreatureInfoBase 0x1404852b0 (saved C hash 49fd5a78aaad3411) lines 26-28: record word 0xf <- row word 0x1c (trainerClassIdMask, offset 112), word 0x10 <- 0x1d (tradeSkillIdTrainer, offset 116), word 0x11 <- 0x1e (tradeSkillIdStation, offset 120). GetTrainerTradeskills 0x14065efc0 (saved C 8eb22adb6de47956) reads *(unit+0x18)+0x40: 0 returns nil, -1 walks the Tradeskill rows skipping flags 1 and 0x10. Scan (scratch scan.py): tradeSkillIdTrainer -1 on rows 19938 32407 35788 36167 36168 36417 36426 36447 36457 36465 40987 40995 41003 41012 41021 41029 41038 41048 41057 41067 41075 41083 41091 41099 41107 41115 71171 71172, 17 on 31898; names by client_files.py text."
+grade = "fairly sure"
+gap = "That the unit's record at +0x18 is the one FillCreatureInfoBase fills is from the other creature-record facts, not traced here. Which of the 29 creatures are spawned, and where, is not in the client."
+
+["0x14065efc0"]
+statement = "Lua Unit:GetTrainerTradeskills(): for the unit's creature tradeSkillIdTrainer value, nil when the unit is missing or the value is 0; for -1 a list of every tradeskill whose flags have neither hobby (1) nor auto-learn (16); for a positive value that tradeskill. Each entry holds the tradeskill id and its name. The trainer window lists these, skipping hobbies."
+proof = "Saved C 0x14065efc0.c (hash 8eb22adb6de47956) lines 24-60: FindUnit, `*(*(unit+0x18)+0x40) == 0` returns nil, `iVar9 == -1` walks 0x140242cf0 / 0x140242da0 and 0x1405be150 with `(flags & 1) == 0 && (flags & 0x10) == 0`. Slot 0x140c5b408 (scratch luanames.py). UI/TradeskillTrainer/TradeskillTrainer.lua line 64."
+grade = "fairly sure"
+gap = "What a value below -1 gives is not read."
+name = "LuaGetTrainerTradeskills"
+
+["0x140592910"]
+statement = "Lua CraftingLib.GetTradeskillInfo(id): the tradeskill's strName, strDescription, the five flag booleans, nXpMax (the highest tier's requiredXp, or 0 with no tiers), nTierMax, tXpTiers, tAxisNames and, from the character's entry, bIsActive, nXp, eTier, nXpForTier and nXpForNextTier. It clamps nothing: nXp is the XP the server sent. The UI shows nXp against nXpForNextTier; no UI Lua reads nXpMax."
+proof = "Saved C 0x140592910.c (hash 8eb22adb6de47956) and listing: 0x140592ad5 mov r11d,[rdi+8*rax+0x20] (requiredXp of entry highest-1); the flag tests at 0x140592b7a, 0x140592c4a, 0x140592d0e, 0x140592dda, 0x140592e9e. Slot 0x140b6ccd0 (scratch luanames.py). grep nXpMax over ~/.genesis-prime/client-files/UI: only LuaDocData/data.xml line 10372 (marked Deprecated)."
+grade = "fairly sure"
+gap = "Whether retail capped XP at the top tier's requiredXp is a server rule the client does not hold."
+name = "LuaGetTradeskillInfo"
