@@ -64,6 +64,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/recall_spells.{type Recalls}
 import genesis_prime/shared/spell/spell_plan.{type Limits, type Spell, Limits}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -275,6 +276,9 @@ pub type Activations {
     /// with none, or whose id has no BindPoint row, is no bind creature, since the client offers
     /// it no bind (`interaction.kind_4.offer`).
     bind_points: Dict(Int, BindPoint),
+    /// The Spell4 of each Stuck window recall button (GameFormula 971, 972 and 994's
+    /// dataint0), planned among `spells` (`recall_spells`).
+    recalls: Recalls,
   )
 }
 
@@ -295,6 +299,8 @@ pub fn derivation() -> table_store.Derivation {
         NoBindSpellFormula ->
           "the table GameFormula has no row "
           <> int.to_string(bind_spell_formula)
+        NoRecallFormula(formula:) ->
+          "the table GameFormula has no row " <> int.to_string(formula)
         PrerequisiteNotLoaded(error:) -> spell_plan.describe(error:)
         LinkOrItemPrerequisiteNotLoaded(error:) ->
           prerequisite.describe_load_error(error:)
@@ -307,6 +313,7 @@ pub fn derivation() -> table_store.Derivation {
 type BuildError {
   NoDefaultSpellFormula
   NoBindSpellFormula
+  NoRecallFormula(formula: Int)
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
 }
@@ -315,10 +322,10 @@ type BuildError {
 /// dataint0 of GameFormula 971, 972 or 994 for the bind, house and death recalls, or none for
 /// an action the client never sends.
 pub fn recall_spell(
-  activations _activations: Activations,
-  action _action: RecallAction,
+  activations activations: Activations,
+  action action: RecallAction,
 ) -> Result(Int, Nil) {
-  Error(Nil)
+  recall_spells.of_action(recalls: activations.recalls, action:)
 }
 
 /// The activations the tables' load built.
@@ -338,6 +345,10 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.replace_error(NoBindSpellFormula),
+  )
+  use recalls <- result.try(
+    recall_spells.recalls_of(tables:)
+    |> result.map_error(fn(formula) { NoRecallFormula(formula:) }),
   )
   let columns =
     creature2.all(tables)
@@ -398,6 +409,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     default_spell:,
     bind_spell:,
     bind_points: bind_points_of(tables:),
+    recalls:,
   ))
 }
 
@@ -412,7 +424,7 @@ fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
 }
 
 /// The spells an activate cast can name: the default spell and the bind spell (when the tables
-/// hold their GameFormula rows), the spells in a creature's activate columns and the spells an item
+/// hold their GameFormula rows), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
 /// and whose despawn rows the activate cast drops (`drops_despawn`).
 pub fn activated_spell_ids(
@@ -430,12 +442,13 @@ pub fn activated_spell_ids(
   [
     default_spell,
     bind_spell,
-    ..list.append(
+    ..list.flatten([
+      recall_spells.spell_ids(tables:),
       list.flat_map(creature2.all(tables), fn(row) {
         list.map(creature_of(row:).columns, fn(column) { column.spell4_id })
       }),
       item_spell_ids(tables:, sources:),
-    )
+    ])
   ]
   |> list.filter(fn(spell4_id) { spell4_id != 0 })
   |> set.from_list

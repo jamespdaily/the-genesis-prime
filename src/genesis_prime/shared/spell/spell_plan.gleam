@@ -88,6 +88,7 @@ import genesis_prime/shared/spell/equip_spell
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect.{
   type PlannedEffect, PlannedEffect,
 }
@@ -2043,8 +2044,9 @@ pub type RowReading {
   /// A damage row: the area load reads it (genesis_prime/shared/spell/spell_area `damage_row_of`),
   /// and the plan holds it in no list.
   ReadByArea
-  /// An Activate row: the activate plan lists it (genesis_prime/shared/spell/activate), and the
-  /// ability's plan holds it in no list.
+  /// An Activate row, or the Teleport row of a recall spell: the activate plan lists the first
+  /// (genesis_prime/shared/spell/activate) and the recall cast plays the second
+  /// (genesis_prime/unit/cast/cast `recall`), and the ability's plan holds neither in a list.
   ReadByActivation
 }
 
@@ -4749,6 +4751,7 @@ pub fn modifier_of(
     | effect_kind.UnitState
     | effect_kind.NpcExecutionDelay
     | effect_kind.QuestAdvance
+    | effect_kind.Teleport
     | effect_kind.Unread(..) ->
       change_of(tables:, spell4_id:, effect:)
       |> result.map(PropertyChange)
@@ -6050,6 +6053,11 @@ fn kind_reading(
       proxy_reading(tables:, sources:, place:, spell4_id:, effect:)
     effect_kind.Damage -> Ok(ReadByArea)
     effect_kind.Activate -> Ok(ReadByActivation)
+    effect_kind.Teleport ->
+      case recall_spells.plays_teleport(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)
     effect_kind.NpcExecutionDelay -> Ok(delay_reading(reaches:, effect:))
