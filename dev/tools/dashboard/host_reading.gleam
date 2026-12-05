@@ -175,7 +175,7 @@ const stale_after_ms = 6000
 /// server writes it every 5 s and the poller reads every 2 s, so the longest gap
 /// between two changes the dashboard sees is about 7 s; 15 s forgives one missed
 /// write (a gap of about 12 s) and not a second (about 17 s). A guess.
-const health_stale_after_ms = 15_000
+pub const health_stale_after_ms = 15_000
 
 // PARSING ---------------------------------------------------------------------
 

@@ -85,6 +85,7 @@ fn handle(state: State, _tick: Tick) -> actor.Next(State, Tick) {
       memory_bytes:,
       processes:,
       log:,
+      tree: None,
     )
   let written = write(settings.file, current)
   let #(streak, notice) =

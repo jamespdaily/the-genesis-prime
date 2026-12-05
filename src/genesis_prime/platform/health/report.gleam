@@ -3,6 +3,7 @@
 //// file's text back, the busy share of two scheduler readings, and what a run of failed
 //// writes says. Nothing here reads the clock or the disk.
 
+import genesis_prime/platform/health/tree.{type Tree}
 import gleam/bit_array
 import gleam/dict
 import gleam/dynamic/decode
@@ -24,7 +25,8 @@ pub type Counts {
   Counts(warning: Int, error: Int, critical_or_worse: Int)
 }
 
-/// One report. `log` is `None` while the counts cannot be vouched for.
+/// One report. `log` is `None` while the counts cannot be vouched for; `tree` is `None` while
+/// no supervisor is watched.
 pub type Report {
   Report(
     generation: Int,
@@ -34,6 +36,7 @@ pub type Report {
     memory_bytes: Int,
     processes: Int,
     log: Option(Counts),
+    tree: Option(Tree),
   )
 }
 
@@ -57,6 +60,7 @@ pub fn encode(report: Report) -> String {
         ])
       }),
     ),
+    #("tree", json.null()),
   ])
   |> json.to_string
 }
@@ -90,6 +94,7 @@ fn versioned_decoder() -> decode.Decoder(#(Int, Report)) {
       memory_bytes:,
       processes:,
       log:,
+      tree: None,
     ),
   ))
 }

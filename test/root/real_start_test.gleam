@@ -25,9 +25,11 @@
 import data/world/terrain_support
 import envoy
 import genesis_prime/platform/health/report.{type Report}
+import genesis_prime/platform/health/tree.{type Counted}
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bool
+import gleam/dict
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -229,6 +231,18 @@ fn health_report(file file: String) -> option.Option(Report) {
   option.from_result(simplifile.read(file)) |> option.then(report.latest)
 }
 
+/// The counts of the five watched supervisors, in the report's order, when every one of them
+/// answered in this report.
+fn counts_of(report: Report) -> Result(List(Counted), Nil) {
+  use entries <- result.try(option.to_result(report.tree, Nil))
+  list.try_map(tree.all(), fn(key) {
+    case dict.get(entries, key) {
+      Ok(option.Some(counted)) -> Ok(counted)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_start")
@@ -380,6 +394,8 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
     as "the report the wait found"
   assert option.is_some(first.log)
     as "the handler is registered and the logger's filters are the ones the server knows"
+  assert option.is_some(first.tree)
+    as "the report lists the five watched supervisors from its first tick, each counted or null"
   assert first.processes > 0 as "the node runs processes"
   assert first.memory_bytes > 0 as "the node holds memory"
   assert first.uptime_ms >= 0 as "the uptime is a number"
@@ -388,6 +404,36 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
     option.Some(share) -> share >=. 0.0 && share <=. 1.0
   }
     as "the busy share is none or a share from 0.0 to 1.0"
+
+  // The row of the tree: a later report holds the five supervisors answering, the creatures with
+  // children (the spawns are on) and no restart among them.
+  let counted = process.new_subject()
+  event_wait.until(
+    "a report with the five supervisors answering and the creatures counted",
+    fn() {
+      case health_report(file:) {
+        option.Some(later) ->
+          case counts_of(later) {
+            Ok([_store, _writers, creatures, _units, _maps] as counts)
+              if creatures.active > 0
+            -> {
+              process.send(counted, counts)
+              True
+            }
+            _ -> False
+          }
+        option.None -> False
+      }
+    },
+  )
+  let assert Ok(counts) =
+    already_there.look(
+      counted,
+      because: "the wait above sends the counts in this process before it ends",
+    )
+    as "the counts the wait found"
+  assert list.map(counts, fn(entry) { entry.restarts }) == [0, 0, 0, 0, 0]
+    as "no supervisor of the real node was restarted"
   serving_node.terminate(node)
   assert serving_node.await_exit(node) == 0
     as "SIGTERM ends the node with status 0"

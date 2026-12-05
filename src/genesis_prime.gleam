@@ -149,6 +149,8 @@ pub fn with_health(
           shutdown_ms: 1000,
           handler: health.handler_id(),
           known: health.production_known(),
+          supervisors: [],
+          count_bound_ms: 200,
         )),
       )
   }

@@ -20,3 +20,8 @@ pub type ChildSettings {
 /// started, as the supervisor holds them.
 @external(erlang, "supervisor_children_ffi", "settings_in_start_order")
 pub fn settings_in_start_order(supervisor: Pid) -> List(ChildSettings)
+
+/// The number of child specifications the supervisor reports: 1 for a factory supervisor, whose
+/// children all start from the one specification and which is safe to call by `count_children`.
+@external(erlang, "supervisor_children_ffi", "specs_of")
+pub fn specs_of(supervisor: Pid) -> Int
