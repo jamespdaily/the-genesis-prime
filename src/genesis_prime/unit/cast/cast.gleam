@@ -80,31 +80,31 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
-  type AimedPress, type Applied, type Caster, type CostRefusal, type Effect,
-  type Fact, type HeldProc, type Holder, type Interaction, type ItemAtPlace,
-  type ItemPress, type Lingering, type Listed, type Live, type Paid,
-  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
-  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
-  type Restricting, type Role, type Standing, type StandingKey, type State,
-  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
-  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
-  AnswerSucceeded, AwaitingAnswer, Base, Broadcast, CannotTell, CastClears,
-  CasterChangeEnds, CasterChangeStarts, ChargeLevel, Child, CooldownEnds,
-  CooldownKept, CooldownModifierEnds, CooldownModifierStarts, Deflected,
-  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
-  Held, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
-  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
-  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
-  NotBuilt, NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
-  PressNotBuilt, PressRefused, PressedAt, ProcDue, QuestAdvanceDue,
-  QuestAdvanced, QuestButton, Reached, Refuse, RepeatHeld, Resolution,
-  ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing,
-  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
-  StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
-  UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
-  UnknownAnswer, UnknownCancel, UnreadItemPrerequisite, UnreadLinkPrerequisite,
-  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  type AimedPress, type Applied, type Caster, type Effect, type Fact,
+  type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
+  type Lingering, type Listed, type Live, type Paid, type PressRefusal,
+  type PressTarget, type PressedFrom, type ProcHold, type ProxyTickAsked,
+  type Reached, type Refusal, type Resolution, type Restricting, type Role,
+  type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
+  type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
+  Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
+  AwaitingAnswer, Base, Broadcast, CannotTell, CastClears, CasterChangeEnds,
+  CasterChangeStarts, ChargeLevel, Child, CooldownEnds, CooldownKept,
+  CooldownModifierEnds, CooldownModifierStarts, Deflected, Described, Finish,
+  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit,
+  Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering,
+  Listed, Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
+  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
+  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
+  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
+  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
+  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
+  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
+  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UsedUnit, WindowEnd, WithCast, WithNothing, WithUse,
+  WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -4100,21 +4100,37 @@ pub fn level_up_started(
   own_cast_started(cast:, caster:, spell:, now:, reserved: [])
 }
 
-/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the cast
-/// of Spell4 1316 starts as the server's own does (`level_up_started`), and its go pays the 25
-/// of slot 0 the press reserved, as an accepted press's does. A press the slot cannot pay is
-/// refused as any cost is, with result 50 (`spell_plan.cost_of`), and starts nothing.
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the press
+/// check of any press (`press.verdict`: dead, a running cast, the caster's held states, the
+/// cooldowns, the caster requirements and the costs) and then the cast of Spell4 1316 as the
+/// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
+/// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
+/// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
+/// prerequisite 35864 (type 56, which the server does not read) is left out, as it would make
+/// the check refuse every press as not built (`cast_cost.gaps`).
 pub fn sprint_started(
   cast cast: State,
   caster caster: Caster,
   spell spell: Spell,
   now now: Now,
-) -> Result(#(State, List(Effect)), CostRefusal) {
-  use paid <- result.map(cast_cost.costs_paid(
-    costs: spell.costs,
-    resources: cast_cost.unreserved(cast:, resources: caster.resources),
-  ))
-  own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments)
+) -> Result(#(State, List(Effect)), PressRefusal) {
+  case
+    cast_press.verdict(
+      cast:,
+      caster:,
+      spell: spell_plan.Spell(..spell, target_cast: None),
+      now_ms: now.monotonic_ms,
+      is_release: False,
+      target_subject: None,
+    )
+  {
+    Accept(paid:) ->
+      Ok(own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments))
+    Refuse(result:) -> Error(PressRefused(result:))
+    Hold(..) -> Error(PressRefused(result: cast_result.SpellGlobalCooldown))
+    HoldForCast -> Error(PressRefused(result: cast_result.SpellAlreadyCasting))
+    NotBuilt(result:, why:) -> Error(PressNotBuilt(result:, why:))
+  }
 }
 
 /// A cast of the player's own that no press asked for, with the points its go pays.

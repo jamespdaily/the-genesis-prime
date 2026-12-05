@@ -155,6 +155,12 @@ fn limits() -> List(Limit) {
       "the cast request word is read as 0 for every press",
     ),
     Limit(
+      cast_cost.gaps(),
+      "Casting",
+      ["combat sprint", "35864"],
+      "the combat sprint's press skips the spell's TargetCast prerequisite 35864 and the caster conditions bits other than dead",
+    ),
+    Limit(
       cast_heal.gaps(),
       "Casting",
       ["creature", "another player", "delay", "caster gate", "in sight"],

@@ -4,10 +4,12 @@
 //// rule is (genesis_prime/unit/spell/casting). The cast's property change reaches the client as
 //// the 0x93A that follows its 0x7ff, and its end takes the change off.
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/platform/step/step.{type Now, LogWarning}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -110,10 +112,11 @@ fn carried(
   }
 }
 
-/// The combat cast's press: the cast rule pays the 25 of slot 0 and starts the cast. A press the
-/// energy cannot pay is dropped as the client's own check would have refused it: a warning, the
-/// true value of the energy written again so the client's meter is corrected, and the rule told
-/// the cast is gone so its next press asks again.
+/// The combat cast's press: the cast rule checks it as it checks a press (`cast.sprint_started`),
+/// pays the 25 of slot 0 and starts the cast. A press it refuses is dropped as the client's own
+/// check would have refused it where the client holds the same state: a warning, the true value of
+/// the energy written again so the client's meter is corrected (the energy below the cost is the
+/// usual cause), and the rule told the cast is gone so its next press asks again.
 fn combat_cast_started(
   entered entered: unit_state.State,
   rules rules: UnitRules,
@@ -130,6 +133,13 @@ fn combat_cast_started(
     Ok(decided) ->
       connection_casting.cast_carried(entered:, rules:, now:, taken: decided)
     Error(refusal) -> {
+      let #(result, detail) = case refusal {
+        cast_state.PressRefused(result:) -> #(result, "")
+        cast_state.PressNotBuilt(result:, why:) -> #(
+          result,
+          ": the spell " <> why,
+        )
+      }
       let value =
         class_resource.value(
           resources: entered.resources,
@@ -143,11 +153,12 @@ fn combat_cast_started(
           [
             out.Log(
               level: LogWarning,
-              text: "The client's key frame 0x017E in combat asked for the combat sprint, which the sprint energy "
+              text: "The client's key frame 0x017E in combat asked for the combat sprint, and the cast rule refused the press (result "
+                <> int.to_string(cast_result.to_value(result))
+                <> detail
+                <> "): no cast starts, and the sprint energy "
                 <> float.to_string(value)
-                <> " cannot pay (result "
-                <> int.to_string(refusal.result)
-                <> "): the client's own check refuses a cast below its cost, so its meter holds a stale value; the true value is sent again",
+                <> " is sent again so the client's meter shows the true value",
             ),
             out.Write(frame: connection_frames.resource_frame(
               unit_id: entered.unit_id,

@@ -2219,7 +2219,8 @@ pub type PlanError {
   NoThresholdTime(spell4_id: Int)
   /// A VitalModifier of a tree is aimed other than at the caster, which is not read.
   GainAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A VitalModifier of a tree changes a vital other than 6 or 8, which is not read.
+  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 15 and a class's 4, 12, 13,
+  /// 14, 18 and 19 (`gift_of`), which is not read.
   GainVitalNotRead(spell4_id: Int, effect_id: Int, vital: Int)
   /// A VitalModifier of a tree holds a share of the maximum (dataBits05, with a dataBits02 of
   /// 0) that is not read: a share of Focus above 1.0 or not a positive number, or any share of
@@ -2502,7 +2503,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(effect_id)
       <> " of vital "
       <> int.to_string(vital)
-      <> ", and only vitals 6, 8, 15 and a class's vitals 4, 12, 13, 14, 18 and 19 are read"
+      <> ", and only vitals 5, 6, 8, 15 and a class's vitals 4, 12, 13, 14, 18 and 19 are read"
     GainShareNotRead(spell4_id:, effect_id:, vital:, data_bits05:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -4350,9 +4351,10 @@ pub fn press_spell_ids(
   |> list.sort(int.compare)
 }
 
-/// One VitalModifier row as a gain, which must aim at the caster and change vital 6 or 8;
-/// its condition is its caster apply and target apply prerequisites (`condition_of`), the
-/// target one checked against the caster, the only unit the row reaches. A row with a
+/// One VitalModifier row as a gain, which must aim at the caster and change a vital `gift_of`
+/// reads (5, 6, 8, 15 or a class's); its condition is its caster apply and target apply
+/// prerequisites (`condition_of`), the target one checked against the caster, the only unit
+/// the row reaches. A row with a
 /// tickTime is a `TickingGain` with its schedule (`periodic_schedule_of`), or `GainNoTick` for
 /// one with no tick to land.
 fn gain_row_of(

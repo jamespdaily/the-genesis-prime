@@ -1555,7 +1555,7 @@ pub fn sprint_pressed(
   caster caster: Caster,
   spell spell: Spell,
   at ms: Int,
-) -> Result(#(State, List(Effect)), cast_state.CostRefusal) {
+) -> Result(#(State, List(Effect)), cast_state.PressRefusal) {
   case cast.sprint_started(cast: state, caster:, spell:, now: at(ms:)) {
     Ok(#(state, effects)) ->
       Ok(answered_with_no_targets(state:, effects:, at: ms))

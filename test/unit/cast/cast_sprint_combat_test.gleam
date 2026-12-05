@@ -25,6 +25,7 @@
 ////   combat with Kinetic Drive up and no Overdrive gets the +45 of its class slot (vital 6 is
 ////   slot 1).
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource.{Gain, Payment}
@@ -32,14 +33,16 @@ import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{
-  type Caster, type CostRefusal, type Effect, type State,
+  type Caster, type Effect, type PressRefusal, type State,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/sprint_spell
 import gleam/dict
 import gleam/list
 import gleam/option.{None}
+import gleam/result
 import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -82,7 +85,7 @@ fn pressed(
   state state: State,
   caster caster: Caster,
   at ms: Int,
-) -> Result(#(State, List(Effect)), CostRefusal) {
+) -> Result(#(State, List(Effect)), PressRefusal) {
   support.sprint_pressed(state:, caster:, spell: combat_sprint(), at: ms)
 }
 
@@ -171,7 +174,7 @@ pub fn sprint_started_below_25_starts_no_cast_and_pays_nothing_test() -> Nil {
         caster: holding(class_id: 1, energy:),
         at: 1000,
       )
-      == Error(cast_state.Unpaid(result: 50))
+      == Error(cast_state.PressRefused(result: cast_result.from_value(50)))
       as "a cost of type 5 holds 25 of slot 0: below it the press is refused with result 50 (spell_plan.cost_of), and no cast starts"
   })
   assert pressed(
@@ -179,8 +182,82 @@ pub fn sprint_started_below_25_starts_no_cast_and_pays_nothing_test() -> Nil {
       caster: holding(class_id: 1, energy: 25),
       at: 1000,
     )
-    != Error(cast_state.Unpaid(result: 50))
+    != Error(cast_state.PressRefused(result: cast_result.from_value(50)))
     as "at 25 the cost is met"
+}
+
+pub fn a_running_cast_does_not_stop_the_combat_sprint_because_1316_ignores_casting_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = holding(class_id: 1, energy: full)
+  // Telekinetic Strike (bag 0) shows a cast bar, so its cast from 1000 is the unit's current
+  // cast and ends about 1250 ms later (`cast_test`: 550 ms left at 1700).
+  let #(running, _) =
+    support.pressed_by(
+      state: cast_state.new(),
+      caster:,
+      bag_index: 0,
+      target: 0,
+      at: 1000,
+    )
+  assert cast_cost.casting(running)
+    as "the setup is a live cast that blocks a press of a spell that does not ignore casting"
+  assert result.is_ok(pressed(state: running, caster:, at: 1100))
+    as "Spell4 1316 holds propertyFlags 525313, whose bit 0x1 makes a press of it never refused 13 for a live cast (spell_plan.Spell.ignores_casting): the sprint starts during another cast"
+  let blocked = Spell(..combat_sprint(), ignores_casting: False)
+  list.each([1100, 1800], fn(at) {
+    assert support.sprint_pressed(state: running, caster:, spell: blocked, at:)
+      == Error(cast_state.PressRefused(result: cast_result.SpellAlreadyCasting))
+      as "the press goes through the verdict of any press (cast_press.verdict): a spell without that bit is refused 13 whether the cast has more than 500 ms left (1100) or less (1800), since the client's key frame is not sent again, so the press is not held"
+  })
+}
+
+pub fn a_dead_caster_cannot_start_the_combat_sprint_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let dead = cast_state.Caster(..holding(class_id: 1, energy: full), dead: True)
+  assert pressed(state: cast_state.new(), caster: dead, at: 1000)
+    == Error(cast_state.PressRefused(result: cast_result.CasterCannotBeDead))
+    as "Spell4Conditions row 1 of Spell4 1316 masks bit 0, a dead caster (cast_press.verdict, spell_plan.refused_life): the press is refused as a press of any spell is"
+}
+
+pub fn a_cooldown_of_the_spell_refuses_the_next_combat_sprint_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = holding(class_id: 1, energy: full)
+  let spell = Spell(..combat_sprint(), cooldown_ms: 5000)
+  let #(state, _) =
+    support.sprint_started(state: cast_state.new(), caster:, spell:, at: 1000)
+  let #(ended, _) =
+    cast.sprint_ended(cast: state, spell:, now: support.at(ms: 1100))
+  assert support.sprint_pressed(state: ended, caster:, spell:, at: 2000)
+    == Error(cast_state.PressRefused(result: cast_result.SpellCooldown))
+    as "a cooldown of the spell (spell_plan.Spell.cooldown_ms, here 5000 ms from the press at 1000) refuses a press with most of it left, as press_checked does"
+  assert result.is_ok(support.sprint_pressed(
+    state: ended,
+    caster:,
+    spell:,
+    at: 6100,
+  ))
+    as "and lets the press through when it is over"
+}
+
+pub fn the_press_checks_its_caster_gates_but_the_verdict_of_1316_is_not_built_which_the_sprint_gap_states_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = holding(class_id: 1, energy: full)
+  assert case
+    cast_press.verdict(
+      cast: cast_state.new(),
+      caster:,
+      spell: combat_sprint(),
+      now_ms: 1000,
+      is_release: False,
+      target_subject: None,
+    )
+  {
+    cast_state.NotBuilt(..) -> True
+    _ -> False
+  }
+    as "a normal press of 1316 is not built: its TargetCast prerequisite 35864 is type 56, which cast_tick.cast_conditions does not read (the gap `cast_cost.gaps` lists for the combat sprint)"
+  assert result.is_ok(pressed(state: cast_state.new(), caster:, at: 1000))
+    as "so the key frame's press runs the verdict without that column, and starts the cast"
 }
 
 pub fn the_drain_takes_25_from_slot_0_500_ms_after_the_start_and_again_every_250_ms_until_the_cast_ends_test() -> Nil {

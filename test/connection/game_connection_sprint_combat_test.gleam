@@ -20,7 +20,9 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
-import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, CancelTimer, OwnEffect, OwnEvent, StartTimer,
+}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource.{Payment}
 import genesis_prime/shared/unit/unit_news
@@ -129,6 +131,8 @@ pub fn a_combat_press_writes_0x7ff_then_0x935_of_stat_2_then_0x93a_to_the_player
     )
     == [float32.to_bits(0.0)]
     as "and property 16 is zeroed (effect 1923)"
+  assert !sprint_refill_runs(steps: [pressed])
+    as "so the sprint energy's refill timer does not run while the sprint does: the energy is below its maximum, but the factor is 0"
   let news = connection_support.news_broadcast(pressed)
   assert list.map(connection_support.cast_starts(news), fn(start) {
       start.spell4_id
@@ -184,7 +188,38 @@ pub fn a_combat_sprint_the_drain_runs_dry_ends_with_0x7f9_and_0x7fe_and_property
     )
     == [float32.to_bits(1.0)]
     as "property 100 is back at 1"
+  assert connection_support.property_values(
+      frames: connection_support.written(taken: ending),
+      property_id: 16,
+    )
+    == [float32.to_bits(1.0)]
+    as "and property 16 is back at its factor 1"
+  let #(before, _) =
+    list.split_while(steps, fn(taken) {
+      !list.contains(connection_support.written_ids(taken), 0x07F9)
+    })
+  assert !sprint_refill_runs(steps: before)
+    as "the refill timer stays off for every step of the drain"
+  assert sprint_refill_runs(steps: list.append(before, [ending]))
+    as "and starts again in the step that ends the sprint, because the factor is above 0 and the energy is 0"
   assert !list.any(steps, support.stops) as "the connection goes on"
+}
+
+/// Whether the sprint energy's refill timer runs after the steps, in order: the last start or
+/// cancel of it among their effects decides, and the timer does not run before the first.
+fn sprint_refill_runs(steps steps: List(ConnectionStep(Request))) -> Bool {
+  list.fold(steps, False, fn(running, taken) {
+    list.fold(support.effects_of(taken), running, fn(running, effect) {
+      case effect {
+        OwnEffect(StartTimer(timer:, ..))
+          if timer == class_resource.sprint_timer
+        -> True
+        OwnEffect(CancelTimer(timer:)) if timer == class_resource.sprint_timer ->
+          False
+        _ -> running
+      }
+    })
+  })
 }
 
 /// The cast id the first cast start the steps tell the map carries.

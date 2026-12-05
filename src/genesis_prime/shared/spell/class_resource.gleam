@@ -1502,7 +1502,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sprint energy",
-      missing: "the maximum of 1000 a new player holds in full, the refill of 50 points a second in 250 ms ticks and the factor of 1 it is multiplied by are guesses, as the client's tables hold no value for property 9, no refill rate and its default for property 16 is 0; that a player who comes back holds the full sprint energy is a guess too; a prerequisite of type 73 on vital 5 is not read and one of type 64 that names slot 0 reads 0 in place of the sprint energy the client's unit holds",
+      missing: "the maximum of 1000 a new player holds in full, the refill of 50 points a second in 250 ms ticks and the factor of 1 it is multiplied by are guesses, as the client's tables hold no value for property 9, no refill rate and its default for property 16 is 0; that a player who comes back holds the full sprint energy is a guess too; a prerequisite of type 64 that names slot 0 reads 0 in place of the sprint energy the client's unit holds",
     ),
   ]
 }
