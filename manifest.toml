@@ -44,6 +44,7 @@ packages = [
   { name = "opentelemetry_api", version = "1.5.0", build_tools = ["rebar3", "mix"], requirements = [], otp_app = "opentelemetry_api", source = "hex", outer_checksum = "F53EC8A1337AE4A487D43AC89DA4BD3A3C99DDF576655D071DEED8B56A2D5DDA" },
   { name = "pg_types", version = "0.6.0", build_tools = ["rebar3"], requirements = [], otp_app = "pg_types", source = "hex", outer_checksum = "9949A4849DD13408FA249AB7B745E0D2DFDB9532AEE2B9722326E33CD082A778" },
   { name = "pgo", version = "0.20.0", build_tools = ["rebar3"], requirements = ["backoff", "opentelemetry_api", "pg_types"], otp_app = "pgo", source = "hex", outer_checksum = "2F11E6649CEB38E569EF56B16BE1D04874AE5B11A02867080A2817CE423C683B" },
+  { name = "png", version = "0.2.1", build_tools = ["rebar3"], requirements = [], otp_app = "png", source = "hex", outer_checksum = "279345E07108C604871A21F1C91F716810AB559AF2B20D6F302E0A98265EF72E" },
   { name = "pog", version = "4.1.0", build_tools = ["gleam"], requirements = ["exception", "gleam_erlang", "gleam_otp", "gleam_stdlib", "gleam_time", "pgo"], otp_app = "pog", source = "hex", outer_checksum = "E4AFBA39A5FAA2E77291836C9683ADE882E65A06AB28CA7D61AE7A3AD61EBBD5" },
   { name = "prng", version = "6.0.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "prng", source = "hex", outer_checksum = "7FE3879E13150248BD370469205ED07B9404DD90670FEBB8CD0E7643707C420E" },
   { name = "qcheck", version = "1.0.5", build_tools = ["gleam"], requirements = ["exception", "gleam_regexp", "gleam_stdlib", "gleam_yielder", "prng"], otp_app = "qcheck", source = "hex", outer_checksum = "D27C12074776EC95F082EE56E0FC74685506B6EE26176F194D10F0322A39AC11" },
@@ -83,6 +84,7 @@ glinter = { version = ">= 2.19.2 and < 3.0.0" }
 lustre = { version = ">= 5.7.1 and < 6.0.0" }
 mist = { version = ">= 6.0.3 and < 7.0.0" }
 mug = { version = ">= 3.1.0 and < 4.0.0" }
+png = { version = ">= 0.2.1 and < 1.0.0" }
 pog = { version = ">= 4.1.0 and < 5.0.0" }
 qcheck = { version = ">= 1.0.5 and < 2.0.0" }
 ranch = { version = ">= 2.3.0 and < 3.0.0" }

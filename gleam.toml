@@ -35,6 +35,7 @@ mist = ">= 6.0.3 and < 7.0.0"
 lustre = ">= 5.7.1 and < 6.0.0"
 gleam_http = ">= 4.5.0 and < 5.0.0"
 exception = ">= 2.1.1 and < 3.0.0"
+png = ">= 0.2.1 and < 1.0.0"
 
 [erlang]
 # `crypto` is the OTP application behind SHA-256, HMAC and modular powers.
