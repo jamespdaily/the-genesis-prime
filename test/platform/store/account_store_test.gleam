@@ -5031,7 +5031,7 @@ pub fn a_sale_under_a_stale_guard_changes_nothing_test() -> Nil {
     )
     == ForItems(ItemsNotSaved)
     as "a sale that holds 10 Glory against a saved 70, with the stack still held, is not saved"
-  let #(currencies, items) = held_everything(store:, account:, character_id:)
+  let #(_, currencies, items) = held_everything(store:, account:, character_id:)
   assert currencies
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
@@ -5044,19 +5044,22 @@ pub fn a_sale_under_a_stale_guard_changes_nothing_test() -> Nil {
   account_store_support.stop(store)
 }
 
-/// Every amount a login finds, sorted by currency type, and the items it finds.
+/// A login: the epoch it is told, every amount it finds sorted by currency type, and the
+/// items it finds. Each load raises the epoch, so a request is made under the epoch of the
+/// login just before it.
 fn held_everything(
   store store: Store,
   account account: AccountId,
   character_id character_id: store.CharacterId,
-) -> #(List(store.HeldCurrency), List(store.HeldItem)) {
-  let assert ForWorld(CharacterLoaded(currencies:, items:, ..)) =
+) -> #(Int, List(store.HeldCurrency), List(store.HeldItem)) {
+  let assert ForWorld(CharacterLoaded(session_epoch:, currencies:, items:, ..)) =
     account_store_support.ask(
       store:,
       request: World(LoadCharacter(account, character_id, 0)),
     )
     as "the account's character loads"
   #(
+    store.session_epoch_number(session_epoch),
     list.sort(currencies, fn(a, b) {
       int.compare(a.currency_type_id, b.currency_type_id)
     }),
@@ -5109,7 +5112,7 @@ pub fn a_sale_in_another_currency_writes_that_currency_and_makes_its_row_when_no
     )
     == sold_with_no_word(amount: 60, guids: [first.item_guid])
     as "a sale for 60 Glory (type 7) of a character with no Glory row is saved and answers the Glory held after"
-  let #(currencies, items) = held_everything(store:, account:, character_id:)
+  let #(_, currencies, items) = held_everything(store:, account:, character_id:)
   assert currencies
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
@@ -5223,7 +5226,7 @@ pub fn set_currency_makes_or_sets_the_row_only_for_the_current_login_and_the_hel
         )
         == row.answer
         as row.name
-      assert held_everything(store:, account:, character_id:).0 == row.found
+      assert held_everything(store:, account:, character_id:).1 == row.found
         as { row.name <> ": what the next login finds" }
       account_store_support.stop(store)
     },
@@ -5248,7 +5251,7 @@ pub fn a_sale_of_a_worn_stack_deletes_it_from_its_worn_place_test() -> Nil {
     )
     == sold_with_no_word(amount: 1078, guids: [chest.item_guid])
     as "a sale of the worn chest at location 0 is saved"
-  let #(currencies, items) = held_everything(store:, account:, character_id:)
+  let #(_, currencies, items) = held_everything(store:, account:, character_id:)
   assert currencies == [store.HeldCurrency(currency_type_id: 1, amount: 1078)]
   assert list.any(items, fn(item) { item.item_guid == chest.item_guid })
     == False
@@ -5311,7 +5314,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
     )
     as "a buy back for 25 Glory, which the character holds, is saved"
   assert amount == 35 as "the Glory left"
-  let #(currencies, items) = held_everything(store:, account:, character_id:)
+  let #(_, currencies, items) = held_everything(store:, account:, character_id:)
   assert currencies
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
@@ -5347,7 +5350,7 @@ pub fn the_same_sale_sent_twice_to_the_store_changes_nothing_the_second_time_tes
     as "the first sale of a worn item for 60 Glory, with no Glory row, is saved"
   assert send() == ForItems(ItemsNotSaved)
     as "the same request again names a stack that is gone and a Glory total that is no longer 0, so it is refused"
-  let #(currencies, items) = held_everything(store:, account:, character_id:)
+  let #(_, currencies, items) = held_everything(store:, account:, character_id:)
   assert currencies
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
@@ -5717,56 +5720,6 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
   account_store_support.stop(store)
 }
 
-/// A login: the epoch it is told and every amount it finds, sorted by currency type. Each
-/// load raises the epoch, so a request is made under the epoch of the login just before it.
-fn login_currencies(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: store.CharacterId,
-) -> #(Int, List(store.HeldCurrency)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, currencies:, ..)) =
-    account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, character_id, 0)),
-    )
-    as "the account's character loads"
-  #(
-    store.session_epoch_number(session_epoch),
-    list.sort(currencies, fn(a, b) {
-      int.compare(a.currency_type_id, b.currency_type_id)
-    }),
-  )
-}
-
-/// A turn-in of the quest 1001 that takes the credits from `credits_held` to
-/// `credits_after`, sets `currencies`, and makes no item.
-fn turn_in_currencies(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: store.CharacterId,
-  epoch epoch: Int,
-  sequence sequence: Int,
-  credits_held credits_held: Int,
-  credits_after credits_after: Int,
-  currencies currencies: List(store.CurrencyChange),
-  placed placed: List(store.Placed),
-) -> store.Answer {
-  turn_in_saving(
-    store:,
-    account:,
-    character_id:,
-    epoch:,
-    sequence:,
-    quests: [completed_quest(1001)],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    credits_held:,
-    credits_after:,
-    currencies:,
-    placed:,
-    reputations: [],
-  )
-}
-
 pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -5774,11 +5727,11 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
     holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let id = store.character_id_number(character_id)
-  let #(epoch, found) = login_currencies(store:, account:, character_id:)
+  let #(epoch, found, _) = held_everything(store:, account:, character_id:)
   assert found == [store.HeldCurrency(currency_type_id: 1, amount: 1000)]
     as "the character holds credits only, so each other currency starts with no row"
   let assert ForItems(store.TurnedIn(credits: 1145, made:)) =
-    turn_in_currencies(
+    turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5803,12 +5756,13 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
           make: [],
         ),
       ],
+      reputations: [],
     )
     as "a turn-in with credits, items and two other currencies is saved whole"
   assert made == [] as "no stack was made"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
     as "the quest row is saved Completed in the same transaction"
-  let #(_, found) = login_currencies(store:, account:, character_id:)
+  let #(epoch, found, items) = held_everything(store:, account:, character_id:)
   assert found
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1145),
@@ -5816,12 +5770,10 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
       store.HeldCurrency(currency_type_id: 4, amount: 5),
     ]
     as "the next login finds the credits and each other currency, in rows the turn-in made"
-  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 15)
     as "the grown stack holds its new count"
-  let #(epoch, _) = login_currencies(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(credits: 1145, ..)) =
-    turn_in_currencies(
+    turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5833,9 +5785,10 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
         store.CurrencyChange(currency_type_id: 2, held: 300, after: 450),
       ],
       placed: [],
+      reputations: [],
     )
     as "a later turn-in sets a currency whose row exists, from the amount held"
-  let #(_, found) = login_currencies(store:, account:, character_id:)
+  let #(_, found, _) = held_everything(store:, account:, character_id:)
   assert found
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1145),
@@ -5866,8 +5819,8 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
       make: [],
     ),
   ]
-  let #(epoch, _) = login_currencies(store:, account:, character_id:)
-  assert turn_in_currencies(
+  let #(epoch, _, _) = held_everything(store:, account:, character_id:)
+  assert turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5879,23 +5832,23 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
         store.CurrencyChange(currency_type_id: 2, held: 50, after: 100),
       ],
       placed: grown,
+      reputations: [],
     )
     == ForItems(ItemsNotSaved)
     as "a currency held where the character has no row"
-  let #(_, found) = login_currencies(store:, account:, character_id:)
+  let #(_, found, items) = held_everything(store:, account:, character_id:)
   assert found == [store.HeldCurrency(currency_type_id: 1, amount: 1000)]
     as "the credits are as they were and no currency row was made"
   assert quest_states(store:, character_id: id) == []
     as "no quest row was written"
-  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert experience_and_level_loaded(store:, account:, character_id: id)
     == #(Some(1710), 3)
     as "the experience and level are as the create wrote them"
-  let #(epoch, _) = login_currencies(store:, account:, character_id:)
+  let #(epoch, _, _) = held_everything(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(..)) =
-    turn_in_currencies(
+    turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5907,16 +5860,17 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
         store.CurrencyChange(currency_type_id: 2, held: 0, after: 300),
       ],
       placed: [],
+      reputations: [],
     )
     as "the refusal took no save sequence: the turn-in with the held amount is saved under 1"
-  let #(epoch, found) = login_currencies(store:, account:, character_id:)
+  let #(epoch, found, _) = held_everything(store:, account:, character_id:)
   assert found
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
       store.HeldCurrency(currency_type_id: 2, amount: 300),
     ]
     as "the row of Renown holds 300"
-  assert turn_in_currencies(
+  assert turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5928,24 +5882,23 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
         store.CurrencyChange(currency_type_id: 2, held: 299, after: 400),
       ],
       placed: grown,
+      reputations: [],
     )
     == ForItems(ItemsNotSaved)
     as "a currency held that differs from the saved row"
-  let #(_, found) = login_currencies(store:, account:, character_id:)
+  let #(epoch, found, items) = held_everything(store:, account:, character_id:)
   assert found
     == [
       store.HeldCurrency(currency_type_id: 1, amount: 1000),
       store.HeldCurrency(currency_type_id: 2, amount: 300),
     ]
     as "the credits and the currency are as they were"
-  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
     as "no second quest row was written"
-  let #(epoch, _) = login_currencies(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(credits: 1145, ..)) =
-    turn_in_currencies(
+    turn_in_standing(
       store:,
       account:,
       character_id:,
@@ -5957,6 +5910,7 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
         store.CurrencyChange(currency_type_id: 2, held: 300, after: 400),
       ],
       placed: grown,
+      reputations: [],
     )
     as "the same turn-in with the amount held is saved under the same sequence"
   account_store_support.stop(store)
@@ -8719,8 +8673,8 @@ fn login_standing(
   #(store.session_epoch_number(session_epoch), amount, reputations)
 }
 
-/// A turn-in of the quest `quest_id` that takes the credits from `credits_held` to
-/// `credits_after`, places `placed` and sets these standings.
+/// A turn-in of the quest 1001 that takes the credits from `credits_held` to `credits_after`,
+/// sets these other currencies, places `placed` and sets these standings.
 fn turn_in_standing(
   store store: Store,
   account account: AccountId,
@@ -8729,6 +8683,7 @@ fn turn_in_standing(
   sequence sequence: Int,
   credits_held credits_held: Int,
   credits_after credits_after: Int,
+  currencies currencies: List(store.CurrencyChange),
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
 ) -> store.Answer {
@@ -8742,7 +8697,7 @@ fn turn_in_standing(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     credits_held:,
     credits_after:,
-    currencies: [],
+    currencies:,
     placed:,
     reputations:,
   )
@@ -8765,6 +8720,7 @@ pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> N
       sequence:,
       credits_held: 1000,
       credits_after: 1145,
+      currencies: [],
       placed:,
       reputations:,
     )
@@ -8802,6 +8758,7 @@ pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> N
       sequence: 2,
       credits_held: 1145,
       credits_after: 1145,
+      currencies: [],
       placed: [],
       reputations: [],
     )
@@ -8818,6 +8775,7 @@ pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> N
       sequence: 3,
       credits_held: 1145,
       credits_after: 1145,
+      currencies: [],
       placed: [],
       reputations: [store.HeldReputation(faction2_id: 260, value: 450.5)],
     )
@@ -8847,6 +8805,7 @@ pub fn a_login_no_longer_the_characters_changes_no_standing_test() -> Nil {
       sequence: 1,
       credits_held: 1000,
       credits_after: 1145,
+      currencies: [],
       placed: [],
       reputations: [store.HeldReputation(faction2_id: 260, value: 200.0)],
     )
@@ -8865,6 +8824,7 @@ pub fn a_login_no_longer_the_characters_changes_no_standing_test() -> Nil {
       sequence: 1,
       credits_held: 1000,
       credits_after: 1145,
+      currencies: [],
       placed: [],
       reputations: held,
     )
@@ -8891,6 +8851,7 @@ pub fn reputation_loads_with_the_character_and_survives_a_restart_test() -> Nil 
       sequence: 1,
       credits_held: 1000,
       credits_after: 1145,
+      currencies: [],
       placed: [],
       reputations: standings,
     )
