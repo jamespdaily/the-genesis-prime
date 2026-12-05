@@ -17,6 +17,7 @@ import tools/dashboard/log_lines.{
   type Entry, LaunchdLog, Line, LogCutShorter, LogReplaced, Marker, UpdaterLog,
 }
 import tools/dashboard/logs.{Model}
+import tools/dashboard_support
 import tools/owned_test
 
 const updater_path = "/home/play-service.log"
@@ -37,10 +38,6 @@ fn parts(model: logs.Model) -> List(String) {
   let assert [_, updater, launchd, server, database] =
     string.split(element.to_string(logs.view(model)), "<h3>")
   [updater, launchd, server, database]
-}
-
-fn count(text: String, word: String) -> Int {
-  list.length(string.split(text, word)) - 1
 }
 
 /// The markup of the list item that holds `word`: from the item's opening to
@@ -161,7 +158,7 @@ pub fn the_logs_page_shows_each_source_and_each_line_in_the_role_of_its_level_te
   assert !string.contains(replaced, "class=\"line ")
   let shorter = item_holding(marked_part, "the log was cut shorter")
   assert string.contains(shorter, "mark")
-  assert count(marked_part, "class=\"line ") == 2
+  assert dashboard_support.count(marked_part, "class=\"line ") == 2
 
   // Text is shown as text: markup in a line is escaped, and a line of 4,096
   // characters is in the page once, whole, with the word that says it was cut.
@@ -181,7 +178,7 @@ pub fn the_logs_page_shows_each_source_and_each_line_in_the_role_of_its_level_te
   let assert [hostile_part, _, _, _] = parts(hostile)
   assert !string.contains(hostile_part, "<script>")
   assert string.contains(hostile_part, "&lt;script&gt;alert(1)&lt;/script&gt;")
-  assert count(hostile_part, long) == 1
+  assert dashboard_support.count(hostile_part, long) == 1
   assert string.contains(item_holding(hostile_part, long), "line cut")
   assert !string.contains(item_holding(hostile_part, "&lt;script"), "line cut")
 

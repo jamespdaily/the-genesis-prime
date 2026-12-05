@@ -13,6 +13,7 @@
 
 import gleam/list
 import gleam/string
+import gleam/uri
 import lustre/attribute
 import lustre/element.{type Element}
 import lustre/element/html
@@ -23,6 +24,7 @@ import lustre/server_component
 pub type Key {
   OverviewKey
   LogsKey
+  MapKey
 }
 
 /// One page of the dashboard: its key, the title its link shows and the path
@@ -33,7 +35,7 @@ pub type Page {
 
 /// A path inside the key prefix as a link relative to the document: the
 /// prefix's own page is `./`, any other path is its name.
-fn relative_link(path: String) -> String {
+pub fn relative_link(path: String) -> String {
   case string.drop_start(path, 1) {
     "" -> "./"
     name -> name
@@ -48,6 +50,12 @@ pub fn runtime_path(page: Page) -> String {
     "/" -> "/ws"
     path -> path <> "-ws"
   }
+}
+
+/// The path inside the key prefix of the picture of an asset's ground: the
+/// asset's name, percent-encoded, between `/ground/` and `.png`.
+pub fn picture_path(asset asset: String) -> String {
+  "/ground/" <> uri.percent_encode(asset) <> ".png"
 }
 
 /// The script that restores the person's light or dark choice before the page

@@ -22,6 +22,7 @@ import support/event_wait
 import support/planted_table
 import tools/dashboard
 import tools/dashboard/access.{type Gate, Gate}
+import tools/dashboard/ground_zones.{type Zone, Zone, ZoneWorld}
 import tools/dashboard/page.{type Page}
 import tools/dashboard/socket.{type Runtimes}
 import tools/dashboard/web
@@ -147,11 +148,21 @@ pub fn pages() -> List(Page) {
   dashboard.pages()
 }
 
+/// The zones a pure test's web context serves a ground picture of: two asset
+/// folders, the first with two worlds and the second with one.
+pub fn zones() -> List(Zone) {
+  [
+    Zone("Western", [ZoneWorld(1, "Alizar"), ZoneWorld(2, "Deradune")]),
+    Zone("NewCentral", [ZoneWorld(3, "Whitevale")]),
+  ]
+}
+
 /// A web context whose files are `files`, by the path the route reads.
 pub fn context(files files: List(#(String, BitArray))) -> web.Context {
   web.Context(
     gate: gate(),
     pages: pages(),
+    zones: zones(),
     read_file: fn(path) { list.key_find(files, path) },
     client_fonts_folder: "fonts",
     stylesheet_folder: "styles",
@@ -182,7 +193,26 @@ pub fn answer(
   case web.handle(context, request) {
     web.Answer(response) -> response
     web.Upgrade(_) -> panic as "the request was upgraded, not answered"
+    web.GroundPicture(_) ->
+      panic as "the request was handed on for a ground picture, not answered"
   }
+}
+
+/// How many times `word` appears in `text`.
+pub fn count(text: String, word: String) -> Int {
+  list.length(string.split(text, word)) - 1
+}
+
+/// The answer carries the headers that forbid caching, a referrer and framing,
+/// written out here as the security rule gives them (`web`'s header).
+pub fn assert_sealed(reply: Response(BitArray), what: String) -> Nil {
+  assert response.get_header(reply, "cache-control") == Ok("no-store") as what
+  assert response.get_header(reply, "referrer-policy") == Ok("no-referrer")
+    as what
+  assert response.get_header(reply, "content-security-policy")
+    == Ok("frame-ancestors 'none'")
+    as what
+  assert response.get_header(reply, "x-frame-options") == Ok("DENY") as what
 }
 
 /// The value of the first header of that name in the reply.
@@ -307,13 +337,19 @@ pub fn with_home(body body: fn(String) -> a) -> a {
 /// read through a `podman` that is not there (`home`'s `no-podman`), so no test
 /// that opens the Logs page runs the developer's real `podman`: each container
 /// shows as unreadable until a test plants one; the container followers' timers
-/// never come and no call is ended by its deadline (a day).
+/// never come and no call is ended by its deadline (a day). The Map page has no
+/// worlds and no language file, and no picture's wait or figures' wait is ended
+/// by its deadline (a day).
 pub fn settings(home home: String) -> dashboard.Settings {
   dashboard.Settings(
     port: free_port(),
     genesis_home: home,
     client_fonts_folder: home <> "/client-files/UI/Fonts",
     terrain_folder: home <> "/terrain",
+    worlds: [],
+    language: None,
+    picture_deadline_ms: 86_400_000,
+    figures_deadline_ms: 86_400_000,
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "test/tools/dashboard_state_report.sh",
     poll_interval_ms: 86_400_000,
