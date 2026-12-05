@@ -15,7 +15,9 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/movement/projector
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set.{type Set}
@@ -218,4 +220,20 @@ pub fn level_told(unit unit: Int, level level: Int) -> Frame {
     ))
     as "a 0x938 of stat 10 encodes"
   Frame(message_id: 0x0938, body:)
+}
+
+/// The progress that makes a slot done as the client counts it (`quest_row.needed`,
+/// `quest_row.in_log_progress`): all bits of a checklist, 1000 thousandths of a kill
+/// objective counted by percent, else the count.
+pub fn done_progress(quest quest: Int, slot slot: Int) -> Int {
+  let assert Ok(row) =
+    quest_row.quest_of(tables: fixture_tables.shared(), id: quest)
+    as "the fixture holds the quest"
+  let assert Ok(objective) = list.drop(row.objectives, slot) |> list.first
+    as "the quest has the slot"
+  case objective.checklist, quest_row.is_thousandths(objective:) {
+    True, _ -> int.bitwise_shift_left(1, objective.count) - 1
+    False, True -> 1000
+    False, False -> objective.count
+  }
 }

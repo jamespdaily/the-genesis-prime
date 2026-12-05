@@ -223,9 +223,13 @@ pub fn created_beast(unit_id unit_id: Int) -> Frame {
   created_creature(unit_id:, creature_id: 73_464)
 }
 
-/// The 0x0638 that puts the unit `unit_id` 5 metres from where the player's vector stands
-/// (4605.65, -7.571, 494.996), well inside the player's sight.
-pub fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
+/// The x of a unit 5 metres from where the player's vector stands (4605.65, -7.571,
+/// 494.996), well inside the player's sight.
+const beside_x = 4600.65
+
+/// The 0x0638 that puts the unit `unit_id` at `x` on the line of the player's vector, which
+/// puts it `4605.65 - x` metres from the player.
+pub fn moved_to(unit_id unit_id: Int, x x: Float) -> Frame {
   let assert Ok(body) =
     unit_movement.encode(
       UnitMovement(
@@ -235,7 +239,7 @@ pub fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
         kept: 0,
         commands: [
           relayed_movement.Position(UnitPositionCommand(
-            x: float32.to_bits(4600.65),
+            x: float32.to_bits(x),
             y: float32.to_bits(-7.571),
             z: float32.to_bits(494.996),
             blends: 0,
@@ -247,15 +251,26 @@ pub fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
   Frame(message_id: 0x0638, body:)
 }
 
+/// The 0x0638 that puts the unit `unit_id` 5 metres from where the player's vector stands.
+pub fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
+  moved_to(unit_id:, x: beside_x)
+}
+
 /// A unit of the creature standing beside the player: its creation and its place.
 pub fn standing_beside_the_player(
   unit_id unit_id: Int,
   creature_id creature_id: Int,
 ) -> List(Frame) {
-  [
-    created_creature(unit_id:, creature_id:),
-    moved_beside_the_player(unit_id:),
-  ]
+  standing_at(unit_id:, creature_id:, x: beside_x)
+}
+
+/// A unit of the creature standing at `x` (see `moved_to`): its creation and its place.
+pub fn standing_at(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  x x: Float,
+) -> List(Frame) {
+  [created_creature(unit_id:, creature_id:), moved_to(unit_id:, x:)]
 }
 
 /// A connection to a peer the test writes to and reads what the client sent from; `sent` holds

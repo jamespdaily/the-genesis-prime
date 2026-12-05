@@ -820,6 +820,7 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "use " <> creature(used) <> slot(at))
     quest_plan.Press(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "press " <> creature(pressed) <> slot(at))
+    quest_plan.PressOneOf(quest_id:, ..) -> quest(quest_id, "")
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -867,6 +868,7 @@ fn carry_out(
     quest_plan.UseUnit(creature:, ..) -> use_creature(bot:, creature:)
     quest_plan.Press(creature:, cast_ms:, ..) ->
       press(bot:, creature:, cast_ms:)
+    quest_plan.PressOneOf(..) -> Error(Blocked(bot:, reason: "not carried out"))
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -950,6 +952,7 @@ fn judged(
         | quest_plan.Talk(..)
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
+        | quest_plan.PressOneOf(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)

@@ -5,31 +5,51 @@
 //// each test.
 
 import bots/quest_plan.{
-  type Action, type Aside, Accept, Accepted, Achieved, Aside, AwaitUpdate,
-  Completed, Depart, DestroyTurret, Exhausted, Finished, Grant, NoCollectSource,
-  NoGiver, NoNextQuest, NoTerminal, Pass, Press, Project, ReadAgain, Slay,
-  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseUnit, Visit,
+  type Action, type Aside, type ChecklistClass, Accept, Accepted, Achieved,
+  Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
+  GatedByPrerequisite, Grant, LinkOnly, NeverOffered, NoChecklistWay,
+  NoCollectSource, NoCreatureInGroup, NoGiver, NoNextQuest, NoTerminal, Pass,
+  Press, PressOneOf, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
+  UnhandledObjective, UseUnit, Visit, Way,
 }
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
+import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
-import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/order
+import gleam/result
 import gleam/set
+import gleam/string
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
+import support/quest_support
 import tools/owned_test
+import unitest
 
 /// The action for a log of these frames over the fixture tables.
 fn plan(frames frames: List(Frame)) -> Action {
@@ -52,27 +72,29 @@ fn holding(
   ]
 }
 
+/// The frames of a held quest whose slots before `slot` are done
+/// (`quest_plan_support.done_progress`) and whose `slot` holds this stored progress.
+fn holding_at(
+  quest quest: Int,
+  slot slot: Int,
+  progress progress: Int,
+) -> List(Frame) {
+  let before =
+    int.range(from: 0, to: slot, with: [], run: fn(done, earlier) {
+      [
+        #(earlier, quest_plan_support.done_progress(quest:, slot: earlier)),
+        ..done
+      ]
+    })
+    |> list.reverse
+  holding(quest:, credits: list.append(before, [#(slot, progress)]))
+}
+
 /// The quest and the slot the action works on, none for an action of no slot.
 fn slot_of(action action: Action) -> Result(#(Int, Int), Nil) {
   case quest_plan.named(action:) {
     Some(#(quest_id, Some(slot))) -> Ok(#(quest_id, slot))
     Some(#(_, None)) | None -> Error(Nil)
-  }
-}
-
-/// The progress that makes a slot done as the client counts it (`quest_row.needed`,
-/// `quest_row.in_log_progress`): all bits of a checklist, 1000 thousandths of a kill
-/// objective counted by percent, else the count.
-fn done_progress(quest quest: Int, slot slot: Int) -> Int {
-  let assert Ok(row) =
-    quest_row.quest_of(tables: fixture_tables.shared(), id: quest)
-    as "the fixture holds the quest"
-  let assert Ok(objective) = list.drop(row.objectives, slot) |> list.first
-    as "the quest has the slot"
-  case objective.checklist, quest_row.is_thousandths(objective:) {
-    True, _ -> int.bitwise_shift_left(1, objective.count) - 1
-    False, True -> 1000
-    False, False -> objective.count
   }
 }
 
@@ -111,7 +133,7 @@ fn walking(
           quest_plan_support.credited(
             quest:,
             slot:,
-            progress: done_progress(quest:, slot:),
+            progress: quest_plan_support.done_progress(quest:, slot:),
           ),
         ]),
         asked: [action, ..asked],
@@ -316,8 +338,13 @@ fn string_of(action action: Action) -> String {
     Stop(NoGiver(quest_id:)) -> "no giver of quest " <> int.to_string(quest_id)
     Stop(..) -> "a stop"
     Accept(quest_id:, ..) -> "an accept of " <> int.to_string(quest_id)
-    Visit(..) | Talk(..) | UseUnit(..) | Press(..) | Project(..) | Slay(..) ->
-      "a slot's action"
+    Visit(..)
+    | Talk(..)
+    | UseUnit(..)
+    | Press(..)
+    | PressOneOf(..)
+    | Project(..)
+    | Slay(..) -> "a slot's action"
     DestroyTurret(..)
     | Depart(..)
     | TurnIn(..)
@@ -389,6 +416,104 @@ pub fn a_partial_checklist_visits_the_first_place_whose_bit_is_unset_in_the_dire
     == Talk(10_525, 1, [73_422])
   assert plan(frames: holding(quest: 10_525, credits: [#(0, 1), #(1, 0b11)]))
     == Talk(10_525, 2, [73_662])
+}
+
+pub fn a_checklist_the_server_counts_only_by_use_is_a_press_even_with_a_direction_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 6780 slot 1 is QuestObjective 10601 (type 14, count 5, QuestDirection 593) over
+  // TargetGroup 2766, which lists Creature2 26016. Its spell4IdActivate00 is Spell4 1817
+  // with no prerequisite (`table_rows -- Creature2 26016`), so it is offered a use and
+  // `place_objective.is_place_counted` is false: the server counts a press of a flare and
+  // never a visit to the direction's place. Its activateSpellCastTime is 1500.
+  list.each([0, 0b00011], fn(bits) {
+    assert plan(frames: holding_at(quest: 6780, slot: 1, progress: bits))
+      == PressOneOf(6780, 1, [Way(creature: 26_016, cast_ms: 1500)])
+      as {
+        "a flare is pressed with the bits " <> int.to_string(bits) <> " set"
+      }
+  })
+}
+
+pub fn a_checklist_with_no_direction_and_an_activate_creature_is_a_press_not_a_stop_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 3886 slot 1 is QuestObjective 5052 (type 14, count 3, no QuestDirection) over
+  // TargetGroup 1460, which lists Creature2 13623: spell4IdActivate00 is Spell4 1817 with
+  // no prerequisite and activateSpellCastTime is 2000.
+  assert plan(frames: holding_at(quest: 3886, slot: 1, progress: 0))
+    == PressOneOf(3886, 1, [Way(creature: 13_623, cast_ms: 2000)])
+}
+
+pub fn a_checklist_group_lists_a_way_for_each_creature_with_an_activate_spell_and_its_own_cast_time_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 3907 slot 0 (QuestObjective 5205, TargetGroup 1271): Creature2 13885 and 13960
+  // each press Spell4 1817 with no prerequisite, with activateSpellCastTime 2000 and 1000.
+  assert plan(frames: holding_at(quest: 3907, slot: 0, progress: 0))
+    == PressOneOf(3907, 0, [
+      Way(creature: 13_885, cast_ms: 2000),
+      Way(creature: 13_960, cast_ms: 1000),
+    ])
+    as "each creature of the group has its own time"
+  // Quest 7833 slot 1 (QuestObjective 14327, TargetGroup 4902, which lists 39065, 40183,
+  // 40184, 40228, 40220 and 40221): the first activate spell of 39065, 40183 and 40184 has
+  // the prerequisites 15802, 15804 and 15806, and 40228 has no activate spell, so none is
+  // a way; 40220 and 40221 press Spell4 1817 with no prerequisite, 3000 ms each.
+  assert plan(frames: holding_at(quest: 7833, slot: 1, progress: 0))
+    == PressOneOf(7833, 1, [
+      Way(creature: 40_220, cast_ms: 3000),
+      Way(creature: 40_221, cast_ms: 3000),
+    ])
+    as "a creature offered only to a player who meets a prerequisite is no way"
+}
+
+pub fn a_checklist_with_no_creature_the_server_counts_by_use_is_a_stop_naming_its_class_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Each row: the quest, the slot of its type 14 objective, the class of the stop and a
+  // fragment its words hold. A creature with no activate spell, no prerequisite and no
+  // quest link is offered no use (`QuestObjective.checklist.click`: the server alone sets
+  // the bits of such a checklist); a creature whose spell has a prerequisite "depends on
+  // the player".
+  let rows = [
+    // 4743 slot 0: TargetGroup 2187 lists Creature2 17397, 17398 and 17399, none with an
+    // activate column or a link.
+    #(4743, 0, NeverOffered, "offers no use"),
+    // 1823 slot 0: TargetGroup 310 lists Creature2 5138, which the table has no row of.
+    #(1823, 0, NeverOffered, "offers no use"),
+    // 2969 slot 0: data 0, no TargetGroup row.
+    #(2969, 0, NoCreatureInGroup, "lists no creature"),
+    // 4581 slot 0: TargetGroup 1611 is of type 9, which lists no creature.
+    #(4581, 0, NoCreatureInGroup, "lists no creature"),
+    // 3490 slot 0: Creature2 11179 has no activate spell and questAnimStateId 3490.
+    #(3490, 0, LinkOnly, "only through a quest link"),
+    // 3764 slot 1: Creature2 13095's spell4IdActivate00 has prerequisite 13120.
+    #(3764, 1, GatedByPrerequisite, "a prerequisite of the player"),
+    // 4760 slot 0: Creature2 19718, 17589, 56190 and 56191 have prerequisites 6275, 6276,
+    // 18536 and 18537 on their activate spells.
+    #(4760, 0, GatedByPrerequisite, "a prerequisite of the player"),
+  ]
+  list.each(rows, fn(row) {
+    let #(quest, slot, class, fragment) = row
+    let action = plan(frames: holding_at(quest:, slot:, progress: 0))
+    assert action == Stop(NoChecklistWay(quest_id: quest, slot:, class:))
+      as {
+        "the checklist of quest "
+        <> int.to_string(quest)
+        <> " slot "
+        <> int.to_string(slot)
+      }
+    let assert Stop(reason:) = action
+    let words = quest_plan.describe(reason:)
+    assert string.contains(words, fragment)
+      as { "the words of the stop name its class: " <> words }
+    assert string.contains(
+      words,
+      "quest " <> int.to_string(quest) <> " slot " <> int.to_string(slot),
+    )
+      as { "the words of the stop name the slot: " <> words }
+  })
 }
 
 pub fn the_next_quest_is_an_unheld_successor_of_the_completed_set_test() -> Nil {
@@ -535,7 +660,9 @@ pub fn a_finished_quest_is_turned_in_or_awaited_by_its_receivers_test() -> Nil {
 fn holding_done(quest quest: Int, slots slots: List(Int)) -> List(Frame) {
   holding(
     quest:,
-    credits: list.map(slots, fn(slot) { #(slot, done_progress(quest:, slot:)) }),
+    credits: list.map(slots, fn(slot) {
+      #(slot, quest_plan_support.done_progress(quest:, slot:))
+    }),
   )
 }
 
@@ -667,6 +794,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     Press(creature:, cast_ms:, ..) | Project(creature:, cast_ms:, ..) ->
       Ok(#(creature, cast_ms))
     Accept(..)
+    | PressOneOf(..)
     | Visit(..)
     | Talk(..)
     | UseUnit(..)
@@ -930,6 +1058,30 @@ pub fn an_action_is_judged_by_the_change_it_was_for_test() -> Nil {
   let fourth = quest_plan.hear(log: third, frames: [])
   assert quest_plan.awaiting_reads == 3
   assert quest_plan.judge(action:, before:, after: fourth) == Exhausted
+  // A press of any creature of a checklist is judged by its own slot's progress, as a press
+  // of one creature is: the 0x361 of slot 1 of quest 6780 brings it, one of slot 0 does not.
+  let press = PressOneOf(6780, 1, [Way(creature: 26_016, cast_ms: 1500)])
+  let held =
+    quest_plan_support.heard(frames: holding_at(
+      quest: 6780,
+      slot: 1,
+      progress: 0b001,
+    ))
+  let pressed = quest_plan.sent(log: held, action: press)
+  let other_slot =
+    quest_plan.hear(log: pressed, frames: [
+      quest_plan_support.credited(quest: 6780, slot: 0, progress: 6),
+    ])
+  assert quest_plan.judge(action: press, before: held, after: other_slot)
+    == ReadAgain
+    as "a 0x361 of another slot is no change of the pressed slot"
+  let counted =
+    quest_plan.hear(log: pressed, frames: [
+      quest_plan_support.credited(quest: 6780, slot: 1, progress: 0b011),
+    ])
+  assert quest_plan.judge(action: press, before: held, after: counted)
+    == quest_plan.Brought
+    as "a new mask of the pressed slot brings the press"
 }
 
 pub fn the_log_folds_state_and_progress_from_the_frames_test() -> Nil {
@@ -1557,4 +1709,292 @@ pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_witho
         as "a collect objective with no source is a stop naming its class"
     },
   )
+}
+
+/// A type 14 objective of a quest of the client's tables: the quest, the slot it holds the
+/// objective at, the quest's slot count, and the objective.
+type Checklist {
+  Checklist(
+    quest_id: Int,
+    slot: Int,
+    slots: Int,
+    objective: quest_row.Objective,
+  )
+}
+
+/// Each type 14 objective that a quest of the tables holds, once for each slot that holds
+/// it, in quest then slot order.
+fn type_14_slots(tables tables: table_store.Tables) -> List(Checklist) {
+  quest2.all(tables)
+  |> list.flat_map(fn(row) {
+    let quest_id = { quest2.id(row) }.value
+    case quest_row.quest_of(tables:, id: quest_id) {
+      Ok(quest) ->
+        list.index_map(quest.objectives, fn(objective, slot) {
+          Checklist(
+            quest_id:,
+            slot:,
+            slots: list.length(quest.objectives),
+            objective:,
+          )
+        })
+      Error(..) -> []
+    }
+  })
+  |> list.filter(fn(found) {
+    case found.objective.kind {
+      objective_kind.ChecklistUse(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// What a checklist objective's rows make of it.
+type Worked {
+  /// The server counts a visit (`is_place_counted`).
+  Visits
+  /// The server counts a press of a unit of these creatures, each of which has an activate
+  /// spell and no prerequisite on it.
+  Presses(creatures: List(Int))
+  /// No creature of the group can be pressed, for this reason.
+  Stops(class: ChecklistClass)
+  /// An action the rows give no reason for.
+  Other
+}
+
+/// What the client's rows make of the objective, worked out from its group's creatures and
+/// their activate columns (`activate.creature_of`) without the planner: a visit when the
+/// server's own predicate says so, else a press of each listed creature whose first column
+/// with a spell has no prerequisite, else a stop naming why none does.
+fn worked_out(
+  tables tables: table_store.Tables,
+  objective objective: quest_row.Objective,
+) -> Worked {
+  let assert Ok(row) =
+    quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
+    as "the objective's row is in the tables"
+  let assert objective_kind.ChecklistUse(target_group_id:) = objective.kind
+    as "the objective is of type 14"
+  use <- bool.guard(
+    place_objective.is_place_counted(tables:, objective: row),
+    Visits,
+  )
+  let listed =
+    target_group.listed_creatures(tables:, group: target_group_id.value)
+  let rows =
+    list.filter_map(listed, fn(creature) {
+      creature2.get(tables:, id: Creature2Id(creature))
+      |> result.map(fn(row) { #(creature, row) })
+    })
+  let columns = fn(row) { activate.creature_of(row).columns }
+  let ways =
+    list.filter_map(rows, fn(found) {
+      case list.find(columns(found.1), fn(column) { column.spell4_id != 0 }) {
+        Ok(column) if column.prerequisite_id == 0 -> Ok(found.0)
+        Ok(..) | Error(Nil) -> Error(Nil)
+      }
+    })
+  let has_a_gated_spell =
+    list.any(rows, fn(found) {
+      list.any(columns(found.1), fn(column) {
+        column.spell4_id != 0 && column.prerequisite_id != 0
+      })
+    })
+  let has_a_link =
+    list.any(rows, fn(found) { objective_link.has_link(row: found.1) })
+  case ways, listed {
+    [_, ..], _ -> Presses(ways)
+    [], [] -> Stops(NoCreatureInGroup)
+    [], [_, ..] if has_a_gated_spell -> Stops(GatedByPrerequisite)
+    [], [_, ..] if has_a_link -> Stops(LinkOnly)
+    [], [_, ..] -> Stops(NeverOffered)
+  }
+}
+
+/// What the planner plans for the objective with nothing credited, in the terms of `Worked`.
+fn planned_as(
+  tables tables: table_store.Tables,
+  found found: Checklist,
+) -> Worked {
+  let action =
+    quest_plan.checklist_action(
+      tables:,
+      quest_id: found.quest_id,
+      slot: found.slot,
+      objective: found.objective,
+      stored: 0,
+    )
+  case action {
+    Visit(..) -> Visits
+    PressOneOf(ways:, ..) -> Presses(list.map(ways, fn(way) { way.creature }))
+    Stop(NoChecklistWay(class:, ..)) -> Stops(class)
+    _ -> Other
+  }
+}
+
+pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  // Over the client's whole tables, each type 14 objective that a quest holds is planned as
+  // the rows say (`worked_out`), and the split is the one measured at 418 objectives: 7
+  // visits (quests 6279, 6512, 9056, 9073, 9537, 10520 and 10523, each at slot 0), 360
+  // presses and 51 stops (never offered 14, no creature in the group 12, link only 2, gated
+  // by a prerequisite 23). A difference lists its quest, slot and both plans.
+  let tables = client_tables.shared()
+  let slots = type_14_slots(tables:)
+  assert list.length(slots) == 418
+    as "the tables hold 418 type 14 objectives in a quest"
+  let planned =
+    list.map(slots, fn(found) { #(found, planned_as(tables:, found:)) })
+  let differing =
+    list.filter_map(planned, fn(pair) {
+      let expected = worked_out(tables:, objective: { pair.0 }.objective)
+      case pair.1 == expected {
+        True -> Error(Nil)
+        False -> Ok(#({ pair.0 }.quest_id, { pair.0 }.slot, pair.1, expected))
+      }
+    })
+  assert differing == []
+    as {
+      "the objectives planned other than the rows say, as quest, slot, planned and expected: "
+      <> string.inspect(differing)
+    }
+  let of_plan = fn(wanted) {
+    list.filter(planned, fn(pair) { pair.1 == wanted })
+    |> list.map(fn(pair) { { pair.0 }.quest_id })
+  }
+  assert of_plan(Visits) == [6279, 6512, 9056, 9073, 9537, 10_520, 10_523]
+    as "the visits are the place-counted objectives, all at slot 0"
+  assert list.all(planned, fn(pair) { { pair.0 }.slot == 0 || pair.1 != Visits })
+    as "a visit is the objective of slot 0"
+  let presses =
+    list.filter(planned, fn(pair) {
+      case pair.1 {
+        Presses(..) -> True
+        Visits | Stops(..) | Other -> False
+      }
+    })
+  assert list.length(presses) == 360
+  let stops = fn(class) {
+    list.length(list.filter(planned, fn(pair) { pair.1 == Stops(class) }))
+  }
+  assert #(
+      stops(NeverOffered),
+      stops(NoCreatureInGroup),
+      stops(LinkOnly),
+      stops(GatedByPrerequisite),
+    )
+    == #(14, 12, 2, 23)
+}
+
+/// Whether the server counts a use of a unit of the creature for the objective at the slot
+/// of a quest that is accepted with nothing counted and every other slot done
+/// (`objective.use_targets`, the rule the server's cast of a use asks).
+fn the_server_counts_a_use(
+  tables tables: table_store.Tables,
+  found found: Checklist,
+  creature creature: Int,
+) -> Bool {
+  let assert Ok(creature_row) =
+    creature2.get(tables:, id: Creature2Id(creature))
+    as "a way is a creature of the tables"
+  let unit =
+    target_group.Unit(
+      creature_id: Creature2Id(creature),
+      faction_id: Faction2Id(creature_row.faction_id),
+      unit_race_id: creature2.unit_race_id(creature_row),
+    )
+  let all_done = int.bitwise_shift_left(1, found.slots) - 1
+  let assert Ok(log) =
+    quest_log.from_rows(
+      rows: [
+        quest_support.active(
+          quest_id: found.quest_id,
+          state: 1,
+          placeholder: 0,
+          tracked: False,
+          done_mask: int.bitwise_exclusive_or(
+            all_done,
+            int.bitwise_shift_left(1, found.slot),
+          ),
+          progress: list.repeat(0, found.slots),
+        ),
+      ],
+      tables:,
+    )
+    as "the rows are ones the client takes"
+  objective.use_targets(
+    view: quest_log.view(log:),
+    tables:,
+    scripts: objective.no_rows(),
+  )(unit, 0, quest_support.unit_ref(unit_id: 1))
+}
+
+pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  // The planner and the server's counting must agree on what a checklist counts: a stalled
+  // press is a press the server does not count. Over the client's whole tables, each way of
+  // each press is a creature whose use an open objective of its slot counts while its bit
+  // is clear, and each visit is an objective `is_place_counted` accepts.
+  let tables = client_tables.shared()
+  let planned =
+    list.map(type_14_slots(tables:), fn(found) {
+      #(
+        found,
+        quest_plan.checklist_action(
+          tables:,
+          quest_id: found.quest_id,
+          slot: found.slot,
+          objective: found.objective,
+          stored: 0,
+        ),
+      )
+    })
+  let presses =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        PressOneOf(ways:, ..) -> Ok(#(pair.0, ways))
+        _ -> Error(Nil)
+      }
+    })
+  assert list.length(presses) == 360 as "360 objectives are planned as a press"
+  let visits =
+    list.filter(planned, fn(pair) {
+      case pair.1 {
+        Visit(..) -> True
+        _ -> False
+      }
+    })
+  assert list.length(visits) == 7 as "7 objectives are planned as a visit"
+  let uncounted_ways =
+    list.flat_map(presses, fn(press) {
+      let #(found, ways) = press
+      list.filter_map(ways, fn(way) {
+        case the_server_counts_a_use(tables:, found:, creature: way.creature) {
+          True -> Error(Nil)
+          False -> Ok(#(found.quest_id, found.slot, way.creature))
+        }
+      })
+    })
+  assert uncounted_ways == []
+    as {
+      "the ways whose use the server does not count, as quest, slot and creature: "
+      <> string.inspect(uncounted_ways)
+    }
+  let uncounted_visits =
+    list.filter_map(visits, fn(pair) {
+      let assert Ok(row) =
+        quest_objective.get(
+          tables:,
+          id: QuestObjectiveId({ pair.0 }.objective.objective_id),
+        )
+        as "the objective's row is in the tables"
+      case place_objective.is_place_counted(tables:, objective: row) {
+        True -> Error(Nil)
+        False -> Ok({ pair.0 }.quest_id)
+      }
+    })
+  assert uncounted_visits == []
+    as "each visit is an objective the server counts a visit for"
 }

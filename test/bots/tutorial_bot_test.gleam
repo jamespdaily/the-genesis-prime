@@ -1148,7 +1148,21 @@ fn run_past_the_landing_answering(
   spawned spawned: List(Int),
   first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
 ) -> PeerRun {
-  let tables = fixture_tables.shared()
+  run_past_the_landing_over(
+    tables: fixture_tables.shared(),
+    more:,
+    spawned:,
+    first:,
+  )
+}
+
+/// `run_past_the_landing_answering` over these tables.
+fn run_past_the_landing_over(
+  tables tables: store.Tables,
+  more more: List(Frame),
+  spawned spawned: List(Int),
+  first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
+) -> PeerRun {
   departure_run_answering(
     quest: 10_528,
     terminal: 73_606,
@@ -3138,4 +3152,274 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
         <> string.join(list.map(ids, int.to_string), " ")
       }
   })
+}
+
+/// The presses (0x97) among the messages the client sent, in order.
+fn activations_in(sent sent: List(Frame)) -> List(cast_activate.CastActivate) {
+  list.filter_map(sent, fn(frame) {
+    case frame.message_id {
+      0x0097 -> result.replace_error(cast_activate.decode(frame.body), Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The unit ids the client pressed (0x97), in order.
+fn pressed_units(sent sent: List(Frame)) -> List(Int) {
+  list.map(activations_in(sent:), fn(press) { press.target_unit_id })
+}
+
+/// The units the scripted server counted so far, in the run's process.
+fn counted_so_far(counted counted: process.Subject(Int)) -> List(Int) {
+  let units =
+    already_there.drained(
+      from: counted,
+      because: "the peer counted the units itself, in this process",
+    )
+  list.each(units, process.send(counted, _))
+  units
+}
+
+/// The mask of a checklist: the bit of each of `units`, at its position, that is in `counted`.
+fn mask_of(units units: List(Int), counted counted: List(Int)) -> Int {
+  list.index_fold(units, 0, fn(mask, unit, bit) {
+    case list.contains(counted, unit) {
+      True -> int.bitwise_or(mask, int.bitwise_shift_left(1, bit))
+      False -> mask
+    }
+  })
+}
+
+/// The answers of a scripted server that counts the presses of a checklist slot as the server
+/// does, given the peer and the messages the client sent: each press (0x97) at one of `units` is
+/// confirmed (0x7fd), and the unit's own bit, the bit of its position in `units`, joins the
+/// slot's mask, which the 0x361 the bot waits for tells (`opcode.0x361`). A unit pressed twice
+/// sets its bit once. A press at another unit is left to the run's own answer.
+fn counting_presses(
+  quest quest: Int,
+  slot slot: Int,
+  units units: List(Int),
+) -> fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame) {
+  let counted = process.new_subject()
+  fn(peer, sent) {
+    let presses =
+      list.filter(activations_in(sent:), fn(press) {
+        list.contains(units, press.target_unit_id)
+      })
+    list.each(presses, fn(press) { process.send(counted, press.target_unit_id) })
+    case presses {
+      [] -> []
+      [_, ..] -> {
+        tutorial_bot_support.write_frames(peer:, frames: [
+          quest_plan_support.credited(
+            quest:,
+            slot:,
+            progress: mask_of(units:, counted: counted_so_far(counted:)),
+          ),
+        ])
+        list.map(presses, fn(press) {
+          cast_frame.confirmed_frame(
+            client_cast_id: press.client_cast_id,
+            start: started(
+              cast_id: 70,
+              spell4_id: 1817,
+              root: 1817,
+              caster: press.target_unit_id,
+            ),
+          )
+        })
+      }
+    }
+  }
+}
+
+/// 3907 with its slot 1 done, whose open slot 0 is the checklist of QuestObjective 5205 (5 of
+/// TargetGroup 1271: Creature2 13885 and 13960), over a peer that stands a unit of 13960 5
+/// metres from the player and four of 13885 farther off, each 10 metres beyond the one before
+/// (units 0x2000 to 0x2004), and counts each press of them (`counting_presses`).
+fn two_creature_checklist_run() -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let units = [0x2000, 0x2001, 0x2002, 0x2003, 0x2004]
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: list.flatten([
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2000,
+        creature_id: 13_960,
+        x: 4600.65,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2001,
+        creature_id: 13_885,
+        x: 4590.65,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2002,
+        creature_id: 13_885,
+        x: 4580.65,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2003,
+        creature_id: 13_885,
+        x: 4570.65,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2004,
+        creature_id: 13_885,
+        x: 4560.65,
+      ),
+    ]),
+  )
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 3907,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      [
+        quest_plan_support.credited(
+          quest: 3907,
+          slot: 1,
+          progress: quest_plan_support.done_progress(quest: 3907, slot: 1),
+        ),
+      ],
+    )
+  run_over_peer(
+    peer:,
+    entry:,
+    sources: quest_plan_support.sources(),
+    route_start: 3907,
+    answer: counting_presses(quest: 3907, slot: 0, units:)(peer, _),
+  )
+}
+
+pub fn the_unit_to_press_is_the_nearest_unspent_one_of_any_listed_creature_with_its_own_cast_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // QuestObjective 5205 lists Creature2 13885 (cast time 2000 ms) and 13960 (1000 ms). The
+  // unit of 13960 stands nearest, so it is pressed first and its press waits 1000 ms; with
+  // that unit spent, the nearest unspent unit is one of 13885 and its press waits 2000 ms,
+  // and so on for the four. Each press waits the global cooldown first: both creatures press
+  // Spell4 1817, whose cooldown (SpellCoolDown 100) is 1500 ms.
+  let run = two_creature_checklist_run()
+  assert pressed_units(sent: run.sent)
+    == [0x2000, 0x2001, 0x2002, 0x2003, 0x2004]
+    as "the nearest unspent unit of either creature each time"
+  assert list.take(run.advances, 10)
+    == [1500, 1000, 1500, 2000, 1500, 2000, 1500, 2000, 1500, 2000]
+    as "each press waits the cooldown, then the cast time of its own creature"
+  let assert Error(stuck) = run.ended
+    as "all five bits are set: the quest has nothing left to press and waits for its state"
+  assert string.contains(stuck.step, "await its next state")
+    as { "the next step is no press: " <> stuck.step }
+}
+
+/// 6780 with its slot 0 done, whose open slot 1 is the checklist of QuestObjective 10601 (5
+/// of TargetGroup 2766: Creature2 26016), over a peer that stands 12 flares beside the player
+/// (units 0x2001 to 0x200C) and counts each press of them (`counting_presses`).
+fn flares_run() -> #(PeerRun, List(Int)) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let flares = int.range(from: 0x2001, to: 0x200D, with: [], run: list.prepend)
+  let flares = list.reverse(flares)
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: list.flat_map(flares, fn(unit_id) {
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id:,
+        creature_id: 26_016,
+      )
+    }),
+  )
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 6780,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      [
+        quest_plan_support.credited(
+          quest: 6780,
+          slot: 0,
+          progress: quest_plan_support.done_progress(quest: 6780, slot: 0),
+        ),
+      ],
+    )
+  let run =
+    run_over_peer(
+      peer:,
+      entry:,
+      sources: quest_plan_support.dominion_sources(),
+      route_start: 6780,
+      answer: counting_presses(quest: 6780, slot: 1, units: flares)(peer, _),
+    )
+  #(run, flares)
+}
+
+pub fn a_bot_presses_a_different_flare_each_time_until_the_checklist_reaches_its_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 6780 slot 1 needs 5 set bits (QuestObjective 10601): the server sets the bit of a
+  // flare's own index at each press, and the client never sets one, so the objective is done
+  // after the presses of five different flares and not before.
+  let #(run, flares) = flares_run()
+  let pressed = pressed_units(sent: run.sent)
+  assert list.length(pressed) == 5 as "five presses, no more"
+  assert list.length(list.unique(pressed)) == 5
+    as "five different flares: a flare is pressed once"
+  assert list.all(pressed, list.contains(flares, _))
+    as "each press is at a flare"
+  let assert Error(stuck) = run.ended
+    as "the objective is done: the quest waits for its state"
+  assert string.contains(stuck.step, "await its next state")
+    as { "the next step is no press: " <> stuck.step }
+}
+
+pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pressing_each_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // QuestObjective 4470 (the first slot of 3480, count 3) holds the row of a checklist of
+  // TargetGroup 1460, which lists only Creature2 13623, the Skeech Hut: the real rows hold
+  // no quest of this landing with a checklist that has fewer units than its count, and the
+  // edit keeps the accept and the giver of the run of 3480. One hut stands beside the player
+  // and the bot knows a spawn of the creature. The first press is counted (1 of 3 bits); the
+  // next finds no unit that is not spent and no place of a spawn to walk to, so the quest is
+  // set aside with the stop that names the creature, after one press.
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 4470,
+    with: [#("type", Integer(14)), #("data", Integer(1460))],
+    body: fn(tables) {
+      let counting = counting_presses(quest: 3480, slot: 0, units: [0x2400])
+      let run =
+        run_past_the_landing_over(
+          tables:,
+          more: tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: 13_623,
+          ),
+          spawned: [13_623],
+          first: fn(peer, sent) {
+            case
+              list.any(sent, fn(frame) {
+                frame.message_id == quest_accept.message_id
+              })
+            {
+              True -> [quest_plan_support.told(quest: 3480, state: 1)]
+              False -> counting(peer, sent)
+            }
+          },
+        )
+      assert pressed_units(sent: run.sent) == [0x2002, 0x2400]
+        as "the departure's terminal is pressed, then the one hut once, and no press is made at it again"
+      let assert Ok(played) = run.ended
+        as "a quest with no unit left is set aside: the run goes on"
+      assert played.stopped == None as "no stop ends the run"
+      assert list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
+        == Ok(quest_plan.Aside(
+          quest_id: 3480,
+          slot: Some(0),
+          reason: tutorial_bot.describe(
+            stop: tutorial_bot.NoUnitStands(creature_ids: [13_623]),
+          ),
+        ))
+        as "3480 is set aside at slot 0 with the words of the stop that names the creature"
+    },
+  )
 }

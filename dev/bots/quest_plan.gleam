@@ -377,6 +377,9 @@ pub type Reason {
   /// A collect slot's item has no source the server gives (`class` is the coverage measure's
   /// name for where its item would come from).
   NoCollectSource(quest_id: Int, slot: Int, class: String)
+  /// A checklist slot has no creature the bot can press for the server to count (`class` says
+  /// why).
+  NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -385,6 +388,25 @@ pub type Reason {
   NoNextQuest
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
+}
+
+/// Why a checklist objective's group gives the bot no creature to press.
+pub type ChecklistClass {
+  /// No creature of the group has an activate spell, a prerequisite on one or a quest link:
+  /// the client offers no use of any unit, and no place counts them.
+  NeverOffered
+  /// The group lists no creature.
+  NoCreatureInGroup
+  /// The group's creatures are offered only through a quest link.
+  LinkOnly
+  /// The first activate spell of every creature of the group has a prerequisite on the
+  /// player, which the bot does not evaluate.
+  GatedByPrerequisite
+}
+
+/// A creature whose unit's press a checklist counts, with the cast time of that press.
+pub type Way {
+  Way(creature: Int, cast_ms: Int)
 }
 
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
@@ -399,6 +421,9 @@ pub type Action {
   UseUnit(quest_id: Int, slot: Int, creature: Int)
   /// Press the creature's activate spell and wait its cast time.
   Press(quest_id: Int, slot: Int, creature: Int, cast_ms: Int)
+  /// Press the nearest unit not yet pressed of any of these creatures and wait the cast time
+  /// of that unit's creature.
+  PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -588,6 +613,7 @@ fn is_departure(action action: Action) -> Bool {
     | Talk(..)
     | UseUnit(..)
     | Press(..)
+    | PressOneOf(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -689,7 +715,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
       Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
     | NoCollectSource(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
-    NoNextQuest | UnreadableCheck(..) -> None
+    NoChecklistWay(..) | NoNextQuest | UnreadableCheck(..) -> None
   }
   case named {
     Some(#(quest_id, slot)) ->
@@ -717,7 +743,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     Accept(quest_id:, ..)
     | TurnIn(quest_id:, ..)
     | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
-    AwaitUpdate(Grant) | Pass(..) | Finished | Stop(..) -> None
+    AwaitUpdate(Grant) | Pass(..) | PressOneOf(..) | Finished | Stop(..) -> None
   }
 }
 
@@ -758,6 +784,7 @@ pub fn describe(reason reason: Reason) -> String {
       "no terminal of the departure of quest "
       <> int.to_string(quest_id)
       <> " lands where its receiver is"
+    NoChecklistWay(..) -> ""
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
@@ -954,6 +981,7 @@ fn unplayable(
           | Talk(..)
           | UseUnit(..)
           | Press(..)
+          | PressOneOf(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1000,13 +1028,7 @@ fn slot_action(
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective_kind.ChecklistUse(..) ->
-      uncounted_place(
-        tables:,
-        objective_id: objective.objective_id,
-        counted: quest_row.set_bits(of: stored),
-      )
-      |> result.map(Visit(quest_id:, slot:, place: _))
-      |> result.unwrap(or: unhandled)
+      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
     objective_kind.UseCreature(creature2_id:) ->
       case
         projector.projector_for(
@@ -1078,6 +1100,29 @@ fn slot_action(
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
   }
+}
+
+/// The action of a checklist slot of type 14 (use of units of a TargetGroup).
+pub fn checklist_action(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  stored stored: Int,
+) -> Action {
+  uncounted_place(
+    tables:,
+    objective_id: objective.objective_id,
+    counted: quest_row.set_bits(of: stored),
+  )
+  |> result.map(Visit(quest_id:, slot:, place: _))
+  |> result.unwrap(
+    or: Stop(UnhandledObjective(
+      quest_id:,
+      slot:,
+      type_number: type_number_of(tables:, objective_id: objective.objective_id),
+    )),
+  )
 }
 
 /// The action of a collect slot: the use of a creature a row links to it, else the kill of a
@@ -1377,6 +1422,7 @@ fn brought(
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
+    PressOneOf(..) -> False
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
