@@ -28,6 +28,9 @@
 ////   says why, so the newest sitting's missing file is never hidden by an older
 ////   sitting's report. A failed run of the whole script stales it at once with
 ////   the reason, like every other fact.
+//// - The bots fact is the soak run as `soak_reading` judges it from the script's
+////   soak lines, and it follows the rules of every fact but health: a run that
+////   stopped writing is a finding in the value (silent), not a stale section.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
@@ -187,7 +190,8 @@ pub fn parse(output output: BitArray) -> Result(Report, Unreadable) {
       case string.trim(text) {
         "" -> Error(Unreadable("the report is empty"))
         _ -> {
-          let lines = key_lines(text)
+          let pairs = key_value_pairs(text)
+          let lines = key_lines(pairs)
           Ok(Report(
             machine: machine(lines),
             server: server(lines),
@@ -196,28 +200,32 @@ pub fn parse(output output: BitArray) -> Result(Report, Unreadable) {
             updater: updater(lines),
             live_lock: live_lock(lines),
             health: health(lines),
-            bots: Error(Unreadable("the soak facts are not read yet")),
+            bots: bots(pairs),
           ))
         }
       }
   }
 }
 
-/// The `key=value` lines of the text, the first line of a key standing.
-fn key_lines(text: String) -> Dict(String, String) {
+/// The `key=value` lines of the text, in the order printed: a key ends at the
+/// first `=`, and the value is the rest of the line.
+fn key_value_pairs(text: String) -> List(#(String, String)) {
   string.split(text, "\n")
-  |> list.fold(dict.new(), fn(lines, line) {
+  |> list.filter_map(fn(line) {
     let line = case string.ends_with(line, "\r") {
       True -> string.drop_end(line, 1)
       False -> line
     }
-    case string.split_once(line, "=") {
-      Ok(#(key, value)) ->
-        case dict.has_key(lines, key) {
-          True -> lines
-          False -> dict.insert(lines, key, value)
-        }
-      Error(Nil) -> lines
+    string.split_once(line, "=")
+  })
+}
+
+/// The first line of each key.
+fn key_lines(pairs: List(#(String, String))) -> Dict(String, String) {
+  list.fold(pairs, dict.new(), fn(lines, pair) {
+    case dict.has_key(lines, pair.0) {
+      True -> lines
+      False -> dict.insert(lines, pair.0, pair.1)
     }
   })
 }
@@ -434,6 +442,13 @@ fn live_lock(lines: Dict(String, String)) -> Result(LiveLock, Unreadable) {
     Ok(other), _ -> Error(Unreadable("the live lock is \"" <> other <> "\""))
     Error(Nil), _ -> Error(Unreadable("the report has no live_lock line"))
   }
+}
+
+/// The soak fact: what the rule of `soak_reading` judges of the soak lines, which it
+/// reads in the order printed.
+fn bots(pairs: List(#(String, String))) -> Result(Bots, Unreadable) {
+  soak_reading.read(lines: pairs)
+  |> result.map_error(fn(unreadable) { Unreadable(unreadable.reason) })
 }
 
 /// The health fact: the report in the file the script carried as hex, with the

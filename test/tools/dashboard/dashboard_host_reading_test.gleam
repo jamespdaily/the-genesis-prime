@@ -978,8 +978,9 @@ pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason
     BotsRow("a first read from an older script says there is no soak line", [
       at(0, soak_read(support.soak_dropped()), Never(no_soak_line), Some(0)),
     ]),
-    BotsRow("a first read while the read is still running", [
-      at(0, Waiting, Never("no read has ended"), None),
+    BotsRow("a read still running changes nothing for a bots fact never read", [
+      at(0, exited_one(), Never(exited_one_reason), None),
+      at(2000, Waiting, Never(exited_one_reason), None),
     ]),
     BotsRow("a host with no soak folder is a reading, not a failure", [
       at(
