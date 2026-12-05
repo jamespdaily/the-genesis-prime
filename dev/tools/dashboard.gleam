@@ -616,6 +616,7 @@ fn respond(
             argument: served.map_start,
             request:,
           )
+        page.DeveloperKey -> panic as "the Developer page is not served yet"
       }
   }
 }

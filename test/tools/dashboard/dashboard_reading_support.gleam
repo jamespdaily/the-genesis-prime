@@ -11,11 +11,18 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import tools/dashboard/history
 import tools/dashboard/host_reading.{
   type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
   Reading, Server, Stale, UpdateLockFree, Updater,
 }
 import tools/dashboard/soak_reading.{type Bots, Outcome, Running, Soak}
+
+/// What would make a page or a card do something: a control, a link, or a form.
+pub const controls = [
+  "<button", "<form", "<input", "<select", "<textarea", "<a ", "<a>", "<link",
+  "href", "type=\"submit\"",
+]
 
 /// The last line of the updater's log in a planted report.
 pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"
@@ -279,6 +286,7 @@ pub fn every_fact(
     live_lock: section(LiveLockFree, freshness),
     health: section(shown_health(healthy_health()), freshness),
     bots: section(healthy_bots(), freshness),
+    history: history.empty(),
   )
 }
 

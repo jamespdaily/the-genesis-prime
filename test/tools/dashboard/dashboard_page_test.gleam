@@ -12,7 +12,7 @@ import gleam/list
 import gleam/pair
 import gleam/result
 import gleam/string
-import tools/dashboard/dashboard_palette_support.{type Declaration, Underline} as support
+import tools/dashboard/dashboard_palette_support.{type Declaration} as support
 import tools/dashboard/page
 import tools/dashboard_support
 import tools/owned_test
@@ -137,45 +137,57 @@ fn roles_used(text: String) -> List(String) {
   }
 }
 
-/// The rules that set `color` to a role, as `#(selector, role)`.
-fn colour_rules(rules: List(support.Rule)) -> List(#(String, String)) {
-  list.filter_map(rules, fn(rule) {
-    case support.value_of(rule.declarations, "color") {
-      Ok("var(" <> role) -> Ok(#(rule.selector, string.drop_end(role, 1)))
-      Ok(_) | Error(Nil) -> Error(Nil)
-    }
+/// The colour properties a pair of the contrast table can cover: `color` for
+/// text, `stroke` and `fill` for a picture.
+const paired_properties = ["color", "stroke", "fill"]
+
+/// The rules that set `color`, `stroke` or `fill` to a role, as
+/// `#(selector, property, role)`.
+fn colour_rules(rules: List(support.Rule)) -> List(#(String, String, String)) {
+  list.flat_map(rules, fn(rule) {
+    list.filter_map(paired_properties, fn(property) {
+      case support.value_of(rule.declarations, property) {
+        Ok("var(" <> role) ->
+          Ok(#(rule.selector, property, string.drop_end(role, 1)))
+        Ok(_) | Error(Nil) -> Error(Nil)
+      }
+    })
   })
 }
 
 /// What is wrong between `css`'s colour rules and the table of pairs: a rule
-/// that sets `color` to a role the table gives no pair with that selector, and a
-/// pair whose selector is no rule of `css` that sets its colour to that role.
+/// that sets `color`, `stroke` or `fill` to a role the table gives no pair with
+/// that selector and property, and a pair whose selector is no rule of `css`
+/// that sets the pair's property to that role.
 fn pair_problems(css: String) -> List(String) {
   let rules = support.rules(css)
   let unpaired =
     list.filter_map(colour_rules(rules), fn(row) {
       let covered =
         list.any(support.pairs(), fn(pair) {
-          pair.kind != Underline
-          && pair.foreground == row.1
+          pair.property == row.1
+          && pair.foreground == row.2
           && list.contains(pair.selectors, row.0)
         })
       case covered {
         True -> Error(Nil)
         False ->
-          Ok(row.0 <> " sets color to " <> row.1 <> ", which has no pair")
+          Ok(
+            row.0
+            <> " sets "
+            <> row.1
+            <> " to "
+            <> row.2
+            <> ", which has no pair",
+          )
       }
     })
   let stale =
     list.flat_map(support.pairs(), fn(pair) {
-      let property = case pair.kind {
-        Underline -> "border-bottom-color"
-        _ -> "color"
-      }
       list.filter_map(pair.selectors, fn(selector) {
         let sets = case support.declarations_of(rules, selector) {
           Ok(declarations) ->
-            support.value_of(declarations, property)
+            support.value_of(declarations, pair.property)
             == Ok("var(" <> pair.foreground <> ")")
           Error(Nil) -> False
         }
@@ -185,7 +197,7 @@ fn pair_problems(css: String) -> List(String) {
             Ok(
               selector
               <> " does not set "
-              <> property
+              <> pair.property
               <> " to "
               <> pair.foreground,
             )
@@ -202,7 +214,16 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   // The folder read found the views and the stylesheet.
   let paths = list.map(files, fn(file) { file.0 })
   assert list.contains(paths, support.style_path)
-  assert list.contains(paths, support.dashboard_folder <> "/overview.gleam")
+  list.each(
+    [
+      "overview", "developer", "monitor_status", "connection_picture",
+      "load_chart", "history",
+    ],
+    fn(module) {
+      let path = support.dashboard_folder <> "/" <> module <> ".gleam"
+      assert list.contains(paths, path) as { "the scan holds " <> path }
+    },
+  )
   assert list.contains(paths, support.dashboard_folder <> "/logs.gleam")
   assert list.contains(paths, support.dashboard_folder <> "/page.gleam")
 
@@ -243,6 +264,14 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   let planted_unpaired = style <> ".x { color: var(--ok); }"
   assert pair_problems(planted_unpaired)
     == [".x sets color to --ok, which has no pair"]
+  // A stroke and a fill need a pair as text does, and the idle grey never
+  // draws a picture.
+  let planted_stroke = style <> ".x { stroke: var(--idle); }"
+  assert pair_problems(planted_stroke)
+    == [".x sets stroke to --idle, which has no pair"]
+  let planted_fill = style <> ".x { fill: var(--ok); }"
+  assert pair_problems(planted_fill)
+    == [".x sets fill to --ok, which has no pair"]
 }
 
 /// The text of every opening tag called `name` in `html`, from `<` to `>`.

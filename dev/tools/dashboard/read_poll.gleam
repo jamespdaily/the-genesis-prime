@@ -254,6 +254,15 @@ fn builder(
   |> actor.on_message(handle)
 }
 
+/// The message that carries a page's request (a join, the end of a page, a
+/// count) to the process.
+pub fn page_request(
+  request request: subscribers.Request(item),
+) -> Message(item, answer) {
+  let _ = request
+  panic as "read_poll.page_request is not built yet"
+}
+
 /// Subscribes a page: it is sent what the process shows, each time that
 /// changes.
 pub fn subscribe(

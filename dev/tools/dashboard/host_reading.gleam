@@ -41,6 +41,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import tools/dashboard/history.{type History}
 import tools/dashboard/script
 import tools/dashboard/soak_reading.{type Bots}
 
@@ -157,6 +158,7 @@ pub type Reading {
     live_lock: Section(LiveLock),
     health: Section(Health),
     bots: Section(Bots),
+    history: History,
   )
 }
 
@@ -645,6 +647,8 @@ fn merge(
       pick: fn(report: Report) { report.bots },
       now_ms:,
     ),
+    history: option.map(previous, fn(reading) { reading.history })
+      |> option.unwrap(history.empty()),
   )
 }
 
