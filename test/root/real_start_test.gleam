@@ -24,6 +24,7 @@
 
 import data/world/terrain_support
 import envoy
+import genesis_prime/data/table/loader/store
 import genesis_prime/platform/health/report.{type Report}
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/spawn.{type Row}
@@ -285,7 +286,8 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
   let report = unreached_report(node:, wanted: ready_line())
   assert string.contains(report, "the node ended with status 1")
     as "the report names the exit status"
-  assert string.contains(report, "ActionSlotPrereq.tbl could not be read")
+  let assert [first, ..] = server_table.entries()
+  assert string.contains(report, store.file(first) <> ".tbl could not be read")
     as "the report holds the node's last lines, naming the first table file"
 }
 
