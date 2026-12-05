@@ -3599,23 +3599,9 @@ pub fn a_prop_placed_creature_and_a_creature_over_another_started_unit_keep_thei
       ..beast_above(number: 2, ground:, x: 100.0, above: 1.0),
       world_object_id: 55,
     )
-  let rows = [
-    // The control: a creature 1 above the ground with nothing near it is put on it.
-    beast_above(number: 1, ground:, x: 10.0, above: 1.0),
-    prop,
-    // A creature 0.2 along from a creature that stands 1 below it, and one 0.1 along from an object 1.5 below it.
-    beast_above(number: 3, ground:, x: 200.0, above: 0.0),
-    beast_above(number: 4, ground:, x: 200.2, above: 1.0),
-    object_above(number: 5, ground:, x: 300.0, above: 0.0),
-    beast_above(number: 6, ground:, x: 300.1, above: 1.5),
-    // Two creatures 0.3 apart at one height, so neither stands over the other.
-    beast_above(number: 7, ground:, x: 400.0, above: 1.0),
-    beast_above(number: 8, ground:, x: 400.3, above: 1.0),
-    // A creature 0.6 along from one that stands 1 below it: past the 0.5 that makes it stand over it.
-    beast_above(number: 9, ground:, x: 500.0, above: 0.0),
-    beast_above(number: 10, ground:, x: 500.6, above: 1.0),
-    // The edges of the guess, each creature over a unit that stands exactly 0.1 below it, exactly 2.0 below it,
-    // exactly 0.5 along from it, and 2.01 below it (past the 2.0).
+  // The edges of the guess, each creature over a unit that stands exactly 0.1 below it, exactly 2.0 below it,
+  // exactly 0.5 along from it, and 2.01 below it (past the 2.0).
+  let edges = [
     beast_at(number: 11, x: 600.0, y: 0.0),
     beast_at(number: 12, x: 600.0, y: 0.1),
     beast_at(number: 13, x: 700.0, y: 0.0),
@@ -3625,10 +3611,49 @@ pub fn a_prop_placed_creature_and_a_creature_over_another_started_unit_keep_thei
     beast_at(number: 17, x: 900.0, y: 0.0),
     beast_at(number: 18, x: 900.0, y: 2.01),
   ]
-  assert list.all(list.drop(rows, 10), fn(row) {
+  assert list.all(edges, fn(row) {
     float.absolute_value(row.y -. under(ground:, x: row.x)) <=. 2.0
   })
     as "each edge row is within 2 of the ground, so only a unit below it can keep its height"
+  let rows =
+    list.flatten([
+      [
+        // The control: a creature 1 above the ground with nothing near it is put on it.
+        beast_above(number: 1, ground:, x: 10.0, above: 1.0),
+        prop,
+        // A creature 0.2 along from a creature that stands 1 below it, and one 0.1 along from an object 1.5 below it.
+        beast_above(number: 3, ground:, x: 200.0, above: 0.0),
+        beast_above(number: 4, ground:, x: 200.2, above: 1.0),
+        object_above(number: 5, ground:, x: 300.0, above: 0.0),
+        beast_above(number: 6, ground:, x: 300.1, above: 1.5),
+        // Two creatures 0.3 apart at one height, so neither stands over the other.
+        beast_above(number: 7, ground:, x: 400.0, above: 1.0),
+        beast_above(number: 8, ground:, x: 400.3, above: 1.0),
+        // A creature 0.6 along from one that stands 1 below it: past the 0.5 that makes it stand over it.
+        beast_above(number: 9, ground:, x: 500.0, above: 0.0),
+        beast_above(number: 10, ground:, x: 500.6, above: 1.0),
+      ],
+      edges,
+      [
+        // A stored creature 1 above the ground over a creature the server placed for a quest, and one over an
+        // object it placed: no row of the retail height stands under either, so neither is a unit the stored
+        // creature stands over.
+        beast_above(number: 19, ground:, x: 950.0, above: 1.0),
+        beast_above(
+          number: spawn_id.first_placed_id + 1,
+          ground:,
+          x: 950.0,
+          above: 0.0,
+        ),
+        beast_above(number: 20, ground:, x: 1000.0, above: 1.0),
+        object_above(
+          number: spawn_id.first_placed_id + 2,
+          ground:,
+          x: 1000.0,
+          above: 0.0,
+        ),
+      ],
+    ])
   let world = spawn_support.on_ground(rows:, ground:)
   assert creature_y(world:, number: 1) == ground_y
     as "a creature 1 above the ground with nothing near it starts on it"
@@ -3653,6 +3678,10 @@ pub fn a_prop_placed_creature_and_a_creature_over_another_started_unit_keep_thei
     as "a creature exactly 0.5 along from a unit 1 below it keeps its height"
   assert creature_y(world:, number: 18) == under(ground:, x: 900.0)
     as "a creature over a unit 2.01 below it stands on the ground"
+  assert creature_y(world:, number: 19) == under(ground:, x: 950.0)
+    as "a stored creature over a creature the server placed stands on the ground"
+  assert creature_y(world:, number: 20) == under(ground:, x: 1000.0)
+    as "a stored creature over an object the server placed stands on the ground"
 }
 
 pub fn a_static_object_row_keeps_its_stored_height_test() -> Nil {

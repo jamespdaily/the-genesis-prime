@@ -13,6 +13,20 @@ pub type SpawnId {
   SpawnId(Int)
 }
 
+/// The id of the first spawn the server places for a quest, 1,000,000,000: a placed
+/// spawn's id is this plus its rank (genesis_prime/map/objective_spawn `rank_space`), above every id a
+/// stored row is allowed (`objective_spawn.refusals`) and inside the 32-bit integer of the spawn
+/// table's id and of a quest's used spawns (migrations 0008 and 0052). A spawn a run alone makes has a
+/// negative id (genesis_prime/platform/address/spawn_source).
+pub const first_placed_id = 1_000_000_000
+
+/// Whether the spawn is one the server placed for a quest: its id is at or above `first_placed_id`. A
+/// stored row never is one.
+pub fn is_placed(id id: SpawnId) -> Bool {
+  let SpawnId(number) = id
+  number >= first_placed_id
+}
+
 /// The ids of the spawns the content load found: every row of the spawn table, started or
 /// not, and every spawn the server placed for a quest objective.
 pub type LoadedSpawns {
