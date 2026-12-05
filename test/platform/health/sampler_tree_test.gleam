@@ -21,6 +21,7 @@ import support/health_support
 import support/login_support
 import support/mailbox_support
 import support/recording_support
+import tools/dashboard/host
 import tools/dashboard/host_reading
 import tools/open_wait
 import tools/owned_test
@@ -165,7 +166,8 @@ pub fn a_supervisor_that_starts_after_the_first_tick_shows_not_answering_and_the
 /// samples": each restart is seen by the first tick after the replacements run. The world's three
 /// are in the order of `server.gleam:824-850` under a `rest_for_one` parent of 3 in 10 s, the
 /// store and writers under a `one_for_one` parent of the same limits. A kill, the wait for the
-/// replacements and a tick take milliseconds, so four of them stay in the 10 s of the limit.
+/// replacements and a tick take milliseconds, but the parents here have a period of an hour, so
+/// a slow run cannot let a restart age out of it and keep the parent alive past its fourth.
 pub fn a_killed_named_supervisor_shows_a_restart_within_two_samples_and_so_does_each_sibling_a_rest_for_one_parent_restarts_with_it_test() -> Nil {
   use <- owned_test.run(60_000)
   recording_support.in_folder(fn(folder) {
@@ -174,14 +176,14 @@ pub fn a_killed_named_supervisor_shows_a_restart_within_two_samples_and_so_does_
       factory_support.start(
         supervisor.RestForOne,
         intensity: 3,
-        period: 10,
+        period: 3600,
         names: [names.creatures, names.units, names.maps],
       )
     let _plain =
       factory_support.start(
         supervisor.OneForOne,
         intensity: 3,
-        period: 10,
+        period: 3600,
         names: [names.store, names.writers],
       )
     let rig =
@@ -420,9 +422,9 @@ pub fn a_supervisor_that_is_suspended_ended_or_unnamed_shows_not_answering_withi
   assert names == 5 as "five supervisors are watched"
   assert count_bound_ms * names < period_ms
     as "the bound times the names stays under the period"
-  assert { period_ms + count_bound_ms * names } * 2
+  assert { period_ms + count_bound_ms * names } * 2 + host.interval_ms
     < host_reading.health_stale_after_ms
-    as "two intervals of the period plus five bounds stay under the dashboard's stale rule"
+    as "two intervals of the period plus five bounds, and the poller's read, stay under the dashboard's stale rule"
 }
 
 /// Feeds the tick's reading, sends the tick and, when the sampler asks (a process holds the
