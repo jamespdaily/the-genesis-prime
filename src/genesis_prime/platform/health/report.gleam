@@ -3,11 +3,12 @@
 //// file's text back, the busy share of two scheduler readings, and what a run of failed
 //// writes says. Nothing here reads the clock or the disk.
 
+import genesis_prime/platform/health/tree.{type Counted, type Tree, Counted}
 import gleam/bit_array
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/int
-import gleam/json
+import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -24,7 +25,8 @@ pub type Counts {
   Counts(warning: Int, error: Int, critical_or_worse: Int)
 }
 
-/// One report. `log` is `None` while the counts cannot be vouched for.
+/// One report. `log` is `None` while the counts cannot be vouched for; `tree` is `None` while
+/// no supervisor is watched.
 pub type Report {
   Report(
     generation: Int,
@@ -34,6 +36,7 @@ pub type Report {
     memory_bytes: Int,
     processes: Int,
     log: Option(Counts),
+    tree: Option(Tree),
   )
 }
 
@@ -57,8 +60,29 @@ pub fn encode(report: Report) -> String {
         ])
       }),
     ),
+    #("tree", json.nullable(report.tree, tree_json)),
   ])
   |> json.to_string
+}
+
+/// The tree as an object of the watched supervisors, in the order of `tree.all`: each a null or
+/// its two counts.
+fn tree_json(entries: Tree) -> Json {
+  json.object(
+    list.filter_map(tree.all(), fn(key) {
+      dict.get(entries, key)
+      |> result.map(fn(entry) {
+        #(tree.key(key), json.nullable(entry, counted_json))
+      })
+    }),
+  )
+}
+
+fn counted_json(counted: Counted) -> Json {
+  json.object([
+    #("active", json.int(counted.active)),
+    #("restarts", json.int(counted.restarts)),
+  ])
 }
 
 fn counts_decoder() -> decode.Decoder(Counts) {
@@ -66,6 +90,29 @@ fn counts_decoder() -> decode.Decoder(Counts) {
   use error <- decode.field("error", decode.int)
   use critical_or_worse <- decode.field("critical_or_worse", decode.int)
   decode.success(Counts(warning:, error:, critical_or_worse:))
+}
+
+fn counted_decoder() -> decode.Decoder(Counted) {
+  use active <- decode.field("active", decode.int)
+  use restarts <- decode.field("restarts", decode.int)
+  decode.success(Counted(active:, restarts:))
+}
+
+/// The tree an object holds: a name that is no watched supervisor, a count that is not a number
+/// and an entry that is neither null nor an object refuse the whole report.
+fn tree_decoder() -> decode.Decoder(Tree) {
+  decode.dict(decode.string, decode.optional(counted_decoder()))
+  |> decode.then(fn(named) {
+    let keyed =
+      list.try_map(dict.to_list(named), fn(entry) {
+        tree.from_key(entry.0)
+        |> result.map(fn(key) { #(key, entry.1) })
+      })
+    case keyed {
+      Ok(entries) -> decode.success(dict.from_list(entries))
+      Error(Nil) -> decode.failure(dict.new(), "a supervisor the report lists")
+    }
+  })
 }
 
 /// The report and its version, as the JSON holds them. The share is a float, as the server writes it: gleam_json
@@ -80,6 +127,12 @@ fn versioned_decoder() -> decode.Decoder(#(Int, Report)) {
   use memory_bytes <- decode.field("memory_bytes", decode.int)
   use processes <- decode.field("processes", decode.int)
   use log <- decode.field("log", decode.optional(counts_decoder()))
+  // A record written before the tree was added has no `tree`: it reads as no tree.
+  use tree <- decode.optional_field(
+    "tree",
+    None,
+    decode.optional(tree_decoder()),
+  )
   decode.success(#(
     v,
     Report(
@@ -90,6 +143,7 @@ fn versioned_decoder() -> decode.Decoder(#(Int, Report)) {
       memory_bytes:,
       processes:,
       log:,
+      tree:,
     ),
   ))
 }

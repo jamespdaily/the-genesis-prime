@@ -33,6 +33,7 @@
 //// unit (`0x1403cae70`) and the server sends it; the standing has no limit.
 
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/quest/quest_reward_sum
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/reputation.{Reputation}
@@ -51,7 +52,6 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/result
 
 /// What a faction with no saved standing stands at: 0, the server's guess.
@@ -122,7 +122,7 @@ pub fn rewarded(
       column_amounts(tables:, row:),
     )
   let #(known, without_row) =
-    list.partition(summed(amounts), fn(sum) {
+    list.partition(quest_reward_sum.by_object(amounts), fn(sum) {
       result.is_ok(faction2.get(tables:, id: Faction2Id(sum.0)))
     })
   Rewarded(
@@ -200,19 +200,6 @@ fn computed_amount(
     True -> Ok(float.truncate(product))
     False -> Error(Nil)
   }
-}
-
-/// The amounts added by faction, each faction at its first appearance.
-fn summed(amounts: List(#(Int, Int))) -> List(#(Int, Int)) {
-  let totals =
-    list.fold(amounts, dict.new(), fn(totals, amount) {
-      dict.upsert(totals, amount.0, fn(found) {
-        option.unwrap(found, 0) + amount.1
-      })
-    })
-  list.map(list.unique(list.map(amounts, fn(amount) { amount.0 })), fn(faction) {
-    #(faction, result.unwrap(dict.get(totals, faction), 0))
-  })
 }
 
 /// The standings after the gains.

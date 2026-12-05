@@ -9,11 +9,12 @@ import genesis_prime/platform/health/coverage.{
   type Known, type LoggerView, Filter, Known,
 }
 import genesis_prime/platform/health/report.{type Counts, type Reading}
+import genesis_prime/platform/health/tree.{type Key}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom.{type Atom}
-import gleam/erlang/process.{type Subject}
+import gleam/erlang/process.{type Name, type Pid, type Subject}
 
 /// The counters the handler adds to and the sampler reads: warning, error, critical or worse,
 /// the report's sequence number, the sampler's generation and the latch `lost`.
@@ -46,8 +47,30 @@ pub type Settings {
     handler: Atom,
     /// The filters the server itself puts on the logger.
     known: Known,
+    /// The supervisors whose children the sampler counts each tick.
+    supervisors: List(Watched),
+    /// How long one count call may wait for its supervisor.
+    count_bound_ms: Int,
   )
 }
+
+/// A supervisor the sampler counts: its report key and how to find its process now. A `Name` is
+/// typed by the message of the process it names, so each name's type differs and the list holds
+/// the lookup, not the name.
+pub type Watched {
+  Watched(key: Key, find: fn() -> Result(Pid, Nil))
+}
+
+/// The supervisor registered under `name`, watched as `key`.
+pub fn watch(key: Key, name: Name(message)) -> Watched {
+  Watched(key:, find: fn() { process.named(name) })
+}
+
+/// The number of active children the supervisor at `pid` reports, or an error when it gives no
+/// answer within `bound_ms` (no process, a supervisor that ends while asked, or one that is
+/// stuck: OTP's own `count_children` waits for ever). The caller asks only a factory supervisor.
+@external(erlang, "genesis_prime_health_ffi", "children")
+pub fn children(pid: Pid, bound_ms bound_ms: Int) -> Result(Int, Nil)
 
 /// A new set of counters, all zero.
 @external(erlang, "genesis_prime_health_ffi", "new_counters")

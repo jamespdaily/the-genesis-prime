@@ -11,9 +11,11 @@
 
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{
@@ -27,6 +29,7 @@ import genesis_prime/shared/quest/quest_view.{type QuestView}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -456,4 +459,40 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
     faction_id: id.Faction2Id(0),
     unit_race_id: id.UnitRaceId(0),
   )
+}
+
+/// The items a player who did the quest's collect (type 4) and make (type 33) objectives
+/// holds: each objective's item, in its count, in the bags. The rule counts these
+/// objectives from the held items at every settle, so the done bits mean nothing without
+/// them.
+pub fn held_for(
+  tables tables: table_store.Tables,
+  quest quest: quest_row.Quest,
+) -> List(store.HeldItem) {
+  list.filter_map(quest.objectives, fn(objective) {
+    let item2_id = case
+      objective_kind.collected_item(objective.kind),
+      objective_kind.output_schematic(objective.kind)
+    {
+      Ok(item2_id), _ -> Ok(item2_id)
+      Error(Nil), Ok(#(schematic_id, _)) ->
+        tradeskill_schematic2.get(tables:, id: schematic_id)
+        |> result.map(tradeskill_schematic2.item2_id_output)
+      Error(Nil), Error(Nil) -> Error(Nil)
+    }
+    use item2_id <- result.map(item2_id)
+    store.HeldItem(
+      item_guid: objective.objective_id,
+      item2_id:,
+      location: 1,
+      bag_index: 0,
+      stack_count: objective.count,
+      words: store.ItemWords(
+        random_stats: 0,
+        charges: 0,
+        item_flags: 0,
+        expires_at_unix_ms: None,
+      ),
+    )
+  })
 }

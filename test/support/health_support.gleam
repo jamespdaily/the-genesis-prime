@@ -14,6 +14,7 @@ import genesis_prime/platform/health/report.{
   type Reading, type Report, Reading, Report,
 }
 import genesis_prime/platform/health/status
+import genesis_prime/platform/health/tree.{type Tree}
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/atom.{type Atom}
@@ -73,6 +74,8 @@ pub fn rig(folder folder: String) -> Rig {
       shutdown_ms: 60_000,
       handler: names.handler,
       known: Known(primary: [], handler: []),
+      supervisors: [],
+      count_bound_ms: 200,
     ),
   )
 }
@@ -222,4 +225,35 @@ pub fn whole_record(
   assert found.seq == seq as "the attempt the record names"
   assert found.generation == generation as "the generation the record names"
   found
+}
+
+/// The rig with these supervisors watched and each count call allowed `bound_ms`.
+pub fn watching(
+  rig: Rig,
+  supervisors: List(health.Watched),
+  bound_ms bound_ms: Int,
+) -> Rig {
+  Rig(
+    ..rig,
+    settings: Settings(..rig.settings, supervisors:, count_bound_ms: bound_ms),
+  )
+}
+
+/// The five report keys, each watched by a name that no process holds.
+pub fn nobody_holds() -> List(health.Watched) {
+  list.map(tree.all(), fn(key) {
+    health.watch(key, process.new_name("nobody_holds_" <> tree.key(key)))
+  })
+}
+
+/// A tree whose five entries are all null.
+pub fn all_null() -> Tree {
+  dict.from_list(list.map(tree.all(), fn(key) { #(key, None) }))
+}
+
+/// The tree of the report in the file now.
+pub fn tree_of(rig: Rig) -> Option(Tree) {
+  let assert Some(Report(tree:, ..)) = latest(rig)
+    as "the file holds one whole report"
+  tree
 }

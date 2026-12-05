@@ -8,9 +8,10 @@
 ////   objective whose data names no row would never be counted.
 //// - The rows that name none, from `table_rows QuestObjective type=17` and
 ////   `QuestObjective.id=6375`, `6389`: objective 6375 is type 17 with data 0 and is
-////   in quest 4647 (the server refuses data 0 for a visit, because the chain of zone
-////   0 is [0]); objective 6389 is type 17 with data 967, a zone the table lacks, and
-////   is in no quest.
+////   in quest 4647 and has count 0, which the client's done test (value at least
+////   count, `0x1406115a0`) meets at once, so the server counts it done at the first
+////   check wherever the player stands (`objective_visit_tables_test`); objective 6389
+////   is type 17 with data 967, a zone the table lacks, and is in no quest.
 
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_log

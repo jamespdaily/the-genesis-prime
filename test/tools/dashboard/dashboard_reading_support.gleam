@@ -5,9 +5,11 @@
 //// written out value by value.
 
 import genesis_prime/platform/health/report as health_report
+import genesis_prime/platform/health/tree.{type Tree, Counted}
 import gleam/bit_array
+import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/dashboard/host_reading.{
   type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
@@ -41,6 +43,34 @@ pub fn healthy_health() -> health_report.Report {
     memory_bytes: 123_456_789,
     processes: 1234,
     log: Some(health_report.Counts(warning: 3, error: 1, critical_or_worse: 0)),
+    tree: None,
+  )
+}
+
+/// A supervision tree as the server writes it: the store with 2 children, the writers with 1,
+/// the creatures with 2400 and the units with 3, none restarted, and the maps not answering.
+pub fn supervision() -> Option(Tree) {
+  Some(
+    dict.from_list([
+      #(tree.Store, Some(Counted(active: 2, restarts: 0))),
+      #(tree.Writers, Some(Counted(active: 1, restarts: 0))),
+      #(tree.Creatures, Some(Counted(active: 2400, restarts: 0))),
+      #(tree.Units, Some(Counted(active: 3, restarts: 0))),
+      #(tree.Maps, None),
+    ]),
+  )
+}
+
+/// `supervision` with 2 restarts seen for the creatures.
+pub fn supervision_with_a_restart() -> Option(Tree) {
+  Some(
+    dict.from_list([
+      #(tree.Store, Some(Counted(active: 2, restarts: 0))),
+      #(tree.Writers, Some(Counted(active: 1, restarts: 0))),
+      #(tree.Creatures, Some(Counted(active: 2400, restarts: 2))),
+      #(tree.Units, Some(Counted(active: 3, restarts: 0))),
+      #(tree.Maps, None),
+    ]),
   )
 }
 
