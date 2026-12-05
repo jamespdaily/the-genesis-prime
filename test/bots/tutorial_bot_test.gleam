@@ -1138,8 +1138,18 @@ fn run_past_the_landing_with(
   more more: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
+  run_past_the_landing_answering(more:, spawned:, first: fn(_, _) { [] })
+}
+
+/// `run_past_the_landing_with` where `first` is asked about the peer and the messages the
+/// client sent before the run's own answers (`departure_run_answering`).
+fn run_past_the_landing_answering(
+  more more: List(Frame),
+  spawned spawned: List(Int),
+  first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
+) -> PeerRun {
   let tables = fixture_tables.shared()
-  departure_run(
+  departure_run_answering(
     quest: 10_528,
     terminal: 73_606,
     spell4_id: 34_680,
@@ -1149,6 +1159,7 @@ fn run_past_the_landing_with(
     ),
     landing: list.append(exile_landing(), more),
     spawned: list.append([73_606, 53_532, 11_061], spawned),
+    first:,
   )
 }
 
@@ -2416,24 +2427,15 @@ fn run_killed_at(
   more more: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
-  let tables = fixture_tables.shared()
-  departure_run_answering(
-    quest: 10_528,
-    terminal: 73_606,
-    spell4_id: 34_680,
-    sources: quest_plan_support.zone_sources_over(
-      tables:,
-      spawned: quest_plan_support.everyone_spawned(tables:),
-    ),
-    landing: list.flatten([
-      exile_landing(),
+  run_past_the_landing_answering(
+    more: list.append(
       tutorial_bot_support.standing_beside_the_player(
         unit_id: 0x2400,
         creature_id: 11_070,
       ),
       more,
-    ]),
-    spawned: list.append([73_606, 53_532, 11_061, 11_070], spawned),
+    ),
+    spawned: [11_070, ..spawned],
     first: killing_at(own: exile_unit(), spots:, revives:),
   )
 }
