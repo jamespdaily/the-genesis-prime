@@ -1,29 +1,42 @@
 /* The dashboard's colours and fonts, by role. This is the only file that gives
    a value; the stylesheet and the views name a role. The values are the Eldan
    launcher's: green for measurements, pink for what to act on, amber and red
-   for state only. */
+   for state only. Each colour role is light-dark(light, dark): the page follows
+   the system setting, and the toggle in the header pins one side through the
+   data-theme attribute on the html element. The light values are the
+   launcher's light block, except the idle grey, which is darker to keep the
+   contrast the dark one has. */
 :root {
-  --ground: #091211;
-  --surface: #0f1b1a;
-  --raised: #152422;
-  --line: #1d302d;
-  --line-strong: #2a423e;
-  --text: #e2ebe5;
-  --text-dim: #a2b5ad;
-  --text-faint: #82978e;
-  --log-ground: #070e0d;
-  --accent: #e35fcb;
-  --accent-wash: rgba(227, 95, 203, 0.13);
-  --on-accent: #160a14;
-  --data: #9bd35a;
-  --data-wash: rgba(155, 211, 90, 0.16);
-  --ok: #56c7b0;
-  --warn: #f0b44c;
-  --warn-wash: rgba(240, 180, 76, 0.12);
-  --bad: #ff6b4f;
-  --bad-wash: rgba(255, 107, 79, 0.1);
-  --idle: #55665f;
+  color-scheme: light dark;
+  --ground: light-dark(#e9e6da, #091211);
+  --surface: light-dark(#f6f3e8, #0f1b1a);
+  --raised: light-dark(#ebe7da, #152422);
+  --line: light-dark(#d6d1c0, #1d302d);
+  --line-strong: light-dark(#c2bba5, #2a423e);
+  --text: light-dark(#0f1f1d, #e2ebe5);
+  --text-dim: light-dark(#3f4d48, #a2b5ad);
+  --text-faint: light-dark(#5c6863, #82978e);
+  --log-ground: light-dark(#fbf9f2, #070e0d);
+  --accent: light-dark(#a3268a, #e35fcb);
+  --accent-wash: light-dark(rgba(163, 38, 138, 0.09), rgba(227, 95, 203, 0.13));
+  --on-accent: light-dark(#ffffff, #160a14);
+  --data: light-dark(#376b1a, #9bd35a);
+  --data-wash: light-dark(rgba(55, 107, 26, 0.14), rgba(155, 211, 90, 0.16));
+  --ok: light-dark(#1a6b5d, #56c7b0);
+  --warn: light-dark(#8c5a00, #f0b44c);
+  --warn-wash: light-dark(rgba(140, 90, 0, 0.1), rgba(240, 180, 76, 0.12));
+  --bad: light-dark(#b3341c, #ff6b4f);
+  --bad-wash: light-dark(rgba(179, 52, 28, 0.06), rgba(255, 107, 79, 0.1));
+  --idle: light-dark(#888f88, #55665f);
   --font-title: "Cube Offc Cond", "Arial Narrow", system-ui, sans-serif;
   --font-text: "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-code: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
