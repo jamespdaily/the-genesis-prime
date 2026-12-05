@@ -207,10 +207,10 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   // The reward rows, the key each logs under, the kind its text names and why.
   let cases = [
     #(
-      [Reward(type_number: 3, object_id: 4, amount: 1, flags: 0)],
+      [Reward(type_number: 3, object_id: 8, amount: 1, flags: 0)],
       "currency reward",
       "a reward of a currency but credits",
-      "type 3 of currency 4 is a reward of a currency but credits",
+      "type 3 of currency 8, which the client has no CurrencyType row for, is a reward of a currency but credits",
     ),
     #(
       [Reward(type_number: 7, object_id: 1, amount: 1, flags: 0)],
@@ -244,6 +244,9 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   assert left_out([Reward(type_number: 3, object_id: 1, amount: 1, flags: 0)])
     == #([], [])
     as "a credits reward is given, not left out"
+  assert left_out([Reward(type_number: 3, object_id: 4, amount: 1, flags: 0)])
+    == #([], [])
+    as "a reward of currency 4 (Crafting Voucher), which has a CurrencyType row, is given, not left out"
   assert left_out([Reward(type_number: 1, object_id: 179, amount: 1, flags: 0)])
     == #([], [])
     as "an item reward is placed, not left out"

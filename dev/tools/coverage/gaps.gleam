@@ -16,6 +16,7 @@
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/interaction
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
@@ -96,6 +97,7 @@ pub fn registry() -> List(Entry) {
   list.flatten([
     quest.gaps(),
     quest_turn_in.gaps(),
+    currency.gaps(),
     communicator.gaps(),
     objective.gaps(),
     prerequisite.gaps(),
