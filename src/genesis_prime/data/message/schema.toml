@@ -1944,7 +1944,7 @@ id = 0x0098
 name = "cast_bind_point"
 direction = "client_to_server"
 evidence = "opcode.0x98"
-summary = "the client casts the bind spell of a Transmat Terminal it right-clicked, within the spell's range: its own id for the cast, then the unit id of the terminal, the cast's primary target; the client does not wait for a reply and asks the player the Yes or No question at once"
+summary = "the client casts the bind spell of a Transmat Terminal it right-clicked, within the spell's range: its own id for the cast, then the unit id of the terminal, the cast's primary target; the client does not wait for a reply; the server's start of the cast (0x7FD) opens the player's Yes or No question"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x98", named_by = "opcode.0x98" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x98", named_by = "opcode.0x98" },

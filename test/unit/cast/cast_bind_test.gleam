@@ -2,7 +2,8 @@
 //// Transmat Terminal, the client's 0x98, on the client's own rows, on a clock the test drives.
 //// Expected values come from these places.
 //// - `opcode.0x98`: the client sends the cast's id and the terminal's unit (the same two words
-////   as 0x97) after its own checks; the client then opens its Yes/No window itself.
+////   as 0x97) after its own checks and waits for no reply; the server's start of the cast
+////   (0x7FD) opens the client's Yes/No window (`opcode.0x97.csi`).
 //// - `interaction.kind_4.offer` (`0x14045b830`): the click is offered for a creature whose
 ////   bindPointId is not 0 and whose BindPoint row passes the player's faction: enum 0 passes
 ////   both, 1 only Exile (Faction2 167), 2 only Dominion (166). The faction the client reads

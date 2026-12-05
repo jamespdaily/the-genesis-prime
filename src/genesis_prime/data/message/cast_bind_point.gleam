@@ -4,10 +4,10 @@
 //// Message 0x0098 (cast_bind_point), client to server: the client casts the
 //// bind spell of a Transmat Terminal it right-clicked, within the spell's
 //// range: its own id for the cast, then the unit id of the terminal, the
-//// cast's primary target; the client does not wait for a reply and asks the
-//// player the Yes or No question at once. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `opcode.0x98`
-//// names the message.
+//// cast's primary target; the client does not wait for a reply; the server's
+//// start of the cast (0x7FD) opens the player's Yes or No question. Its fields
+//// are listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x98` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result
