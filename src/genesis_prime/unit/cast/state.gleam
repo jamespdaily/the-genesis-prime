@@ -1474,6 +1474,9 @@ pub type Unbuilt {
   DroppedDespawns(spell4_id: Int)
   /// The UnitStateSet effects an activate cast drops, by the Spell4 id.
   DroppedUnitStates(spell4_id: Int)
+  /// The rows an activate cast leaves out by their Spell4Effects ids
+  /// (`activate.left_out_rows`), by the Spell4 id.
+  DroppedLeftOut(spell4_id: Int)
   /// The crowd-control effects the plan drops from a spell, by the Spell4 id.
   DroppedControls(spell4_id: Int)
   /// A quest button's spell, by Spell4 id.

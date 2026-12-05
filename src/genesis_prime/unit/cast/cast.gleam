@@ -69,9 +69,7 @@ import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_effect
-import genesis_prime/shared/spell/spell_plan.{
-  type Plans, type Proxy, type Spell, Spell,
-}
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/unit/bind_faction
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
@@ -290,10 +288,6 @@ fn bind_pressed(
       activations:,
       spell4_id: activations.bind_spell,
     ))
-    // The bind spell's other row, Spell4Effects 22123 (a UnitPropertyModifier of the caster's
-    // move speed, property 100, for 2600 ms), is left out: no reader of the client settles
-    // what its dataBits01 2 and its zero do (`spell4.8566`), and a stop the client did not ask
-    // for would hold the cast's finish and the player's feet for 2.6 s. Its Activate row plays.
     Ok(
       activation_decided(
         cast:,
@@ -309,7 +303,7 @@ fn bind_pressed(
         alive:,
         held:,
         by_item: False,
-        spell: Spell(..spell, effects: []),
+        spell:,
         cast_time_ms: activate.cast_time_for(
           creature:,
           spell4_id: spell.spell4_id.value,

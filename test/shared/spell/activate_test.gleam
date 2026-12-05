@@ -177,7 +177,7 @@ pub fn another_caster_row_of_the_bind_spell_stays_in_its_plan_test() -> Nil {
   use tables <- fixture_tables.added(
     table: "Spell4Effects",
     copy_of: 22_123,
-    id: 9_990_001,
+    id: 500_001,
     with: [],
   )
   let activations = activate.activations(tables:)
@@ -188,7 +188,7 @@ pub fn another_caster_row_of_the_bind_spell_stays_in_its_plan_test() -> Nil {
     == [Spell4EffectsId(22_123)]
     as "only the listed id is left out"
   assert list.map(spell.effects, fn(effect) { effect.effect_id })
-    == [Spell4EffectsId(9_990_001)]
+    == [Spell4EffectsId(500_001)]
     as "the other caster row stays in the spell's plan, where a go applies it"
 }
 

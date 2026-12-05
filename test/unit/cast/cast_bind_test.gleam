@@ -508,7 +508,7 @@ pub fn another_caster_row_of_the_bind_spell_is_applied_at_the_yes_test() -> Nil 
   use tables <- fixture_tables.added(
     table: "Spell4Effects",
     copy_of: 22_123,
-    id: 9_990_001,
+    id: 500_001,
     with: [],
   )
   let target = standing_east(exile_terminal, east: 1.0)
@@ -532,7 +532,7 @@ pub fn another_caster_row_of_the_bind_spell_is_applied_at_the_yes_test() -> Nil 
       at: 1200,
     )
   assert list.map(support.property_starts(effects: yes), fn(start) { start.0 })
-    == [support.source_of(cast_id: id, effect_id: 9_990_001)]
+    == [support.source_of(cast_id: id, effect_id: 500_001)]
     as "the added row starts its property modifier at the go, and the listed row 22123 starts none"
   assert bound(effects: yes) == [6]
     as "the yes still binds the terminal's point"

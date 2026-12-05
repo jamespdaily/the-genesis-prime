@@ -102,6 +102,7 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
@@ -841,13 +842,21 @@ fn spawn_coverage_kinds(
 }
 
 /// The coverage run's lines for the bind creatures: how many have a spawn row and how many
-/// have none, each one without, and the gap the service-link left-out reason states.
+/// have none, each one without, the gap the service-link left-out reason states and each row
+/// an activate cast leaves out by its Spell4Effects id (the bind spell holds one).
 pub fn bind_creature_lines(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
 ) -> List(String) {
-  list.append(bind_creature.report(bind_creature.listed(tables:, rows:)), [
-    "left out as a service link: " <> spawn.service_link_gap,
+  list.flatten([
+    bind_creature.report(bind_creature.listed(tables:, rows:)),
+    ["left out as a service link: " <> spawn.service_link_gap],
+    list.map(activate.left_out_rows, fn(row) {
+      "left out of an activate cast: Spell4Effects "
+      <> int.to_string(row.effect_id.value)
+      <> ", "
+      <> row.why
+    }),
   ])
 }
 

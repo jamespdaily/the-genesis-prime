@@ -561,7 +561,12 @@ fn planned_rows(
       )
     Ok(ActivateRows(effects:, dropped:)) ->
       Planned(
-        spell:,
+        spell: spell_plan.Spell(
+          ..spell,
+          effects: list.filter(spell.effects, fn(effect) {
+            result.is_error(left_out_of(effect_id: effect.effect_id.value))
+          }),
+        ),
         effects:,
         dropped:,
         limits: spell_plan.limits_of(row:),
@@ -605,8 +610,23 @@ pub type LeftOut {
   LeftOut(effect_id: Spell4EffectsId, why: String)
 }
 
-/// The rows the activate cast leaves out by their ids.
-pub const left_out_rows: List(LeftOut) = []
+/// The rows the activate cast leaves out by their ids: a spell's plan holds none of them in
+/// its effects, so no go applies them, and the cast and the coverage run name each.
+/// Spell4Effects 22123 is the bind spell's second row (Spell4 8566, `spell4.8566`): a
+/// UnitPropertyModifier of the caster that lasts 2600 ms, of which no reader of the client
+/// settles what its dataBits01 2 and its zero value do, so a stop of the caster for 2600 ms,
+/// which the property's name suggests, is a guess the cast does not act on.
+pub const left_out_rows: List(LeftOut) = [
+  LeftOut(
+    effect_id: Spell4EffectsId(22_123),
+    why: "a UnitPropertyModifier of the caster for 2600 ms whose dataBits01 2 and zero value no reader of the client settles, so the cast does not guess a stop of the caster from the property's name",
+  ),
+]
+
+/// The reason the activate cast leaves the row out, when it is one of `left_out_rows`.
+fn left_out_of(effect_id effect_id: Int) -> Result(LeftOut, Nil) {
+  list.find(left_out_rows, fn(row) { row.effect_id.value == effect_id })
+}
 
 /// Whether a row's effect reaches a unit past the caster: its aim names the primary target or
 /// the area, or its flags are one no aim reads (which a row of a kind the plan reads then
@@ -662,9 +682,13 @@ fn activate_rows_of(
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
 ) -> Result(ActivateRows, AimedAtTarget) {
-  let #(activates, others) =
+  let #(left_out, rows) =
     spell_plan.effects_of(sources:, spell4_id:)
     |> list.partition(fn(effect) {
+      result.is_ok(left_out_of(effect_id: effect.id))
+    })
+  let #(activates, others) =
+    list.partition(rows, fn(effect) {
       effect_kind.kind_of(effect_type: effect.effect_type)
       == effect_kind.Activate
     })
@@ -703,7 +727,9 @@ fn activate_rows_of(
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
           }),
-          left_out: [],
+          left_out: list.filter_map(left_out, fn(effect) {
+            left_out_of(effect_id: effect.id)
+          }),
         ),
       ))
   }
