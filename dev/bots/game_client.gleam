@@ -24,6 +24,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
@@ -38,6 +39,7 @@ import genesis_prime/data/message/player_health
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/server_hello
@@ -758,6 +760,17 @@ pub fn dead_in(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+/// The resurrection offers each 0x1b3 among the frames makes, in order (opcode.0x1b3): the
+/// window opens with its dead bit set and closes with it clear.
+pub fn offers_in(frames frames: List(Frame)) -> List(ResurrectionWindow) {
+  decoded_in(
+    frames:,
+    message_id: resurrection_window.message_id,
+    decode: resurrection_window.decode,
+    name: "0x1b3",
+  )
+}
+
 /// The units each 0x355 among the frames removes, in order (opcode.0x355).
 pub fn removals_in(frames frames: List(Frame)) -> List(Int) {
   list.map(
@@ -918,6 +931,24 @@ pub fn move_to(
       position_command(x:, y:, z:),
     ]),
   )
+}
+
+/// Chooses how the dead player comes back as the client's Death window does (opcode.0x15a):
+/// the player's own unit id, not the ghost's, the choice number and the value 0 the window
+/// always sends. A value the message cannot hold is the caller's, so nothing is sent.
+pub fn choose_resurrection(
+  game game: Game,
+  unit_id unit_id: Int,
+  choice choice: Int,
+) -> Result(Nil, bit_stream.EncodeError) {
+  use body <- result.map(
+    choose_resurrection.encode(ChooseResurrection(
+      unit_id:,
+      choice:,
+      caster_unit_id: 0,
+    )),
+  )
+  send_world(game:, message_id: choose_resurrection.message_id, body:)
 }
 
 /// Answers the server's 0x636 as the client does (opcode.0x635): the same echo value.
