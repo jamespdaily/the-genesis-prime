@@ -26,7 +26,7 @@ import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
 import genesis_prime/data/message/reputation_changed.{ReputationChanged}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{CurrencyChange, HeldCurrency}
 import gleam/int

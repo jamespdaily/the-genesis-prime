@@ -23,8 +23,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/id.{AccountCurrencyTypeId}
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
+import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{
   AccountCurrencyChange, HeldAccountCurrency,
