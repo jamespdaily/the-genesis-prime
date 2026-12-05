@@ -2090,6 +2090,9 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
       quest_id: 10_528,
       bag: tutorial_bot_support.medic_bag,
     )).unit_id
+  // The departure's own press (on the terminal, unit 0x2002) is left to the helper's answers;
+  // the accept of 3480 is told, and the press on the creature of 3480 (unit 0x2400) is the
+  // one that dies, so the death comes past the landing.
   let dies_at_the_press = fn(sent: List(Frame)) -> List(Frame) {
     let accepted =
       list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
@@ -2097,10 +2100,11 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
       list.filter_map(sent, fn(frame) {
         case frame.message_id == cast_activate.message_id {
           True ->
-            result.map(cast_activate.decode(frame.body), fn(press) {
-              press.client_cast_id
-            })
-            |> result.replace_error(Nil)
+            case cast_activate.decode(frame.body) {
+              Ok(press) if press.target_unit_id == 0x2400 ->
+                Ok(press.client_cast_id)
+              _ -> Error(Nil)
+            }
           False -> Error(Nil)
         }
       })
