@@ -6,6 +6,7 @@
 //// tables load every table (`genesis_prime/root/table_loader/table.load`).
 
 import genesis_prime/data/table/action_slot_prereq
+import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/cc_states
 import genesis_prime/data/table/character_creation
@@ -100,6 +101,8 @@ import genesis_prime/root/table_loader/requirement
 /// The entry of each table the server loads, in file-name order.
 /// - ActionSlotPrereq, with Prerequisite: the level each action bar slot opens at
 ///   (genesis_prime/character/ability/limited_action_set).
+/// - BindPoint: the faction each bind point serves (genesis_prime/shared/unit/bind_faction), and
+///   the rows a bind creature and a saved bind point must have (genesis_prime/shared/creature/bind_creature).
 /// - CharacterCreation: the row a create request names
 ///   (genesis_prime/shared/player/character_creation).
 /// - ChatChannel: the flags of each chat channel (genesis_prime/character/chat/chat).
@@ -192,6 +195,7 @@ import genesis_prime/root/table_loader/requirement
 pub fn entries() -> List(store.Entry) {
   [
     action_slot_prereq.entry(),
+    bind_point.entry(),
     cc_state_additional_data.entry(),
     cc_states.entry(),
     character_creation.entry(),

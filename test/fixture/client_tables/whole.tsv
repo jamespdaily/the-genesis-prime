@@ -1,5 +1,6 @@
 table
 ActionSlotPrereq
+BindPoint
 CCStateAdditionalData
 CCStates
 CharacterCreation

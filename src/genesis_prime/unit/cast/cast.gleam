@@ -44,6 +44,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit
@@ -52,6 +53,7 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
@@ -68,6 +70,7 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
+import genesis_prime/shared/unit/bind_faction
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
@@ -88,23 +91,23 @@ import genesis_prime/unit/cast/state.{
   type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
   type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
   Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
-  AwaitingAnswer, Base, Broadcast, CannotTell, CastClears, CasterChangeEnds,
-  CasterChangeStarts, ChargeLevel, Child, CooldownEnds, CooldownKept,
-  CooldownModifierEnds, CooldownModifierStarts, Deflected, Described, Finish,
-  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit,
-  Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering,
-  Listed, Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
-  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
-  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
-  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
-  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
-  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, WindowEnd, WithCast, WithNothing, WithUse,
-  WrongAnswerSpell,
+  AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
+  CasterChangeEnds, CasterChangeStarts, ChargeLevel, Child, CooldownEnds,
+  CooldownKept, CooldownModifierEnds, CooldownModifierStarts, Deflected,
+  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
+  Held, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
+  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
+  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
+  NotBuilt, NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
+  PressNotBuilt, PressRefused, PressedAt, ProcDue, QuestAdvanceDue,
+  QuestAdvanced, QuestButton, Reached, Refuse, RepeatHeld, Resolution,
+  ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing,
+  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
+  StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
+  UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
+  UnknownAnswer, UnknownCancel, UnreadItemPrerequisite, UnreadLinkPrerequisite,
+  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
+  WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -178,10 +181,237 @@ pub fn activate(
     caster_radius:,
     now_ms:,
   )
+  |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// What a press the rule decided came to once the held ability is cast again when it left
+/// nothing in its way (`continued`) and the input's events are settled (`settled`).
+fn press_settled(
+  decided decided: Result(#(State, List(Effect)), Refusal),
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  decided
   |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
   |> result.map(fn(taken) {
     settled(cast:, fired: False, own: [], step: fn() { taken })
   })
+}
+
+/// The caster's 0x98, the right-click of a Transmat Terminal, decided: the client's cast of
+/// the bind spell (`opcode.0x98`, `spell4.8566`), which runs as an activate cast does: it
+/// waits for the client's yes (`opcode.0x805`), and its last go raises `Bound` with the
+/// BindPoint id of the terminal's creature beside the `Activated` of the unit. `target_of` and
+/// `caster_radius` are as `activate`'s. A press the client would not have sent (a unit with no
+/// bind point, one of another faction, a repeat of an id the state took) is refused or dropped
+/// as an activate press is, with one log line, and one that is out of the spell's range is
+/// refused with the range's result. The held bind point is the character's to judge: the
+/// client never offers it (`interaction.kind_4.offer`).
+pub fn bind(
+  cast cast: State,
+  press press: cast_bind_point.CastBindPoint,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  caster_radius caster_radius: Float,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  bind_pressed(
+    cast:,
+    press:,
+    caster:,
+    activations:,
+    target_of:,
+    caster_radius:,
+    now_ms:,
+  )
+  |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// What a press answered, a refusal's frame or a dropped repeat, or the connection's end.
+type Answer =
+  Result(#(State, List(Effect)), Refusal)
+
+fn bind_pressed(
+  cast cast: State,
+  press press: cast_bind_point.CastBindPoint,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+) -> Answer {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let client_cast_id = press.client_cast_id
+  let unit_id = press.target_unit_id
+  use <- bool.guard(
+    when: cast_state.press_refused(cast:, client_cast_id:),
+    return: Ok(
+      #(cast, [
+        Log(
+          level: LogWarning,
+          text: "the bind cast of unit "
+            <> int.to_string(unit_id)
+            <> " has the client cast id "
+            <> int.to_string(client_cast_id)
+            <> ", not above the highest the state took: a repeat, which starts nothing",
+        ),
+      ]),
+    ),
+  )
+  let decided = {
+    use Pressable(creature_id:, spawn_id:, creature:, body:, alive:, held:, ..) <- result.try(
+      pressable(
+        cast:,
+        client_cast_id:,
+        unit_id:,
+        kind: "bind",
+        target: target_of(unit_id),
+      ),
+    )
+    use point <- result.try(bind_point_offered(
+      cast:,
+      caster:,
+      activations:,
+      client_cast_id:,
+      unit_id:,
+      creature_id:,
+    ))
+    use #(spell, effects, dropped, limits) <- result.try(activation_plan(
+      cast:,
+      client_cast_id:,
+      activations:,
+      spell4_id: activations.bind_spell,
+    ))
+    Ok(
+      activation_decided(
+        cast:,
+        caster:,
+        caster_radius:,
+        now_ms:,
+        client_cast_id:,
+        unit_id:,
+        creature_id:,
+        spawn_id:,
+        creature:,
+        target: body,
+        alive:,
+        held:,
+        by_item: False,
+        spell:,
+        cast_time_ms: activate.cast_time_for(
+          creature:,
+          spell4_id: spell.spell4_id.value,
+        ),
+        effects:,
+        dropped:,
+        limits:,
+      )
+      |> result.map(fn(checked) {
+        case checked {
+          ActivationAnswered(taken:) -> taken
+          ActivationPassed(start:) ->
+            bind_begun(cast:, now_ms:, start:, bind_point_id: point.id)
+        }
+      }),
+    )
+  }
+  case decided {
+    Ok(answer) -> answer
+    Error(answer) -> answer
+  }
+}
+
+/// The BindPoint row of the creature the press names, or the answer that refuses a press the
+/// client would not have sent: a creature with no bind point, or one of another faction.
+fn bind_point_offered(
+  cast cast: State,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+) -> Result(BindPoint, Answer) {
+  let not_offered = fn(why) {
+    Error(not_offered(cast:, client_cast_id:, unit_id:, kind: "bind", why:))
+  }
+  case dict.get(activations.bind_points, creature_id) {
+    Error(Nil) -> not_offered("names a creature with no bind point")
+    Ok(point) ->
+      case bind_faction.fits(row: point, faction_id: caster.factions.current) {
+        False -> not_offered("names a bind point of another faction")
+        True -> Ok(point)
+      }
+  }
+}
+
+/// The bind cast a press that passed its checks starts (`activation_decided`): the activate
+/// cast of the terminal, whose last go binds `bind_point_id`, with the press's client cast id
+/// taken so a repeat of it starts nothing.
+fn bind_begun(
+  cast cast: State,
+  now_ms now_ms: Int,
+  start start: ActivationStart,
+  bind_point_id bind_point_id: Int,
+) -> #(State, List(Effect)) {
+  let role = case start.role {
+    Activation(activating:, interaction:) ->
+      Activation(
+        activating: Activating(..activating, bind_point_id: Some(bind_point_id)),
+        interaction:,
+      )
+    Child(..) | Base(..) | Stage(..) | Passive(..) | Shortcut(..) -> start.role
+  }
+  let #(after, effects) =
+    activation_begun(cast:, now_ms:, start: ActivationStart(..start, role:))
+  #(
+    cast_state.press_recorded(cast: after, client_cast_id: start.client_cast_id),
+    effects,
+  )
+}
+
+/// The plan of the activate spell `spell4_id`: its spell, Activate rows, dropped rows and
+/// limits, or the answer that refuses a press for it, as the spell the table holds no row for
+/// or the plans cannot carry gets.
+fn activation_plan(
+  cast cast: State,
+  client_cast_id client_cast_id: Int,
+  activations activations: activate.Activations,
+  spell4_id spell4_id: Int,
+) -> Result(
+  #(Spell, List(activate.ActivateEffect), activate.Dropped, spell_plan.Limits),
+  Answer,
+) {
+  case activate.planned_of(activations:, spell4_id:) {
+    Error(Nil) | Ok(activate.NoSpell4Row) ->
+      Error(
+        Ok(
+          #(cast, [
+            cast_frame.refused(
+              client_cast_id:,
+              spell4_id:,
+              result: cast_result.SpellUnknown,
+            ),
+          ]),
+        ),
+      )
+    Ok(activate.CannotBePlanned(why:)) ->
+      Error(cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnbuiltSpell(spell4_id:),
+        result: cast_result.IllegalSpellCast,
+        why: "cannot be planned: " <> why,
+      ))
+    Ok(activate.Planned(spell:, effects:, dropped:, limits:, ..)) ->
+      Ok(#(spell, effects, dropped, limits))
+  }
 }
 
 /// The caster's 0x943, the use of an item the client sends from StartItemUseCast
@@ -198,7 +428,7 @@ pub fn activate(
 /// item's level (`item_cast_of`); the others run as an activate cast does, and the go raises
 /// `Activated` for the unit. The answer is
 /// `Frames` for a refusal and for a press whose client cast id is not above the highest the
-/// state took (`item_press_refused`), which start nothing and spend nothing, and `Started` for
+/// state took (`press_refused`), which start nothing and spend nothing, and `Started` for
 /// a press that passed every check: the checks are made here, at the press, and the cast is
 /// made by `item_started` when the connection has the store's answer to the item's spend, at
 /// that time.
@@ -251,7 +481,7 @@ pub fn use_item(
 /// The cast of an item whose press passed its checks (`use_item`), made at `now`: the
 /// activate cast starts as an activate press's does, on the caster's state `cast` as the
 /// press found it, with every time of it taken from `now`, then the press's id is recorded
-/// (`item_press_refused`). No check is made again: the press's checks decided that the use
+/// (`press_refused`). No check is made again: the press's checks decided that the use
 /// starts, and `start` kept what they found.
 pub fn item_started(
   cast cast: State,
@@ -267,10 +497,7 @@ pub fn item_started(
       now_ms:,
     )
   #(
-    cast_state.item_press_recorded(
-      cast: after,
-      client_cast_id: start.client_cast_id,
-    ),
+    cast_state.press_recorded(cast: after, client_cast_id: start.client_cast_id),
     effects,
   )
 }
@@ -320,7 +547,7 @@ fn item_used(
   )
   let client_cast_id = press.client_cast_id
   use <- bool.guard(
-    when: cast_state.item_press_refused(cast:, client_cast_id:),
+    when: cast_state.press_refused(cast:, client_cast_id:),
     return: Ok(ItemAnswered(taken: #(cast, []))),
   )
   let unit_id = press.target_unit_id
@@ -559,7 +786,12 @@ fn item_on_user(
           spell:,
           role:,
           primary_target: caster.unit_id,
-          dropped: activate.Dropped(signals: [], despawns: [], unit_states: []),
+          dropped: activate.Dropped(
+            signals: [],
+            despawns: [],
+            unit_states: [],
+            left_out: [],
+          ),
           paid:,
         )),
       )
@@ -1193,88 +1425,25 @@ fn activation_pressed(
   let refusal = fn(spell4_id, result) {
     Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id:, result:)]))
   }
-  case target_of(press.target_unit_id) {
-    activate.Unseen -> refusal(0, cast_result.CasterMustHaveTarget)
-    activate.AnotherPlayer -> refusal(0, cast_result.NoTarget)
-    activate.Usable(withheld: Some(withheld), ..) ->
-      Ok(
-        #(cast, [
-          Log(
-            level: LogWarning,
-            text: "the activate cast of unit "
-              <> int.to_string(press.target_unit_id)
-              <> case withheld {
-              activate.HostileToPlayer -> " names a unit hostile to the player"
-              activate.InCombat -> " names a unit in combat"
-            }
-              <> ": the client offers it nothing, so it is refused with "
-              <> int.to_string(cast_result.to_value(
-              cast_result.TargetIsNotUseable,
-            )),
-          ),
-          cast_frame.refused(
-            client_cast_id:,
-            spell4_id: 0,
-            result: cast_result.TargetIsNotUseable,
-          ),
-        ]),
-      )
-    activate.Usable(link: activate.ClosedLink, ..) ->
-      Ok(
-        #(cast, [
-          Log(
-            level: LogWarning,
-            text: "the activate cast of unit "
-              <> int.to_string(press.target_unit_id)
-              <> " names a creature whose link to an objective is closed: the client offers it nothing, so it is refused with "
-              <> int.to_string(cast_result.to_value(
-              cast_result.TargetIsNotUseable,
-            )),
-          ),
-          cast_frame.refused(
-            client_cast_id:,
-            spell4_id: 0,
-            result: cast_result.TargetIsNotUseable,
-          ),
-        ]),
-      )
-    activate.Usable(link: activate.UnreadLink(prerequisite_type:), ..) ->
-      cast_press.not_built_refusal(
-        cast:,
-        client_cast_id:,
-        spell4_id: 0,
-        key: UnreadLinkPrerequisite(prerequisite_type:),
-        result: cast_result.IllegalSpellCast,
-        why: "of a creature whose link to an objective rests on a prerequisite of the type "
-          <> int.to_string(prerequisite_type)
-          <> ", which the server does not read",
-      )
-    activate.Usable(
+  case
+    pressable(
+      cast:,
+      client_cast_id:,
+      unit_id: press.target_unit_id,
+      kind: "activate",
+      target: target_of(press.target_unit_id),
+    )
+  {
+    Error(answered) -> answered
+    Ok(Pressable(
       creature_id:,
       spawn_id:,
       creature:,
       checklist_index:,
-      link: activate.NoLink,
       body: target,
       alive:,
-      in_combat: _,
       held:,
-      unit_states: _,
-      withheld: None,
-    )
-    | activate.Usable(
-        creature_id:,
-        spawn_id:,
-        creature:,
-        checklist_index:,
-        link: activate.OpenLink,
-        body: target,
-        alive:,
-        in_combat: _,
-        held:,
-        unit_states: _,
-        withheld: None,
-      ) -> {
+    )) -> {
       let subject =
         cast_press.subject_for_use(
           cast:,
@@ -1302,19 +1471,11 @@ fn activation_pressed(
               <> ", which the server does not read",
           )
         activate.Picked(spell4_id:) ->
-          case activate.planned_of(activations:, spell4_id:) {
-            Error(Nil) | Ok(activate.NoSpell4Row) ->
-              refusal(spell4_id, cast_result.SpellUnknown)
-            Ok(activate.CannotBePlanned(why:)) ->
-              cast_press.not_built_refusal(
-                cast:,
-                client_cast_id:,
-                spell4_id:,
-                key: UnbuiltSpell(spell4_id:),
-                result: cast_result.IllegalSpellCast,
-                why: "cannot be planned: " <> why,
-              )
-            Ok(activate.Planned(spell:, effects:, dropped:, limits:, ..)) ->
+          case
+            activation_plan(cast:, client_cast_id:, activations:, spell4_id:)
+          {
+            Error(answered) -> answered
+            Ok(#(spell, effects, dropped, limits)) ->
               activation_in_range(
                 cast:,
                 caster:,
@@ -1344,6 +1505,136 @@ fn activation_pressed(
   }
 }
 
+/// A unit an activate or bind press may go on with: its Creature2 row and what the checks that
+/// follow read of it.
+type Pressable {
+  Pressable(
+    creature_id: Int,
+    spawn_id: SpawnId,
+    creature: activate.Creature,
+    checklist_index: Int,
+    body: activate.Body,
+    alive: Bool,
+    held: List(CrowdControlState),
+  )
+}
+
+/// What a press of kind `kind` ("activate" or "bind") finds at the unit it names: a unit the
+/// press goes on with, or the answer that ends it at once, a refusal's frame. A unit the client
+/// offers the press nothing for (hostile, in combat, behind a closed link) is refused with one
+/// log line, since the client would not have sent the press (`not_offered`).
+fn pressable(
+  cast cast: State,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  kind kind: String,
+  target target: activate.Target,
+) -> Result(Pressable, Result(#(State, List(Effect)), Refusal)) {
+  let refusal = fn(result) {
+    Error(
+      Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id: 0, result:)])),
+    )
+  }
+  case target {
+    activate.Unseen -> refusal(cast_result.CasterMustHaveTarget)
+    activate.AnotherPlayer -> refusal(cast_result.NoTarget)
+    activate.Usable(withheld: Some(withheld), ..) ->
+      Error(
+        not_offered(
+          cast:,
+          client_cast_id:,
+          unit_id:,
+          kind:,
+          why: case withheld {
+            activate.HostileToPlayer -> "names a unit hostile to the player"
+            activate.InCombat -> "names a unit in combat"
+          },
+        ),
+      )
+    activate.Usable(link: activate.ClosedLink, ..) ->
+      Error(not_offered(
+        cast:,
+        client_cast_id:,
+        unit_id:,
+        kind:,
+        why: "names a creature whose link to an objective is closed",
+      ))
+    activate.Usable(link: activate.UnreadLink(prerequisite_type:), ..) ->
+      Error(cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id: 0,
+        key: UnreadLinkPrerequisite(prerequisite_type:),
+        result: cast_result.IllegalSpellCast,
+        why: "of a creature whose link to an objective rests on a prerequisite of the type "
+          <> int.to_string(prerequisite_type)
+          <> ", which the server does not read",
+      ))
+    activate.Usable(
+      creature_id:,
+      spawn_id:,
+      creature:,
+      checklist_index:,
+      link: activate.NoLink,
+      body:,
+      alive:,
+      held:,
+      ..,
+    )
+    | activate.Usable(
+        creature_id:,
+        spawn_id:,
+        creature:,
+        checklist_index:,
+        link: activate.OpenLink,
+        body:,
+        alive:,
+        held:,
+        ..,
+      ) ->
+      Ok(Pressable(
+        creature_id:,
+        spawn_id:,
+        creature:,
+        checklist_index:,
+        body:,
+        alive:,
+        held:,
+      ))
+  }
+}
+
+/// The answer to a press of kind `kind` at a unit the client offers it nothing for: a warning
+/// that says `why`, and the refusal 0x7fc with TargetIsNotUseable.
+fn not_offered(
+  cast cast: State,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  kind kind: String,
+  why why: String,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(
+    #(cast, [
+      Log(
+        level: LogWarning,
+        text: "the "
+          <> kind
+          <> " cast of unit "
+          <> int.to_string(unit_id)
+          <> " "
+          <> why
+          <> ": the client offers it nothing, so it is refused with "
+          <> int.to_string(cast_result.to_value(cast_result.TargetIsNotUseable)),
+      ),
+      cast_frame.refused(
+        client_cast_id:,
+        spell4_id: 0,
+        result: cast_result.TargetIsNotUseable,
+      ),
+    ]),
+  )
+}
+
 /// An activate cast of a planned spell at a creature or object, for the cast time given:
 /// refused by the target's life and states (`cast_press.target_state_refusal`), then with the range's
 /// result when the caster stands out of the limits the creature and the spell hold, else
@@ -1368,16 +1659,69 @@ fn activation_in_range(
   dropped dropped: activate.Dropped,
   limits limits: spell_plan.Limits,
 ) -> Result(#(State, List(Effect)), Refusal) {
+  activation_decided(
+    cast:,
+    caster:,
+    caster_radius:,
+    now_ms:,
+    client_cast_id:,
+    unit_id:,
+    creature_id:,
+    spawn_id:,
+    creature:,
+    target:,
+    alive:,
+    held:,
+    by_item:,
+    spell:,
+    cast_time_ms:,
+    effects:,
+    dropped:,
+    limits:,
+  )
+  |> result.map(fn(checked) {
+    case checked {
+      ActivationAnswered(taken:) -> taken
+      ActivationPassed(start:) -> activation_begun(cast:, now_ms:, start:)
+    }
+  })
+}
+
+/// What the checks of an activate cast of a planned spell came to, before it is started: the
+/// refusal by the target's life and states, then the range's, else the start the checks let
+/// through (`activation_reached`).
+fn activation_decided(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  creature creature: activate.Creature,
+  target target: activate.Body,
+  alive alive: Bool,
+  held held: List(CrowdControlState),
+  by_item by_item: Bool,
+  spell spell: Spell,
+  cast_time_ms cast_time_ms: Int,
+  effects effects: List(activate.ActivateEffect),
+  dropped dropped: activate.Dropped,
+  limits limits: spell_plan.Limits,
+) -> Result(ActivationChecked, Refusal) {
   case cast_press.target_state_refusal(spell:, alive:, held:) {
     Some(result) ->
       Ok(
-        #(cast, [
-          cast_frame.refused(
-            client_cast_id:,
-            spell4_id: spell.spell4_id.value,
-            result:,
-          ),
-        ]),
+        ActivationAnswered(
+          #(cast, [
+            cast_frame.refused(
+              client_cast_id:,
+              spell4_id: spell.spell4_id.value,
+              result:,
+            ),
+          ]),
+        ),
       )
     None ->
       activation_reached(
@@ -1399,12 +1743,6 @@ fn activation_in_range(
         dropped:,
         limits:,
       )
-      |> result.map(fn(checked) {
-        case checked {
-          ActivationAnswered(taken:) -> taken
-          ActivationPassed(start:) -> activation_begun(cast:, now_ms:, start:)
-        }
-      })
   }
 }
 
@@ -1496,6 +1834,7 @@ fn activation_checked(
       alive_at_press:,
       by_item:,
       effects:,
+      bind_point_id: None,
     )
   case
     press_checked(
@@ -1785,13 +2124,15 @@ fn settled_then_released(
 }
 
 /// The state with the events the facts raise appended to the pending ones, in the facts'
-/// order. A resource that changed at all raises `ResourceCrosses`, and a fall of the
-/// Stalker's suit power also `SuitPowerDrops`; the proc's own holder gate then decides
-/// whether the value is the one it waits for, on the holder as it is after the change
-/// (`procs_fire`). Two readings are guesses: the change of any slot is an event of kind 87,
-/// and the gate is not asked whether the value was on the other side before, so a change
-/// that stays inside or goes on past the gated range raises the event too (no client code
-/// reads a Proc row, `Spell4Effects.effectType.14.dataBits00`).
+/// order. A class resource that changed at all raises `ResourceCrosses`, and a fall of the
+/// Stalker's suit power also `SuitPowerDrops`; a fall of Focus raises `FocusDrops` and a
+/// rise of it nothing, and no `ResourceCrosses`, since no gate of a kind 87 row names the
+/// Focus vital. The proc's own holder gate then decides whether the value is the one it
+/// waits for, on the holder as it is after the change (`procs_fire`). Three readings are
+/// guesses: the change of any class slot is an event of kind 87, a fall of Focus is an
+/// event of kind 152, and the gate is not asked whether the value was on the other side
+/// before, so a change that stays inside or goes on past the gated range raises the event
+/// too (no client code reads a Proc row, `Spell4Effects.effectType.14.dataBits00.152`).
 pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
   let events =
     list.flat_map(facts, fn(fact) {
@@ -1805,31 +2146,34 @@ pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
           ),
         ]
         ResourceMoved(slot:, from:, to:, fired: False) if from != to ->
-          list.flatten([
-            [
-              proc_event.Event(
-                trigger: spell_plan.ResourceCrosses,
-                other_unit: None,
-                spell: None,
-                holder: None,
-              ),
-            ],
-            case slot == cast_state.suit_power_slot && to <. from {
-              True -> [
-                proc_event.Event(
-                  trigger: spell_plan.SuitPowerDrops,
-                  other_unit: None,
-                  spell: None,
-                  holder: None,
-                ),
-              ]
-              False -> []
-            },
-          ])
+          list.map(resource_triggers(slot:, fell: to <. from), fn(trigger) {
+            proc_event.Event(
+              trigger:,
+              other_unit: None,
+              spell: None,
+              holder: None,
+            )
+          })
         ResourceMoved(..) -> []
       }
     })
   State(..cast, pending: list.append(cast.pending, events))
+}
+
+/// The triggers a resource's change raises: Focus raises one on a fall alone, a class slot
+/// `ResourceCrosses` and, for the suit power, `SuitPowerDrops` on a fall.
+fn resource_triggers(
+  slot slot: Int,
+  fell fell: Bool,
+) -> List(spell_plan.Trigger) {
+  use <- bool.guard(slot == class_resource.focus_slot, case fell {
+    True -> [spell_plan.FocusDrops]
+    False -> []
+  })
+  case slot == cast_state.suit_power_slot && fell {
+    True -> [spell_plan.ResourceCrosses, spell_plan.SuitPowerDrops]
+    False -> [spell_plan.ResourceCrosses]
+  }
 }
 
 /// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending
@@ -3573,6 +3917,7 @@ fn ticking_proxy_of(row row: cast_state.Ticking) -> Result(Proxy, Nil) {
     kind: cast_state.ticking_kind(row:),
     damage: fn(_) { Error(Nil) },
     heal: fn(_, _, _) { Error(Nil) },
+    gain: fn(_) { Error(Nil) },
     proxy: fn(proxy, _, _, _) { Ok(proxy) },
   )
 }
@@ -4096,6 +4441,50 @@ pub fn level_up_started(
   spell spell: Spell,
   now now: Now,
 ) -> #(State, List(Effect)) {
+  own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the press
+/// check of any press (`press.verdict`: dead, a running cast, the caster's held states, the
+/// cooldowns, the caster requirements and the costs) and then the cast of Spell4 1316 as the
+/// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
+/// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
+/// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
+/// prerequisite 35864 (type 56, which the server does not read) is left out, as it would make
+/// the check refuse every press as not built (`cast_cost.gaps`).
+pub fn sprint_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+) -> Result(#(State, List(Effect)), PressRefusal) {
+  case
+    cast_press.verdict(
+      cast:,
+      caster:,
+      spell: spell_plan.Spell(..spell, target_cast: None),
+      now_ms: now.monotonic_ms,
+      is_release: False,
+      target_subject: None,
+    )
+  {
+    Accept(paid:) ->
+      Ok(own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments))
+    Refuse(result:) -> Error(PressRefused(result:))
+    Hold(..) -> Error(PressRefused(result: cast_result.SpellGlobalCooldown))
+    HoldForCast -> Error(PressRefused(result: cast_result.SpellAlreadyCasting))
+    NotBuilt(result:, why:) -> Error(PressNotBuilt(result:, why:))
+  }
+}
+
+/// A cast of the player's own that no press asked for, with the points its go pays.
+fn own_cast_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+  reserved reserved: List(Payment),
+) -> #(State, List(Effect)) {
   start(
     cast:,
     caster:,
@@ -4112,18 +4501,12 @@ pub fn level_up_started(
       fired: False,
     ),
     spent: None,
-    reserved: [],
+    reserved:,
   )
 }
 
-/// The server's own casts of this spell end, live or lingering, each as an early end does: the
-/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
-/// changes nothing, so the end may be asked for twice.
-pub fn sprint_ended(
-  cast cast: State,
-  spell spell: Spell,
-  now now: Now,
-) -> #(State, List(Effect)) {
+/// The ids of the casts of this spell the caster holds, live or lingering.
+fn spell_cast_ids(cast cast: State, spell spell: Spell) -> List(Int) {
   let live =
     dict.filter(cast.casts, fn(_, live) {
       live.spell.spell4_id == spell.spell4_id
@@ -4134,6 +4517,22 @@ pub fn sprint_ended(
     })
   list.append(dict.keys(live), dict.keys(lingering))
   |> list.unique
+}
+
+/// Whether the caster holds a cast of this spell, live or lingering.
+pub fn spell_stands(cast cast: State, spell spell: Spell) -> Bool {
+  spell_cast_ids(cast:, spell:) != []
+}
+
+/// The server's own casts of this spell end, live or lingering, each as an early end does: the
+/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
+/// changes nothing, so the end may be asked for twice.
+pub fn sprint_ended(
+  cast cast: State,
+  spell spell: Spell,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  spell_cast_ids(cast:, spell:)
   |> list.map(fn(cast_id) { #(cast_id, Nil) })
   |> folded_by_cast_id(cast:, step: fn(cast, entry) {
     case cast_ended_by_id(cast:, cast_id: entry.0, now_ms: now.monotonic_ms) {
@@ -4822,7 +5221,7 @@ fn go(
       let aimed =
         Aimed(
           ..aimed,
-          ticking: list.append(
+          ticking: list.flatten([
             aimed.ticking,
             cast_tick.proxies_ticking(
               proxies: periodic,
@@ -4837,7 +5236,11 @@ fn go(
                   option.from_result(dict.get(poses, live.primary_target))
               },
             ),
-          ),
+            cast_tick.gains_ticking(
+              gains: cast_gate.ticking_gains(spell:, phase:, spent: live.spent),
+              caster:,
+            ),
+          ]),
         )
       let go_message =
         cast_frame.go_message(
@@ -5040,6 +5443,16 @@ fn go(
           }
         None -> []
       }
+      // A bind cast's last go binds the terminal's bind point, as the activation is applied:
+      // a cast stopped before it binds nothing.
+      let bound = case live.activation {
+        Some(Activating(bind_point_id: Some(bind_point_id), ..)) ->
+          case live.gone == go_count {
+            True -> [Bound(bind_point_id:)]
+            False -> []
+          }
+        Some(_) | None -> []
+      }
       // The first go of a quest button's cast counts the objective: a later go of the
       // same cast counts nothing more.
       let counted = case live.pressed == Some(QuestButton) && live.gone == 1 {
@@ -5077,6 +5490,7 @@ fn go(
           stealth,
           finished,
           activated,
+          bound,
           counted,
           quest_advances,
           armed,

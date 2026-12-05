@@ -1003,12 +1003,14 @@ pub type LoadCharacterRow {
     needs_rename: Bool,
     health: Option(Int),
     experience: Option(Int),
+    bind_point_id: Int,
   )
 }
 
 /// The account's character with this id, as the world's entry needs it: the
 /// same columns as the list, with the saved place and the saved health and
-/// experience (NULL when none was saved), and the character taken by
+/// experience (NULL when none was saved) and the bind point (0 when none was set, migration
+/// 0061), and the character taken by
 /// this login: `session_epoch` is raised by one in the same statement, with
 /// `save_sequence` back to 0 for the new login, and the new epoch returned, so
 /// the login that read the character is the one that holds that epoch, and a
@@ -1049,6 +1051,7 @@ pub fn load_character(
     use needs_rename <- decode.field(20, decode.bool)
     use health <- decode.field(21, decode.optional(decode.int))
     use experience <- decode.field(22, decode.optional(decode.int))
+    use bind_point_id <- decode.field(23, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -1073,12 +1076,14 @@ pub fn load_character(
       needs_rename:,
       health:,
       experience:,
+      bind_point_id:,
     ))
   }
 
   "-- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place and the saved health and
--- experience (NULL when none was saved), and the character taken by
+-- experience (NULL when none was saved) and the bind point (0 when none was set, migration
+-- 0061), and the character taken by
 -- this login: `session_epoch` is raised by one in the same statement, with
 -- `save_sequence` back to 0 for the new login, and the new epoch returned, so
 -- the login that read the character is the one that holds that epoch, and a
@@ -1112,7 +1117,8 @@ returning
   bones,
   needs_rename,
   health,
-  experience;
+  experience,
+  bind_point_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
@@ -1990,6 +1996,82 @@ returning name;
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(account_id))
   |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_bind_point` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_bind_point.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveBindPointRow {
+  SaveBindPointRow(saved: Int)
+}
+
+/// A bind point saved, in one statement: the character `$1` of the account `$2` holds the
+/// BindPoint id `$5` as its bind point. It writes only while the character is still held by
+/// the login that asks, that is while its `session_epoch` is still the one that login was told
+/// ($3, from load_character.sql), and only when the bind is newer than the last write of this
+/// login: `save_sequence` ($4) is above the stored one, as for save_place.sql, which the bind
+/// stores too, so a write that comes after a newer one of its own login matches none. A login
+/// that came after raised the epoch, so a bind from an older login matches no row and changes
+/// nothing. The account's id is in the statement, as for a load. A second bind overwrites the
+/// first. The row it returns says how many characters the statement matched (`saved`, 0 or 1):
+/// 0 is a character another login holds, a newer write of this login, or none of the account's.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_bind_point(
+  db: pog.Connection,
+  character_id: Int,
+  account_id: Int,
+  session_epoch: Int,
+  save_sequence: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(SaveBindPointRow), pog.QueryError) {
+  let decoder = {
+    use saved <- decode.field(0, decode.int)
+    decode.success(SaveBindPointRow(saved:))
+  }
+
+  "-- A bind point saved, in one statement: the character `$1` of the account `$2` holds the
+-- BindPoint id `$5` as its bind point. It writes only while the character is still held by
+-- the login that asks, that is while its `session_epoch` is still the one that login was told
+-- ($3, from load_character.sql), and only when the bind is newer than the last write of this
+-- login: `save_sequence` ($4) is above the stored one, as for save_place.sql, which the bind
+-- stores too, so a write that comes after a newer one of its own login matches none. A login
+-- that came after raised the epoch, so a bind from an older login matches no row and changes
+-- nothing. The account's id is in the statement, as for a load. A second bind overwrites the
+-- first. The row it returns says how many characters the statement matched (`saved`, 0 or 1):
+-- 0 is a character another login holds, a newer write of this login, or none of the account's.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch and then reads the epoch that login stored.
+with saved as (
+  update character
+  set
+    bind_point_id = $5,
+    save_sequence = $4
+  where character_id = $1
+    and account_id = $2
+    and session_epoch = $3
+    and save_sequence < $4
+  returning character_id
+)
+select count(*)::int as saved from saved;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(session_epoch))
+  |> pog.parameter(pog.int(save_sequence))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

@@ -112,6 +112,14 @@ pub fn with_news(
   })
 }
 
+/// What the unit does after an input it has taken (`unit_take.settled`): the casts whose
+/// persistence stopped holding end, and each creature is told.
+pub fn settled(
+  state state: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  unit_take.settled(state:, rules: the_rules(), now: world_entry_support.now())
+}
+
 /// The life of a player that enters at the health a save kept (`saved`), at the maximum of a
 /// level-1 Spellslinger.
 pub fn life_entering(saved saved: option.Option(Int)) -> player_life.Life {

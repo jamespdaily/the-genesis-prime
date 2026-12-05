@@ -499,7 +499,7 @@ pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> N
 
 pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_and_world_test() -> Nil {
   use <- owned_test.run(5000)
-  let others = [2, 5, 9, 19]
+  let others = [2, 5, 9]
   let selection =
     selected(
       rows: list.flatten([
@@ -519,24 +519,25 @@ pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_
             entity_type: 32,
             world_id: 22,
           ),
+          spawn.Row(..spawn_support.beast_row(number: 105), entity_type: 19),
         ],
       ]),
     )
   assert list.map(objects_in(selection), fn(object) { object.id })
-    == list.map([100, 101, 102, 103, 104], SpawnId)
+    == list.map([100, 101, 102, 103, 104, 105], SpawnId)
     as "only the static types load as objects"
   let assert [world_22, world_3460] = selection.coverage
     as "two worlds, in world order"
   assert world_3460.other_types == list.map(others, fn(type_) { #(type_, 1) })
     as "each other type counted, by type"
   assert world_3460.objects_sent
-    == list.zip(spawn.object_types, [0, 0, 2, 1, 0, 0, 0, 1])
+    == list.zip(spawn.object_types, [0, 0, 2, 1, 0, 0, 0, 1, 1])
     as "world 3460's objects sent, by type"
   assert world_22.objects_sent
-    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 0, 0, 1])
+    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 0, 0, 0, 1])
     as "world 22's"
   assert spawn.describe_coverage(coverage: world_22)
-    == "world 22: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 0, type 8 0, type 10 0, type 11 0, type 12 0, type 13 0, type 14 0, type 32 1, left out dead 0; other entity types: none"
+    == "world 22: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 0, type 8 0, type 10 0, type 11 0, type 12 0, type 13 0, type 14 0, type 19 0, type 32 1, left out dead 0; other entity types: none"
     as "the coverage line counts the static objects by type"
 }
 
@@ -610,12 +611,12 @@ pub fn unsent_types_are_sent_and_counted_test() -> Nil {
   let assert [coverage] = selection.coverage as "one world"
   assert coverage.world_id == 426
   assert coverage.objects_sent
-    == list.zip(spawn.object_types, [1, 1, 0, 0, 1, 1, 1, 0])
+    == list.zip(spawn.object_types, [1, 1, 0, 0, 1, 1, 1, 0, 0])
     as "each counted by its type, in the coverage's order of the unit types' numbers"
   assert coverage.other_types == []
     as "none of these types is an other type any more"
   assert spawn.describe_coverage(coverage:)
-    == "world 426: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 1, type 8 1, type 10 0, type 11 0, type 12 1, type 13 1, type 14 1, type 32 0, left out dead 0; other entity types: none"
+    == "world 426: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 1, type 8 1, type 10 0, type 11 0, type 12 1, type 13 1, type 14 1, type 19 0, type 32 0, left out dead 0; other entity types: none"
     as "the coverage line counts them by type"
 }
 
@@ -998,16 +999,15 @@ pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
 
 pub fn a_creature_with_only_a_service_link_is_left_out_test() -> Nil {
   use <- owned_test.run(300_000)
-  // The station and bind clicks act on the client with no answer from the server
-  // (`0x14039d880` opens the crafting window, `0x14039d840` calls `0x14039c1e0`),
-  // and the trainer and taxi kinds send 0x7ea (`0x140c48150`): each waits for its
-  // own system.
+  // The station click acts on the client with no answer from the server
+  // (`0x14039d880` opens the crafting window), and the trainer and taxi kinds send 0x7ea
+  // (`0x140c48150`): each waits for its own system. The bind click is no service link: a
+  // Transmat Terminal is a unit of type 19 with its own cast (`interaction.kind_4.offer`).
   let columns = [
     "trainerClassIdMask",
     "tradeSkillIdTrainer",
     "tradeSkillIdStation",
     "taxiNodeId",
-    "bindPointId",
     "instancePortalId",
   ]
   let selections =
@@ -1024,7 +1024,13 @@ pub fn a_creature_with_only_a_service_link_is_left_out_test() -> Nil {
     assert left_out(selection: entry.1, reason: spawn.ServiceLink) == 1
       as { entry.0 <> " alone is a service link" }
   })
-  assert list.length(selections) == 6
+  assert list.length(selections) == 5
+  let bind =
+    selected_beast_changed(changes: [#("bindPointId", Integer(1))], rows: [
+      spawn_support.beast_row(number: 1),
+    ])
+  assert left_out(selection: bind, reason: spawn.ServiceLink) == 0
+    as "a bind point alone is no service link"
 }
 
 pub fn dorian_walker_s_row_starts_with_the_values_the_world_tests_give_him_test() -> Nil {
@@ -1693,7 +1699,7 @@ pub fn a_turret_row_without_its_own_kind_stays_an_object_test() -> Nil {
     as "the row is sent as an object"
   let assert [coverage] = selection.coverage as "one world"
   assert coverage.objects_sent
-    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 1, 0, 0])
+    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 1, 0, 0, 0])
     as "counted as a type 13 object"
 }
 

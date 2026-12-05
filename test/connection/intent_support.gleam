@@ -10,6 +10,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
@@ -88,6 +89,14 @@ pub fn activation(body body: BitArray) -> CastActivate {
   let assert unit.Activating(press:) =
     intent(message_id: cast_activate.message_id, body:)
     as "0x97 is the right-click of a unit"
+  press
+}
+
+/// A 0x98 with this body.
+pub fn binding(body body: BitArray) -> CastBindPoint {
+  let assert unit.Binding(press:) =
+    intent(message_id: cast_bind_point.message_id, body:)
+    as "0x98 is the right-click of a bind point"
   press
 }
 

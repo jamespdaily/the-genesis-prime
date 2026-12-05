@@ -51,8 +51,8 @@ import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
-  type Verdict, Activated, Broadcast, CancelTimer, Caster, CasterChangeEnds,
-  CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
+  type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
+  CasterChangeEnds, CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
   CreatureHoldsUnitStates, FindProxyTickUnits, ForcedMoveStarts, Gain, Log,
   NotBuilt, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
   Paid, Pay, QuestAdvanced, Refuse, Send, ShortcutCast, StartTimer,
@@ -393,6 +393,7 @@ pub fn after_payments(
         | CreatureHoldsUnitStates(..)
         | StealthChanged(..)
         | Activated(..)
+        | Bound(..)
         | ShortcutCast(..)
         | QuestAdvanced(..) -> resources
       }
@@ -510,12 +511,16 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "The client's cast request word, which it sets for the presses the ride spells make, is read as 0 for every press, so the caster's Ability Restriction is checked for those presses too.",
     ),
     gap.Entry(
+      area: "Casting",
+      missing: "The combat sprint (Spell4 1316, which the client's key frame starts in combat) runs the press check without the spell's TargetCast prerequisite 35864, which is of type 56 and not read (a normal press of the spell is refused as not built), and the check reads only the dead bit of its caster conditions row 1 (mask 225), not the bits with the values 32, 64 and 128.",
+    ),
+    gap.Entry(
       area: "Focus",
       missing: "A Focus cost on a stage's threshold row is refused as a vital the server does not hold, and a Focus cost on a per-tick effect row is not read.",
     ),
     gap.Entry(
       area: "Focus",
-      missing: "A Proc of kind 152 or 103, which a Focus spend would raise, the Focus final multiplier (FocusFinalMultiplier, effect type 172) and a group member's Focus on the raid frame are not read, since no granted ability's tree holds them and the server holds no group.",
+      missing: "The Focus final multiplier (FocusFinalMultiplier, effect type 172) and a group member's Focus on the raid frame are not read, since no granted ability's tree holds them and the server holds no group.",
     ),
     gap.Entry(
       area: "Focus",

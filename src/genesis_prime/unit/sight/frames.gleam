@@ -32,6 +32,7 @@ import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{UnitCreateGhost}
@@ -71,7 +72,8 @@ import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/creature/static_object.{
-  type Created, CreatedDoor, CreatedMailbox, CreatedPortal, CreatedWithChecklist,
+  type Created, CreatedBindPoint, CreatedDoor, CreatedMailbox, CreatedPortal,
+  CreatedWithChecklist,
 }
 import genesis_prime/shared/item/look
 import genesis_prime/shared/server_clock
@@ -837,6 +839,11 @@ pub fn object_created_frame(unit unit: Created) -> Frame {
       Frame(
         message_id: unit_create_mailbox.message_id,
         body: bit_stream.must(message, unit_create_mailbox.encode),
+      )
+    CreatedBindPoint(message) ->
+      Frame(
+        message_id: unit_create_bind_point.message_id,
+        body: bit_stream.must(message, unit_create_bind_point.encode),
       )
     CreatedPortal(message) ->
       Frame(

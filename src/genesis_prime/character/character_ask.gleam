@@ -22,6 +22,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
+//// Binding     an answer of the bind     ─▶ ReadBind   (BindSaved, BindNotHeld, BindRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the id stays)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -117,6 +121,10 @@ pub type Kind {
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.
   Learning(message: SchematicLearned)
+  /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
+  /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
+  /// answer.
+  Binding(bind_point_id: Int)
   /// The player's map is asked to start the creature of a `!summon` (`map_message.Summon`):
   /// the player stays in the world, and the answer is told as one system line.
   Summoning(creature2_id: Creature2Id, level: Option(Int))
@@ -158,6 +166,8 @@ pub type Next {
   ReadMove(answer: store.MoveAnswer)
   /// The store's answer of a learned recipe, the ask's own.
   ReadSchematics(answer: store.SchematicsAnswer)
+  /// The store's answer of a saved bind point, the ask's own.
+  ReadBind(answer: store.BindAnswer)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
@@ -196,6 +206,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Granting(..)
     | Spending(..)
     | Learning(..)
+    | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
     | Loading
@@ -216,6 +227,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Granting(..)
     | Spending(..)
     | Learning(..)
+    | Binding(..)
     | Summoning(..) -> True
   }
 }
@@ -234,7 +246,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Selling(..)
     | Granting(..)
     | Spending(..)
-    | Learning(..) -> next_of_the_store(kind:, outcome:)
+    | Learning(..)
+    | Binding(..) -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -256,7 +269,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           without_answer(kind:, why: "the store is unavailable")
         store.ForItems(answer:) ->
           case saved_then(kind:), kind {
-            Some(_), _ | None, Learning(..) -> not_asked(kind:)
+            Some(_), _ | None, Learning(..) | None, Binding(..) ->
+              not_asked(kind:)
             None, _ -> ReadItems(answer:)
           }
         store.ForSchematics(answer:) ->
@@ -269,6 +283,23 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Selling(..)
             | Granting(..)
             | Spending(..)
+            | Binding(..)
+            | Summoning(..)
+            | LeavingMap(..)
+            | Loading
+            | Joining -> not_asked(kind:)
+          }
+        store.ForBind(answer:) ->
+          case kind {
+            Binding(..) -> ReadBind(answer:)
+            TurningIn(..)
+            | SavingPlace(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..)
+            | Spending(..)
+            | Learning(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
@@ -361,6 +392,8 @@ fn what(kind kind: Kind) -> String {
     Learning(message:) ->
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
+    Binding(bind_point_id:) ->
+      "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->
       "dev command !summon " <> int.to_string(creature2_id.value)
     LeavingMap(..) -> "the map's leave"
@@ -398,6 +431,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
+    Binding(..) -> asked_for(kind:, asked: "a bind")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

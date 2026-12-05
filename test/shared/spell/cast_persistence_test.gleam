@@ -26,7 +26,6 @@
 
 import connection/intent_support
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/spell_failed
 import genesis_prime/data/table/id.{
   PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
 }
@@ -69,25 +68,6 @@ fn persisted(
   at ms: Int,
 ) -> #(State, List(Effect)) {
   cast.persisted(cast: state, caster:, now: support.at(ms:))
-}
-
-/// Each 0x7f9 the effects write: the cast id, the result, the unit id and the bit.
-fn failed(effects effects: List(Effect)) -> List(#(Int, Int, Int, Int)) {
-  list.filter_map(support.writes(effects:), fn(frame) {
-    case frame.message_id == spell_failed.message_id {
-      True -> {
-        let assert Ok(failure) = spell_failed.decode(frame.body)
-          as "a 0x7f9 the rule wrote decodes"
-        Ok(#(
-          failure.cast_id,
-          cast_result.to_value(failure.result),
-          failure.unit_id,
-          failure.cut_visuals,
-        ))
-      }
-      False -> Error(Nil)
-    }
-  })
 }
 
 /// The Spell4 id and the cast id of each 0x7ff the effects write (a child's start; a
@@ -133,7 +113,7 @@ pub fn a_step_that_leaves_spell_power_at_24_ends_the_spell_surge_buff_and_at_25_
     as "36425 holds at 25 Spell Power (slot 4 at least 25): nothing happens"
   let #(ended, effects) =
     persisted(state:, caster: spellslinger(power: 24.0), at: 1200)
-  assert failed(effects:) == [#(buff, 282, 7, 0)]
+  assert support.failed(effects:) == [#(buff, 282, 7, 0)]
     as "Prerequisite 36425 fails at 24: 0x7f9 {the buff's cast id, 282 Prereq_CasterPersistence, the caster, 0}"
   assert support.ids(frames: support.writes(effects:)) == [0x07F9, 0x07FE]
     && finished_ids(effects:) == [buff]
@@ -295,7 +275,7 @@ pub fn a_persistence_of_a_type_not_read_keeps_the_cast_with_one_debug_line_for_t
   let #(state, first) = persisted(state:, caster: fighting, at: 1100)
   assert list.map(support.logs(effects: first), fn(line) { line.0 })
     == [LogDebug]
-    && failed(effects: first) == []
+    && support.failed(effects: first) == []
     as "the condition of a type the server does not read goes on with one debug line"
   let #(state, second) = persisted(state:, caster: fighting, at: 1200)
   assert second == [] as "one line for the spell, not one for each input"
@@ -369,7 +349,7 @@ pub fn a_target_persistence_on_a_cast_whose_primary_target_is_a_creature_is_not_
       caster: support.caster_in_combat(in_combat: False),
       at: 1100,
     )
-  assert failed(effects: first) == []
+  assert support.failed(effects: first) == []
     as "the connection holds no creature's state: the condition is not checked"
   assert list.map(support.logs(effects: first), fn(line) { line.0 })
     == [LogDebug]
@@ -408,7 +388,7 @@ pub fn a_target_persistence_on_a_cast_the_caster_is_the_target_of_ends_it_with_2
       caster: support.caster_in_combat(in_combat: False),
       at: 1100,
     )
-  assert failed(effects:) == [#(cast_id, 283, 7, 0)]
+  assert support.failed(effects:) == [#(cast_id, 283, 7, 0)]
     as "the primary target is the caster: TargetPersistence is checked, and fails with 283"
   let both =
     support.plans_of([
@@ -432,7 +412,7 @@ pub fn a_target_persistence_on_a_cast_the_caster_is_the_target_of_ends_it_with_2
       caster: support.caster_in_combat(in_combat: False),
       at: 1100,
     )
-  assert failed(effects:) == [#(cast_id, 282, 7, 0)]
+  assert support.failed(effects:) == [#(cast_id, 282, 7, 0)]
     as "282 before 283, as CasterCast is checked before TargetCast"
 }
 
@@ -478,7 +458,7 @@ pub fn two_casts_whose_persistence_fails_in_one_input_end_in_cast_id_order_test(
       caster: support.caster_in_combat(in_combat: False),
       at: 1200,
     )
-  assert list.map(failed(effects:), fn(failure) { failure.0 })
+  assert list.map(support.failed(effects:), fn(failure) { failure.0 })
     == list.sort([first_id, second_id], int.compare)
     as "both end in the one input, the lower cast id first"
   assert finished_ids(effects:) == list.sort([first_id, second_id], int.compare)
@@ -530,7 +510,8 @@ pub fn a_cast_whose_type_15_persistence_names_another_casts_spell_ends_in_the_sa
       caster: support.caster_in_combat(in_combat: False),
       at: 1200,
     )
-  assert list.map(failed(effects:), fn(failure) { failure.0 }) == [id_b, id_a]
+  assert list.map(support.failed(effects:), fn(failure) { failure.0 })
+    == [id_b, id_a]
     as "B fails first; with B gone A's condition fails too, and both end in the same input"
   let #(_, after) = persisted(state: ended, caster: fighting, at: 1300)
   assert after == []
@@ -599,7 +580,7 @@ pub fn an_empowering_probes_buff_persists_while_its_caster_holds_a_group_704_cas
       at: 1000,
     )
   let #(_, effects) = persisted(state: alone, caster:, at: 1150)
-  assert list.map(failed(effects:), fn(failure) { failure.1 }) == [283]
+  assert list.map(support.failed(effects:), fn(failure) { failure.1 }) == [283]
     as "with no cast of group 704 the condition fails: the buff ends with 283 (Prereq_TargetPersistence)"
   let assert Ok(#(without_base, _)) =
     support.cancelled_in(
@@ -612,7 +593,7 @@ pub fn an_empowering_probes_buff_persists_while_its_caster_holds_a_group_704_cas
     )
     as "the client cancels the base cast"
   let #(_, effects) = persisted(state: without_base, caster:, at: 1250)
-  assert failed(effects:) == [#(id_buff, 283, 7, 0)]
+  assert support.failed(effects:) == [#(id_buff, 283, 7, 0)]
     as "the base cast gone, the buff's persistence fails at the next step"
 }
 
@@ -666,7 +647,7 @@ pub fn an_ended_casts_stealth_source_drops_and_stealth_changed_comes_last_test()
     as "the cast's stealth source leaves with the cast"
   assert list.last(effects) == Ok(cast_state.StealthChanged(stealthed: False))
     as "and StealthChanged is the last effect of the input"
-  assert failed(effects:) != []
+  assert support.failed(effects:) != []
 }
 
 // ---- a charge's base cast ----
@@ -854,7 +835,7 @@ pub fn life_force_persists_while_the_casters_focus_meets_prerequisite_38318_and_
     as "300 of 1000 is 30 percent: 38318 holds and nothing happens"
   let #(_, effects) =
     persisted(state:, caster: medic_holding_focus(held: 299), at: 1200)
-  assert failed(effects:) == [#(focus_cast, 282, 7, 0)]
+  assert support.failed(effects:) == [#(focus_cast, 282, 7, 0)]
     as "29.9 percent fails 38318: 0x7f9 {the cast id, 282 Prereq_CasterPersistence, the caster, 0}"
 }
 
@@ -926,7 +907,7 @@ pub fn a_periodic_proxys_own_persistence_ends_its_cast_in_the_input_that_breaks_
   assert nothing == [] && unchanged == state
     as "the persistence holds: nothing happens"
   let #(ended, effects) = persisted(state:, caster: idle, at: 1200)
-  assert failed(effects:) == [#(cast_id, 282, 7, 0)]
+  assert support.failed(effects:) == [#(cast_id, 282, 7, 0)]
     as "the persistence fails in this input: 0x7f9 {the cast id, 282, the caster, 0}, as the spell column's does"
   assert support.ids(frames: support.writes(effects:)) == [0x07F9, 0x07FE]
     && finished_ids(effects:) == [cast_id]
@@ -957,7 +938,7 @@ pub fn a_periodic_proxys_own_persistence_ends_its_cast_in_the_input_that_breaks_
     ])
   let #(state, pressed) = pressed_periodic(plans: both, caster: fighting)
   let #(_, effects) = persisted(state:, caster: idle, at: 1200)
-  assert failed(effects:)
+  assert support.failed(effects:)
     == [#(support.pressed_id(effects: pressed), 282, 7, 0)]
     as "the spell column and the row both fail: the cast ends once"
 }
@@ -1013,10 +994,10 @@ pub fn a_periodic_proxys_persistence_checks_the_caster_as_second_unit_even_when_
     let #(after, effects) = persisted(state:, caster: fighting, at: 1100)
     case ends {
       False -> {
-        assert failed(effects:) == [] && after == state as reason
+        assert support.failed(effects:) == [] && after == state as reason
       }
       True -> {
-        assert failed(effects:) == [#(cast_id, 282, 7, 0)]
+        assert support.failed(effects:) == [#(cast_id, 282, 7, 0)]
           && support.ids(frames: support.writes(effects:)) == [0x07F9, 0x07FE]
           as reason
       }
@@ -1056,7 +1037,7 @@ pub fn a_periodic_proxys_persistence_of_a_type_the_server_does_not_read_keeps_th
   assert list.length(cast_state.holders(cast: state)) == 2
     as "both casts are held"
   let #(state, first) = persisted(state:, caster: fighting, at: 1200)
-  assert failed(effects: first) == []
+  assert support.failed(effects: first) == []
     && list.map(support.logs(effects: first), fn(line) { line.0 })
     == [LogDebug, LogDebug]
     as "each unread persistence keeps its cast with one debug line for its spell"
@@ -1214,7 +1195,8 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
       bag: bag_of_base_1,
       at: 3500,
     )
-  assert failed(effects: pressed) == [] as "the press does not fail a cast"
+  assert support.failed(effects: pressed) == []
+    as "the press does not fail a cast"
   let pending = list.append(pending, off_pending)
   let #(ended, removing_steps, _) =
     driven(state: off, caster:, pending:, until_ms: 6501)
@@ -1233,7 +1215,9 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
     as "82838 started once"
   let failures =
     list.flat_map(removing_steps, fn(step) {
-      list.map(failed(effects: step.1), fn(failure) { #(step.0, failure) })
+      list.map(support.failed(effects: step.1), fn(failure) {
+        #(step.0, failure)
+      })
     })
   assert failures == [#(4501, #(cast_id, 282, 7, 0))]
     as "82838 fails 282 in the input that takes the last stack, at 4501, and not before"
@@ -1260,7 +1244,7 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
       bag: bag_of_base_2,
       at: 4100,
     )
-  assert failed(effects: on_pressed) == [#(cast_id, 282, 7, 0)]
+  assert support.failed(effects: on_pressed) == [#(cast_id, 282, 7, 0)]
     as "79753 started: 37378 fails and 82838 ends in the input of that start"
   assert !list.any(cast_state.holders(cast: on), fn(holder) {
     holder.0 == cast_id
@@ -1289,7 +1273,9 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
     })
     as "82838 started once"
   assert list.flat_map(bare_steps, fn(step) {
-      list.map(failed(effects: step.1), fn(failure) { #(step.0, failure) })
+      list.map(support.failed(effects: step.1), fn(failure) {
+        #(step.0, failure)
+      })
     })
     == [#(1001, #(bare_cast_id, 282, 7, 0))]
     as "82838 fails 282 in the input of its own start"

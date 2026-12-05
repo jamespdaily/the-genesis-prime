@@ -209,16 +209,16 @@ pub type Gain {
     condition: Condition,
     tag: spend.Tag,
   )
-  /// A gain each `tick_ms` for `duration_ms` (Spell4Effects.tickTime and
-  /// durationTime), which the cast rule does not apply.
+  /// A gain on a schedule (`periodic_schedule_of` from Spell4Effects.delayTime, tickTime and
+  /// durationTime): one that lasts until removed ticks until its node ends. The cast rule
+  /// applies only the ticks of a slot 0 gain (`gate.ticking_gains`).
   TickingGain(
     effect_id: Spell4EffectsId,
     gift: Gift,
     phase_flags: Int,
     condition: Condition,
     tag: spend.Tag,
-    tick_ms: Int,
-    duration_ms: Int,
+    schedule: ticking.Schedule,
   )
 }
 
@@ -676,6 +676,10 @@ pub type Trigger {
   /// (`.fairly_sure`, text 530326): only a fall counts, and the row's gate says whether
   /// it is below the row's number.
   SuitPowerDrops
+  /// 152: the holder's Focus falls. A guess (`Spell4Effects.effectType.14.dataBits00.152`,
+  /// text 581211 'its focus drops below a value'): only a fall counts, and the row's gate
+  /// says whether it is below the level the gate names.
+  FocusDrops
   /// 182: a strike of the holder's lands a Taunt state on a foe. A guess (`.fairly_sure`,
   /// text 'Landing a Taunt'): what a taunt does to the foe is not part of the event.
   LandsTaunt
@@ -2219,7 +2223,8 @@ pub type PlanError {
   NoThresholdTime(spell4_id: Int)
   /// A VitalModifier of a tree is aimed other than at the caster, which is not read.
   GainAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A VitalModifier of a tree changes a vital other than 6 or 8, which is not read.
+  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 15 and a class's 4, 12, 13,
+  /// 14, 18 and 19 (`gift_of`), which is not read.
   GainVitalNotRead(spell4_id: Int, effect_id: Int, vital: Int)
   /// A VitalModifier of a tree holds a share of the maximum (dataBits05, with a dataBits02 of
   /// 0) that is not read: a share of Focus above 1.0 or not a positive number, or any share of
@@ -2358,6 +2363,9 @@ pub type PlanError {
   /// A Proxy with a tickTime lives shorter than one tick (genesis_prime/shared/spell/ticking
   /// `NoTick`).
   ProxyNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
+  /// A VitalModifier with a tickTime lives shorter than one tick (genesis_prime/shared/spell/ticking
+  /// `NoTick`).
+  GainNoTick(spell4_id: Int, effect_id: Int, tick_ms: Int, duration_ms: Int)
   /// A Proxy of a tree starts a child on each unit its area strikes, and the child holds
   /// a Heal or HealShields effect whose aim names its primary target, a struck unit:
   /// `spell4_id` is the spell with the Proxy `proxy_effect_id`, and `effect_id` the heal's row.
@@ -2499,7 +2507,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(effect_id)
       <> " of vital "
       <> int.to_string(vital)
-      <> ", and only vitals 6, 8, 15 and a class's vitals 4, 12, 13, 14, 18 and 19 are read"
+      <> ", and only vitals 5, 6, 8, 15 and a class's vitals 4, 12, 13, 14, 18 and 19 are read"
     GainShareNotRead(spell4_id:, effect_id:, vital:, data_bits05:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -2750,6 +2758,16 @@ pub fn describe(error error: PlanError) -> String {
       "the Spell4 row "
       <> int.to_string(spell4_id)
       <> " has a Proxy effect "
+      <> int.to_string(effect_id)
+      <> " with a tickTime of "
+      <> int.to_string(tick_ms)
+      <> " and a durationTime of "
+      <> int.to_string(duration_ms)
+      <> ", shorter than one tick"
+    GainNoTick(spell4_id:, effect_id:, tick_ms:, duration_ms:) ->
+      "the Spell4 row "
+      <> int.to_string(spell4_id)
+      <> " has a VitalModifier effect "
       <> int.to_string(effect_id)
       <> " with a tickTime of "
       <> int.to_string(tick_ms)
@@ -3311,7 +3329,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     DisguiseNotRead(reason: NamesNoDisplay, ..)
     | DisguiseNotRead(reason: DisplayHasNoSlot(..), ..) ->
       left_out_unexplained(fact: "Spell4Effects.effectType.112")
-    ProxyCycle(..) | HealNoTick(..) | ProxyNoTick(..) ->
+    ProxyCycle(..) | HealNoTick(..) | ProxyNoTick(..) | GainNoTick(..) ->
       PlanRefusal(outcome: LeavesOut, basis: Structure)
     UnreadCost(..)
     | UnreadRequirement(..)
@@ -4337,10 +4355,12 @@ pub fn press_spell_ids(
   |> list.sort(int.compare)
 }
 
-/// One VitalModifier row as a gain, which must aim at the caster and change vital 6 or 8;
-/// its condition is its caster apply and target apply prerequisites (`condition_of`), the
-/// target one checked against the caster, the only unit the row reaches. A row with a
-/// tickTime is a `TickingGain`, which the cast rule does not apply.
+/// One VitalModifier row as a gain, which must aim at the caster and change a vital `gift_of`
+/// reads (5, 6, 8, 15 or a class's); its condition is its caster apply and target apply
+/// prerequisites (`condition_of`), the target one checked against the caster, the only unit
+/// the row reaches. A row with a
+/// tickTime is a `TickingGain` with its schedule (`periodic_schedule_of`), or `GainNoTick` for
+/// one with no tick to land.
 fn gain_row_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -4364,19 +4384,53 @@ fn gain_row_of(
   let effect_id = Spell4EffectsId(effect.id)
   let phase_flags = effect.phase_flags
   let tag = tag_of(effect:)
-  Ok(case effect.tick_time {
-    0 -> Gain(effect_id:, gift:, phase_flags:, condition:, tag:)
+  case effect.tick_time {
+    0 -> Ok(Gain(effect_id:, gift:, phase_flags:, condition:, tag:))
     tick_ms ->
-      TickingGain(
-        effect_id:,
-        gift:,
-        phase_flags:,
-        condition:,
-        tag:,
-        tick_ms:,
-        duration_ms: effect.duration_time,
-      )
-  })
+      case periodic_schedule_of(row: lasting_row_of(effect:), tick_ms:) {
+        Ok(schedule) ->
+          Ok(TickingGain(
+            effect_id:,
+            gift:,
+            phase_flags:,
+            condition:,
+            tag:,
+            schedule:,
+          ))
+        Error(ticking.NoTick(tick_ms:, duration_ms:)) ->
+          Error(GainNoTick(
+            spell4_id:,
+            effect_id: effect.id,
+            tick_ms:,
+            duration_ms:,
+          ))
+        Error(ticking.UntilRemoved) ->
+          panic as "open_schedule_of never reports a row that lasts until removed"
+      }
+  }
+}
+
+/// Whether the cast rule applies the ticks of a gain (`gate.ticking_gains`): a ticking gain of
+/// slot 0, the sprint energy, behind no prerequisite. The condition is read once at a go, not at
+/// each tick, so a gated ticking gain, and one of any other slot, is left unapplied.
+pub fn ticking_gain_applied(gain gain: Gain) -> Bool {
+  case gain {
+    TickingGain(gift: SlotPoints(slot: 0, ..), condition: Always, ..) -> True
+    TickingGain(..) | Gain(..) -> False
+  }
+}
+
+/// The schedule of a periodic row whose tickTime is `tick_ms`: its own (`ticking.schedule_of`),
+/// or, for one that lasts until removed (flags bit 2), the open schedule that ticks until its
+/// node ends (`ticking.open_schedule_of`), as a periodic Proxy and a resource gain read it.
+fn periodic_schedule_of(
+  row row: lasting.LastingRow,
+  tick_ms tick_ms: Int,
+) -> Result(ticking.Schedule, ticking.ScheduleError) {
+  case ticking.schedule_of(row:, tick_ms:) {
+    Error(ticking.UntilRemoved) -> ticking.open_schedule_of(row:, tick_ms:)
+    timed -> timed
+  }
 }
 
 /// One Heal (type 10) or HealShields (type 118) row that reaches the caster as a heal of
@@ -5447,7 +5501,6 @@ fn proc_waits_on(kind kind: Int) -> Result(String, Nil) {
       )
     124 | 102 | 112 ->
       Ok("the holder dashing, dodging, or using up its endurance")
-    152 -> Ok("the holder's focus dropping below a value")
     155 | 197 | 159 | 41 | 153 | 236 ->
       Ok(
         "the holder being stunned, snared, rooted or crowd-controlled, breaking a crowd control, or having its cast interrupted",
@@ -5485,6 +5538,7 @@ fn proc_read_of_a_kind_to_read(
     11 -> Ok(StartsMoving)
     87 -> Ok(ResourceCrosses)
     105 -> Ok(SuitPowerDrops)
+    152 -> Ok(FocusDrops)
     182 -> Ok(LandsTaunt)
     16 -> Ok(TakesDamage)
     146 -> Ok(SuffersCritical)
@@ -5974,9 +6028,10 @@ fn kind_reading(
     effect_kind.VitalModifier ->
       gain_row_of(tables:, spell4_id:, effect:)
       |> result.map(fn(gain) {
-        case gain {
-          Gain(..) -> Applied(read_as(GainEffect(gain:)))
-          TickingGain(..) -> Held(read_as(GainEffect(gain:)))
+        case gain, ticking_gain_applied(gain:) {
+          Gain(..), _ | TickingGain(..), True ->
+            Applied(read_as(GainEffect(gain:)))
+          TickingGain(..), False -> Held(read_as(GainEffect(gain:)))
         }
       })
     effect_kind.Fluff | effect_kind.Scale | effect_kind.RavelSignal ->
@@ -7151,8 +7206,8 @@ pub fn tag_of(effect effect: spell4_effects.Spell4Effects) -> spend.Tag {
 }
 
 /// What a gain gives, by the vital its dataBits00 names (`Spell4Effects.effectType.1`):
-/// 6 (Resource1) is the points of slot 1 and 8 (Resource3) of slot 3, the innate cost
-/// types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
+/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1 and 8
+/// (Resource3) of slot 3, the innate cost types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
 /// mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's class
 /// that names them. The amount is the points of dataBits02, or, when that is 0 and
 /// dataBits05 is not, a share of the maximum Focus (`Spell4Effects.dataBits05`); any other
@@ -7172,7 +7227,7 @@ fn gift_of(
       data_bits05: effect.data_bits05,
     )
   case vital, points, effect.data_bits05 {
-    6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
+    5, _, _ | 6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
     15, 0, bits if bits != 0 ->
       case float32.of_column(number: bits) {
         Ok(share) if share >. 0.0 && share <=. 1.0 -> Ok(FocusShare(share:))
@@ -7778,11 +7833,7 @@ fn proxy_reading(
     0 -> read(None)
     tick_ms -> {
       let row = lasting_row_of(effect:)
-      let schedule = case ticking.schedule_of(row:, tick_ms:) {
-        Error(ticking.UntilRemoved) -> ticking.open_schedule_of(row:, tick_ms:)
-        timed -> timed
-      }
-      case schedule {
+      case periodic_schedule_of(row:, tick_ms:) {
         Ok(schedule) -> {
           use persistence <- result.try(column_of(
             id: effect.prerequisite_id_caster_persistence,

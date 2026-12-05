@@ -390,3 +390,25 @@ fn recipes_read(
   |> pog.returning(decode.at([0], decode.int))
   |> pog.execute(pool)
 }
+
+/// The bind point and the save sequence the character's row holds, as a pair, read straight from
+/// the database.
+pub fn bind_point_and_sequence_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> #(Int, Int) {
+  let assert Ok(returned) =
+    pog.query(
+      "select bind_point_id, save_sequence from character where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use bind_point_id <- decode.field(0, decode.int)
+      use save_sequence <- decode.field(1, decode.int)
+      decode.success(#(bind_point_id, save_sequence))
+    })
+    |> pog.execute(pool)
+    as "the bind point row was read"
+  let assert [row] = returned.rows as "the character exists"
+  row
+}

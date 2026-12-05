@@ -322,7 +322,7 @@ fn spell_effects() -> EngineDeclaration {
     partial: [
       Missing(
         type_number: 1,
-        reason: "rows aimed at another unit, changing a vital other than 6, 8, 15 and a class's 4, 12, 13, 14, 18 and 19, holding a share of Focus above 1.0 or a share of a class vital, behind a target apply prerequisite or periodic (tickTime), which the plan refuses or holds and no go applies",
+        reason: "rows aimed at another unit, changing a vital other than 5, 6, 8, 15 and a class's 4, 12, 13, 14, 18 and 19, holding a share of Focus above 1.0 or a share of a class vital, behind a target apply prerequisite, or periodic (tickTime) other than a gain of vital 5 behind no prerequisite (the sprint energy's drain and refill, which the go applies), which the plan refuses or holds and no go applies",
         fact_key: "Spell4Effects.effectType.1",
       ),
       Missing(
@@ -352,7 +352,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 14,
-        reason: "kinds other than entering and leaving stealth, leaving combat, dying, the hits, criticals, kills, heals, physical, tech and magic damage and spells the holder lands, and using an ability, spending or changing the class resource, receiving a heal, a deflect, a finisher critical, a taunt landed, starting to move, and the damage, critical, deflect and depleted shield a creature's blow deals the holder (the other kinds the texts name are not raised), and rows held by another unit, behind a persistence or target apply prerequisite, with an aim of 32 or above, with no life or naming a Spell4 or Spell4Base the tables lack, which the plan leaves out",
+        reason: "kinds other than entering and leaving stealth, leaving combat, dying, the hits, criticals, kills, heals, physical, tech and magic damage and spells the holder lands, and using an ability, spending or changing the class resource, a fall of the holder's Focus, receiving a heal, a deflect, a finisher critical, a taunt landed, starting to move, and the damage, critical, deflect and depleted shield a creature's blow deals the holder (the other kinds the texts name are not raised), and rows held by another unit, behind a persistence or target apply prerequisite, with an aim of 32 or above, with no life or naming a Spell4 or Spell4Base the tables lack, which the plan leaves out",
         fact_key: "Spell4Effects.effectType.14",
       ),
       Missing(

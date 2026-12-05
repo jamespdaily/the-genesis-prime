@@ -44,11 +44,12 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type Spell4EffectsId, GameFormulaId, PrerequisiteId, Spell4ConditionsId,
-  Spell4EffectsId, Spell4Id,
+  type Spell4EffectsId, BindPointId, GameFormulaId, PrerequisiteId,
+  Spell4ConditionsId, Spell4EffectsId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -75,6 +76,10 @@ import gleam/set.{type Set}
 /// The GameFormula row whose dataint0 is the spell a creature casts when none of its
 /// columns passes (`0x14046c580`).
 const default_spell_formula = 414
+
+/// The GameFormula row whose dataint0 is the spell of the bind cast, the one the client's
+/// Transmat Terminal click casts (`opcode.0x98`, `spell4.8566`).
+const bind_spell_formula = 472
 
 /// One of a creature's four activate columns.
 pub type Column {
@@ -262,6 +267,13 @@ pub type Activations {
     spells: Dict(Int, Planned),
     /// GameFormula 414's dataint0.
     default_spell: Int,
+    /// GameFormula 472's dataint0: the Spell4 of the bind cast (`opcode.0x98`), planned
+    /// among `spells`.
+    bind_spell: Int,
+    /// The BindPoint row each Creature2 with a bindPointId names, by Creature2 id: a creature
+    /// with none, or whose id has no BindPoint row, is no bind creature, since the client offers
+    /// it no bind (`interaction.kind_4.offer`).
+    bind_points: Dict(Int, BindPoint),
   )
 }
 
@@ -279,6 +291,9 @@ pub fn derivation() -> table_store.Derivation {
         NoDefaultSpellFormula ->
           "the table GameFormula has no row "
           <> int.to_string(default_spell_formula)
+        NoBindSpellFormula ->
+          "the table GameFormula has no row "
+          <> int.to_string(bind_spell_formula)
         PrerequisiteNotLoaded(error:) -> spell_plan.describe(error:)
         LinkOrItemPrerequisiteNotLoaded(error:) ->
           prerequisite.describe_load_error(error:)
@@ -290,6 +305,7 @@ pub fn derivation() -> table_store.Derivation {
 /// Why the activations cannot be built from the tables.
 type BuildError {
   NoDefaultSpellFormula
+  NoBindSpellFormula
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
 }
@@ -306,6 +322,11 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     game_formula.get(tables:, id: GameFormulaId(default_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.replace_error(NoDefaultSpellFormula),
+  )
+  use bind_spell <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.replace_error(NoBindSpellFormula),
   )
   let columns =
     creature2.all(tables)
@@ -364,11 +385,23 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     })
       |> dict.from_list,
     default_spell:,
+    bind_spell:,
+    bind_points: bind_points_of(tables:),
   ))
 }
 
-/// The spells an activate cast can name: the default spell (when the tables hold its
-/// GameFormula row), the spells in a creature's activate columns and the spells an item
+/// The BindPoint row each Creature2 with a bindPointId names, by Creature2 id; a creature whose
+/// id has no row is left out.
+fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
+  list.filter_map(creature2.all(tables), fn(row) {
+    bind_point.get(tables:, id: BindPointId(row.bind_point_id))
+    |> result.map(fn(point) { #(row.id, point) })
+  })
+  |> dict.from_list
+}
+
+/// The spells an activate cast can name: the default spell and the bind spell (when the tables
+/// hold their GameFormula rows), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
 /// and whose despawn rows the activate cast drops (`drops_despawn`).
 pub fn activated_spell_ids(
@@ -379,8 +412,13 @@ pub fn activated_spell_ids(
     game_formula.get(tables:, id: GameFormulaId(default_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.unwrap(0)
+  let bind_spell =
+    game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.unwrap(0)
   [
     default_spell,
+    bind_spell,
     ..list.append(
       list.flat_map(creature2.all(tables), fn(row) {
         list.map(creature_of(row:).columns, fn(column) { column.spell4_id })
@@ -523,7 +561,12 @@ fn planned_rows(
       )
     Ok(ActivateRows(effects:, dropped:)) ->
       Planned(
-        spell:,
+        spell: spell_plan.Spell(
+          ..spell,
+          effects: list.filter(spell.effects, fn(effect) {
+            result.is_error(left_out_of(effect_id: effect.effect_id.value))
+          }),
+        ),
         effects:,
         dropped:,
         limits: spell_plan.limits_of(row:),
@@ -551,13 +594,39 @@ type ActivateRows {
 /// The rows of an activate spell that the activate cast drops, aimed at the target or an
 /// area, in row order: RavelSignal rows, which start a script the server does not have,
 /// DespawnUnit rows, which remove a creature the activate cast has no strike to name, and
-/// UnitStateSet rows, which hold a state on a creature the same way (`activate_rows_of`).
+/// UnitStateSet rows, which hold a state on a creature the same way (`activate_rows_of`);
+/// and the rows left out by their ids, whatever they aim at (`left_out_rows`).
 pub type Dropped {
   Dropped(
     signals: List(Spell4EffectsId),
     despawns: List(Spell4EffectsId),
     unit_states: List(Spell4EffectsId),
+    left_out: List(LeftOut),
   )
+}
+
+/// A row of an activate spell that the activate cast leaves out by its Spell4Effects id
+/// although it reaches the caster, with the reason in plain words.
+pub type LeftOut {
+  LeftOut(effect_id: Spell4EffectsId, why: String)
+}
+
+/// The rows the activate cast leaves out by their ids: a spell's plan holds none of them in
+/// its effects, so no go applies them, and the cast and the coverage run name each.
+/// Spell4Effects 22123 is the bind spell's second row (Spell4 8566, `spell4.8566`): a
+/// UnitPropertyModifier of the caster that lasts 2600 ms, of which no reader of the client
+/// settles what its dataBits01 2 and its zero value do, so a stop of the caster for 2600 ms,
+/// which the property's name suggests, is a guess the cast does not act on.
+pub const left_out_rows: List(LeftOut) = [
+  LeftOut(
+    effect_id: Spell4EffectsId(22_123),
+    why: "a UnitPropertyModifier of the caster for 2600 ms whose dataBits01 2 and zero value no reader of the client settles, so the cast does not guess a stop of the caster from the property's name",
+  ),
+]
+
+/// The reason the activate cast leaves the row out, when it is one of `left_out_rows`.
+fn left_out_of(effect_id effect_id: Int) -> Result(LeftOut, Nil) {
+  list.find(left_out_rows, fn(row) { row.effect_id.value == effect_id })
 }
 
 /// Whether a row's effect reaches a unit past the caster: its aim names the primary target or
@@ -614,9 +683,13 @@ fn activate_rows_of(
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
 ) -> Result(ActivateRows, AimedAtTarget) {
-  let #(activates, others) =
+  let #(left_out, rows) =
     spell_plan.effects_of(sources:, spell4_id:)
     |> list.partition(fn(effect) {
+      result.is_ok(left_out_of(effect_id: effect.id))
+    })
+  let #(activates, others) =
+    list.partition(rows, fn(effect) {
       effect_kind.kind_of(effect_type: effect.effect_type)
       == effect_kind.Activate
     })
@@ -654,6 +727,9 @@ fn activate_rows_of(
           despawns: list.map(despawns, fn(effect) { Spell4EffectsId(effect.id) }),
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
+          }),
+          left_out: list.filter_map(left_out, fn(effect) {
+            left_out_of(effect_id: effect.id)
           }),
         ),
       ))

@@ -290,6 +290,7 @@ pub type CharactersOfAccountsNamedRow {
     needs_rename: Bool,
     health: Option(Int),
     experience: Option(Int),
+    bind_point_id: Int,
   )
 }
 
@@ -298,9 +299,9 @@ pub type CharactersOfAccountsNamedRow {
 /// (genesis_prime/platform/recording/fixture): the id, the account it belongs to, the
 /// session epoch that fences a stale save and the number of the last save of that
 /// login, what the character list shows, where it stands and which way it faces,
-/// its look and bones, its rename mark and the health and the experience it was
-/// saved with (NULL when none was). `created_at` is left out:
-/// it is the time a row was made, which no flow reads.
+/// its look and bones, its rename mark, the health and the experience it was
+/// saved with (NULL when none was) and its bind point (0 when it never bound).
+/// `created_at` is left out: it is the time a row was made, which no flow reads.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -335,6 +336,7 @@ pub fn characters_of_accounts_named(
     use needs_rename <- decode.field(22, decode.bool)
     use health <- decode.field(23, decode.optional(decode.int))
     use experience <- decode.field(24, decode.optional(decode.int))
+    use bind_point_id <- decode.field(25, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -361,6 +363,7 @@ pub fn characters_of_accounts_named(
       needs_rename:,
       health:,
       experience:,
+      bind_point_id:,
     ))
   }
 
@@ -369,9 +372,9 @@ pub fn characters_of_accounts_named(
 -- (genesis_prime/platform/recording/fixture): the id, the account it belongs to, the
 -- session epoch that fences a stale save and the number of the last save of that
 -- login, what the character list shows, where it stands and which way it faces,
--- its look and bones, its rename mark and the health and the experience it was
--- saved with (NULL when none was). `created_at` is left out:
--- it is the time a row was made, which no flow reads.
+-- its look and bones, its rename mark, the health and the experience it was
+-- saved with (NULL when none was) and its bind point (0 when it never bound).
+-- `created_at` is left out: it is the time a row was made, which no flow reads.
 select
   character_id,
   account_id,
@@ -397,7 +400,8 @@ select
   bones,
   needs_rename,
   health,
-  experience
+  experience,
+  bind_point_id
 from character
 where account_id in (
   select account_id from account where login_name = any($1)

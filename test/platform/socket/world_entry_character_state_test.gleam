@@ -194,12 +194,37 @@ pub fn the_costume_key_set_and_action_set_are_the_clients_start_values_and_every
     assert state.bonus_amp_power == 0
     assert state.bonus_ability_tier_points == 0
     assert state.bind_point == 0
+      as "opcode.0x25e: a character that never bound has no bind point"
     assert state.attribute_points == 0
     assert state.pvp_flag_time_left_ms == 0
     assert state.gear_score == 0
     assert state.is_pvp_server == 0
     assert state.matching_map_mask == 0
       as "opcode.0x25e.safe_body: every other value is 0"
+  })
+}
+
+pub fn the_entry_sends_the_saved_bind_point_in_0x25e_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 1)
+  list.each([#(0, 0), #(6, 6), #(25, 25), #(1000, 0)], fn(saved_and_sent) {
+    let #(saved, sent) = saved_and_sent
+    let #(effects, _) =
+      world_entry_support.entry_with_bind_point(
+        tables: character_tables.shared(),
+        character:,
+        bind_point_id: saved,
+      )
+    assert state_of(frames: world_entry_support.frames_of(effects:)).bind_point
+      == sent
+      as {
+        "opcode.0x25e: a saved bind point "
+        <> int.to_string(saved)
+        <> " is sent as "
+        <> int.to_string(sent)
+        <> " (the BindPoint table has rows 6 and 25 and none for 1000)"
+      }
   })
 }
 

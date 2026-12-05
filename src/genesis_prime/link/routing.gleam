@@ -8,7 +8,7 @@
 ////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
+////                                                    Activation, Binding, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
 ////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
@@ -43,6 +43,7 @@ import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/choose_resurrection
@@ -128,6 +129,9 @@ pub type Feature {
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
+  /// The right-click of a Transmat Terminal, the client's cast of its bind spell
+  /// (genesis_prime/unit/cast/cast `bind`).
+  Binding
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
@@ -384,6 +388,14 @@ const table = [
     cast_activate.message_id,
     InsideWorldMessage,
     Activation,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    cast_bind_point.message_id,
+    InsideWorldMessage,
+    Binding,
     Unit,
     [],
     [AtWorld],

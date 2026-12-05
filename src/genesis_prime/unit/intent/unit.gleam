@@ -16,6 +16,7 @@ import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
@@ -54,6 +55,8 @@ pub type Intent {
   Casting(cast: Cast)
   /// 0x0097, the right-click of a unit.
   Activating(press: CastActivate)
+  /// 0x0098, the right-click of a Transmat Terminal, the client's cast of the bind spell.
+  Binding(press: CastBindPoint)
   /// 0x009D, the press of the button a cast-a-spell objective gave the player.
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x00B3, the use of a unit whose creature has no activate spell.

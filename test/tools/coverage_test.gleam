@@ -31,6 +31,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/combatant
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Guess, GroupHoldsSeveralSets, Guess, HeldWeapon, LookShare,
   NoRetailGroupMate, Punch,
@@ -1933,4 +1934,79 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
 fn reason_punch_line(line: String) -> Bool {
   string.contains(line, "still punching")
   && !string.contains(line, "still punching, class ")
+}
+
+/// A spawn row of the world database's entity type 19 for the creature.
+fn terminal_row(number number: Int, creature_id creature_id: Int) -> spawn.Row {
+  spawn.Row(..spawn_support.beast_row(number:), entity_type: 19, creature_id:)
+}
+
+/// Spell4 8566, the bind spell, holds Spell4Effects 22123, which its cast leaves out
+/// (`spell4.8566`): the coverage run lists the row after the other gaps, in plain words.
+pub fn the_coverage_run_lists_the_bind_spells_left_out_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let lines =
+    coverage.bind_creature_lines(tables: fixture_tables.shared(), rows: [
+      terminal_row(number: 1, creature_id: 10_483),
+    ])
+  let #(_, left_out) =
+    list.partition(lines, fn(line) {
+      !string.starts_with(line, "left out of an activate cast: ")
+    })
+  let assert [line] = left_out
+    as "the run lists the one row the activate cast leaves out"
+  assert string.starts_with(
+    line,
+    "left out of an activate cast: Spell4Effects 22123, ",
+  )
+    as "the line names the row by its Spell4Effects id"
+  assert string.contains(line, "dataBits01")
+    as "and says why: no reader of the client settles what its dataBits01 does"
+  assert !string.contains(line, "#") as "the line names no issue"
+}
+
+pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // The fixture's four Transmat Terminals (Creature2 10483, 10817, 22411 and 26294), three
+  // of them with a spawn row.
+  assert list.take(
+      coverage.bind_creature_lines(tables: fixture_tables.shared(), rows: [
+        terminal_row(number: 1, creature_id: 10_483),
+        terminal_row(number: 2, creature_id: 10_817),
+        terminal_row(number: 3, creature_id: 26_294),
+      ]),
+      3,
+    )
+    == [
+      "bind creatures: 4, of them 3 with a spawn (unit type 19) and 1 with no spawn",
+      "no spawn: Creature2 22411 Transmat Terminal - Galeras - Tract 4 - Sky Reach Post (bind point 25)",
+      "left out as a service link: " <> spawn.service_link_gap,
+    ]
+    as "the run lists the count of bind creatures, each one without a spawn row and the service-link gap"
+  assert spawn.service_link_gap
+    == "a creature with a trainer, station, taxi or portal link and no quest does not start: the service waits for its own system"
+    as "the gap names the services still left out, and no longer the bind point"
+  assert !string.contains(spawn.service_link_gap, "bind")
+    as "a creature with a bind point is a unit of type 19, so the gap does not name it"
+  use <- unitest.guard(client_tables.present())
+  // The client's Creature2 table: 55 terminals, of which a spawn row stands for the first 44
+  // and the other 11 have none (the world database's counts, held in `world_data_counts_test`).
+  let tables = client_tables.shared()
+  let terminals = bind_creature.terminals(tables:)
+  assert list.length(terminals) == 55
+    as "the client's Creature2 table has 55 bind creatures"
+  let rows =
+    list.index_map(list.take(terminals, 44), fn(terminal, index) {
+      terminal_row(number: index + 1, creature_id: terminal.creature_id)
+    })
+  let lines = coverage.bind_creature_lines(tables:, rows:)
+  assert list.take(lines, 1)
+    == [
+      "bind creatures: 55, of them 44 with a spawn (unit type 19) and 11 with no spawn",
+    ]
+    as "55 bind creatures, 44 with a spawn and 11 with none"
+  assert list.count(lines, string.starts_with(_, "no spawn: Creature2 ")) == 11
+    as "one line for each of the 11 without a spawn row"
 }

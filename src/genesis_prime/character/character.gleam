@@ -74,6 +74,9 @@ pub type State {
     /// The crafting recipes the character has learned, TradeskillSchematic2 ids
     /// (genesis_prime/character/tradeskill/schematic_book).
     schematics: Set(Int),
+    /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
+    /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
+    bind_point_id: Int,
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,

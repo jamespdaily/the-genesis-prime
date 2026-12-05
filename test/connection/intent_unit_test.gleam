@@ -21,6 +21,7 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
@@ -120,6 +121,7 @@ fn rows() -> List(Row) {
       spell4_base_id_plus_one: 12,
     )
   let activate = CastActivate(client_cast_id: 4, target_unit_id: 9)
+  let bind = CastBindPoint(client_cast_id: 5, target_unit_id: 10)
   let shortcut =
     CastObjectiveAbility(
       client_cast_id: 5,
@@ -240,6 +242,12 @@ fn rows() -> List(Row) {
       encoded: cast_activate.encode(activate),
       expected: unit.Activating(activate),
       why: "0x0097 is the right-click of a unit",
+    ),
+    row(
+      message_id: 0x0098,
+      encoded: cast_bind_point.encode(bind),
+      expected: unit.Binding(bind),
+      why: "0x0098 is the right-click of a bind point",
     ),
     row(
       message_id: 0x009D,

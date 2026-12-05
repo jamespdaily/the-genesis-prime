@@ -309,6 +309,11 @@ pub type Effect {
     by_item: Bool,
     cast_id: Option(Int),
   )
+  /// The last go of a bind cast (`cast.bind`): the player answered the Transmat Terminal's
+  /// prompt yes (`opcode.0x805`), so the bind point `bind_point_id` is to be the character's
+  /// own. The connection asks the character rule to save it, which tells the client
+  /// (`opcode.0x16d`).
+  Bound(bind_point_id: Int)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -755,7 +760,8 @@ pub fn round_closed(row row: Ticking) -> Ticking {
 }
 
 /// What a tick does: a damage row strikes its unit with its blow; a heal row heals the
-/// caster's vital by its formula, read for the caster at the tick; a Proxy row aimed at the
+/// caster's vital by its formula, read for the caster at the tick; a gain row gives the caster
+/// its points of a resource slot; a Proxy row aimed at the
 /// caster starts its spell as a child cast of the holder on the caster, and one aimed at the
 /// area starts it on each unit inside the area at the tick, found around the pose the cast
 /// started at (`started_at`) or, for an area fixed at its target, the pose the target stood
@@ -767,6 +773,7 @@ pub opaque type TickKind {
     formula: damage.Formula,
     passed_in: Option(Float),
   )
+  GainTick(gift: class_resource.Gain)
   ProxyTick(
     proxy: Proxy,
     phase: Int,
@@ -790,6 +797,11 @@ pub fn heal_tick(
   HealTick(vital:, formula:, passed_in:)
 }
 
+/// A tick that gives the caster `gift`, the points of a resource slot (`Gain`).
+pub fn gain_tick(gift gift: class_resource.Gain) -> TickKind {
+  GainTick(gift:)
+}
+
 /// A tick that starts the child cast of `proxy`: on the caster, or on each unit inside the
 /// area, which is found around `started_at` or `primary_pose` in the area of `phase`.
 pub fn proxy_tick(
@@ -802,18 +814,20 @@ pub fn proxy_tick(
 }
 
 /// What a tick of `kind` does: `damage` gets the blow, `heal` the vital, formula and
-/// passed-in value and `proxy` the Proxy with the phase, start pose and primary target's
+/// passed-in value, `gain` the gift and `proxy` the Proxy with the phase, start pose and primary target's
 /// pose of its go. The one match over the kinds, so a new kind adds an
 /// argument here and names each fold.
 pub fn on_tick_kind(
   kind kind: TickKind,
   damage damage: fn(spell_area.DamageEffect) -> result,
   heal heal: fn(effect_kind.Vital, damage.Formula, Option(Float)) -> result,
+  gain gain: fn(class_resource.Gain) -> result,
   proxy proxy: fn(Proxy, Int, area.Pose, Option(area.Pose)) -> result,
 ) -> result {
   case kind {
     DamageTick(blow:) -> damage(blow)
     HealTick(vital:, formula:, passed_in:) -> heal(vital, formula, passed_in)
+    GainTick(gift:) -> gain(gift)
     ProxyTick(proxy: row, phase:, started_at:, primary_pose:) ->
       proxy(row, phase, started_at, primary_pose)
   }
@@ -967,6 +981,9 @@ pub type Activating {
     by_item: Bool,
     /// The spell's Activate rows, which the go lists on the unit.
     effects: List(activate.ActivateEffect),
+    /// The BindPoint id the cast's last go binds the player at: the bind cast of a Transmat
+    /// Terminal (`cast.bind`) names its own, any other activate cast none.
+    bind_point_id: Option(Int),
   )
 }
 
@@ -1250,12 +1267,12 @@ pub type State {
     /// How many such states the caster has told, which their instance ids are made from
     /// (genesis_prime/shared/spell/crowd_control `instance_id`).
     restrictions_told: Int,
-    /// The highest client cast id of the item presses the caster's state took, once one
-    /// has been. The client's id of a cast is its counter's next value, which rises with
+    /// The highest client cast id of the item and bind presses the caster's state took, once
+    /// one has been. The client's id of a cast is its counter's next value, which rises with
     /// every cast and never resets (`0x140c1e71c`), and a connection cannot press the 2^32
     /// times that would wrap it, so a press whose id is not above this one is a repeat
     /// and starts and spends nothing.
-    item_press_watermark: Option(Int),
+    press_watermark: Option(Int),
     /// What the caster last told each creature of a cast's node on it, by cast id and
     /// unit id: the creature's life and the round told for, and the target
     /// (`creature_view.compared`). It outlives the casts it names, so a node that left the
@@ -1312,7 +1329,7 @@ pub fn new() -> State {
     on_units: dict.new(),
     restrictions: dict.new(),
     restrictions_told: 0,
-    item_press_watermark: None,
+    press_watermark: None,
     creature_told: dict.new(),
   )
 }
@@ -1330,24 +1347,24 @@ pub fn logged_once(
   #(State(..cast, logged: set.insert(cast.logged, key)), [log()])
 }
 
-/// Whether an item press with this client cast id is a repeat: its id is not above the
-/// highest the caster's state took.
-pub fn item_press_refused(
+/// Whether an item or bind press with this client cast id is a repeat: its id is not above
+/// the highest the caster's state took.
+pub fn press_refused(
   cast cast: State,
   client_cast_id client_cast_id: Int,
 ) -> Bool {
-  case cast.item_press_watermark {
+  case cast.press_watermark {
     Some(watermark) -> client_cast_id <= watermark
     None -> False
   }
 }
 
-/// The state with the item press's client cast id taken: the watermark rises to it.
-pub fn item_press_recorded(
+/// The state with the press's client cast id taken: the watermark rises to it.
+pub fn press_recorded(
   cast cast: State,
   client_cast_id client_cast_id: Int,
 ) -> State {
-  State(..cast, item_press_watermark: Some(client_cast_id))
+  State(..cast, press_watermark: Some(client_cast_id))
 }
 
 /// Whether the caster is stealthed: some Stealth row of its casts holds. The client
@@ -1466,6 +1483,9 @@ pub type Unbuilt {
   DroppedDespawns(spell4_id: Int)
   /// The UnitStateSet effects an activate cast drops, by the Spell4 id.
   DroppedUnitStates(spell4_id: Int)
+  /// The rows an activate cast leaves out by their Spell4Effects ids
+  /// (`activate.left_out_rows`), by the Spell4 id.
+  DroppedLeftOut(spell4_id: Int)
   /// The crowd-control effects the plan drops from a spell, by the Spell4 id.
   DroppedControls(spell4_id: Int)
   /// A quest button's spell, by Spell4 id.
@@ -1982,6 +2002,7 @@ pub fn without_cancels(
       | CreatureControlsEnd(..)
       | StealthChanged(..)
       | Activated(..)
+      | Bound(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }
