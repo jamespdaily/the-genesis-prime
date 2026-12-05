@@ -66,7 +66,23 @@ pub fn unseen() -> Seen(pid) {
   Seen(last: option.None, restarts: 0)
 }
 
-/// The tally after a look that found `found` (none when no process holds the name).
-pub fn seen_after(seen: Seen(pid), _found: Option(pid)) -> Seen(pid) {
-  seen
+/// The tally after a look that found `found` (none when no process holds the name). A restart is
+/// each time the pid found differs from the last pid found: the first pid found is a first sight
+/// and counts nothing, the same pid again counts nothing, and a look that finds no process keeps
+/// the last pid and the tally, so the same pid after a gap is no restart and a new one is one.
+///
+/// This is a lower bound, as a supervisor keeps no public lifetime count (`supervisor.erl`
+/// :2262-2300 holds only the restarts inside its period, privately, and a factory's children are
+/// temporary, so `count_children` always gives 0 for them): two replacements between two looks
+/// count once, and the tally starts again at 0 when the sampler restarts, since it lives in the
+/// sampler's state. It cannot say why: a registry that fails in the world's `rest_for_one` order
+/// replaces the creature, unit and map supervisors together, and each shows one restart.
+pub fn seen_after(seen: Seen(pid), found: Option(pid)) -> Seen(pid) {
+  case seen.last, found {
+    _, option.None -> seen
+    option.None, option.Some(_) -> Seen(..seen, last: found)
+    option.Some(last), option.Some(now) if last == now -> seen
+    option.Some(_), option.Some(_) ->
+      Seen(last: found, restarts: seen.restarts + 1)
+  }
 }

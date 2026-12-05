@@ -376,6 +376,7 @@ pub fn a_supervisor_that_is_suspended_ended_or_unnamed_shows_not_answering_withi
 
     // Ended between the find and the call: the sampler found the process, the test ends it before
     // the call, and the tally already at 1 is kept.
+    health_support.feed(rig, health_support.reading(active: 10, total: 100))
     process.send(sampler, Tick)
     let #(found, answer) =
       open_wait.received(asked, "the sampler's find of the creatures")
@@ -424,13 +425,15 @@ pub fn a_supervisor_that_is_suspended_ended_or_unnamed_shows_not_answering_withi
     as "two intervals of the period plus five bounds stay under the dashboard's stale rule"
 }
 
-/// Sends a tick and, when the sampler asks (a process holds the creatures' name), lets its find
-/// go on without touching the process; waits until the tick has ended.
+/// Feeds the tick's reading, sends the tick and, when the sampler asks (a process holds the
+/// creatures' name), lets its find go on without touching the process; waits until the tick has
+/// ended. A tick takes one reading, so each needs its own.
 fn tick_leaving(
   rig: health_support.Rig,
   sampler: Subject(Tick),
   asked: Subject(#(Pid, Subject(Nil))),
 ) -> Subject(Tick) {
+  health_support.feed(rig, health_support.reading(active: 10, total: 100))
   process.send(sampler, Tick)
   let #(_found, answer) =
     open_wait.received(asked, "the sampler's find of the creatures")

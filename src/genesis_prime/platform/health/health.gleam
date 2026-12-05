@@ -67,10 +67,10 @@ pub fn watch(key: Key, name: Name(message)) -> Watched {
 }
 
 /// The number of active children the supervisor at `pid` reports, or an error when it gives no
-/// answer within `bound_ms`.
-pub fn children(_pid: Pid, bound_ms _bound_ms: Int) -> Result(Int, Nil) {
-  Error(Nil)
-}
+/// answer within `bound_ms` (no process, a supervisor that ends while asked, or one that is
+/// stuck: OTP's own `count_children` waits for ever). The caller asks only a factory supervisor.
+@external(erlang, "genesis_prime_health_ffi", "children")
+pub fn children(pid: Pid, bound_ms bound_ms: Int) -> Result(Int, Nil)
 
 /// A new set of counters, all zero.
 @external(erlang, "genesis_prime_health_ffi", "new_counters")

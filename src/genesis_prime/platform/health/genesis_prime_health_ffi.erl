@@ -16,7 +16,7 @@
 
 -export([new_counters/0, handler_id/0, log/2, counts/1, next_seq/1, next_generation/1,
          is_lost/1, set_lost/1, read_logger/2, install_handler/2, boot_error_text/2,
-         read_schedulers/0, enable_wall_time/0, vm/0]).
+         read_schedulers/0, enable_wall_time/0, vm/0, children/2]).
 
 -define(WARNING, 1).
 -define(ERROR, 2).
@@ -197,3 +197,22 @@ enable_wall_time() ->
 vm() ->
     {UptimeMs, _SinceLast} = erlang:statistics(wall_clock),
     {UptimeMs, erlang:memory(total), erlang:system_info(process_count)}.
+
+%% The number of active children of the supervisor at `Pid`: the `active` entry of its answer to
+%% `count_children`, the request `supervisor:count_children/1` makes. That function calls with
+%% `infinity` (`supervisor.erl:871-872`), so a supervisor that never answers would hold the
+%% caller for good; this call gives up after `BoundMs`. An exit of the call (no such process, the
+%% supervisor ending while asked, no answer in time) is no answer. OTP 29's call monitors through
+%% an alias it drops on the timeout, so an answer that comes late is not delivered to the caller
+%% (`gen.erl:252-257`). The caller asks only a factory supervisor, which answers this request.
+children(Pid, BoundMs) ->
+    try gen_server:call(Pid, count_children, BoundMs) of
+        Answer when is_list(Answer) ->
+            case lists:keyfind(active, 1, Answer) of
+                {active, Active} when is_integer(Active) -> {ok, Active};
+                _ -> {error, nil}
+            end;
+        _ -> {error, nil}
+    catch
+        exit:_ -> {error, nil}
+    end.

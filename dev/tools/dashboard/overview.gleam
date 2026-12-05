@@ -1,5 +1,5 @@
 //// The Overview page: a card for the play service, the play database, the
-//// updater, the live lock, the server's health and the soak run (Bots), each
+//// updater, the live lock, the server's health, its supervision tree and the soak run (Bots), each
 //// saying its state in words and in the role that state deserves, as of the
 //// latest reading the poller sent.
 ////
@@ -18,6 +18,9 @@
 ////   role; a measurement the report has no value for (the first report's busy
 ////   share, a report with no log counts) is idle. Units and the largest whole
 ////   unit of a duration are a guess.
+//// - The Supervision card reads the same report as the Health card, so it is stale and dimmed when
+////   that is. It is measurements only, so a count is in the measurement role, and a supervisor that
+////   gave no answer, or a report with no tree, is idle. Any restart seen is a warning (a guess).
 //// - The Bots card is read-only: it holds no button, form, input or link. Its
 ////   states are starting (plain text), running (ok), silent (warn: the run holds
 ////   the lock and its memory line is old), finished (ok), stopped (idle: the
@@ -33,6 +36,8 @@
 ////   state with nothing to do is idle.
 
 import genesis_prime/platform/health/report as health_report
+import genesis_prime/platform/health/tree
+import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/float
 import gleam/int
@@ -121,6 +126,7 @@ pub fn view(model: Model) -> Element(Message) {
     #("Updater", updater),
     #("Live lock", live_lock),
     #("Health", health),
+    #("Supervision", supervision),
     #("Bots", bots),
   ]
   html.section([], [
@@ -254,11 +260,6 @@ fn live_lock(reading: Reading) -> List(Element(Message)) {
 }
 
 fn health(reading: Reading) -> List(Element(Message)) {
-  let report_fact = fn(name, show: fn(health_report.Report) -> Shown) {
-    fact(reading, name, reading.health, fn(health: host_reading.Health) {
-      show(health.report)
-    })
-  }
   let count = fn(count) { Shown(int.to_string(count), RoleData, None) }
   let log_count = fn(report: health_report.Report, of) {
     case report.log {
@@ -267,14 +268,14 @@ fn health(reading: Reading) -> List(Element(Message)) {
     }
   }
   [
-    report_fact("Busy share", fn(report) {
+    report_fact(reading, "Busy share", fn(report) {
       case report.busy_share {
         Some(share) ->
           Shown(tenths(float.round(share *. 1000.0)) <> " %", RoleData, None)
         None -> Shown("no sample yet", RoleIdle, None)
       }
     }),
-    report_fact("Memory", fn(report) {
+    report_fact(reading, "Memory", fn(report) {
       Shown(
         tenths({ report.memory_bytes * 10 + bytes_per_mib / 2 } / bytes_per_mib)
           <> " MiB",
@@ -282,20 +283,95 @@ fn health(reading: Reading) -> List(Element(Message)) {
         None,
       )
     }),
-    report_fact("Processes", fn(report) { count(report.processes) }),
-    report_fact("Warnings", fn(report) {
+    report_fact(reading, "Processes", fn(report) { count(report.processes) }),
+    report_fact(reading, "Warnings", fn(report) {
       log_count(report, fn(counts) { counts.warning })
     }),
-    report_fact("Errors", fn(report) {
+    report_fact(reading, "Errors", fn(report) {
       log_count(report, fn(counts) { counts.error })
     }),
-    report_fact("Critical or worse", fn(report) {
+    report_fact(reading, "Critical or worse", fn(report) {
       log_count(report, fn(counts) { counts.critical_or_worse })
     }),
-    report_fact("Uptime", fn(report) {
+    report_fact(reading, "Uptime", fn(report) {
       Shown(duration_words(report.uptime_ms), RoleData, None)
     }),
   ]
+}
+
+/// One fact of a card that reads the health report: it is read from the Health section, so it is
+/// stale, or never read, exactly when that section is.
+fn report_fact(
+  reading: Reading,
+  name: String,
+  show: fn(health_report.Report) -> Shown,
+) -> Element(Message) {
+  fact(reading, name, reading.health, fn(health: host_reading.Health) {
+    show(health.report)
+  })
+}
+
+/// The supervision tree's child counts, one row for each supervisor the report lists, from the
+/// same report as the Health card. A report with no tree gives one line saying so, and a section
+/// never read gives one line saying why. A supervisor that gave no answer at that tick is idle
+/// (`not answering`), and any restart seen is a warning; which role each has is a guess.
+///
+/// Gaps: the tree's root, status, world, login and game supervisors are not listed (no name finds
+/// them with `gleam_otp` 1.3.0). A restart count is a lower bound, since the sampler counts the
+/// times a supervisor's process changed between two of its looks, starts again at 0 when the
+/// sampler restarts, and does not say why the supervisor restarted. The sampler does not say why
+/// a supervisor is silent either.
+fn supervision(reading: Reading) -> List(Element(Message)) {
+  let listed = case reading.health {
+    host_reading.Fresh(value: health, ..)
+    | host_reading.Stale(value: health, ..) -> health.report.tree
+    host_reading.Never(..) -> None
+  }
+  case listed {
+    Some(_) ->
+      list.map(tree.all(), fn(key) {
+        report_fact(reading, supervisor_name(key), fn(report) {
+          case option.map(report.tree, dict.get(_, key)) {
+            Some(Ok(Some(counted))) -> counted_words(counted)
+            Some(Ok(None)) -> Shown("not answering", RoleIdle, None)
+            Some(Error(Nil)) | None -> Shown("not listed", RoleIdle, None)
+          }
+        })
+      })
+    None -> [
+      report_fact(reading, "Supervisors", fn(_report) {
+        Shown("not listed", RoleIdle, None)
+      }),
+    ]
+  }
+}
+
+/// A supervisor's name on the card.
+fn supervisor_name(key: tree.Key) -> String {
+  case key {
+    tree.Store -> "Store"
+    tree.Writers -> "Writers"
+    tree.Creatures -> "Creatures"
+    tree.Units -> "Units"
+    tree.Maps -> "Maps"
+  }
+}
+
+/// A counted supervisor's words: its active children and the restarts the sampler has seen. Any
+/// restart seen is a warning.
+fn counted_words(counted: tree.Counted) -> Shown {
+  let role = case counted.restarts > 0 {
+    True -> RoleWarn
+    False -> RoleData
+  }
+  Shown(
+    "children "
+      <> int.to_string(counted.active)
+      <> ", restarts seen "
+      <> int.to_string(counted.restarts),
+    role,
+    None,
+  )
 }
 
 fn bots(reading: Reading) -> List(Element(Message)) {
