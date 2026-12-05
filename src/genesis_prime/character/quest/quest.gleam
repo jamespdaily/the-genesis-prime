@@ -66,8 +66,8 @@ import genesis_prime/data/table/episode
 import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type Item2Id, EpisodeId, GameFormulaId, PeriodicQuestGroupId, PrerequisiteId,
-  Quest2Id,
+  type Item2Id, EpisodeId, GameFormulaId, Item2Id, PeriodicQuestGroupId,
+  PrerequisiteId, Quest2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -79,6 +79,7 @@ import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -236,6 +237,10 @@ const wrong_race = 4
 
 const wrong_class = 5
 
+const reputation_wrong = 6
+
+const item_missing = 7
+
 const prerequisite_quests_missing = 8
 
 const excluded = 9
@@ -285,7 +290,7 @@ pub fn can_accept(
     #(0x100, fn() { episode_allows(tables:, quest:, asker:) }),
     #(0x42, fn() { level_and_quests(quest:, asker:, mask:) }),
     #(0x80, fn() { exclusions(quest:, asker:) }),
-    #(0x10, fn() { reputation(quest:, asker:) }),
+    #(0x10, fn() { reputation(tables:, quest:, asker:) }),
     #(0x20, fn() { prerequisite_item(quest:, asker:) }),
     #(0x400, fn() { prerequisite_met(tables:, quest:, asker:) }),
     #(0x800, fn() { path(quest:, asker:) }),
@@ -680,9 +685,55 @@ fn exclusions(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
   }
 }
 
-/// Check 6: the reputation the quest needs.
-fn reputation(quest _quest: Quest2, asker _asker: Asker) -> Result(Nil, Stop) {
-  Ok(Nil)
+/// Check 6: the reputation the quest needs (`0x140552eb0`). Each named faction (Quest2
+/// `factionIdPreq0` to `02`) is read on its own: the player's faction's level toward it, as
+/// the standings the character holds make it (`faction_level.level_with`), against the level the
+/// slot needs. Comparison 0 refuses a level below the need, and any other comparison refuses
+/// a level above it.
+fn reputation(
+  tables tables: table_store.Tables,
+  quest quest: Quest2,
+  asker asker: Asker,
+) -> Result(Nil, Stop) {
+  let levels = faction_level.of(tables:)
+  let held = fn(faction) {
+    reputation_standing.held(standings: asker.standings, faction2_id: faction)
+  }
+  let slots = [
+    #(
+      quest.faction_id_preq0,
+      quest.faction_level_preq0,
+      quest.faction_level_comp_preq0,
+    ),
+    #(
+      quest.faction_id_preq01,
+      quest.faction_level_preq01,
+      quest.faction_level_comp_preq01,
+    ),
+    #(
+      quest.faction_id_preq02,
+      quest.faction_level_preq02,
+      quest.faction_level_comp_preq02,
+    ),
+  ]
+  refuse_when(
+    when: list.any(slots, fn(slot) {
+      let #(faction, needed, refuses_above) = slot
+      use <- bool.guard(when: faction == 0, return: False)
+      let level =
+        faction_level.level_with(
+          levels:,
+          held:,
+          from: asker.factions.current,
+          to: faction,
+        )
+      case refuses_above {
+        False -> level < needed
+        True -> level > needed
+      }
+    }),
+    code: reputation_wrong,
+  )
 }
 
 /// The locations check 7 counts: equipped, the bags, and 8 and 9 (mask 0x303 of
@@ -692,7 +743,11 @@ const counted_locations = [0, 1, 8, 9]
 /// How many of the Item2 the player holds in the counted locations: the sum of the
 /// stacks there (a stack's `stack_count`), which a collect objective takes as its
 /// progress. The client also adds the supply satchel's count of the Item2
-/// (`0x1403ac840`); the server holds no satchel items, so none is counted here.
+/// (`0x1403ac840`); the server holds no satchel items, so none is counted here. Locations 8
+/// and 9 are counted as the client counts them, and the server never places an item there
+/// itself; a client move (0x182) is the only way an item gets there, and no client text
+/// names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a gap, listed in
+/// `gaps()`.
 pub fn held_count(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
@@ -708,15 +763,21 @@ pub fn held_count(
   })
 }
 
-/// Check 7: the item the quest needs, held in one of the counted locations (check 7 of
-/// `0x140552550` asks for at least one, and a stack holds at least one). An item the
-/// server does not find there may be in the client's per-item inventory counter, which
-/// it does not read.
+/// Check 7: the item the quest needs, 0 for none, held in one of the counted locations
+/// (`0x140552550` refuses a count of 0, and a stack holds at least one).
 fn prerequisite_item(
-  quest _quest: Quest2,
-  asker _asker: Asker,
+  quest quest: Quest2,
+  asker asker: Asker,
 ) -> Result(Nil, Stop) {
-  Ok(Nil)
+  refuse_when(
+    when: quest.preq_item != 0
+      && held_count(
+      items: asker.checker.items,
+      item2_id: Item2Id(quest.preq_item),
+    )
+      == 0,
+    code: item_missing,
+  )
 }
 
 /// The prerequisite an id names, loaded with the rows it nests.
@@ -935,6 +996,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(area: "Quest acceptance", missing: gap_kind(gap: kind))
   })
   |> list.append([
+    gap.Entry(
+      area: "Quest acceptance",
+      missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named: the server counts what it holds there and never places an item there itself",
+    ),
     gap.Entry(
       area: "Quest objectives",
       missing: "the count of an item in the supply satchel, which the client adds to what a collect objective counts: the server holds no satchel items",

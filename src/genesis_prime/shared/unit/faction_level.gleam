@@ -15,6 +15,9 @@
 ////   of its parents, between it and this faction or, failing that, any of this
 ////   faction's parents in turn; with none, 10 when the other is this faction and 5
 ////   otherwise. A relationship is filed under both orders, as the client files it.
+//// - **A held reputation** comes first (`level_with`): a standing the player holds over the
+////   other faction or its nearest parent that has one makes the level by the client's
+////   ladder (`of_reputation`), and no relationship is read.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation), for the
 ////   rules that read a faction's level per request (genesis_prime/character/quest/communicator);
 ////   `build` is the same walk's input for a reader that has the tables and no load
@@ -124,9 +127,31 @@ pub fn level(levels levels: Levels, from this: Int, to other: Int) -> Int {
   }
 }
 
-/// The level a held reputation makes (ReputationToLevel `0x1407a2a00`).
-pub fn of_reputation(reputation _reputation: Float) -> Int {
-  5
+/// The level a held reputation makes (ReputationToLevel `0x1407a2a00`): 32000 and above is 10,
+/// then 16000, 8000, 4000 and 2000 give 9 to 6 from their bound up; above -2000 is 5, above
+/// -4000 is 4, above -8000 is 3, above -16000 is 2, above -32000 is 1 and anything else 0.
+pub fn of_reputation(reputation reputation: Float) -> Int {
+  let rows = [
+    #(32_000.0, 10, True),
+    #(16_000.0, 9, True),
+    #(8000.0, 8, True),
+    #(4000.0, 7, True),
+    #(2000.0, 6, True),
+    #(-2000.0, 5, False),
+    #(-4000.0, 4, False),
+    #(-8000.0, 3, False),
+    #(-16_000.0, 2, False),
+    #(-32_000.0, 1, False),
+  ]
+  rows
+  |> list.find_map(fn(row) {
+    let #(bound, level, inclusive) = row
+    case reputation >. bound || { inclusive && reputation == bound } {
+      True -> Ok(level)
+      False -> Error(Nil)
+    }
+  })
+  |> result.unwrap(0)
 }
 
 /// `level` with the player's held reputation read first (GetFactionLevelTo `0x140787760`): the
@@ -134,11 +159,14 @@ pub fn of_reputation(reputation _reputation: Float) -> Int {
 /// level; with none, `level`.
 pub fn level_with(
   levels levels: Levels,
-  held _held: fn(Int) -> Result(Float, Nil),
+  held held: fn(Int) -> Result(Float, Nil),
   from this: Int,
   to other: Int,
 ) -> Int {
-  level(levels:, from: this, to: other)
+  case list.find_map(lineage(levels:, faction: other), held) {
+    Ok(reputation) -> of_reputation(reputation:)
+    Error(Nil) -> level(levels:, from: this, to: other)
+  }
 }
 
 /// Whether a faction is Hostile toward another: its level is 0 to 2.

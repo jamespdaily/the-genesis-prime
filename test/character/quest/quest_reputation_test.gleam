@@ -689,7 +689,8 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
     as "with no standing the Dominion's relationship level 5 is below 6: the accept is refused"
   let assert [line] = driver.warnings(outs)
     as "the refusal is logged once, and nothing is sent"
-  assert string.contains(line, "refused 6") as "the line names the code"
+  assert string.contains(line, "refuses with code 6")
+    as "the line names the code"
   // A turn-in gives 609 the standing, held from then on.
   let #(none, rules, facts) =
     a_dominion_holding(tables:, reputations: [], quests: [
