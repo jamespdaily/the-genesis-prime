@@ -11306,10 +11306,10 @@ gap = "The faction source at game+0x1bf0 is named from its use only; no Item2 ro
 name = "CheckEquipRequirements"
 
 ["0x1403ac840"]
-statement = "Counts the player's items of one Item2 id at one location (the equipped list for 1): a stack counts its count, any other item counts 1."
-proof = "Saved C 0x1403ac840.c: walks the location's list at store+0xa0 and sums the matching entries' counts. CheckItemMove calls it with (store+0xa0, 1, Item2 id)."
+statement = "Counts the player's items of one Item2 id over a location mask: a stack counts its count, any other item counts 1. Bit 0 counts the equipped lists (store +4 / +0x10), bit 1 the bags (+0x1c / +0x28), bit 8 +0x7c / +0x88, bit 9 +0x94 / +0xa0. When mask & 0x42 is set it also adds the supply satchel count: the u16 at store +0xa8 + idx*2 (game +0x148), idx being word 0x1c8 of the item's info. CanAcceptQuest check 7 calls it with mask 0x303 and Quest2.preq_item (offset 0x30) and refuses a count of 0."
+proof = "Saved C 0x1403ac840.c (cc54e920d5411539). CanAcceptQuest 0x140552550 check 7 passes store game+0xa0, mask 0x303, preq_item. Lua Item:CanTakeFromSupplySatchel 0x140419fb0 (pair 0x140c58c98) reads the same game +0x148 array; opcode.0x25e fills it with 512 u16 counts."
 grade = "fairly sure"
-gap = "Read from the saved C only; no live move of a unique item has been run."
+gap = "That word 0x1c8 is the TradeskillMaterial id is not proven; it does not matter for quests: none of the 151 distinct preq_item ids (165 quests) is a TradeskillMaterial item2Id or item2IdStatRevolution. Locations under bits 8 and 9 are not named."
 name = "CountItemsOfItem2AtLocation"
 
 ["Item2.bindFlags"]
@@ -12424,10 +12424,9 @@ gap = "As Prerequisite.prerequisiteTypeId.16."
 name = "PrerequisiteWorldLocationDistance"
 
 ["Prerequisite.prerequisiteTypeId.19"]
-statement = "Prerequisite type 19 ('You must have the correct tradeskill tier', text 78866): the player's tier in a tradeskill, compared with a tier taken from row objectId of a tier table (the row names the tradeskill and the tier) by the comparison (1 to 6 as ComparePrerequisiteValue). The player's tier is the tradeskill entry's tier when the tradeskill is learned, else 0. The value and the units are not read. Start content: 23 condition(s) in 23 row(s); (comparison, value): (4, 0) 16, (1, 0) 7; objectIds: 1, 2, 8, 9, 10, 15, 16, 28, 34, 35 ...."
-proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 19 dispatches to 0x14049f0f0, slot 0x3d8 of the prerequisite class 0x140b67740 (bytes at 0x140b67b18). Saved C 0x14049f0f0.c (hash 8eb22adb6de47956): 0x140246480(objectId) gives the row (none: false); the player's tradeskill list (game words 0x1698 / count 0x16a0) searched for the entry whose word 8 equals row word 1; measured: entry word 0x54 when entry word 0xc is nonzero, else 0; ComparePrerequisiteValue (0x1404a2090) with row word 2. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 19`."
-grade = "guess"
-gap = "The tier row is TradeskillTier (word 1 tradeSkillId, word 2 tier): rows 8, 21, 23, 24, 25, 28 to 32 and 46 to 50 hold tradeskills 13, 15 and 18 at tiers 1 to 5. The function 0x140246480 that fetches it is not read."
+statement = "Prerequisite type 19 ('You must have the correct tradeskill tier', text 78866): row objectId of TradeskillTier names a tradeskill (tradeSkillId, offset 4) and a tier (tier, offset 8); the player's measured tier in that tradeskill is compared with the row's tier by the comparison (1 to 6 as ComparePrerequisiteValue, unsigned). The measured tier is the tradeskill entry's word 0x54 when its word 0xc (active) is nonzero, else 0; a tradeskill the player does not have measures 0 (how word 0x54 is filled: 0x1405e4cd0.tradeskill_tier). A missing TradeskillTier row fails. The value column is not passed. Quest2 accept content: 650 quests, 674 conditions; (comparison, value): (4, 0) 374, (1, 0) 300; flags 0 in 626, 1 in 48; every objectId is a TradeskillTier row (tradeskills 1, 12 to 18, 20, 21; tiers 1 to 6), so a player with no tradeskill fails every one of them."
+proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x13 calls slot 0x3d8 of the prerequisite class 0x140b67740 with (unit, comparison, objectId). Saved C 0x14049f0f0.c (e9b6b6af37d00314): 0x140246480(objectId) gives the row, none returns false; walks game words 0x1698 / count 0x16a0 for the entry whose word 8 equals row offset 4; measured = entry 0x54 if entry 0xc != 0 else 0; ComparePrerequisiteValue 0x1404a2090(comparison, measured, row offset 8). Saved C 0x140246480.c (8eb22adb6de47956): looks objectId up in PTR_u_TradeskillTier_140a6ddc8. Offsets by table_rows -- TradeskillTier --columns."
+grade = "sure"
 
 ["0x14049f0f0"]
 statement = "Prerequisite type 19's test. See Prerequisite.prerequisiteTypeId.19."
@@ -12535,10 +12534,9 @@ grade = "fairly sure"
 gap = "What the 28-entry table at the unit's word 0x2d8 holds is not read; the check reads an entry as set or not and the text names no content."
 
 ["Prerequisite.prerequisiteTypeId.67"]
-statement = "Prerequisite type 67 ('path mission', text 135665): a test of the player's path mission value (a PathMission id): comparison 1 passes when the mission's boolean (most likely complete) is true, 2 when false. The objectId and the units are not read. Start content: 5 condition(s) in 5 row(s); (comparison, value): (2, 650) 1, (2, 158) 1, (2, 156) 1, (2, 160) 1, (1, 1365) 1; objectIds: 0, 550, 758."
-proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 67 dispatches to 0x14049fe10, slot 0x490 of the prerequisite class 0x140b67740 (bytes at 0x140b67bd0). Saved C 0x14049fe10.c (hash 8eb22adb6de47956): 0x1403d7bc0(path 0x140c65970, value) finds the mission; its class's slot 0x38 gives the boolean. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 67`."
-grade = "guess"
-gap = "What slot 0x38 of the mission class returns, and the case with no mission, are not read."
+statement = "Prerequisite type 67 ('path mission', text 135665): whether PathMission value is complete. Comparison 1 passes when it is complete; comparison 2 passes when it is not complete, unknown, or the player has no path object; other comparisons fail. The objectId is not read. Quest2 accept content: 5 quests; (comparison, value): (2, 158), (2, 156), (2, 160), (2, 650), (1, 1251); objectIds 0 (3), 758, 550."
+proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x43 calls slot 0x490 with (unit, comparison, value). Saved C 0x14049fe10.c (e9b6b6af37d00314): 0x1403d7bc0(path DAT_140c65970, value) finds the mission, none or no path gives 0; else the mission's slot 0x38. Lua PathMission:IsComplete 0x14067c220 (name/function pair at 0x140c5c558) calls the same slot 0x38."
+grade = "sure"
 
 ["0x14049fe10"]
 statement = "Prerequisite type 67's test. See Prerequisite.prerequisiteTypeId.67."
@@ -12726,10 +12724,9 @@ gap = "As Prerequisite.prerequisiteTypeId.113."
 name = "PrerequisiteHazardProperty"
 
 ["Prerequisite.prerequisiteTypeId.117"]
-statement = "Prerequisite type 117 ('Public event', text 175854): a test of public event objectId (a PublicEvent id): comparison 1 passes when the public event list says yes, 2 when no; with no public event list both fail. The value and the units are not read. Start content: 2 condition(s) in 2 row(s); (comparison, value): (2, 0) 2; objectIds: 49, 142."
-proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 117 dispatches to 0x1404a0540, slot 0x538 of the prerequisite class 0x140b67740 (bytes at 0x140b67c78). Saved C 0x1404a0540.c (hash 8eb22adb6de47956): 0x1404a0540: 0x140c65980's slot 0x48 (objectId, 0). Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 117`."
-grade = "guess"
-gap = "What slot 0x48 tests (active, most likely) is not read."
+statement = "Prerequisite type 117 ('Public event requirement not met', text 175854): whether PublicEvent objectId is active, as Lua PublicEvent:IsActive reads it. Comparison 1 passes when active; comparison 2 passes when it is not active or the client holds no such event; with no public event manager both fail; other comparisons fail. The value is not read. Quest2 accept content: 10 quests; (2, 0) 7, (1, 0) 3; objectIds 822 (3), 49, 222, 223, 224, 226, 228, 287."
+proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x75 calls slot 0x538 with (comparison, objectId). Saved C 0x1404a0540.c (8eb22adb6de47956): no manager DAT_140c65980 returns 0; else manager slot 0x48 (objectId, 0); comparison 2 inverts. Manager vtable 0x140b67420 (set in 0x140496660): slot 0x48 (word at 0x140b67468) = 0x140498c00, which calls slot 0x18 (word at 0x140b67438) = 0x140498a40 and returns the event's slot 0x68, or 0 with no event. Saved C 0x140498a40.c: a two-level ordered map at manager +0x10, outer key the third argument (0), inner key the event id. Lua PublicEvent:IsActive 0x1406899b0 (pair at 0x140c5ca58) makes the same 0x140498a40(id, 0) lookup and returns slot 0x68 != 0."
+grade = "sure"
 
 ["0x1404a0540"]
 statement = "Prerequisite type 117's test. See Prerequisite.prerequisiteTypeId.117."
@@ -13283,10 +13280,10 @@ grade = "sure"
 name = "CheckQuestExclusions"
 
 ["0x140552eb0"]
-statement = "CanAcceptQuest check 6 (reputation, factionIdPreq0..02). For each non-zero faction it asks the player's base faction object (unit word 0x110, set by 0x14045ac60) for its level toward that faction: slot 0x28 is GetFactionLevelTo 0x140787760, a level 0 to 10. When factionLevelCompPreq is 0 it refuses a level below factionLevelPreq; otherwise it refuses a level above it. With no faction object any named faction refuses."
-proof = "query.py disassemble 0x140552eb0: 0x140552ec4 test rdi, rdi (the unit's reputation object, unit word 0x110); 0x140552edf mov ebx, 0xb0 (factionIdPreq0); 0x140552ee7 test edx, edx (skip 0); 0x140552ef1 call [rax+0x28] with the faction id; 0x140552efa cmp dword [rbx+rax+0x18], 0x0 (factionLevelCompPreq, offset 0xc8); 0x140552f01 and 0x140552f19 cmp ecx, [rbx+rax+0xc] (factionLevelPreq, offset 0xbc) with jc and jbe; 0x140552f23 cmp rbx, 0xbc (three columns). Offsets by table_rows -- Quest2 --columns."
+statement = "CanAcceptQuest check 6 (reputation, factionIdPreq0..02 at offset 0xb0). For each non-zero faction it asks the player's faction object (unit word 0x110) for GetFactionLevelTo 0x140787760, a level 0 to 10. When factionLevelCompPreq (0xc8) is 0 it refuses a level below factionLevelPreq (0xbc); otherwise it refuses a level above it. With no faction object any named faction refuses. GetFactionLevelTo: for the faction and its parents, a reputation value from the object's lookup (words 3 and 4) gives ReputationToLevel 0x1407a2a00; else a Faction relationship row's level (+0xc); else 10 for the player's own faction, 5 otherwise; an unknown faction is 5. Quest2: 5 quests; 1866 faction 438 level 6 comp 0; 3243 faction 648 level 5 comp 1; 3721, 3724, 3725 faction 609 level 6 comp 0. So level 6 needs reputation >= 2000, and quest 3243 needs a level of 5 or less (reputation below 2000)."
+proof = "query.py disassemble 0x140552eb0 (as the saved record). Saved C 0x140787760.c (5c0332ef738ce6d5). See 0x1407a2a00."
 grade = "fairly sure"
-gap = "What 0x1407a2a00 does inside GetFactionLevelTo (a player faction's reputation mapped to a level) is not read."
+gap = "Which message fills the player's reputation values (the lookup at faction object words 3 and 4) is not read."
 name = "CheckQuestReputation"
 
 ["0x1405529c0"]
@@ -18852,3 +18849,50 @@ statement = "The Warrior's Kinetic Drive beside the combat sprint, as the rows r
 proof = "`gleam run -m tools/table_rows -- Spell4Effects 73046 91480` (73046: spellId 1316, effectType 26, delayTime 250, tickTime 250, durationTime 0, flags 2, dataBits01 40931, dataBits06 24579; 91480: spellId 40931, effectType 1, dataBits00 6, dataBits01 45, dataBits02 45, prerequisiteIdCasterApply 19619), `-- Prerequisite 24579 19619` (24579: types 3, 15, 28, comparisons 1, values 1, 59197, 0; 19619: type 15, comparison 2, value 42908), `-- Spell4 40931 59197 42908` (descriptions 'Warrior - Kinetic Drive - Add Cell - Tier 1', 'Warrior - Kinetic Drive - Tier 1', 'Warrior - Overdrive - Stance Activate Proxy Buff - Tier 1'). Type 15, 3 and 28: records Prerequisite.prerequisiteTypeId.15, .3 and .28; the Proxy's dataBits06: record Spell4Effects.effectType.26.dataBits06; vital 6 as slot 1: record Spell4Effects.effectType.1. Re-read 2026-12-04."
 grade = "fairly sure"
 gap = "The client applies no Proxy and no gate (records Spell4Effects.effectType.26 and its dataBits06), so that the gate stands on the caster and the +45 repeats at each tick is the rows' reading, the same open question as the other gated Proxies; a retail recording of a Warrior's held sprint in combat settles it."
+
+["0x140246480"]
+statement = "Returns the TradeskillTier row with a given id, or none."
+proof = "Saved C 0x140246480.c (8eb22adb6de47956): lookup in PTR_u_TradeskillTier_140a6ddc8."
+grade = "sure"
+name = "GetTradeskillTierRow"
+
+["0x1405e4cd0.tradeskill_tier"]
+statement = "Message 0x856 (LoadProfessions): each 0x3c-byte profession record sets the tradeskill entry's word 8 = record word 0 (tradeskill id), word 0x50 = record word 4 (XP), word 0xc = record word 8 & 1 (active), and word 0x54 = the number of leading tiers whose requiredXp (TradeskillTier offset 0xc) is at most the XP. Tier 1 rows have requiredXp 0, so a learned tradeskill measures tier 1 or more. The server sets the measured tier only through the XP it sends."
+proof = "Saved C 0x1405e4cd0.c (2580df99bb1ce2aa): the handler writes entry +8, +0x50, +0xc, and counts entries of the tier map DAT_140c65b90 (count +0xc, entries 0x30 apart from +0x20) whose threshold <= XP into +0x54. Reader 0x1400a3900 / record reader 0x1400a3850: five 32-bit fields then 0x28 bytes. Saved C 0x1405bcf90.c (8eb22adb6de47956): fills a tier map from TradeskillTier, piVar30[(tier-1)*0xc+8] = row offset 0xc (requiredXp), highest tier kept at +0xc."
+grade = "fairly sure"
+gap = "That DAT_140c65b90 is the map 0x1405bcf90 fills is inferred from the matching layout; 0x1405bcf90's only caller 0x1405be7d0 is not traced. Whether the map is per tradeskill or shared is not read."
+
+["Prerequisite.prerequisiteTypeId.61"]
+statement = "Prerequisite type 61 ('Path mission count is incorrect', text 114976): the number of completed missions in PathEpisode objectId (the current episode when objectId is 0), compared with value by the comparison (1 to 6 as ComparePrerequisiteValue). Missions whose PathMission.pathMissionFlags (offset 0x34) has bit 0x40 are not counted. With no path object or no such episode the count is 0. Quest2 accept content: 6 quests; (4, 6) 3 and (4, 10) 3; objectIds 13 (Soldier episode) and 16 (Scientist episode), both world 22, zone 483; each row also holds a type 11 condition."
+proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x3d calls slot 0x4a0 = 0x14049fef0 with (unit, comparison, objectId, value). Saved C 0x14049fef0.c (6ba38d868f75acff): no path object DAT_140c65970 gives 0, else 0x1404a1aa0(objectId, 0); then ComparePrerequisiteValue(comparison, count, value). Saved C 0x1404a1aa0.c (8eb22adb6de47956): episode = path +0x58 when objectId is 0, else map +0x40 keyed by objectId; walks the episode's +0x10 tree, counts missions whose slot 0x38 (IsComplete, see Prerequisite.prerequisiteTypeId.67) is true, skipping a mission whose row (+0x30) offset 0x34 & 0x40 when the second argument is 0."
+grade = "sure"
+
+["0x14049fef0"]
+statement = "Prerequisite type 61's test. See Prerequisite.prerequisiteTypeId.61."
+proof = "As Prerequisite.prerequisiteTypeId.61."
+grade = "sure"
+name = "PrerequisitePathMissionCount"
+
+["0x1404a1aa0"]
+statement = "Counts the completed missions of a PathEpisode (0: the current episode); with a second argument of 0 it skips missions whose pathMissionFlags has bit 0x40."
+proof = "As Prerequisite.prerequisiteTypeId.61."
+grade = "sure"
+name = "CountCompletedPathMissions"
+
+["0x140498a40"]
+statement = "Public event manager slot 0x18: finds an event by (event id, outer key) in a two-level ordered map at manager +0x10; returns 0 when absent."
+proof = "Saved C 0x140498a40.c (8eb22adb6de47956)."
+grade = "sure"
+name = "FindPublicEvent"
+
+["0x140498c00"]
+statement = "Public event manager slot 0x48: whether an event is active (FindPublicEvent then the event's slot 0x68); 0 when the event is absent."
+proof = "Saved C 0x140498c00.c (8eb22adb6de47956); slot 0x68 is the one Lua PublicEvent:IsActive 0x1406899b0 reads."
+grade = "sure"
+name = "IsPublicEventActive"
+
+["0x1407a2a00"]
+statement = "Maps a reputation value (float) to a level 0 to 10: >= 32000 is 10, >= 16000 is 9, >= 8000 is 8, >= 4000 is 7, >= 2000 is 6; above -2000 and below 2000 is 5; above -4000 is 4, above -8000 is 3, above -16000 is 2, above -32000 is 1, else 0."
+proof = "Saved C 0x1407a2a00.c (8eb22adb6de47956); floats read from the exe: 0x140b7a174 2000, 0x140b7a180 4000, 0x140b7a190 8000, 0x140b7a19c 16000, 0x140b7a1a0 32000, 0x140b7a2d0 -2000, 0x140b7a2d4 -4000, 0x140b7a2d8 -8000, 0x140b7a2dc -16000, 0x140b7a2e0 -32000. Strict and non-strict edges as written in the C."
+grade = "sure"
+name = "ReputationToLevel"
