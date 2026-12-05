@@ -213,8 +213,8 @@ pub fn a_spell_with_an_effect_no_rule_reads_is_the_reason_creature_45780_is_refu
   }
   assert effect_types_of(44_757) == [65]
     as "Spell4Effects 103397: the one effect of spell 44757 is type 65"
-  assert !effect_kind.is_read(effect_type: 65)
-    as "no rule of the server reads effect type 65"
+  assert !effect_kind.is_played_by_press(effect_type: 65)
+    as "no cast of a click plays effect type 65: the server reads it for the recall spells alone"
   assert list.all(effect_types_of(1817), fn(effect_type) {
     effect_kind.is_read(effect_type:)
   })

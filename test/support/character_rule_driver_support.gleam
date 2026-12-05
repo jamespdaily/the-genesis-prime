@@ -7,7 +7,7 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, ToLink, ToUnit,
+  type Out, type Rules, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
@@ -20,6 +20,7 @@ import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
@@ -153,6 +154,16 @@ pub fn written_ids(outs outs: List(Out)) -> List(Int) {
     case out {
       ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
       _ -> []
+    }
+  })
+}
+
+/// The lines the outs log at the warning level, in order.
+pub fn warnings(outs outs: List(Out)) -> List(String) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Log(level: LogWarning, text:) -> Ok(text)
+      _ -> Error(Nil)
     }
   })
 }

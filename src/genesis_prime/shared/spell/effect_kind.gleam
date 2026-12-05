@@ -136,6 +136,13 @@ pub type Kind {
   /// (`Spell4Effects.effectType.38`, `opcode.0x85f`). No go applies it, so it is not read
   /// (`is_read`): an item's press teaches it (genesis_prime/unit/spell/shortcut_spell).
   GiveSchematic
+  /// A Teleport effect (65): the client gives it no behaviour, so every move is the server's
+  /// (`Spell4Effects.effectType.65`). Only the Stuck window's bind recall
+  /// (`recall_spells.plays_teleport`) is played, by the recall cast, to the bind point the
+  /// player holds; a Teleport row of any other spell is not read. So the type
+  /// is read (`is_read`), no row is read by its aim (`is_row_read`), and the plan reads a row
+  /// by its spell (genesis_prime/shared/spell/spell_plan `kind_reading`).
+  Teleport
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -180,6 +187,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     35 -> NpcExecutionDelay
     42 -> QuestAdvance
     38 -> GiveSchematic
+    65 -> Teleport
     other -> Unread(effect_type: other)
   }
 }
@@ -216,9 +224,17 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | Despawn
     | UnitState
     | NpcExecutionDelay
-    | QuestAdvance -> True
+    | QuestAdvance
+    | Teleport -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
+}
+
+/// Whether the activate cast and an item's press play rows of the type: `is_read` but for a
+/// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
+/// item's spell with a Teleport row moves nobody).
+pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
+  is_read(effect_type:) && kind_of(effect_type:) != Teleport
 }
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a
@@ -266,7 +282,7 @@ pub fn is_row_read(
     | ItemVisualSwap
     | RavelSignal
     | Activate -> True
-    Immunity | SummonPet | GiveSchematic | Unread(..) -> False
+    Immunity | SummonPet | GiveSchematic | Teleport | Unread(..) -> False
   }
 }
 

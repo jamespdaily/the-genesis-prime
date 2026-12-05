@@ -64,6 +64,7 @@ import genesis_prime/shared/creature/creature_path.{Running, Timed}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/telegraph_entries
@@ -11641,15 +11642,23 @@ fn hilly(from from: Float, to to: Float, height height: Float) -> Ground {
 
 /// A beast at x = 0 over this ground (none: straight lines) for the viewer of connection 2.
 fn beast_over(ground ground: Option(Ground)) -> State {
+  started_beast(spawn: spawn_support.battle_beast(number: 1, x: 0.0), ground:).0
+}
+
+/// The same for this spawn of stored number 1, with the step of its start.
+fn started_beast(
+  spawn spawn: Spawn,
+  ground ground: Option(Ground),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   started_over(
     source: spawn_source.Stored(id: SpawnId(1)),
-    spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+    spawn:,
     kind: beast_kind(),
     viewers: [map_support.address(number: 2)],
     ring: [],
     armor: creature_combat.NoArmor,
     ground:,
-  ).0
+  )
 }
 
 /// The beast of the leash test at the end of its chase: aggro at x = 5, the player gone to x = 100 and the
@@ -11663,12 +11672,19 @@ fn leashed_over(
   QuietServiceStep(creature.Outgoing),
   QuietServiceStep(creature.Outgoing),
 ) {
+  leashed_from(beast_over(ground))
+}
+
+/// The same for a beast already started, as `started_beast` leaves it.
+fn leashed_from(
+  beast: State,
+) -> #(
+  State,
+  QuietServiceStep(creature.Outgoing),
+  QuietServiceStep(creature.Outgoing),
+) {
   let #(state, aggro) =
-    tell(
-      state: beast_over(ground),
-      at_ms: 0,
-      message: approached(number: 2, x: 5.0, seq: 1),
-    )
+    tell(state: beast, at_ms: 0, message: approached(number: 2, x: 5.0, seq: 1))
   let #(state, chased) =
     tell(state:, at_ms: 0, message: moved(number: 2, x: 100.0, seq: 2))
   let #(state, leashed) =
@@ -12090,4 +12106,35 @@ fn ticks_until_erased(
       )
     }
   }
+}
+
+pub fn the_create_the_home_and_the_respawn_of_a_grounded_row_share_one_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A stored row 1 above the foot of a hill of 5 that ends on the ground at x = 55, the leash's edge.
+  let ground = hilly(from: 0.0, to: 55.0, height: 5.0)
+  let assert Ok(ground_y) = terrain.height_at(ground:, x: 0.0, z: 0.0)
+    as "the ground is under the row"
+  let row = spawn.Row(..spawn_support.beast_row(number: 1), y: ground_y +. 1.0)
+  let assert Ok(planned) =
+    dict.get(spawn_support.on_ground(rows: [row], ground:).by_id, SpawnId(1))
+    as "the row starts"
+  // What the map respawns the creature from.
+  assert start_place.y(planned.place) == ground_y
+    as "the planned spawn, which the map respawns the creature from, is on the ground"
+  let #(started, _) = started_beast(spawn: planned, ground: Some(ground))
+  // What a viewer is sent when the creature is created.
+  let #(_, watched) =
+    tell(
+      state: started,
+      at_ms: 0,
+      message: creature_news_support.seen(by: ConnectionId(9)),
+    )
+  let assert [CreatureAppeared(place:, ..), ..] = news_to(watched, 9)
+  assert start_place.y(place) == ground_y
+    as "the 0x262 stands the creature on the ground"
+  // The end of its walk home from the leash's edge.
+  let #(_, _, leashed) = leashed_from(started)
+  let assert Running(to: home, ..) = path_sent(leashed)
+    as "the leash is a run home"
+  assert start_place.y(home) == ground_y as "the walk home ends on the ground"
 }

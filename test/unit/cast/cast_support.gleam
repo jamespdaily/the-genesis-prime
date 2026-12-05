@@ -598,7 +598,13 @@ pub fn caster() -> Caster {
       world_id: 3460,
       zones: [],
     ),
-    checker: prerequisite.Checker(items: [], book: [], world_difficulty: 0),
+    checker: prerequisite.Checker(
+      items: [],
+      book: [],
+      world_difficulty: 0,
+      in_duel: False,
+      healthy_gaming_state: 0,
+    ),
   )
 }
 

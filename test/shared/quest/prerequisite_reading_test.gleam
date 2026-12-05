@@ -27,8 +27,8 @@ fn key_of(type_id type_id: Int) -> String {
 
 pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil {
   use <- owned_test.run(5000)
-  // 102 and 177 are fairly sure, 149 and 117 guess; 56 and 12 were written with this reading.
-  [102, 177, 149, 117, 12, 56]
+  // 102 and 177 are fairly sure, 149 a guess; 56 and 12 were written with this reading.
+  [102, 177, 149, 12, 56]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
@@ -57,7 +57,9 @@ pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> 
   use <- owned_test.run(5000)
   // 27, 76, 30, 167 and 142: their evaluator slot calls the stub `0x140001ba0`, which returns 0.
   // 44: a TargetGroup membership test. 295: a constant answer inline.
-  [27, 76, 30, 167, 142, 44, 295]
+  // 19, 61, 67 and 117: the client's read of the player's tradeskill tier, path mission count,
+  // path mission completion and public event (2026-12-05) settled each; the server holds none.
+  [27, 76, 30, 167, 142, 44, 295, 19, 61, 67, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

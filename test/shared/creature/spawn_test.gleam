@@ -27,6 +27,7 @@
 ////   and the difficulty multiplies by 1.0.
 //// Every test loads the client's committed rows, so it runs in CI.
 
+import data/world/terrain_support
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{Refusal}
@@ -38,6 +39,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain
 import genesis_prime/platform/address/spawn_source.{Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Worked}
@@ -3527,4 +3529,167 @@ pub fn a_creature_that_fights_on_sight_starts_and_one_left_out_by_the_activate_s
       reason: FriendlyToBoth,
     ))
     as "a creature with an activate spell is left out as before"
+}
+
+// ---- a stored creature stands on the ground it is within 2 of (`spawn_ground`)
+
+/// The ground of World 3460 these rows stand over: level at about 2, 1,024 units along x.
+fn level_ground() -> terrain.Ground {
+  terrain_support.ground_along_x(height: fn(_) { 2.0 }, areas: 2)
+}
+
+/// The ground's height at `x`, z = 10.
+fn under(ground ground: terrain.Ground, x x: Float) -> Float {
+  let assert Ok(height) = terrain.height_at(ground:, x:, z: 10.0)
+    as "the ground is under the row"
+  height
+}
+
+/// A Battle Beast row at `x`, z = 10, `above` the ground (below, for a negative number).
+fn beast_above(
+  number number: Int,
+  ground ground: terrain.Ground,
+  x x: Float,
+  above above: Float,
+) -> Row {
+  beast_row_at(number:, x:, y: under(ground:, x:) +. above)
+}
+
+/// A Battle Beast row at `x`, z = 10, at the height `y` itself, for the rows whose distance to another unit is
+/// the point (the ground's height is only about 2, so a row at `y` of 0 to 2.01 is within 2 of it).
+fn beast_row_at(number number: Int, x x: Float, y y: Float) -> Row {
+  spawn.Row(..spawn_support.beast_row(number:), x:, y:, z: 10.0)
+}
+
+/// The same for a static object (type 10) of the same creature.
+fn object_above(
+  number number: Int,
+  ground ground: terrain.Ground,
+  x x: Float,
+  above above: Float,
+) -> Row {
+  spawn.Row(..beast_above(number:, ground:, x:, above:), entity_type: 10)
+}
+
+/// The height the creature of spawn `number` starts at.
+fn creature_y(world world: spawn.WorldSpawns, number number: Int) -> Float {
+  let assert Ok(found) = dict.get(world.by_id, SpawnId(number))
+    as "the creature starts"
+  start_place.y(found.place)
+}
+
+/// The height the static object of spawn `number` is at.
+fn object_y(world world: spawn.WorldSpawns, number number: Int) -> Float {
+  let assert Ok(found) = dict.get(world.objects, SpawnId(number))
+    as "the object is kept"
+  start_place.y(found.place)
+}
+
+pub fn a_prop_placed_creature_and_a_creature_over_another_started_unit_keep_their_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let ground = level_ground()
+  let ground_y = under(ground:, x: 0.0)
+  let prop =
+    spawn.Row(
+      ..beast_above(number: 2, ground:, x: 100.0, above: 1.0),
+      world_object_id: 55,
+    )
+  // The edges of the guess, each creature over a unit that stands exactly 0.1 below it, exactly 2.0 below it,
+  // exactly 0.5 along from it, and 2.01 below it (past the 2.0).
+  let edges = [
+    beast_row_at(number: 11, x: 600.0, y: 0.0),
+    beast_row_at(number: 12, x: 600.0, y: 0.1),
+    beast_row_at(number: 13, x: 700.0, y: 0.0),
+    beast_row_at(number: 14, x: 700.0, y: 2.0),
+    beast_row_at(number: 15, x: 800.0, y: 0.0),
+    beast_row_at(number: 16, x: 800.5, y: 1.0),
+    beast_row_at(number: 17, x: 900.0, y: 0.0),
+    beast_row_at(number: 18, x: 900.0, y: 2.01),
+  ]
+  assert list.all(edges, fn(row) {
+    float.absolute_value(row.y -. under(ground:, x: row.x)) <=. 2.0
+  })
+    as "each edge row is within 2 of the ground, so only a unit below it can keep its height"
+  let rows =
+    list.flatten([
+      [
+        // The control: a creature 1 above the ground with nothing near it is put on it.
+        beast_above(number: 1, ground:, x: 10.0, above: 1.0),
+        prop,
+        // A creature 0.2 along from a creature that stands 1 below it, and one 0.1 along from an object 1.5 below it.
+        beast_above(number: 3, ground:, x: 200.0, above: 0.0),
+        beast_above(number: 4, ground:, x: 200.2, above: 1.0),
+        object_above(number: 5, ground:, x: 300.0, above: 0.0),
+        beast_above(number: 6, ground:, x: 300.1, above: 1.5),
+        // Two creatures 0.3 apart at one height, so neither stands over the other.
+        beast_above(number: 7, ground:, x: 400.0, above: 1.0),
+        beast_above(number: 8, ground:, x: 400.3, above: 1.0),
+        // A creature 0.6 along from one that stands 1 below it: past the 0.5 that makes it stand over it.
+        beast_above(number: 9, ground:, x: 500.0, above: 0.0),
+        beast_above(number: 10, ground:, x: 500.6, above: 1.0),
+      ],
+      edges,
+      [
+        // A stored creature 1 above the ground over a creature the server placed for a quest, and one over an
+        // object it placed: no row of the retail height stands under either, so neither is a unit the stored
+        // creature stands over.
+        beast_above(number: 19, ground:, x: 950.0, above: 1.0),
+        beast_above(
+          number: spawn_id.first_placed_id + 1,
+          ground:,
+          x: 950.0,
+          above: 0.0,
+        ),
+        beast_above(number: 20, ground:, x: 1000.0, above: 1.0),
+        object_above(
+          number: spawn_id.first_placed_id + 2,
+          ground:,
+          x: 1000.0,
+          above: 0.0,
+        ),
+      ],
+    ])
+  let world = spawn_support.on_ground(rows:, ground:)
+  assert creature_y(world:, number: 1) == ground_y
+    as "a creature 1 above the ground with nothing near it starts on it"
+  assert creature_y(world:, number: 2) == prop.y
+    as "a creature placed with a map object keeps its row's height"
+  assert creature_y(world:, number: 4) == ground_y +. 1.0
+    as "a creature 0.2 from a creature 1 below it keeps its height"
+  assert creature_y(world:, number: 3) == ground_y
+    as "and the creature below it stands on the ground"
+  assert creature_y(world:, number: 6) == ground_y +. 1.5
+    as "a creature 0.1 from an object 1.5 below it keeps its height"
+  assert creature_y(world:, number: 7) == ground_y
+    && creature_y(world:, number: 8) == ground_y
+    as "two creatures at one height stand on the ground, neither over the other"
+  assert creature_y(world:, number: 10) == ground_y
+    as "a creature 0.6 from the creature below it stands on the ground"
+  assert creature_y(world:, number: 12) == 0.1
+    as "a creature over a unit exactly 0.1 below it keeps its height"
+  assert creature_y(world:, number: 14) == 2.0
+    as "a creature over a unit exactly 2.0 below it keeps its height"
+  assert creature_y(world:, number: 16) == 1.0
+    as "a creature exactly 0.5 along from a unit 1 below it keeps its height"
+  assert creature_y(world:, number: 18) == under(ground:, x: 900.0)
+    as "a creature over a unit 2.01 below it stands on the ground"
+  assert creature_y(world:, number: 19) == under(ground:, x: 950.0)
+    as "a stored creature over a creature the server placed stands on the ground"
+  assert creature_y(world:, number: 20) == under(ground:, x: 1000.0)
+    as "a stored creature over an object the server placed stands on the ground"
+}
+
+pub fn a_static_object_row_keeps_its_stored_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let ground = level_ground()
+  let ground_y = under(ground:, x: 0.0)
+  let rows = [
+    beast_above(number: 1, ground:, x: 10.0, above: 1.0),
+    object_above(number: 2, ground:, x: 20.0, above: 1.0),
+  ]
+  let world = spawn_support.on_ground(rows:, ground:)
+  assert creature_y(world:, number: 1) == ground_y
+    as "the creature row beside it, 1 above the ground, starts on it"
+  assert object_y(world:, number: 2) == ground_y +. 1.0
+    as "a static object keeps the height its row stores"
 }

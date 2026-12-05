@@ -2365,3 +2365,7 @@ Creature2	10483	Transmat Terminal - Algoroc - Gallow (bind point 6, Exile only),
 Creature2	10817	Transmat Terminal - Deradune - Bloodfire Village (bind point 8, Dominion only), spawned	bind_creature_test, cast_bind_test
 Creature2	26294	Transmat Terminal - Whitevale - Wigwalli Village (bind point 32, both factions), spawned	bind_creature_test, cast_bind_test, game_wire_bind_test
 Creature2	22411	Transmat Terminal - Galeras - Tract 4 - Sky Reach Post (bind point 25), with no spawn	bind_creature_test
+Spell4	49881	Recall - Transmat, the Stuck window's bind recall (10 s cast, cooldown group 168, prerequisite 37809)	cast_recall_test, activate_test, game_wire_recall_test
+Spell4	49882	Recall - House, the Stuck window's house recall (GameFormula 972)	activate_test
+Spell4	52577	Support Stuck - Free Suicide, the Stuck window's death recall (GameFormula 994, no prerequisite or cooldown group)	activate_test
+Spell4	8568	The Transmat item spell that shares cooldown group 168 with Spell4 49881	cast_recall_test

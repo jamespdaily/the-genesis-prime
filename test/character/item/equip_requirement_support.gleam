@@ -22,7 +22,13 @@ pub fn engineer() -> Wearer {
       zones: [],
     ),
     item_proficiencies: 66,
-    checker: Checker(items: [], book: [], world_difficulty: 0),
+    checker: Checker(
+      items: [],
+      book: [],
+      world_difficulty: 0,
+      in_duel: False,
+      healthy_gaming_state: 0,
+    ),
   )
 }
 

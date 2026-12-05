@@ -14,6 +14,8 @@
 //// the connection's settings ─▶ reused_unit_objectives(key): the objectives whose unit counts again
 //// the same load  ─▶ loaded_spawns(stored and placed rows) ─▶ put_loaded_spawns(key)
 //// the connection's settings ─▶ loaded_spawns(key): the stored and placed spawns, which a saved quest's used objects are kept against
+//// the same load  ─▶ bind_creature.landings(tables, stored rows) ─▶ put_bind_places(key)
+//// the connection's settings ─▶ bind_places(key): where a recall lands a player, by BindPoint id
 //// ```
 ////
 //// - **The term** of a world is `WorldSpawns(by_id, objects, cells)`, put once for every
@@ -37,6 +39,7 @@
 
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/digest
 import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
@@ -273,6 +276,25 @@ pub fn put_loaded_spawns(key key: Key, loaded loaded: LoadedSpawns) -> Nil {
 /// finds none is a bug and crashes.
 pub fn loaded_spawns(key key: Key) -> LoadedSpawns {
   store.content(key:, table: loaded_spawns_table, id: 0)
+}
+
+/// The table name of the bind places in a term.
+const bind_places_table = "bind_places"
+
+/// Writes the place a recall lands a player at, by BindPoint id
+/// (genesis_prime/shared/creature/bind_creature `landings`), under the key, once.
+pub fn put_bind_places(
+  key key: Key,
+  places places: Dict(Int, start_place.Place),
+) -> Nil {
+  store.put_content(key:, table: bind_places_table, id: 0, value: places)
+}
+
+/// The bind places the load put under the key: what a recall from the Stuck window reads
+/// (genesis_prime/character/character_rule `recall_taken`). The load puts the term before the
+/// tree starts, so a reader that finds none is a bug and crashes.
+pub fn bind_places(key key: Key) -> Dict(Int, start_place.Place) {
+  store.content(key:, table: bind_places_table, id: 0)
 }
 
 /// Writes one world's spawns under the key, once.

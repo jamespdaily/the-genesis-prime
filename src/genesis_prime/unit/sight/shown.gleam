@@ -287,6 +287,13 @@ pub fn facts(
   )
 }
 
+/// What the picture shows as `#(unit id, shown)` pairs in unit id order, the one order every walk of the picture
+/// keeps so that its effects and answers do not depend on the dictionary's own order.
+pub fn in_unit_order(picture picture: Picture) -> List(#(Int, Shown)) {
+  dict.to_list(picture)
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
 /// The alive foes of a player of `faction` in the picture, as candidates for an
 /// area at monotonic time `now_ms`, in unit id order, never the caster
 /// `caster_unit_id` and never a creature an area may not pick (`area_pickable`).
@@ -296,8 +303,7 @@ pub fn candidates(
   caster_unit_id caster_unit_id: Int,
   now_ms now_ms: Int,
 ) -> List(Candidate) {
-  dict.to_list(picture)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
     case shown {
@@ -332,8 +338,7 @@ pub fn ally_candidates(
   picture picture: Picture,
   caster_unit_id caster_unit_id: Int,
 ) -> List(Candidate) {
-  dict.to_list(picture)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
     case shown {
@@ -529,8 +534,7 @@ pub fn standing(
   picture picture: Picture,
   now_ms now_ms: Int,
 ) -> List(unit_standing.Standing) {
-  dict.to_list(picture)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
     let shown = entry.1
     use #(unit, checklist_index) <- result.try(target_of(tables:, shown:))
