@@ -2,6 +2,14 @@
 //// installed under a key of its own, so the creature's path finds it as the server's does
 //// (`genesis_prime/shared/creature/creature_route_book`).
 
+import character/world_entry_support
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_float_vector.{
+  type MovementFloatVector,
+}
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
+import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/message/unit_movement
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
@@ -11,6 +19,7 @@ import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent,
 }
@@ -26,10 +35,13 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
+import genesis_prime/unit/sight/frames
+import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
+import gleam/result
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
@@ -559,4 +571,119 @@ pub fn first_tick(
     })
     as "the fight starts its attack tick"
   tick
+}
+
+/// The commands of the 0x638 `frame` when it moves the unit `unit_id`, decoded as the client's reader does; none for a
+/// frame of another message or of another unit.
+pub fn commands_of(
+  frame frame: Frame,
+  unit_id unit_id: Int,
+) -> Result(List(RelayedMovement), Nil) {
+  use <- bool.guard(
+    when: frame.message_id != unit_movement.message_id,
+    return: Error(Nil),
+  )
+  let assert Ok(unit_movement.UnitMovement(unit_id: moved, commands:, ..)) =
+    unit_movement.decode(frame.body)
+    as "a 0x638 the server wrote is one the client's reader takes"
+  use <- bool.guard(when: moved != unit_id, return: Error(Nil))
+  Ok(commands)
+}
+
+/// The kind 0 and the kind 5 of the 0x638 `frame` of the unit `unit_id`; none for a frame that moves another unit or
+/// holds no kind 5.
+pub fn kind_5_of(
+  frame frame: Frame,
+  unit_id unit_id: Int,
+) -> Result(#(Int, MovementKind5), Nil) {
+  use commands <- result.try(commands_of(frame:, unit_id:))
+  case commands {
+    [relayed_movement.Time(time), ..more] ->
+      list.find_map(more, fn(command) {
+        case command {
+          relayed_movement.SplineWalk(walk) -> Ok(#(time.time, walk))
+          _ -> Error(Nil)
+        }
+      })
+    _ -> Error(Nil)
+  }
+}
+
+/// The kind 0 and the kind 5 of the frame a viewer's connection writes for `path` at its own time `now_ms`, on a clock
+/// that starts at 0 (so its kind 0 is the monotonic time itself).
+pub fn kind_5_at(
+  path path: creature_path.Path,
+  now_ms now_ms: Int,
+) -> #(Int, MovementKind5) {
+  let assert option.Some(frame) =
+    frames.path_frame(
+      entered: world_entry_support.entered_after(clock_origin_ms: 0),
+      unit_id: 7,
+      path:,
+      face: option.None,
+      now_ms:,
+      replaces_route: False,
+    )
+    as "a route is written as one 0x638"
+  let assert Ok(walk) = kind_5_of(frame:, unit_id: 7)
+    as "the frame starts with kind 0 and holds the kind 5"
+  walk
+}
+
+/// Where the client puts the unit of spawn 1's route in `book` at its own time `client_ms` after it took `path`'s frame
+/// built at `built_ms`: the formula of the client's sampler over the route's own sampler
+/// (`movement_command.kind_5.timing`): the elapsed time is the frame's time offset plus the time since the frame's
+/// kind 0.
+pub fn client_x(
+  book book: store.Key,
+  path path: creature_path.Path,
+  built_ms built_ms: Int,
+  client_ms client_ms: Int,
+) -> Float {
+  let #(kind_0, walk) = kind_5_at(path:, now_ms: built_ms)
+  let elapsed = walk.time_offset + client_ms - kind_0
+  creature_route.drawn_at(
+    route: route_of(content: book, spawn: 1),
+    elapsed_ms: elapsed,
+  ).0
+}
+
+/// Where the client puts the unit `unit_id` of spawn 1's route in `book` at its own time `client_ms`, when it handled
+/// each of `written`'s frames (the monotonic time it was written at, the frame), in order, at that time: the walk of the
+/// last kind 5 handled by then. The elapsed time is its time offset plus the time since the client handled it
+/// (`movement_command.kind_5.timing`), whatever the time its kind 0 holds (the client sets its estimate of the
+/// server's clock from a frame's stamp before it applies the frame's commands, `HandleMessage0638`), so a frame held
+/// for the burst starts its walk when it is written.
+pub fn client_x_of(
+  book book: store.Key,
+  unit_id unit_id: Int,
+  written written: List(#(Int, Frame)),
+  client_ms client_ms: Int,
+) -> Float {
+  let walks =
+    list.filter_map(written, fn(entry) {
+      let #(written_ms, frame) = entry
+      case written_ms <= client_ms {
+        True ->
+          kind_5_of(frame:, unit_id:)
+          |> result.map(fn(walk) { #(written_ms, { walk.1 }.time_offset) })
+        False -> Error(Nil)
+      }
+    })
+  let assert Ok(#(handled_ms, offset)) = list.last(walks)
+    as "the client was written a frame with a kind 5 for the unit by then"
+  creature_route.drawn_at(
+    route: route_of(content: book, spawn: 1),
+    elapsed_ms: offset + client_ms - handled_ms,
+  ).0
+}
+
+/// The point a 0x638's vector holds, as the client's reader reads its three floats.
+pub fn point_of(vector vector: MovementFloatVector) -> #(Float, Float, Float) {
+  let value = fn(number) {
+    let assert Ok(value) = float32.of_column(number:)
+      as "a vector the server wrote holds finite floats"
+    value
+  }
+  #(value(vector.x), value(vector.y), value(vector.z))
 }

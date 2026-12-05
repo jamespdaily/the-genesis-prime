@@ -3,51 +3,52 @@
 //// Expected values come from these places.
 //// - The client's kind 5 (`movement_command.kind_5.timing`, `.fields`, `.late_start`): a unit walks
 ////   `(now - command time + time offset) x 0.001 x rate` along the route, and a one-way mode holds the end, so the
-////   server's `place_at` and each frame agree by the client model `client_x` below, written for the test from that
+////   server's `place_at` and each frame agree by the client model `route_support.client_x`, written for the test from that
 ////   formula over the route's own sampler.
 //// - The Design's section 3 (the effective phase, the wire offset, the one-way restart): the route's clock at the
 ////   map clock's origin is the spawn's node's arrival; a one-way pass is at least 1 second; the offset of a loop is
 ////   the elapsed time reduced by the period.
 
-import character/world_entry_support
-import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
+import genesis_prime/data/message/half_float
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_movement
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, CreatureStart, OwnEvent, ServiceTimerFired, Started,
 }
+import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
-import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_news.{type PeerNews, PeerNews}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/sight/frames
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import map/map_support
+import root/unit_take_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/game_connection_support
 import support/map_spawn_support
+import support/place_support
 import support/route_walk_support as route_support
+import support/simple_unit_support
 import tools/owned_test
 
 const ship = MapId(world_id: 3460, instance: 0)
-
-/// A connection whose clock starts at 0: its kind 0 is the monotonic time itself.
-fn entered() -> unit_state.State {
-  world_entry_support.entered_after(clock_origin_ms: 0)
-}
 
 /// A creature of the route planted for spawn 1 in `book`, standing at x = `x`, with the map clock starting at
 /// `origin` and one viewer; not started.
@@ -94,54 +95,6 @@ fn server_x(state state: State, now_ms now_ms: Int) -> Float {
 
 fn start_x(place place: start_place.Place) -> Float {
   start_place.x(place)
-}
-
-/// The kind 5 and the kind 0 of the frame a viewer's connection writes for `path` at its own time `now_ms`.
-fn kind_5_at(
-  path path: creature_path.Path,
-  now_ms now_ms: Int,
-) -> #(Int, MovementKind5) {
-  let assert Some(Frame(body:, ..)) =
-    frames.path_frame(
-      entered: entered(),
-      unit_id: 7,
-      path:,
-      face: None,
-      now_ms:,
-      replaces_route: False,
-    )
-    as "a route is written as one 0x638"
-  let assert Ok(unit_movement.UnitMovement(commands:, ..)) =
-    unit_movement.decode(body)
-    as "the frame is a 0x638 the client's reader takes"
-  let assert [relayed_movement.Time(time), ..more] = commands
-    as "the frame starts with kind 0"
-  let assert Ok(walk) =
-    list.find_map(more, fn(command) {
-      case command {
-        relayed_movement.SplineWalk(walk) -> Ok(walk)
-        _ -> Error(Nil)
-      }
-    })
-    as "the frame holds the kind 5"
-  #(time.time, walk)
-}
-
-/// Where the client puts the unit at its own time `client_ms` after it took `path`'s frame built at `built_ms`: the
-/// formula of the client's sampler over the route's own sampler (`movement_command.kind_5.timing`): the
-/// elapsed time is the frame's time offset plus the time since the frame's kind 0.
-fn client_x(
-  book book: store.Key,
-  path path: creature_path.Path,
-  built_ms built_ms: Int,
-  client_ms client_ms: Int,
-) -> Float {
-  let #(kind_0, walk) = kind_5_at(path:, now_ms: built_ms)
-  let elapsed = walk.time_offset + client_ms - kind_0
-  creature_route.drawn_at(
-    route: route_support.route_of(content: book, spawn: 1),
-    elapsed_ms: elapsed,
-  ).0
 }
 
 /// A loop of 10 s whose spawn is the interior node 40 units along a leg of 100 (the walk is at an even
@@ -202,7 +155,7 @@ pub fn a_creature_is_created_at_the_effective_phase_through_retirement_respawn_a
     list.each([0, 130, 1500], fn(later) {
       let at = built_ms + later
       assert near(
-        client_x(book:, path:, built_ms:, client_ms: at),
+        route_support.client_x(book:, path:, built_ms:, client_ms: at),
         server_x(state:, now_ms: at),
         0.02,
       )
@@ -262,10 +215,11 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   let before = route_support.path_of(state:)
   // A picture built at 1,020, after the walk ended and before the restart is handled: 1,000 is past the 300 ms
   // pass, so the client holds the end node (not a start 20 ms into a new pass).
-  assert kind_5_at(path: before, now_ms: 1020).1.time_offset == 1000
+  assert route_support.kind_5_at(path: before, now_ms: 1020).1.time_offset
+    == 1000
     as "the offset is the pass, at most, not the 20 ms since the pass's end"
   assert near(
-    client_x(book:, path: before, built_ms: 1020, client_ms: 1020),
+    route_support.client_x(book:, path: before, built_ms: 1020, client_ms: 1020),
     3.0,
     0.001,
   )
@@ -274,7 +228,12 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
     as "and so does the server"
   // An existing viewer 10 ms later, on its own clock, and the server agree.
   assert near(
-      client_x(book:, path: before, built_ms: 1020, client_ms: 1030),
+      route_support.client_x(
+        book:,
+        path: before,
+        built_ms: 1020,
+        client_ms: 1030,
+      ),
       3.0,
       0.001,
     )
@@ -286,17 +245,27 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
     == ["cancel 0", "start 0 after 960"]
     as "the next end is 2,000"
   let after = route_support.path_of(state:)
-  assert kind_5_at(path: after, now_ms: 1040).1.time_offset == 40
+  assert route_support.kind_5_at(path: after, now_ms: 1040).1.time_offset == 40
     as "after the restart the frame encodes 40"
   assert near(
-      client_x(book:, path: after, built_ms: 1040, client_ms: 1040),
+      route_support.client_x(
+        book:,
+        path: after,
+        built_ms: 1040,
+        client_ms: 1040,
+      ),
       0.4,
       0.001,
     )
     && near(server_x(state:, now_ms: 1040), 0.4, 0.001)
     as "client and server agree at 1,040"
   assert near(
-      client_x(book:, path: after, built_ms: 1040, client_ms: 1100),
+      route_support.client_x(
+        book:,
+        path: after,
+        built_ms: 1040,
+        client_ms: 1100,
+      ),
       1.0,
       0.001,
     )
@@ -311,7 +280,8 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
   let assert creature_path.Routed(cycles: 3, ..) as late_path =
     route_support.path_of(state: late)
     as "three whole passes are counted"
-  assert kind_5_at(path: late_path, now_ms: 3450).1.time_offset == 450
+  assert route_support.kind_5_at(path: late_path, now_ms: 3450).1.time_offset
+    == 450
     as "started at 3,000, the frame encodes 450"
   // A mode 0 and a mode 3 route at 0, mid-pass and past the end.
   let backward =
@@ -336,11 +306,14 @@ pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
       list.each(times, fn(time) {
         let #(now_ms, offset, expected) = time
         let label = name <> " at " <> int.to_string(now_ms)
-        assert kind_5_at(path: route_support.path_of(state:), now_ms:).1.time_offset
+        assert route_support.kind_5_at(
+            path: route_support.path_of(state:),
+            now_ms:,
+          ).1.time_offset
           == offset
           as { label <> ": the offset" }
         assert near(
-            client_x(
+            route_support.client_x(
               book: row_book,
               path: route_support.path_of(state:),
               built_ms: now_ms,
@@ -398,7 +371,10 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
         _ -> 20_000.0
       }
       as "a loop's period is a pass, a back-and-forth route's two"
-    assert kind_5_at(path: route_support.path_of(state:), now_ms: 25_340).1.time_offset
+    assert route_support.kind_5_at(
+        path: route_support.path_of(state:),
+        now_ms: 25_340,
+      ).1.time_offset
       == case mode {
         // Mode 4 starts a pass in, its spawn's node being the far end.
         4 -> 15_340
@@ -411,7 +387,10 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
   let sevens =
     route_support.installed([route_support.plain(spawn: 1, mode: 2, speed: 7.0)])
   let #(state, _) = started_on(book: sevens, x: 0.0, at_ms: 0)
-  assert kind_5_at(path: route_support.path_of(state:), now_ms: 20_000).1.time_offset
+  assert route_support.kind_5_at(
+      path: route_support.path_of(state:),
+      now_ms: 20_000,
+    ).1.time_offset
     == 5714
     as "the phase is rounded once"
 }
@@ -436,7 +415,10 @@ pub fn a_mode_8_route_encodes_the_period_with_each_end_pause_once_test() -> Nil 
   let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
   assert route_support.timer_lines(taken: first) == []
     as "a back-and-forth route arms no timer"
-  assert kind_5_at(path: route_support.path_of(state:), now_ms: 250_000).1.time_offset
+  assert route_support.kind_5_at(
+      path: route_support.path_of(state:),
+      now_ms: 250_000,
+    ).1.time_offset
     == 26_000
     as "a late viewer at 250 s encodes 26 s (250 - 224), not the 10 s of a 120 s period"
 }
@@ -450,9 +432,9 @@ pub fn the_phase_of_a_loop_does_not_drift_after_a_hundred_thousand_wraps_test() 
   let #(late, _) = started_on(book:, x: 0.0, at_ms: 1_428_000_000)
   let now_ms = 1_428_571_428 + 5000
   let offset_early =
-    kind_5_at(path: route_support.path_of(state: early), now_ms:).1.time_offset
+    route_support.kind_5_at(path: route_support.path_of(state: early), now_ms:).1.time_offset
   let offset_late =
-    kind_5_at(path: route_support.path_of(state: late), now_ms:).1.time_offset
+    route_support.kind_5_at(path: route_support.path_of(state: late), now_ms:).1.time_offset
   assert offset_early == offset_late
     as "two creatures built at different times send the same offset"
   // The exact phase: (now x 7 mod 100,000) / 7 ms, a rational reference with no float in it.
@@ -470,16 +452,10 @@ pub fn the_phase_of_a_loop_does_not_drift_after_a_hundred_thousand_wraps_test() 
 fn burst_moves(
   taken taken: QuietServiceStep(creature.Outgoing),
 ) -> List(creature_path.Path) {
-  list.flat_map(creature_news_support.to_the_map(taken), fn(sent) {
-    case sent {
-      creature.Snapshot(burst:, ..) ->
-        list.filter_map(burst, fn(peer) {
-          case peer.news {
-            unit_news.CreatureMoved(path:) -> Ok(path)
-            _ -> Error(Nil)
-          }
-        })
-      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) -> []
+  list.filter_map(creature_news_support.snapshot_burst(taken), fn(peer) {
+    case peer.news {
+      unit_news.CreatureMoved(path:) -> Ok(path)
+      _ -> Error(Nil)
     }
   })
 }
@@ -531,4 +507,416 @@ pub fn a_routed_creature_started_by_a_first_sight_walks_for_that_viewer_test() -
   assert burst_moves(taken: plain_first) == []
     as "a creature that walks no route is sent no path with its picture"
   Nil
+}
+
+/// What the client is written again at its first terrain-ready report for one creature that moves.
+type Written {
+  /// A kind 5: the client model puts the unit where the creature's own rule puts it, now and later.
+  Walks(book: store.Key, state: State)
+  /// A kind 4 at this kind 0: the points from where the creature is now through those still ahead, and the speed.
+  Runs(time_ms: Int, points: List(#(Float, Float, Float)), speed: Float)
+  /// A kind 3: the monotonic time of each point from now on and the points, the first where the creature is now.
+  Flies(times: List(Int), points: List(#(Float, Float, Float)))
+}
+
+/// A picture to frame: the news that made it and the units set beside them (an object comes by a map notice, not by
+/// news), the units it must show (the check of a row that shows nothing it meant to would be empty), the
+/// connection's own time at the first 0xF2 and what it is written for each unit that moves, in unit id order.
+type Row {
+  Row(
+    name: String,
+    picture: List(PeerNews),
+    beside: shown.Picture,
+    shown: List(Int),
+    ready_ms: Int,
+    framed: List(#(Int, Written)),
+  )
+}
+
+/// A place at x and z on the ground of the creature tests' world.
+fn spot(x x: Float, z z: Float) -> start_place.Place {
+  place_support.at(world_id: 3460, world_zone_id: 6009, x:, y: 0.0, z:)
+}
+
+/// The news that show a creature of unit `unit_id` that walks no route: its create alone, as its process sends it.
+fn created(unit_id unit_id: Int) -> List(PeerNews) {
+  let #(_, taken) =
+    started(
+      state: route_support.creature(
+        book: None,
+        x: 0.0,
+        unit_id:,
+        origin_ms: 0,
+        viewers: [1],
+      ),
+      at_ms: 1000,
+    )
+  let assert [PeerNews(news: unit_news.CreatureAppeared(..), ..)] as burst =
+    creature_news_support.snapshot_burst(taken)
+    as "a creature that walks no route is sent its create alone"
+  burst
+}
+
+/// The news of a creature of unit `unit_id` that moves on `path`: its create, then the path.
+fn moves(
+  unit_id unit_id: Int,
+  path path: creature_path.Path,
+) -> List(PeerNews) {
+  list.append(created(unit_id:), [
+    PeerNews(unit_id:, news: unit_news.CreatureMoved(path:)),
+  ])
+}
+
+/// A row of a creature of unit 8 that goes by hand-made news, framed at `ready_ms`.
+fn row_of(
+  name name: String,
+  news news: List(PeerNews),
+  ready_ms ready_ms: Int,
+  framed framed: List(Written),
+) -> Row {
+  Row(
+    name:,
+    picture: news,
+    beside: dict.new(),
+    shown: [8],
+    ready_ms:,
+    framed: list.map(framed, fn(written) { #(8, written) }),
+  )
+}
+
+/// A walk of mode `mode` over a leg of `length` (the creature of unit 7 starts at its route's start at 0), its picture
+/// and what is framed at `ready_ms`.
+fn walk_row(
+  name name: String,
+  planted planted: route_support.Planted,
+  ready_ms ready_ms: Int,
+) -> Row {
+  let book = route_support.installed([planted])
+  let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
+  Row(
+    name:,
+    picture: creature_news_support.snapshot_burst(first),
+    beside: dict.new(),
+    shown: [7],
+    ready_ms:,
+    framed: [#(7, Walks(book:, state:))],
+  )
+}
+
+/// The creature that walks a route in the picture of each row that must find a frame beside what it leaves out.
+fn control() -> #(List(PeerNews), #(Int, Written)) {
+  let book =
+    route_support.installed([
+      route_support.plain(spawn: 1, mode: 1, speed: 3.0),
+    ])
+  let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
+  #(creature_news_support.snapshot_burst(first), #(7, Walks(book:, state:)))
+}
+
+/// A row whose picture holds the walking control creature and `news`, and whose one frame is the control's.
+fn left_out_row(
+  name name: String,
+  news news: List(PeerNews),
+  shown shown: List(Int),
+  ready_ms ready_ms: Int,
+) -> Row {
+  let #(walking, framed) = control()
+  Row(
+    name:,
+    picture: list.append(walking, news),
+    beside: dict.new(),
+    shown: [7, ..shown],
+    ready_ms:,
+    framed: [framed],
+  )
+}
+
+/// A run of 100 from the origin along x to 50 and then along z to 50, at 10 units a second from `started_ms`.
+fn a_run(started_ms started_ms: Int) -> creature_path.Path {
+  creature_path.Running(
+    from: spot(x: 0.0, z: 0.0),
+    via: [spot(x: 50.0, z: 0.0)],
+    to: spot(x: 50.0, z: 50.0),
+    started_ms:,
+    speed: 10.0,
+  )
+}
+
+/// A throw through x = 0, 10 and 20 at 1,000, 2,000 and 3,000 ms.
+fn the_throw() -> creature_path.Path {
+  creature_path.Timed(
+    first: #(1000, spot(x: 0.0, z: 0.0)),
+    rest: [#(2000, spot(x: 10.0, z: 0.0)), #(3000, spot(x: 20.0, z: 0.0))],
+    turned_to: None,
+  )
+}
+
+fn rows() -> List(Row) {
+  let player =
+    game_connection_support.another_unit()
+    |> fn(unit) { unit_news.Appeared(unit:, generation: generation.first()) }
+  [
+    walk_row(
+      name: "a route of mode 1 (one way, back and forth): the walk as it is at the report",
+      planted: route_support.plain(spawn: 1, mode: 1, speed: 3.0),
+      ready_ms: 6000,
+    ),
+    walk_row(
+      name: "a loop (mode 2) after more than a period",
+      planted: route_support.plain(spawn: 1, mode: 2, speed: 10.0),
+      ready_ms: 14_000,
+    ),
+    walk_row(
+      name: "a one-way route (mode 0) at its end node, past the pass and before the restart",
+      planted: route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+        length: 3.0,
+      ),
+      ready_ms: 1020,
+    ),
+    walk_row(
+      name: "a mode 8 route in its last pause",
+      planted: route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 8, speed: 10.0),
+        length: 520.0,
+        first_pause: 5.0,
+        last_pause: 3.0,
+      ),
+      ready_ms: 57_800,
+    ),
+    row_of(
+      name: "a run mid-leg: from the place now through the points ahead, at the same speed",
+      news: moves(unit_id: 8, path: a_run(started_ms: 1000)),
+      ready_ms: 7000,
+      framed: [
+        Runs(
+          time_ms: 7000,
+          points: [#(50.0, 0.0, 10.0), #(50.0, 0.0, 50.0)],
+          speed: 10.0,
+        ),
+      ],
+    ),
+    row_of(
+      name: "a run not yet started: itself",
+      news: moves(unit_id: 8, path: a_run(started_ms: 9000)),
+      ready_ms: 7000,
+      framed: [
+        Runs(
+          time_ms: 9000,
+          points: [#(0.0, 0.0, 0.0), #(50.0, 0.0, 0.0), #(50.0, 0.0, 50.0)],
+          speed: 10.0,
+        ),
+      ],
+    ),
+    left_out_row(
+      name: "a run that has arrived: no frame",
+      news: moves(unit_id: 8, path: a_run(started_ms: 1000)),
+      shown: [8],
+      ready_ms: 12_000,
+    ),
+    row_of(
+      name: "a creature in the air: from its place now through the points still ahead",
+      news: moves(unit_id: 8, path: the_throw()),
+      ready_ms: 1500,
+      framed: [
+        Flies(times: [1500, 2000, 3000], points: [
+          #(5.0, 0.0, 0.0),
+          #(10.0, 0.0, 0.0),
+          #(20.0, 0.0, 0.0),
+        ]),
+      ],
+    ),
+    left_out_row(
+      name: "a creature that has landed: no frame",
+      news: moves(unit_id: 8, path: the_throw()),
+      shown: [8],
+      ready_ms: 4000,
+    ),
+    left_out_row(
+      name: "a creature that stands: no frame",
+      news: created(unit_id: 8),
+      shown: [8],
+      ready_ms: 7000,
+    ),
+    left_out_row(
+      name: "another player: no frame",
+      news: [PeerNews(unit_id: 9, news: player)],
+      shown: [9],
+      ready_ms: 7000,
+    ),
+    Row(
+      ..left_out_row(
+        name: "a static object: no frame",
+        news: [],
+        shown: [40],
+        ready_ms: 7000,
+      ),
+      beside: simple_unit_support.picture(
+        creature_id: 73_422,
+        faction_id: 219,
+        checklist_index: 5,
+        gap: 1.0,
+        hostile_to: Hostile(exile: False, dominion: False),
+      ),
+    ),
+    left_out_row(
+      name: "a creature that died and was placed where it fell: no frame",
+      news: list.flatten([
+        moves(unit_id: 8, path: a_run(started_ms: 1000)),
+        [
+          PeerNews(unit_id: 8, news: unit_news.Died),
+          PeerNews(
+            unit_id: 8,
+            news: unit_news.CreaturePlaced(
+              place: spot(x: 50.0, z: 20.0),
+              at_ms: 3000,
+            ),
+          ),
+        ],
+      ]),
+      shown: [8],
+      ready_ms: 7000,
+    ),
+    row_of(
+      name: "a thrown creature that died in the air flies on, as its process lets it (stand_still keeps a flight), so it is framed",
+      news: list.append(moves(unit_id: 8, path: the_throw()), [
+        PeerNews(unit_id: 8, news: unit_news.Died),
+      ]),
+      ready_ms: 1500,
+      framed: [
+        Flies(times: [1500, 2000, 3000], points: [
+          #(5.0, 0.0, 0.0),
+          #(10.0, 0.0, 0.0),
+          #(20.0, 0.0, 0.0),
+        ]),
+      ],
+    ),
+  ]
+}
+
+/// The frame of the unit `unit_id` among `written`, which is exactly one, and its commands.
+fn commands_for(
+  written written: List(frame.Frame),
+  unit_id unit_id: Int,
+  name name: String,
+) -> #(frame.Frame, List(relayed_movement.RelayedMovement)) {
+  let assert [#(frame, commands)] =
+    list.filter_map(written, fn(frame) {
+      route_support.commands_of(frame:, unit_id:)
+      |> result.map(fn(commands) { #(frame, commands) })
+    })
+    as { name <> ": one 0x638 for unit " <> int.to_string(unit_id) }
+  #(frame, commands)
+}
+
+fn points_near(
+  found found: List(#(Float, Float, Float)),
+  expected expected: List(#(Float, Float, Float)),
+) -> Bool {
+  list.length(found) == list.length(expected)
+  && list.all(list.zip(found, expected), fn(pair) {
+    near(pair.0.0, pair.1.0, 0.001)
+    && near(pair.0.1, pair.1.1, 0.001)
+    && near(pair.0.2, pair.1.2, 0.001)
+  })
+}
+
+/// The one check of a row: the connection takes the picture's news, the first 0xF2's frames are made at `ready_ms`,
+/// and each unit that moves has exactly the frame the row says (the client's reading of it: `HandleMessage0638`
+/// applies the frame's own time sample before its commands, so a kind 0 at `ready_ms` is the client's own time), and
+/// no other unit has one.
+fn check(row row: Row) -> Nil {
+  let Row(name:, picture:, beside:, shown: expected_shown, ready_ms:, framed:) =
+    row
+  let unit =
+    unit_take_support.with_news(
+      state: unit_take_support.entered(),
+      news: picture,
+      monotonic_ms: 1000,
+    )
+  let unit = unit_state.State(..unit, shown: dict.merge(unit.shown, beside))
+  assert list.sort(dict.keys(unit.shown), int.compare) == expected_shown
+    as { name <> ": the picture shows the units the row means" }
+  let written = frames.moving_creatures_framed(entered: unit, now_ms: ready_ms)
+  assert list.length(written) == list.length(framed)
+    as {
+      name <> ": a frame for each creature that moves and for no other unit"
+    }
+  list.each(framed, fn(entry) {
+    let #(unit_id, expected) = entry
+    let #(frame, commands) = commands_for(written:, unit_id:, name:)
+    case expected {
+      Walks(book:, state:) -> {
+        let assert Ok(#(kind_0, _)) = route_support.kind_5_of(frame:, unit_id:)
+          as { name <> ": the frame holds a kind 5" }
+        assert kind_0 == ready_ms
+          as { name <> ": its kind 0 is the connection's own time" }
+        list.each([0, 130, 1500, 4000], fn(later) {
+          let at = ready_ms + later
+          assert near(
+            route_support.client_x_of(
+              book:,
+              unit_id:,
+              written: [#(ready_ms, frame)],
+              client_ms: at,
+            ),
+            server_x(state:, now_ms: at),
+            0.02,
+          )
+            as {
+              name
+              <> ": the client is where the server holds the creature "
+              <> int.to_string(later)
+              <> " ms after the report"
+            }
+        })
+      }
+      Runs(time_ms:, points:, speed:) -> {
+        let assert [
+          relayed_movement.Time(time),
+          relayed_movement.Path(path),
+          ..
+        ] = commands
+          as { name <> ": a kind 0 and a kind 4" }
+        assert time.time == time_ms
+          as { name <> ": the run starts at its time" }
+        assert path.path_type == 0 && path.mode == 0
+        assert points_near(
+          found: list.map(path.points, fn(vector) {
+            route_support.point_of(vector:)
+          }),
+          expected: points,
+        )
+          as { name <> ": the points" }
+        let assert Ok(sent) = half_float.client_value(bits: path.speed)
+        assert near(sent, speed, 0.001) as { name <> ": the speed" }
+      }
+      Flies(times:, points:) -> {
+        let assert [
+          relayed_movement.Time(time),
+          relayed_movement.TimedPath(flight),
+          ..
+        ] = commands
+          as { name <> ": a kind 0 and a kind 3" }
+        assert flight.times == times as { name <> ": the time of each point" }
+        assert time.time == 1500 as { name <> ": the flight starts now" }
+        assert points_near(
+          found: list.map(flight.points, fn(vector) {
+            route_support.point_of(vector:)
+          }),
+          expected: points,
+        )
+          as { name <> ": the points" }
+      }
+    }
+  })
+}
+
+/// The client's own reading of the frames the first terrain-ready report writes again, one row for each case: the
+/// frame starts the creature's walk where the server holds it at that report, whatever the held frames of the entry
+/// started earlier (the client starts a walk when it handles the frame: `movement_command.kind_5.timing`,
+/// `movement_command.kind_0`, and `opcode.0x638.replaces_running_movement` for a command that replaces the running one).
+pub fn a_creature_that_moves_is_framed_again_at_terrain_ready_from_where_it_is_now_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(rows(), fn(row) { check(row:) })
 }

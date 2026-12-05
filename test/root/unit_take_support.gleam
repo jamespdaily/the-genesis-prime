@@ -3,19 +3,23 @@
 
 import character/world_entry_support
 import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_casts.{ViewTarget}
+import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/cast/state.{Told} as cast_state
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
-import genesis_prime/unit/start.{ArrivesFromPlay, UnitStart}
+import genesis_prime/unit/start.{type Arrival, ArrivesFromPlay, UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import gleam/dict
+import gleam/list
 import gleam/option
 import gleam/set
 import shared/quest/prerequisite_support
@@ -28,11 +32,16 @@ pub fn the_rules() -> UnitRules {
 
 /// A Dominion Spellslinger of level 1 that is started and not begun.
 pub fn entering() -> unit_state.State {
+  entering_by(arrival: ArrivesFromPlay)
+}
+
+/// The same unit started the way `arrival` says: a play from character select or a join from inside the world.
+pub fn entering_by(arrival arrival: Arrival) -> unit_state.State {
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
   let assert Ok(unit) =
     unit_entry.start(
-      start: UnitStart(..start, arrival: ArrivesFromPlay),
+      start: UnitStart(..start, arrival:),
       placement:,
       rules: the_rules(),
     )
@@ -67,12 +76,40 @@ pub fn take(
   state state: unit_state.State,
   input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
+  take_at(state:, input:, monotonic_ms: 0)
+}
+
+/// The same taken when the unit's monotonic clock reads `monotonic_ms`.
+pub fn take_at(
+  state state: unit_state.State,
+  input input: unit_input.Input,
+  monotonic_ms monotonic_ms: Int,
+) -> #(unit_state.State, List(Out)) {
   unit_take.take(
     state:,
     rules: the_rules(),
-    now: world_entry_support.now(),
+    now: Now(..world_entry_support.now(), monotonic_ms:),
     input:,
   )
+}
+
+/// The unit after it takes, one after the other at `monotonic_ms`, the news that creatures' and players' owners sent
+/// it, as the map relays it to the viewer.
+pub fn with_news(
+  state state: unit_state.State,
+  news news: List(PeerNews),
+  monotonic_ms monotonic_ms: Int,
+) -> unit_state.State {
+  list.fold(news, state, fn(unit, peer) {
+    take_at(
+      state: unit,
+      input: unit_input.Sent(
+        address: unit.address,
+        sent: exchange.SentByPeer(news: peer),
+      ),
+      monotonic_ms:,
+    ).0
+  })
 }
 
 /// The life of a player that enters at the health a save kept (`saved`), at the maximum of a

@@ -572,6 +572,17 @@ pub fn path_frame(
   }
 }
 
+/// The 0x638 of each creature the picture shows on a path that moves, written again from where the creature is at
+/// `now_ms` (`creature_path.rest_of`), in unit id order: the frames a player's client takes at its first terrain-ready
+/// report, so each walk starts where the server holds the creature then and not where the held frames of the entry
+/// started it. No frame for a creature that stands, has landed or has arrived, nor for a player or an object.
+pub fn moving_creatures_framed(
+  entered _entered: unit_state.State,
+  now_ms _now_ms: Int,
+) -> List(Frame) {
+  []
+}
+
 /// 0x638 for a creature that walks its route (`creature_path.Routed`): kind 0, the connection's own time `now_ms`
 /// (the time offset below is the route's elapsed time at that same moment, so the elapsed time is counted once; with
 /// the walk's start time as the command time instead, a start before the clock's oldest kept sample would place
