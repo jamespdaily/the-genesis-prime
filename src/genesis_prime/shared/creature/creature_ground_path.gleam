@@ -248,13 +248,6 @@ pub fn on_the_ground(height height: Height, place place: Place) -> Bool {
   |> result.unwrap(False)
 }
 
-/// The place put on the ground under it when it is within 2 of it (`on_the_ground`); the place as it
-/// is when it is farther off or has no ground under it.
-pub fn stand_on_the_ground(height height: Height, place place: Place) -> Place {
-  use <- bool.guard(when: !on_the_ground(height:, place:), return: place)
-  put_on_the_ground(height:, place:)
-}
-
 /// The samples between `first` and `last` that Douglas-Peucker keeps: the one farthest from
 /// the line between them when it is farther than the tolerance, and then those between it and
 /// each end.

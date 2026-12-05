@@ -499,6 +499,12 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
     as "creatures within 2 of their ground that stand on a prop"
   assert count(spawn_ground.OverAUnit) == 122
     as "creatures within 2 of their ground that stand over another started unit"
-  assert count(spawn_ground.OnTheGround) == 32_931
+  assert list.count(standings, fn(each) {
+      case each {
+        spawn_ground.OnTheGround(..) -> True
+        _ -> False
+      }
+    })
+    == 32_931
     as "creatures within 2 of their ground that are put on it"
 }

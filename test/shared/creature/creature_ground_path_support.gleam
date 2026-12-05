@@ -7,6 +7,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain.{type NoGround}
 import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/spawn_ground
 import gleam/float
 import gleam/int
 import gleam/list
@@ -15,6 +16,17 @@ import gleam/result
 /// A height that answers the same at every x and z.
 pub fn level(y y: Float) -> Height {
   fn(_, _) { Ok(y) }
+}
+
+/// The place a stored creature row at `place` starts at over `height` (`spawn_ground.started_place`), with
+/// no other unit near it and no prop.
+pub fn started(height height: Height, place place: Place) -> Place {
+  spawn_ground.started_place(
+    height:,
+    units: spawn_ground.units(places: []),
+    place:,
+    world_object_id: 0,
+  )
 }
 
 /// A height that depends on x alone and is linear between the points (x, y) given, in

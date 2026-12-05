@@ -284,7 +284,7 @@ pub fn at_most_about_sixty_lookups_per_55_unit_chord_test() -> Nil {
     as "one lookup a unit and one at each end: 56 for 55 units, never more than about sixty"
 }
 
-// ---- a stored creature stands on the ground it is within 2 of (`stand_on_the_ground`)
+// ---- a stored creature stands on the ground it is within 2 of (`spawn_ground.started_place`)
 
 /// A place of World 3460 at x = 40, z = 7 whose facing is none of the defaults, so a test sees the
 /// rule keep it.
@@ -312,7 +312,7 @@ pub fn a_place_within_two_of_the_ground_is_put_on_it_test() -> Nil {
   let height = sloped()
   list.each([0.3, 1.0, 2.0, -0.3, -2.0, 0.0], fn(offset) {
     let row = standing_at(y: 8.0 +. offset)
-    let found = creature_ground_path.stand_on_the_ground(height:, place: row)
+    let found = support.started(height:, place: row)
     let reason =
       "a place "
       <> float.to_string(offset)
@@ -328,7 +328,7 @@ pub fn a_place_more_than_two_off_the_ground_keeps_its_height_test() -> Nil {
   // The same ground and rule put a place 1 off on the ground, so the rows below are kept by the 2 and
   // by nothing else.
   let near = standing_at(y: 9.0)
-  assert creature_ground_path.stand_on_the_ground(height:, place: near) != near
+  assert support.started(height:, place: near) != near
     as "a place 1 above the ground is put on it"
   list.each([2.01, 8.0, 100.0, -2.01, -100.0], fn(offset) {
     let row = standing_at(y: 8.0 +. offset)
@@ -336,16 +336,14 @@ pub fn a_place_more_than_two_off_the_ground_keeps_its_height_test() -> Nil {
       "a place "
       <> float.to_string(offset)
       <> " off the ground keeps its height"
-    assert creature_ground_path.stand_on_the_ground(height:, place: row) == row
-      as reason
+    assert support.started(height:, place: row) == row as reason
   })
 }
 
 pub fn a_place_with_no_ground_keeps_its_height_test() -> Nil {
   use <- owned_test.run(5000)
   let near = standing_at(y: 9.0)
-  assert creature_ground_path.stand_on_the_ground(height: sloped(), place: near)
-    != near
+  assert support.started(height: sloped(), place: near) != near
     as "a place 1 above ground is put on it"
   list.each(
     [
@@ -358,8 +356,7 @@ pub fn a_place_with_no_ground_keeps_its_height_test() -> Nil {
     fn(missing) {
       let row = standing_at(y: 9.0)
       let none = fn(_x, _z) { Error(missing) }
-      assert creature_ground_path.stand_on_the_ground(height: none, place: row)
-        == row
+      assert support.started(height: none, place: row) == row
         as "a place with no ground under it keeps its height, whatever is missing"
     },
   )

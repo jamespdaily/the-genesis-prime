@@ -103,7 +103,7 @@ pub fn random_ground_and_places_end_on_the_ground_or_unchanged_test() -> Nil {
   }
   let under = ground(spot.0, spot.1)
   let place = creature_path_support.at(#(spot.0, under +. offset, spot.1))
-  let found = creature_ground_path.stand_on_the_ground(height:, place:)
+  let found = support.started(height:, place:)
   assert start_place.x(found) == spot.0 && start_place.z(found) == spot.1
     as "the place keeps its x and z"
   let within =
