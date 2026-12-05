@@ -567,6 +567,7 @@ fn items(
       currencies:,
       placed:,
       reputations:,
+      account_currencies:,
     ) ->
       turn_in_quest(
         pool:,
@@ -585,15 +586,19 @@ fn items(
         currencies:,
         placed:,
         reputations:,
+        account_currencies:,
       )
   }
 }
 
 /// A quest turned in: save_place.sql, then turn_in_rewards.sql, which also sets each standing
-/// of `reputations` to its total, then set_currency.sql for each of `currencies`, in the one
-/// transaction of the character's row lock. It answers `TurnedIn`, the credits held after and
-/// the stacks made in the order of the request, when every statement changed its rows;
-/// `ItemsNotSaved` when any changed nothing (a currency not held as the change read it
+/// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
+/// add_account_currency.sql for `account_currencies` when there are any, in the one
+/// transaction of the character's row lock. The add runs only after the save and the rewards
+/// statement have each returned a row, so a stale, refused or repeated turn-in adds nothing.
+/// It answers `TurnedIn`, the credits held after, the stacks made in the order of the request
+/// and the total of each account currency it added to, when every statement changed its
+/// rows; `ItemsNotSaved` when any changed nothing (a currency not held as the change read it
 /// included), which rolls the others back; `SaveRefused` when a check or the unique key of a
 /// table refused a row, which rolls the transaction back too.
 fn turn_in_quest(
@@ -613,6 +618,7 @@ fn turn_in_quest(
   currencies currencies: List(store.CurrencyChange),
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
+  account_currencies account_currencies: List(store.AccountCurrencyChange),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -698,7 +704,25 @@ fn turn_in_quest(
           }
         }),
       )
-      Ok(rewarded)
+      use added <- result.try(case account_currencies {
+        [] -> Ok([])
+        _ ->
+          sql.add_account_currency(
+            connection,
+            account_id,
+            list.map(account_currencies, fn(change) {
+              change.account_currency_type_id
+            }),
+            list.map(account_currencies, fn(change) { change.amount }),
+          )
+          |> result.map(fn(returned) { returned.rows })
+          |> result.map_error(Failed)
+      })
+      Ok(
+        pog.Returned(..rewarded, rows: [
+          TurnedInRows(rewards: rewarded.rows, account_totals: added),
+        ]),
+      )
     })
   }
   attempt(fn() {
@@ -711,10 +735,18 @@ fn turn_in_quest(
     }
   })
   |> items_answer(saved: fn(rows) {
-    let assert [first, ..] = rows as "the statement returns a row or none"
+    let assert [TurnedInRows(rewards: [first, ..] as rewards, account_totals:)] =
+      rows
+      as "the transaction gives one row, and the rewards statement returns a row or none"
     TurnedIn(
       credits: first.amount,
-      made: list.filter_map(rows, fn(row) {
+      account_currencies: list.map(account_totals, fn(total) {
+        store.HeldAccountCurrency(
+          account_currency_type_id: total.account_currency_type_id,
+          amount: total.amount,
+        )
+      }),
+      made: list.filter_map(rewards, fn(row) {
         case
           row.item_guid,
           row.item2_id,
@@ -752,6 +784,15 @@ fn turn_in_quest(
       }),
     )
   })
+}
+
+/// The one row a turn-in's transaction gives: the rows of turn_in_rewards.sql, and the totals
+/// add_account_currency.sql returned (none when the turn-in adds to no account currency).
+type TurnedInRows {
+  TurnedInRows(
+    rewards: List(sql.TurnInRewardsRow),
+    account_totals: List(sql.AddAccountCurrencyRow),
+  )
 }
 
 /// Why a turn-in's transaction rolled back: the database failed a statement, or a
@@ -1463,9 +1504,14 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
-      use reward_track_rows <- result.map(
+      use reward_track_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_reward_tracks(connection, character_id)
+        }),
+      )
+      use account_currency_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_currencies(connection, account_id)
         }),
       )
       pog.Returned(
@@ -1482,6 +1528,7 @@ fn load_character(
             action_amps: action_amp_rows.rows,
             schematics: schematic_rows.rows,
             reward_tracks: reward_track_rows.rows,
+            account_currencies: account_currency_rows.rows,
           )
         }),
       )
@@ -1501,6 +1548,7 @@ fn load_character(
         action_amps: action_amp_rows,
         schematics: schematic_rows,
         reward_tracks: reward_track_rows,
+        account_currencies: account_currency_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -1561,6 +1609,12 @@ fn load_character(
           )
         }),
         bind_point_id: row.bind_point_id,
+        account_currencies: list.map(account_currency_rows, fn(row) {
+          store.HeldAccountCurrency(
+            account_currency_type_id: row.account_currency_type_id,
+            amount: row.amount,
+          )
+        }),
       )
     }
     [] -> NotTheAccounts
@@ -1569,7 +1623,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes and reward tracks.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1582,6 +1636,7 @@ type LoadRow {
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
+    account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }
 

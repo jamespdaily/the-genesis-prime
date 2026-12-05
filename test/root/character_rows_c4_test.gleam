@@ -1008,7 +1008,13 @@ fn completed_by_the_server(
         0,
         character_message.Answered(
           outcome: character_ask.Answered(
-            answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
+            answer: store.ForItems(
+              answer: store.TurnedIn(
+                credits: 0,
+                made: [],
+                account_currencies: [],
+              ),
+            ),
           ),
         ),
       ),

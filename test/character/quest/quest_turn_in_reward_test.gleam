@@ -213,10 +213,10 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       "type 3 of currency 8, which the client has no CurrencyType row for, is a reward of a currency but credits",
     ),
     #(
-      [Reward(type_number: 7, object_id: 1, amount: 1, flags: 0)],
+      [Reward(type_number: 7, object_id: 0, amount: 1, flags: 0)],
       "currency reward",
       "a reward of a currency but credits",
-      "type 7 is an account currency",
+      "type 7 of account currency 0, which the client has no AccountCurrencyType row for, is a reward of a currency but credits",
     ),
     #(
       [Reward(type_number: 10, object_id: 1, amount: 1, flags: 0)],
@@ -262,7 +262,7 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
     left_out([
       Reward(type_number: 6, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 10, object_id: 1, amount: 1, flags: 0),
-      Reward(type_number: 7, object_id: 1, amount: 1, flags: 0),
+      Reward(type_number: 7, object_id: 0, amount: 1, flags: 0),
       Reward(type_number: 5, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 4, object_id: 1, amount: 1, flags: 1),
     ])

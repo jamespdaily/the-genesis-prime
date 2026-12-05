@@ -150,6 +150,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
 import genesis_prime/character/character.{
@@ -252,6 +253,7 @@ pub opaque type State {
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
+    account_currencies: AccountCurrencies,
     quests: QuestLog,
     action_sets: store.ActionSets,
     /// The TradeskillSchematic2 ids the store holds, as it held them: the join judges them once.
@@ -297,6 +299,7 @@ pub opaque type State {
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
+    account_currencies: AccountCurrencies,
     quests: QuestLog,
     action_sets: store.ActionSets,
     /// The crafting recipes the character holds, TradeskillSchematic2 ids judged at the load
@@ -661,6 +664,7 @@ pub fn loaded(
         schematics:,
         reward_tracks:,
         bind_point_id:,
+        account_currencies: held_account_currencies,
       )
     ->
       Ok(case character.place {
@@ -695,6 +699,9 @@ pub fn loaded(
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
+                    account_currencies: account_currency.from_held(
+                      held: held_account_currencies,
+                    ),
                     quests: log,
                     lost:,
                     action_sets:,
@@ -718,6 +725,9 @@ pub fn loaded(
                     unset:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
+                    account_currencies: account_currency.from_held(
+                      held: held_account_currencies,
+                    ),
                     quests: log,
                     lost:,
                     action_sets:,
@@ -738,6 +748,7 @@ pub fn loaded(
       items:,
       currencies:,
       standings:,
+      account_currencies:,
       quests:,
       action_sets:,
       schematics:,
@@ -759,6 +770,7 @@ pub fn loaded(
             items:,
             currencies:,
             standings:,
+            account_currencies:,
             quests:,
             lost: [],
             action_sets:,
@@ -829,6 +841,7 @@ fn charges_asked(
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
   standings standings: Standings,
+  account_currencies account_currencies: AccountCurrencies,
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
@@ -862,6 +875,7 @@ fn charges_asked(
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
           standings:,
+          account_currencies:,
           quests:,
           action_sets:,
           schematics: stored_schematics,
@@ -933,6 +947,7 @@ fn joining_a_play(
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
+  account_currencies account_currencies: AccountCurrencies,
   quests quests: QuestLog,
   lost lost: List(quest_log.Lost),
   action_sets action_sets: store.ActionSets,
@@ -1015,6 +1030,7 @@ fn joining_a_play(
               items:,
               currencies:,
               standings:,
+              account_currencies:,
               quests:,
               action_sets:,
               schematics: schematics.known,
@@ -1109,6 +1125,7 @@ pub fn joined(
       items:,
       currencies:,
       standings:,
+      account_currencies:,
       quests:,
       action_sets:,
       schematics:,
@@ -1244,6 +1261,7 @@ pub fn joined(
               items:,
               currencies:,
               standings:,
+              account_currencies:,
               vendor: None,
               buyback:,
               experience:,
@@ -1674,6 +1692,7 @@ pub fn rejoining(
     items: character.items,
     currencies: character.currencies,
     standings: character.standings,
+    account_currencies: character.account_currencies,
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
@@ -1702,6 +1721,7 @@ fn joining(
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
+  account_currencies account_currencies: AccountCurrencies,
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
@@ -1736,6 +1756,7 @@ fn joining(
       items:,
       currencies:,
       standings:,
+      account_currencies:,
       quests:,
       action_sets:,
       schematics:,

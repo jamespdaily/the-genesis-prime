@@ -17,6 +17,7 @@
 ////   taken for a newer save's.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
@@ -66,6 +67,10 @@ pub type State {
     /// What the character stands at with each faction, as the store saved it and the turn-ins
     /// since have moved it (genesis_prime/character/reputation_standing).
     standings: Standings,
+    /// What the character's account holds of each account currency, as the login loaded it
+    /// and the character's own turn-ins have saved it since
+    /// (genesis_prime/character/account_currency).
+    account_currencies: AccountCurrencies,
     vendor: Option(vendor.Opened),
     buyback: Buyback,
     experience: Int,
