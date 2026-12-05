@@ -303,8 +303,8 @@ pub type Kind {
 /// A foreground role drawn on a background role by these `style.css` selectors:
 /// each sets `color` (a `Text` pair) or `border-bottom-color` (an `Underline`)
 /// to the foreground role, on the box that holds it, whose background the
-/// stylesheet gives: `body` is the ground, `.card` and `.log` the surface,
-/// `.log-body` the log ground.
+/// stylesheet gives: `body` is the ground, `.card`, `.log`, `.zone` and
+/// `.zone-picture` the surface, `.log-body` the log ground.
 pub type Pair {
   Pair(
     foreground: String,
@@ -326,7 +326,7 @@ pub fn pairs() -> List(Pair) {
       ".tabs a[aria-current=\"page\"]",
       ".theme-toggle:hover",
     ]),
-    text("--text", "--surface", [".role-text .state"]),
+    text("--text", "--surface", [".role-text .state", ".zone"]),
     text("--text", "--log-ground", [".line"]),
     text("--text-dim", "--ground", [".tabs a", "h2", ".theme-toggle"]),
     text("--text-dim", "--surface", [
@@ -334,6 +334,7 @@ pub fn pairs() -> List(Pair) {
       ".fact .detail",
       ".fact .why",
       ".log-head h3",
+      ".zone .worlds",
     ]),
     text("--text-faint", "--surface", [
       ".label",

@@ -106,7 +106,7 @@ fn area_of_name(name: String) -> Result(#(Int, Int), Nil) {
 }
 
 /// The reason a read failed, in words, naming the file or the folder.
-fn describe_read(error error: ReadError) -> String {
+pub fn describe_read(error error: ReadError) -> String {
   case error {
     FolderUnreadable(folder:, reason:) ->
       "the folder "
