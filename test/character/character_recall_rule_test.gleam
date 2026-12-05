@@ -20,20 +20,20 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{JoinAt, LeavingMap}
-import genesis_prime/character/character_rule.{type Out, AskMap, Log, ToUnit}
+import genesis_prime/character/character_rule.{type Out, AskMap, ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/unit/message as unit_message
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/place_support
 import tools/owned_test
 
 /// BindPoint 6, a row of the fixture's tables.
@@ -45,17 +45,13 @@ const health_now = 777
 /// The place the held bind point stands for in these tests: a place of exactly representable
 /// numbers, in another world than the medic's start.
 fn the_bind_place() -> Place {
-  let assert Ok(place) =
-    start_place.place(
-      world_id: 1387,
-      world_zone_id: 1532,
-      x: 4096.0,
-      y: 64.5,
-      z: -512.0,
-      facing: start_place.Facing(yaw: 1.5, pitch: 0.0, roll: 0.0),
-    )
-    as "world 1387 is a world"
-  place
+  place_support.at(
+    world_id: 1387,
+    world_zone_id: 1532,
+    x: 4096.0,
+    y: 64.5,
+    z: -512.0,
+  )
 }
 
 /// A medic at the world's start, holding this bind point, with the bind place of BindPoint 6
@@ -100,15 +96,6 @@ fn moves(outs outs: List(Out)) -> List(Out) {
   })
 }
 
-fn warnings(outs outs: List(Out)) -> List(String) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Log(level: LogWarning, text:) -> Ok(text)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = holding(bind_point_id: 0)
@@ -118,7 +105,7 @@ pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
   assert moves(outs:) == []
     as "no map ask and no move for the unit: the player stays where it is"
   assert driver.written_ids(outs) == [] as "the client is told nothing"
-  let assert [line] = warnings(outs:)
+  let assert [line] = driver.warnings(outs:)
     as "a press the client would not have sent is logged once, as a warning"
   assert string.contains(line, "bind point")
     as "and the line says it is the missing bind point"
@@ -180,14 +167,14 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
     assert after == state
       as "a dead player is refused the bind and house recalls: nothing changes"
     assert moves(outs:) == [] as "and no move starts"
-    let assert [line] = warnings(outs:)
+    let assert [line] = driver.warnings(outs:)
       as "the refusal is logged once, as a warning"
     assert string.contains(line, "dead")
       as "and the line says the player is dead"
   })
   let #(_, outs) = recalled(state:, rules:, action: RecallDeath, alive: False)
   assert moves(outs:) == [] as "the death recall moves nobody yet"
-  let assert [line] = warnings(outs:)
+  let assert [line] = driver.warnings(outs:)
     as "and says so once: its effect is not built"
   assert string.contains(line, "not built") && !string.contains(line, "dead")
     as "a dead player is not refused the death recall: it is only not built"
@@ -196,7 +183,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
     recalled(state:, rules:, action: RecallHouse, alive: True)
   assert after == state && moves(outs:) == []
     as "the house recall of a living player moves nobody yet"
-  assert list.any(warnings(outs:), string.contains(_, "not built"))
+  assert list.any(driver.warnings(outs:), string.contains(_, "not built"))
     as "and is logged as not built"
   // An action the client never sends is the cast rule's refusal, so it never gets here:
   // the character takes it as a recall of no known kind and moves nobody.

@@ -254,6 +254,27 @@ pub fn recall(
 type Answer =
   Result(#(State, List(Effect)), Refusal)
 
+/// The answer to a press whose client cast id is not above the highest the state took: a
+/// repeat, which starts nothing and is logged once as a warning.
+fn repeat_dropped(
+  cast cast: State,
+  what what: String,
+  client_cast_id client_cast_id: Int,
+) -> Answer {
+  Ok(
+    #(cast, [
+      Log(
+        level: LogWarning,
+        text: "the "
+          <> what
+          <> " has the client cast id "
+          <> int.to_string(client_cast_id)
+          <> ", not above the highest the state took: a repeat, which starts nothing",
+      ),
+    ]),
+  )
+}
+
 fn bind_pressed(
   cast cast: State,
   press press: cast_bind_point.CastBindPoint,
@@ -271,17 +292,10 @@ fn bind_pressed(
   let unit_id = press.target_unit_id
   use <- bool.guard(
     when: cast_state.press_refused(cast:, client_cast_id:),
-    return: Ok(
-      #(cast, [
-        Log(
-          level: LogWarning,
-          text: "the bind cast of unit "
-            <> int.to_string(unit_id)
-            <> " has the client cast id "
-            <> int.to_string(client_cast_id)
-            <> ", not above the highest the state took: a repeat, which starts nothing",
-        ),
-      ]),
+    return: repeat_dropped(
+      cast:,
+      what: "bind cast of unit " <> int.to_string(unit_id),
+      client_cast_id:,
     ),
   )
   let decided = {
@@ -367,16 +381,7 @@ fn recall_pressed(
   let client_cast_id = press.client_cast_id
   use <- bool.guard(
     when: cast_state.press_refused(cast:, client_cast_id:),
-    return: Ok(
-      #(cast, [
-        Log(
-          level: LogWarning,
-          text: "the recall cast has the client cast id "
-            <> int.to_string(client_cast_id)
-            <> ", not above the highest the state took: a repeat, which starts nothing",
-        ),
-      ]),
-    ),
+    return: repeat_dropped(cast:, what: "recall cast", client_cast_id:),
   )
   case activation_plan(cast:, client_cast_id:, activations:, spell4_id:) {
     Error(answer) -> answer

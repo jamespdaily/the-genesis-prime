@@ -120,21 +120,6 @@ fn recalls_of(
   })
 }
 
-/// Every timer the press started, fired on the driven clock up to `until_ms`.
-fn run_until(
-  state state: State,
-  effects effects: List(Effect),
-  until_ms until_ms: Int,
-) -> #(State, List(#(Int, List(Effect)))) {
-  support.run_timers_until_as(
-    caster: support.caster(),
-    state:,
-    effects:,
-    from_ms: pressed_at,
-    until_ms:,
-  )
-}
-
 /// Whether the effects start a cast of this Spell4 under the client's cast id.
 fn confirms(
   effects effects: List(Effect),
@@ -202,12 +187,22 @@ pub fn a_recall_cast_takes_ten_seconds_then_teleports_test() -> Nil {
     as "the press moves nobody: the teleport is the cast's last go"
   // One millisecond short of the cast's 10000 ms nothing has moved.
   let #(_, early) =
-    run_until(state:, effects: started, until_ms: pressed_at + cast_ms - 1)
+    support.run_timers_until(
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: pressed_at + cast_ms - 1,
+    )
   assert recalls_of(steps: early) == []
     as "Spell4 49881's castTime is 10000: nothing moves before it has run"
   // At its end the cast's go raises the recall, once, with the action.
   let #(_, all) =
-    run_until(state:, effects: started, until_ms: pressed_at + cast_ms)
+    support.run_timers_until(
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: pressed_at + cast_ms,
+    )
   assert recalls_of(steps: all) == [#(pressed_at + cast_ms, RecallBind)]
     as "the last go, at the end of the 10000 ms, raises one recall of the bind action"
 }
@@ -231,9 +226,10 @@ pub fn a_recall_interrupted_before_its_end_moves_nothing_test() -> Nil {
   assert support.cancelled_timers(effects: cancelled) != []
     as "and cancels the cast's go timer"
   let #(_, after_cancel) =
-    run_until(
+    support.run_timers_until(
       state: cancelled_state,
       effects: started,
+      from_ms: pressed_at,
       until_ms: pressed_at + cast_ms + 10_000,
     )
   assert recalls_of(steps: after_cancel) == []
@@ -246,9 +242,10 @@ pub fn a_recall_interrupted_before_its_end_moves_nothing_test() -> Nil {
     assert support.cancelled_timers(effects: ending) != []
       as said(why, ": the go timer is cancelled")
     let #(_, late) =
-      run_until(
+      support.run_timers_until(
         state: ended_state,
         effects: started,
+        from_ms: pressed_at,
         until_ms: pressed_at + cast_ms + 10_000,
       )
     assert recalls_of(steps: late) == []
@@ -361,7 +358,13 @@ pub fn a_second_recall_inside_the_cooldown_is_refused_test() -> Nil {
   // The first cast ends at 11000 ms: its go starts the group.
   let #(state, started) = first_press()
   let go_ms = pressed_at + cast_ms
-  let #(went, steps) = run_until(state:, effects: started, until_ms: go_ms)
+  let #(went, steps) =
+    support.run_timers_until(
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: go_ms,
+    )
   assert recalls_of(steps:) == [#(go_ms, RecallBind)]
     as "the first recall's go is at the end of the cast"
   let again = fn(action, client_cast_id, at) {
