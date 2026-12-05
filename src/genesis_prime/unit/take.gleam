@@ -514,9 +514,9 @@ fn camped(
   }
 }
 
-/// The copy of the character's value: applied above the revision held, then the standing spells
-/// it changes, then the answer to the character; a copy the unit cannot take ends the connection
-/// with reason 8.
+/// The copy of the character's value: applied above the revision held, then the procs the
+/// change raised, then the standing spells it changes, then the answer to the character; a copy
+/// the unit cannot take ends the connection with reason 8.
 fn copied(
   state state: unit_state.State,
   rules rules: UnitRules,
@@ -539,15 +539,19 @@ fn copied(
       out.End(text: gear.describe(error:), notice: Some(LostUserServer)),
     ])
     Ok(done) -> {
+      // A worn item that cut the Focus pool clamped the Focus, a fall the held procs fire for
+      // before the standing spells follow the new gear.
+      let #(fell, fired) =
+        connection_casting.raised(entered: done.state, rules:, now:)
       let #(unit, standing) = case done.standing {
-        True ->
-          connection_casting.standing_changed(entered: done.state, rules:, now:)
-        False -> #(done.state, [])
+        True -> connection_casting.standing_changed(entered: fell, rules:, now:)
+        False -> #(fell, [])
       }
       #(
         unit,
         list.flatten([
           done.outs,
+          fired,
           standing,
           [
             out.ToCharacter(message: character_message.Applied(

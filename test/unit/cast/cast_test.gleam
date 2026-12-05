@@ -853,9 +853,11 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
       from_ms: 3100,
       until_ms: 20_000,
     )
-  assert list.length(support.starts_of(steps:, spell4_id: 61_167)) == 1
-    && list.length(support.starts_of(steps:, spell4_id: 61_168)) == 1
-    as "61166 starts both its children: the Focus gain and the 120 s guard"
+  let every_step = [#(3100, answered), ..steps]
+  assert list.length(support.starts_of(steps: every_step, spell4_id: 61_167))
+    == 1
+    && list.length(support.starts_of(steps: every_step, spell4_id: 61_168)) == 1
+    as "61166's go starts both its children: the Focus gain and the 120 s guard"
   // The gain of 61167 is a fired cast's: its rises raise no event.
   assert cast.raised(cast: held, facts: [
       cast_state.ResourceMoved(

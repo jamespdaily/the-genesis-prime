@@ -26,7 +26,7 @@ import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/message/unit_stat.{UnitStat}
 import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
 import genesis_prime/data/message/unit_stat_value
-import genesis_prime/data/table/id.{ClassId, Item2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{ClassId, Item2Id}
 import genesis_prime/platform/step/step.{type ConnectionStep, Now}
 import genesis_prime/platform/store/store.{type HeldItem, Character, HeldItem}
 import genesis_prime/root/server
@@ -36,13 +36,11 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/shared/unit/unit_properties.{Source}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
-import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import gleam/result
@@ -443,11 +441,10 @@ pub fn a_medics_recharge_sends_the_pool_back_its_focus_and_the_actuators_to_0_as
     as "the map is told the cast to relay to the two viewers watching and nothing of the player's resources"
 }
 
-/// The cast of a unit holding one ungated FocusDrops row on the caster, which casts
-/// `cast_support.salve_proc_spell4_id` at each fall of Focus it is told of.
+/// The cast of a unit that also stands under a spell holding one ungated FocusDrops row on
+/// the caster, which casts `cast_support.salve_proc_spell4_id` at each fall of Focus it is
+/// told of.
 fn with_focus_drops_row(cast cast: cast_state.State) -> cast_state.State {
-  let source =
-    Source(cast_id: 2_147_500_000, effect_id: Spell4EffectsId(90_001))
   let row =
     spell_plan.ProcRow(
       ..cast_support.held_proc_row(
@@ -458,14 +455,30 @@ fn with_focus_drops_row(cast cast: cast_state.State) -> cast_state.State {
       trigger: spell_plan.FocusDrops,
       limit: spell_plan.ForLife(count: 1000),
     )
-  cast_state.State(
-    ..cast,
-    procs: dict.insert(
-      cast.procs,
-      cast_state.ProcHold(source:, holder: None),
-      cast_state.HeldProc(row:, fires_ms: []),
-    ),
-  )
+  let holder =
+    cast_support.with_effects(
+      spell: cast_support.child(spell4_id: 250_101, base: 250_101),
+      kinds: [spell_plan.ProcEffect(row)],
+    )
+  let caster = cast_support.caster()
+  let #(standing, started) =
+    cast_support.standing_started(
+      cast:,
+      caster:,
+      plans: cast_support.plans_of([holder]),
+      base: holder.spell4_base_id,
+      now: cast_support.at(ms: 500),
+    )
+  let #(held, _) =
+    cast_support.answered_as(
+      caster:,
+      state: standing,
+      effects: started,
+      at: 500,
+      struck: [],
+      rolls: [],
+    )
+  held
 }
 
 fn holding_a_focus_drops_row(
@@ -519,23 +532,35 @@ pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_n
     as "the refill tick moves the Focus"
   assert row_fires(steps: [refilled]) == 0 as "a rise is no event"
   // Boots that add to the Focus pool: wearing them raises the maximum and a tick fills the
-  // pool above the base; taking them off clamps the value to the base, one fall.
+  // pool above the base; taking them off clamps the value to the base, one fall. A gear
+  // change ends the standing spell the row sits on, so each step is given its own.
   let bag = item_place.ItemPlace(location: 1, bag_index: 0)
   let worn = item_place.ItemPlace(location: 0, bag_index: 4)
-  let state =
-    holding_a_focus_drops_row(
-      medic_holding(items: [boots(location: 1, bag_index: 0)]),
+  let state = medic_holding(items: [boots(location: 1, bag_index: 0)])
+  let #(state, equipped) =
+    moved(
+      state: holding_a_focus_drops_row(state),
+      from: bag,
+      to: worn,
+      ms: 1000,
     )
-  let #(state, equipped) = moved(state:, from: bag, to: worn, ms: 1000)
   let #(state, ticked) =
     game_connection_support.fired_at(
-      state:,
+      state: holding_a_focus_drops_row(state),
       timer: class_resource.focus_timer,
       ms: 1500,
     )
+  assert resources.changes_written(ticked) != []
+    as "the tick fills the pool the boots raised"
   assert row_fires(steps: [equipped, ticked]) == 0
     as "wearing the boots raises the maximum and the tick fills toward it: no fall"
-  let #(_, off) = moved(state:, from: worn, to: bag, ms: 2000)
+  let #(_, off) =
+    moved(
+      state: holding_a_focus_drops_row(state),
+      from: worn,
+      to: bag,
+      ms: 2000,
+    )
   assert list.length(resources.changes_written(off)) == 1
     as "taking the boots off clamps the Focus: one 0x935"
   assert row_fires(steps: [off]) == 1
