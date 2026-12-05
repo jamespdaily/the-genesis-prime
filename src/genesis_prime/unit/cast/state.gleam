@@ -942,6 +942,9 @@ pub type PressedFrom {
   /// passed-in value at that level (genesis_prime/unit/spell/passed_in_value), which the cast's
   /// heals and absorbs read in place of the player's own.
   Item(item_level: Int, passed_in: Float)
+  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`): its last go raises
+  /// `Recalled` with the action, and the cast counts no objective.
+  Recall(action: RecallAction)
 }
 
 /// The passed-in value the cast's heals and absorbs read in place of the caster's own: an
@@ -949,17 +952,17 @@ pub type PressedFrom {
 pub fn passed_in_of(live live: Live) -> Option(Float) {
   case live.pressed {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
-    Some(QuestButton) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | None -> None
   }
 }
 
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
 /// heals read the item's value too; never a quest button, whose objective only the cast
-/// itself counts.
+/// itself counts, nor a recall, which holds no value for a child to read.
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
-    Some(QuestButton) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | None -> None
   }
 }
 

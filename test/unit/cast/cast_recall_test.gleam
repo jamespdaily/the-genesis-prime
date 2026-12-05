@@ -195,11 +195,9 @@ pub fn a_recall_cast_takes_ten_seconds_then_teleports_test() -> Nil {
   let #(state, started) = first_press()
   assert confirms(effects: started, client_cast_id:)
     as "the press is accepted with one 0x7fd under the client's own cast id"
-  assert list.map(support.started_in(effects: started), fn(start) {
-      start.spell4_id
-    })
+  assert list.map(support.started_told(effects: started), fn(start) { start.0 })
     == [49_881]
-    as "the cast is of Spell4 49881, the bind recall's spell (GameFormula 971's dataint0)"
+    as "the cast is of Spell4 49881, the bind recall's spell (GameFormula 971's dataint0), told to the map: a pressed cast is answered with a 0x7fd, which names no spell, and never a 0x7ff"
   assert recalls(effects: started) == []
     as "the press moves nobody: the teleport is the cast's last go"
   // One millisecond short of the cast's 10000 ms nothing has moved.

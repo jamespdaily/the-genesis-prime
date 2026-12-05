@@ -173,6 +173,7 @@ import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
@@ -717,6 +718,10 @@ fn read(
       content_spawn.put_loaded_spawns(
         key:,
         loaded: spawn.loaded_spawns(rows: spawn_rows),
+      )
+      content_spawn.put_bind_places(
+        key:,
+        places: bind_creature.landings(tables:, rows:),
       )
       content_spawn.put_reused_unit_objectives(
         key:,

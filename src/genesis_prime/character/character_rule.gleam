@@ -114,6 +114,7 @@ import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
@@ -379,10 +380,10 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, ..) ->
+    character_message.Recall(from:, action:, health:, alive:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
-        True -> #(state, [])
+        True -> recall_taken(state:, rules:, action:, health:, alive:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -485,18 +486,9 @@ fn taken(
       chat_decided(state:, chat:, effects:)
     }
     character_message.MapChange(from:, move:) ->
-      case from == state.unit, state.paused {
-        False, _ -> dropped(state:, what: "a map change")
-        True, True -> #(state, [
-          ToUnit(unit_message.DepartureHeld(from: state.address, move:)),
-        ])
-        True, False ->
-          map_change_taken(
-            state:,
-            place: move.place,
-            health: move.health,
-            told: move.told,
-          )
+      case from == state.unit {
+        False -> dropped(state:, what: "a map change")
+        True -> move_taken(state:, move:)
       }
     character_message.Fired(trigger:) -> fired(state:, trigger:)
     character_message.Faced(from:, probe:, facts:) ->
@@ -544,6 +536,90 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
     state: State(..state, barrier:, unit_ended: False, probing: []),
     release:,
   )
+}
+
+/// A move the unit asked for: a paused character hands it back whole to the unit, which sends
+/// it again; any other takes the player out of the map to enter at the move's place
+/// (`map_change_taken`).
+fn move_taken(
+  state state: State,
+  move move: character_message.Move,
+) -> #(State, List(Out)) {
+  case state.paused {
+    True -> #(state, [
+      ToUnit(unit_message.DepartureHeld(from: state.address, move:)),
+    ])
+    False ->
+      map_change_taken(
+        state:,
+        place: move.place,
+        health: move.health,
+        told: move.told,
+      )
+  }
+}
+
+/// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons). The bind recall
+/// (1) moves a living player who holds a bind point to its bind place with the health it has;
+/// with no bind point held the client's own window offers no such button (`Stuck.lua:66`), so
+/// the press is logged and nothing starts. The dead are refused the bind and house recalls and
+/// allowed the death recall: a marked server guess, because Spell4Conditions 19 (mask 224) has
+/// no dead bit. The house and death recalls move nobody: their effects (Spell4Effects types 22
+/// and 130) are not built. An action the client never sends has been refused by the cast rule.
+fn recall_taken(
+  state state: State,
+  rules rules: Rules,
+  action action: RecallAction,
+  health health: Int,
+  alive alive: Bool,
+) -> #(State, List(Out)) {
+  let refused = fn(text) { #(state, [Log(level: LogWarning, text:)]) }
+  case action {
+    recall_action.RecallBind ->
+      case
+        state.bind_point_id,
+        dict.get(rules.bind_places, state.bind_point_id)
+      {
+        0, _ ->
+          refused("a bind recall was refused: the player holds no bind point")
+        _, _ if !alive ->
+          refused("a bind recall was refused: the player is dead")
+        id, Error(Nil) ->
+          refused(
+            "a bind recall was refused: the bind point "
+            <> int.to_string(id)
+            <> " has no bind place",
+          )
+        _, Ok(place) ->
+          move_taken(
+            state:,
+            move: character_message.Move(
+              place:,
+              health: Some(health),
+              told: None,
+              kind: character_message.Ordered,
+            ),
+          )
+      }
+    recall_action.RecallHouse ->
+      case alive {
+        False -> refused("a house recall was refused: the player is dead")
+        True ->
+          refused(
+            "a house recall moved nobody: its HousingTeleport effect (Spell4Effects type 22) is not built",
+          )
+      }
+    recall_action.RecallDeath ->
+      refused(
+        "a death recall moved nobody: its SupportStuck effect (Spell4Effects type 130) is not built",
+      )
+    recall_action.Other(number) ->
+      refused(
+        "a recall of the action "
+        <> int.to_string(number)
+        <> " moved nobody: the client sends none",
+      )
+  }
 }
 
 /// The unit asked to move to `place` in another world: the character's chat groups are left

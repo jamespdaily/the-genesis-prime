@@ -18,6 +18,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/set
+import gleam_community/maths
 
 /// A creature of the Creature2 table whose bindPointId names a bind point, with the
 /// creature's own description for the coverage run's lines.
@@ -60,8 +61,8 @@ pub fn listed(
 
 /// The place of each bind point, keyed by BindPoint id, from its creature's spawn row of
 /// entity type 19 (the first, when a creature has several). A bind point whose creature has
-/// no spawn row has no place. Nothing in `src` reads it, and the spawn rows it takes come from
-/// the world database, which holds the spawns the client's tables lack.
+/// no spawn row has no place. `landings` reads it, and the spawn rows it takes come from the
+/// world database, which holds the spawns the client's tables lack.
 pub fn places(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
@@ -84,14 +85,31 @@ pub fn places(
   })
 }
 
-/// The place a recall lands a player at, by BindPoint id: the terminal's own place in front of
-/// the terminal, up and facing as it faces (a server choice). A bind point whose creature has
-/// no spawn row has none.
+/// How far in front of a terminal a recall lands a player, in game units: a marked server guess,
+/// because the client's tables name no place for the bind recall (the Teleport rows of its two
+/// spells hold 0 in every column, `Spell4Effects.effectType.65`). Jim chose it, 2026-12-04.
+const landing_ahead = 3.0
+
+/// How far above the terminal's own height the recall lands a player: the same marked guess.
+const landing_up = 1.5
+
+/// The place a recall lands a player at, by BindPoint id: the terminal's own place moved
+/// `landing_ahead` units in front of it, `landing_up` units up, and facing as it faces (a server
+/// choice). Forward is (-sin yaw, 0, -cos yaw), the direction a unit of that yaw looks. A bind
+/// point whose creature has no spawn row has none.
 pub fn landings(
-  tables _tables: store.Tables,
-  rows _rows: List(spawn.Row),
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
 ) -> Dict(Int, start_place.Place) {
-  dict.new()
+  dict.map_values(places(tables:, rows:), fn(_, terminal) {
+    let yaw = start_place.facing(terminal).yaw
+    start_place.moved(
+      terminal,
+      x: start_place.x(terminal) -. landing_ahead *. maths.sin(yaw),
+      y: start_place.y(terminal) +. landing_up,
+      z: start_place.z(terminal) -. landing_ahead *. maths.cos(yaw),
+    )
+  })
 }
 
 /// Whether the spawn row is of a bind point, entity type 19 (`opcode.0x262.type_data`).

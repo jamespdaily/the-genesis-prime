@@ -1498,7 +1498,14 @@ fn effect_carried(
         bind_point_id:,
       )),
     ])
-    cast_state.Recalled(..) -> #(entered, [])
+    cast_state.Recalled(action:) -> #(entered, [
+      out.ToCharacter(message: character_message.Recall(
+        from: entered.address,
+        action:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
+      )),
+    ])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts
