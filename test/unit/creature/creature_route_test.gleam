@@ -24,6 +24,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{type PeerNews, PeerNews}
 import genesis_prime/unit/creature/creature.{type State, Settings}
 import genesis_prime/unit/creature/creature_fight
@@ -34,7 +35,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import map/map_support
 import root/unit_take_support
@@ -512,8 +513,14 @@ pub fn a_routed_creature_started_by_a_first_sight_walks_for_that_viewer_test() -
 type Written {
   /// A kind 5: the client model puts the unit where the creature's own rule puts it, now and later.
   Walks(book: store.Key, state: State)
-  /// A kind 4 at this kind 0: the points from where the creature is now through those still ahead, and the speed.
-  Runs(time_ms: Int, points: List(#(Float, Float, Float)), speed: Float)
+  /// A kind 4 at this kind 0: the points from where the creature is now through those still ahead, the speed, and the
+  /// unit the frame keeps the creature facing (a kind 18), none when it turns by its own path (a kind 21).
+  Runs(
+    time_ms: Int,
+    points: List(#(Float, Float, Float)),
+    speed: Float,
+    faces: Option(Int),
+  )
   /// A kind 3: the monotonic time of each point from now on and the points, the first where the creature is now.
   Flies(times: List(Int), points: List(#(Float, Float, Float)))
 }
@@ -687,6 +694,35 @@ fn rows() -> List(Row) {
           time_ms: 7000,
           points: [#(60.0, 0.0, 0.0), #(80.0, 0.0, 0.0), #(100.0, 0.0, 0.0)],
           speed: 10.0,
+          faces: None,
+        ),
+      ],
+    ),
+    row_of(
+      name: "a chaser on a run: the frame keeps it facing the unit it chases (kind 18)",
+      news: list.flatten([
+        created(unit_id: 8),
+        [
+          PeerNews(
+            unit_id: 8,
+            news: unit_news.CreatureFaces(
+              face: creature_turn.Unit(unit_id: 1),
+              at_ms: 1000,
+            ),
+          ),
+          PeerNews(
+            unit_id: 8,
+            news: unit_news.CreatureMoved(path: a_run(started_ms: 1000)),
+          ),
+        ],
+      ]),
+      ready_ms: 7000,
+      framed: [
+        Runs(
+          time_ms: 7000,
+          points: [#(60.0, 0.0, 0.0), #(80.0, 0.0, 0.0), #(100.0, 0.0, 0.0)],
+          speed: 10.0,
+          faces: Some(1),
         ),
       ],
     ),
@@ -704,6 +740,7 @@ fn rows() -> List(Row) {
             #(100.0, 0.0, 0.0),
           ],
           speed: 10.0,
+          faces: None,
         ),
       ],
     ),
@@ -870,7 +907,7 @@ fn check(row row: Row) -> Nil {
             }
         })
       }
-      Runs(time_ms:, points:, speed:) -> {
+      Runs(time_ms:, points:, speed:, faces:) -> {
         let assert [
           relayed_movement.Time(time),
           relayed_movement.Path(path),
@@ -889,6 +926,15 @@ fn check(row row: Row) -> Nil {
           as { name <> ": the points" }
         let assert Ok(sent) = half_float.client_value(bits: path.speed)
         assert near(sent, speed, 0.001) as { name <> ": the speed" }
+        let faced =
+          list.filter_map(commands, fn(command) {
+            case command {
+              relayed_movement.FaceUnit(face) -> Ok(face.unit_id)
+              _ -> Error(Nil)
+            }
+          })
+        assert faced == option.values([faces])
+          as { name <> ": the unit the frame keeps it facing" }
       }
       Flies(times:, points:) -> {
         let assert [
@@ -898,7 +944,7 @@ fn check(row row: Row) -> Nil {
         ] = commands
           as { name <> ": a kind 0 and a kind 3" }
         assert flight.times == times as { name <> ": the time of each point" }
-        assert time.time == 1500 as { name <> ": the flight starts now" }
+        assert time.time == ready_ms as { name <> ": the flight starts now" }
         assert points_near(
           found: list.map(flight.points, fn(vector) {
             route_support.point_of(vector:)

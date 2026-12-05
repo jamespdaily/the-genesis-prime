@@ -615,6 +615,14 @@ pub fn kind_5_at(
   path path: creature_path.Path,
   now_ms now_ms: Int,
 ) -> #(Int, MovementKind5) {
+  let assert Ok(walk) = kind_5_of(frame: frame_at(path:, now_ms:), unit_id: 7)
+    as "the frame starts with kind 0 and holds the kind 5"
+  walk
+}
+
+/// The frame of unit 7 that a viewer's connection writes for `path` at its own time `now_ms`, on a clock that starts
+/// at 0.
+fn frame_at(path path: creature_path.Path, now_ms now_ms: Int) -> Frame {
   let assert option.Some(frame) =
     frames.path_frame(
       entered: world_entry_support.entered_after(clock_origin_ms: 0),
@@ -625,27 +633,23 @@ pub fn kind_5_at(
       replaces_route: False,
     )
     as "a route is written as one 0x638"
-  let assert Ok(walk) = kind_5_of(frame:, unit_id: 7)
-    as "the frame starts with kind 0 and holds the kind 5"
-  walk
+  frame
 }
 
-/// Where the client puts the unit of spawn 1's route in `book` at its own time `client_ms` after it took `path`'s frame
-/// built at `built_ms`: the formula of the client's sampler over the route's own sampler
-/// (`movement_command.kind_5.timing`): the elapsed time is the frame's time offset plus the time since the frame's
-/// kind 0.
+/// Where the client puts the unit of spawn 1's route in `book` at its own time `client_ms` after it handled `path`'s
+/// frame, built and written at `built_ms` (`client_x_of` with that one frame).
 pub fn client_x(
   book book: store.Key,
   path path: creature_path.Path,
   built_ms built_ms: Int,
   client_ms client_ms: Int,
 ) -> Float {
-  let #(kind_0, walk) = kind_5_at(path:, now_ms: built_ms)
-  let elapsed = walk.time_offset + client_ms - kind_0
-  creature_route.drawn_at(
-    route: route_of(content: book, spawn: 1),
-    elapsed_ms: elapsed,
-  ).0
+  client_x_of(
+    book:,
+    unit_id: 7,
+    written: [#(built_ms, frame_at(path:, now_ms: built_ms))],
+    client_ms:,
+  )
 }
 
 /// Where the client puts the unit `unit_id` of spawn 1's route in `book` at its own time `client_ms`, when it handled
@@ -653,7 +657,9 @@ pub fn client_x(
 /// last kind 5 handled by then. The elapsed time is its time offset plus the time since the client handled it
 /// (`movement_command.kind_5.timing`), whatever the time its kind 0 holds (the client sets its estimate of the
 /// server's clock from a frame's stamp before it applies the frame's commands, `HandleMessage0638`), so a frame held
-/// for the burst starts its walk when it is written.
+/// for the burst starts its walk when it is written. Exact when the client's clock estimate holds one or two samples
+/// for the unit; from three on, the estimate is a least-squares line over up to 16 samples that does not pass through
+/// the newest one (`FitServerTime`, 0x14079ab90), and the model's place is off by a few centimetres at a walk's pace.
 pub fn client_x_of(
   book book: store.Key,
   unit_id unit_id: Int,

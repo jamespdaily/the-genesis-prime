@@ -85,7 +85,6 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -582,8 +581,7 @@ pub fn moving_creatures_framed(
   entered entered: unit_state.State,
   now_ms now_ms: Int,
 ) -> List(Frame) {
-  dict.to_list(entered.shown)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  shown.in_unit_order(picture: entered.shown)
   |> list.filter_map(fn(entry) {
     let #(unit_id, picture) = entry
     case picture {
