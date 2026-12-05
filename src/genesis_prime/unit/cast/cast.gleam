@@ -53,6 +53,7 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
@@ -228,6 +229,22 @@ pub fn bind(
     now_ms:,
   )
   |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// The caster's 0x831, a press of one of the Stuck window's recall buttons, decided: the
+/// client's cast of the action's recall spell on the caster (`opcode.0x831`), which runs its
+/// time out (`activate.recall_spell`), and whose last go raises `Recalled` with the action.
+/// The prerequisite, the cooldown group, a dead caster and a running cast refuse it as any
+/// press of the caster's own spell is refused. An action the client never sends (`Other`) ends
+/// the connection.
+pub fn recall(
+  cast cast: State,
+  press _press: stuck_recall.StuckRecall,
+  caster _caster: Caster,
+  activations _activations: activate.Activations,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(#(cast, []))
 }
 
 /// What a press answered, a refusal's frame or a dropped repeat, or the connection's end.

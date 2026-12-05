@@ -89,6 +89,7 @@ pub fn character_rules(
     realm_name: "Test Realm",
     connection: ConnectionId(1),
     dev_commands: False,
+    bind_places: dict.new(),
   )
 }
 

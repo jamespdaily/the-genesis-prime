@@ -538,6 +538,7 @@ pub fn character_rules(
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
+    bind_places: dict.new(),
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,

@@ -167,6 +167,7 @@ import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/message as unit_message
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -191,6 +192,9 @@ pub type Rules {
     connection: ConnectionId,
     /// Whether a `!` line is a development command.
     dev_commands: Bool,
+    /// Where a recall lands a player, by BindPoint id: the place beside the Transmat Terminal
+    /// of that bind point (genesis_prime/shared/creature/bind_creature `landings`).
+    bind_places: Dict(Int, Place),
     quests: QuestRules,
   )
 }
@@ -307,6 +311,7 @@ fn sent_by(
     | character_message.Spend(from:, ..)
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
+    | character_message.Recall(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -373,6 +378,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
+      }
+    character_message.Recall(from:, ..) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a recall")
+        True -> #(state, [])
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -1526,6 +1536,8 @@ fn asker_of(
       items: state.items,
       book: ability_book.bag(loadout: rules.loadout, level:),
       world_difficulty: prerequisite.world_difficulty,
+      in_duel: prerequisite.in_duel,
+      healthy_gaming_state: prerequisite.healthy_gaming_state,
     ),
   )
 }

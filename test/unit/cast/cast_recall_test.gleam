@@ -1,0 +1,398 @@
+//// The cast rule's recall cast (`genesis_prime/unit/cast/cast.recall`): a press of one of the
+//// Stuck window's recall buttons, the client's 0x831, on the client's own rows, on a clock the
+//// test drives. Expected values come from these places.
+//// - `opcode.0x831`: the client sends the action (1, 2 or 3) and its own cast id and waits for
+////   the server's start of the cast (0x7FD); the caller `0x14053bfc0` maps only the buttons
+////   1, 2 and 3 to a recall, so any other action is bytes the client never makes and the
+////   connection ends.
+//// - GameFormula 971, 972 and 994 name the Spell4 of each action (49881, 49882 and 52577).
+////   Spell4 49881, the bind recall: castTime 10000, spellCoolDown 1200000, cooldown group 168
+////   (SpellCoolDown 168, 1200000 ms), prerequisiteIdCasterCast 37809, whose type 11 rows name
+////   Prerequisite 30178 (type 204, the client's duel state: set by 0x895, cleared by 0x894)
+////   and 37806 (type 269, the Healthy Gaming state of 0x4DA: refused only while it is 2).
+////   Spell4 49882 holds the same prerequisite and group 169.
+//// - Spell4 8568, the other Teleport recall spell (GameFormula 777), holds the group 168 too,
+////   so the two share one cooldown. A cooldown is not saved at logout: the server saves no
+////   spell cooldown, so a recall on cooldown is ready again after a new login.
+//// - Spell4 49881's Spell4Conditions 19 (conditionMask 224, no bit 1) leaves the caster alive
+////   or dead, so a dead player's press is the character's to refuse (`character_recall_rule_test`).
+//// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
+////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears
+////   the cast, and a go that did not happen raises no `Recalled`.
+//// The whole-server test holds the move itself (`a_recall_from_the_stuck_window_lands_at_the_terminal_test`).
+
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/recall_action.{
+  type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
+}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/stuck_recall.{StuckRecall}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate.{Planned}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
+import gleam/int
+import gleam/list
+import gleam/result
+import support/fixture_tables
+import tools/owned_test
+import unit/cast/cast_support as support
+
+/// A failure message: the case, then what was expected of it.
+fn said(case_name: String, expected: String) -> String {
+  case_name <> expected
+}
+
+/// The client's id of its first recall cast: its counter's next value, never 0.
+const client_cast_id = 41
+
+/// The time of the press, on the clock the test drives.
+const pressed_at = 1000
+
+/// Spell4 49881's castTime.
+const cast_ms = 10_000
+
+fn activations() -> activate.Activations {
+  activate.activations(tables: fixture_tables.shared())
+}
+
+/// The client's 0x831, taken by the rule (or refused as a connection's end).
+fn recalled_by(
+  state state: State,
+  caster caster: cast_state.Caster,
+  action action: RecallAction,
+  client_cast_id client_cast_id: Int,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.Refusal) {
+  cast.recall(
+    cast: state,
+    press: StuckRecall(action:, client_cast_id:),
+    caster:,
+    activations: activations(),
+    now: support.at(ms:),
+  )
+}
+
+/// A 0x831 that the rule must answer, not end the connection for.
+fn pressed(
+  state state: State,
+  caster caster: cast_state.Caster,
+  action action: RecallAction,
+  client_cast_id client_cast_id: Int,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(taken) =
+    recalled_by(state:, caster:, action:, client_cast_id:, at: ms)
+    as "a 0x831 that fits the message is answered"
+  taken
+}
+
+/// The first press of the bind recall by the default player.
+fn first_press() -> #(State, List(Effect)) {
+  pressed(
+    state: cast_state.new(),
+    caster: support.caster(),
+    action: RecallBind,
+    client_cast_id:,
+    at: pressed_at,
+  )
+}
+
+/// The actions the effects raise as a recall's go, in order.
+fn recalls(effects effects: List(Effect)) -> List(RecallAction) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      cast_state.Recalled(action:) -> Ok(action)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The actions the timers' steps raise, with the time of each step.
+fn recalls_of(
+  steps steps: List(#(Int, List(Effect))),
+) -> List(#(Int, RecallAction)) {
+  list.flat_map(steps, fn(step) {
+    list.map(recalls(effects: step.1), fn(action) { #(step.0, action) })
+  })
+}
+
+/// Every timer the press started, fired on the driven clock up to `until_ms`.
+fn run_until(
+  state state: State,
+  effects effects: List(Effect),
+  until_ms until_ms: Int,
+) -> #(State, List(#(Int, List(Effect)))) {
+  support.run_timers_until_as(
+    caster: support.caster(),
+    state:,
+    effects:,
+    from_ms: pressed_at,
+    until_ms:,
+  )
+}
+
+/// Whether the effects start a cast of this Spell4 under the client's cast id.
+fn confirms(
+  effects effects: List(Effect),
+  client_cast_id client_cast_id: Int,
+) -> Bool {
+  list.map(
+    support.decoded_in(
+      effects:,
+      message_id: spell_cast_confirmed.message_id,
+      decode: spell_cast_confirmed.decode,
+    ),
+    fn(confirmed) { confirmed.client_cast_id },
+  )
+  == [client_cast_id]
+}
+
+pub fn a_recall_action_outside_one_to_three_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The caller 0x14053bfc0 maps the buttons 1, 2 and 3 only: the 3-bit field's other values
+  // are bytes the client never makes, so the rule ends the connection for each.
+  list.each([0, 4, 5, 6, 7], fn(number) {
+    assert recalled_by(
+        state: cast_state.new(),
+        caster: support.caster(),
+        action: Other(number),
+        client_cast_id:,
+        at: pressed_at,
+      )
+      == Error(cast_state.UnknownRecallAction(action: number))
+      as "an action outside 1 to 3 is refused as one the client never sends"
+  })
+  // The three the client sends are answered: a press, or a refusal frame, never the
+  // connection's end.
+  list.each([RecallBind, RecallHouse, RecallDeath], fn(action) {
+    assert result.is_ok(recalled_by(
+      state: cast_state.new(),
+      caster: support.caster(),
+      action:,
+      client_cast_id:,
+      at: pressed_at,
+    ))
+      as "an action of 1 to 3 is answered"
+  })
+  // The client's counter never gives 0 (`0x140c1e71c`), as for any cast it sends.
+  assert recalled_by(
+      state: cast_state.new(),
+      caster: support.caster(),
+      action: RecallBind,
+      client_cast_id: 0,
+      at: pressed_at,
+    )
+    == Error(cast_state.NoClientCastId)
+    as "a cast id of 0 is refused as no client cast id"
+}
+
+pub fn a_recall_cast_takes_ten_seconds_then_teleports_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, started) = first_press()
+  assert confirms(effects: started, client_cast_id:)
+    as "the press is accepted with one 0x7fd under the client's own cast id"
+  assert list.map(support.started_in(effects: started), fn(start) {
+      start.spell4_id
+    })
+    == [49_881]
+    as "the cast is of Spell4 49881, the bind recall's spell (GameFormula 971's dataint0)"
+  assert recalls(effects: started) == []
+    as "the press moves nobody: the teleport is the cast's last go"
+  // One millisecond short of the cast's 10000 ms nothing has moved.
+  let #(_, early) =
+    run_until(state:, effects: started, until_ms: pressed_at + cast_ms - 1)
+  assert recalls_of(steps: early) == []
+    as "Spell4 49881's castTime is 10000: nothing moves before it has run"
+  // At its end the cast's go raises the recall, once, with the action.
+  let #(_, all) =
+    run_until(state:, effects: started, until_ms: pressed_at + cast_ms)
+  assert recalls_of(steps: all) == [#(pressed_at + cast_ms, RecallBind)]
+    as "the last go, at the end of the 10000 ms, raises one recall of the bind action"
+}
+
+/// A cast ended before its go moves nobody, however it is ended: the go timer is cancelled
+/// and the cast is gone, so a timer that still fires finds no cast to raise the recall.
+pub fn a_recall_interrupted_before_its_end_moves_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, started) = first_press()
+  let server_cast_id = support.pressed_id(effects: started)
+  let assert Ok(#(cancelled_state, cancelled)) =
+    support.cancelled(
+      state:,
+      cast_id: server_cast_id,
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 5000,
+    )
+    as "the client's cancel of the waiting cast is taken"
+  assert recalls(effects: cancelled) == [] as "a cancel raises no recall"
+  assert support.cancelled_timers(effects: cancelled) != []
+    as "and cancels the cast's go timer"
+  let #(_, after_cancel) =
+    run_until(
+      state: cancelled_state,
+      effects: started,
+      until_ms: pressed_at + cast_ms + 10_000,
+    )
+  assert recalls_of(steps: after_cancel) == []
+    as "a go timer that still fires after the cancel finds no cast: nothing moves"
+  // The interrupts the rule knows end the cast the same way.
+  let ended = fn(why: String, end: fn(State) -> #(State, List(Effect))) {
+    let #(ended_state, ending) = end(state)
+    assert recalls(effects: ending) == []
+      as said(why, ": the end raises no recall")
+    assert support.cancelled_timers(effects: ending) != []
+      as said(why, ": the go timer is cancelled")
+    let #(_, late) =
+      run_until(
+        state: ended_state,
+        effects: started,
+        until_ms: pressed_at + cast_ms + 10_000,
+      )
+    assert recalls_of(steps: late) == []
+      as said(why, ": a go timer that still fires finds no cast")
+  }
+  ended("stopped by a placement (the player moved)", fn(state) {
+    cast.stopped_by_placement(
+      cast: state,
+      caster: support.caster(),
+      now: support.at(ms: 5000),
+    )
+  })
+  ended("the player died", fn(state) {
+    cast.died(
+      cast: state,
+      caster: support.dead_caster(),
+      now: support.at(ms: 5000),
+    )
+  })
+}
+
+/// A player in each of these worlds, with the client's duel state and Healthy Gaming state
+/// as the unit holds them, presses the bind recall: the prerequisite 37809 judges the duel
+/// and the state, in no zone.
+pub fn the_recall_prerequisite_is_judged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let player_in = fn(world_id, in_duel, healthy_gaming_state) {
+    let caster = support.caster()
+    cast_state.Caster(
+      ..caster,
+      player: prerequisite.Player(..caster.player, world_id:),
+      checker: prerequisite.Checker(
+        ..caster.checker,
+        in_duel:,
+        healthy_gaming_state:,
+      ),
+    )
+  }
+  let press = fn(world_id, in_duel, healthy_gaming_state) {
+    pressed(
+      state: cast_state.new(),
+      caster: player_in(world_id, in_duel, healthy_gaming_state),
+      action: RecallBind,
+      client_cast_id:,
+      at: pressed_at,
+    )
+  }
+  let assert_starts = fn(world_id, in_duel, healthy_gaming_state, why: String) {
+    let #(_, effects) = press(world_id, in_duel, healthy_gaming_state)
+    assert confirms(effects:, client_cast_id:) as said(why, ": the cast starts")
+    assert support.refusal_results(effects:) == []
+      as said(why, ": and nothing is refused")
+  }
+  let assert_refused = fn(world_id, in_duel, healthy_gaming_state, why: String) {
+    let #(_, effects) = press(world_id, in_duel, healthy_gaming_state)
+    assert support.refusal_results(effects:)
+      == [cast_result.to_value(cast_result.PrereqCasterCast)]
+      as said(why, ": the press is refused with 151, PrereqCasterCast")
+    assert support.started_timers(effects:) == []
+      as said(why, ": and no timer starts")
+    assert !confirms(effects:, client_cast_id:)
+      as said(why, ": and no cast is confirmed")
+  }
+  // No duel and no 0x4DA of state 2 passes in every world: the prerequisite names no zone.
+  list.each([3460, 22, 51, 426, 870, 990, 1061, 1387], fn(world_id) {
+    assert_starts(
+      world_id,
+      False,
+      0,
+      "no duel and state 0 in world " <> int.to_string(world_id),
+    )
+  })
+  // The states the client's check passes: type 269's comparison refuses only the state 2.
+  assert_starts(3460, False, 1, "state 1")
+  // A duel in progress refuses (type 204: set by 0x895, cleared by 0x894).
+  list.each([3460, 22, 51], fn(world_id) {
+    assert_refused(world_id, True, 0, "a duel in progress")
+  })
+  // The Healthy Gaming state 2 refuses (type 269: the 0x4DA the server never sent holds 0).
+  assert_refused(3460, False, 2, "Healthy Gaming state 2")
+  assert_refused(51, True, 2, "a duel and Healthy Gaming state 2")
+  // Spell4 49882 holds the same prerequisite as 49881: the house recall is judged the same way
+  // (its cast is not built, so its press is refused for that too and shows nothing more).
+  let assert Ok(bind_row) =
+    spell4.get(tables: fixture_tables.shared(), id: Spell4Id(49_881))
+    as "the fixture holds Spell4 49881"
+  let assert Ok(house_row) =
+    spell4.get(tables: fixture_tables.shared(), id: Spell4Id(49_882))
+    as "the fixture holds Spell4 49882"
+  assert bind_row.prerequisite_id_caster_cast == 37_809
+    && house_row.prerequisite_id_caster_cast == 37_809
+    as "both recall spells name Prerequisite 37809 as the caster's cast prerequisite"
+}
+
+pub fn a_second_recall_inside_the_cooldown_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 49881 and 8568 name the cooldown group 168 (SpellCoolDown 168: 1200000 ms), so a
+  // cast of either keeps the other, and itself, from starting for the 1,200,000 ms.
+  let group = cooldown.Group(id: 168, time_ms: 1_200_000)
+  let assert Ok(Planned(spell: bind_recall, ..)) =
+    activate.planned_of(activations: activations(), spell4_id: 49_881)
+    as "Spell4 49881, the bind recall's spell, is planned"
+  assert bind_recall.cooldown_groups == [group]
+    as "Spell4 49881 runs the cooldown group 168 for 1200000 ms from its go"
+  let assert Ok(Planned(spell: other_recall, ..)) =
+    activate.planned_of(activations: activations(), spell4_id: 8568)
+    as "Spell4 8568, the other Teleport recall spell, is planned"
+  assert other_recall.cooldown_groups == [group]
+    as "Spell4 8568 runs the same group, so the two share one cooldown"
+  // The first cast ends at 11000 ms: its go starts the group.
+  let #(state, started) = first_press()
+  let go_ms = pressed_at + cast_ms
+  let #(went, steps) = run_until(state:, effects: started, until_ms: go_ms)
+  assert recalls_of(steps:) == [#(go_ms, RecallBind)]
+    as "the first recall's go is at the end of the cast"
+  let again = fn(action, client_cast_id, at) {
+    pressed(
+      state: went,
+      caster: support.caster(),
+      action:,
+      client_cast_id:,
+      at:,
+    )
+  }
+  let group_cooldown = [cast_result.to_value(cast_result.SpellGroupCooldown)]
+  // Inside the 1,200,000 ms a second recall is refused with the group's result, 16, and
+  // starts nothing.
+  list.each([go_ms + 1000, go_ms + 1_199_000], fn(at) {
+    let #(_, effects) = again(RecallBind, client_cast_id + 1, at)
+    assert support.refusal_results(effects:) == group_cooldown
+      as "a second bind recall inside the cooldown is refused with SpellGroupCooldown"
+    assert support.started_timers(effects:) == []
+      && !confirms(effects:, client_cast_id: client_cast_id + 1)
+      as "and starts no cast"
+  })
+  // When the 1,200,000 ms have run, the recall starts again.
+  let #(_, ready) = again(RecallBind, client_cast_id + 1, go_ms + 1_200_000)
+  assert confirms(effects: ready, client_cast_id: client_cast_id + 1)
+    && support.refusal_results(effects: ready) == []
+    as "1,200,000 ms after the go the group is ready and the recall starts"
+  // The house recall's group is 169: it is not held by the bind recall's cooldown.
+  let #(_, house) = again(RecallHouse, client_cast_id + 1, 20_000)
+  assert support.refusal_results(effects: house) != group_cooldown
+    as "the house recall's group is 169, so the bind recall's cooldown does not hold it"
+}

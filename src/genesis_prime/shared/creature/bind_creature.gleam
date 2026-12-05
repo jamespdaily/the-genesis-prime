@@ -84,6 +84,16 @@ pub fn places(
   })
 }
 
+/// The place a recall lands a player at, by BindPoint id: the terminal's own place in front of
+/// the terminal, up and facing as it faces (a server choice). A bind point whose creature has
+/// no spawn row has none.
+pub fn landings(
+  tables _tables: store.Tables,
+  rows _rows: List(spawn.Row),
+) -> Dict(Int, start_place.Place) {
+  dict.new()
+}
+
 /// Whether the spawn row is of a bind point, entity type 19 (`opcode.0x262.type_data`).
 fn is_terminal_row(row row: spawn.Row) -> Bool {
   static_object.unit_type_of(entity_type: row.entity_type)

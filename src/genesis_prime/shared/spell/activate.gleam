@@ -44,6 +44,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/game_formula
@@ -308,6 +309,16 @@ type BuildError {
   NoBindSpellFormula
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
+}
+
+/// The Spell4 id of the recall cast for a Stuck window button's action (`opcode.0x831`): the
+/// dataint0 of GameFormula 971, 972 or 994 for the bind, house and death recalls, or none for
+/// an action the client never sends.
+pub fn recall_spell(
+  activations _activations: Activations,
+  action _action: RecallAction,
+) -> Result(Int, Nil) {
+  Error(Nil)
 }
 
 /// The activations the tables' load built.

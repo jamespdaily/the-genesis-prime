@@ -261,6 +261,8 @@ pub fn checker(
     items: list.index_map(items, fn(item, index) { held(item:, index:) }),
     book: list.map(book, Spell4BaseId),
     world_difficulty:,
+    in_duel: False,
+    healthy_gaming_state: 0,
   )
 }
 
