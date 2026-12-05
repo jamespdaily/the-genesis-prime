@@ -211,7 +211,7 @@ type Started {
 }
 
 /// Every started stored creature of every world, each world's ground (the one the load keeps) and the places
-/// of its started static objects.
+/// of its stored static objects (the objects a stored row made, not those the server placed for a quest).
 type Real {
   Real(
     started: List(Started),
@@ -225,6 +225,7 @@ fn real() -> Real {
   database_support.once("creature_ground_path_real", fn() {
     let content = world_content_support.world_content()
     let stored = content_support.stored_spawns(database: content.database)
+    let stored_ids = set.from_list(list.map(stored, fn(row: Row) { row.id }))
     let worlds = list.unique(list.map(stored, fn(row: Row) { row.world_id }))
     let spawns =
       dict.from_list(
@@ -254,7 +255,9 @@ fn real() -> Real {
         }),
       ),
       objects: dict.map_values(spawns, fn(_, world) {
-        list.map(dict.values(world.objects), fn(object) { object.place })
+        dict.filter(world.objects, fn(id, _) { set.contains(stored_ids, id) })
+        |> dict.values
+        |> list.map(fn(object) { object.place })
       }),
     )
   })
@@ -283,45 +286,45 @@ fn within_reach(
   }
 }
 
-/// The started units (creatures and static objects) of each world by the metre cell their x and z fall in, each
-/// as its number (-1 for an object) and x and z: this test's own index, apart from the planner's.
+/// The stored units (creatures and static objects) of each world by the metre cell their x and z fall in, each as
+/// its x, y and z: this test's own index, apart from the planner's.
 fn unit_cells(
   real real: Real,
-) -> Dict(#(Int, Int, Int), List(#(Int, Float, Float))) {
+) -> Dict(#(Int, Int, Int), List(#(Float, Float, Float))) {
   let creatures =
     list.map(real.started, fn(started) {
-      #(started.row.world_id, number_of(started), started.row.x, started.row.z)
+      #(started.row.world_id, started.row.x, started.row.y, started.row.z)
     })
   let objects =
     list.flat_map(dict.to_list(real.objects), fn(entry) {
       list.map(entry.1, fn(place) {
-        #(entry.0, -1, start_place.x(place), start_place.z(place))
+        #(
+          entry.0,
+          start_place.x(place),
+          start_place.y(place),
+          start_place.z(place),
+        )
       })
     })
   list.fold(list.append(creatures, objects), dict.new(), fn(cells, unit) {
-    let key = cell_of(world: unit.0, x: unit.2, z: unit.3)
+    let key = cell_of(world: unit.0, x: unit.1, z: unit.3)
     dict.upsert(cells, key, fn(held) {
       [#(unit.1, unit.2, unit.3), ..option.unwrap(held, [])]
     })
   })
 }
 
-fn number_of(started: Started) -> Int {
-  let spawn_id.SpawnId(number) = started.row.id
-  number
-}
-
 fn cell_of(world world: Int, x x: Float, z z: Float) -> #(Int, Int, Int) {
   #(world, float.truncate(float.floor(x)), float.truncate(float.floor(z)))
 }
 
-/// Whether another started unit stands within 0.5 of the creature in x and z.
-fn has_a_neighbour(
-  cells cells: Dict(#(Int, Int, Int), List(#(Int, Float, Float))),
+/// Whether another stored unit stands within 0.5 of the creature in x and z and 0.1 to 2.0 below its row: the
+/// guess of `spawn_ground`, written again here so the planner is not checked against itself.
+fn stands_over_a_unit(
+  cells cells: Dict(#(Int, Int, Int), List(#(Float, Float, Float))),
   started started: Started,
 ) -> Bool {
   let row = started.row
-  let own = number_of(started)
   let #(world, cell_x, cell_z) =
     cell_of(world: row.world_id, x: row.x, z: row.z)
   list.any([-1, 0, 1], fn(dx) {
@@ -329,18 +332,22 @@ fn has_a_neighbour(
       list.any(
         result.unwrap(dict.get(cells, #(world, cell_x + dx, cell_z + dz)), []),
         fn(unit) {
-          let #(number, x, z) = unit
+          let #(x, y, z) = unit
           let off_x = x -. row.x
           let off_z = z -. row.z
-          number != own && off_x *. off_x +. off_z *. off_z <=. 0.25
+          let below = row.y -. y
+          below >=. 0.1
+          && below <=. 2.0
+          && off_x *. off_x +. off_z *. off_z <=. 0.25
         },
       )
     })
   })
 }
 
-/// Every stored creature that is not prop-placed, has no other started unit within 0.5, and whose row is within 2
-/// of its ground starts at the ground's y, within 0.001. The checks are this test's own, not the planner's.
+/// Every stored creature that is not prop-placed, does not stand over another stored unit (one within 0.5 in x and
+/// z that is 0.1 to 2.0 below its row), and whose row is within 2 of its ground starts at the ground's y, within
+/// 0.001. The checks are this test's own, not the planner's.
 pub fn every_stored_creature_within_two_of_its_ground_starts_on_the_ground_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the tests that read it
   use <- owned_test.run(600_000)
@@ -353,7 +360,7 @@ pub fn every_stored_creature_within_two_of_its_ground_starts_on_the_ground_test(
     list.filter_map(real.started, fn(started) {
       use <- bool.guard(
         when: started.row.world_object_id != 0
-          || has_a_neighbour(cells:, started:),
+          || stands_over_a_unit(cells:, started:),
         return: Error(Nil),
       )
       use ground_y <- result.map(within_reach(real:, started:))
@@ -444,7 +451,7 @@ pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
 }
 
 /// The creatures more than 2 above their ground, more than 2 below it, with no ground under them, placed on a
-/// prop, and over another started unit are pinned over the world database's spawn file (the one the pin names):
+/// prop, and over another stored unit are pinned over the world database's spawn file (the one the pin names):
 /// a creature left in the air or under the ground starts where its row says, so each count falls with the work
 /// that finds the ground those creatures stand on (the collision objects), and this test is then edited.
 pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test() -> Nil {
@@ -497,14 +504,14 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
     as "creatures placed on a prop (a world object id the row names), whatever their height"
   assert count(spawn_ground.OnAProp) == 324
     as "creatures within 2 of their ground that stand on a prop"
-  assert count(spawn_ground.OverAUnit) == 122
-    as "creatures within 2 of their ground that stand over another started unit"
+  assert count(spawn_ground.OverAUnit) == 120
+    as "creatures within 2 of their ground that stand over another stored unit (a unit the server placed for a quest does not count)"
   assert list.count(standings, fn(each) {
       case each {
         spawn_ground.OnTheGround(..) -> True
         _ -> False
       }
     })
-    == 32_931
+    == 32_933
     as "creatures within 2 of their ground that are put on it"
 }
