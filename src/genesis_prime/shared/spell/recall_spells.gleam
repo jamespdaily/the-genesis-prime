@@ -10,10 +10,10 @@
 //// - The client's own mapping is `0x14053bfc0` (`opcode.0x831`): a missing row gives the
 ////   fixed fallback 49881, 49882 or 52577, which the server does not copy: a missing row
 ////   fails the load of the activations (genesis_prime/shared/spell/activate).
-//// - GameFormula 777's dataint0 (Spell4 8568) is the other spell with a Teleport row that
-////   the recall plays: it shares the cooldown group 168 with the bind recall's spell. A
-////   marked server guess: no code of the client names the row, so the tables are the only
-////   evidence.
+//// - GameFormula 777's dataint0 (Spell4 8568) is another spell with a Teleport row. It
+////   shares the cooldown group 168 with the bind recall's spell, but no recall button casts it
+////   and its Teleport row is not read (`plays_teleport`). No code of the client names the
+////   row, so the tables are the only evidence that the two share a cooldown.
 
 import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
@@ -33,11 +33,12 @@ pub const house_formula = 972
 /// The GameFormula row of the death recall's spell (button 3).
 pub const death_formula = 994
 
-/// The GameFormula row of the other Teleport spell the recall plays (a marked guess, see
-/// the module doc).
+/// The GameFormula row of another Teleport spell that shares the bind recall's cooldown group
+/// (see the module doc).
 pub const shared_teleport_formula = 777
 
-/// The Spell4 of each recall button, and the shared Teleport spell.
+/// The Spell4 of each recall button, and the Teleport spell that shares the bind recall's
+/// cooldown group.
 pub type Recalls {
   Recalls(bind: Int, house: Int, death: Int, shared_teleport: Int)
 }
@@ -76,14 +77,13 @@ pub fn spell_ids(tables tables: table_store.Tables) -> List(Int) {
   )
 }
 
-/// Whether the spell is one whose Teleport row the recall plays: the bind recall's spell
-/// and the shared Teleport spell.
+/// Whether the spell is the one whose Teleport row the recall plays: the bind recall's spell.
+/// No button casts the shared Teleport spell, so its row is not played.
 pub fn plays_teleport(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  [bind_formula, shared_teleport_formula]
-  |> list.any(fn(formula) { spell_of(tables:, formula:) == Ok(spell4_id) })
+  spell_of(tables:, formula: bind_formula) == Ok(spell4_id)
 }
 
 /// The dataint0 of a GameFormula row, or the row's id when the tables lack it.

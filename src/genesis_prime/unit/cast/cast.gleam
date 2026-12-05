@@ -235,9 +235,11 @@ pub fn bind(
 /// The caster's 0x831, a press of one of the Stuck window's recall buttons, decided: the
 /// client's cast of the action's recall spell on the caster (`opcode.0x831`), which runs its
 /// time out (`activate.recall_spell`), and whose last go raises `Recalled` with the action.
-/// The prerequisite, the cooldown group, a dead caster and a running cast refuse it as any
-/// press of the caster's own spell is refused. An action the client never sends (`Other`) ends
-/// the connection.
+/// The prerequisite, the cooldown group and a running cast refuse it as any press of the
+/// caster's own spell is refused. The house and death recalls are refused as not built, and an
+/// action the client never sends (`Other`) ends the connection. A dead caster is not refused
+/// here: the three spells name Spell4Conditions 19, which has no bit for the caster's death,
+/// so the bind recall's refusal of the dead waits for the character, at the cast's go.
 pub fn recall(
   cast cast: State,
   press press: stuck_recall.StuckRecall,
@@ -383,6 +385,7 @@ fn recall_pressed(
     when: cast_state.press_refused(cast:, client_cast_id:),
     return: repeat_dropped(cast:, what: "recall cast", client_cast_id:),
   )
+  use <- recall_built(cast:, action: press.action, client_cast_id:, spell4_id:)
   case activation_plan(cast:, client_cast_id:, activations:, spell4_id:) {
     Error(answer) -> answer
     Ok(#(spell, _effects, _dropped, _limits)) ->
@@ -410,6 +413,40 @@ fn recall_pressed(
           PressAnswered(taken:) -> taken
         }
       })
+  }
+}
+
+/// Runs `built` for the recall whose effect the server builds, the bind recall's Teleport. The
+/// house recall's HousingTeleport (Spell4Effects type 22, Spell4 49882) and the death recall's
+/// SupportStuck (type 130, Spell4 52577) are not built, so their press is refused as an unbuilt
+/// cast: a cast bar and the spell's cooldown groups would be the only thing the player got.
+fn recall_built(
+  cast cast: State,
+  action action: recall_action.RecallAction,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  built built: fn() -> Answer,
+) -> Answer {
+  let refused = fn(why) {
+    cast_press.not_built_refusal(
+      cast:,
+      client_cast_id:,
+      spell4_id:,
+      key: UnbuiltSpell(spell4_id:),
+      result: cast_result.IllegalSpellCast,
+      why:,
+    )
+  }
+  case action {
+    recall_action.RecallBind | recall_action.Other(_) -> built()
+    recall_action.RecallHouse ->
+      refused(
+        "the house recall is not built: its effect is HousingTeleport, Spell4Effects type 22",
+      )
+    recall_action.RecallDeath ->
+      refused(
+        "the death recall is not built: its effect is SupportStuck, Spell4Effects type 130",
+      )
   }
 }
 

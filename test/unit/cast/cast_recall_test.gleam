@@ -11,9 +11,12 @@
 ////   Prerequisite 30178 (type 204, the client's duel state: set by 0x895, cleared by 0x894)
 ////   and 37806 (type 269, the Healthy Gaming state of 0x4DA: refused only while it is 2).
 ////   Spell4 49882 holds the same prerequisite and group 169.
-//// - Spell4 8568, the other Teleport recall spell (GameFormula 777), holds the group 168 too,
-////   so the two share one cooldown. A cooldown is not saved at logout: the server saves no
-////   spell cooldown, so a recall on cooldown is ready again after a new login.
+//// - Spell4 8568 (GameFormula 777), another Teleport spell no recall button casts, holds the
+////   group 168 too, so it shares the bind recall's cooldown. A cooldown is not saved at
+////   logout: the server saves no spell cooldown, so a recall on cooldown is ready again after a
+////   new login.
+//// - Spell4 49882 (house) and 52577 (death) name effects of types 22 and 130 that the server
+////   does not build, so their presses are refused at the press as not built.
 //// - Spell4 49881's Spell4Conditions 19 (conditionMask 224, no bit 1) leaves the caster alive
 ////   or dead, so a dead player's press is the character's to refuse (`character_recall_rule_test`).
 //// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
@@ -152,7 +155,7 @@ pub fn a_recall_action_outside_one_to_three_ends_the_connection_test() -> Nil {
       as "an action outside 1 to 3 is refused as one the client never sends"
   })
   // The three the client sends are answered: a press, or a refusal frame, never the
-  // connection's end.
+  // connection's end (the house and death recalls are refused as not built).
   list.each([RecallBind, RecallHouse, RecallDeath], fn(action) {
     assert result.is_ok(recalled_by(
       state: cast_state.new(),
@@ -327,8 +330,8 @@ pub fn the_recall_prerequisite_is_judged_test() -> Nil {
   // The Healthy Gaming state 2 refuses (type 269: the 0x4DA the server never sent holds 0).
   assert_refused(3460, False, 2, "Healthy Gaming state 2")
   assert_refused(51, True, 2, "a duel and Healthy Gaming state 2")
-  // Spell4 49882 holds the same prerequisite as 49881: the house recall is judged the same way
-  // (its cast is not built, so its press is refused for that too and shows nothing more).
+  // Spell4 49882 holds the same prerequisite as 49881, though its press is refused as not
+  // built before the prerequisite is judged.
   let assert Ok(bind_row) =
     spell4.get(tables: fixture_tables.shared(), id: Spell4Id(49_881))
     as "the fixture holds Spell4 49881"
@@ -343,7 +346,7 @@ pub fn the_recall_prerequisite_is_judged_test() -> Nil {
 pub fn a_second_recall_inside_the_cooldown_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 49881 and 8568 name the cooldown group 168 (SpellCoolDown 168: 1200000 ms), so a
-  // cast of either keeps the other, and itself, from starting for the 1,200,000 ms.
+  // cast of either would keep the other, and itself, from starting for the 1,200,000 ms.
   let group = cooldown.Group(id: 168, time_ms: 1_200_000)
   let assert Ok(Planned(spell: bind_recall, ..)) =
     activate.planned_of(activations: activations(), spell4_id: 49_881)
@@ -352,7 +355,7 @@ pub fn a_second_recall_inside_the_cooldown_is_refused_test() -> Nil {
     as "Spell4 49881 runs the cooldown group 168 for 1200000 ms from its go"
   let assert Ok(Planned(spell: other_recall, ..)) =
     activate.planned_of(activations: activations(), spell4_id: 8568)
-    as "Spell4 8568, the other Teleport recall spell, is planned"
+    as "Spell4 8568, the other Teleport spell, is planned"
   assert other_recall.cooldown_groups == [group]
     as "Spell4 8568 runs the same group, so the two share one cooldown"
   // The first cast ends at 11000 ms: its go starts the group.
@@ -392,8 +395,37 @@ pub fn a_second_recall_inside_the_cooldown_is_refused_test() -> Nil {
   assert confirms(effects: ready, client_cast_id: client_cast_id + 1)
     && support.refusal_results(effects: ready) == []
     as "1,200,000 ms after the go the group is ready and the recall starts"
-  // The house recall's group is 169: it is not held by the bind recall's cooldown.
-  let #(_, house) = again(RecallHouse, client_cast_id + 1, 20_000)
-  assert support.refusal_results(effects: house) != group_cooldown
-    as "the house recall's group is 169, so the bind recall's cooldown does not hold it"
+}
+
+pub fn a_house_or_death_recall_is_refused_as_not_built_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 49882 (house, effect type 22) and 52577 (death, type 130) would run a 10 s cast that
+  // moves nobody and arms their cooldown groups, so each press is refused with
+  // IllegalSpellCast, starts no timer and confirms no cast.
+  list.each([RecallHouse, RecallDeath], fn(action) {
+    let #(after, effects) =
+      pressed(
+        state: cast_state.new(),
+        caster: support.caster(),
+        action:,
+        client_cast_id:,
+        at: pressed_at,
+      )
+    assert support.refusal_results(effects:)
+      == [cast_result.to_value(cast_result.IllegalSpellCast)]
+      as "the press of an action whose effect is not built is refused with IllegalSpellCast"
+    assert support.started_timers(effects:) == [] as "and no timer starts"
+    assert !confirms(effects:, client_cast_id:) as "and no cast is confirmed"
+    // Nothing was armed: the bind recall starts at once after it.
+    let #(_, bind) =
+      pressed(
+        state: after,
+        caster: support.caster(),
+        action: RecallBind,
+        client_cast_id: client_cast_id + 1,
+        at: pressed_at + 1,
+      )
+    assert confirms(effects: bind, client_cast_id: client_cast_id + 1)
+      as "a refused press holds no cast and no cooldown: the bind recall starts"
+  })
 }

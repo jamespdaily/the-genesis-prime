@@ -402,7 +402,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 65,
-        reason: "every Teleport row but the two of the Stuck window's bind recall spells (GameFormula 971's Spell4 49881 and 777's 8568), which the recall cast plays by moving the player to the held bind point: each other row names a WorldLocation2 place (381 of 389) that no server rule moves a unit to",
+        reason: "every Teleport row but the one of the Stuck window's bind recall spell (GameFormula 971's Spell4 49881), which the recall cast plays by moving the player to the held bind point: each other row names a WorldLocation2 place (381 of 389) that no server rule moves a unit to",
         fact_key: "Spell4Effects.effectType.65",
       ),
       Missing(
