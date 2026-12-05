@@ -50,6 +50,7 @@ import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
@@ -743,6 +744,14 @@ const types_without_a_case = [
 /// The highest type the client's condition check has a case for (`0x1404a2100`).
 const highest_type = 295
 
+/// Whether the client's condition check has no case for a number (`0x1404a2100`): the types it
+/// skips, and every number below 1 or above the highest.
+fn has_no_case(type_id type_id: Int) -> Bool {
+  type_id < 1
+  || type_id > highest_type
+  || list.contains(types_without_a_case, type_id)
+}
+
 /// Why a prerequisite does not load.
 pub type LoadError {
   /// The row the load started from is not in the table.
@@ -1210,11 +1219,7 @@ fn condition_of(
     6 | 68 | 43 | 94 | 22 | 23 | 33 | 34 | 35 | 36 ->
       quest_condition(type_id:, comparison:, value:, quest: None)
     _ ->
-      case
-        type_id < 1
-        || type_id > highest_type
-        || list.contains(types_without_a_case, type_id)
-      {
+      case has_no_case(type_id:) {
         True -> NoCase
         False -> Unread(prerequisite_type: type_id)
       }
@@ -1533,6 +1538,94 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
     }
   })
   |> list.unique
+}
+
+/// The record of the column the PrerequisiteType of a gate sits in: the fact a number no record
+/// explains names, and the start of the key of each type's own record.
+pub const column_fact = "Prerequisite.prerequisiteTypeId"
+
+/// What the plan makes of one PrerequisiteType a gate holds (`column_reading`): `Reads` for a
+/// type the server decodes and for one whose record is sure (the client's check is read in full,
+/// so nothing is open); `Open` with the question of the type's record for any other type the
+/// fact file records, the marker being a phrase of that record's gap; `Unexplained` for a number
+/// the client's check has no case for, and for any other no record explains.
+pub fn prerequisite_type_reading(
+  prerequisite_type prerequisite_type: Int,
+) -> ColumnVerdict {
+  use <- bool.guard(
+    when: has_no_case(type_id: prerequisite_type),
+    return: column_reading.Unexplained,
+  )
+  use <- bool.guard(
+    when: is_read(type_id: prerequisite_type),
+    return: column_reading.Reads,
+  )
+  let open = fn(marker: String) {
+    column_reading.Open(column_reading.Question(
+      fact: column_fact <> "." <> int.to_string(prerequisite_type),
+      marker:,
+    ))
+  }
+  case prerequisite_type {
+    // The records graded sure: the client's check is read in full and holds nothing open. The
+    // server's `condition_of` does not decode these types, so `is_read` is False for them and
+    // the coverage measure counts them as not read; the record settles the value, the code does not.
+    27 | 30 | 44 | 76 | 142 | 167 | 295 -> column_reading.Reads
+    7 -> open("Which message fills the achievement list")
+    12 -> open("What words 0x250 and 0x254 of the unit hold")
+    16 ->
+      open("That slot 8 of the game's world object is the current world's id")
+    19 -> open("The function 0x140246480 that fetches it is not read")
+    24 -> open("What the bit set holds")
+    31 ->
+      open(
+        "What the list at game word 0x6f30 holds and what slot 8 of an entry returns",
+      )
+    56 | 77 -> open("What the 28-entry table at the unit's word 0x2d8 holds")
+    63 -> open("Which unit a VisualEffect's prerequisite is checked against")
+    67 -> open("What slot 0x38 of the mission class returns")
+    80 -> open("That slot 0x40 returns the current health in each unit class")
+    83 -> open("What words 0xc0 and 0xc8 of the unit hold")
+    86 -> open("What bit 0x40 of the unit's word 0x1070 means")
+    87 -> open("What bit 2 of the unit's word 0x1070 means")
+    95 ->
+      open(
+        "How the squared distance is truncated to the unsigned 32-bit number compared",
+      )
+    102 -> open("Which id the slot at 0x30 of a list entry returns")
+    103 ->
+      open(
+        "What slots 0x20 and 0x30 of an entry of the list at word 0x15d0 return",
+      )
+    106 ->
+      open(
+        "What the table at game word 0x6c50 holds and what the second unit's word 0x1a0 is",
+      )
+    107 -> open("The path mission's counted mask")
+    113 -> open("What the map at word 0x38 of the object at the global holds")
+    117 -> open("What slot 0x48 tests")
+    128 -> open("Which faction the unit's word 0x118 object names")
+    149 -> open("What the two unit words hold")
+    155 -> open("slot 0xd0's meaning is not read")
+    // The whole gap is the question: the check is read from the decompile, not confirmed.
+    170 | 177 -> open("")
+    188 -> open("What the global list and the permission word hold")
+    191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
+    196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
+    201 -> open("Which message sets the checklist words")
+    215 ->
+      open(
+        "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
+      )
+    216 -> open("That slot 0x70 returns the shield in each unit class")
+    227 -> open("What the player sees of such an AMP's own spell4IdAugment")
+    231 -> open("whether a subclass overrides slot 0x1a0")
+    235 -> open("which message stores 0x6de4 alone")
+    237 -> open("the level term of 0x1403cdbf0's total is not read")
+    268 -> open("What the setting is and what sets it")
+    270 -> open("The message that sets the loyalty value")
+    _ -> column_reading.Unexplained
+  }
 }
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that the caster's own

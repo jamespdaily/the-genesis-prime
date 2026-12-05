@@ -102,7 +102,8 @@
 ////   health, shield and properties (`player_unit.create`), and the player's own
 ////   carries its class resource's slot at its start and the slot's maximum
 ////   (`player_unit.with_resource`, genesis_prime/shared/spell/class_resource), and the dash
-////   energy (`player_unit.with_dash`), which the player then holds.
+////   and sprint energy (`player_unit.with_dash`, `player_unit.with_sprint_energy`), which the
+////   player then holds.
 //// - **The innate's passive and the worn items' equip spells** are never cast by the client,
 ////   so the unit starts them (genesis_prime/unit/cast/cast `standing_changed`) right after its burst,
 ////   at each join and for every class: a play and the Holocrypt's join

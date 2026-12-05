@@ -131,6 +131,7 @@ pub fn start(
     )
     |> player_unit.with_resource(resource:)
     |> player_unit.with_dash
+    |> player_unit.with_sprint_energy
   let properties =
     unit_properties.new(
       defaults: unit_properties.defaults(tables:),

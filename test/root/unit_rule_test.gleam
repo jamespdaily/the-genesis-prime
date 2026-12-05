@@ -266,10 +266,11 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
 
 /// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
 /// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
-/// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
+/// resource's dash refill is 15 and its sprint refill 16, the life's two regeneration timers 8 and 9 (`player_life`) and the
 /// departures terminal's 12; the life's and the departures' are taken where they are decided), and the core takes the cast, strike and
 /// resource timers: the dash energy's refill runs while the slot is below its maximum, 25 points
-/// a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), and a
+/// a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), the sprint
+/// energy's the same at 50 points a second (a marked guess), and a
 /// timer that holds nothing changes nothing and starts nothing. A timer no family owns is the
 /// connection's (the link's claim). The save, quest and item timers are the character's.
 pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
@@ -280,6 +281,11 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       class_resource.Payment(slot: class_resource.dash_slot, amount: 100),
     ])
   let dashed = state.State(..entered, resources:)
+  let #(resources, _) =
+    class_resource.pay(resources: entered.resources, payments: [
+      class_resource.Payment(slot: class_resource.sprint_slot, amount: 25),
+    ])
+  let sprinted = state.State(..entered, resources:)
   let owners = [
     // #(timer, family, reason)
     #(TimerId(1000), Ok(input.CastTimer(timer: TimerId(1000))), "a cast timer"),
@@ -288,6 +294,11 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       class_resource.dash_timer,
       Ok(input.ResourceTimer(timer: class_resource.dash_timer)),
       "the dash energy's refill",
+    ),
+    #(
+      class_resource.sprint_timer,
+      Ok(input.ResourceTimer(timer: class_resource.sprint_timer)),
+      "the sprint energy's refill",
     ),
     #(
       TimerId(8),
@@ -321,6 +332,19 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
         out.StartTimer(timer: TimerId(15), after_ms: 250),
       ],
       "the dash energy refills a tick and starts the next",
+    ),
+    #(
+      sprinted,
+      input.ResourceTimer(timer: class_resource.sprint_timer),
+      [
+        out.Write(frames.resource_frame(
+          unit_id: entered.unit_id,
+          slot: class_resource.sprint_slot,
+          value: 987.5,
+        )),
+        out.StartTimer(timer: TimerId(16), after_ms: 250),
+      ],
+      "the sprint energy refills a tick, 12.5 of the 975 it holds, and starts the next",
     ),
     #(
       dashed,

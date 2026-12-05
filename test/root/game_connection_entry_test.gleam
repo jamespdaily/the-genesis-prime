@@ -232,6 +232,12 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
             stat_id: 9,
             value: unit_stat_value.Float(UnitStatFloat(value: 0x43480000)),
           ),
+          // The sprint energy, slot 0: stat 2 in the float form at its maximum, 1000.0
+          // (a marked guess: no client table holds it; opcode.0x935).
+          UnitStat(
+            stat_id: 2,
+            value: unit_stat_value.Float(UnitStatFloat(value: 0x447A0000)),
+          ),
         ],
         server_time_estimate_start: 0,
         movement_commands: [
@@ -250,9 +256,16 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
         ],
         properties: [
           UnitProperty(property_id: 7, base: 0x44380000, value: 0x44380000),
+          // ResourceMax_0 (UnitProperty2.ResourceMax_0) at 1000.0, the sprint energy's
+          // maximum (a marked guess).
+          UnitProperty(property_id: 9, base: 0x447A0000, value: 0x447A0000),
           // ResourceMax_1 (UnitProperty2.ResourceMax_0) at 100.0, the Engineer's
           // maximum (the design: Tenton Hammer's Engineer guide).
           UnitProperty(property_id: 10, base: 0x42C80000, value: 0x42C80000),
+          // ResourceRegenMultiplier_0 (UnitProperty2 16) at 1.0, the factor the sprint
+          // refill is multiplied by (a marked guess: the client's default of 0 would
+          // stop it).
+          UnitProperty(property_id: 16, base: 0x3F800000, value: 0x3F800000),
           UnitProperty(property_id: 35, base: 0x434B1000, value: 0x434B1000),
           UnitProperty(property_id: 36, base: 0x425EC000, value: 0x425EC000),
           // ResourceMax_7 (UnitProperty2.ResourceMax_7.dash) at 200.0, and 39

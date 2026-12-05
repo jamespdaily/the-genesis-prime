@@ -411,7 +411,8 @@ pub fn a_player_that_enters_again_shows_no_unit_and_has_none_gone_test() -> Nil 
 /// What an owner standing at `place` sends a viewer: the record it was entered
 /// with (the client's own 0x262 of it, `player_in`) at that place, stamped
 /// `time_ms` on the map's clock, without its class resource: the test player is an
-/// Engineer, whose resource is stat 3 and ResourceMax property 10. The entry then
+/// Engineer, whose resource is stat 3 and ResourceMax property 10, nor its dash and
+/// sprint energies (stats 9 and 2, properties 38, 39, 9 and 16). The entry then
 /// starts the Engineer's passive (Class.spell4IdInnateAbilityPassive00, Spell4 45000),
 /// whose effects 104980, 177521, 177522 and 229304 write properties 141 to 143
 /// (DamageDealtMultiplier, default 1.0) and 60 (RatingMultiHitAmount, converted from
@@ -449,7 +450,7 @@ fn appearance_at(
     tail: UnitCreateTail(
       ..player.tail,
       stats: list.filter(player.tail.stats, fn(stat) {
-        stat.stat_id != 3 && stat.stat_id != 9
+        stat.stat_id != 3 && stat.stat_id != 9 && stat.stat_id != 2
       }),
       properties: list.sort(
         list.append(
@@ -457,6 +458,8 @@ fn appearance_at(
             property.property_id != 10
             && property.property_id != 38
             && property.property_id != 39
+            && property.property_id != 9
+            && property.property_id != 16
           }),
           [
             UnitProperty(property_id: 60, base: 0, value: 0),
@@ -613,6 +616,55 @@ pub fn a_viewers_copy_of_a_player_carries_no_class_resource_stat_or_maximum_test
       })
       == holds_focus
       as "property 5, the Focus maximum, stays: it is a gear budget property like the rest and 0x93a keeps it current"
+  })
+}
+
+pub fn a_viewers_copy_hides_stat_2_and_properties_9_and_16_and_keeps_every_other_stat_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The sprint energy is stat 2 with its maximum property 9 and refill factor property
+  // 16 (UnitProperty2.ResourceMax_0 and ResourceRegenMultiplier_0); a 0x935 goes to the
+  // player only, so a viewer's copy of the stat would go stale, as the class slot's and
+  // the dash's would (the step's design).
+  // Class id, the class slot's ResourceMax property.
+  [#(1, 10), #(2, 10), #(3, 10), #(4, 10), #(5, 12), #(7, 13)]
+  |> list.each(fn(row) {
+    let #(class_id, resource_max) = row
+    let #(state, entered) =
+      game_connection_support.entered_as(
+        Character(
+          ..game_connection_support.world_character(),
+          class_id: ClassId(class_id),
+        ),
+      )
+    let own = game_connection_support.player_in(entered)
+    assert list.any(own.tail.stats, fn(stat) { stat.stat_id == 2 })
+      && list.any(own.tail.properties, fn(property) {
+        property.property_id == 9
+      })
+      && list.any(own.tail.properties, fn(property) {
+        property.property_id == 16
+      })
+      as "the player's own record carries the sprint energy: stat 2 and properties 9 and 16"
+    let assert [Appeared(unit:, ..), ..] = news_a_viewer_is_sent(state:)
+      as "the viewer's snapshot starts with the unit's 0x262"
+    assert !list.any(unit.tail.stats, fn(stat) { stat.stat_id == 2 })
+      as "no stat 2 in a viewer's copy"
+    assert !list.any(unit.tail.properties, fn(property) {
+      property.property_id == 9 || property.property_id == 16
+    })
+      as "no property 9 and no property 16 in a viewer's copy"
+    assert list.map(unit.tail.stats, fn(stat) { stat.stat_id })
+      == [0, 10, 15, 20]
+      as "every other stat a viewer sees stays: health, level, sheathed and shield"
+    let property_ids = fn(player: UnitCreatePlayer) {
+      list.map(player.tail.properties, fn(property) { property.property_id })
+    }
+    let hidden =
+      list.filter(property_ids(own), fn(id) {
+        !list.contains(property_ids(unit), id)
+      })
+    assert hidden == list.sort([9, resource_max, 16, 38, 39], int.compare)
+      as "the properties a viewer's copy lacks are the class slot's maximum, the dash's two and the sprint's two: every other property stays"
   })
 }
 

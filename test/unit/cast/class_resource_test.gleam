@@ -781,13 +781,21 @@ pub fn the_running_timers_are_one_set_and_left_and_died_cancel_each_in_timer_id_
     as "a Spellslinger who has dashed: the slot regeneration (4), Focus (14) and the dash energy (15), in timer-id order"
   let #(_, died) = class_resource.died(resources: dasher)
   assert cancelled(died) == [regen, focus_timer, dash_timer]
+  let #(sprinter, sprint_started) = pay(resources: dasher, slot: 0, amount: 25)
+  assert started(sprint_started) == [#(sprint_timer, 250)]
+    as "the first sprint payment below the maximum starts the sprint timer (a marked guess: 250 ms ticks)"
+  let #(_, left) = class_resource.left(resources: sprinter)
+  assert cancelled(left) == [regen, focus_timer, dash_timer, sprint_timer]
+    as "a Spellslinger who has dashed and sprinted: the slot regeneration (4), Focus (14), the dash energy (15) and the sprint energy (16), in timer-id order"
+  let #(_, died) = class_resource.died(resources: sprinter)
+  assert cancelled(died) == [regen, focus_timer, dash_timer, sprint_timer]
 }
 
 pub fn owns_names_each_timer_of_the_rule_and_no_other_connection_timer_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([4, 5, 6, 7, 14, 15], fn(number) {
+  list.each([4, 5, 6, 7, 14, 15, 16], fn(number) {
     assert class_resource.owns(timer: step.TimerId(number))
-      as "the rule's own timers: the regeneration, refill, drain, empty, Focus and dash energy"
+      as "the rule's own timers: the regeneration, refill, drain, empty, Focus, dash energy and sprint energy"
   })
   list.each([1, 2, 3, 8, 9, 10, 11, 12, 13, 1000], fn(number) {
     assert !class_resource.owns(timer: step.TimerId(number))
@@ -1803,4 +1811,386 @@ pub fn dash_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payme
       Nil
     },
   )
+}
+
+// ---- Sprint energy: slot 0, stat 2 ----
+
+/// The sprint energy's timer, numbered 16 in `started` and `cancelled`.
+const sprint_timer = 16
+
+fn sprint_of(resources: Resources) -> Float {
+  class_resource.value(resources:, slot: 0)
+}
+
+fn sprint_tick(resources: Resources) -> #(Resources, List(Effect)) {
+  class_resource.timer_fired(resources:, timer: class_resource.sprint_timer)
+}
+
+/// The player after its properties `changes` (property id and value) arrive, with the
+/// effects they cause.
+fn following(
+  resources resources: Resources,
+  changes changes: List(#(Int, Float)),
+) -> #(Resources, List(Effect)) {
+  class_resource.properties_followed(
+    resources:,
+    properties: class_resource_support.properties_of(
+      class_id: 5,
+      changes:,
+      level: 1,
+    ),
+  )
+}
+
+pub fn a_cost_of_25_from_slot_0_pays_25_and_sends_one_change_of_stat_2_test() -> Nil {
+  use <- owned_test.run(5000)
+  let stalker = new(5)
+  assert sprint_of(stalker) == 1000.0
+    && class_resource.max(resources: stalker, slot: 0) == 1000.0
+    as "a player enters with the sprint energy at its maximum, 1000 (property 9, full at entry: a marked guess)"
+  assert unit_fields.resource_stat_id(slot: 0) == 2
+    as "slot 0 is stat 2 (ApplyUnitStat case 2, opcode.0x935)"
+  let #(paid, effects) = pay(resources: stalker, slot: 0, amount: 25)
+  assert changes(effects) == [#(0, 975.0)]
+    as "Spell4 1316: innate cost type 5 of 25 takes 25 from slot 0, one change of it"
+  assert started(effects) == [#(sprint_timer, 250)]
+    as "below the maximum the refill starts, in 250 ms ticks (a marked guess)"
+  assert class_resource.value(resources: paid, slot: 3) == 100.0
+    && dash_of(paid) == 200.0
+    as "the Stalker's own slot and the dash energy are untouched"
+  let #(paid, second) = pay(resources: paid, slot: 0, amount: 25)
+  assert changes(second) == [#(0, 950.0)] && started(second) == []
+    as "a second payment lowers it again, and the timer already runs"
+  assert sprint_of(paid) == 950.0
+}
+
+pub fn a_slot_0_below_25_is_refused_50_and_pays_nothing_and_24_9_counts_as_24_test() -> Nil {
+  use <- owned_test.run(5000)
+  let cost_of_sprint = [spell_plan.SlotCost(slot: 0, amount: 25, result: 50)]
+  let holding = fn(points) {
+    class_resource_support.resources_with(
+      class_id: 5,
+      changes: [#(9, points)],
+      level: 1,
+    )
+  }
+  assert cost.costs_paid(costs: cost_of_sprint, resources: holding(25.0))
+    == Ok(cast_state.Paid(payments: [Payment(slot: 0, amount: 25)], spent: None))
+    as "exactly 25 pays"
+  assert cost.costs_paid(costs: cost_of_sprint, resources: holding(24.9))
+    == Error(cast_state.Unpaid(result: 50))
+    as "CheckInnateCost 0x1403b3533 cuts the float to a whole number, 24, which is below 25; the result of a type 5 cost is 50 + the slot (spell_plan.slot_of), 50 for slot 0"
+  assert cost.costs_paid(costs: cost_of_sprint, resources: holding(0.0))
+    == Error(cast_state.Unpaid(result: 50))
+    as "an empty slot is refused the same, and nothing is paid"
+}
+
+pub fn a_gain_of_minus_25_lowers_slot_0_by_25_and_never_below_0_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(lowered, effects) =
+    gained(resources: new(5), gains: [Gain(slot: 0, amount: -25)])
+  assert changes(effects) == [#(0, 975.0)] && sprint_of(lowered) == 975.0
+    as "Spell4 1316's effect 1922 (type 1, vital 5, -25): a vital 5 gift is a gain of slot 0, one change"
+  assert started(effects) == [#(sprint_timer, 250)]
+    as "below the maximum the refill starts"
+  let #(twice, second) =
+    gained(resources: lowered, gains: [
+      Gain(slot: 0, amount: -25),
+      Gain(slot: 0, amount: -25),
+    ])
+  assert changes(second) == [#(0, 950.0), #(0, 925.0)]
+    && sprint_of(twice) == 925.0
+    && started(second) == []
+    as "each gain is applied in the order given; the timer already runs"
+  let #(empty, emptied) =
+    gained(resources: twice, gains: [Gain(slot: 0, amount: -2000)])
+  assert changes(emptied) == [#(0, 0.0)] && sprint_of(empty) == 0.0
+    as "a gain below 0 stops at 0"
+  let #(still, none) =
+    gained(resources: empty, gains: [Gain(slot: 0, amount: -25)])
+  assert none == [] && sprint_of(still) == 0.0
+    as "an empty slot lowered again does not move, and nothing is sent"
+  let #(full, up) =
+    gained(resources: empty, gains: [Gain(slot: 0, amount: 5000)])
+  assert changes(up) == [#(0, 1000.0)] && sprint_of(full) == 1000.0
+    as "a gain above the maximum stops at it"
+  let #(dead, _) = class_resource.died(resources: lowered)
+  let #(dead, nothing) =
+    gained(resources: dead, gains: [Gain(slot: 0, amount: -25)])
+  assert nothing == [] && sprint_of(dead) == 975.0
+    as "a gain of a dead player changes nothing"
+}
+
+pub fn sprint_energy_refills_each_tick_to_its_maximum_and_a_full_slot_sends_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(low, _) = pay(resources: new(5), slot: 0, amount: 25)
+  let #(low, first) = sprint_tick(low)
+  assert changes(first) == [#(0, 987.5)]
+    && started(first) == [#(sprint_timer, 250)]
+    as "50 a second in 250 ms ticks is 12.5 a tick, and the next tick is started (marked guesses)"
+  let #(low, second) = sprint_tick(low)
+  assert changes(second) == [#(0, 1000.0)] && started(second) == []
+    as "the second tick reaches the maximum, sends it, and starts no more"
+  let #(full, late) = sprint_tick(low)
+  assert late == [] && sprint_of(full) == 1000.0
+    as "a tick after the slot is full changes nothing and sends nothing"
+  let #(empty, _) =
+    gained(resources: new(5), gains: [Gain(slot: 0, amount: -1000)])
+  let #(empty, _) = sprint_tick(empty)
+  let #(empty, _) = sprint_tick(empty)
+  let #(empty, fourth) = sprint_tick(sprint_tick(empty).0)
+  assert sprint_of(empty) == 50.0 && changes(fourth) == [#(0, 50.0)]
+    as "four ticks, one second, are 50"
+  let held =
+    list.fold(list.repeat(Nil, 76), empty, fn(held, _) { sprint_tick(held).0 })
+  assert sprint_of(held) == 1000.0
+    as "76 ticks more, 19 seconds, fill the rest: 20 seconds from empty to 1000"
+}
+
+pub fn a_change_of_property_16_to_0_stops_the_sprint_refill_and_back_to_1_starts_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(low, _) = pay(resources: new(5), slot: 0, amount: 25)
+  let #(faster, _) = following(resources: low, changes: [#(16, 2.0)])
+  let #(faster, doubled) = sprint_tick(faster)
+  assert changes(doubled) == [#(0, 1000.0)]
+    as "property 16 at 2 doubles the 12.5 of a tick: 25 refills the slot to 1000"
+  let #(low, _) = pay(resources: faster, slot: 0, amount: 100)
+  let #(halved, _) = following(resources: low, changes: [#(16, 0.5)])
+  let #(_, half) = sprint_tick(halved)
+  assert changes(half) == [#(0, 906.25)]
+    as "property 16 at 0.5 halves it: 6.25 of 900 is 906.25"
+  let #(stopped, stopped_effects) =
+    following(resources: low, changes: [#(16, 0.0)])
+  assert cancelled(stopped_effects) == [sprint_timer]
+    as "a refill factor of 0 stops the timer (Spell4 1316's effect 1923 sets property 16 to x0)"
+  let #(_, none) = sprint_tick(stopped)
+  assert none == [] as "a tick after the cancel changes nothing"
+  let #(_, again) = following(resources: stopped, changes: [#(16, 1.0)])
+  assert started(again) == [#(sprint_timer, 250)]
+    as "a factor above 0 again starts it"
+}
+
+pub fn a_change_of_property_9_changes_the_sprint_maximum_and_a_maximum_of_0_empties_the_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(extra, extra_effects) =
+    following(resources: new(5), changes: [#(9, 1400.0)])
+  assert sprint_of(extra) == 1000.0
+    && class_resource.max(resources: extra, slot: 0) == 1400.0
+    && changes(extra_effects) == []
+    && started(extra_effects) == [#(sprint_timer, 250)]
+    as "'Max Energy increased 40%' 5429 multiplies property 9 by 1.4: the value stays and the refill starts"
+  let #(disabled, disabled_effects) =
+    following(resources: new(5), changes: [#(9, 0.0)])
+  assert sprint_of(disabled) == 0.0 && changes(disabled_effects) == [#(0, 0.0)]
+    as "Spell4 1495 and 1488 take a flat 200 off the property: a maximum of 0 empties the slot with one change"
+  assert started(disabled_effects) == []
+    as "a slot with a maximum of 0 is full: no timer"
+  let #(lowered, lowered_effects) =
+    following(resources: new(5), changes: [#(9, 600.0)])
+  assert sprint_of(lowered) == 600.0
+    && changes(lowered_effects) == [#(0, 600.0)]
+    as "a lowered maximum clamps the value to it"
+  assert dash_of(lowered) == 200.0
+    && class_resource.max(resources: lowered, slot: 7) == 200.0
+    as "the dash's maximum is property 38 and does not move"
+}
+
+pub fn death_stops_the_sprint_timer_and_coming_back_fills_the_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(low, _) = pay(resources: new(5), slot: 0, amount: 25)
+  let #(dead, died) = class_resource.died(resources: low)
+  assert cancelled(died) == [sprint_timer] && changes(died) == []
+    as "death cancels the timer and sends nothing"
+  let #(dead, late) = sprint_tick(dead)
+  assert late == [] && sprint_of(dead) == 975.0
+    as "a tick after death changes nothing"
+  let #(back, back_effects) = class_resource.came_back(resources: dead)
+  assert changes(back_effects) == [#(0, 1000.0)] && sprint_of(back) == 1000.0
+    as "coming back fills the slot, as health and shield come back full (a marked guess)"
+  assert started(back_effects) == []
+}
+
+pub fn the_sprint_pool_is_slot_0_whatever_the_class_slot_is_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(class_resource.playable_class_ids(), fn(class_id) {
+    let resources = new(class_id)
+    let own = class_resource_support.resource_of(class_id).slot
+    assert own != 0
+      as "no class's own slot is slot 0, the sprint's (rows of migrations 0011, 0012, 0018)"
+    assert sprint_of(resources) == 1000.0
+      && class_resource.max(resources:, slot: 0) == 1000.0
+      as "every class enters with the sprint energy full"
+    let own_before = class_resource.value(resources:, slot: own)
+    let #(paid, effects) = pay(resources:, slot: 0, amount: 25)
+    assert changes(effects) == [#(0, 975.0)]
+      as "a payment of slot 0 is the sprint's, one change, whichever slot the class holds its own in"
+    assert class_resource.value(resources: paid, slot: own) == own_before
+      && dash_of(paid) == 200.0
+      as "the class's own slot and the dash are untouched"
+    let #(own_paid, own_effects) = pay(resources:, slot: own, amount: 1)
+    assert sprint_of(own_paid) == 1000.0
+      && list.all(changes(own_effects), fn(change) { change.0 == own })
+      as "a payment of the class's own slot leaves the sprint energy alone"
+  })
+}
+
+type SprintEvent {
+  PaySprint(points: Int)
+  DrainSprint(points: Int)
+  SprintTicks
+  SprintMaximumBecomes(points: Float)
+  SprintRefillBecomes(factor: Float)
+  SprintPlayerDies
+  SprintPlayerComesBack
+}
+
+fn sprint_event_of(drawn: #(Int, Int)) -> SprintEvent {
+  let #(kind, number) = drawn
+  case kind {
+    0 -> PaySprint(points: number % 300)
+    1 -> DrainSprint(points: number % 300)
+    2 -> SprintTicks
+    3 -> SprintMaximumBecomes(points: int.to_float(number % 4 * 500))
+    4 -> SprintRefillBecomes(factor: int.to_float(number % 3) *. 0.5)
+    5 -> SprintPlayerDies
+    _ -> SprintPlayerComesBack
+  }
+}
+
+/// The player after the event, with the maximum and the refill factor it holds and
+/// whether it lives.
+fn sprint_after(
+  event event: SprintEvent,
+  state state: #(Resources, Float, Float, Bool),
+) -> #(Resources, Float, Float, Bool) {
+  let #(resources, maximum, factor, alive) = state
+  let followed = fn(maximum, factor) {
+    following(resources:, changes: [#(9, maximum), #(16, factor)]).0
+  }
+  case event {
+    PaySprint(points:) -> #(
+      pay(resources:, slot: 0, amount: points).0,
+      maximum,
+      factor,
+      alive,
+    )
+    DrainSprint(points:) -> #(
+      gained(resources:, gains: [Gain(slot: 0, amount: -points)]).0,
+      maximum,
+      factor,
+      alive,
+    )
+    SprintTicks -> #(sprint_tick(resources).0, maximum, factor, alive)
+    SprintMaximumBecomes(points:) -> #(
+      followed(points, factor),
+      points,
+      factor,
+      alive,
+    )
+    SprintRefillBecomes(factor: next) -> #(
+      followed(maximum, next),
+      maximum,
+      next,
+      alive,
+    )
+    SprintPlayerDies -> #(
+      class_resource.died(resources:).0,
+      maximum,
+      factor,
+      False,
+    )
+    SprintPlayerComesBack -> #(
+      class_resource.came_back(resources:).0,
+      maximum,
+      factor,
+      True,
+    )
+  }
+}
+
+pub fn sprint_energy_stays_between_0_and_the_maximum_through_any_sequence_of_payments_drains_ticks_and_property_changes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  qcheck.given(
+    qcheck.list_from(qcheck.tuple2(
+      qcheck.bounded_int(from: 0, to: 6),
+      qcheck.bounded_int(from: 0, to: 1200),
+    )),
+    fn(drawn) {
+      list.fold(
+        list.map(drawn, sprint_event_of),
+        #(new(5), 1000.0, 1.0, True),
+        fn(state, event) {
+          let #(resources, maximum, factor, alive) =
+            sprint_after(event:, state:)
+          let held = sprint_of(resources)
+          assert held >=. 0.0 && held <=. maximum
+            as "the sprint energy stays within [0, the maximum]"
+          let running =
+            list.contains(
+              cancelled(class_resource.left(resources:).1),
+              sprint_timer,
+            )
+          assert running == { alive && held <. maximum && factor >. 0.0 }
+            as "the sprint timer runs exactly while the player lives, is below the maximum and the refill factor is above 0"
+          #(resources, maximum, factor, alive)
+        },
+      )
+      Nil
+    },
+  )
+}
+
+pub fn the_dash_meter_and_the_sprint_meter_do_not_share_a_timer_or_a_value_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(both, paid) =
+    class_resource.pay(resources: new(5), payments: [
+      Payment(slot: 7, amount: 100),
+      Payment(slot: 0, amount: 25),
+    ])
+  assert changes(paid) == [#(7, 100.0), #(0, 975.0)]
+    as "one call pays both slots, each its own change, in the order given"
+  assert list.sort(started(paid), fn(first, second) {
+      int.compare(first.0, second.0)
+    })
+    == [#(dash_timer, 250), #(sprint_timer, 250)]
+    as "each starts its own timer"
+  assert dash_of(both) == 100.0 && sprint_of(both) == 975.0
+  let #(both, dash_ticked) = dash_tick(both)
+  assert changes(dash_ticked) == [#(7, 106.25)]
+    && started(dash_ticked) == [#(dash_timer, 250)]
+    && sprint_of(both) == 975.0
+    as "the dash's tick moves the dash by its 6.25 and starts only its own timer"
+  let #(both, sprint_ticked) = sprint_tick(both)
+  assert changes(sprint_ticked) == [#(0, 987.5)]
+    && started(sprint_ticked) == [#(sprint_timer, 250)]
+    && dash_of(both) == 106.25
+    as "the sprint's tick moves the sprint by its 12.5 and starts only its own timer"
+  let #(no_sprint, sprint_stopped) =
+    following(resources: both, changes: [#(16, 0.0)])
+  assert cancelled(sprint_stopped) == [sprint_timer]
+    as "a sprint factor of 0 stops the sprint's timer alone"
+  let #(no_sprint, dash_still) = dash_tick(no_sprint)
+  assert changes(dash_still) == [#(7, 112.5)] as "the dash refills on"
+  let #(no_dash, dash_stopped) =
+    following(resources: both, changes: [#(39, 0.0)])
+  assert cancelled(dash_stopped) == [dash_timer]
+    as "a dash factor of 0 stops the dash's timer alone"
+  let #(_, sprint_still) = sprint_tick(no_dash)
+  assert changes(sprint_still) == [#(0, 1000.0)] as "the sprint refills on"
+  let #(small, _) = following(resources: no_sprint, changes: [#(9, 500.0)])
+  assert class_resource.max(resources: small, slot: 7) == 200.0
+    && class_resource.max(resources: small, slot: 0) == 500.0
+    as "property 9 sets the sprint's maximum and property 38 the dash's, each apart"
+  let #(drained, drained_effects) =
+    gained(resources: both, gains: [Gain(slot: 0, amount: -87)])
+  assert changes(drained_effects) == [#(0, 900.5)] && dash_of(drained) == 106.25
+    as "a gain of slot 0 leaves the dash energy alone"
+  let #(dash_gained, dash_gained_effects) =
+    gained(resources: both, gains: [Gain(slot: 7, amount: -6)])
+  assert changes(dash_gained_effects) == [#(7, 100.25)]
+    && sprint_of(dash_gained) == 987.5
+    as "a gain of slot 7 leaves the sprint energy alone"
+  let #(_, left) = class_resource.left(resources: both)
+  assert cancelled(left) == [dash_timer, sprint_timer]
+    as "leaving the world cancels both, in timer-id order"
 }
