@@ -43,6 +43,7 @@ import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/float
+import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{Some}
@@ -527,19 +528,34 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // sets aside quest 3667 (slot 0, QuestObjective 4770, type 5 with no linked creature) and
   // finishes at least 3 quests after the landing (the baseline at `fb3d1c4f8` held 2); each
   // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
-  // 26200 and 30240) have no spawn, naming the first of them, and finishes at least 3.
+  // 26200 and 30240) have no spawn, naming the first of them, and finishes the run instead of
+  // stopping there. A Dominion row still ends at 2 quests after the landing: every other
+  // quest it is offered is set aside because the server told no change after the accept (a
+  // quest with no objective stays Accepted, `quest_log.store_progress` being the only move to
+  // Achieved) or the visit of 6780 slot 1 credited nothing, so no quest is left to finish.
   list.each(measured, fn(row) {
     let sets_aside = fn(quest_id) {
       list.filter(row.set_aside, fn(aside) { aside.quest_id == quest_id })
     }
     case string.ends_with(row.key, " Dominion"), row.key == "Engineer Exile" {
       True, _ -> {
-        assert row.after_landing >= 3
-          as { row.key <> " finishes at least 3 quests after the landing" }
+        assert row.ended == bot_measure.Finished
+          as { row.key <> " finishes the run: no stop ends it at 5868" }
         let assert [aside] = sets_aside(5868)
           as { row.key <> " sets aside quest 5868 once" }
         assert string.contains(aside.reason, "26072")
           as { row.key <> " names Creature2 26072: " <> aside.reason }
+        list.each(row.set_aside, fn(other) {
+          assert other.quest_id == 5868
+            || string.contains(other.reason, "brought no relevant change")
+            as {
+              row.key
+              <> " sets aside quest "
+              <> int.to_string(other.quest_id)
+              <> " for a reason other than a change the server never told: "
+              <> other.reason
+            }
+        })
       }
       False, True -> {
         assert row.after_landing >= 3
