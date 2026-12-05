@@ -88,7 +88,8 @@ pub fn take(
 
 /// What the unit does after each input it has taken and has not stopped on (the Design of
 /// #1483, D7), in this order: the casts whose persistence stopped holding end
-/// (`casting.persisted`), each creature is told what the casts now hold on it
+/// (`casting.persisted`), the sprint rule is told of a combat cast that ended with them
+/// (`sprint_step.settled`), each creature is told what the casts now hold on it
 /// (`casting.creatures_settled`, with the cast state it compared kept), and the sight is
 /// rechecked (`visibility_check.checked`). The host's `input_settled` runs the same leaves until
 /// the unit is a process; its own function and the unit's own are one.
@@ -99,14 +100,16 @@ pub fn settled(
 ) -> #(unit_state.State, List(Out)) {
   let #(persisted, persisted_outs) =
     connection_casting.persisted(entered: state, rules:, now:)
+  let #(sprinted, sprint_outs) =
+    sprint_step.settled(entered: persisted, rules:, now:)
   let #(compared, told) =
-    connection_casting.creatures_settled(entered: persisted)
+    connection_casting.creatures_settled(entered: sprinted)
   let #(checked, sight) =
     visibility_check.checked(
-      entered: unit_state.State(..persisted, cast: compared),
+      entered: unit_state.State(..sprinted, cast: compared),
       rules:,
     )
-  #(checked, list.flatten([persisted_outs, told, sight]))
+  #(checked, list.flatten([persisted_outs, sprint_outs, told, sight]))
 }
 
 /// What the unit does with `input`, before an `End` is turned into its last message.

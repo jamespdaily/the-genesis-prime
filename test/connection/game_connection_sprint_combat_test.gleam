@@ -128,8 +128,8 @@ pub fn a_combat_press_writes_0x7ff_then_0x935_of_stat_2_then_0x93a_to_the_player
   assert list.filter(list.map(frames, fn(frame) { frame.message_id }), fn(id) {
       id == 0x07FF || id == 0x0935 || id == 0x093A
     })
-    == [0x07FF, 0x0935, 0x093A]
-    as "the cast starts, its 25 is paid from stat 2 and the change of properties follows the go (the cast rule's first go pays what the press reserved)"
+    == [0x07FF, 0x0935, 0x093A, 0x093A]
+    as "the cast starts, its 25 is paid from stat 2 and the changes of properties follow the go, one 0x93A for each of the properties 100 and 16 (the cast rule's first go pays what the press reserved)"
   assert connection_support.started_spells(frames:) == [combat_sprint]
     as "the cast is Spell4 1316"
   assert resource_frames_support.changes_written(pressed)
@@ -183,8 +183,8 @@ pub fn a_combat_sprint_the_drain_runs_dry_ends_with_0x7f9_and_0x7fe_and_property
     })
     as "one step writes the failure: the tick that leaves 0"
   assert connection_support.written_ids(ending)
-    == [0x0935, 0x07F9, 0x093A, 0x07FE]
-    as "the tick's 0x935, then the failure, the change taken off and the end, as the cast rule ends a cast (`live_ended`: modifiers first)"
+    == [0x0935, 0x07F9, 0x093A, 0x093A, 0x07FE]
+    as "the tick's 0x935, then the failure, the two changes taken off (one 0x93A each) and the end, as the cast rule ends a cast (`live_ended`: modifiers first)"
   assert cast_support.failed_in(frames: connection_support.written(
       taken: ending,
     ))

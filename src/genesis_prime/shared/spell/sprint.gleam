@@ -1,26 +1,42 @@
-//// The out-of-combat sprint of a player: when the server's own cast of Spell4 80529 runs, which
-//// raises the client's speed multiplier (property 100) by 0.5 (`sprint.spell_effects`).
+//// The sprint of a player, in two forms. Out of combat the server's own cast of Spell4 80529
+//// runs, which raises the client's speed multiplier (property 100) by 0.5
+//// (`sprint.spell_effects`); in combat the client's key casts Spell4 1316 and the server starts
+//// that cast for it.
 ////
 //// ```
-//// 0x63B setting ─┐
-//// 0x17E key ─────┤
-//// combat flag ───┼─▶ take(state, input) ─▶ new state, [StartCast | EndCast]
-//// death, arrival ┘
+//// 0x63B setting ───┐
+//// 0x17E key ───────┤                                ┌▶ StartCast | EndCast (80529)
+//// combat flag ─────┼─▶ take(state, input) ─▶ state, ┤
+//// death, arrival ──┤                                └▶ StartCombatCast | EndCombatCast (1316)
+//// combat cast gone ┘
 //// ```
 ////
 //// - **The setting.** Until the connection's first 0x63B the setting is the client's own default,
 ////   Sprint (2); 0 is Walk and 1 is Run (`opcode.0x63b`). It is the connection's: a unit leaves
 ////   it for the next stay (`unit_carried`), so a map change does not reset it.
 //// - **When the cast runs.** The unit is alive and out of combat, and the setting is Sprint, or
-////   Run with the key down. In combat the client's key casts Spell4 1316 itself and text 687255
-////   says combat stops the free sprint (`sprint.out_of_combat`).
-//// - **The key.** At Run the client sends 0x17E 1 when the key goes down and 0 when it goes up;
-////   at Sprint out of combat it sends none (`opcode.0x17e`), so a key frame at any other
-////   setting is ignored and never held for a later setting.
+////   Run with the key down. Text 687255 says combat stops the free sprint
+////   (`sprint.out_of_combat`).
+//// - **The key out of combat.** At Run the client sends 0x17E 1 when the key goes down and 0
+////   when it goes up; at Sprint out of combat it sends none (`opcode.0x17e`), so a key frame at
+////   any other setting is ignored and never held for a later setting.
+//// - **The key in combat.** At every setting the client sends 0x17E 1 when the key goes down
+////   and 0 when it goes up (`sprint.in_combat`: the setting is not checked). The press asks for
+////   the combat cast (`StartCombatCast`) once, a second press while it stands asks for nothing,
+////   and the release ends it (`EndCombatCast`). A key already down when combat starts sends no
+////   press, so no combat cast starts until the next one.
+//// - **The combat cast's end.** The cast also ends when combat ends or the unit dies, and the
+////   cast rule can end it on its own (a refused press, or its persistence: `CombatCastGone`
+////   tells the rule it is gone). A marked guess: when combat ends while the key is held and the
+////   cast lives, the server ends it at once and the free sprint follows by the setting and the
+////   key, since the client's own rule for that moment is not known (Jim's decision of
+////   2026-12-04).
 //// - **A guess.** Which of these moments the server starts and ends its own cast at is this
 ////   project's marked guess: the client does not say who casts Spell4 80529, nor when.
-//// - **One cast.** The rule remembers whether its cast runs, so an input that changes nothing
-////   asks for nothing: two presses give one `StartCast`.
+//// - **One cast of each.** The rule remembers whether each cast runs, so an input that changes
+////   nothing asks for nothing: two presses give one `StartCast` or one `StartCombatCast`.
+
+import gleam/list
 
 /// What the rule holds.
 pub opaque type State {
@@ -30,6 +46,7 @@ pub opaque type State {
     in_combat: Bool,
     alive: Bool,
     running: Bool,
+    combat_cast: Bool,
   )
 }
 
@@ -45,7 +62,8 @@ pub type Input {
   Died
   /// The unit arrived in the world or came back from death, with its combat flag.
   Arrived(in_combat: Bool)
-  /// The combat cast ended by itself, or never started.
+  /// The combat cast ended by itself (its persistence), or never started (its press was
+  /// refused): the rule holds it no longer and starts no effect for that.
   CombatCastGone
 }
 
@@ -76,6 +94,7 @@ pub fn starting(setting setting: Int) -> State {
     in_combat: False,
     alive: False,
     running: False,
+    combat_cast: False,
   )
 }
 
@@ -85,8 +104,8 @@ const run_setting = 1
 pub const sprint_setting = 2
 
 /// Whether the combat cast of Spell4 1316 stands, as the rule holds it.
-pub fn combat_cast(state _state: State) -> Bool {
-  False
+pub fn combat_cast(state state: State) -> Bool {
+  state.combat_cast
 }
 
 /// The move speed setting the rule holds.
@@ -94,28 +113,67 @@ pub fn setting(state state: State) -> Int {
   state.setting
 }
 
-/// The rule: state and input in, new state and effects out.
+/// The rule: state and input in, new state and effects out. The combat cast's effect comes
+/// before the free sprint's.
 pub fn take(state state: State, input input: Input) -> #(State, List(Effect)) {
   let next = case input {
     SettingChosen(setting:) -> State(..state, setting:, key_down: False)
     KeyChanged(start:) ->
-      case state.setting == run_setting {
+      case state.setting == run_setting || state.in_combat {
         True -> State(..state, key_down: start)
         False -> state
       }
     CombatChanged(in_combat:) -> State(..state, in_combat:)
     Died -> State(..state, alive: False, key_down: False)
     Arrived(in_combat:) ->
-      State(..state, in_combat:, alive: True, key_down: False)
-    CombatCastGone -> state
+      State(
+        ..state,
+        in_combat:,
+        alive: True,
+        key_down: False,
+        combat_cast: False,
+      )
+    CombatCastGone -> State(..state, combat_cast: False)
   }
+  let #(next, combat_effects) = combat_cast_taken(before: state, next:, input:)
   let wanted =
     next.alive
     && !next.in_combat
-    && { next.setting == sprint_setting || next.key_down }
+    && {
+      next.setting == sprint_setting
+      || { next.setting == run_setting && next.key_down }
+    }
   case wanted == state.running {
-    True -> #(next, [])
-    False -> #(State(..next, running: wanted), [effect(start: wanted)])
+    True -> #(next, combat_effects)
+    False -> #(
+      State(..next, running: wanted),
+      list.append(combat_effects, [effect(start: wanted)]),
+    )
+  }
+}
+
+/// The combat cast after the input: a press of an alive unit in combat starts it unless it
+/// stands, and the release, the end of combat and death end it when it stands.
+fn combat_cast_taken(
+  before before: State,
+  next next: State,
+  input input: Input,
+) -> #(State, List(Effect)) {
+  case input {
+    KeyChanged(start: True) ->
+      case next.alive && next.in_combat && !before.combat_cast {
+        True -> #(State(..next, combat_cast: True), [StartCombatCast])
+        False -> #(next, [])
+      }
+    KeyChanged(start: False) | CombatChanged(in_combat: False) | Died ->
+      case before.combat_cast {
+        True -> #(State(..next, combat_cast: False), [EndCombatCast])
+        False -> #(next, [])
+      }
+    SettingChosen(..)
+    | CombatChanged(in_combat: True)
+    | Arrived(..)
+    | CombatCastGone -> #(next, [])
   }
 }
 

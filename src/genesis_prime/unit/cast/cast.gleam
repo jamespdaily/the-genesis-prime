@@ -4145,14 +4145,8 @@ fn own_cast_started(
   )
 }
 
-/// The server's own casts of this spell end, live or lingering, each as an early end does: the
-/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
-/// changes nothing, so the end may be asked for twice.
-pub fn sprint_ended(
-  cast cast: State,
-  spell spell: Spell,
-  now now: Now,
-) -> #(State, List(Effect)) {
+/// The ids of the casts of this spell the caster holds, live or lingering.
+fn spell_cast_ids(cast cast: State, spell spell: Spell) -> List(Int) {
   let live =
     dict.filter(cast.casts, fn(_, live) {
       live.spell.spell4_id == spell.spell4_id
@@ -4163,6 +4157,22 @@ pub fn sprint_ended(
     })
   list.append(dict.keys(live), dict.keys(lingering))
   |> list.unique
+}
+
+/// Whether the caster holds a cast of this spell, live or lingering.
+pub fn spell_stands(cast cast: State, spell spell: Spell) -> Bool {
+  spell_cast_ids(cast:, spell:) != []
+}
+
+/// The server's own casts of this spell end, live or lingering, each as an early end does: the
+/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
+/// changes nothing, so the end may be asked for twice.
+pub fn sprint_ended(
+  cast cast: State,
+  spell spell: Spell,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  spell_cast_ids(cast:, spell:)
   |> list.map(fn(cast_id) { #(cast_id, Nil) })
   |> folded_by_cast_id(cast:, step: fn(cast, entry) {
     case cast_ended_by_id(cast:, cast_id: entry.0, now_ms: now.monotonic_ms) {

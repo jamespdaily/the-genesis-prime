@@ -175,8 +175,8 @@ pub fn the_shell_carries_out_start_combat_cast_by_paying_then_sending_0x7ff_and_
   let unit = fighting(setting: 1)
   let #(pressed, started) = key(state: unit, start: 1)
   assert frames_among(outs: started, ids: combat_press_ids)
-    == [0x07FF, 0x0935, 0x093A]
-    as "the cast starts, its 25 is paid from stat 2 and the change follows the go: the order the cast rule's first go gives"
+    == [0x07FF, 0x0935, 0x093A, 0x093A]
+    as "the cast starts, its 25 is paid from stat 2 and the changes follow the go, one 0x93A for each of the properties 100 and 16: the order the cast rule's first go gives"
   assert energy_written(outs: started) == energy_of(unit:, value: 975.0)
     as "1000 less 25"
   assert sprint_rule.combat_cast(state: pressed.sprint)
@@ -210,7 +210,7 @@ pub fn the_shell_carries_out_start_combat_cast_by_paying_then_sending_0x7ff_and_
       start: 1,
     )
   assert frames_among(outs: again, ids: combat_press_ids)
-    == [0x07FF, 0x0935, 0x093A]
+    == [0x07FF, 0x0935, 0x093A, 0x093A]
     as "with the energy back, the next press starts the cast: the rule was told"
 }
 
@@ -219,7 +219,7 @@ pub fn the_shell_gives_a_persistence_end_back_to_the_rule_as_combat_cast_gone_te
   let unit = fighting(setting: 1)
   let #(pressed, started) = key(state: holding(unit:, energy: 30), start: 1)
   assert frames_among(outs: started, ids: combat_press_ids)
-    == [0x07FF, 0x0935, 0x093A]
+    == [0x07FF, 0x0935, 0x093A, 0x093A]
     as "30 pays the 25 and the cast starts, with 5 left"
   assert sprint_rule.combat_cast(state: pressed.sprint)
   let #(settled, ended) = unit_take_support.settled(state: pressed)
@@ -236,6 +236,6 @@ pub fn the_shell_gives_a_persistence_end_back_to_the_rule_as_combat_cast_gone_te
       start: 1,
     )
   assert frames_among(outs: again, ids: combat_press_ids)
-    == [0x07FF, 0x0935, 0x093A]
+    == [0x07FF, 0x0935, 0x093A, 0x093A]
     as "with the energy back, the next press starts the cast again"
 }
