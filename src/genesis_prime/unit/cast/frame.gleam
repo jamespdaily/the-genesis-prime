@@ -56,7 +56,7 @@ import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,
   NoInteractionWaits, NoItemSpell, NotSentByClient, Send, StateEnd,
-  UnknownAnswer, UnknownCancel, WrongAnswerSpell,
+  UnknownAnswer, UnknownCancel, UnknownRecallAction, WrongAnswerSpell,
 } as cast_state
 import gleam/int
 import gleam/list
@@ -666,6 +666,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoClientCastId ->
       "0x009A, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
+    UnknownRecallAction(action:) ->
+      "0x0831 holds the action "
+      <> int.to_string(action)
+      <> ", which is none of the 1, 2 and 3 the client sends"
     UnknownCancel(reason:, bit:) ->
       "0x0801 holds the reason "
       <> int.to_string(reason)

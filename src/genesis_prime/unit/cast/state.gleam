@@ -14,6 +14,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_place.{type ItemPlace}
+import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -314,6 +315,10 @@ pub type Effect {
   /// own. The connection asks the character rule to save it, which tells the client
   /// (`opcode.0x16d`).
   Bound(bind_point_id: Int)
+  /// The last go of a recall cast (`cast.recall`): the player pressed one of the Stuck
+  /// window's recall buttons (`opcode.0x831`) and the cast ran its time out, so the connection
+  /// asks the character rule to move the player where the action says.
+  Recalled(action: RecallAction)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -558,6 +563,8 @@ pub type Refusal {
   /// A 0x9a, 0x97 or 0x9d with the client's cast id 0, which its counter never gives
   /// (`opcode.0x9a`, `opcode.0x97`, `opcode.0x9d`).
   NoClientCastId
+  /// A 0x831 whose action is none of the 1, 2 and 3 the client sends (`opcode.0x831`).
+  UnknownRecallAction(action: Int)
   /// A 0x801 whose reason and bit are none the client sends together
   /// (`opcode.0x801`).
   UnknownCancel(reason: Int, bit: Int)
@@ -944,6 +951,9 @@ pub type PressedFrom {
   /// passed-in value at that level (genesis_prime/unit/spell/passed_in_value), which the cast's
   /// heals and absorbs read in place of the player's own.
   Item(item_level: Int, passed_in: Float)
+  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`): its last go raises
+  /// `Recalled` with the action, and the cast counts no objective.
+  Recall(action: RecallAction)
 }
 
 /// The passed-in value the cast's heals and absorbs read in place of the caster's own: an
@@ -951,17 +961,17 @@ pub type PressedFrom {
 pub fn passed_in_of(live live: Live) -> Option(Float) {
   case live.pressed {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
-    Some(QuestButton) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | None -> None
   }
 }
 
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
 /// heals read the item's value too; never a quest button, whose objective only the cast
-/// itself counts.
+/// itself counts, nor a recall, which holds no value for a child to read.
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
-    Some(QuestButton) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | None -> None
   }
 }
 
@@ -2003,6 +2013,7 @@ pub fn without_cancels(
       | StealthChanged(..)
       | Activated(..)
       | Bound(..)
+      | Recalled(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }

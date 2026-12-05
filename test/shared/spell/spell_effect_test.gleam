@@ -180,7 +180,7 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.RemoveStealth -> ["RemoveStealthEffect"]
     effect_kind.Heal(..) -> ["HealEffect"]
     effect_kind.Proc -> ["ReadProc"]
-    effect_kind.Activate -> ["ReadByActivation"]
+    effect_kind.Activate | effect_kind.Teleport -> ["ReadByActivation"]
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
@@ -199,8 +199,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 26
-    as "the client's table holds a row of each of the 26 kinds the plan reads"
+  assert list.length(kinds) == 27
+    as "the client's table holds a row of each of the 27 kinds the plan reads (Teleport joins: its row is read for the recall spells alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

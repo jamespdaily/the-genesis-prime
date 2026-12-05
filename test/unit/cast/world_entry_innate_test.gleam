@@ -461,7 +461,7 @@ pub fn the_wanted_list_carries_each_worn_items_level_and_a_level_scaled_item_car
     assert spell.spell4_id.value == spell4_id as name
     let level = case from {
       Some(cast_state.Item(item_level:, ..)) -> Some(item_level)
-      Some(cast_state.QuestButton) | None -> None
+      Some(cast_state.QuestButton) | Some(cast_state.Recall(..)) | None -> None
     }
     assert level == option.map(expected, fn(item) { item.0 })
       as { name <> ": the item's level the spell is pressed from" }

@@ -3,6 +3,9 @@
 //// come from the client's pick, `0x14046c580` (fact `opcode.0x97.pick`), and the rows of the
 //// Seaspine Mollusk, Creature2 26462, in the client's tables.
 
+import genesis_prime/data/message/recall_action.{
+  type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
+}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
@@ -562,5 +565,79 @@ pub fn a_creature_offers_a_spell_click_only_when_its_row_says_so_test() -> Nil {
         == expected
         as why
     },
+  )
+}
+
+/// The three recall actions and the GameFormula row whose dataint0 is each one's Spell4: the
+/// client's Stuck window casts the spell of GameFormula 971 for the bind recall, 972 for the
+/// house recall and 994 for the death recall (`opcode.0x831`, the caller `0x14053bfc0`).
+fn recall_formulas() -> List(#(RecallAction, Int, Int)) {
+  [
+    #(RecallBind, 971, 49_881),
+    #(RecallHouse, 972, 49_882),
+    #(RecallDeath, 994, 52_577),
+  ]
+}
+
+fn assert_recall_spells_named(
+  tables tables: store.Tables,
+  which which: String,
+) -> Nil {
+  let activations = activate.activations(tables:)
+  list.each(recall_formulas(), fn(entry) {
+    let #(action, formula, spell4_id) = entry
+    assert activate.recall_spell(activations:, action:) == Ok(spell4_id)
+      as {
+        which
+        <> ": GameFormula "
+        <> int.to_string(formula)
+        <> "'s dataint0 is the recall's Spell4 "
+        <> int.to_string(spell4_id)
+      }
+  })
+  assert activations.bind_spell == 8566
+    as {
+      which <> ": GameFormula 472's dataint0 is the bind spell, Spell4 8566"
+    }
+  list.each([0, 4, 5, 6, 7], fn(number) {
+    assert activate.recall_spell(activations:, action: Other(number))
+      == Error(Nil)
+      as {
+        which
+        <> ": the client sends no action "
+        <> int.to_string(number)
+        <> ", so it names no spell"
+      }
+  })
+}
+
+pub fn every_recall_action_names_its_spell_from_the_tables_test() -> Nil {
+  use <- owned_test.run(120_000)
+  assert_recall_spells_named(
+    tables: fixture_tables.shared(),
+    which: "the fixture",
+  )
+  // A missing formula row fails the load, as the bind spell's (472) and the default spell's
+  // (414) do: a server that cannot name a recall spell would answer the client's press with
+  // nothing.
+  list.each([971, 972, 994, 472], fn(formula) {
+    let assert Ok(rows) =
+      fixture_tables.remove(
+        rows: fixture_tables.rows(),
+        table: "GameFormula",
+        id: formula,
+      )
+      as "the fixture holds the GameFormula row"
+    let assert Error(store.DerivationFailed(name: "Activations", reason:)) =
+      fixture_tables.load(rows:)
+      as "a table without the row fails the activations' load"
+    assert reason
+      == "the table GameFormula has no row " <> int.to_string(formula)
+      as "and the failure names the row"
+  })
+  use <- unitest.guard(client_tables.present())
+  assert_recall_spells_named(
+    tables: client_tables.shared(),
+    which: "the client's table",
   )
 }
