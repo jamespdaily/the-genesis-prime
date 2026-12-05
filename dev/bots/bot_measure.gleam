@@ -20,6 +20,7 @@
 
 import bots/bot_frames
 import bots/game_client
+import bots/quest_plan
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -246,6 +247,8 @@ pub type Measured {
     last_quest: Int,
     /// The quests told Completed after the landing.
     after_landing: Int,
+    /// The quests the bot set aside, in the order it set them aside.
+    set_aside: List(quest_plan.Aside),
   )
 }
 
@@ -354,7 +357,7 @@ fn route_named(name name: String) -> List(Checkpoint) {
 }
 
 /// The baseline line of a run: its key, route, checkpoints reached, way of ending, level, last
-/// quest and quests finished after the landing, each after a tab.
+/// quest, quests finished after the landing and quests set aside, each after a tab.
 pub fn baseline_line(measured measured: Measured) -> String {
   string.join(
     [
@@ -365,9 +368,52 @@ pub fn baseline_line(measured measured: Measured) -> String {
       int.to_string(measured.level),
       int.to_string(measured.last_quest),
       int.to_string(measured.after_landing),
+      describe_aside(measured.set_aside),
     ],
     "\t",
   )
+}
+
+/// The words the quests set aside are printed in: `none` for no quest, else each as
+/// `quest:slot:reason` (a dash for a quest set aside at no slot), in the order set aside,
+/// joined by ` | `.
+fn describe_aside(set_aside: List(quest_plan.Aside)) -> String {
+  case set_aside {
+    [] -> "none"
+    _ ->
+      list.map(set_aside, fn(aside) {
+        int.to_string(aside.quest_id)
+        <> ":"
+        <> case aside.slot {
+          Some(slot) -> int.to_string(slot)
+          None -> "-"
+        }
+        <> ":"
+        <> aside.reason
+      })
+      |> string.join(aside_separator)
+  }
+}
+
+const aside_separator = " | "
+
+/// The quests set aside as `describe_aside` prints them, or none for words it did not print.
+fn parse_aside(text: String) -> Result(List(quest_plan.Aside), Nil) {
+  case text {
+    "none" -> Ok([])
+    _ ->
+      string.split(text, aside_separator)
+      |> list.try_map(fn(entry) {
+        use #(quest, rest) <- result.try(string.split_once(entry, ":"))
+        use #(slot, reason) <- result.try(string.split_once(rest, ":"))
+        use quest_id <- result.try(int.parse(quest))
+        use slot <- result.try(case slot {
+          "-" -> Ok(None)
+          _ -> result.map(int.parse(slot), Some)
+        })
+        Ok(quest_plan.Aside(quest_id:, slot:, reason:))
+      })
+  }
 }
 
 fn describe_ending(ended: Ended) -> String {
@@ -379,7 +425,8 @@ fn describe_ending(ended: Ended) -> String {
 
 /// Why a baseline file does not parse.
 pub type BaselineError {
-  /// A line has not the seven tab-separated fields of a baseline line.
+  /// A line has not the eight tab-separated fields of a baseline line, or its last field is
+  /// neither `none` nor quests set aside as `quest:slot:reason`.
   BadLine(line: String)
   /// A number of this row (checkpoints, level, last quest or quests after the landing) is no
   /// number.
@@ -399,7 +446,7 @@ pub fn parse_baseline(
 
 fn parse_line(line: String) -> Result(Measured, BaselineError) {
   case string.split(line, "\t") {
-    [key, route, reached, ended, level, last_quest, after_landing] -> {
+    [key, route, reached, ended, level, last_quest, after_landing, set_aside] -> {
       let number = fn(text) {
         int.parse(text) |> result.replace_error(NotANumber(key:))
       }
@@ -412,6 +459,9 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         "stopped: " <> reason -> Ok(Stopped(reason:))
         _ -> Error(UnknownEnding(key:))
       })
+      use set_aside <- result.try(
+        parse_aside(set_aside) |> result.replace_error(BadLine(line:)),
+      )
       Ok(Measured(
         key:,
         route:,
@@ -420,6 +470,7 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         level:,
         last_quest:,
         after_landing:,
+        set_aside:,
       ))
     }
     _ -> Error(BadLine(line:))
@@ -430,7 +481,7 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
 /// the columns past the landing.
 pub fn table(measured measured: List(Measured)) -> String {
   let header =
-    "row\troute\treached\tof\tending\tlevel\tlast quest\tquests after the landing"
+    "row\troute\treached\tof\tending\tlevel\tlast quest\tquests after the landing\tquests set aside"
   let lines =
     list.map(measured, fn(run) {
       string.join(
@@ -443,6 +494,7 @@ pub fn table(measured measured: List(Measured)) -> String {
           int.to_string(run.level),
           int.to_string(run.last_quest),
           int.to_string(run.after_landing),
+          describe_aside(run.set_aside),
         ],
         "\t",
       )
@@ -459,7 +511,8 @@ pub type Mismatch {
   /// The run reached more checkpoints, or as many and finished more quests after the landing:
   /// the baseline is to be raised in the same change.
   Gain(baseline: Measured, measured: Measured)
-  /// The run went as far and ended another way, or at another level or last quest.
+  /// The run went as far and ended another way, or at another level or last quest, or set
+  /// other quests aside.
   Changed(baseline: Measured, measured: Measured)
 }
 
@@ -504,6 +557,10 @@ pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
       <> int.to_string(baseline.level)
       <> " with last quest "
       <> int.to_string(baseline.last_quest)
+      <> "; it set aside "
+      <> describe_aside(measured.set_aside)
+      <> " where the baseline holds "
+      <> describe_aside(baseline.set_aside)
       <> record(measured)
   }
 }
@@ -533,6 +590,7 @@ pub fn compare_row(
       if baseline.ended == measured.ended
       && baseline.level == measured.level
       && baseline.last_quest == measured.last_quest
+      && baseline.set_aside == measured.set_aside
     -> Ok(Nil)
     order.Eq -> Error(Changed(baseline:, measured:))
   }

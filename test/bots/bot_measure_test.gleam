@@ -10,6 +10,7 @@
 
 import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
+import bots/quest_plan.{Aside}
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
@@ -32,6 +33,7 @@ fn medic(reached reached: Int) -> bot_measure.Measured {
     level: 1,
     last_quest: 0,
     after_landing: 0,
+    set_aside: [],
   )
 }
 
@@ -47,6 +49,7 @@ fn warrior(
     level: 1,
     last_quest: 0,
     after_landing: 0,
+    set_aside: [],
   )
 }
 
@@ -193,6 +196,27 @@ pub fn a_stop_at_the_same_checkpoint_with_another_reason_fails_test() -> Nil {
     as { "the failure shows both reasons: " <> text }
   assert bot_measure.compare_row(baseline:, measured: baseline) == Ok(Nil)
     as "the same reason at the same checkpoint passes"
+  // The same checkpoint and the same stop with another list of quests set aside: the quests the
+  // bot could not play are part of what the baseline holds, so the run is changed, and the
+  // failure shows both lists as the baseline line holds them.
+  let before = [
+    Aside(quest_id: 3667, slot: Some(0), reason: "a step with no action"),
+  ]
+  let after = [
+    Aside(quest_id: 5868, slot: None, reason: "no spawn row of Creature2 26072"),
+  ]
+  let baseline = Measured(..baseline, set_aside: before)
+  let measured = Measured(..baseline, set_aside: after)
+  assert bot_measure.compare_row(baseline:, measured:)
+    == Error(bot_measure.Changed(baseline:, measured:))
+    as "another list of quests set aside fails"
+  let text =
+    bot_measure.describe_mismatch(bot_measure.Changed(baseline:, measured:))
+  assert string.contains(text, "3667:0:a step with no action")
+    && string.contains(text, "5868:-:no spawn row of Creature2 26072")
+    as { "the failure shows both lists: " <> text }
+  assert bot_measure.compare_row(baseline:, measured: baseline) == Ok(Nil)
+    as "the same list passes"
 }
 
 pub fn the_twelve_rows_are_the_enabled_start_4_race_1_sex_1_creation_rows_test() -> Nil {
@@ -425,27 +449,42 @@ pub fn a_run_is_less_far_by_checkpoints_then_quests_finished_after_the_landing_t
 pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
   use <- owned_test.run(5000)
   let finished =
-    past_the_landing(
-      level: 3,
-      last_quest: 3741,
-      after_landing: 5,
-      ended: Finished,
+    Measured(
+      ..past_the_landing(
+        level: 3,
+        last_quest: 3741,
+        after_landing: 5,
+        ended: Finished,
+      ),
+      set_aside: [
+        Aside(
+          quest_id: 3667,
+          slot: Some(0),
+          reason: "quest 3667 slot 0 is an objective of type 5, which the bot has no action for",
+        ),
+        Aside(
+          quest_id: 5868,
+          slot: None,
+          reason: "no spawn row of Creature2 26072",
+        ),
+      ],
     )
   let stopped =
     Measured(
       ..finished,
       ended: Stopped(reason: "10528: turn in at 53532 or 53533"),
+      set_aside: [],
     )
   let text =
     bot_measure.baseline_line(finished)
     <> "\n"
     <> bot_measure.baseline_line(stopped)
     <> "\n"
-  assert string.contains(
-    bot_measure.baseline_line(finished),
-    "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5",
-  )
-    as "the columns come after the ending, in order: level, last quest, quests after the landing"
+  assert bot_measure.baseline_line(finished)
+    == "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t3667:0:quest 3667 slot 0 is an objective of type 5, which the bot has no action for | 5868:-:no spawn row of Creature2 26072"
+    as "the columns come after the ending, in order: level, last quest, quests after the landing, the quests set aside as quest, slot (a dash for none) and reason"
+  assert string.ends_with(bot_measure.baseline_line(stopped), "\t5\tnone")
+    as "a run that set nothing aside holds the word none"
   assert bot_measure.parse_baseline(text) == Ok([finished, stopped])
     as "the lines round-trip"
   assert bot_measure.parse_baseline(
@@ -453,6 +492,98 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
     )
     == Error(bot_measure.BadLine("Medic Exile\ttutorial_script\t56\tfinished"))
     as "a line of the old four columns is refused"
+}
+
+pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares_by_quests_finished_test() -> Nil {
+  use <- owned_test.run(5000)
+  let aside = [
+    Aside(quest_id: 3667, slot: Some(0), reason: "a step with no action"),
+    Aside(quest_id: 5868, slot: None, reason: "no spawn row of Creature2 26072"),
+  ]
+  let baseline =
+    Measured(
+      ..past_the_landing(
+        level: 3,
+        last_quest: 3741,
+        after_landing: 5,
+        ended: Finished,
+      ),
+      set_aside: aside,
+    )
+  // The line holds the list in the eighth column and reads back as it was written, in order.
+  assert bot_measure.parse_baseline(bot_measure.baseline_line(baseline) <> "\n")
+    == Ok([baseline])
+    as "the eighth column round-trips, quest, slot and reason of each, in order"
+  let reversed = Measured(..baseline, set_aside: list.reverse(aside))
+  assert bot_measure.parse_baseline(bot_measure.baseline_line(reversed) <> "\n")
+    == Ok([reversed])
+    as "the order is kept"
+  assert bot_measure.parse_baseline(
+      "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\n",
+    )
+    == Error(bot_measure.BadLine(
+      "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5",
+    ))
+    as "a line of the old seven columns is refused"
+  let cases = [
+    #(
+      Measured(..baseline, set_aside: [
+        Aside(quest_id: 3480, slot: None, reason: "stuck"),
+      ]),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, set_aside: [
+          Aside(quest_id: 3480, slot: None, reason: "stuck"),
+        ]),
+      )),
+      "the same checkpoints and quests with another list",
+    ),
+    #(
+      Measured(..baseline, set_aside: []),
+      Error(bot_measure.Changed(
+        baseline:,
+        measured: Measured(..baseline, set_aside: []),
+      )),
+      "the same checkpoints and quests with no quest set aside",
+    ),
+    #(
+      Measured(..baseline, after_landing: 4),
+      Error(bot_measure.Regression(
+        baseline:,
+        measured: Measured(..baseline, after_landing: 4),
+      )),
+      "fewer quests with the same list",
+    ),
+    #(
+      Measured(..baseline, after_landing: 4, set_aside: []),
+      Error(bot_measure.Regression(
+        baseline:,
+        measured: Measured(..baseline, after_landing: 4, set_aside: []),
+      )),
+      "fewer quests whatever the list",
+    ),
+    #(
+      Measured(..baseline, after_landing: 6, set_aside: []),
+      Error(bot_measure.Gain(
+        baseline:,
+        measured: Measured(..baseline, after_landing: 6, set_aside: []),
+      )),
+      "more quests whatever the list",
+    ),
+    #(baseline, Ok(Nil), "the same quests and the same list"),
+  ]
+  list.each(cases, fn(row) {
+    let #(measured, expected, why) = row
+    assert bot_measure.compare_row(baseline:, measured:) == expected as why
+  })
+  let gain = Measured(..baseline, after_landing: 6, set_aside: aside)
+  let text =
+    bot_measure.describe_mismatch(bot_measure.Gain(baseline:, measured: gain))
+  assert string.contains(
+    text,
+    "\t3\t3741\t6\t3667:0:a step with no action | 5868:-:no spawn row of Creature2 26072",
+  )
+    as { "the line to record holds the new column: " <> text }
 }
 
 pub fn the_levels_and_the_last_quest_come_from_the_frames_test() -> Nil {

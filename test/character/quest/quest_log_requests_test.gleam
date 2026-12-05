@@ -60,6 +60,7 @@ import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
+import shared/quest/prerequisite_support
 import support/character_intent_support
 import support/character_tables
 import support/facts_support
@@ -580,7 +581,19 @@ fn talked_to_walker_again(
   rows rows: List(QuestRow),
   logged logged: set.Set(String),
 ) -> interaction.Taken {
-  let held = quest_request_support.asker(log: rows)
+  talked_to_walker_as(
+    tables:,
+    held: quest_request_support.asker(log: rows),
+    logged:,
+  )
+}
+
+/// `talked_to_walker` for this asker, who may hold items.
+fn talked_to_walker_as(
+  tables tables: table_store.Tables,
+  held held: Asker,
+  logged logged: set.Set(String),
+) -> interaction.Taken {
   let assert Ok(body) =
     interaction_request.encode(InteractionRequest(unit_id: 40, kind: 37))
     as "a unit id and a 7-bit kind fit the message"
@@ -669,6 +682,44 @@ pub fn giver_dialog_opens_only_for_a_creature_with_a_quest_to_show_test() -> Nil
     assert_nothing_offered(
       talked_to_walker(tables:, rows: [done]),
       what: "a given quest with flags 0x800, which is acceptable",
+    )
+  }
+  // A quest that needs an item (check 7, `giver_checks` 0xffff_dfff includes bit 5) is
+  // refused while the player holds none in the counted places (equipped 0, bags 1, 8 and
+  // 9; mask 0x303 of `0x1403ac840`), and the bank (2) does not count.
+  {
+    use tables <- fixture_tables.changed(table: "Quest2", id: 10_528, with: [
+      #("preq_item", Integer(4861)),
+    ])
+    let walker_holding = fn(items) {
+      talked_to_walker_as(
+        tables:,
+        held: Asker(
+          ..quest_request_support.asker(log: [done]),
+          checker: prerequisite_support.checker(
+            items:,
+            book: [],
+            world_difficulty: 0,
+          ),
+        ),
+        logged: set.new(),
+      )
+    }
+    assert_nothing_offered(
+      walker_holding([]),
+      what: "a giver whose only quest needs an item the player does not hold",
+    )
+    assert_nothing_offered(
+      walker_holding([#(4861, 2)]),
+      what: "a giver whose item the player holds only in the bank (location 2)",
+    )
+    assert_opens(
+      walker_holding([#(4861, 0)]),
+      what: "a giver whose item the player holds at location 0",
+    )
+    assert_opens(
+      walker_holding([#(4861, 1)]),
+      what: "a giver whose item the player holds in a bag (location 1)",
     )
   }
   // Flags 1 on a received quest marks QuestReward (11) once the player may accept it.

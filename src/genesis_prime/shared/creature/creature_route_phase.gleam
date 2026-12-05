@@ -1,12 +1,11 @@
 //// Where in its route a creature is, as numbers of the map's clock: the route's own elapsed time of a
-//// creature that walks it, the time offset a kind 5 carries, and the one-way restart. The client walks a
+//// creature that walks it and the time offset a kind 5 carries. The client walks a
 //// unit from one command (`movement_command.kind_5.timing`), so the server keeps no position: a
 //// `Routed` path holds `base_ms` and `cycles`, and every place and every frame is computed from them.
 ////
 //// ```
 //// created at now ─▶ created(route, start_elapsed, clock_origin, now) ─▶ #(base_ms, cycles)
 //// a frame at now ─▶ time_offset(route, base_ms, cycles, now) ─▶ the 32-bit ms of the kind 5
-//// a one-way route's timer ─▶ restarted(route, base_ms, cycles, handled) ─▶ cycles, due_ms ─▶ the next deadline
 //// ```
 ////
 //// - **`base_ms`** is the monotonic time at which the route's own elapsed time was 0 for cycle 0. It can lie
@@ -16,11 +15,12 @@
 ////   `base_ms` and the wire offset is the elapsed time reduced by the period, in floating point from the
 ////   exact integer elapsed time, so it does not drift with uptime (a period is not a whole millisecond
 ////   in 3,601 of 3,617 routes). The client keeps the offset and its own clock from there.
-//// - **A one-way route** ends and the client holds its last node, so the server restarts it from its start
-////   with one timer (the decision for 193 spawns): each pass is `cycle'` = the pass or 1 second, whichever
-////   is longer, `cycles` counts the passes, `started_ms` is rounded once from that count (no rounding
-////   accumulates), and the wire offset is the elapsed time in the pass, capped at `cycle'` (any
-////   offset from the pass's length is the held end node).
+//// - **A one-way route** ends and the client holds its last node. The book builds none (an open one-way route of the
+////   data walks back and forth and a closed one walks round, `creature_route_book.walked_mode`), so the creature
+////   never restarts a pass; the sampler still walks the modes that end, and the notice and rejoin rules read a pass
+////   as `cycle'` = the pass or 1 second, whichever is longer, with `cycles` counting the passes, `started_ms` rounded
+////   once from that count (no rounding accumulates), and the wire offset the elapsed time in the pass, capped at
+////   `cycle'` (any offset from the pass's length is the held end node).
 
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import gleam/float
@@ -28,10 +28,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// The shortest pass of a one-way route that restarts: a pass under a second restarts once a second.
+/// The shortest pass of a one-way route as the notice and rejoin rules count it: a pass under a second is a second.
 const shortest_pass_ms = 1000.0
 
-/// The length in milliseconds of one pass of a one-way route as the restart counts it (at least a
+/// The length in milliseconds of one pass of a one-way route as the notice and rejoin rules count it (at least a
 /// second), or none for a route that repeats by itself.
 pub fn pass_ms(route route: Route) -> Option(Float) {
   case creature_route.cycle_ms(route:) {
@@ -67,29 +67,15 @@ pub fn elapsed_ms(
 /// spawn's node, which the route's timeline reaches `start_elapsed_ms` after its start: the route's
 /// time at the map clock's origin is that, so the creature is where a continuous run of the map would
 /// put it (the same after an idle retirement, a kill and a crash). A one-way route's passes done by
-/// `now_ms` are counted. A spawn on the terminal node of a one-way route (its start elapsed time is a whole
-/// pass) would restart at once, so it starts at the route's start instead.
+/// `now_ms` are counted.
 pub fn created(
   route route: Route,
   start_elapsed_ms start_elapsed_ms: Float,
   clock_origin_ms clock_origin_ms: Int,
   now_ms now_ms: Int,
 ) -> #(Int, Int) {
-  let base_ms = base_ms_of(route:, start_elapsed_ms:, clock_origin_ms:)
+  let base_ms = clock_origin_ms - float.round(start_elapsed_ms)
   #(base_ms, cycles_at(route:, base_ms:, now_ms:))
-}
-
-fn base_ms_of(
-  route route: Route,
-  start_elapsed_ms start_elapsed_ms: Float,
-  clock_origin_ms clock_origin_ms: Int,
-) -> Int {
-  // Half a millisecond under the pass covers the rounding of the last node's arrival time.
-  let start = case creature_route.cycle_ms(route:) {
-    Some(cycle) if start_elapsed_ms >=. cycle -. 0.5 -> 0.0
-    Some(_) | None -> start_elapsed_ms
-  }
-  clock_origin_ms - float.round(start)
 }
 
 /// The passes of a one-way route done by monotonic time `now_ms` when its walk started at `base_ms` (0 for a route
@@ -129,8 +115,7 @@ pub fn time_offset(
   }
 }
 
-/// The monotonic time a one-way route's current pass ends at, when its restart is due, or none for a route
-/// that repeats by itself.
+/// The monotonic time a one-way route's current pass ends at, or none for a route that repeats by itself.
 pub fn restart_due_ms(
   route route: Route,
   base_ms base_ms: Int,
@@ -143,25 +128,6 @@ pub fn restart_due_ms(
         + float.truncate(float.ceiling(pass)),
       )
     None -> None
-  }
-}
-
-/// The passes done after the restart handled at `handled_ms`, which may fire late and by several passes:
-/// the passes counted so far plus the whole passes since the current one began, at least one, so the
-/// next deadline is after `handled_ms`.
-pub fn restarted(
-  route route: Route,
-  base_ms base_ms: Int,
-  cycles cycles: Int,
-  handled_ms handled_ms: Int,
-) -> Int {
-  case pass_ms(route:) {
-    None -> cycles
-    Some(pass) -> {
-      let since =
-        int.to_float(handled_ms - started_ms(route:, base_ms:, cycles:))
-      cycles + int.max(1, float.truncate(float.floor(since /. pass)))
-    }
   }
 }
 

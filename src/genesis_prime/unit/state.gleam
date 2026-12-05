@@ -132,6 +132,10 @@ pub type State {
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
     held_move: Option(character_message.Move),
+    /// Whether the character holds a bind point: the start's, and true from the character's
+    /// `BindHeld` on. The cast reads it, since the Recall frame's button is shown, and so the
+    /// Recall Ability item pressed, only with one (`lua.RecallFrame.RefreshDefaultCommand`).
+    bind_held: Bool,
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
@@ -216,6 +220,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     hidden: start.hidden,
     departing: None,
     held_move: None,
+    bind_held: start.bind_held,
     stage: Entering(held: [], life: []),
   )
 }

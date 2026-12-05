@@ -13,6 +13,7 @@
 //// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
 
 import bots/fight_plan.{Plan, Press}
+import genesis_prime/shared/spell/recall_spells
 import gleam/list
 import support/spell_tables
 import tools/owned_test
@@ -222,6 +223,31 @@ pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failur
     )
     == Error(fight_plan.UnknownBase(bag_index: 1, spell4_base_id: 12_345))
     as "a base with no plan is no ability of the script's limit: a stop would rest on no row"
+}
+
+/// The Recall Ability item (Spell4Base 7575, `recall_spells.recall_item_base`) sits in the
+/// ability bag after the innate since the Recall frame's button presses it; it is no combat
+/// ability, so the plan skips it and keeps the server's bag indices, which shift by one for
+/// the abilities after it.
+pub fn the_recall_item_in_the_bag_is_no_ability_the_plan_chooses_from_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plain = planned(class: "Warrior", aggro: 10.0)
+  let with_recall =
+    list.index_map(
+      [recall_spells.recall_item_base, 18_309, 37_968, 38_017],
+      fn(base, index) { #(index, base) },
+    )
+  let assert Ok(shifted) =
+    fight_plan.plan(bag: with_recall, rows: rows(aggro: 10.0))
+    as "a bag with the recall item at slot 0 has a plan"
+  assert shifted.killer.spell4_base_id == plain.killer.spell4_base_id
+    as "the same killer"
+  assert shifted.killer.bag_index == plain.killer.bag_index + 1
+    as "the killer's slot is the server's, one further on"
+  assert shifted.interrupter.spell4_base_id == plain.interrupter.spell4_base_id
+    as "the same interrupter"
+  assert shifted.interrupter.bag_index == plain.interrupter.bag_index + 1
+    as "the interrupter's slot is the server's, one further on"
 }
 
 pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_stun_test() -> Nil {

@@ -1,6 +1,6 @@
 {
   "nMaxHealth": 1514,
-  "nTime": 1796421037,
+  "nTime": 1796462958,
   "strName": "Grozim Vroc",
   "tPos": {
     "y": -719.0460205078125,
@@ -17,13 +17,13 @@
   ],
   "bModelLoaded": true,
   "bControlled": true,
-  "nPolls": 15,
+  "nPolls": 14,
   "nHealth": 1514,
   "bCharacterLoaded": true,
   "bPlayerUnit": true,
   "bReported": true,
   "nLevel": 6,
-  "nReportedAt": 1796421037,
+  "nReportedAt": 1796462958,
   "tAddonErrors": {},
   "bDead": false,
   "tLuaErrorEvents": {},

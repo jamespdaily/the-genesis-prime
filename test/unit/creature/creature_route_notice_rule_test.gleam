@@ -2,7 +2,7 @@
 //// (`genesis_prime/unit/creature/creature_fight` through `creature.step`): the entry each eligible player has, the
 //// one timer at the earliest, and the check after every step. Expected values come from these places.
 //// - The route: a loop of 100 along x at 10 units a second (mode 2) with the creature's clock starting at 0, so it
-////   is at x = 0.01 t; a one-way route is the same leg with a pass of 10 s. A player at x = 50.255 is within the
+////   is at x = 0.01 t. A player at x = 50.255 is within the
 ////   aggro range 10 from x = 40.255, at 4,026 ms (`creature_route_notice_test`: the 1 ms scan of `drawn_at`); one
 ////   at x = 80.255 at 7,026 ms; a loop's next entry is a period (10,000 ms) later.
 //// - The notice has no client rule: the range is the project's own choice (aggro 10, three dimensions, inclusive,
@@ -500,53 +500,6 @@ pub fn withdrew_or_unseen_of_another_player_at_the_due_millisecond_still_strikes
         name <> " of the other player at the entry: the still player is struck"
       }
   })
-}
-
-pub fn a_still_player_at_a_one_way_start_node_is_struck_at_the_restart_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A one-way route of 10 s over 100: the walk ends at x = 100 and the next pass starts at x = 0 at 10,000 ms. A
-  // player 8 behind the start node is never within 10 of the walk, which is at 30 when it is noticed.
-  let book =
-    route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
-    ])
-  let #(state, begun) =
-    started(
-      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
-      book: Some(book),
-      viewers: [1],
-    )
-  let #(state, noticed) =
-    route_support.tell(
-      state:,
-      at_ms: 3000,
-      message: route_support.approached(
-        number: 1,
-        place: route_support.at(-8.0),
-        seq: 1,
-      ),
-    )
-  assert !route_support.fights(state:)
-    && creature.notice_armed(state:) == None
-    && !list.contains(route_support.running(steps: [begun, noticed]), -1)
-    as "within the pass no entry is held: the end of the pass is not searched and the player is not in range"
-  let #(state, restarted) =
-    route_support.fire(state:, at_ms: 10_000, timer: TimerId(0))
-  assert route_support.fights(state:)
-    && list.contains(
-      route_support.notice_news(taken: restarted),
-      "0x908(10, 1)",
-    )
-    as "at the restart the creature stands at the start node and the player is within range: struck at that step"
-  assert !list.contains(
-      route_support.running(steps: [begun, noticed, restarted]),
-      0,
-    )
-    && !list.contains(
-      route_support.running(steps: [begun, noticed, restarted]),
-      -1,
-    )
-    as "the fight leaves no route timer and no notice timer running"
 }
 
 pub fn a_speed_change_on_a_routed_path_changes_nothing_and_arms_nothing_test() -> Nil {

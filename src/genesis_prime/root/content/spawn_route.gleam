@@ -139,6 +139,16 @@ fn refusal_of(refused: creature_route_book.Refusal) -> Refusal {
           None -> "the spawn has no place or the spline no travelled node"
         },
       )
+    creature_route_book.ModeNotWalked(spawn_id:, spline_id:, mode:) ->
+      Refusal(
+        table:,
+        row: RowId(spawn_id),
+        rule: "its spline "
+          <> int.to_string(spline_id)
+          <> " is walked in mode "
+          <> int.to_string(mode)
+          <> ", which the server does not walk (9 to 15)",
+      )
     creature_route_book.Unusable(spawn_id:, spline_id:, refusal:) ->
       Refusal(
         table:,

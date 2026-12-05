@@ -14,10 +14,13 @@
 ////
 //// - **A base's tiers** are its Spell4 rows by `spell4BaseIdBaseSpell` and `tierIndex`, tiers 1
 ////   to 9: the client's writer sends tiers below 10 only (`opcode.0xb1`).
-//// - **The bases** are every base the book can hold: the ability of each SpellLevel row (the
-////   client's own source, `IsAbilityAvailable` `0x1403bb040`), each class's first innate, and
-////   the alternate each tier row of those names (`Spell4.spell4IdMechanicAlternateSpell`). A base
-////   outside them has no tier data: `highest` says `Error`, never one tier.
+//// - **The bases** are every base the book can hold except the Recall Ability item: the ability
+////   of each SpellLevel row (the client's own source, `IsAbilityAvailable` `0x1403bb040`), each
+////   class's first innate, and the alternate each tier row of those names
+////   (`Spell4.spell4IdMechanicAlternateSpell`). A base outside them has no tier data: `highest`
+////   says `Error`, never one tier. The item (`recall_spells.recall_item_base`) is one such base:
+////   it has one tier, and the client's save sends a tier change only for an ability whose edited
+////   tier differs from the book's (`opcode.0xb1`), so a stock client never names it.
 //// - **A tier with no row** cannot be bought and costs 0 when crossed: the client's book walks
 ////   tiers 1 to the highest and stores each cost from `0x1407a1440`, which gives 0 for a tier
 ////   with no spell, and `UpdateSpellTier` takes a higher tier only when its spell exists

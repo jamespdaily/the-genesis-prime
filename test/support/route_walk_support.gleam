@@ -31,6 +31,7 @@ import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book.{
   type RouteKey, RouteKey, SpawnRoute,
 }
+import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/creature/creature.{type State, Settings}
@@ -38,6 +39,7 @@ import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/sight/frames
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
@@ -175,6 +177,49 @@ pub fn route_of(
   spawn spawn: Int,
 ) -> creature_route.Route {
   creature_route_book.found(key: key_of(content:, spawn:)).0
+}
+
+/// The server's place, as a vector, of the creature of `key`'s route at monotonic time `now_ms`: a creature created at
+/// time 0 standing on its spawn's node (`creature_route_phase.created`), its place the path's (`creature_path.routed_at`
+/// and `place_at`), so a one-way route's pass count and a loop's wrap are in it.
+pub fn walked_place(key key: RouteKey) -> fn(Int) -> creature_route.Vector {
+  let #(route, _) = creature_route_book.found(key:)
+  let #(base_ms, _) =
+    creature_route_phase.created(
+      route:,
+      start_elapsed_ms: creature_route_book.start_elapsed_ms(key:),
+      clock_origin_ms: 0,
+      now_ms: 0,
+    )
+  let home = at(0.0)
+  fn(now_ms) {
+    let place =
+      creature_path.place_at(
+        path: creature_path.routed_at(key:, home:, base_ms:, now_ms:),
+        now_ms:,
+      )
+    #(start_place.x(place), start_place.y(place), start_place.z(place))
+  }
+}
+
+/// The largest distance between consecutive places `place_at` gives, taken `step_ms` apart from time 0 to `until_ms`.
+pub fn biggest_step(
+  place_at place_at: fn(Int) -> creature_route.Vector,
+  step_ms step_ms: Int,
+  until_ms until_ms: Int,
+) -> Float {
+  let #(_, biggest) =
+    int.range(
+      from: 1,
+      to: until_ms / step_ms + 1,
+      with: #(place_at(0), 0.0),
+      run: fn(so_far, count) {
+        let #(before, biggest) = so_far
+        let now = place_at(count * step_ms)
+        #(now, float.max(biggest, creature_route.distance(before, now)))
+      },
+    )
+  biggest
 }
 
 fn node(

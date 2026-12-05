@@ -277,7 +277,8 @@ pub type Activations {
     /// it no bind (`interaction.kind_4.offer`).
     bind_points: Dict(Int, BindPoint),
     /// The Spell4 of each Stuck window recall button (GameFormula 971, 972 and 994's
-    /// dataint0), planned among `spells` (`recall_spells`).
+    /// dataint0) and of the Recall Ability item (GameFormula 777's), planned among `spells`
+    /// (`recall_spells`).
     recalls: Recalls,
   )
 }
@@ -326,6 +327,17 @@ pub fn recall_spell(
   action action: RecallAction,
 ) -> Result(Int, Nil) {
   recall_spells.of_action(recalls: activations.recalls, action:)
+}
+
+/// The plan of the Recall Ability item's spell, which a press of the item's bag slot casts
+/// (`recall_spells.item_formula`), or `Error(Nil)` for one the plans do not hold.
+pub fn recall_item_spell(
+  activations activations: Activations,
+) -> Result(Spell, Nil) {
+  case planned_of(activations:, spell4_id: activations.recalls.item) {
+    Ok(Planned(spell:, ..)) -> Ok(spell)
+    Ok(NoSpell4Row) | Ok(CannotBePlanned(..)) | Error(Nil) -> Error(Nil)
+  }
 }
 
 /// The activations the tables' load built.

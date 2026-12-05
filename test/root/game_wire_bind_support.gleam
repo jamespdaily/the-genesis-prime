@@ -53,6 +53,8 @@ pub type Bound {
     character: Int,
     /// The unit of the terminal the click named.
     terminal_id: Int,
+    /// The frames read at entry: the burst and what settled after it.
+    entered: List(Frame),
     /// The frames read when the click started the bind's cast.
     started_cast: List(Frame),
     /// The 0x07FD of that cast.
@@ -183,6 +185,7 @@ pub fn bind_at_the_terminal(time time: driven_time.Time) -> Bound {
     game:,
     character:,
     terminal_id:,
+    entered: list.append(entry, settled),
     started_cast:,
     confirmed:,
     bound:,

@@ -121,6 +121,7 @@ import genesis_prime/data/message/spell_threshold_index.{
 import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
+import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{type UnitCombatState}
@@ -215,6 +216,7 @@ pub type ServerMessage {
   ItemsSwapped(message: ItemsSwapped)
   ItemActionFailed(message: ItemActionFailed)
   AbilityTiers(message: AbilityTiers)
+  SpellUpdate(message: SpellUpdate)
   ActionSetAmps(message: ActionSetAmps)
   AbilityPoints(message: AbilityPoints)
   ActionSet(message: ActionSet)
@@ -453,6 +455,7 @@ pub fn decode(
     0x056A ->
       decoded(body, message_id, item_action_failed.decode, ItemActionFailed)
     0x01A0 -> decoded(body, message_id, ability_tiers.decode, AbilityTiers)
+    0x017B -> decoded(body, message_id, spell_update.decode, SpellUpdate)
     0x01A3 -> decoded(body, message_id, action_set_amps.decode, ActionSetAmps)
     0x0169 -> decoded(body, message_id, ability_points.decode, AbilityPoints)
     0x019D -> decoded(body, message_id, action_set.decode, ActionSet)
@@ -634,6 +637,7 @@ pub fn name(message: ServerMessage) -> String {
     ItemsSwapped(..) -> "items_swapped"
     ItemActionFailed(..) -> "item_action_failed"
     AbilityTiers(..) -> "ability_tiers"
+    SpellUpdate(..) -> "spell_update"
     ActionSetAmps(..) -> "action_set_amps"
     AbilityPoints(..) -> "ability_points"
     ActionSet(..) -> "action_set"

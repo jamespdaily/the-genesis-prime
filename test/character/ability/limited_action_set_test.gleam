@@ -48,6 +48,7 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_tier
 import gleam/float
 import gleam/int
@@ -634,6 +635,11 @@ pub fn a_save_the_server_refuses_gets_the_clients_result_and_changes_nothing_tes
       refuse(
         "a Medic ability (Spell4Base 26038)",
         a_with(slot: 0, id: 26_038),
+        18,
+      ),
+      refuse(
+        "the Recall Ability item (Spell4Base 7575, Spell4SpellTypes 4), which the book holds but which the client's own check (0x1404aacb0) refuses in slots 0 to 7 as no Class - Ability spell",
+        a_with(slot: 0, id: 7575),
         18,
       ),
       refuse("an id no row has", a_with(slot: 0, id: 99_999_999), 18),
@@ -1223,6 +1229,16 @@ pub fn amp_ids_in_a_save_are_judged_with_the_bar_and_the_tiers_as_one_answer_tes
     as "nothing is dropped, so nothing is logged"
 }
 
+/// The book without the Recall Ability item, which the client lists in the book but neither
+/// puts on the bar (its Spell4Base 7575 is Spell4SpellTypes 4, not 5) nor lets a player tier:
+/// the client sends a tier change only for an ability whose edited tier differs from the
+/// book's (opcode.0xb1), and 7575 has no tier above 1, so a stock client never names it.
+fn without_the_recall_item(
+  book book: List(Spell4BaseId),
+) -> List(Spell4BaseId) {
+  list.filter(book, fn(base) { base.value != recall_spells.recall_item_base })
+}
+
 /// The points a level gives: 1 a level from level 10 (`XpPerLevel.abilityPointsPerLevel`).
 fn points_of_level(level level: Int) -> Int {
   level - 9
@@ -1269,7 +1285,8 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
     )
   qcheck.given(qcheck.tuple2(qcheck.bounded_int(10, 50), saves), fn(drawn) {
     let #(level, saves) = drawn
-    let book = support.player(tables:, level:).book
+    let book =
+      without_the_recall_item(book: support.player(tables:, level:).book)
     let book_size = list.length(book)
     list.fold(saves, limited_action_set.none(), fn(saved, changes) {
       let named =
@@ -1480,7 +1497,12 @@ pub fn every_ability_the_book_offers_the_bar_is_a_class_ability_of_its_own_class
   let tables = client_tables.shared()
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
-    let book = ability_book.book(tables:, loadout: held, level: 50)
+    let book =
+      without_the_recall_item(book: ability_book.book(
+        tables:,
+        loadout: held,
+        level: 50,
+      ))
     let innate = case held.innate {
       Some(innate) -> [innate.active_base]
       None -> []
@@ -1536,7 +1558,12 @@ pub fn every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_a
   let tiers = spell_tier.tiers(tables:)
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
-    let book = ability_book.book(tables:, loadout: held, level: 50)
+    let book =
+      without_the_recall_item(book: ability_book.book(
+        tables:,
+        loadout: held,
+        level: 50,
+      ))
     // An alternate shows the tier of the ability that names it, so no book may hold two
     // abilities that name one alternate: the client keeps one book entry for it. Five
     // alternates are named by several bases today, and only one of those is in any book

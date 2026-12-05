@@ -1,13 +1,15 @@
 //// A creature that walks its spawn's route (`genesis_prime/shared/creature/creature_route`) as the creature's
-//// rule runs it: where it starts, what its viewers are first sent and the one deadline of a one-way route.
-//// Expected values come from these places.
+//// rule runs it: where it starts, what its viewers are first sent and that it arms no timer. Expected values come
+//// from these places.
 //// - The client's kind 5 (`movement_command.kind_5.timing`, `.fields`, `.late_start`): a unit walks
-////   `(now - command time + time offset) x 0.001 x rate` along the route, and a one-way mode holds the end, so the
-////   server's `place_at` and each frame agree by the client model `route_support.client_x`, written for the test from that
-////   formula over the route's own sampler.
-//// - The Design's section 3 (the effective phase, the wire offset, the one-way restart): the route's clock at the
-////   map clock's origin is the spawn's node's arrival; a one-way pass is at least 1 second; the offset of a loop is
-////   the elapsed time reduced by the period.
+////   `(now - command time + time offset) x 0.001 x rate` along the route, so the server's `place_at` and each frame
+////   agree by the client model `route_support.client_x`, written for the test from that formula over the route's own
+////   sampler.
+//// - The Design's section 3 (the effective phase, the wire offset): the route's clock at the map clock's origin is
+////   the spawn's node's arrival; the offset of a loop is the elapsed time reduced by the period.
+//// - The walked mode of a one-way row (`creature_route_book.walked_mode`, the server's own choice [guess], Jim,
+////   2026-12-05): an open one-way route walks back and forth and a closed one walks round, so no route ends and the
+////   creature arms no timer.
 
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/relayed_movement
@@ -19,7 +21,7 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, CreatureStart, OwnEvent, ServiceTimerFired, Started,
+  type QuietServiceStep, CreatureStart, OwnEvent, Started,
 }
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
@@ -68,20 +70,6 @@ fn started(
   at_ms at_ms: Int,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
   creature.step(state, support.input_at_ms(ms: at_ms, event: OwnEvent(Started)))
-}
-
-/// The route's timer fires at `at_ms`.
-fn fired(
-  state state: State,
-  at_ms at_ms: Int,
-) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  creature.step(
-    state,
-    support.input_at_ms(
-      ms: at_ms,
-      event: OwnEvent(ServiceTimerFired(timer: creature.route_timer)),
-    ),
-  )
 }
 
 /// Where the creature's own rule puts it at `now_ms`.
@@ -167,25 +155,31 @@ pub fn a_creature_is_created_at_the_effective_phase_through_retirement_respawn_a
         }
     })
   })
-  // A one-way route created 3 s before its pass ends arms its timer for exactly the 3 s left, and the restart
-  // after it for a whole pass.
-  let one_way =
+  // A closed one-way route (a leg of 0.5 at 0.05 units a second: its first and last node are 0.5 apart, under 1) is
+  // walked round as a loop. Created 3 s before its pass of 10 s ends it arms no timer, sends the loop's mode 2 and
+  // does not hold at the end: the pass that ends at 25,000 starts again in the same place.
+  let closed =
     route_support.installed([
-      route_support.plain(spawn: 1, mode: 0, speed: 10.0),
+      route_support.Planted(
+        ..route_support.plain(spawn: 1, mode: 0, speed: 0.05),
+        length: 0.5,
+      ),
     ])
   let #(state, first) =
-    started(state: routed(book: one_way, x: 0.0, origin: 5000), at_ms: 22_000)
-  assert route_support.timer_lines(taken: first)
-    == ["cancel 0", "start 0 after 3000"]
-    as "the route's timer is armed for the 3 s that are left of the pass"
-  let #(state, restarted) = fired(state:, at_ms: 25_000)
-  assert route_support.timer_lines(taken: restarted)
-    == ["cancel 0", "start 0 after 10000"]
-    as "the restart arms the next pass in full"
-  assert creature_news_support.said_to_the_map(restarted) == ["0x638 to all"]
-    as "the restart tells the viewers the route again"
+    started(state: routed(book: closed, x: 0.0, origin: 5000), at_ms: 22_000)
+  assert route_support.timer_lines(taken: first) == []
+    as "a closed one-way route is walked as a loop and arms no timer"
+  assert route_support.kind_5_at(
+      path: route_support.path_of(state:),
+      now_ms: 22_000,
+    ).1.mode
+    == 2
+    as "its kind 5 carries the loop's mode 2"
+  assert near(server_x(state:, now_ms: 22_000), 0.35, 0.001)
+    as "7 s into a pass of 10 s it is 0.35 along"
   assert near(server_x(state:, now_ms: 25_000), 0.0, 0.001)
-    as "the restarted creature stands at the route's start"
+    && near(server_x(state:, now_ms: 26_000), 0.05, 0.001)
+    as "at the pass's end it is at the start and walks on, with no hold and no restart to wait for"
 }
 
 /// The route of this mode at this speed over a leg of `length`, the creature of spawn 1 standing at `x` and
@@ -196,157 +190,6 @@ fn started_on(
   at_ms at_ms: Int,
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
   started(state: routed(book:, x:, origin: 0), at_ms:)
-}
-
-pub fn one_way_pictures_encode_the_end_hold_until_the_restart_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A pass of 300 ms (a leg of 3 at 10 units a second); the restart floor makes the pass 1,000 ms.
-  let book =
-    route_support.installed([
-      route_support.Planted(
-        ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
-        length: 3.0,
-      ),
-    ])
-  let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
-  assert route_support.timer_lines(taken: first)
-    == ["cancel 0", "start 0 after 1000"]
-    as "the one deadline is the end of the floored pass"
-  let before = route_support.path_of(state:)
-  // A picture built at 1,020, after the walk ended and before the restart is handled: 1,000 is past the 300 ms
-  // pass, so the client holds the end node (not a start 20 ms into a new pass).
-  assert route_support.kind_5_at(path: before, now_ms: 1020).1.time_offset
-    == 1000
-    as "the offset is the pass, at most, not the 20 ms since the pass's end"
-  assert near(
-    route_support.client_x(book:, path: before, built_ms: 1020, client_ms: 1020),
-    3.0,
-    0.001,
-  )
-    as "the client holds the end node"
-  assert near(server_x(state:, now_ms: 1020), 3.0, 0.001)
-    as "and so does the server"
-  // An existing viewer 10 ms later, on its own clock, and the server agree.
-  assert near(
-      route_support.client_x(
-        book:,
-        path: before,
-        built_ms: 1020,
-        client_ms: 1030,
-      ),
-      3.0,
-      0.001,
-    )
-    && near(server_x(state:, now_ms: 1030), 3.0, 0.001)
-    as "an existing viewer is at the end node on both sides"
-  // The restart handled at 1,040: 40 ms into the new pass for every viewer.
-  let #(state, restarted) = fired(state:, at_ms: 1040)
-  assert route_support.timer_lines(taken: restarted)
-    == ["cancel 0", "start 0 after 960"]
-    as "the next end is 2,000"
-  let after = route_support.path_of(state:)
-  assert route_support.kind_5_at(path: after, now_ms: 1040).1.time_offset == 40
-    as "after the restart the frame encodes 40"
-  assert near(
-      route_support.client_x(
-        book:,
-        path: after,
-        built_ms: 1040,
-        client_ms: 1040,
-      ),
-      0.4,
-      0.001,
-    )
-    && near(server_x(state:, now_ms: 1040), 0.4, 0.001)
-    as "client and server agree at 1,040"
-  assert near(
-      route_support.client_x(
-        book:,
-        path: after,
-        built_ms: 1040,
-        client_ms: 1100,
-      ),
-      1.0,
-      0.001,
-    )
-    && near(server_x(state:, now_ms: 1100), 1.0, 0.001)
-    as "and at 1,100"
-  // A restart handled several passes late: 3,450 with the first pass started at 0.
-  let #(late, _) = started_on(book:, x: 0.0, at_ms: 0)
-  let #(late, late_step) = fired(state: late, at_ms: 3450)
-  assert route_support.timer_lines(taken: late_step)
-    == ["cancel 0", "start 0 after 550"]
-    as "the timer is armed for the 550 ms to 4,000, not a deadline in the past"
-  let assert creature_path.Routed(cycles: 3, ..) as late_path =
-    route_support.path_of(state: late)
-    as "three whole passes are counted"
-  assert route_support.kind_5_at(path: late_path, now_ms: 3450).1.time_offset
-    == 450
-    as "started at 3,000, the frame encodes 450"
-  // A mode 0 and a mode 3 route at 0, mid-pass and past the end.
-  let backward =
-    route_support.installed([
-      route_support.Planted(
-        ..route_support.plain(spawn: 1, mode: 3, speed: 10.0),
-        length: 3.0,
-      ),
-    ])
-  list.each(
-    [
-      #("mode 0", book, 0.0, [#(0, 0, 0.0), #(150, 150, 1.5), #(600, 600, 3.0)]),
-      #("mode 3", backward, 3.0, [
-        #(0, 0, 3.0),
-        #(150, 150, 1.5),
-        #(600, 600, 0.0),
-      ]),
-    ],
-    fn(row) {
-      let #(name, row_book, x, times) = row
-      let #(state, _) = started_on(book: row_book, x:, at_ms: 0)
-      list.each(times, fn(time) {
-        let #(now_ms, offset, expected) = time
-        let label = name <> " at " <> int.to_string(now_ms)
-        assert route_support.kind_5_at(
-            path: route_support.path_of(state:),
-            now_ms:,
-          ).1.time_offset
-          == offset
-          as { label <> ": the offset" }
-        assert near(
-            route_support.client_x(
-              book: row_book,
-              path: route_support.path_of(state:),
-              built_ms: now_ms,
-              client_ms: now_ms,
-            ),
-            expected,
-            0.001,
-          )
-          && near(server_x(state:, now_ms:), expected, 0.001)
-          as {
-            label
-            <> ": the client and the server put it at "
-            <> float.to_string(expected)
-          }
-      })
-    },
-  )
-  // A spawn on the terminal node of a one-way route starts at the route's start, and its restart is due after the
-  // whole pass.
-  let terminal_book =
-    route_support.installed([
-      route_support.Planted(
-        ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
-        length: 3.0,
-        stands: 3.0,
-      ),
-    ])
-  let #(state, terminal) = started_on(book: terminal_book, x: 3.0, at_ms: 0)
-  assert near(server_x(state:, now_ms: 0), 0.0, 0.001)
-    as "a spawn on the terminal node starts at the start of its route (a listed gap)"
-  assert route_support.timer_lines(taken: terminal)
-    == ["cancel 0", "start 0 after 1000"]
-    as "and its restart is due after a whole pass"
 }
 
 pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test() -> Nil {
@@ -393,6 +236,49 @@ pub fn loops_and_back_and_forth_encode_the_rounded_phase_and_arm_no_timer_test()
     ).1.time_offset
     == 5714
     as "the phase is rounded once"
+}
+
+/// A creature on an open route of data mode 0 (data mode 3) over a leg of 100 at speed 10 sends its viewers kind 5 mode 1
+/// (mode 4), whose offset is the back-and-forth phase, and starts no route timer: not at its creation, and not for a
+/// creation at the end of what was a pass (10 s), where it stands at the turn and walks back.
+pub fn an_open_one_way_creature_sends_the_walked_mode_and_arms_no_route_timer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([#(0, 1, 5340), #(3, 4, 15_340)], fn(row) {
+    let #(data_mode, walked_mode, offset) = row
+    let label = "data mode " <> int.to_string(data_mode)
+    let book =
+      route_support.installed([
+        route_support.plain(spawn: 1, mode: data_mode, speed: 10.0),
+      ])
+    let #(state, first) = started_on(book:, x: 0.0, at_ms: 0)
+    assert route_support.timer_lines(taken: first) == []
+      as { label <> ": its creation starts no route timer" }
+    let walk =
+      route_support.kind_5_at(
+        path: route_support.path_of(state:),
+        now_ms: 25_340,
+      ).1
+    assert walk.mode == walked_mode
+      as {
+        label
+        <> ": the kind 5 carries mode "
+        <> int.to_string(walked_mode)
+        <> ", it carries "
+        <> int.to_string(walk.mode)
+      }
+    assert walk.time_offset == offset
+      as {
+        label
+        <> ": the offset is the back-and-forth phase, the elapsed time reduced by the period"
+      }
+    let #(late, at_the_old_end) = started_on(book:, x: 0.0, at_ms: 10_000)
+    assert route_support.timer_lines(taken: at_the_old_end) == []
+      as { label <> ": a creation at the old pass end starts no route timer" }
+    assert near(server_x(state: late, now_ms: 10_000), 100.0, 0.001)
+      as { label <> ": at the old pass end it stands at the turn" }
+    assert near(server_x(state: late, now_ms: 10_100), 99.0, 0.001)
+      as { label <> ": and walks back, not to the start" }
+  })
 }
 
 pub fn a_mode_8_route_encodes_the_period_with_each_end_pause_once_test() -> Nil {
@@ -668,7 +554,7 @@ fn rows() -> List(Row) {
       ready_ms: 14_000,
     ),
     walk_row(
-      name: "a one-way route (mode 0) at its end node, past the pass and before the restart",
+      name: "an open one-way route (mode 0, walked back and forth) on its way back after a pass",
       planted: route_support.Planted(
         ..route_support.plain(spawn: 1, mode: 0, speed: 10.0),
         length: 3.0,

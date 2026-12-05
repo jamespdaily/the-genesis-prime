@@ -326,6 +326,12 @@ fn from_character(
           ])
         }
       })
+    unit_message.BindHeld(from:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          #(unit_state.State(..state, bind_held: True), [])
+        })
+      })
     unit_message.DepartureHeld(from:, move:) ->
       attached(state:, from:, then: fn() {
         while_alive(state:, then: fn() {

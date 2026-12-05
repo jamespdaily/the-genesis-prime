@@ -15,6 +15,7 @@ import genesis_prime/data/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/innate.{Passive}
+import genesis_prime/shared/spell/recall_spells
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -51,11 +52,14 @@ pub fn a_loadouts_bag_is_its_three_abilities_in_order_then_the_innate_and_the_ba
           <> " holds the three SpellLevel abilities alone"
         }
       assert ability_book.bag(loadout: held, level: 1)
-        == list.map(list.append(abilities, [innate_base]), Spell4BaseId)
+        == list.map(
+          list.append(abilities, [innate_base, recall_spells.recall_item_base]),
+          Spell4BaseId,
+        )
         as {
           "0x14077dfa0: class "
           <> int.to_string(class_id)
-          <> "'s bag is its three abilities, then the innate's Spell4Base at index 3"
+          <> "'s bag is its three abilities, then the innate's Spell4Base at index 3 and the Recall Ability item after it"
         }
     })
   })

@@ -137,8 +137,8 @@ pub type Kind {
   /// (`is_read`): an item's press teaches it (genesis_prime/unit/spell/shortcut_spell).
   GiveSchematic
   /// A Teleport effect (65): the client gives it no behaviour, so every move is the server's
-  /// (`Spell4Effects.effectType.65`). Only the Stuck window's bind recall
-  /// (`recall_spells.plays_teleport`) is played, by the recall cast, to the bind point the
+  /// (`Spell4Effects.effectType.65`). Only the bind recall's and the Recall Ability item's
+  /// (`recall_spells.plays_teleport`) are played, by the recall cast, to the bind point the
   /// player holds; a Teleport row of any other spell is not read. So the type
   /// is read (`is_read`), no row is read by its aim (`is_row_read`), and the plan reads a row
   /// by its spell (genesis_prime/shared/spell/spell_plan `kind_reading`).

@@ -262,6 +262,8 @@ Quest2	5364	quest with preq_flags 0x20 and one exclusion	quest_accept_test, ques
 Quest2	5452	quest with preq_flags 0x20 and one exclusion, with objectives	quest_accept_test, quest_accept_tables_test
 Quest2	6961	quest with preq_flags 0x20, two prerequisite quests and one exclusion	quest_accept_test, quest_accept_tables_test
 Quest2	3243	quest with a reputation prerequisite	quest_accept_test, quest_accept_tables_test
+Quest2	1866	quest for either side that needs faction 438 at level 6 or above	quest_accept_test, quest_accept_tables_test
+Quest2	3721	Dominion quest that needs faction 609 at level 6 or above	quest_accept_test, quest_accept_tables_test, quest_reputation_test
 Quest2	3627	Dominion quest that needs item 6873	quest_accept_test, quest_accept_tables_test
 Quest2	9793	quest that needs item 49795	quest_accept_test, quest_accept_tables_test
 Quest2	3678	quest whose prerequisite 2967 is a type 52 condition	quest_accept_test, quest_accept_tables_test

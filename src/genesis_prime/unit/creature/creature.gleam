@@ -89,12 +89,8 @@
 //// Started
 ////                         the path is the route, started at the spawn's node (`first_path`:
 ////                                    `creature_route_book.start_elapsed_ms`), the passes done counted (`route_started`)
-////                                    one-way route: CancelServiceTimer(route_timer), StartServiceTimer(route_timer, the end of the pass)
-////                                    a loop or a back and forth route: no timer, the client repeats it
-//// route_timer fires ──────▶ the pass ended: the next begins
-////                                    Broadcast(CreatureMoved(Routed)), then the timer again for the next pass's end
-//// a strike, a hold, a throw, the death or a despawn changes the path (`fought_breaking`)
-////                         ─▶ the path is no route: CancelServiceTimer(route_timer)
+////                                    no timer: the client repeats a loop or a back and forth route by itself, and
+////                                    the book walks no route that ends (`creature_route_book.walked_mode`)
 //// after every step that changes the state (`fought_breaking`): the earliest entry the route has into the aggro
 ////                         range of a near player (`creature_fight.notice_due`): Cancel then Start of notice_timer, or a
 ////                         Cancel when none is wanted
@@ -343,15 +339,6 @@ const rule_name = "genesis_prime/unit/creature/creature"
 /// The watch on the map run that started the creature: the only watch whose end stops
 /// it.
 const run_watch = WatchId(1)
-
-/// The timer of a one-way route's restart: 0, which no other timer of a creature is. A fight timer is 7 times
-/// its generation plus a slot, from generation 1 (`fight_timer` takes only numbers from 7), a control's is from
-/// 11, a guard's from 12, and the fixed ones are 1 to 6; 0 would be the attack tick of generation 0, which is never
-/// issued. A timer id is per process (the shell's `timer_book` of each), so the map's own `TimerId(0)` is another
-/// process's. Armed only for a creature whose path is a one-way route, for the one deadline at the end of the pass
-/// (`creature_route_phase.restart_due_ms`), and always cancelled before it is started again, since the shell ends
-/// a process that starts a timer whose id runs.
-pub const route_timer = TimerId(0)
 
 /// The timer of the creature's notice of a player who stands still: -1, which no other timer of a creature is
 /// (they are 0 and above). Armed at the monotonic time the creature next has a player within aggro range
@@ -928,8 +915,6 @@ pub fn step(
           ),
         )
       }
-    OwnEvent(ServiceTimerFired(timer:)) if timer == route_timer ->
-      route_restarted(state:, now_ms:)
     OwnEvent(ServiceTimerFired(timer:)) if timer == notice_timer ->
       fought_alone(
         state: State(..state, notice_armed: None),
@@ -1018,48 +1003,8 @@ fn first_picture(state state: State, now_ms now_ms: Int) -> List(PeerNews) {
   ]
 }
 
-/// Whether a path is a one-way route, whose end the creature restarts with `route_timer`.
-fn is_one_way_route(path path: creature_path.Path) -> Bool {
-  case path {
-    creature_path.Routed(key:, ..) -> {
-      let #(route, _) = creature_route_book.found(key:)
-      option.is_some(creature_route_phase.pass_ms(route:))
-    }
-    creature_path.Standing(..)
-    | creature_path.Running(..)
-    | creature_path.Timed(..) -> False
-  }
-}
-
-/// The effects that arm `route_timer` for the end of a one-way route's current pass: a cancel, then a start, since
-/// the shell ends a process that starts a timer whose id runs. Never earlier than 1 ms from now.
-fn route_timer_armed(
-  path path: creature_path.Path,
-  now_ms now_ms: Int,
-) -> List(Effect(ServiceEffect(Outgoing))) {
-  case path {
-    creature_path.Routed(key:, base_ms:, cycles:, ..) -> {
-      let #(route, _) = creature_route_book.found(key:)
-      case creature_route_phase.restart_due_ms(route:, base_ms:, cycles:) {
-        Some(due_ms) -> [
-          OwnEffect(step.CancelServiceTimer(timer: route_timer)),
-          OwnEffect(step.StartServiceTimer(
-            timer: route_timer,
-            after_ms: int.max(1, due_ms - now_ms),
-          )),
-        ]
-        None -> []
-      }
-    }
-    creature_path.Standing(..)
-    | creature_path.Running(..)
-    | creature_path.Timed(..) -> []
-  }
-}
-
-/// The creature starts at `now_ms` on its route, when its spawn has one: the passes of a one-way route done by now
-/// are counted from the clock's origin (`creature_route_phase.created`), and the restart timer is armed for the end of
-/// the pass in progress.
+/// The creature starts at `now_ms` on its route, when its spawn has one: the passes of a route that ends done by now
+/// are counted from the clock's origin (`creature_route_phase.cycles_at`; none for the routes the book builds).
 fn route_started(
   state state: State,
   now_ms now_ms: Int,
@@ -1070,61 +1015,13 @@ fn route_started(
       let #(route, _) = creature_route_book.found(key:)
       let cycles = creature_route_phase.cycles_at(route:, base_ms:, now_ms:)
       let path = creature_path.Routed(key:, home:, base_ms:, cycles:)
-      let #(state, noticed) =
-        fought(state:, input: creature_fight.Restarted(path:), now_ms:)
-      #(state, list.append(route_timer_armed(path:, now_ms:), noticed))
+      fought(state:, input: creature_fight.Restarted(path:), now_ms:)
     }
     creature_path.Routed(..), None
     | creature_path.Standing(..), _
     | creature_path.Running(..), _
     | creature_path.Timed(..), _
     -> #(state, [])
-  }
-}
-
-/// A one-way route's pass ended: the creature starts it again. It counts the whole passes since the one that began
-/// (a timer that fires late may skip some), tells its viewers the path again (each builds its kind 5 at its own
-/// time: the unit stays on the route, so the frame has no reset) and arms the timer for the next end. A creature
-/// whose path is no longer a one-way route does nothing: the transitions that left it cancelled the timer.
-fn route_restarted(
-  state state: State,
-  now_ms now_ms: Int,
-) -> #(State, QuietServiceStep(Outgoing)) {
-  case creature_fight.path_of(state: state.fight) {
-    creature_path.Routed(key:, home:, base_ms:, cycles:) as was -> {
-      use <- bool.guard(when: !is_one_way_route(path: was), return: #(
-        state,
-        Effects([]),
-      ))
-      let #(route, _) = creature_route_book.found(key:)
-      let path =
-        creature_path.Routed(
-          key:,
-          home:,
-          base_ms:,
-          cycles: creature_route_phase.restarted(
-            route:,
-            base_ms:,
-            cycles:,
-            handled_ms: now_ms,
-          ),
-        )
-      let #(state, noticed) =
-        fought(state:, input: creature_fight.Restarted(path:), now_ms:)
-      #(
-        state,
-        Effects(
-          list.flatten([
-            to_viewers(state:, news: unit_news.CreatureMoved(path:)),
-            route_timer_armed(path:, now_ms:),
-            noticed,
-          ]),
-        ),
-      )
-    }
-    creature_path.Standing(..)
-    | creature_path.Running(..)
-    | creature_path.Timed(..) -> #(state, Effects([]))
   }
 }
 
@@ -2226,12 +2123,6 @@ fn fought_breaking(
       input:,
       now_ms:,
     )
-  let route_left =
-    is_one_way_route(path: creature_fight.path_of(state: state.fight))
-    && !is_one_way_route(path: creature_fight.path_of(state: fight))
-  let route_entered =
-    !is_one_way_route(path: creature_fight.path_of(state: state.fight))
-    && is_one_way_route(path: creature_fight.path_of(state: fight))
   let state = State(..state, fight:)
   let was_held = turn_held(state:)
   let #(state, carried_out) =
@@ -2293,21 +2184,9 @@ fn fought_breaking(
       }
     })
     |> option.from_result
-  // A path that left a one-way route (a first strike, a hold, a throw, a death) ends its restart; a path that
-  // enters one (the walk back to its route ended) arms the restart for the end of its pass.
-  let route_cancelled = case route_left, route_entered {
-    True, _ -> [OwnEffect(step.CancelServiceTimer(timer: route_timer))]
-    False, True ->
-      route_timer_armed(path: creature_fight.path_of(state: fight), now_ms:)
-    False, False -> []
-  }
   let #(state, noticing) =
     notice_armed_for_wanted(state:, fighter:, viewers:, now_ms:)
-  #(
-    state,
-    list.flatten([carried_out, reconsidered, route_cancelled, noticing]),
-    broke,
-  )
+  #(state, list.flatten([carried_out, reconsidered, noticing]), broke)
 }
 
 /// The notice timer armed for the time the creature now wants (`notice_wanted`): nothing when it is the time
@@ -2480,12 +2359,11 @@ fn guard_timer_fired(
 }
 
 /// What a creature's timer id is for: each id has exactly one meaning, so no two features of a creature arm the
-/// same timer (the shell ends a process that starts a timer whose id runs). The fixed ids are 0 to 6; every id from 7
+/// same timer (the shell ends a process that starts a timer whose id runs). The fixed ids are -1 and 1 to 6 (0 is issued by none); every id from 7
 /// is a fight timer (a multiple of 7 and 1, 2, 3 or 6 above it), a control's (4 above a multiple of 7, from 11) or a
 /// guard's (5 above one, from 12). For a test.
 pub type TimerKind {
   NoticeDue
-  RouteRestart
   Corpse
   ArmorRefill
   DelayedDespawn
@@ -2502,7 +2380,6 @@ pub fn timer_kind(timer timer: step.TimerId) -> TimerKind {
   let TimerId(number) = timer
   case number {
     -1 -> NoticeDue
-    0 -> RouteRestart
     1 -> Corpse
     2 -> ArmorRefill
     3 -> DelayedDespawn

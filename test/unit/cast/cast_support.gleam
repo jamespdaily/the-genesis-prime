@@ -64,6 +64,7 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
@@ -605,7 +606,41 @@ pub fn caster() -> Caster {
       in_duel: False,
       healthy_gaming_state: 0,
     ),
+    bind_held: True,
   )
+}
+
+/// The bag index of the Recall Ability item in `recall_item_caster`: after the 21 abilities
+/// of `abilities`.
+pub const recall_item_bag_index = 21
+
+/// The default caster with the Recall Ability item (Spell4Base 7575) at the bag index
+/// `recall_item_bag_index`, holding a bind point.
+pub fn recall_item_caster() -> Caster {
+  let caster = caster()
+  cast_state.Caster(
+    ..caster,
+    abilities: list.append(caster.abilities, [
+      Spell4BaseId(recall_spells.recall_item_base),
+    ]),
+  )
+}
+
+/// The same caster with no bind point: the Recall frame shows no button.
+pub fn recall_item_caster_without_a_bind() -> Caster {
+  cast_state.Caster(..recall_item_caster(), bind_held: False)
+}
+
+/// The plans with the recall spell, Spell4 8568 (GameFormula 777), under the Spell4Base of the
+/// Recall Ability item, as the unit's held plans hold it.
+pub fn recall_item_plans() -> Plans {
+  let assert Ok(activate.Planned(spell:, ..)) =
+    activate.planned_of(
+      activations: activate.activations(tables: fixture_tables.shared()),
+      spell4_id: 8568,
+    )
+    as "Spell4 8568, the recall item's spell, is planned"
+  plans_with(spell:)
 }
 
 /// What a unit is to a caster whose picture shows nothing: unseen.
@@ -1020,11 +1055,12 @@ pub fn hold_body(
 }
 
 /// The key of the bag index goes down (`held` 1) or up (`held` 0) at the time, for
-/// the abilities of the plans given, taken by the rule; it must be taken, not
+/// the abilities of the plans given and this caster, taken by the rule; it must be taken, not
 /// refused. A go it asks for is a `Strike` effect, not yet written.
 pub fn key_raw_in(
   plans plans: Plans,
   state state: State,
+  caster caster: Caster,
   bag_index bag_index: Int,
   held held: Int,
   at ms: Int,
@@ -1034,7 +1070,7 @@ pub fn key_raw_in(
       target_of: nothing_shown,
       cast: state,
       asked: intent_support.held(body: hold_body(bag_index:, target: 0, held:)),
-      caster: caster(),
+      caster:,
       plans:,
       now: at(ms:),
     )
@@ -1050,7 +1086,8 @@ pub fn key_in(
   held held: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let #(state, effects) = key_raw_in(plans:, state:, bag_index:, held:, at: ms)
+  let #(state, effects) =
+    key_raw_in(plans:, state:, caster: caster(), bag_index:, held:, at: ms)
   answered_with_no_targets(state:, effects:, at: ms)
 }
 
