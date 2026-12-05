@@ -11306,8 +11306,8 @@ gap = "The faction source at game+0x1bf0 is named from its use only; no Item2 ro
 name = "CheckEquipRequirements"
 
 ["0x1403ac840"]
-statement = "Counts the player's items of one Item2 id over a location mask: a stack counts its count, any other item counts 1. Bit 0 counts the equipped lists (store +4 / +0x10), bit 1 the bags (+0x1c / +0x28), bit 8 +0x7c / +0x88, bit 9 +0x94 / +0xa0. When mask & 0x42 is set it also adds the supply satchel count: the u16 at store +0xa8 + idx*2 (game +0x148), idx being word 0x1c8 of the item's info. CanAcceptQuest check 7 calls it with mask 0x303 and Quest2.preq_item (offset 0x30) and refuses a count of 0."
-proof = "Saved C 0x1403ac840.c (cc54e920d5411539). CanAcceptQuest 0x140552550 check 7 passes store game+0xa0, mask 0x303, preq_item. Lua Item:CanTakeFromSupplySatchel 0x140419fb0 (pair 0x140c58c98) reads the same game +0x148 array; opcode.0x25e fills it with 512 u16 counts."
+statement = "Counts the player's items of one Item2 id over a location mask: a stack counts its count, any other item counts 1. Bit 0 counts the equipped items, bit 1 the bags, bits 8 and 9 two item lists not yet named. When the mask has bit 1 or bit 6 set it also adds the item's supply satchel count, from the satchel counts message 0x25e fills. CanAcceptQuest check 7 calls it with mask 0x303 and Quest2.preq_item and refuses a count of 0."
+proof = "Saved C 0x1403ac840.c (cc54e920d5411539): bit 0 counts the lists at store +4 / +0x10, bit 1 at +0x1c / +0x28, bit 8 at +0x7c / +0x88, bit 9 at +0x94 / +0xa0; mask & 0x42 adds the u16 at store +0xa8 + idx*2 (game +0x148), idx being word 0x1c8 of the item's info. CanAcceptQuest 0x140552550 check 7 passes store game+0xa0, mask 0x303, preq_item (Quest2 offset 0x30). Lua Item:CanTakeFromSupplySatchel 0x140419fb0 (pair 0x140c58c98) reads the same game +0x148 array; opcode.0x25e fills it with 512 u16 counts."
 grade = "fairly sure"
 gap = "That word 0x1c8 is the TradeskillMaterial id is not proven; it does not matter for quests: none of the 151 distinct preq_item ids (165 quests) is a TradeskillMaterial item2Id or item2IdStatRevolution. Locations under bits 8 and 9 are not named."
 name = "CountItemsOfItem2AtLocation"
@@ -12535,7 +12535,7 @@ gap = "What the 28-entry table at the unit's word 0x2d8 holds is not read; the c
 
 ["Prerequisite.prerequisiteTypeId.67"]
 statement = "Prerequisite type 67 ('path mission', text 135665): whether PathMission value is complete. Comparison 1 passes when it is complete; comparison 2 passes when it is not complete, unknown, or the player has no path object; other comparisons fail. The objectId is not read. Quest2 accept content: 5 quests; (comparison, value): (2, 158), (2, 156), (2, 160), (2, 650), (1, 1251); objectIds 0 (3), 758, 550."
-proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x43 calls slot 0x490 with (unit, comparison, value). Saved C 0x14049fe10.c (e9b6b6af37d00314): 0x1403d7bc0(path DAT_140c65970, value) finds the mission, none or no path gives 0; else the mission's slot 0x38. Lua PathMission:IsComplete 0x14067c220 (name/function pair at 0x140c5c558) calls the same slot 0x38."
+proof = "Saved C 0x1404a2100.c (2580df99bb1ce2aa): case 0x43 calls slot 0x490 with (unit, comparison, value). Saved C 0x14049fe10.c (e9b6b6af37d00314): 0x1403d7bc0(path DAT_140c65970, value) finds the mission, none or no path gives 0; else the mission's slot 0x38. Lua PathMission:IsComplete 0x14067c220 (name/function pair at 0x140c5c558) calls the same slot 0x38. llvm-objdump of 0x14049fe10: 0x14049fe1a mov rcx, qword ptr [rip + 0x7c5b4f] (the path object 0x140c65970) and 0x14049fe28 test rcx, rcx (none: result 0); 0x14049fe2d mov edx, r9d (the value) and 0x14049fe30 call 0x1403d7bc0 (the mission; 0x14049fe38 test rax, rax, none: result 0); 0x14049fe44 call qword ptr [rax + 0x38]; 0x14049fe49 dec ebx then 0x14049fe4b je 0x14049fe64 (comparison 1 returns the result); 0x14049fe4d dec ebx, 0x14049fe51 test edx, edx and 0x14049fe53 sete dil (comparison 2 returns its inverse); any other comparison returns 0."
 grade = "sure"
 
 ["0x14049fe10"]
@@ -13280,8 +13280,8 @@ grade = "sure"
 name = "CheckQuestExclusions"
 
 ["0x140552eb0"]
-statement = "CanAcceptQuest check 6 (reputation, factionIdPreq0..02 at offset 0xb0). For each non-zero faction it asks the player's faction object (unit word 0x110) for GetFactionLevelTo 0x140787760, a level 0 to 10. When factionLevelCompPreq (0xc8) is 0 it refuses a level below factionLevelPreq (0xbc); otherwise it refuses a level above it. With no faction object any named faction refuses. GetFactionLevelTo: for the faction and its parents, a reputation value from the object's lookup (words 3 and 4) gives ReputationToLevel 0x1407a2a00; else a Faction relationship row's level (+0xc); else 10 for the player's own faction, 5 otherwise; an unknown faction is 5. Quest2: 5 quests; 1866 faction 438 level 6 comp 0; 3243 faction 648 level 5 comp 1; 3721, 3724, 3725 faction 609 level 6 comp 0. So level 6 needs reputation >= 2000, and quest 3243 needs a level of 5 or less (reputation below 2000)."
-proof = "query.py disassemble 0x140552eb0 (as the saved record). Saved C 0x140787760.c (5c0332ef738ce6d5). See 0x1407a2a00."
+statement = "CanAcceptQuest check 6 (reputation, factionIdPreq0..02 at offset 0xb0). For each non-zero faction it asks the player's faction object (unit word 0x110) for GetFactionLevelTo 0x140787760, a level 0 to 10. When factionLevelCompPreq (0xc8) is 0 it refuses a level below factionLevelPreq (0xbc); otherwise it refuses a level above it. With no faction object any named faction refuses. GetFactionLevelTo: for the faction and its parents, a reputation value from the object's lookup (words 3 and 4) gives ReputationToLevel 0x1407a2a00; else the level of the Faction relationship between them; else 10 for the player's own faction, 5 otherwise; an unknown faction is 5. Quest2: 5 quests; 1866 faction 438 level 6 comp 0; 3243 faction 648 level 5 comp 1; 3721, 3724, 3725 faction 609 level 6 comp 0. So level 6 needs reputation >= 2000, and quest 3243 needs a level of 5 or less (reputation below 2000)."
+proof = "query.py disassemble 0x140552eb0 (as the saved record). Saved C 0x140787760.c (5c0332ef738ce6d5): the relationship level is word +0xc of the FindFactionRelationship result. See 0x1407a2a00."
 grade = "fairly sure"
 gap = "Which message fills the player's reputation values (the lookup at faction object words 3 and 4) is not read."
 name = "CheckQuestReputation"
@@ -18852,7 +18852,7 @@ gap = "The client applies no Proxy and no gate (records Spell4Effects.effectType
 
 ["0x140246480"]
 statement = "Returns the TradeskillTier row with a given id, or none."
-proof = "Saved C 0x140246480.c (8eb22adb6de47956): lookup in PTR_u_TradeskillTier_140a6ddc8."
+proof = "Saved C 0x140246480.c (8eb22adb6de47956): lookup in PTR_u_TradeskillTier_140a6ddc8. llvm-objdump of 0x140246480: 0x14024649d lea rcx, [rip + 0x827924] (0x140a6ddc8, whose word points to the UTF-16 name TradeskillTier at 0x140ae2428) then 0x1402464a9 jmp rax (the table lookup held at 0x140c63840, the id in edx); otherwise 0x1402464bd call 0x140246220 and 0x1402464d7 jmp qword ptr [rax + 0x18] on the table object at 0x140c64160 with the id. 0x140246220 loads that object: 0x14024624b lea rcx, [rip + 0x8672a6] (0x140aad4f8, TradeskillTier), 0x1402463d1 lea rdx, [rip + 0x8670f0] (0x140aad4c8, DB\\TradeskillTier.tbl), 0x1402463ff mov qword ptr [rip + 0xa1dd5a], rbx (stores 0x140c64160)."
 grade = "sure"
 name = "GetTradeskillTierRow"
 
@@ -18869,19 +18869,19 @@ grade = "sure"
 
 ["0x14049fef0"]
 statement = "Prerequisite type 61's test. See Prerequisite.prerequisiteTypeId.61."
-proof = "As Prerequisite.prerequisiteTypeId.61."
+proof = "As Prerequisite.prerequisiteTypeId.61. llvm-objdump of 0x14049fef0: 0x14049fefb cmp qword ptr [rip + 0x7c5a6e], rax (the path object 0x140c65970; none: count 0 at 0x14049ff02 je); 0x14049ff04 xor r8d, r8d and 0x14049ff07 mov edx, r9d then 0x14049ff0a call 0x1404a1aa0 (objectId, 0); 0x14049ff14 mov r8d, eax (the count), 0x14049ff17 mov edx, ebx (the comparison), 0x14049ff0f mov r9d, dword ptr [rsp + 0x50] (the value) and 0x14049ff1e jmp 0x1404a2090 (ComparePrerequisiteValue)."
 grade = "sure"
 name = "PrerequisitePathMissionCount"
 
 ["0x1404a1aa0"]
 statement = "Counts the completed missions of a PathEpisode (0: the current episode); with a second argument of 0 it skips missions whose pathMissionFlags has bit 0x40."
-proof = "As Prerequisite.prerequisiteTypeId.61."
+proof = "As Prerequisite.prerequisiteTypeId.61. llvm-objdump of 0x1404a1aa0: 0x1404a1ab9 test edx, edx (objectId 0 goes to 0x1404a1b0e mov rdi, qword ptr [rdi + 0x58], the current episode); else 0x1404a1abd mov r9, qword ptr [rdi + 0x40] and the walk 0x1404a1ad0 cmp dword ptr [rax + 0x20], edx (the episode map by id); 0x1404a1b17 xor eax, eax (no episode: 0); 0x1404a1b24 mov rdi, qword ptr [rdi + 0x10] (the episode's missions); per mission 0x1404a1b47 call qword ptr [rax + 0x38] (complete) and 0x1404a1b4c je (not complete: skipped); 0x1404a1b4e test ebp, ebp (second argument); 0x1404a1b56 mov rcx, qword ptr [rax + 0x30] (the PathMission row) and 0x1404a1b5d test byte ptr [rax + 0x34], 0x40 with 0x1404a1b61 ja (flag set: skipped); 0x1404a1b63 inc esi (counted); 0x1404a1bc4 mov eax, esi."
 grade = "sure"
 name = "CountCompletedPathMissions"
 
 ["0x140498a40"]
-statement = "Public event manager slot 0x18: finds an event by (event id, outer key) in a two-level ordered map at manager +0x10; returns 0 when absent."
-proof = "Saved C 0x140498a40.c (8eb22adb6de47956)."
+statement = "Public event manager slot 0x18: finds an event by (event id, outer key) in a two-level ordered map the manager holds; returns 0 when absent."
+proof = "Saved C 0x140498a40.c (8eb22adb6de47956). llvm-objdump of 0x140498a40: 0x140498a43 mov rdx, qword ptr [rcx + 0x10] (the outer map); 0x140498a53 cmp dword ptr [rax + 0x20], r8d (outer key, the third argument); 0x140498a8d mov rdx, qword ptr [rax + 0x28] (the inner map, none: 0); 0x140498aa6 cmp dword ptr [rax + 0x20], r10d (the event id, the second argument, from 0x140498a40 mov r10d, edx); 0x140498ae0 mov rax, qword ptr [rax + 0x28] (the event); 0x140498ae5 xor eax, eax (absent)."
 grade = "sure"
 name = "FindPublicEvent"
 
@@ -18893,11 +18893,11 @@ name = "IsPublicEventActive"
 
 ["0x1407a2a00"]
 statement = "Maps a reputation value (float) to a level 0 to 10: >= 32000 is 10, >= 16000 is 9, >= 8000 is 8, >= 4000 is 7, >= 2000 is 6; above -2000 and below 2000 is 5; above -4000 is 4, above -8000 is 3, above -16000 is 2, above -32000 is 1, else 0."
-proof = "Saved C 0x1407a2a00.c (8eb22adb6de47956); floats read from the exe: 0x140b7a174 2000, 0x140b7a180 4000, 0x140b7a190 8000, 0x140b7a19c 16000, 0x140b7a1a0 32000, 0x140b7a2d0 -2000, 0x140b7a2d4 -4000, 0x140b7a2d8 -8000, 0x140b7a2dc -16000, 0x140b7a2e0 -32000. Strict and non-strict edges as written in the C."
+proof = "Saved C 0x1407a2a00.c (8eb22adb6de47956); floats read from the exe: Bytes at 0x140b7a174: 0000fa44 (2000); 0x140b7a180: 00007a45 (4000); 0x140b7a190: 0000fa45 (8000); 0x140b7a19c: 00007a46 0000fa46 (16000, then 32000 at 0x140b7a1a0); 0x140b7a2d0: 0000fac4 00007ac5 0000fac5 00007ac6 0000fac6 (-2000, -4000, -8000, -16000, -32000 to 0x140b7a2e0). llvm-objdump of 0x1407a2a00: 0x1407a2a03 comiss xmm0, xmm1 (against 0); 0x1407a2a08 comiss xmm0, dword ptr [rip + 0x3d78d1] (-32000) through 0x1407a2a43 comiss (-2000) with 0x1407a2a4a seta al; 0x1407a2a51 comiss (32000) through 0x1407a2a8f comiss (2000) with 0x1407a2a96 setae al. Strict and non-strict edges as written in the C."
 grade = "sure"
 name = "ReputationToLevel"
 
 ["Quest2.periodicQuestGroupId"]
 statement = "The PeriodicQuestGroup a periodic quest is drawn in. The client reads it only for rows with questRepeatPeriodEnum not 0 and periodicQuestWeight not 0; an unknown or 0 id joins group 1, which offers every quest. In the shipped table 231 of 5194 Quest2 rows name a group; one of them, quest 9943 (group 50, weight 1), has questRepeatPeriodEnum 0, so the client never puts it in a group and CanAcceptQuest's periodic check passes it. That leaves 230 rows drawn in a named group, plus 984 periodic rows with group 0 that join group 1 (1214 periodic rows, none with weight 0)."
-proof = "Loader: record 0x1405a7c90.periodic_quests (saved C 0x1405a7c90.c). Accept check: record 0x140552e30 (saved C 0x140552e30.c: questRepeatPeriodEnum 0 returns 1). Rows: `gleam run -m tools/table_rows -- Quest2`, counted over the ID, questRepeatPeriodEnum, periodicQuestGroupId and periodicQuestWeight fields: 231 rows with periodicQuestGroupId not 0; row ID 9943 has questRepeatPeriodEnum 0, periodicQuestGroupId 50, periodicQuestWeight 1; 1214 rows with questRepeatPeriodEnum not 0, of which 230 have periodicQuestGroupId not 0, 984 have 0, and 0 have periodicQuestWeight 0."
+proof = "Loader: record 0x1405a7c90.periodic_quests (saved C 0x1405a7c90.c). Accept check: record 0x140552e30 (saved C 0x140552e30.c: questRepeatPeriodEnum 0 returns 1); llvm-objdump of 0x140552e30: 0x140552e34 cmp dword ptr [rax + 0x1b4], 0x0 (Quest2 offset 436, questRepeatPeriodEnum) and 0x140552e3d mov eax, 0x1 (passes). Rows: `gleam run -m tools/table_rows -- Quest2`, counted over the ID, questRepeatPeriodEnum, periodicQuestGroupId and periodicQuestWeight fields: 231 rows with periodicQuestGroupId not 0; row ID 9943 has questRepeatPeriodEnum 0, periodicQuestGroupId 50, periodicQuestWeight 1; 1214 rows with questRepeatPeriodEnum not 0, of which 230 have periodicQuestGroupId not 0, 984 have 0, and 0 have periodicQuestWeight 0."
 grade = "sure"
