@@ -377,6 +377,9 @@ pub type Reason {
   /// A collect slot's item has no source the server gives (`class` is the coverage measure's
   /// name for where its item would come from).
   NoCollectSource(quest_id: Int, slot: Int, class: String)
+  /// A checklist slot has no creature the bot can press for the server to count (`class` says
+  /// why).
+  NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -385,6 +388,27 @@ pub type Reason {
   NoNextQuest
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
+}
+
+/// Why a checklist objective's group gives the bot no creature to press.
+pub type ChecklistClass {
+  /// No creature of the group has an activate spell, a prerequisite on one or a quest link:
+  /// the client offers no use of any unit, and no place counts them.
+  NeverOffered
+  /// The group lists no creature.
+  NoCreatureInGroup
+  /// The group's creatures are offered only through a quest link.
+  LinkOnly
+  /// A creature of the group has an activate spell with a prerequisite on the player, which the
+  /// bot does not evaluate, and no creature of the group has a press the bot can plan. The
+  /// server counts a use of any unit of the group whatever spell it casts, so a creature whose
+  /// first activate spell is gated may still be counted when a later spell is not.
+  GatedByPrerequisite
+}
+
+/// A creature whose unit's press a checklist counts, with the cast time of that press.
+pub type Way {
+  Way(creature: Int, cast_ms: Int)
 }
 
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
@@ -399,6 +423,9 @@ pub type Action {
   UseUnit(quest_id: Int, slot: Int, creature: Int)
   /// Press the creature's activate spell and wait its cast time.
   Press(quest_id: Int, slot: Int, creature: Int, cast_ms: Int)
+  /// Press the nearest unit not yet pressed of any of these creatures and wait the cast time
+  /// of that unit's creature.
+  PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -588,6 +615,7 @@ fn is_departure(action action: Action) -> Bool {
     | Talk(..)
     | UseUnit(..)
     | Press(..)
+    | PressOneOf(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -688,7 +716,8 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
       Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
-    | NoCollectSource(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    | NoCollectSource(quest_id:, slot:, ..)
+    | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
   }
   case named {
@@ -710,6 +739,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Talk(quest_id:, slot:, ..)
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
+    | PressOneOf(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
@@ -758,6 +788,20 @@ pub fn describe(reason reason: Reason) -> String {
       "no terminal of the departure of quest "
       <> int.to_string(quest_id)
       <> " lands where its receiver is"
+    NoChecklistWay(quest_id:, slot:, class:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> case class {
+        NeverOffered ->
+          " is a checklist and the client offers no use of any creature of its group"
+        NoCreatureInGroup -> " is a checklist and its group lists no creature"
+        LinkOnly ->
+          " is a checklist and its creatures are offered only through a quest link"
+        GatedByPrerequisite ->
+          " is a checklist and a creature it counts has an activate spell that needs a prerequisite of the player, which the bot does not evaluate"
+      }
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
@@ -954,6 +998,7 @@ fn unplayable(
           | Talk(..)
           | UseUnit(..)
           | Press(..)
+          | PressOneOf(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1000,13 +1045,7 @@ fn slot_action(
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective_kind.ChecklistUse(..) ->
-      uncounted_place(
-        tables:,
-        objective_id: objective.objective_id,
-        counted: quest_row.set_bits(of: stored),
-      )
-      |> result.map(Visit(quest_id:, slot:, place: _))
-      |> result.unwrap(or: unhandled)
+      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
     objective_kind.UseCreature(creature2_id:) ->
       case
         projector.projector_for(
@@ -1078,6 +1117,108 @@ fn slot_action(
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
   }
+}
+
+/// The action of a checklist slot of type 14 (use of units of a TargetGroup): the visit of the
+/// first place not counted when the server counts a visit for the objective
+/// (`place_objective.is_place_counted`); else the press of the group's creatures the server
+/// counts a press of, or the stop naming why the group has none (`press_or_stop`).
+pub fn checklist_action(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  stored stored: Int,
+) -> Action {
+  let planned = {
+    use row <- result.try(quest_objective.get(
+      tables:,
+      id: QuestObjectiveId(objective.objective_id),
+    ))
+    use group <- result.try(objective_kind.used_checklist_group(objective.kind))
+    case place_objective.is_place_counted(tables:, objective: row) {
+      True ->
+        uncounted_place(
+          tables:,
+          objective_id: objective.objective_id,
+          counted: quest_row.set_bits(of: stored),
+        )
+        |> result.map(Visit(quest_id:, slot:, place: _))
+      False -> Ok(press_or_stop(tables:, quest_id:, slot:, group: group.value))
+    }
+  }
+  result.unwrap(
+    planned,
+    or: Stop(UnhandledObjective(
+      quest_id:,
+      slot:,
+      type_number: type_number_of(tables:, objective_id: objective.objective_id),
+    )),
+  )
+}
+
+/// The press of the creatures of a checklist's group that the server counts a press of, each
+/// with its own cast time: those whose first activate spell has no prerequisite on the player,
+/// which the server lets any player press (`activate.creature_of`). With none, the stop that
+/// says why.
+fn press_or_stop(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  group group: Int,
+) -> Action {
+  let listed = target_group.listed_creatures(tables:, group:)
+  case list.filter_map(listed, way_of(tables:, creature: _)) {
+    [_, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
+    [] ->
+      Stop(NoChecklistWay(
+        quest_id:,
+        slot:,
+        class: class_without_way(tables:, listed:),
+      ))
+  }
+}
+
+/// Why none of the creatures a group lists can be pressed: the group lists none; a creature of
+/// it has an activate spell that needs a prerequisite of the player; a creature of it is offered
+/// through a quest link; or none is offered at all. A creature with no row counts as none of the
+/// three.
+fn class_without_way(
+  tables tables: table_store.Tables,
+  listed listed: List(Int),
+) -> ChecklistClass {
+  let rows =
+    list.filter_map(listed, fn(creature) {
+      creature2.get(tables:, id: Creature2Id(creature))
+    })
+  let gated = fn(row) {
+    list.any(activate.creature_of(row:).columns, fn(column) {
+      column.spell4_id != 0 && column.prerequisite_id != 0
+    })
+  }
+  use <- bool.guard(when: listed == [], return: NoCreatureInGroup)
+  use <- bool.guard(when: list.any(rows, gated), return: GatedByPrerequisite)
+  case list.any(rows, fn(row) { objective_link.has_link(row:) }) {
+    True -> LinkOnly
+    False -> NeverOffered
+  }
+}
+
+/// The press of one creature a checklist counts: the creature's first activate spell, when it
+/// has no prerequisite, with the cast time of that press; none for a creature with no activate
+/// spell, a prerequisite on it or no Spell4 row to give its cast time.
+fn way_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Way, Nil) {
+  use #(activation, column) <- result.try(first_column_of(tables:, creature:))
+  use <- bool.guard(when: column.prerequisite_id != 0, return: Error(Nil))
+  use cast_ms <- result.map(cast_ms_of(
+    tables:,
+    activation:,
+    spell4_id: column.spell4_id,
+  ))
+  Way(creature:, cast_ms:)
 }
 
 /// The action of a collect slot: the use of a creature a row links to it, else the kill of a
@@ -1178,17 +1319,27 @@ fn use_or_press(
   }
 }
 
+/// The creature's activation and its first activate column that holds a spell; none for a
+/// creature with no activate spell.
+fn first_column_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(#(activate.Creature, activate.Column), Nil) {
+  use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
+  let activation = activate.creature_of(row:)
+  use column <- result.map(
+    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
+  )
+  #(activation, column)
+}
+
 /// The creature's activation and the Spell4 it casts: the first activate column that holds
 /// a spell; none for a creature with no activate spell.
 fn activation_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(#(activate.Creature, Int), Nil) {
-  use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
-  let activation = activate.creature_of(row:)
-  use column <- result.map(
-    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
-  )
+  use #(activation, column) <- result.map(first_column_of(tables:, creature:))
   #(activation, column.spell4_id)
 }
 
@@ -1200,6 +1351,16 @@ fn activation_cast_ms(
   creature creature: Int,
 ) -> Result(Int, Nil) {
   use #(activation, spell4_id) <- result.try(activation_of(tables:, creature:))
+  cast_ms_of(tables:, activation:, spell4_id:)
+}
+
+/// The cast time of an activate cast of `spell4_id` at a creature: the creature's own
+/// `activateSpellCastTime` when not 0, else the spell's `castTime`.
+fn cast_ms_of(
+  tables tables: table_store.Tables,
+  activation activation: activate.Creature,
+  spell4_id spell4_id: Int,
+) -> Result(Int, Nil) {
   case activate.cast_time_for(creature: activation, spell4_id:) {
     0 ->
       spell4.get(tables:, id: Spell4Id(spell4_id))
@@ -1373,6 +1534,7 @@ fn brought(
     | Talk(quest_id:, slot:, ..)
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
+    | PressOneOf(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)

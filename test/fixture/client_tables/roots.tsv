@@ -2371,3 +2371,39 @@ Spell4	49881	Recall - Transmat, the Stuck window's bind recall (10 s cast, coold
 Spell4	49882	Recall - House, the Stuck window's house recall (GameFormula 972)	activate_test
 Spell4	52577	Support Stuck - Free Suicide, the Stuck window's death recall (GameFormula 994, no prerequisite or cooldown group)	activate_test
 Spell4	8568	The Transmat item spell that shares cooldown group 168 with Spell4 49881	cast_recall_test
+Quest2	6780	quest whose objective 1 is a checklist of Signal Flares (Creature2 26016, TargetGroup 2766, QuestDirection 593) the server counts by use	quest_plan_test, tutorial_bot_test
+Quest2	3907	quest whose objective 0 is a checklist over two creatures with activate spells of their own cast times (13885, 13960)	quest_plan_test, tutorial_bot_test
+Quest2	7833	quest whose objective 1 is a checklist over a group of creatures with and without an activate prerequisite	quest_plan_test
+Quest2	4743	quest whose objective 0 is a checklist over creatures the client never offers	quest_plan_test
+Quest2	1823	quest whose objective 0 is a checklist over a creature with no Creature2 row	quest_plan_test
+Quest2	2969	quest whose objective 0 is a checklist over TargetGroup 0	quest_plan_test
+Quest2	4581	quest whose objective 0 is a checklist over a group of entries of another type	quest_plan_test
+Quest2	3490	quest whose objective 0 is a checklist over a creature offered only through a collect link	quest_plan_test
+Quest2	3764	quest whose objective 1 is a checklist over a creature whose every activate spell has a prerequisite	quest_plan_test
+Quest2	4760	quest whose objective 0 is a checklist over creatures whose every activate spell has a prerequisite	quest_plan_test
+TargetGroup	2766	the Signal Flares of quest 6780 (Creature2 26016)	quest_plan_test, tutorial_bot_test
+TargetGroup	1460	the Skeech Huts of quest 3886 (Creature2 13623)	quest_plan_test, tutorial_bot_test
+TargetGroup	4902	the group of quest 7833 objective 14327: creatures with and without an activate prerequisite	quest_plan_test, tutorial_bot_test
+TargetGroup	2187	the group of quest 4743 objective 6553: creatures the client never offers	quest_plan_test, tutorial_bot_test
+TargetGroup	1987	the group of quest 4760 objective 7166: creatures whose every activate spell has a prerequisite	quest_plan_test, tutorial_bot_test
+TargetGroup	1141	the group of quest 3764 objective 4847: Creature2 13095, whose activate spell has a prerequisite	quest_plan_test, tutorial_bot_test
+TargetGroup	957	the group of quest 3490 objective 4478: Creature2 11179, offered only through a collect link	quest_plan_test, tutorial_bot_test
+TargetGroup	1611	the group of quest 4581 objective 6298: an entry of type 9, no creature	quest_plan_test, tutorial_bot_test
+TargetGroup	1271	the group of quest 3907 objective 5205: Creature2 13885 and 13960	quest_plan_test, tutorial_bot_test
+TargetGroup	310	the group of quest 1823 objective 1915: Creature2 5138, which has no row	quest_plan_test, tutorial_bot_test
+Creature2	19718	a creature of TargetGroup 1987	quest_plan_test, tutorial_bot_test
+Creature2	17589	a creature of TargetGroup 1987	quest_plan_test, tutorial_bot_test
+Creature2	56190	a creature of TargetGroup 1987	quest_plan_test, tutorial_bot_test
+Creature2	56191	a creature of TargetGroup 1987	quest_plan_test, tutorial_bot_test
+Creature2	13095	the creature of TargetGroup 1141, whose activate spell has a prerequisite	quest_plan_test, tutorial_bot_test
+Creature2	11179	the creature of TargetGroup 957, offered only through a collect link	quest_plan_test, tutorial_bot_test
+Creature2	13885	a creature of TargetGroup 1271 with an activate spell and a cast time of 2000 ms	quest_plan_test, tutorial_bot_test
+Creature2	13960	a creature of TargetGroup 1271 with an activate spell and a cast time of 1000 ms	quest_plan_test, tutorial_bot_test
+Creature2	39065	a creature of TargetGroup 4902 whose activate spell has prerequisite 15802	quest_plan_test, tutorial_bot_test
+Creature2	40183	a creature of TargetGroup 4902 whose activate spell has prerequisite 15804	quest_plan_test, tutorial_bot_test
+Creature2	40184	a creature of TargetGroup 4902 whose activate spell has prerequisite 15806	quest_plan_test, tutorial_bot_test
+Creature2	40228	a creature of TargetGroup 4902 that the client never offers	quest_plan_test, tutorial_bot_test
+Creature2	40220	a creature of TargetGroup 4902 with an ungated activate spell	quest_plan_test, tutorial_bot_test
+Creature2	40221	a creature of TargetGroup 4902 with an ungated activate spell	quest_plan_test, tutorial_bot_test
+Creature2	26016	the Signal Flare: activate spell 1817, cast time 1500 ms	quest_plan_test, tutorial_bot_test
+Creature2	13623	the Skeech Hut: an ungated activate spell, cast time 2000 ms	quest_plan_test, tutorial_bot_test

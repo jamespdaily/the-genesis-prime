@@ -820,6 +820,13 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "use " <> creature(used) <> slot(at))
     quest_plan.Press(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "press " <> creature(pressed) <> slot(at))
+    quest_plan.PressOneOf(quest_id:, slot: at, ways:) ->
+      quest(
+        quest_id,
+        "press one of "
+          <> creatures_named(list.map(ways, fn(way) { way.creature }))
+          <> slot(at),
+      )
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -866,7 +873,8 @@ fn carry_out(
       talk_for_objective(bot:, creatures:, quest_id:, objective_index: slot)
     quest_plan.UseUnit(creature:, ..) -> use_creature(bot:, creature:)
     quest_plan.Press(creature:, cast_ms:, ..) ->
-      press(bot:, creature:, cast_ms:)
+      press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
+    quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -950,6 +958,7 @@ fn judged(
         | quest_plan.Talk(..)
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
+        | quest_plan.PressOneOf(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
@@ -1635,24 +1644,42 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 
 // Presses
 
-/// Presses the activate spell of the nearest unit of the creature, lets its cast time
-/// pass and reads what its go counts.
-fn press(
-  bot bot: Bot,
-  creature creature: Int,
-  cast_ms cast_ms: Int,
-) -> Result(Bot, Halt) {
-  use #(bot, _) <- result.try(pressed(bot, creature:))
-  bot.env.advance(cast_ms)
+/// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
+/// lets the cast time of that unit's creature pass and reads what its go counts.
+fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
+  use #(bot, _, creature) <- result.try(pressed(
+    bot,
+    creatures: list.map(ways, fn(way) { way.creature }),
+  ))
+  use way <- result.try(
+    list.find(ways, fn(way) { way.creature == creature })
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "the unit pressed is of Creature2 "
+        <> int.to_string(creature)
+        <> ", which no way names",
+    )),
+  )
+  bot.env.advance(way.cast_ms)
   let #(went, have) =
     quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
   Ok(took(bot:, frames: went.frames, have:))
 }
 
-/// Presses the activate spell of the nearest unit of the creature, and gives what the
-/// server confirmed of the cast.
-fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, [creature]))
+/// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
+/// gives what the server confirmed of the cast and the creature of the unit pressed.
+fn pressed(
+  bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int, Int), Halt) {
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, creatures))
+  use creature <- result.try(
+    dict.get(bot.units.creatures, unit_id)
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "no creature is known of unit " <> int.to_string(unit_id),
+    )),
+  )
   use cooldown_ms <- result.try(
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
     |> result.map_error(fn(error) {
@@ -1674,7 +1701,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
   case press_answer(frames: answer.frames, client_cast_id:) {
-    PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id))
+    PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id, creature))
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
@@ -1696,7 +1723,7 @@ fn project(
   landing landing: Place,
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, _) <- result.try(pressed(bot, creature:))
+  use #(bot, _, _) <- result.try(pressed(bot, creatures: [creature]))
   bot.env.advance(cast_ms)
   let bot =
     read_until(bot, what: "0x636 after the projector's go", found: fn(frames) {
@@ -1758,7 +1785,9 @@ fn depart(
   terminal terminal: Int,
   window_base window_base: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, server_cast_id) <- result.try(pressed(bot, creature: terminal))
+  use #(bot, server_cast_id, _) <- result.try(
+    pressed(bot, creatures: [terminal]),
+  )
   let #(answered, have) =
     quest_bot.answer_window(
       game: bot.game,

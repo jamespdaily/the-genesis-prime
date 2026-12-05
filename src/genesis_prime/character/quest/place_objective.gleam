@@ -140,7 +140,8 @@ pub fn place_counted(
   |> list.filter(fn(row) { is_place_counted(tables:, objective: row) })
 }
 
-fn is_place_counted(
+/// Whether the objective is one `place_counted` lists.
+pub fn is_place_counted(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
 ) -> Bool {

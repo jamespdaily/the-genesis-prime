@@ -251,6 +251,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 18478	0	0	0	2	4941	0	16	47	294	0	0	0	0	0	22	0	0	0	0	20	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	297019	297020		ClientSprites:Icon_ItemMisc_Tender_Meat	0
 18767	0	0	0	2	5035	0	19	66	259	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299766	299999		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18774	0	0	0	2	5038	0	19	66	259	0	0	0	0	0	15	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299773	300006		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
+18776	0	0	0	2	5039	0	19	66	259	0	0	0	0	0	15	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299775	300008		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18919	0	0	0	2	7831	0	19	66	259	0	0	0	0	0	45	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299918	300151		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 19039	3	9	0	3	0	0	1	2	13	4141	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	307239	387034		Icon_ItemArmorHands_UI_Item_Arcane_Glove_001	0
 19042	3	9	0	3	0	0	1	2	13	4125	77	0	0	0	13	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	307242	387037		Icon_ItemArmorHands_UI_Item_Focal_Glove_001	0
