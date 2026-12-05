@@ -2407,3 +2407,6 @@ Creature2	40220	a creature of TargetGroup 4902 with an ungated activate spell	qu
 Creature2	40221	a creature of TargetGroup 4902 with an ungated activate spell	quest_plan_test, tutorial_bot_test
 Creature2	26016	the Signal Flare: activate spell 1817, cast time 1500 ms	quest_plan_test, tutorial_bot_test
 Creature2	13623	the Skeech Hut: an ungated activate spell, cast time 2000 ms	quest_plan_test, tutorial_bot_test
+Creature2	24251	Exile Mine: no questAnim column, prerequisiteIdAnimState 29979 (type 6 on quests 5595 or 5593)	objective_link_test, cast_activate_test
+Quest2	5593	Exile Mine quest: Prerequisite 29979 slot 1 reads its state	objective_link_test, cast_activate_test
+Quest2	5595	Exile Mine quest: Prerequisite 29979 slot 0 reads its state	objective_link_test, cast_activate_test
