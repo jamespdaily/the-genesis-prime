@@ -661,11 +661,27 @@ pub fn rows_read(
     Result(spell_plan.RowReading, spell_plan.PlanError),
   ),
 ) {
+  rows_read_where(tables:, keep: fn(effect) {
+    effect.effect_type == effect_type
+  })
+}
+
+/// Every row of these tables that `keep` accepts, with what the plan makes of it in the
+/// place its spell gives it (`spell_plan.read_row`, `effect_row_read.places`), in table order.
+pub fn rows_read_where(
+  tables tables: table_store.Tables,
+  keep keep: fn(spell4_effects.Spell4Effects) -> Bool,
+) -> List(
+  #(
+    spell4_effects.Spell4Effects,
+    Result(spell_plan.RowReading, spell_plan.PlanError),
+  ),
+) {
   let effects = spell4_effects.all(tables)
   let place_of = effect_row_read.places(tables:, effects:)
   let sources = spell_plan.sources_of(tables:)
   effects
-  |> list.filter(fn(effect) { effect.effect_type == effect_type })
+  |> list.filter(keep)
   |> list.map(fn(effect) {
     #(
       effect,

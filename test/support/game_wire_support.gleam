@@ -478,6 +478,7 @@ pub fn two_players_enter_saved_each(
     second_health:,
     first_acts:,
     reads_the_sprint: True,
+    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
   )
 }
 
@@ -497,6 +498,41 @@ pub fn two_players_enter_with_late_sends(
     second_health: None,
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: False,
+    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+  )
+}
+
+/// The two points of the second player's entry at which a test acts: `before_second` runs once
+/// the first player has entered and before the second's play is sent; `after_second_entry` runs
+/// once the second client has read its entry burst, which ends with the 0x1BC that the unit's
+/// `Begin` step writes, so the unit has taken `Begin` (and started its sprint) by then.
+pub type Around {
+  Around(before_second: fn() -> Nil, after_second_entry: fn() -> Nil)
+}
+
+fn no_hook() -> Nil {
+  Nil
+}
+
+/// As `two_players_enter`, for a server whose maps hold the notice of sight until the test lets
+/// it go: `around_second` shuts the hold before the second plays and opens it once the second
+/// unit has taken its `Begin`. The second player's sprint then starts with no viewer and is in
+/// its create (`Around`), the order the real timing sometimes leaves; the entry still ends.
+pub fn two_players_enter_around_second(
+  started started: login_support.Started,
+  first_class first_class: Int,
+  level level: Int,
+  around_second around_second: Around,
+) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class:,
+    level:,
+    first_health: None,
+    second_health: None,
+    first_acts: fn(_, have) { #([], have) },
+    reads_the_sprint: True,
+    around_second:,
   )
 }
 
@@ -509,6 +545,7 @@ fn two_players_enter_reading(
   first_acts first_acts: fn(game_client.Game, BitArray) ->
     #(List(Frame), BitArray),
   reads_the_sprint reads_the_sprint: Bool,
+  around_second around_second: Around,
 ) -> TwoEntered {
   let #(first, first_character) =
     new_player_at_level(
@@ -550,14 +587,16 @@ fn two_players_enter_reading(
   let #(first_burst, first_have) =
     game_client.read_entry_kept(game: first, have: <<>>)
   let #(first_acted, first_have) = first_acts(first, first_have)
+  around_second.before_second()
   send_play(game: second, character_id: second_character)
   let #(second_entry, second_have) =
     game_client.read_entry_kept(game: second, have: <<>>)
+  around_second.after_second_entry()
   let #(seen_first, second_have) =
     game_client.next(game: second, have: second_have)
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
-    game_client.next(game: first, have: first_have)
+    next_player_create(game: first, have: first_have)
   // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
   // enters. Whether that start reaches the first before or after the map's create of the second
   // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
@@ -587,6 +626,20 @@ fn two_players_enter_reading(
     first_have:,
     second_have:,
   )
+}
+
+/// The next frame the client reads that creates a player: a world with a creature in sight sends
+/// the creature's 0x262 first, or after the burst, and it is not the second player's create.
+/// The second player's create always comes, so the read ends.
+fn next_player_create(
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(Frame, BitArray) {
+  let #(frame, have) = game_client.next(game:, have:)
+  case game_client.player_created_in(frames: [frame]) {
+    Ok(_) -> #(frame, have)
+    Error(Nil) -> next_player_create(game:, have:)
+  }
 }
 
 /// Whether the frame is the create of a player that lists the sprint among its casts.
@@ -1162,6 +1215,39 @@ pub fn world_with_a_dagun_on(
     tables:,
     time:,
   )
+}
+
+/// `world_with_a_dagun_on` with the maps' reach `maps_reach` (a reach of `late_sends_support`).
+pub fn world_with_a_dagun_and_late_maps(
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  maps_reach maps_reach: fn(service.Reach(map_message.Outgoing)) ->
+    service.Reach(map_message.Outgoing),
+) -> login_support.Started {
+  let dagun = spawn_support.dagun(number: 1, x: 0.0)
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      game: server.Served(
+        ..settings.game,
+        settings: connection_state.Settings(..settings.game.settings, tables:),
+      ),
+      world: server.World(
+        ..settings.world,
+        maps_reach:,
+        spawns: spawn_support.key_in(
+          world_id: 1387,
+          spawns: [
+            creature_spawn.Spawn(
+              ..dagun,
+              place: beast_place(x: 1.5, z: dagun_z),
+            ),
+          ],
+          respawn_ms: 60_000,
+        ),
+      ),
+    )
+  })
 }
 
 /// A world 1387 with these spawns, which respawn after 1000 ms, on the tables given, its

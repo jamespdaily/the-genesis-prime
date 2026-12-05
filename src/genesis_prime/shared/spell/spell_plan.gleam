@@ -3248,8 +3248,8 @@ pub type PlanRefusal {
 /// does not build leaves the ability that holds it out of the plans, and a missing row or a
 /// fault of the data fails the load. One exhaustive case, so a new error forces both choices.
 /// The basis reads the value where the value decides it: an aim `aim_of` reads is not built, one
-/// it does not is the open question of `Spell4Effects.targetFlags`; a prerequisite type is the
-/// question of its own record; a stat modifier's parameter takes its verdict from
+/// it does not is the open question of `Spell4Effects.targetFlags`; a prerequisite type takes its
+/// verdict from `prerequisite.prerequisite_type_reading` and a stat modifier's parameter from
 /// `damage.modifier_kind_reading`.
 pub fn refusal_of(error error: PlanError) -> PlanRefusal {
   case error {
@@ -3260,10 +3260,12 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | StealthAimNotRead(target_flags:, ..) ->
       PlanRefusal(outcome: LeavesOut, basis: aim_basis(target_flags:))
     ApplyPrerequisiteNotRead(prerequisite_type:, ..) ->
-      left_out_asking(
-        fact: "Prerequisite.prerequisiteTypeId."
-          <> int.to_string(prerequisite_type),
-        marker: "",
+      PlanRefusal(
+        outcome: LeavesOut,
+        basis: basis_of_reading(
+          reading: prerequisite.prerequisite_type_reading(prerequisite_type:),
+          unexplained: prerequisite.column_fact,
+        ),
       )
     ForceRemoveSelectorNotRead(..) ->
       left_out_asking(
@@ -3306,11 +3308,10 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     ParameterNotRead(row: ModifierRow, parameter_kind:, ..) ->
       PlanRefusal(
         outcome: LeavesOut,
-        basis: case damage.modifier_kind_reading(kind: parameter_kind) {
-          column_reading.Open(question:) -> OpenQuestion(question)
-          column_reading.Unexplained -> Unexplained(fact: damage.modifier_fact)
-          column_reading.Reads -> Unbuilt
-        },
+        basis: basis_of_reading(
+          reading: damage.modifier_kind_reading(kind: parameter_kind),
+          unexplained: damage.modifier_fact,
+        ),
       )
     SpendComparisonNotRead(..) ->
       left_out_unexplained(fact: "Spell4Effects.emmComparison")
@@ -3379,6 +3380,20 @@ fn aim_basis(target_flags target_flags: Int) -> Basis {
         fact: "Spell4Effects.targetFlags",
         marker: "The meaning of each value is read from rows",
       )
+  }
+}
+
+/// The basis a column's verdict gives a refusal: the question of an open record, the record of
+/// the column (`unexplained`) for a value no record names, and a value the server reads and does
+/// not build.
+fn basis_of_reading(
+  reading reading: column_reading.ColumnVerdict,
+  unexplained unexplained: String,
+) -> Basis {
+  case reading {
+    column_reading.Open(question:) -> OpenQuestion(question)
+    column_reading.Unexplained -> Unexplained(fact: unexplained)
+    column_reading.Reads -> Unbuilt
   }
 }
 
