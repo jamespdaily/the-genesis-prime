@@ -452,31 +452,16 @@ pub fn the_cycle_count_of_a_one_way_route_is_taken_at_the_arrival_time_test() ->
 pub fn a_run_that_would_arrive_just_before_the_aimed_time_is_slowed_to_arrive_on_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // The runner is 30 units to the side of the start of a plain route of 100 at 10 a second (a pass of 10,000 ms),
-  // 3,000 ms from it at run speed 10. Rows: the route's mode (2 loops forward and jumps from its end to its start,
-  // 0 restarts one way), the slack in ms between the clock's jump at 10,000 and a run that sets out at
-  // 10,000 - 3,000 - slack, and the first ms the walker is back at the start. A run that arrives before the jump
+  // 3,000 ms from it at run speed 10, on a loop (mode 2: it jumps from its end to its start; the book builds no
+  // one-way route that restarts). Rows: the slack in ms between the clock's jump at 10,000 and a run that sets out
+  // at 10,000 - 3,000 - slack, and the first ms the walker is back at the start. A run that arrives before the jump
   // would place the walker at the end of the old pass, 100 units from the aimed place (review of the route-return
   // pull request, finding 1).
-  let rows = [
-    #(2, 2, 10_001),
-    #(2, 3, 10_001),
-    #(2, 4, 10_001),
-    #(0, 2, 10_000),
-    #(0, 3, 10_000),
-    #(0, 5, 10_000),
-  ]
+  let rows = [#(2, 10_001), #(3, 10_001), #(4, 10_001)]
   let content = walk.installed([walk.plain(spawn: 1, mode: 2, speed: 10.0)])
-  let zero = walk.installed([walk.plain(spawn: 1, mode: 0, speed: 10.0)])
   list.each(rows, fn(row) {
-    let #(mode, slack, aimed_ms) = row
-    let key =
-      walk.key_of(
-        content: case mode {
-          2 -> content
-          _ -> zero
-        },
-        spawn: 1,
-      )
+    let #(slack, aimed_ms) = row
+    let key = walk.key_of(content:, spawn: 1)
     let from = start_place.moved(walk.at(0.0), 0.0, 0.0, 30.0)
     let now_ms = 10_000 - 3000 - slack
     let assert Some(creature_path.Rejoining(place:, at_ms:, speed:)) =

@@ -391,8 +391,10 @@ pub fn the_curve_subdivision_is_the_models_until_the_client_run_exists_test() ->
   )
 }
 
-/// A mode of 0, 3, 9, 10 and 11 to 15 is one way and its pass is its restart; the rest never end.
-pub fn modes_11_to_15_are_accepted_as_one_way_and_get_a_restart_test() -> Nil {
+/// The sampler walks a mode of 0, 3, 9, 10 and 11 to 15 one way, as the client does, and has a cycle for its pass; the
+/// rest never end and repeat by their period. The route book refuses modes 9 to 15 and walks data modes 0 and 3 in
+/// another mode (`creature_route_book_test`).
+pub fn modes_9_to_15_are_walked_one_way_by_the_sampler_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
     [
@@ -422,7 +424,7 @@ pub fn modes_11_to_15_are_accepted_as_one_way_and_get_a_restart_test() -> Nil {
         as {
           "mode "
           <> string.inspect(number)
-          <> ": a one-way route has a cycle to restart at"
+          <> ": a one-way route has a cycle, its pass"
         }
       assert { creature_route.period_ms(route) != None } == !one_way
         as {
