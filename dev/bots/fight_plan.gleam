@@ -35,6 +35,7 @@
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/float
@@ -133,12 +134,17 @@ const farthest_metres = 40.0
 /// How far beyond the aggro ring the bot prefers to stand.
 const beyond_the_ring_metres = 0.5
 
-/// The plan for the bag (bag index, Spell4Base), or why there is none.
+/// The plan for the bag (bag index, Spell4Base), or why there is none. The Recall Ability item
+/// (Spell4Base 7575) is left out of the choice and of the bag a refusal names: a press of it is
+/// no fight.
 pub fn plan(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
 ) -> Result(Plan, PlanError) {
-  let ordered = list.sort(bag, fn(left, right) { int.compare(left.0, right.0) })
+  // The Recall Ability item is in the bag for the Recall frame's button; it is no combat ability.
+  let ordered =
+    list.filter(bag, fn(entry) { entry.1 != recall_spells.recall_item_base })
+    |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
   use held <- result.try(
     list.try_map(ordered, fn(entry) {
       case spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) {
