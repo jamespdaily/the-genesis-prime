@@ -223,7 +223,7 @@ pub fn carried(
       case effect {
         player_life.EndCasts -> {
           let #(entered, more) =
-            cast_carried(
+            connection_casting.cast_carried(
               entered:,
               rules:,
               now:,
@@ -242,7 +242,7 @@ pub fn carried(
         }
         player_life.CombatLeft -> {
           let #(entered, more) =
-            cast_carried(
+            connection_casting.cast_carried(
               entered:,
               rules:,
               now:,
@@ -325,7 +325,7 @@ fn blow_carried(
           let spell = cast_proc.event_spell_of_facts(spell4_id:, facts:)
           let blow = blow_of(striker: unit_id, spell:, took:)
           let #(after, own) =
-            cast_carried(
+            connection_casting.cast_carried(
               entered:,
               rules:,
               now:,
@@ -379,7 +379,7 @@ fn blow_without_facts(
   error error: spell_plan.PlanError,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, more) =
-    cast_carried(
+    connection_casting.cast_carried(
       entered:,
       rules:,
       now:,
@@ -400,23 +400,6 @@ fn blow_without_facts(
     ),
     ..more
   ])
-}
-
-/// A step of the cast rule that the player's life asked for: the rule's new state kept
-/// in the unit, and its effects carried out.
-fn cast_carried(
-  entered entered: unit_state.State,
-  rules rules: UnitRules,
-  now now: Now,
-  taken taken: #(cast_state.State, List(cast_state.Effect)),
-) -> #(unit_state.State, List(Out)) {
-  let #(updated, effects) = taken
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: updated),
-    rules:,
-    now:,
-    effects:,
-  )
 }
 
 /// The Holocrypt's first step: the place is the start of the player's race and

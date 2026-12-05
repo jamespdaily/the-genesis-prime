@@ -48,7 +48,7 @@ import genesis_prime/unit/cast/state.{
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
   CasterSide, ChargeLevel, CooldownModifierEnds, CooldownModifierStarts,
-  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, Go, Heal, Healed,
+  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, Gain, Go, Heal, Healed,
   HeldChange, Hit, HitOtherPlayer, Immune, Lingering, Live, Look, ModifierEnd,
   ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd, ProcDue, ProxyTickAsked,
   QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd, Send, StartChild,
@@ -507,6 +507,15 @@ fn tick_landed(
               )
             #(cast_state.with_tick(row:, tick:), caster, healed, None)
           },
+          gain: fn(gift) {
+            let given = [Gain(gains: [gift], fired: holder.fired)]
+            #(
+              cast_state.with_tick(row:, tick:),
+              cast_cost.after_payments(caster:, effects: given),
+              given,
+              None,
+            )
+          },
           proxy: fn(proxy, phase, started_at, primary_pose) {
             proxy_row_landed(
               cast:,
@@ -888,6 +897,27 @@ pub fn proxies_ticking(
           ),
         ))
       None -> Error(Nil)
+    }
+  })
+}
+
+/// The periodic rows of the ticking gains a go arms (`cast_gate.ticking_gains`): each ticks on
+/// the caster, the only unit a gain reaches, and gives its points at each tick.
+pub fn gains_ticking(
+  gains gains: List(spell_plan.Gain),
+  caster caster: Caster,
+) -> List(TickingOn) {
+  list.filter_map(gains, fn(gain) {
+    case gain {
+      spell_plan.TickingGain(effect_id:, gift:, schedule:, ..) ->
+        Ok(TickingOn(
+          unit_id: caster.unit_id,
+          life: 0,
+          effect_id:,
+          schedule:,
+          kind: cast_state.gain_tick(gift: cast_gate.gift_of(gift:)),
+        ))
+      spell_plan.Gain(..) -> Error(Nil)
     }
   })
 }
@@ -1511,6 +1541,9 @@ pub fn node_of(
                 heal: fn(_, _, _) {
                   lasting.Listed(effect_id: row.effect_id, row: life)
                 },
+                gain: fn(_) {
+                  lasting.Listed(effect_id: row.effect_id, row: life)
+                },
                 proxy: fn(_, _, _, _) { lasting.LifeOnly(row: life) },
               ),
             )
@@ -1627,9 +1660,10 @@ pub fn finished_effects(cast_id cast_id: Int) -> List(Effect) {
 /// mapping is taken for it). A slot the class does not hold is no vital, so a
 /// prerequisite of it is not read. The same slot is the resource slot a type 64 condition
 /// names by its number, and every other slot reads 0.0 (`class_resource`, `0x140454380`).
-/// The client's unit holds real values in slot 0 (the sprint energy) and slot 7 (the dash
-/// energy); costs and caster requirements read them, but prerequisites are not given them
-/// yet. A player holds no difficulty. The caster stands on
+/// A player's slot 0, the sprint energy, is Vital 5 whatever resource its class holds
+/// (a caster with no sprint meter has no Vital 5); the dash energy in slot 7 is no vital
+/// (Vitals 5 to 11 are slots 0 to 6), and a type 64 condition that names slot 0 or 7 still
+/// reads 0 in place of the value the client's unit holds. A player holds no difficulty. The caster stands on
 /// its own point, facing its own yaw, for both units of a type 108 condition
 /// (`Spell4Effects.prerequisiteIdTargetApply`: the caster is both units of a caster-side
 /// check).
@@ -1649,6 +1683,25 @@ pub fn subject_of(
       ),
     ]
     False -> []
+  }
+  let sprint_slot = class_resource.sprint_slot
+  let sprint_maximum =
+    class_resource.max(resources: caster.resources, slot: sprint_slot)
+  let held = case sprint_maximum >. 0.0 {
+    True ->
+      list.append(held, [
+        #(
+          sprint_slot + 5,
+          prerequisite.Vital(
+            current: class_resource.value(
+              resources: caster.resources,
+              slot: sprint_slot,
+            ),
+            maximum: sprint_maximum,
+          ),
+        ),
+      ])
+    False -> held
   }
   let pose = area.pose_of(place: caster.place)
   prerequisite.Subject(

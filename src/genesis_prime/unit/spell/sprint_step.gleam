@@ -4,15 +4,22 @@
 //// rule is (genesis_prime/unit/spell/casting). The cast's property change reaches the client as
 //// the 0x93A that follows its 0x7ff, and its end takes the change off.
 
-import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/data/message/cast_result
+import genesis_prime/platform/step/step.{type Now, LogWarning}
+import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_spell
 import genesis_prime/unit/state as unit_state
+import gleam/bool
+import gleam/float
+import gleam/int
 import gleam/list
 
 /// What an input of the sprint rule does to the unit: the rule's effects, carried out in order.
@@ -66,21 +73,120 @@ fn carried(
   now now: Now,
   effect effect: sprint.Effect,
 ) -> #(unit_state.State, List(Out)) {
-  let spell = sprint_spell.spell(tables: rules.tables)
-  let #(started, decided) = case effect {
+  case effect {
     sprint.StartCast ->
-      cast.level_up_started(
-        cast: entered.cast,
-        caster: connection_casting.caster_of(tables: rules.tables, entered:),
-        spell:,
+      connection_casting.cast_carried(
+        entered:,
+        rules:,
         now:,
+        taken: cast.level_up_started(
+          cast: entered.cast,
+          caster: connection_casting.caster_of(tables: rules.tables, entered:),
+          spell: sprint_spell.spell(tables: rules.tables),
+          now:,
+        ),
       )
-    sprint.EndCast -> cast.sprint_ended(cast: entered.cast, spell:, now:)
+    sprint.EndCast ->
+      connection_casting.cast_carried(
+        entered:,
+        rules:,
+        now:,
+        taken: cast.sprint_ended(
+          cast: entered.cast,
+          spell: sprint_spell.spell(tables: rules.tables),
+          now:,
+        ),
+      )
+    sprint.StartCombatCast -> combat_cast_started(entered:, rules:, now:)
+    sprint.EndCombatCast ->
+      connection_casting.cast_carried(
+        entered:,
+        rules:,
+        now:,
+        taken: cast.sprint_ended(
+          cast: entered.cast,
+          spell: sprint_spell.combat_spell(tables: rules.tables),
+          now:,
+        ),
+      )
   }
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: started),
-    rules:,
-    now:,
-    effects: decided,
-  )
+}
+
+/// The combat cast's press: the cast rule checks it as it checks a press (`cast.sprint_started`),
+/// pays the 25 of slot 0 and starts the cast. A press it refuses is dropped as the client's own
+/// check would have refused it where the client holds the same state: a warning, the true value of
+/// the energy written again so the client's meter is corrected (the energy below the cost is the
+/// usual cause), and the rule told the cast is gone so its next press asks again.
+fn combat_cast_started(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case
+    cast.sprint_started(
+      cast: entered.cast,
+      caster: connection_casting.caster_of(tables: rules.tables, entered:),
+      spell: sprint_spell.combat_spell(tables: rules.tables),
+      now:,
+    )
+  {
+    Ok(decided) ->
+      connection_casting.cast_carried(entered:, rules:, now:, taken: decided)
+    Error(refusal) -> {
+      let #(result, detail) = case refusal {
+        cast_state.PressRefused(result:) -> #(result, "")
+        cast_state.PressNotBuilt(result:, why:) -> #(
+          result,
+          ": the spell " <> why,
+        )
+      }
+      let value =
+        class_resource.value(
+          resources: entered.resources,
+          slot: class_resource.sprint_slot,
+        )
+      let #(entered, gone) =
+        took(entered:, rules:, now:, input: sprint.CombatCastGone)
+      #(
+        entered,
+        list.flatten([
+          [
+            out.Log(
+              level: LogWarning,
+              text: "The client's key frame 0x017E in combat asked for the combat sprint, and the cast rule refused the press (result "
+                <> int.to_string(cast_result.to_value(result))
+                <> detail
+                <> "): no cast starts, and the sprint energy "
+                <> float.to_string(value)
+                <> " is sent again so the client's meter shows the true value",
+            ),
+            out.Write(frame: connection_frames.resource_frame(
+              unit_id: entered.unit_id,
+              slot: class_resource.sprint_slot,
+              value:,
+            )),
+          ],
+          gone,
+        ]),
+      )
+    }
+  }
+}
+
+/// What the cast rule's persistence check did to the combat cast, given back to the rule: a
+/// cast the rule holds as running that no longer stands (its persistence ended it) is the
+/// rule's `CombatCastGone`, so the next press starts it again.
+pub fn settled(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let gone =
+    sprint.combat_cast(state: entered.sprint)
+    && !cast.spell_stands(
+      cast: entered.cast,
+      spell: sprint_spell.combat_spell(tables: rules.tables),
+    )
+  use <- bool.guard(when: !gone, return: #(entered, []))
+  took(entered:, rules:, now:, input: sprint.CombatCastGone)
 }

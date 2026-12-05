@@ -760,7 +760,8 @@ pub fn round_closed(row row: Ticking) -> Ticking {
 }
 
 /// What a tick does: a damage row strikes its unit with its blow; a heal row heals the
-/// caster's vital by its formula, read for the caster at the tick; a Proxy row aimed at the
+/// caster's vital by its formula, read for the caster at the tick; a gain row gives the caster
+/// its points of a resource slot; a Proxy row aimed at the
 /// caster starts its spell as a child cast of the holder on the caster, and one aimed at the
 /// area starts it on each unit inside the area at the tick, found around the pose the cast
 /// started at (`started_at`) or, for an area fixed at its target, the pose the target stood
@@ -772,6 +773,7 @@ pub opaque type TickKind {
     formula: damage.Formula,
     passed_in: Option(Float),
   )
+  GainTick(gift: class_resource.Gain)
   ProxyTick(
     proxy: Proxy,
     phase: Int,
@@ -795,6 +797,11 @@ pub fn heal_tick(
   HealTick(vital:, formula:, passed_in:)
 }
 
+/// A tick that gives the caster `gift`, the points of a resource slot (`Gain`).
+pub fn gain_tick(gift gift: class_resource.Gain) -> TickKind {
+  GainTick(gift:)
+}
+
 /// A tick that starts the child cast of `proxy`: on the caster, or on each unit inside the
 /// area, which is found around `started_at` or `primary_pose` in the area of `phase`.
 pub fn proxy_tick(
@@ -807,18 +814,20 @@ pub fn proxy_tick(
 }
 
 /// What a tick of `kind` does: `damage` gets the blow, `heal` the vital, formula and
-/// passed-in value and `proxy` the Proxy with the phase, start pose and primary target's
+/// passed-in value, `gain` the gift and `proxy` the Proxy with the phase, start pose and primary target's
 /// pose of its go. The one match over the kinds, so a new kind adds an
 /// argument here and names each fold.
 pub fn on_tick_kind(
   kind kind: TickKind,
   damage damage: fn(spell_area.DamageEffect) -> result,
   heal heal: fn(effect_kind.Vital, damage.Formula, Option(Float)) -> result,
+  gain gain: fn(class_resource.Gain) -> result,
   proxy proxy: fn(Proxy, Int, area.Pose, Option(area.Pose)) -> result,
 ) -> result {
   case kind {
     DamageTick(blow:) -> damage(blow)
     HealTick(vital:, formula:, passed_in:) -> heal(vital, formula, passed_in)
+    GainTick(gift:) -> gain(gift)
     ProxyTick(proxy: row, phase:, started_at:, primary_pose:) ->
       proxy(row, phase, started_at, primary_pose)
   }

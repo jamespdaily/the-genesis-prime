@@ -265,7 +265,7 @@ pub fn a_ticking_heal_and_a_ticking_gain_keep_their_tick_and_duration_test() -> 
     && schedule.duration_ms == 8000
     && schedule.count == ticking.Ticks(8)
     as "the heal's tick 1000 and life 8000 give 8 ticks"
-  let assert [spell_plan.TickingGain(tick_ms:, duration_ms:, ..)] =
+  let assert [spell_plan.TickingGain(schedule:, ..)] =
     spell_plan.in_phase(
       spell:,
       phase: 0,
@@ -274,7 +274,7 @@ pub fn a_ticking_heal_and_a_ticking_gain_keep_their_tick_and_duration_test() -> 
     )
     |> list.filter(fn(gain) { gain.effect_id.value == 90_040 })
     as "the gains view holds the ticking gain"
-  assert tick_ms == 500 && duration_ms == 4000
+  assert schedule.tick_ms == 500 && schedule.duration_ms == 4000
 }
 
 pub fn a_row_names_the_phases_its_phase_flags_hold_and_minus_one_names_all_test() -> Nil {

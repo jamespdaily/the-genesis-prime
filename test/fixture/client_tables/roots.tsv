@@ -2358,6 +2358,8 @@ Spell4	52950	Item Special - Sprinter - Tier 1, a spell of spell group 539 (Spell
 Creature2	51597	Augmented Spiderling (race 149, archetype 11), Spider by its description only	content_load_test
 Creature2	24066	Squirg, a critter of faction 174 (race 174)	content_load_test
 Creature2	26068	an attackable turret (race 267, archetype 13 or 14)	content_load_test
+Spell4	1316	Sprint - Tier 1, the combat sprint: cost type 5 of 25, drain effect 1922, caster persistence 38044 and the Warrior proxy 73046	spell_plan_gain_test, cast_sprint_combat_test, cast_sprint_test, sprint_test
+Spell4	40931	Warrior - Kinetic Drive - Add Cell, the Proxy target of 1316 effect 73046 (+45 of vital 6)	cast_sprint_combat_test
 Spell4	8566	The Transmat Terminal bind spell (castMethod 5, ClientSideInteraction 175, range 10.0)	cast_bind_test, game_wire_bind_test
 Creature2	10483	Transmat Terminal - Algoroc - Gallow (bind point 6, Exile only), spawned	bind_creature_test, cast_bind_test
 Creature2	10817	Transmat Terminal - Deradune - Bloodfire Village (bind point 8, Dominion only), spawned	bind_creature_test, cast_bind_test

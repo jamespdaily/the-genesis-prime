@@ -2124,13 +2124,15 @@ fn settled_then_released(
 }
 
 /// The state with the events the facts raise appended to the pending ones, in the facts'
-/// order. A resource that changed at all raises `ResourceCrosses`, and a fall of the
-/// Stalker's suit power also `SuitPowerDrops`; the proc's own holder gate then decides
-/// whether the value is the one it waits for, on the holder as it is after the change
-/// (`procs_fire`). Two readings are guesses: the change of any slot is an event of kind 87,
-/// and the gate is not asked whether the value was on the other side before, so a change
-/// that stays inside or goes on past the gated range raises the event too (no client code
-/// reads a Proc row, `Spell4Effects.effectType.14.dataBits00`).
+/// order. A class resource that changed at all raises `ResourceCrosses`, and a fall of the
+/// Stalker's suit power also `SuitPowerDrops`; a fall of Focus raises `FocusDrops` and a
+/// rise of it nothing, and no `ResourceCrosses`, since no gate of a kind 87 row names the
+/// Focus vital. The proc's own holder gate then decides whether the value is the one it
+/// waits for, on the holder as it is after the change (`procs_fire`). Three readings are
+/// guesses: the change of any class slot is an event of kind 87, a fall of Focus is an
+/// event of kind 152, and the gate is not asked whether the value was on the other side
+/// before, so a change that stays inside or goes on past the gated range raises the event
+/// too (no client code reads a Proc row, `Spell4Effects.effectType.14.dataBits00.152`).
 pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
   let events =
     list.flat_map(facts, fn(fact) {
@@ -2144,31 +2146,34 @@ pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
           ),
         ]
         ResourceMoved(slot:, from:, to:, fired: False) if from != to ->
-          list.flatten([
-            [
-              proc_event.Event(
-                trigger: spell_plan.ResourceCrosses,
-                other_unit: None,
-                spell: None,
-                holder: None,
-              ),
-            ],
-            case slot == cast_state.suit_power_slot && to <. from {
-              True -> [
-                proc_event.Event(
-                  trigger: spell_plan.SuitPowerDrops,
-                  other_unit: None,
-                  spell: None,
-                  holder: None,
-                ),
-              ]
-              False -> []
-            },
-          ])
+          list.map(resource_triggers(slot:, fell: to <. from), fn(trigger) {
+            proc_event.Event(
+              trigger:,
+              other_unit: None,
+              spell: None,
+              holder: None,
+            )
+          })
         ResourceMoved(..) -> []
       }
     })
   State(..cast, pending: list.append(cast.pending, events))
+}
+
+/// The triggers a resource's change raises: Focus raises one on a fall alone, a class slot
+/// `ResourceCrosses` and, for the suit power, `SuitPowerDrops` on a fall.
+fn resource_triggers(
+  slot slot: Int,
+  fell fell: Bool,
+) -> List(spell_plan.Trigger) {
+  use <- bool.guard(slot == class_resource.focus_slot, case fell {
+    True -> [spell_plan.FocusDrops]
+    False -> []
+  })
+  case slot == cast_state.suit_power_slot && fell {
+    True -> [spell_plan.ResourceCrosses, spell_plan.SuitPowerDrops]
+    False -> [spell_plan.ResourceCrosses]
+  }
 }
 
 /// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending
@@ -3912,6 +3917,7 @@ fn ticking_proxy_of(row row: cast_state.Ticking) -> Result(Proxy, Nil) {
     kind: cast_state.ticking_kind(row:),
     damage: fn(_) { Error(Nil) },
     heal: fn(_, _, _) { Error(Nil) },
+    gain: fn(_) { Error(Nil) },
     proxy: fn(proxy, _, _, _) { Ok(proxy) },
   )
 }
@@ -4435,6 +4441,50 @@ pub fn level_up_started(
   spell spell: Spell,
   now now: Now,
 ) -> #(State, List(Effect)) {
+  own_cast_started(cast:, caster:, spell:, now:, reserved: [])
+}
+
+/// The combat sprint's press, which the client's key frame 0x17E 1 in combat asks for: the press
+/// check of any press (`press.verdict`: dead, a running cast, the caster's held states, the
+/// cooldowns, the caster requirements and the costs) and then the cast of Spell4 1316 as the
+/// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
+/// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
+/// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
+/// prerequisite 35864 (type 56, which the server does not read) is left out, as it would make
+/// the check refuse every press as not built (`cast_cost.gaps`).
+pub fn sprint_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+) -> Result(#(State, List(Effect)), PressRefusal) {
+  case
+    cast_press.verdict(
+      cast:,
+      caster:,
+      spell: spell_plan.Spell(..spell, target_cast: None),
+      now_ms: now.monotonic_ms,
+      is_release: False,
+      target_subject: None,
+    )
+  {
+    Accept(paid:) ->
+      Ok(own_cast_started(cast:, caster:, spell:, now:, reserved: paid.payments))
+    Refuse(result:) -> Error(PressRefused(result:))
+    Hold(..) -> Error(PressRefused(result: cast_result.SpellGlobalCooldown))
+    HoldForCast -> Error(PressRefused(result: cast_result.SpellAlreadyCasting))
+    NotBuilt(result:, why:) -> Error(PressNotBuilt(result:, why:))
+  }
+}
+
+/// A cast of the player's own that no press asked for, with the points its go pays.
+fn own_cast_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+  reserved reserved: List(Payment),
+) -> #(State, List(Effect)) {
   start(
     cast:,
     caster:,
@@ -4451,18 +4501,12 @@ pub fn level_up_started(
       fired: False,
     ),
     spent: None,
-    reserved: [],
+    reserved:,
   )
 }
 
-/// The server's own casts of this spell end, live or lingering, each as an early end does: the
-/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
-/// changes nothing, so the end may be asked for twice.
-pub fn sprint_ended(
-  cast cast: State,
-  spell spell: Spell,
-  now now: Now,
-) -> #(State, List(Effect)) {
+/// The ids of the casts of this spell the caster holds, live or lingering.
+fn spell_cast_ids(cast cast: State, spell spell: Spell) -> List(Int) {
   let live =
     dict.filter(cast.casts, fn(_, live) {
       live.spell.spell4_id == spell.spell4_id
@@ -4473,6 +4517,22 @@ pub fn sprint_ended(
     })
   list.append(dict.keys(live), dict.keys(lingering))
   |> list.unique
+}
+
+/// Whether the caster holds a cast of this spell, live or lingering.
+pub fn spell_stands(cast cast: State, spell spell: Spell) -> Bool {
+  spell_cast_ids(cast:, spell:) != []
+}
+
+/// The server's own casts of this spell end, live or lingering, each as an early end does: the
+/// 0x7fe to the caster and the map, and the property change taken off. A caster with none
+/// changes nothing, so the end may be asked for twice.
+pub fn sprint_ended(
+  cast cast: State,
+  spell spell: Spell,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  spell_cast_ids(cast:, spell:)
   |> list.map(fn(cast_id) { #(cast_id, Nil) })
   |> folded_by_cast_id(cast:, step: fn(cast, entry) {
     case cast_ended_by_id(cast:, cast_id: entry.0, now_ms: now.monotonic_ms) {
@@ -5161,7 +5221,7 @@ fn go(
       let aimed =
         Aimed(
           ..aimed,
-          ticking: list.append(
+          ticking: list.flatten([
             aimed.ticking,
             cast_tick.proxies_ticking(
               proxies: periodic,
@@ -5176,7 +5236,11 @@ fn go(
                   option.from_result(dict.get(poses, live.primary_target))
               },
             ),
-          ),
+            cast_tick.gains_ticking(
+              gains: cast_gate.ticking_gains(spell:, phase:, spent: live.spent),
+              caster:,
+            ),
+          ]),
         )
       let go_message =
         cast_frame.go_message(

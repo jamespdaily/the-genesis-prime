@@ -1351,6 +1351,23 @@ pub fn cast_effects(
   |> procs_fired(rules:, now:)
 }
 
+/// A step of the cast rule asked for by another part of the unit: the rule's new cast state kept
+/// in the unit, and the effects it decided carried out (`cast_effects`).
+pub fn cast_carried(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  taken taken: #(cast_state.State, List(cast_state.Effect)),
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) = taken
+  cast_effects(
+    entered: with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects:,
+  )
+}
+
 /// The held procs fire for the events raised outside a cast rule's step: a change of the
 /// class resource (genesis_prime/unit/life/resource) or the start of a move
 /// (`moved`), already pending in the player's cast state. With nothing pending it draws

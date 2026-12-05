@@ -13,8 +13,9 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{
-  type News, CastFinished, CastStarted, CastWent, CombatState, CreatureAppeared,
-  CreatureMoved, CreaturePlaced, Health, PeerNews, Targeting, Threat,
+  type News, type PeerNews, CastFinished, CastStarted, CastWent, CombatState,
+  CreatureAppeared, CreatureMoved, CreaturePlaced, Health, PeerNews, Targeting,
+  Threat,
 }
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{SentByPeer}
@@ -106,6 +107,19 @@ pub fn to_the_map(
       OwnEffect(Send(to: step.Map(..), message:)) -> Ok(message)
       OwnEffect(_) | step.Watch(..) | step.Unwatch(..) | step.Log(..) | Stop ->
         Error(Nil)
+    }
+  })
+}
+
+/// The news of the snapshots the step sends the map, in the order each viewer writes them: the picture of the
+/// creature (its create, then the path it walks).
+pub fn snapshot_burst(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(PeerNews) {
+  list.flat_map(to_the_map(taken), fn(sent) {
+    case sent {
+      creature.Snapshot(burst:, ..) -> burst
+      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) -> []
     }
   })
 }
