@@ -33,15 +33,31 @@ fn html_of(reading: Reading) -> String {
   element.to_string(overview.view(Model(reading: Some(reading))))
 }
 
-/// The markup of the fact named `name`: from its opening tag to the next
-/// fact's, or to the end of the document.
-fn fact(html: String, name: String) -> String {
-  let assert [_, ..facts] = string.split(html, "<div class=\"fact")
-    as "the view holds no fact"
+/// The markup of the element that opens with `opening` and holds `>name<`: from its opening tag
+/// to the next one's, or to the end of the document. `missing` says what the view lacks when none
+/// does.
+fn element_named(
+  html: String,
+  opening opening: String,
+  name name: String,
+  missing missing: String,
+) -> String {
+  let assert [_, ..pieces] = string.split(html, opening)
+    as "the view holds no element of that kind"
   let assert Ok(found) =
-    list.find(facts, string.contains(_, ">" <> name <> "<"))
-    as { "the view holds no fact named " <> name }
-  "<div class=\"fact" <> found
+    list.find(pieces, string.contains(_, ">" <> name <> "<"))
+    as missing
+  opening <> found
+}
+
+/// The markup of the fact named `name`.
+fn fact(html: String, name: String) -> String {
+  element_named(
+    html,
+    opening: "<div class=\"fact",
+    name:,
+    missing: "the view holds no fact named " <> name,
+  )
 }
 
 fn fresh() -> Reading {
@@ -56,13 +72,12 @@ const controls = [
 
 /// The markup of the card titled `title`, from its opening tag to the next card's.
 fn card_titled(reading: Reading, title: String) -> String {
-  let assert [_, ..cards] =
-    string.split(html_of(reading), "<div class=\"card\">")
-    as "the view holds no card"
-  let assert Ok(card) =
-    list.find(cards, string.contains(_, ">" <> title <> "<"))
-    as { "the view holds no " <> title <> " card" }
-  card
+  element_named(
+    html_of(reading),
+    opening: "<div class=\"card\">",
+    name: title,
+    missing: "the view holds no " <> title <> " card",
+  )
 }
 
 /// The page's message type is a reading or the join, and nothing a card sends.
