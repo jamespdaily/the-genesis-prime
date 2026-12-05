@@ -18896,3 +18896,8 @@ statement = "Maps a reputation value (float) to a level 0 to 10: >= 32000 is 10,
 proof = "Saved C 0x1407a2a00.c (8eb22adb6de47956); floats read from the exe: 0x140b7a174 2000, 0x140b7a180 4000, 0x140b7a190 8000, 0x140b7a19c 16000, 0x140b7a1a0 32000, 0x140b7a2d0 -2000, 0x140b7a2d4 -4000, 0x140b7a2d8 -8000, 0x140b7a2dc -16000, 0x140b7a2e0 -32000. Strict and non-strict edges as written in the C."
 grade = "sure"
 name = "ReputationToLevel"
+
+["Quest2.periodicQuestGroupId"]
+statement = "The PeriodicQuestGroup a periodic quest is drawn in. The client reads it only for rows with questRepeatPeriodEnum not 0 and periodicQuestWeight not 0; an unknown or 0 id joins group 1, which offers every quest. In the shipped table 231 of 5194 Quest2 rows name a group; one of them, quest 9943 (group 50, weight 1), has questRepeatPeriodEnum 0, so the client never puts it in a group and CanAcceptQuest's periodic check passes it. That leaves 230 rows drawn in a named group, plus 984 periodic rows with group 0 that join group 1 (1214 periodic rows, none with weight 0)."
+proof = "Loader: record 0x1405a7c90.periodic_quests (saved C 0x1405a7c90.c). Accept check: record 0x140552e30 (saved C 0x140552e30.c: questRepeatPeriodEnum 0 returns 1). Rows: `gleam run -m tools/table_rows -- Quest2`, counted over the ID, questRepeatPeriodEnum, periodicQuestGroupId and periodicQuestWeight fields: 231 rows with periodicQuestGroupId not 0; row ID 9943 has questRepeatPeriodEnum 0, periodicQuestGroupId 50, periodicQuestWeight 1; 1214 rows with questRepeatPeriodEnum not 0, of which 230 have periodicQuestGroupId not 0, 984 have 0, and 0 have periodicQuestWeight 0."
+grade = "sure"
