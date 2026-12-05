@@ -17,6 +17,7 @@ import genesis_prime/character/vendor/vendor_trade.{type Effect}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/platform/store/store.{type HeldItem, type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{type Factions, Factions}
 import genesis_prime/shared/unit/interaction_player
@@ -312,4 +313,28 @@ pub fn server_refused(
     server_taken(scene:, tables:)
     as "the completion breaks a check, so nothing is asked"
   #(effects, logged)
+}
+
+/// The Quest2Reward rows of a quest, in record order.
+pub fn reward_rows_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Quest2Reward) {
+  list.filter(quest2_reward.all(tables), fn(row) { row.quest2_id == quest_id })
+}
+
+/// A row of a quest no table holds, fixed (flags 0).
+pub fn reward_row(
+  type_number type_number: Int,
+  object_id object_id: Int,
+  amount amount: Int,
+) -> Quest2Reward {
+  Quest2Reward(
+    id: 1,
+    quest2_id: 1,
+    quest2_reward_type_id: type_number,
+    object_id:,
+    object_amount: amount,
+    flags: 0,
+  )
 }

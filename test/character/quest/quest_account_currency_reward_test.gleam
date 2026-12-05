@@ -43,30 +43,6 @@ import support/planted_table.{Integer}
 import tools/owned_test
 import unitest
 
-/// The Quest2Reward rows of a quest, in record order.
-fn rows_of(
-  tables tables: table_store.Tables,
-  quest_id quest_id: Int,
-) -> List(Quest2Reward) {
-  list.filter(quest2_reward.all(tables), fn(row) { row.quest2_id == quest_id })
-}
-
-/// A row of a quest no table holds, fixed (flags 0).
-fn row(
-  type_number type_number: Int,
-  object_id object_id: Int,
-  amount amount: Int,
-) -> Quest2Reward {
-  Quest2Reward(
-    id: 1,
-    quest2_id: 1,
-    quest2_reward_type_id: type_number,
-    object_id:,
-    object_amount: amount,
-    flags: 0,
-  )
-}
-
 pub fn a_type_7_reward_adds_its_amount_to_the_account_total_of_that_currency_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = fixture_tables.shared()
@@ -96,7 +72,7 @@ pub fn a_type_7_reward_adds_its_amount_to_the_account_total_of_that_currency_tes
     let #(quest_id, changes, why) = entry
     assert quest_account_currency_reward.rewarded(
         tables:,
-        given: rows_of(tables:, quest_id:),
+        given: support.reward_rows_of(tables:, quest_id:),
       )
       == Rewarded(changes:, left_out: [])
       as why
@@ -110,29 +86,33 @@ pub fn rows_of_one_account_currency_add_into_one_change_test() -> Nil {
   let changes = fn(given) {
     quest_account_currency_reward.rewarded(tables:, given:).changes
   }
-  assert changes([row(7, 15, 5), row(7, 15, 7)])
+  assert changes([support.reward_row(7, 15, 5), support.reward_row(7, 15, 7)])
     == [AccountCurrencyChange(account_currency_type_id: 15, amount: 12)]
     as "two rows of currency 15 give one change, the sum of both"
-  assert changes([row(7, 16, 10), row(7, 15, 20)])
+  assert changes([support.reward_row(7, 16, 10), support.reward_row(7, 15, 20)])
     == [
       AccountCurrencyChange(account_currency_type_id: 16, amount: 10),
       AccountCurrencyChange(account_currency_type_id: 15, amount: 20),
     ]
     as "rows of 16 then 15 give two changes in that order"
-  assert changes([row(7, 16, 10), row(7, 15, 20), row(7, 16, 1)])
+  assert changes([
+      support.reward_row(7, 16, 10),
+      support.reward_row(7, 15, 20),
+      support.reward_row(7, 16, 1),
+    ])
     == [
       AccountCurrencyChange(account_currency_type_id: 16, amount: 11),
       AccountCurrencyChange(account_currency_type_id: 15, amount: 20),
     ]
     as "a currency keeps the place of its first row, and its later row adds into that change"
-  assert changes([row(7, 15, 0)]) == []
+  assert changes([support.reward_row(7, 15, 0)]) == []
     as "a row of 0 adds nothing, so it gives no change"
   assert changes([
-      row(3, 4, 9),
-      row(1, 4, 9),
-      row(2, 4, 9),
-      row(7, 6, 4),
-      row(10, 4, 9),
+      support.reward_row(3, 4, 9),
+      support.reward_row(1, 4, 9),
+      support.reward_row(2, 4, 9),
+      support.reward_row(7, 6, 4),
+      support.reward_row(10, 4, 9),
     ])
     == [AccountCurrencyChange(account_currency_type_id: 6, amount: 4)]
     as "credits, an item, reputation and rotation essence are not these changes"
@@ -263,14 +243,14 @@ pub fn an_account_currency_reward_with_no_account_currency_type_row_is_left_out_
   let none = [0, 10, 19]
   assert quest_account_currency_reward.rewarded(
       tables:,
-      given: list.map(none, fn(id) { row(7, id, 100) }),
+      given: list.map(none, fn(id) { support.reward_row(7, id, 100) }),
     )
     == Rewarded(changes: [], left_out: none)
     as "currencies 0, 10 and 19 give no change and are left out, in row order"
   assert quest_account_currency_reward.rewarded(tables:, given: [
-      row(7, 10, 100),
-      row(7, 6, 1),
-      row(7, 19, 100),
+      support.reward_row(7, 10, 100),
+      support.reward_row(7, 6, 1),
+      support.reward_row(7, 19, 100),
     ])
     == Rewarded(
       changes: [AccountCurrencyChange(account_currency_type_id: 6, amount: 1)],

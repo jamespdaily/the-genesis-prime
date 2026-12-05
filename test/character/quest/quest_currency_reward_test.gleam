@@ -53,30 +53,6 @@ const currency_quests = [
   #(9758, "Winterfest", 9, 10),
 ]
 
-/// The Quest2Reward rows of a quest, in record order.
-fn rows_of(
-  tables tables: table_store.Tables,
-  quest_id quest_id: Int,
-) -> List(Quest2Reward) {
-  list.filter(quest2_reward.all(tables), fn(row) { row.quest2_id == quest_id })
-}
-
-/// A row of a quest no table holds, fixed (flags 0).
-fn row(
-  type_number type_number: Int,
-  object_id object_id: Int,
-  amount amount: Int,
-) -> Quest2Reward {
-  Quest2Reward(
-    id: 1,
-    quest2_id: 1,
-    quest2_reward_type_id: type_number,
-    object_id:,
-    object_amount: amount,
-    flags: 0,
-  )
-}
-
 /// The currencies held: these amounts, and no row for any other type.
 fn holding(amounts amounts: List(#(Int, Int))) -> currency.Currencies {
   currency.from_held(
@@ -95,7 +71,7 @@ pub fn a_type_3_reward_of_a_currency_adds_its_amount_to_that_currency_test() -> 
     list.each([0, 40], fn(held) {
       assert quest_currency_reward.rewarded(
           tables:,
-          given: rows_of(tables:, quest_id:),
+          given: support.reward_rows_of(tables:, quest_id:),
           held: holding(amounts: [#(currency_type_id, held)]),
         )
         == Rewarded(
@@ -139,7 +115,7 @@ pub fn a_currency_reward_stops_at_the_currency_cap_and_the_change_is_what_was_ga
     let rewarded =
       quest_currency_reward.rewarded(
         tables:,
-        given: rows_of(tables:, quest_id:),
+        given: support.reward_rows_of(tables:, quest_id:),
         held: holding(amounts: [#(currency_type_id, held)]),
       )
     assert rewarded.changes
@@ -159,17 +135,27 @@ pub fn rewards_of_one_currency_add_into_one_change_and_each_currency_keeps_its_r
   let changes = fn(given, held) {
     quest_currency_reward.rewarded(tables:, given:, held:).changes
   }
-  assert changes([row(3, 4, 5), row(3, 4, 7)], holding(amounts: [#(4, 3)]))
+  assert changes(
+      [support.reward_row(3, 4, 5), support.reward_row(3, 4, 7)],
+      holding(amounts: [#(4, 3)]),
+    )
     == [CurrencyChange(currency_type_id: 4, held: 3, after: 15)]
     as "two rows of currency 4 give one change, the held amount plus both"
-  assert changes([row(3, 5, 10), row(3, 2, 20)], holding(amounts: []))
+  assert changes(
+      [support.reward_row(3, 5, 10), support.reward_row(3, 2, 20)],
+      holding(amounts: []),
+    )
     == [
       CurrencyChange(currency_type_id: 5, held: 0, after: 10),
       CurrencyChange(currency_type_id: 2, held: 0, after: 20),
     ]
     as "rows of 5 then 2 give two changes in that order"
   assert changes(
-      [row(3, 5, 10), row(3, 2, 20), row(3, 5, 1)],
+      [
+        support.reward_row(3, 5, 10),
+        support.reward_row(3, 2, 20),
+        support.reward_row(3, 5, 1),
+      ],
       holding(amounts: []),
     )
     == [
@@ -177,11 +163,20 @@ pub fn rewards_of_one_currency_add_into_one_change_and_each_currency_keeps_its_r
       CurrencyChange(currency_type_id: 2, held: 0, after: 20),
     ]
     as "a currency keeps the place of its first row, and its later row adds into that change"
-  assert changes([row(3, 2, 3000), row(3, 2, 3000)], holding(amounts: []))
+  assert changes(
+      [support.reward_row(3, 2, 3000), support.reward_row(3, 2, 3000)],
+      holding(amounts: []),
+    )
     == [CurrencyChange(currency_type_id: 2, held: 0, after: 5000)]
     as "the rows add first and the cap applies to the sum: 6000 of Renown stops at 5000"
   assert changes(
-      [row(3, 1, 50), row(1, 4, 9), row(2, 4, 9), row(7, 4, 9), row(3, 6, 4)],
+      [
+        support.reward_row(3, 1, 50),
+        support.reward_row(1, 4, 9),
+        support.reward_row(2, 4, 9),
+        support.reward_row(7, 4, 9),
+        support.reward_row(3, 6, 4),
+      ],
       holding(amounts: []),
     )
     == [CurrencyChange(currency_type_id: 6, held: 0, after: 4)]
@@ -321,7 +316,7 @@ pub fn a_currency_reward_the_client_has_no_row_for_is_left_out_with_its_line_tes
   list.each([8, 0, 15], fn(currency_type_id) {
     assert quest_currency_reward.rewarded(
         tables:,
-        given: [row(3, currency_type_id, 10)],
+        given: [support.reward_row(3, currency_type_id, 10)],
         held: holding(amounts: []),
       )
       == Rewarded(changes: [], left_out: [currency_type_id])
@@ -333,7 +328,12 @@ pub fn a_currency_reward_the_client_has_no_row_for_is_left_out_with_its_line_tes
   })
   assert quest_currency_reward.rewarded(
       tables:,
-      given: [row(3, 8, 10), row(3, 4, 5), row(3, 15, 1), row(3, 1, 50)],
+      given: [
+        support.reward_row(3, 8, 10),
+        support.reward_row(3, 4, 5),
+        support.reward_row(3, 15, 1),
+        support.reward_row(3, 1, 50),
+      ],
       held: holding(amounts: []),
     )
     == Rewarded(
@@ -348,7 +348,7 @@ pub fn a_currency_whose_total_does_not_change_sends_no_frames_test() -> Nil {
   let tables = fixture_tables.shared()
   assert quest_currency_reward.rewarded(
       tables:,
-      given: [row(3, 2, 150), row(3, 5, 250)],
+      given: [support.reward_row(3, 2, 150), support.reward_row(3, 5, 250)],
       held: holding(amounts: [#(2, 5000)]),
     )
     == Rewarded(
