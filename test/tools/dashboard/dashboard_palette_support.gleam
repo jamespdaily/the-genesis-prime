@@ -244,12 +244,11 @@ pub type Scheme {
 /// side that is not a colour, or a colour with an alpha stops the test: the
 /// contrast of a wash is not this reader's.
 pub fn colour(
-  palette_css palette_css: String,
+  roles roles: List(Declaration),
   role role: String,
   scheme scheme: Scheme,
 ) -> Colour {
-  let assert Ok(value) = value_of(palette_roles(palette_css), role)
-    as "the palette gives the role"
+  let assert Ok(value) = value_of(roles, role) as "the palette gives the role"
   let assert Ok(#(light, dark)) = light_dark_sides(value)
     as "the role is a light-dark pair"
   let side = case scheme {

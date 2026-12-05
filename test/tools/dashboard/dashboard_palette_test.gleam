@@ -11,8 +11,8 @@ import gleam/list
 import gleam/result
 import gleam/string
 import tools/dashboard/dashboard_palette_support.{
-  type Colour, type Declaration, type Scheme, type ValueProblem, Colour, Dark,
-  Declaration, Light, Text, Underline,
+  type Declaration, type Scheme, type ValueProblem, Colour, Dark, Declaration,
+  Light, Text, Underline,
 } as support
 import tools/owned_test
 
@@ -216,10 +216,6 @@ pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_
   })
 }
 
-fn colour_at(palette_css: String, role: String, scheme: Scheme) -> Colour {
-  support.colour(palette_css:, role:, scheme:)
-}
-
 /// Each colour pair whose light ratio is below its floor: 4.5 to 1 for text and
 /// 3 to 1 for the underline, or the dark pair's own ratio where that is lower
 /// (a light theme is held no stricter than the dark one it joins). Left out of
@@ -227,11 +223,12 @@ fn colour_at(palette_css: String, role: String, scheme: Scheme) -> Colour {
 /// its wash is at least 4.63 to 1 in light, measured) and the faded boxes
 /// (`.fact.stale` and `.lines.stale`, opacity 0.55 in both themes, a stated gap).
 fn unreadable_pairs(palette_css: String) -> List(String) {
+  let roles = support.palette_roles(palette_css)
   list.filter_map(support.pairs(), fn(pair) {
     let ratio = fn(scheme) {
       support.contrast(
-        colour_at(palette_css, pair.foreground, scheme),
-        colour_at(palette_css, pair.background, scheme),
+        support.colour(roles:, role: pair.foreground, scheme:),
+        support.colour(roles:, role: pair.background, scheme:),
       )
     }
     let wanted = case pair.kind {

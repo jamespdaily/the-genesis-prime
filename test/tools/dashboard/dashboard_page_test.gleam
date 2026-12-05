@@ -137,9 +137,9 @@ fn roles_used(text: String) -> List(String) {
   }
 }
 
-/// The rules of `css` that set `color` to a role, as `#(selector, role)`.
-fn colour_rules(css: String) -> List(#(String, String)) {
-  list.filter_map(support.rules(css), fn(rule) {
+/// The rules that set `color` to a role, as `#(selector, role)`.
+fn colour_rules(rules: List(support.Rule)) -> List(#(String, String)) {
+  list.filter_map(rules, fn(rule) {
     case support.value_of(rule.declarations, "color") {
       Ok("var(" <> role) -> Ok(#(rule.selector, string.drop_end(role, 1)))
       Ok(_) | Error(Nil) -> Error(Nil)
@@ -153,7 +153,7 @@ fn colour_rules(css: String) -> List(#(String, String)) {
 fn pair_problems(css: String) -> List(String) {
   let rules = support.rules(css)
   let unpaired =
-    list.filter_map(colour_rules(css), fn(row) {
+    list.filter_map(colour_rules(rules), fn(row) {
       let covered =
         list.any(support.pairs(), fn(pair) {
           pair.kind != Underline
@@ -288,10 +288,9 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(bar, _)) = string.split_once(from_bar, "</header>") as what
     let assert Ok(#(_, after_navigation)) = string.split_once(bar, "</nav>")
       as what
-    assert opening_tags(document, "button")
-      == opening_tags(after_navigation, "button")
-      as what
-    let assert [button] = opening_tags(after_navigation, "button") as what
+    let buttons = opening_tags(after_navigation, "button")
+    assert opening_tags(document, "button") == buttons as what
+    let assert [button] = buttons as what
     assert attribute_value(button, "type") == Ok("button") as what
     assert attribute_value(button, "class") == Ok("theme-toggle") as what
     let assert Ok(#(_, from_button)) =
