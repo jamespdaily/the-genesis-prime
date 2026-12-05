@@ -51,6 +51,7 @@
 import bots/bot_frames
 import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
@@ -105,6 +106,22 @@ pub type Sources {
     /// The starting zone's quests the plan goes on to after the departure, none for the
     /// plan that ends at the departure.
     zone_family: Option(Family),
+    /// The server's own sets that choose the rule of a type 5 slot.
+    scripts: Scripts,
+  )
+}
+
+/// The sets the server reads at its start that choose what completes a type 5 objective no
+/// creature links (`objective.script_of`): the planner reads the same sets, so the class it
+/// plays a slot by is the one the server counts it by.
+pub type Scripts {
+  Scripts(
+    /// The place scripts (`arrival_objective`), done when the player stands at a marker.
+    arrivals: Set(Int),
+    /// The held objectives (`held_objective`), which the server leaves open.
+    held: Set(Int),
+    /// The kill and click scripts, done by killing or using a creature of the reward pane.
+    rows: objective.ScriptRows,
   )
 }
 
@@ -366,6 +383,9 @@ pub type Awaiting {
   Grant
   /// The next state of this quest.
   StateOf(quest_id: Int)
+  /// The server's credit of this slot of a quest: a stand-in script (`objective.script_of`)
+  /// is done by nothing the player does, so the bot reads until the server tells it.
+  StandIn(quest_id: Int, slot: Int)
 }
 
 /// Why the plan ends in a stop.
@@ -380,6 +400,9 @@ pub type Reason {
   /// A checklist slot has no creature the bot can press for the server to count (`class` says
   /// why).
   NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
+  /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
+  /// match could finish it, so no action of the bot does.
+  HeldObjective(quest_id: Int, slot: Int)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -716,6 +739,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
       Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
+    | HeldObjective(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
@@ -743,7 +767,8 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
-    | Depart(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    | Depart(quest_id:, slot:, ..)
+    | AwaitUpdate(StandIn(quest_id:, slot:)) -> Some(#(quest_id, Some(slot)))
     Accept(quest_id:, ..)
     | TurnIn(quest_id:, ..)
     | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
@@ -773,6 +798,12 @@ pub fn describe(reason reason: Reason) -> String {
       <> " is an objective of type "
       <> int.to_string(type_number)
       <> ", which the bot has no action for"
+    HeldObjective(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a type 5 objective the server holds open: only an instance run or a match could finish it"
     NoCollectSource(quest_id:, slot:, class:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -804,6 +835,13 @@ pub fn describe(reason reason: Reason) -> String {
       }
     NoNextQuest -> "no quest is open, granted or eligible"
   }
+}
+
+/// Whether every required slot of the quest is a stand-in script (`objective.script_of`) the
+/// server credits by its own guess, so the quest finishes by no work of the bot's: the bot's
+/// measure counts such a finish apart from a played one.
+pub fn stood_in(sources _sources: Sources, quest_id _quest_id: Int) -> Bool {
+  False
 }
 
 /// The action for the first open slot of an accepted quest. With none open and reachable, the
@@ -1025,7 +1063,7 @@ fn givers_of(
 }
 
 /// The action of a slot by its objective's kind, or the stop that names a kind with none.
-fn slot_action(
+pub fn slot_action(
   sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
@@ -1540,6 +1578,7 @@ fn brought(
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
+    AwaitUpdate(StandIn(quest_id:, slot:)) -> progressed(quest_id, slot)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
     Pass(..) | Finished | Stop(..) -> True

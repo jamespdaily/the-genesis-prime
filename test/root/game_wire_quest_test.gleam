@@ -218,6 +218,39 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
     loaded_creatures(started:, world_id: start_place.world_id(landing))
   assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
     as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
+  let sources =
+    quest_plan.Sources(
+      ..game_wire_support.quest_sources(
+        tables:,
+        settings: started.settings,
+        veteran_landing: landing,
+      ),
+      zone_family: Some(quest_plan.Family(
+        zones: top_zone.chain_or_zone(
+          tables:,
+          world_zone_id: start_place.world_zone_id(landing),
+        ),
+        spawned: in_the_landing_world,
+        player: prerequisite.player_of(
+          tables:,
+          race_id: creation_table.race_id(creation),
+          class_id: ClassId(row.class_id),
+          path: 1,
+          gender: creation.sex,
+          world_id: start_place.world_id(landing),
+          zone: start_place.world_zone_id(landing),
+          level: 1,
+        ),
+        factions: prerequisite.Factions(
+          current: row.faction_id,
+          base: row.faction_id,
+        ),
+        item_proficiencies: character_state.item_proficiencies(
+          tables:,
+          class_id: ClassId(row.class_id),
+        ),
+      )),
+    )
   let played =
     tutorial_bot.play(
       game:,
@@ -235,38 +268,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         reading: fn(game, have) { read_settled(time:, game:, have:) },
         spawns: Some(set.union(loaded, in_the_landing_world)),
         places: spawn_places(started:, world_id: start_place.world_id(landing)),
-        sources: quest_plan.Sources(
-          ..game_wire_support.quest_sources(
-            tables:,
-            settings: started.settings,
-            veteran_landing: landing,
-          ),
-          zone_family: Some(quest_plan.Family(
-            zones: top_zone.chain_or_zone(
-              tables:,
-              world_zone_id: start_place.world_zone_id(landing),
-            ),
-            spawned: in_the_landing_world,
-            player: prerequisite.player_of(
-              tables:,
-              race_id: creation_table.race_id(creation),
-              class_id: ClassId(row.class_id),
-              path: 1,
-              gender: creation.sex,
-              world_id: start_place.world_id(landing),
-              zone: start_place.world_zone_id(landing),
-              level: 1,
-            ),
-            factions: prerequisite.Factions(
-              current: row.faction_id,
-              base: row.faction_id,
-            ),
-            item_proficiencies: character_state.item_proficiencies(
-              tables:,
-              class_id: ClassId(row.class_id),
-            ),
-          )),
-        ),
+        sources:,
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: tutorial_bot_support.start_zone_of(
@@ -293,6 +295,11 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
       stopped: option.map(played.stopped, tutorial_bot.describe),
     )
     as { row.key <> ": a run that stopped nowhere did not reach the landing" }
+  let finishes =
+    bot_measure.finished_after_landing(
+      frames: played.frames,
+      stood_in: fn(quest_id) { quest_plan.stood_in(sources:, quest_id:) },
+    )
   let measured =
     bot_measure.Measured(
       key: row.key,
@@ -301,7 +308,8 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
       ended:,
       level: bot_measure.level_reached(frames: played.frames),
       last_quest: bot_measure.last_quest(frames: played.frames),
-      after_landing: bot_measure.finished_after_landing(frames: played.frames),
+      after_landing: finishes.played,
+      stood_in: finishes.stood_in,
       set_aside: played.aside,
     )
   case row.key == "Medic Exile" || row.key == "Medic Dominion" {
@@ -519,9 +527,12 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     })
       as { key <> " passes every checkpoint of the tutorial, to the landing" }
   })
-  // A quest the bot cannot play is set aside and the next one is played: the Engineer Exile
-  // sets aside quest 3667 (slot 0, QuestObjective 4770, type 5 with no linked creature) and
-  // finishes at least 3 quests after the landing (the baseline at `fb3d1c4f8` held 2); each
+  // A quest the bot cannot play is set aside and the next one is played. Each Exile row plays
+  // the type 5 quests of its zone by the class of script the server gives them: 3667 (slot 0,
+  // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in)
+  // as played, and 3781 (slot 0, a stand-in alone) as stood in, which the server credits on
+  // accept and the bot only waits for; it still sets aside 3673, a checklist whose group
+  // lists no creature. Each
   // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
   // 26200 and 30240) have no spawn, naming the first of them, finishes the run instead of
   // stopping there, and finishes at least 3 quests after the landing; its other asides are the
@@ -538,8 +549,8 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     let sets_aside = fn(quest_id) {
       list.filter(row.set_aside, fn(aside) { aside.quest_id == quest_id })
     }
-    case string.ends_with(row.key, " Dominion"), row.key == "Engineer Exile" {
-      True, _ -> {
+    case string.ends_with(row.key, " Dominion") {
+      True -> {
         assert row.ended == bot_measure.Finished
           as { row.key <> " finishes the run: no stop ends it at 5868" }
         assert row.after_landing >= 3
@@ -569,17 +580,25 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
             }
         })
       }
-      False, True -> {
+      False -> {
         assert row.after_landing >= 3
           as { row.key <> " finishes at least 3 quests after the landing" }
-        let assert [aside] = sets_aside(3667)
-          as { row.key <> " sets aside quest 3667 once" }
+        list.each([3667, 4526, 3781], fn(quest_id) {
+          assert sets_aside(quest_id) == []
+            as {
+              row.key
+              <> " plays quest "
+              <> int.to_string(quest_id)
+              <> " by its script class and does not set it aside"
+            }
+        })
+        assert row.stood_in >= 1
+          as { row.key <> " finishes 3781, a quest of stand-in slots alone" }
+        let assert [aside] = sets_aside(3673)
+          as { row.key <> " still sets aside the checklist 3673 once" }
         assert aside.slot == Some(0)
-          as { row.key <> " names slot 0 of quest 3667" }
-        assert string.contains(aside.reason, "type 5")
-          as { row.key <> " names the objective's type: " <> aside.reason }
+          as { row.key <> " names slot 0 of quest 3673" }
       }
-      False, False -> Nil
     }
   })
   // No row waits for the next state of a quest that has no objective: the plan turns it in.

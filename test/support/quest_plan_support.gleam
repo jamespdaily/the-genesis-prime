@@ -1,16 +1,26 @@
 //// What the tests of the tutorial bot's planner (`bots/quest_plan`) share: its sources over
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
-import bots/quest_plan.{type Log, type Sources, Family, Sources}
+import bots/quest_plan.{
+  type Log, type Scripts, type Sources, Family, Scripts, Sources,
+}
 import genesis_prime/character/character_state
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{ClassId, RaceId, WorldLocation2Id}
+import genesis_prime/data/table/id.{
+  ClassId, Creature2Id, Faction2Id, RaceId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/player/top_zone
@@ -21,6 +31,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set.{type Set}
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/message_support
 import unit/movement/projector_support
@@ -96,7 +108,24 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     kinds: kinds_over(tables:, interval_ms: 3000),
     veteran_landing:,
     zone_family: None,
+    scripts: scripts(),
   )
+}
+
+/// The sets the server loads at its start to choose a type 5 slot's rule, as the migrations
+/// hold them (the load refuses a row that breaks its table's rule, so the rows are the sets),
+/// read once for the run.
+pub fn scripts() -> Scripts {
+  database_support.once("quest_plan_scripts", fn() {
+    Scripts(
+      arrivals: content_support.objective_ids(table: arrival_objective.table),
+      held: content_support.objective_ids(table: held_objective.table),
+      rows: objective.ScriptRows(
+        kills: content_support.objective_ids(table: kill_objective.table),
+        clicks: content_support.objective_ids(table: click_objective.table),
+      ),
+    )
+  })
 }
 
 /// The Exile's Faction2 id, as the CharacterCreation rows hold it.
@@ -211,6 +240,34 @@ pub fn everyone_spawned(tables tables: table_store.Tables) -> Set(Int) {
   |> set.from_list
 }
 
+/// The frames of a held quest: its 0x35C (Accepted) and each slot's 0x361.
+pub fn holding(
+  quest quest: Int,
+  credits credits: List(#(Int, Int)),
+) -> List(Frame) {
+  [
+    told(quest:, state: 1),
+    ..list.map(credits, fn(credit) {
+      credited(quest:, slot: credit.0, progress: credit.1)
+    })
+  ]
+}
+
+/// The frames of a held quest whose slots before `slot` are done
+/// (`done_progress`) and whose `slot` holds this stored progress.
+pub fn holding_at(
+  quest quest: Int,
+  slot slot: Int,
+  progress progress: Int,
+) -> List(Frame) {
+  let before =
+    int.range(from: 0, to: slot, with: [], run: fn(done, earlier) {
+      [#(earlier, done_progress(quest:, slot: earlier)), ..done]
+    })
+    |> list.reverse
+  holding(quest:, credits: list.append(before, [#(slot, progress)]))
+}
+
 /// A 0x938 telling the unit's level.
 pub fn level_told(unit unit: Int, level level: Int) -> Frame {
   let assert Ok(body) =
@@ -236,4 +293,19 @@ pub fn done_progress(quest quest: Int, slot slot: Int) -> Int {
     False, True -> 1000
     False, False -> objective.count
   }
+}
+
+/// The unit a spawn of the creature is for the groups that count it: its Creature2 id, its
+/// faction and its race.
+pub fn unit_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> target_group.Unit {
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
+    as "the creature is one of the tables"
+  target_group.Unit(
+    creature_id: Creature2Id(creature),
+    faction_id: Faction2Id(row.faction_id),
+    unit_race_id: creature2.unit_race_id(row),
+  )
 }

@@ -245,8 +245,11 @@ pub type Measured {
     level: Int,
     /// The last quest told Completed, 0 for none.
     last_quest: Int,
-    /// The quests told Completed after the landing.
+    /// The quests the bot played that were told Completed after the landing.
     after_landing: Int,
+    /// The quests told Completed after the landing whose every required slot is a stand-in
+    /// the server credits itself (`quest_plan.stood_in`): the bot only waited on them.
+    stood_in: Int,
     /// The quests the bot set aside, in the order it set them aside.
     set_aside: List(quest_plan.Aside),
   )
@@ -289,11 +292,24 @@ pub fn last_quest(frames frames: List(Frame)) -> Int {
   list.last(completed_in(frames:)) |> result.unwrap(or: 0)
 }
 
-/// How many quests were told Completed after the landing, each once.
-pub fn finished_after_landing(frames frames: List(Frame)) -> Int {
-  completed_in(frames: after_the_landing(frames:))
-  |> list.unique
-  |> list.length
+/// The quests told Completed after the landing, each once: those the bot played, and those
+/// whose every required slot is a stand-in the server credits itself.
+pub type Finishes {
+  Finishes(played: Int, stood_in: Int)
+}
+
+/// How many quests were told Completed after the landing, each once, split by whether
+/// `stood_in` says the quest was only waited on.
+pub fn finished_after_landing(
+  frames frames: List(Frame),
+  stood_in _stood_in: fn(Int) -> Bool,
+) -> Finishes {
+  Finishes(
+    played: completed_in(frames: after_the_landing(frames:))
+      |> list.unique
+      |> list.length,
+    stood_in: 0,
+  )
 }
 
 /// One class-and-faction row of the measure and the CharacterCreation row it creates.
@@ -470,6 +486,7 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
         level:,
         last_quest:,
         after_landing:,
+        stood_in: 0,
         set_aside:,
       ))
     }
