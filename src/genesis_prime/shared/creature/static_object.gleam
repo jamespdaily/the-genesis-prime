@@ -13,10 +13,10 @@
 ////
 //// - **Type data**, by the unit type's reader (`opcode.0x262.type_data`): types 8,
 ////   10, 11, 13 and 32 the Creature2 id and the spawn's quest checklist index, as
-////   a creature's (`0x140095fb0`, opcode.0x262.simple); types 4 and 12 the
+////   a creature's (`0x140095fb0`, opcode.0x262.simple); types 4, 12 and 19 the
 ////   Creature2 id alone (`0x140080d30`); type 14 the id and a time left of 0
 ////   (`0x140095ed0`, `opcode.0x262.portal_time`).
-//// - **Health and level:** types 4, 8, 10, 11, 12 and 14 send stat 0 and stat 10
+//// - **Health and level:** types 4, 8, 10, 11, 12, 14 and 19 send stat 0 and stat 10
 ////   only as the spawn records them, since the client never creates them dead
 ////   (`0x140457bc5`); types 13 and 32 send both always, as a creature's
 ////   (genesis_prime/shared/creature/spawn): the recorded stats, else the creature's
@@ -134,10 +134,11 @@ pub type Health {
 
 /// The static object type of a row's entity type, the 0x262's unit type, or
 /// `Error(Nil)` for a type that is not one. Types 8, 10, 11, 13 and 32 are the
-/// generated `static_unit_type`'s; types 4 (Door), 12 (Mailbox) and 14
-/// (InstancePortal) are numbered by `opcode.0x262.type_data`, the reader table
-/// of message 0x262 (`0x140096fa0`), and are the constants the schema's
-/// `unit_create_door`, `unit_create_mailbox` and `unit_create_portal` write.
+/// generated `static_unit_type`'s; types 4 (Door), 12 (Mailbox), 14
+/// (InstancePortal) and 19 (BindPoint) are numbered by `opcode.0x262.type_data`, the reader
+/// table of message 0x262 (`0x140096fa0`), and are the constants the schema's
+/// `unit_create_door`, `unit_create_mailbox`, `unit_create_portal` and
+/// `unit_create_bind_point` write.
 pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
   case static_unit_type.from_value(entity_type) {
     static_unit_type.Collectible -> Ok(Collectible)
@@ -148,12 +149,13 @@ pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
     static_unit_type.Other(4) -> Ok(Door)
     static_unit_type.Other(12) -> Ok(Mailbox)
     static_unit_type.Other(14) -> Ok(InstancePortal)
+    static_unit_type.Other(19) -> Ok(BindPoint)
     static_unit_type.Other(_) -> Error(Nil)
   }
 }
 
-/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14 or 32. The numbers 4,
-/// 12 and 14 are those of `unit_type_of`, from `opcode.0x262.type_data`.
+/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
+/// 12, 14 and 19 are those of `unit_type_of`, from `opcode.0x262.type_data`.
 pub fn type_number(unit_type unit_type: UnitType) -> Int {
   case unit_type {
     Door -> 4
@@ -170,7 +172,7 @@ pub fn type_number(unit_type unit_type: UnitType) -> Int {
 }
 
 /// Message 0x262 for an object, in the form of its unit type's reader: types 4,
-/// 12 and 14 each have a message of their own, and the types that read a quest
+/// 12, 14 and 19 each have a message of their own, and the types that read a quest
 /// checklist index share one.
 pub type Created {
   /// Types 8, 10, 11, 13 and 32 (`0x140095fb0`).
