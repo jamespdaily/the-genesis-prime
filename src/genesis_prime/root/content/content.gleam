@@ -148,6 +148,7 @@ import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
@@ -646,6 +647,7 @@ fn read(
         factions: factions_for_spawns,
         vendor_creatures:,
         routes:,
+        grounds: result.unwrap(grounds, or: dict.new()),
         refused: list.append(refusals_before, refusals_after) != [],
       )
     Error(Nil) -> nothing_judged()
@@ -833,6 +835,7 @@ fn judge_spawns(
   factions factions: creature_faction.Factions,
   vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
   routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
+  grounds grounds: dict.Dict(Int, Ground),
   refused refused: Bool,
 ) -> Judged {
   runtime.log(step.LogInfo, "planning the spawn rows", step.no_one)
@@ -849,6 +852,7 @@ fn judge_spawns(
         Ok(book) -> content_spawn_route.bound_of(book:)
         Error(..) -> spawn.no_bound
       },
+      grounds:,
     )
   let worlds = spawn.world_ids(plan:)
   runtime.log(
