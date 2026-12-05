@@ -8,7 +8,9 @@
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/report.{type Report, Counts, Report}
 import genesis_prime/platform/health/status
+import genesis_prime/platform/health/tree
 import gleam/bit_array
+import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
@@ -20,6 +22,7 @@ import gleam/string
 import simplifile
 import support/already_there
 import support/event_wait
+import support/factory_support
 import support/health_logger_support
 import support/health_support.{type Rig, Rig}
 import support/late_write
@@ -44,6 +47,7 @@ fn a_long_report(seq seq: Int) -> Report {
       error: 99_999_999,
       critical_or_worse: 99_999_999,
     )),
+    tree: None,
   )
 }
 
@@ -57,6 +61,7 @@ fn a_short_report(seq seq: Int) -> Report {
     memory_bytes: 1,
     processes: 1,
     log: None,
+    tree: None,
   )
 }
 
@@ -73,16 +78,26 @@ fn framed(report_of: Report) -> String {
 pub fn the_first_tick_writes_attempt_1_with_every_field_and_a_null_busy_share_replaces_an_earlier_vms_record_and_leaves_nothing_else_in_the_folder_test() -> Nil {
   use <- owned_test.run(30_000)
   let rows = [
-    #("a new folder", None),
+    #("a new folder", None, []),
     #(
       "a file that holds a whole record of another VM with a higher seq",
       Some(a_short_report(seq: 900)),
+      [],
+    ),
+    // Source: `supervisor.erl:1213-1224`'s reply needs a process; with none holding a name the
+    // entry is null, and the tree is an object with the five names.
+    #(
+      "five supervisors watched, none of them started",
+      None,
+      health_support.nobody_holds(),
     ),
   ]
   list.each(rows, fn(row) {
-    let #(name, before) = row
+    let #(name, before, watched) = row
     recording_support.in_folder(fn(folder) {
-      let rig = health_support.rig(folder:)
+      let rig =
+        health_support.rig(folder:)
+        |> health_support.watching(watched, bound_ms: 200)
       case before {
         Some(old) -> {
           let assert Ok(Nil) = simplifile.write(rig.file, framed(old))
@@ -99,12 +114,21 @@ pub fn the_first_tick_writes_attempt_1_with_every_field_and_a_null_busy_share_re
       assert health_support.keys_of(json_text)
         == [
           "busy_share", "generation", "log", "memory_bytes", "processes", "seq",
-          "uptime_ms", "v",
+          "tree", "uptime_ms", "v",
         ]
-        as { name <> ": the report's eight fields" }
+        as { name <> ": the report's nine fields" }
       let first = health_support.whole_record(rig, seq: 1, generation: 1)
       assert first.busy_share == None
         as { name <> ": the first reading has no earlier one" }
+      assert first.tree
+        == case watched {
+          [] -> None
+          _ -> Some(health_support.all_null())
+        }
+        as {
+          name
+          <> ": nothing watched is a null tree, five unnamed are five null entries"
+        }
       assert first.memory_bytes > 0 as { name <> ": the VM's memory" }
       assert first.processes > 0 as { name <> ": the VM's processes" }
       assert simplifile.read_directory(folder) == Ok(["health.rec"])
@@ -121,11 +145,31 @@ pub fn the_first_tick_writes_attempt_1_with_every_field_and_a_null_busy_share_re
 pub fn a_restarted_sampler_has_no_busy_share_in_its_first_report_and_the_share_of_its_own_two_readings_in_its_second_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let rig = health_support.rig(folder:)
+    // The creatures' factory supervisor is restarted by its parent between the first sampler's
+    // second tick and the sampler's own restart.
+    let creatures = factory_support.new_name("creatures_of_the_restart_row")
+    let _parent =
+      factory_support.start(
+        supervisor.OneForOne,
+        intensity: 3,
+        period: 10,
+        names: [creatures],
+      )
+    let rig =
+      health_support.rig(folder:)
+      |> health_support.watching(
+        [health.watch(tree.Creatures, creatures)],
+        bound_ms: 60_000,
+      )
+    let counted = fn(restarts: Int) {
+      Some(dict.from_list([#(tree.Creatures, Some(tree.Counted(0, restarts)))]))
+    }
     health_support.feed(rig, health_support.reading(active: 10, total: 100))
     let #(_status, sampler) = health_support.start(rig)
     assert health_support.facts(rig) == #(None, 1, 1)
       as "tick 1: no earlier reading, generation 1"
+    assert health_support.tree_of(rig) == counted(0)
+      as "tick 1: the supervisor is seen the first time, no restart"
     let sampler =
       health_support.tick(
         rig,
@@ -134,6 +178,13 @@ pub fn a_restarted_sampler_has_no_busy_share_in_its_first_report_and_the_share_o
       )
     assert health_support.facts(rig) == #(Some(0.3), 1, 2)
       as "tick 2: the share of its two readings"
+    assert health_support.tree_of(rig) == counted(0)
+      as "tick 2: the same supervisor, no restart"
+
+    // The supervisor's restart is not seen by the sampler that is killed next.
+    let killed_supervisor = factory_support.kill(creatures)
+    let _restarted =
+      factory_support.restarted(creatures, killed: killed_supervisor)
 
     // The replacement's first tick takes the reading put before the kill.
     health_support.feed(rig, health_support.reading(active: 500, total: 1000))
@@ -141,6 +192,8 @@ pub fn a_restarted_sampler_has_no_busy_share_in_its_first_report_and_the_share_o
     let sampler = health_support.await_tick(rig)
     assert health_support.facts(rig) == #(None, 2, 3)
       as "tick 3: the replacement does not pair its reading with the killed sampler's"
+    assert health_support.tree_of(rig) == counted(0)
+      as "tick 3: the restart before the sampler's own is not counted, the stated reset"
     let _sampler =
       health_support.tick(
         rig,
@@ -149,6 +202,8 @@ pub fn a_restarted_sampler_has_no_busy_share_in_its_first_report_and_the_share_o
       )
     assert health_support.facts(rig) == #(Some(0.6), 2, 4)
       as "tick 4: the share of the replacement's two readings"
+    assert health_support.tree_of(rig) == counted(0)
+      as "tick 4: still no restart seen by the replacement"
   })
 }
 

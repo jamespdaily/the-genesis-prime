@@ -564,6 +564,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 49581	3	54	0	4	0	0	1	2	11	4264	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	629001	0		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_04	0
 49582	3	37	0	4	0	0	1	1	4	3983	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	629002	0		IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_03	0
 49584	3	44	0	4	0	0	1	1	4	3983	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	629004	0		IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_05	0
+49674	0	0	0	4	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	630519	630520		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 49678	19	135	0	4	0	0	1	3	18	4533	0	0	0	0	60	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	630562	0		Icon_ItemArmor_Heavy_Armor_Shoulders_01	0
 49680	21	110	0	4	0	0	1	2	11	4055	0	0	0	0	60	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	630564	0		Icon_ItemArmor_Medium_Armor_Shoulders_02	0
 49682	5	96	0	4	0	0	1	1	4	4037	0	0	0	0	60	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	630566	0		Icon_ItemArmor_Light_Armor_Shoulders_05	0

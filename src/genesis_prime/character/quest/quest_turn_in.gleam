@@ -9,8 +9,9 @@
 //// the store's answer ─▶ answered(turn_in, items, currencies, answer)
 ////                       TurnedIn(credits, made): the log has the quest Completed, the items, the credits, the
 ////                                                experience and the level are saved; 0x111, the count changes,
-////                                                0x1ac, 0x938 with the Level news, 0x919 and 0xDD, 0x1A5 for each
-////                                                faction gained, then 0x35C {quest, 3, 0}
+////                                                0x1ac, 0x938 with the Level news, 0x919 and 0xDD of the credits and
+////                                                of each other currency, 0x1A5 for each faction gained, then
+////                                                0x35C {quest, 3, 0}
 ////                       ItemsNotSaved:           Warning, nothing sent, nothing changed (the quest stays Achieved)
 ////                       SaveRefused(c):          Error naming c, nothing sent, nothing changed
 //// a quest Achieved that no creature receives ─▶ completed_by_server(quest, asker, progress, currencies, ...)
@@ -49,16 +50,20 @@
 ////   Then the rewards are computed and placed: a bag with no room for an item is the one refusal
 ////   the player sees, 0x106 code 27 (Item_InventoryFull).
 //// - **The rewards** are the quest's Quest2Reward rows of type 1 (the fixed items and the
-////   chosen one), type 3 of currency 1, the experience and the credits. The experience is the
+////   chosen one), type 3 (money), the experience and the credits. The experience is the
 ////   quest's override, else the XpPerLevel base at the quest's level times the difficulty's
 ////   multiplier times the quest's experience multiplier, truncated; the credits are the
 ////   override when above 0, else the quest's level raised to GameFormula 530's first value
 ////   times the cash multiplier, plus a half, truncated, at most the currency's cap
-////   (`currency.cap`). The reputation is the quest's type 2 rows and Quest2 reputation columns
+////   (`currency.cap`), plus the amount of each type 3 row of currency 1. The other currencies
+////   are the type 3 rows of any other currency the client's CurrencyType table has a row for,
+////   each added to the amount held and stopped at its cap
+////   (`genesis_prime/character/quest/quest_currency_reward`); a currency with no row is logged
+////   once and gives nothing. The reputation is the quest's type 2 rows and Quest2 reputation columns
 ////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
 ////   with no Faction2 row is logged once and gives nothing. Reward kinds the server does not
-////   build (other currencies, account currency, rotation essence, tradeskill kinds, contracts)
-////   are logged once per kind and the turn-in goes on.
+////   build (account currency, rotation essence, tradeskill kinds, contracts) are logged once
+////   per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -66,12 +71,13 @@
 ////   stack, in the order of the placed items.
 //// - **The save** is the whole turn-in in the one transaction of the store's request: the
 ////   character's row lock, the place save carrying the log with the quest Completed, the
-////   experience and the level, then the credits and the items, so storage holds the whole
-////   turn-in or none of it.
+////   experience and the level, then the credits, the items and the standings, then each other
+////   currency, so storage holds the whole turn-in or none of it.
 //// - **The frames, in this order** (a server choice; the client needs only 0x35C last of the
 ////   turn-in's): 0x111 (reason 8) for each stack made, a count change for each stack grown,
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
-////   rose, 0x919 and the 0xDD of the credits gained when the credits changed (`currency.total_frames`), a
+////   rose, 0x919 and the 0xDD of the credits gained when the credits changed (`currency.total_frames`),
+////   the same pair for each other currency that changed, in the order of the quest's rows, a
 ////   0x1A5 for each faction gained, then 0x35C with state 3, then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
@@ -94,6 +100,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_currency_reward
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/reputation_standing.{type Standings}
@@ -242,6 +249,7 @@ pub type TurnIn {
     credited: experience.Credited,
     credits_held: Int,
     credits_after: Int,
+    currencies: List(store.CurrencyChange),
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
   )
@@ -609,6 +617,8 @@ fn rewarded(
       unit_id: 0,
       tables:,
     )
+  let other_currencies =
+    quest_currency_reward.rewarded(tables:, given:, held: currencies)
   let reputation =
     reputation_standing.rewarded(tables:, row:, given:, standings:)
   Ok(#(
@@ -618,11 +628,17 @@ fn rewarded(
       credited:,
       credits_held:,
       credits_after:,
+      currencies: other_currencies.changes,
       placed:,
       gains: reputation.gains,
     ),
     list.append(
-      left_out(quest_id:, row:, given:),
+      left_out(
+        quest_id:,
+        row:,
+        given:,
+        currencies_left: other_currencies.left_out,
+      ),
       list.map(reputation.without_row, fn(faction2_id) {
         #(
           "reputation faction",
@@ -1048,6 +1064,7 @@ fn left_out(
   quest_id quest_id: Int,
   row row: Quest2,
   given given: List(Quest2Reward),
+  currencies_left currencies_left: List(Int),
 ) -> List(#(String, String)) {
   let kinds_given = list.map(given, quest_reward_kind.of_row)
   let has = fn(left: Left) {
@@ -1062,7 +1079,7 @@ fn left_out(
   }
   let kinds = [
     #(
-      has(CurrencyLeft),
+      has(CurrencyLeft) || currencies_left != [],
       #("currency reward", line("a reward of a currency but credits")),
     ),
     #(
@@ -1110,15 +1127,12 @@ type Left {
   NotLeft
 }
 
-/// Which left-out line a reward kind belongs to: credits, items, reputation and the unread types
-/// have none (an unread type has its own line).
+/// Which left-out line a reward kind belongs to: money, items, reputation and the unread types
+/// have none (an unread type has its own line; money of a currency but credits is left out
+/// only when `quest_currency_reward` leaves it out, which `left_out` is told).
 fn left_of(kind: quest_reward_kind.Kind) -> Left {
   case kind {
-    quest_reward_kind.Money(currency:) ->
-      case currency_kind.is_credits(currency) {
-        True -> NotLeft
-        False -> CurrencyLeft
-      }
+    quest_reward_kind.Money(_) -> NotLeft
     quest_reward_kind.AccountCurrency -> CurrencyLeft
     quest_reward_kind.RotationEssence -> RotationLeft
     quest_reward_kind.TradeskillExperience
@@ -1190,6 +1204,7 @@ pub fn request(
     action_sets:,
     credits_held: turn_in.credits_held,
     credits_after: turn_in.credits_after,
+    currencies: turn_in.currencies,
     placed: turn_in.placed,
     reputations: reputation_standing.saved(gains: turn_in.gains),
   ))
@@ -1207,16 +1222,28 @@ pub fn answered(
   case answer {
     store.TurnedIn(credits:, made:) -> {
       let grow = list.flat_map(turn_in.placed, fn(one) { one.grow })
-      let credits_changed =
-        credits
-        != currency.held(currencies:, currency_type_id: currency.credits_type)
+      let credits_held =
+        currency.held(currencies:, currency_type_id: currency.credits_type)
+      let changes = case credits != credits_held {
+        True -> [
+          store.CurrencyChange(
+            currency_type_id: currency.credits_type,
+            held: credits_held,
+            after: credits,
+          ),
+          ..turn_in.currencies
+        ]
+        False -> turn_in.currencies
+      }
       Saved(
         items: list.append(inventory.grown(items:, grow:), made),
-        currencies: currency.with_amount(
-          currencies:,
-          currency_type_id: currency.credits_type,
-          total: credits,
-        ),
+        currencies: list.fold(changes, currencies, fn(held, change) {
+          currency.with_amount(
+            currencies: held,
+            currency_type_id: change.currency_type_id,
+            total: change.after,
+          )
+        }),
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {
@@ -1237,18 +1264,13 @@ pub fn answered(
           Send,
         ),
         then: list.map(
-          case credits_changed {
-            True ->
-              currency.total_frames(
-                currency_type_id: currency.credits_type,
-                before: currency.held(
-                  currencies:,
-                  currency_type_id: currency.credits_type,
-                ),
-                total: credits,
-              )
-            False -> []
-          }
+          list.flat_map(changes, fn(change) {
+            currency.total_frames(
+              currency_type_id: change.currency_type_id,
+              before: change.held,
+              total: change.after,
+            )
+          })
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
             |> list.append([
               quest_log.quest_state_frame(
@@ -1312,6 +1334,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest turn-in",
       missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a quest reward of a currency the client's currency table has no row for (types 0, 8 and 15 or more): the client keeps only types 1 to 14, so the server logs the reward once and gives nothing",
     ),
   ]
 }

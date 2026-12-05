@@ -8,13 +8,20 @@
 import genesis_prime/platform/health/health.{Tick}
 import genesis_prime/platform/health/report
 import genesis_prime/platform/health/status
+import genesis_prime/platform/health/tree
 import gleam/bit_array
+import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/option.{Some}
 import gleam/otp/actor
+import gleam/otp/static_supervisor as supervisor
+import root/ask_support
 import simplifile
+import support/event_wait
+import support/factory_support
 import support/health_support
+import support/mailbox_support
 import support/recording_support
 import support/slot_pipe
 import tools/open_wait
@@ -159,5 +166,65 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     assert slot_pipe.release(pipe) == <<>>
       as "the killed call wrote nothing, so the pipe gives eof"
     slot_pipe.remove(pipe)
+  })
+
+  // The row of the count call: the sampler is blocked in a call to a supervisor that is
+  // suspended, which stays in its mailbox (`mailbox_support.call_waiting_from`), and the same
+  // exit ends it. The bound is 60,000 ms, so the call is still waiting when the exit comes.
+  recording_support.in_folder(fn(folder) {
+    let creatures = factory_support.new_name("creatures_of_the_stop_row")
+    let _factories =
+      factory_support.start(
+        supervisor.OneForOne,
+        intensity: 3,
+        period: 10,
+        names: [creatures],
+      )
+    let rig =
+      health_support.rig(folder:)
+      |> health_support.watching(
+        [health.watch(tree.Creatures, creatures)],
+        bound_ms: 60_000,
+      )
+    health_support.feed(rig, health_support.reading(active: 10, total: 100))
+    let started = process.new_subject()
+    let parent =
+      process.spawn_unlinked(fn() {
+        let assert Ok(actor.Started(pid: status, ..)) =
+          status.start(rig.settings)
+          as "the status supervisor starts"
+        process.send(started, status)
+        open_wait.received(process.new_subject(), "the end of the test")
+      })
+    let _status = open_wait.received(started, "the status supervisor's start")
+    let sampler = health_support.await_tick(rig)
+    assert health_support.tree_of(rig)
+      == Some(
+        dict.from_list([
+          #(tree.Creatures, Some(tree.Counted(active: 0, restarts: 0))),
+        ]),
+      )
+      as "control: the sampler counts the supervisor while it answers"
+
+    let supervisor_pid = factory_support.pid_of(creatures)
+    ask_support.while_suspended(process: supervisor_pid, body: fn() {
+      health_support.feed(rig, health_support.reading(active: 20, total: 200))
+      process.send(sampler, Tick)
+      let blocked = health_support.pid_of(sampler)
+      event_wait.until(
+        "the sampler's count call waits in the suspended supervisor's mailbox",
+        fn() { mailbox_support.call_waiting_from(supervisor_pid, blocked) },
+      )
+
+      let monitor = process.monitor(blocked)
+      process.kill(parent)
+      let assert process.ProcessDown(reason:, ..) =
+        process.new_selector()
+        |> process.select_specific_monitor(monitor, fn(down) { down })
+        |> open_wait.selected("the sampler's end")
+      assert reason
+        == process.Abnormal(atom.to_dynamic(atom.create("shutdown")))
+        as "the sampler's exit reason is shutdown while it is blocked in a count call"
+    })
   })
 }

@@ -35,6 +35,7 @@ import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
 import genesis_prime/platform/health/health
+import genesis_prime/platform/health/tree
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/migration
@@ -128,7 +129,12 @@ pub fn with_sitting(
 /// The settings, with the health report's sampler when `read` gives GENESIS_RECORD_DIR: it
 /// writes `health.rec` into that folder, and writes nothing when the folder is unset or empty.
 /// The period of 5 seconds, the restart limit of 3 in 60 seconds and the shutdown allowance of
-/// 1 second are this project's guesses (issue 1805, "Start arguments").
+/// 1 second are this project's guesses (issue 1805, "Start arguments"). The report counts the five
+/// factory supervisors the settings name: the store, the writers, the creatures, the units and the
+/// maps. The tree's root, status, world, login and game supervisors are not listed, because
+/// `gleam_otp` 1.3.0's `static_supervisor` has no `named`, so no name finds them. A count gets 200
+/// ms to answer, which is 4 % of the 5 s period; the sampler waits for the five counts one after
+/// another, so a tick that finds all five silent takes 1 s (this project's guess).
 pub fn with_health(
   settings settings: server.Settings,
   read read: fn(String) -> Result(String, Nil),
@@ -149,6 +155,14 @@ pub fn with_health(
           shutdown_ms: 1000,
           handler: health.handler_id(),
           known: health.production_known(),
+          supervisors: [
+            health.watch(tree.Store, settings.store),
+            health.watch(tree.Writers, settings.writers),
+            health.watch(tree.Creatures, settings.world.creature_supervisor),
+            health.watch(tree.Units, settings.world.unit_supervisor),
+            health.watch(tree.Maps, settings.world.map_supervisor),
+          ],
+          count_bound_ms: 200,
         )),
       )
   }

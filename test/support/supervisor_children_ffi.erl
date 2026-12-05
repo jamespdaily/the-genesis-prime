@@ -1,5 +1,5 @@
 -module(supervisor_children_ffi).
--export([in_start_order/1, settings_in_start_order/1]).
+-export([in_start_order/1, settings_in_start_order/1, specs_of/1]).
 
 %% `supervisor:which_children/1` lists the newest child first, so the list is
 %% reversed; the test `the_children_of_a_planted_supervisor_read_back_in_the_order_they_started_test`
@@ -28,3 +28,9 @@ settings_in_start_order(Supervisor) ->
 
 shutdown(infinity) -> none;
 shutdown(Milliseconds) when is_integer(Milliseconds) -> {some, Milliseconds}.
+
+%% The number of child specifications the supervisor reports: 1 for a factory
+%% (`simple_one_for_one`), whose children all start from the one specification.
+-spec specs_of(pid()) -> non_neg_integer().
+specs_of(Supervisor) ->
+    proplists:get_value(specs, supervisor:count_children(Supervisor)).
