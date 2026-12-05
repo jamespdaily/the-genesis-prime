@@ -618,6 +618,27 @@ fn run_over_peer_knowing(
   route_start route_start: Int,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
+  run_over_peer_until(
+    spawns:,
+    peer:,
+    entry:,
+    sources:,
+    route_start:,
+    until: tutorial_bot_support.never,
+    answer:,
+  )
+}
+
+/// `run_over_peer_knowing` that ends where `until` holds of what the server told.
+fn run_over_peer_until(
+  spawns spawns: Option(set.Set(Int)),
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  route_start route_start: Int,
+  until until: fn(quest_plan.Log) -> Bool,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
   let reads = process.new_subject()
   let advances = process.new_subject()
   let env =
@@ -638,7 +659,7 @@ fn run_over_peer_knowing(
       env:,
       route_start:,
       start_zone: tutorial_bot_support.start_zone(),
-      until: tutorial_bot_support.never,
+      until:,
     )
   PeerRun(
     ended:,
@@ -763,6 +784,157 @@ pub fn a_visit_sends_one_position_at_the_rows_place_test() -> Nil {
       )),
     ]
     as "the position is the row's"
+}
+
+/// An answer that gives the frames of each read in turn, and nothing once they are given.
+fn answering_in_turn(
+  reads reads: List(List(Frame)),
+) -> fn(List(Frame)) -> List(Frame) {
+  let queue = process.new_subject()
+  list.each(reads, process.send(queue, _))
+  fn(_sent) {
+    case
+      already_there.look(
+        queue,
+        because: "the test sent each read's frames itself, in this process",
+      )
+    {
+      Ok(frames) -> frames
+      Error(Nil) -> []
+    }
+  }
+}
+
+/// A run of quest 3781 over the fixture, whose only slot is a stand-in (QuestObjective 4880
+/// of type 5), that ends where the plan's next action is the quest's turn-in. The peer gives
+/// each read the frames `reads` hold for it.
+fn stand_in_run(reads reads: List(List(Frame))) -> PeerRun {
+  let sources = quest_plan_support.sources()
+  run_over_peer_until(
+    spawns: None,
+    peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+    entry: tutorial_bot_support.entry_with(
+      quest_id: 3781,
+      bag: tutorial_bot_support.medic_bag,
+    ),
+    sources:,
+    route_start: 3781,
+    until: fn(log) {
+      case quest_plan.next(sources:, log:) {
+        quest_plan.TurnIn(quest_id: 3781, ..) -> True
+        quest_plan.Accept(..)
+        | quest_plan.Visit(..)
+        | quest_plan.Talk(..)
+        | quest_plan.UseUnit(..)
+        | quest_plan.Press(..)
+        | quest_plan.PressOneOf(..)
+        | quest_plan.Project(..)
+        | quest_plan.Slay(..)
+        | quest_plan.DestroyTurret(..)
+        | quest_plan.Depart(..)
+        | quest_plan.TurnIn(..)
+        | quest_plan.AwaitUpdate(..)
+        | quest_plan.Pass(..)
+        | quest_plan.Finished
+        | quest_plan.Stop(..) -> False
+      }
+    },
+    answer: answering_in_turn(reads),
+  )
+}
+
+pub fn a_wait_on_a_stand_in_slot_ends_by_the_slots_credit_or_by_the_bound_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 3781 holds one slot, QuestObjective 4880 of type 5, which no script of the
+  // server's sets plays: it is a stand-in, so the bot sends nothing for it and waits for the
+  // server's credit of that slot. Its receivers are Creature2 12959 and 16622 (their
+  // `questIdReceive05` and `questIdReceive15`).
+  let credit =
+    quest_plan_support.credited(
+      quest: 3781,
+      slot: 0,
+      progress: quest_plan_support.done_progress(quest: 3781, slot: 0),
+    )
+  let turn_in = quest_plan.TurnIn(quest_id: 3781, receivers: [12_959, 16_622])
+  let acts = fn(run: PeerRun) -> List(Frame) {
+    list.filter(run.sent, fn(frame) {
+      list.contains([0x0637, 0x07EA, 0x035D], frame.message_id)
+    })
+  }
+  let ended_at_the_turn_in = fn(run: PeerRun, row: String) {
+    let assert Ok(played) = run.ended
+      as { row <> ": the credit ends the wait, the run does not fail" }
+    assert played.stopped == None as { row <> ": a stand-in is no stop" }
+    assert quest_plan.next(
+        sources: quest_plan_support.sources(),
+        log: quest_plan_support.heard(frames: played.frames),
+      )
+      == turn_in
+      as { row <> ": the credit brings the same turn-in" }
+    assert acts(run) == []
+      as { row <> ": the wait moved, talked and turned in nothing" }
+  }
+  // The credit comes in the entry's answer: the first action is already the turn-in.
+  ended_at_the_turn_in(
+    stand_in_run(reads: [[credit]]),
+    "credit in the entry's read",
+  )
+  // The credit comes in a read the wait makes.
+  ended_at_the_turn_in(
+    stand_in_run(reads: [[], [credit]]),
+    "credit in a later read",
+  )
+  // No credit comes: the bound ends the wait. Before the landing that fails the run, named by
+  // the quest's step.
+  let never = stand_in_run(reads: [])
+  let assert Error(stuck) = never.ended
+    as "a wait the server never credits ends the run before the landing"
+  assert string.starts_with(stuck.step, "3781: ")
+    as { "the step names its quest: " <> stuck.step }
+  assert string.contains(stuck.reason, "brought no relevant change")
+    as { "the reason is the bound's: " <> stuck.reason }
+  assert acts(never) == []
+    as "the bound ends the wait with nothing sent for the slot"
+  // Past the landing the same wait sets the quest aside at its slot, and the run goes on.
+  // The edit makes both slots of 3480, the zone's lowest quest, type 5, and takes from
+  // Creature2 11070 its link to slot 0 (its prerequisite 2672), so no creature links them
+  // and they are stand-ins.
+  fixture_tables.changes(
+    edits: [
+      #("QuestObjective", 4470, [#("type", Integer(5))]),
+      #("QuestObjective", 4565, [#("type", Integer(5))]),
+      #("Creature2", 11_070, [#("prerequisiteIdAnimState", Integer(0))]),
+    ],
+    body: fn(tables) {
+      let run =
+        run_past_the_landing_over(
+          tables:,
+          more: [],
+          spawned: [],
+          first: fn(_, sent) {
+            case
+              list.any(sent, fn(frame) {
+                frame.message_id == quest_accept.message_id
+              })
+            {
+              True -> [quest_plan_support.told(quest: 3480, state: 1)]
+              False -> []
+            }
+          },
+        )
+      let assert Ok(played) = run.ended
+        as "a wait that runs out past the landing does not fail the run"
+      assert played.stopped == None as "no stop ends the run"
+      let assert Ok(aside) =
+        list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
+        as "3480 is set aside"
+      assert aside.slot == Some(0) as "at the slot the wait was for"
+      assert string.starts_with(aside.reason, "stuck at 3480: ")
+        as { "with the step named: " <> aside.reason }
+      assert string.contains(aside.reason, "brought no relevant change")
+        as { "and the bound's reason: " <> aside.reason }
+    },
+  )
 }
 
 /// 10527 with slots 0 to 3 credited, whose open slot 4 is the press of projector 73735

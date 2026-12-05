@@ -110,6 +110,15 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
     Ok(_) | Error(Nil) -> "0" <> string.drop_start(record, 1)
   }
   let not_whole = "not a whole health report"
+  let with_a_tree =
+    health_report.Report(
+      ..support.healthy_health(),
+      tree: support.supervision(),
+    )
+  let before_the_tree_field =
+    health_report.frame(
+      "{\"v\":1,\"generation\":2,\"seq\":12,\"uptime_ms\":61000,\"busy_share\":0.123,\"memory_bytes\":123456789,\"processes\":1234,\"log\":{\"warning\":3,\"error\":1,\"critical_or_worse\":0}}",
+    )
   let with_health_hex = fn(hex) {
     support.changed([support.Set("health_hex", hex)])
   }
@@ -325,6 +334,26 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
       "a first report has no busy share and no log counts: both are none",
       with_health_hex(support.record_hex(first_report)),
       Report(..healthy, health: Ok(support.shown_health(first_report))),
+    ),
+    ReadRow(
+      "a record with a tree reads as a report with it",
+      with_health_hex(support.record_hex(with_a_tree)),
+      Report(..healthy, health: Ok(support.shown_health(with_a_tree))),
+    ),
+    ReadRow(
+      "a record written before the tree field reads with no tree",
+      with_health_hex(support.hex_of(before_the_tree_field)),
+      Report(
+        ..healthy,
+        health: Ok(support.shown_health(
+          health_report.Report(
+            ..support.healthy_health(),
+            uptime_ms: 61_000,
+            seq: 12,
+            tree: None,
+          ),
+        )),
+      ),
     ),
     ReadRow(
       "an empty health file",
@@ -575,6 +604,19 @@ fn gives(report: health_report.Report) -> Outcome {
   gives_in(support.health_folder, report)
 }
 
+/// The first report with a supervision tree.
+fn with_a_tree() -> health_report.Report {
+  health_report.Report(..health_at(1), tree: support.supervision())
+}
+
+/// The first report with a supervision tree that differs only in a restart count.
+fn with_a_restart() -> health_report.Report {
+  health_report.Report(
+    ..health_at(1),
+    tree: support.supervision_with_a_restart(),
+  )
+}
+
 /// A report with the sequence number `seq` and the uptime that goes with it.
 fn health_at(seq: Int) -> health_report.Report {
   health_report.Report(..support.healthy_health(), seq:, uptime_ms: seq * 5000)
@@ -782,6 +824,35 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
           health_report.Report(..first, generation: first.generation + 1),
           4000,
         ),
+      ),
+    ]),
+    // The tree is part of the report: two reads that differ only in a restart count are a
+    // change, and two equal reads, tree included, go stale at the stale rule.
+    HealthRow("a restart count alone is a change", [
+      step(0, gives(with_a_tree()), fresh(with_a_tree(), 0)),
+      step(2000, gives(with_a_restart()), fresh(with_a_restart(), 2000)),
+      step(
+        2000 + host_reading.health_stale_after_ms - 1,
+        gives(with_a_restart()),
+        fresh(with_a_restart(), 2000),
+      ),
+      step(
+        2000 + host_reading.health_stale_after_ms,
+        gives(with_a_restart()),
+        stale(with_a_restart(), 2000),
+      ),
+    ]),
+    HealthRow("two equal reads with a tree are stale at the stale rule", [
+      step(0, gives(with_a_tree()), fresh(with_a_tree(), 0)),
+      step(
+        host_reading.health_stale_after_ms - 1,
+        gives(with_a_tree()),
+        fresh(with_a_tree(), 0),
+      ),
+      step(
+        host_reading.health_stale_after_ms,
+        gives(with_a_tree()),
+        stale(with_a_tree(), 0),
       ),
     ]),
     // A read still running: the health report has its own bound, the other

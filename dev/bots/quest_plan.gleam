@@ -51,6 +51,7 @@
 import bots/bot_frames
 import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
@@ -105,6 +106,22 @@ pub type Sources {
     /// The starting zone's quests the plan goes on to after the departure, none for the
     /// plan that ends at the departure.
     zone_family: Option(Family),
+    /// The server's own sets that choose the rule of a type 5 slot.
+    scripts: Scripts,
+  )
+}
+
+/// The sets the server reads at its start that choose what completes a type 5 objective no
+/// creature links (`objective.script_of`): the planner reads the same sets, so the class it
+/// plays a slot by is the one the server counts it by.
+pub type Scripts {
+  Scripts(
+    /// The place scripts (`arrival_objective`), done when the player stands at a marker.
+    arrivals: Set(Int),
+    /// The held objectives (`held_objective`), which the server leaves open.
+    held: Set(Int),
+    /// The kill and click scripts, done by killing or using a creature of the reward pane.
+    rows: objective.ScriptRows,
   )
 }
 
@@ -366,6 +383,9 @@ pub type Awaiting {
   Grant
   /// The next state of this quest.
   StateOf(quest_id: Int)
+  /// The server's credit of this slot of a quest: a stand-in script (`objective.script_of`)
+  /// is done by nothing the player does, so the bot reads until the server tells it.
+  StandIn(quest_id: Int, slot: Int)
 }
 
 /// Why the plan ends in a stop.
@@ -380,6 +400,9 @@ pub type Reason {
   /// A checklist slot has no creature the bot can press for the server to count (`class` says
   /// why).
   NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
+  /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
+  /// match could finish it, so no action of the bot does.
+  HeldObjective(quest_id: Int, slot: Int)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -716,6 +739,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
       Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
+    | HeldObjective(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
@@ -743,7 +767,8 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
-    | Depart(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    | Depart(quest_id:, slot:, ..)
+    | AwaitUpdate(StandIn(quest_id:, slot:)) -> Some(#(quest_id, Some(slot)))
     Accept(quest_id:, ..)
     | TurnIn(quest_id:, ..)
     | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
@@ -773,6 +798,12 @@ pub fn describe(reason reason: Reason) -> String {
       <> " is an objective of type "
       <> int.to_string(type_number)
       <> ", which the bot has no action for"
+    HeldObjective(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a type 5 objective the server holds open: only an instance run or a match could finish it"
     NoCollectSource(quest_id:, slot:, class:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -806,27 +837,62 @@ pub fn describe(reason reason: Reason) -> String {
   }
 }
 
-/// The action for the first open slot of an accepted quest. With none open and reachable, the
-/// turn-in when every required slot is done, which is the state the client reads as Achieved
-/// (`0x1405fbc40`) whether or not the server tells it, and the wait for its state when a
-/// required slot is open but not yet reachable.
+/// Whether every required slot of the quest is a stand-in script (`objective.script_of`) the
+/// server credits by its own guess, none of them held open, and at least one slot is
+/// required: the quest finishes by no work of the bot's, and the bot's measure counts such a
+/// finish apart from a played one.
+pub fn stood_in(sources sources: Sources, quest_id quest_id: Int) -> Bool {
+  case quest_row.quest_of(tables: sources.tables, id: quest_id) {
+    Error(..) -> False
+    Ok(quest) ->
+      case
+        list.index_map(quest.objectives, fn(objective, slot) {
+          #(slot, objective)
+        })
+        |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
+      {
+        [] -> False
+        required ->
+          list.all(required, fn(entry) {
+            stands_in(sources:, quest_id:, slot: entry.0, row: entry.1)
+          })
+      }
+  }
+}
+
+/// The action for the first open slot of an accepted quest that is not a stand-in: a
+/// stand-in is done by the server and no work of the bot's brings it, so the bot works on
+/// the other slots first and waits for the credit of the first stand-in once only
+/// stand-ins are open. With none open and reachable, the turn-in when every required slot is
+/// done, which is the state the client reads as Achieved (`0x1405fbc40`) whether or not the
+/// server tells it, and the wait for its state when a required slot is open but not yet
+/// reachable.
 fn work_on(sources sources: Sources, held held: Held) -> Action {
   case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
     Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
     Ok(quest) -> {
       let stored = fn(slot) { result.unwrap(dict.get(held.progress, slot), 0) }
       let done = fn(slot) { slot_done(quest:, slot:, stored: stored(slot)) }
-      case
+      let open =
         list.index_map(quest.objectives, fn(objective, slot) {
           #(slot, objective)
         })
-        |> list.find(fn(entry) {
+        |> list.filter(fn(entry) {
           let #(slot, objective) = entry
           !is_optional(objective:)
           && !done(slot)
           && quest_row.reachable_when(quest:, index: slot, done:)
         })
-      {
+      let to_play =
+        list.find(open, fn(entry) {
+          !stands_in(
+            sources:,
+            quest_id: held.quest_id,
+            slot: entry.0,
+            row: entry.1,
+          )
+        })
+      case result.lazy_or(to_play, fn() { list.first(open) }) {
         Ok(#(slot, objective)) ->
           slot_action(
             sources:,
@@ -1025,7 +1091,7 @@ fn givers_of(
 }
 
 /// The action of a slot by its objective's kind, or the stop that names a kind with none.
-fn slot_action(
+pub fn slot_action(
   sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
@@ -1067,12 +1133,10 @@ fn slot_action(
         Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
         Error(Nil) -> unhandled
       }
-    objective_kind.Scripted | objective_kind.CollectVirtualItem(..) ->
-      case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
-        [creature, ..] ->
-          use_or_press(tables:, quest_id:, slot:, creature: creature.value)
-        [] -> unhandled
-      }
+    objective_kind.Scripted ->
+      scripted_action(sources:, quest_id:, slot:, row: objective, unhandled:)
+    objective_kind.CollectVirtualItem(..) ->
+      linked_use(tables:, quest_id:, slot:, unhandled:)
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
@@ -1116,6 +1180,104 @@ fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
+  }
+}
+
+/// The use of the first creature a quest link names for the slot, else the stop.
+fn linked_use(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  unhandled unhandled: Action,
+) -> Action {
+  case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
+    [creature, ..] ->
+      use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+    [] -> unhandled
+  }
+}
+
+/// The class of script the server gives the slot (`objective.script_of`), read from the
+/// server's own sets.
+fn script_class(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+) -> objective.Script {
+  objective.script_of(
+    tables: sources.tables,
+    quest_id:,
+    index: slot,
+    objective: row,
+    arrival_objectives: sources.scripts.arrivals,
+    scripts: sources.scripts.rows,
+  )
+}
+
+/// Whether the slot is a stand-in script the server credits by its own guess, and not one
+/// it holds open: no action of the bot completes it, so the bot reads until the server
+/// credits it.
+fn stands_in(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+) -> Bool {
+  use <- bool.guard(
+    when: set.contains(sources.scripts.held, row.objective_id),
+    return: False,
+  )
+  case script_class(sources:, quest_id:, slot:, row:) {
+    objective.StandInOnAccept | objective.StandInWithQuest -> True
+    objective.NotScripted
+    | objective.UsedByCreature
+    | objective.Optional
+    | objective.NamedAction
+    | objective.PlaceScript
+    | objective.KillScript
+    | objective.ClickScript -> False
+  }
+}
+
+/// The action of a type 5 slot by the class of script the server gives it
+/// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
+/// rule that counts it): a held slot is a stop; a use of the creature that links it; the
+/// visit of its marker for a place script; the kill or the use of a creature of its reward
+/// pane for a kill or a click script; the wait for the server's credit for a stand-in. A
+/// slot the server completes by a named action (a spell effect or an item) has no action
+/// the bot takes, so it is the stop of an unhandled objective.
+fn scripted_action(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+  unhandled unhandled: Action,
+) -> Action {
+  let tables = sources.tables
+  use <- bool.guard(
+    when: set.contains(sources.scripts.held, row.objective_id),
+    return: Stop(HeldObjective(quest_id:, slot:)),
+  )
+  let pane = target_group.listed_creatures(tables:, group: row.reward_pane)
+  case script_class(sources:, quest_id:, slot:, row:) {
+    objective.UsedByCreature ->
+      linked_use(tables:, quest_id:, slot:, unhandled:)
+    objective.StandInOnAccept | objective.StandInWithQuest ->
+      AwaitUpdate(StandIn(quest_id:, slot:))
+    objective.PlaceScript ->
+      first_marker(tables:, objective_id: row.objective_id)
+      |> result.map(Visit(quest_id:, slot:, place: _))
+      |> result.unwrap(or: unhandled)
+    objective.KillScript ->
+      kill(sources:, quest_id:, slot:, creatures: pane, unhandled:)
+    objective.ClickScript ->
+      case pane {
+        [creature, ..] -> use_or_press(tables:, quest_id:, slot:, creature:)
+        [] -> unhandled
+      }
+    objective.NamedAction | objective.Optional | objective.NotScripted ->
+      unhandled
   }
 }
 
@@ -1540,6 +1702,7 @@ fn brought(
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
+    AwaitUpdate(StandIn(quest_id:, slot:)) -> progressed(quest_id, slot)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
     Depart(..) -> after.departed
     Pass(..) | Finished | Stop(..) -> True

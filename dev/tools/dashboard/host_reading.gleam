@@ -174,8 +174,9 @@ const stale_after_ms = 6000
 /// How long the health report may stay the same before it is shown stale: the
 /// server writes it every 5 s and the poller reads every 2 s, so the longest gap
 /// between two changes the dashboard sees is about 7 s; 15 s forgives one missed
-/// write (a gap of about 12 s) and not a second (about 17 s). A guess.
-const health_stale_after_ms = 15_000
+/// write (a gap of about 12 s, up to 14 s when each of the five supervisor counts takes its
+/// whole bound of 200 ms) and not a second (about 17 s). A guess.
+pub const health_stale_after_ms = 15_000
 
 // PARSING ---------------------------------------------------------------------
 

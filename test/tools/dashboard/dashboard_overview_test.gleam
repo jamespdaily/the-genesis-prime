@@ -10,6 +10,8 @@
 //// soak run idle, failed and ended without a record bad.
 
 import genesis_prime/platform/health/report as health_report
+import genesis_prime/platform/health/tree
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -31,19 +33,59 @@ fn html_of(reading: Reading) -> String {
   element.to_string(overview.view(Model(reading: Some(reading))))
 }
 
-/// The markup of the fact named `name`: from its opening tag to the next
-/// fact's, or to the end of the document.
-fn fact(html: String, name: String) -> String {
-  let assert [_, ..facts] = string.split(html, "<div class=\"fact")
-    as "the view holds no fact"
+/// The markup of the element that opens with `opening` and holds `>name<`: from its opening tag
+/// to the next one's, or to the end of the document. `missing` says what the view lacks when none
+/// does.
+fn element_named(
+  html: String,
+  opening opening: String,
+  name name: String,
+  missing missing: String,
+) -> String {
+  let assert [_, ..pieces] = string.split(html, opening)
+    as "the view holds no element of that kind"
   let assert Ok(found) =
-    list.find(facts, string.contains(_, ">" <> name <> "<"))
-    as { "the view holds no fact named " <> name }
-  "<div class=\"fact" <> found
+    list.find(pieces, string.contains(_, ">" <> name <> "<"))
+    as missing
+  opening <> found
+}
+
+/// The markup of the fact named `name`.
+fn fact(html: String, name: String) -> String {
+  element_named(
+    html,
+    opening: "<div class=\"fact",
+    name:,
+    missing: "the view holds no fact named " <> name,
+  )
 }
 
 fn fresh() -> Reading {
   support.fresh(1000)
+}
+
+/// What would make a card do something: a control, a link, or a form.
+const controls = [
+  "<button", "<form", "<input", "<select", "<textarea", "<a ", "<a>", "<link",
+  "href", "type=\"submit\"",
+]
+
+/// The markup of the card titled `title`, from its opening tag to the next card's.
+fn card_titled(reading: Reading, title: String) -> String {
+  element_named(
+    html_of(reading),
+    opening: "<div class=\"card\">",
+    name: title,
+    missing: "the view holds no " <> title <> " card",
+  )
+}
+
+/// The page's message type is a reading or the join, and nothing a card sends.
+fn message_kind(message: overview.Message) -> String {
+  case message {
+    overview.Received(reading: _) -> "a reading"
+    overview.Joining(join: _) -> "the join"
+  }
 }
 
 type Case {
@@ -102,6 +144,9 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
     with_health(health_report.Report(..health, uptime_ms:))
   }
   let counts = fn(log) { with_health(health_report.Report(..health, log:)) }
+  let supervised = fn(tree) {
+    with_health(health_report.Report(..health, tree:))
+  }
   let cases = [
     Case(
       name: "the server runs: its revision and address are shown",
@@ -424,6 +469,70 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       role: "role-idle",
       absent: [],
     ),
+    Case(
+      name: "a supervisor that answers shows its children and its restarts seen",
+      reading: supervised(support.supervision()),
+      fact: "Store",
+      words: [">children 2, restarts seen 0<"],
+      role: "role-data",
+      absent: ["not answering"],
+    ),
+    Case(
+      name: "a writers supervisor with one child",
+      reading: supervised(support.supervision()),
+      fact: "Writers",
+      words: [">children 1, restarts seen 0<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "the creatures supervisor with 2400 children is counted, not listed",
+      reading: supervised(support.supervision()),
+      fact: "Creatures",
+      words: [">children 2400, restarts seen 0<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a units supervisor with three children",
+      reading: supervised(support.supervision()),
+      fact: "Units",
+      words: [">children 3, restarts seen 0<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a restart seen is the warning role, with the counts kept",
+      reading: supervised(support.supervision_with_a_restart()),
+      fact: "Creatures",
+      words: [">children 2400, restarts seen 2<"],
+      role: "role-warn",
+      absent: [],
+    ),
+    Case(
+      name: "a restart seen for one supervisor leaves the others in the data role",
+      reading: supervised(support.supervision_with_a_restart()),
+      fact: "Units",
+      words: [">children 3, restarts seen 0<"],
+      role: "role-data",
+      absent: [],
+    ),
+    Case(
+      name: "a supervisor that does not answer says so, on its own row, in the idle role",
+      reading: supervised(support.supervision()),
+      fact: "Maps",
+      words: [">not answering<"],
+      role: "role-idle",
+      absent: ["children", "restarts seen"],
+    ),
+    Case(
+      name: "a report with no tree shows one line, not listed, in the idle role",
+      reading: supervised(None),
+      fact: "Supervisors",
+      words: [">not listed<"],
+      role: "role-idle",
+      absent: ["children", "restarts seen"],
+    ),
   ]
   list.each(cases, fn(row) {
     let found = fact(html_of(row.reading), row.fact)
@@ -451,6 +560,25 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
     )
     assert !string.contains(found, "stale") as { row.name <> ": a fresh fact" }
   })
+
+  // The two shapes of the Supervision card differ: five rows with a tree, one line without.
+  let supervisors = ["Store", "Writers", "Creatures", "Units", "Maps"]
+  let with_tree = card_titled(supervised(support.supervision()), "Supervision")
+  list.each(supervisors, fn(name) {
+    assert string.contains(with_tree, ">" <> name <> "<")
+      as { "a tree gives the row " <> name }
+  })
+  assert !string.contains(with_tree, ">Supervisors<")
+    as "a tree gives no line saying it is not listed"
+  assert list.length(string.split(with_tree, "<div class=\"fact")) == 6
+    as "a tree gives five rows"
+  let without_tree = card_titled(supervised(None), "Supervision")
+  list.each(supervisors, fn(name) {
+    assert !string.contains(without_tree, ">" <> name <> "<")
+      as { "no tree gives no row " <> name }
+  })
+  assert list.length(string.split(without_tree, "<div class=\"fact")) == 2
+    as "no tree gives one line"
 }
 
 pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_says_so_test() -> Nil {
@@ -577,13 +705,73 @@ pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_s
     check(_, bots_values),
   )
 
-  // No reading at all: every card says so, the Health card and the Bots card
-  // beside the four others.
+  // The Supervision card reads the Health section, so a stale report dims its rows with the
+  // Health card's age and reason, and a report never read says why on its one line.
+  let supervised =
+    health_report.Report(
+      ..support.healthy_health(),
+      tree: support.supervision(),
+    )
+  let supervision_values = [
+    #("Store", "children 2, restarts seen 0"),
+    #("Writers", "children 1, restarts seen 0"),
+    #("Creatures", "children 2400, restarts seen 0"),
+    #("Units", "children 3, restarts seen 0"),
+    #("Maps", "not answering"),
+  ]
+  list.each(
+    [
+      #(
+        "the report has not changed for 17 s: the tree is kept, dimmed, with the age and why",
+        reading(Stale(
+          support.shown_health(supervised),
+          host_reading.Unchanged,
+          read_ms,
+        )),
+        ["stale 17 s", "the report has not changed for 17 s"],
+        True,
+      ),
+      #(
+        "the state script failed: the tree is kept with its reason",
+        reading(Stale(
+          support.shown_health(supervised),
+          host_reading.ReadFailed("the state script exited with status 1"),
+          read_ms,
+        )),
+        ["stale 17 s", "the state script exited with status 1"],
+        True,
+      ),
+    ],
+    check(_, supervision_values),
+  )
+  check(
+    #(
+      "a stale report with no tree keeps its one line, dimmed",
+      reading(Stale(health, host_reading.Unchanged, read_ms)),
+      ["stale 17 s", "the report has not changed for 17 s"],
+      True,
+    ),
+    [#("Supervisors", "not listed")],
+  )
+  check(
+    #(
+      "no report was ever read: the one line says why",
+      reading(Never("no health.rec in " <> folder)),
+      ["No reading: no health.rec in " <> folder],
+      False,
+    ),
+    [#("Supervisors", "")],
+  )
+
+  // No reading at all: every card says so, the Health card, the Supervision card and the Bots
+  // card beside the four others.
   let html = element.to_string(overview.view(Model(reading: None)))
   let assert [_, ..cards] = string.split(html, "<div class=\"card\">")
     as "the view holds no card"
-  assert list.length(cards) == 6 as "six cards"
+  assert list.length(cards) == 7 as "seven cards"
   assert list.any(cards, string.contains(_, ">Health<")) as "a Health card"
+  assert list.any(cards, string.contains(_, ">Supervision<"))
+    as "a Supervision card"
   assert list.any(cards, string.contains(_, ">Bots<")) as "a Bots card"
   list.each(cards, fn(card) {
     assert string.contains(card, "No reading yet") as card
@@ -950,21 +1138,7 @@ pub fn the_bots_card_holds_no_button_form_input_or_link_in_any_state_test() -> N
     ),
     #("no soak run on this host", NoSoak),
   ]
-  let controls = [
-    "<button", "<form", "<input", "<select", "<textarea", "<a ", "<a>", "<link",
-    "href", "type=\"submit\"",
-  ]
-  let card_of = fn(reading) {
-    let assert [_, ..cards] =
-      string.split(
-        element.to_string(overview.view(Model(reading: Some(reading)))),
-        "<div class=\"card\">",
-      )
-      as "the view holds no card"
-    let assert Ok(card) = list.find(cards, string.contains(_, ">Bots<"))
-      as "the view holds no Bots card"
-    card
-  }
+  let card_of = card_titled(_, "Bots")
   list.each(states, fn(state) {
     let card = card_of(bots_reading(state.1))
     assert string.contains(card, ">" <> state.0 <> "<")
@@ -996,12 +1170,78 @@ pub fn the_bots_card_holds_no_button_form_input_or_link_in_any_state_test() -> N
     },
   )
   // The page's message type: a reading, or the join, and nothing the card sends.
-  let message_kind = fn(message: overview.Message) {
-    case message {
-      overview.Received(reading: _) -> "a reading"
-      overview.Joining(join: _) -> "the join"
-    }
+  assert message_kind(overview.Received(reading: fresh())) == "a reading"
+  assert message_kind(overview.Joining(join: fn() { Nil })) == "the join"
+}
+
+pub fn the_supervision_card_holds_no_button_form_input_or_link_in_any_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  let answering =
+    Some(
+      dict.from_list(
+        list.map(tree.all(), fn(key) {
+          #(key, Some(tree.Counted(active: 4, restarts: 0)))
+        }),
+      ),
+    )
+  let supervised = fn(tree) {
+    Reading(
+      ..fresh(),
+      health: Fresh(
+        support.shown_health(
+          health_report.Report(..support.healthy_health(), tree:),
+        ),
+        1000,
+      ),
+    )
   }
+  // Every state the card has, with a word it says in that state.
+  let states = [
+    #("counts", ">children 4, restarts seen 0<", supervised(answering)),
+    #(
+      "a restart",
+      ">children 2400, restarts seen 2<",
+      supervised(support.supervision_with_a_restart()),
+    ),
+    #("a null entry", ">not answering<", supervised(support.supervision())),
+    #("no tree", ">not listed<", supervised(None)),
+  ]
+  list.each(states, fn(state) {
+    let card = card_titled(state.2, "Supervision")
+    assert string.contains(card, state.1)
+      as { state.0 <> ": the card says " <> state.1 }
+    list.each(controls, fn(control) {
+      assert !string.contains(card, control)
+        as { state.0 <> ": the card holds no " <> control }
+    })
+  })
+  // The states a failed or missing read gives hold none either.
+  list.each(
+    [
+      Reading(..fresh(), health: Never("no health.rec in the sitting folder")),
+      Reading(
+        ..fresh(),
+        health: Stale(
+          support.shown_health(
+            health_report.Report(
+              ..support.healthy_health(),
+              tree: support.supervision(),
+            ),
+          ),
+          host_reading.ReadFailed("the state script exited with status 1"),
+          1000,
+        ),
+      ),
+    ],
+    fn(reading) {
+      let card = card_titled(reading, "Supervision")
+      list.each(controls, fn(control) {
+        assert !string.contains(card, control)
+          as { "a card of a failed read holds no " <> control }
+      })
+    },
+  )
+  // The page's message type is unchanged: a reading, or the join.
   assert message_kind(overview.Received(reading: fresh())) == "a reading"
   assert message_kind(overview.Joining(join: fn() { Nil })) == "the join"
 }

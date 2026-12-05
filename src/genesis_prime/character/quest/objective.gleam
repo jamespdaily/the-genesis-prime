@@ -855,7 +855,8 @@ pub fn settle_on(
 /// objective to the number of its Item2 held in the locations the accept check counts
 /// (`quest.held_count`), a type 33 or 38 objective to that of its schematic's output item
 /// (`held_item`),
-/// and a type 17 objective to done while its zone is among `zones`. A count that falls
+/// and a type 17 objective to done while its zone is among `zones` (or at once when its
+/// count is 0). A count that falls
 /// takes the done bit away, and an Achieved quest with an objective not done is Accepted
 /// again. A held count is set whether or not its objective is reachable; a visit counts
 /// only once it is open (`0x140553790`), so a visit that an earlier count opens counts
@@ -1546,7 +1547,11 @@ fn set_count(
 
 /// Every open visit of the quest whose zone is among `zones` done, again while a visit
 /// that the last one opened is not (`0x140553790`). Data 0 names no zone, though the
-/// chain of zone 0 holds it. A done visit is not counted again, which ends the loop.
+/// chain of zone 0 holds it. A visit of count 0 is done wherever the player stands, with
+/// no zone to match, because the client's done test is the value at least the count
+/// (`0x1406115a0`) and the value is 0: `set_count` gives it its done bit and, its
+/// progress staying 0, no progress message. A done visit is not counted again, which
+/// ends the loop.
 fn visits(
   settling settling: Settling,
   quest quest: quest_row.Quest,
@@ -1559,14 +1564,17 @@ fn visits(
       let #(index, objective) = open
       case objective_kind.visited_zone(objective.kind) {
         Ok(zone) ->
-          zone.value != 0
-          && list.contains(zones, zone.value)
-          && quest_view.objective_progress(
-            view: quest_log.view(log: settling.log),
-            quest:,
-            index:,
-          )
-          < objective.count
+          objective.count == 0
+          || {
+            zone.value != 0
+            && list.contains(zones, zone.value)
+            && quest_view.objective_progress(
+              view: quest_log.view(log: settling.log),
+              quest:,
+              index:,
+            )
+            < objective.count
+          }
         Error(Nil) -> False
       }
     })
@@ -1670,6 +1678,22 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "what completes a type 24 objective: the client's code does not show it, so the server reads it from the objective's text and title",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the zone a visit (type 17) counts for: the client reports the most specific zone it stands in and has no zone rule beyond the parent walk of prerequisite 26, so the server counts a visit when the objective's zone is the player's zone or one of its parents, which credits an inner area of the zone as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the zone the client reports for a visit: the server trusts it, because it has no zone for a point of the ground, so a modified client can report any zone and complete any visit",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a visit made by a ride (a taxi or a teleporter): the client sends its zone report only when it controls the move, and which zone it reports after a move the server controls is not known",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a count of 0 for an objective of a kind other than a script or a visit: the client's done test is the value at least the count, which a count of 0 meets at once, and the server checks that only for those two kinds",
     ),
     gap.Entry(
       area: "Quest objectives",

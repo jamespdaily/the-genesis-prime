@@ -839,6 +839,8 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "turn in at " <> creatures_named(receivers))
     quest_plan.AwaitUpdate(quest_plan.StateOf(quest_id:)) ->
       quest(quest_id, "await its next state")
+    quest_plan.AwaitUpdate(quest_plan.StandIn(quest_id:, slot: at)) ->
+      quest(quest_id, "await the server's credit of a stand-in" <> slot(at))
     quest_plan.AwaitUpdate(quest_plan.Grant) ->
       "the next quest: await the server's grant"
     quest_plan.Pass(quest_id:, ..) -> quest(quest_id, "set aside")
@@ -964,7 +966,8 @@ fn judged(
         | quest_plan.DestroyTurret(..)
         | quest_plan.Depart(..)
         | quest_plan.TurnIn(..)
-        | quest_plan.AwaitUpdate(quest_plan.StateOf(..)) ->
+        | quest_plan.AwaitUpdate(quest_plan.StateOf(..))
+        | quest_plan.AwaitUpdate(quest_plan.StandIn(..)) ->
           case bot.landed {
             True ->
               Error(Stopped(

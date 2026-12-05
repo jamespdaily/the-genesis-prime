@@ -12,6 +12,11 @@ import bots/quest_plan
 import bots/socket_read
 import data/world/terrain_support
 import genesis_prime
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_list
@@ -37,6 +42,7 @@ import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -849,7 +855,9 @@ pub fn world_with_the_markers_creatures(
 /// A world on the planted world data of `folder` and the content load, whose game connections
 /// take the tables given and, with the maps, their time from `time`. A world that `tutorial`
 /// is on runs the tutorial as the content load read it: the first quest a new character of
-/// World 3460 is given and the landing of each projector; the others give none.
+/// World 3460 is given, the landing of each projector and the sets of scripts the quest rule
+/// chooses its type 5 slots by (arrival, held, kill and click objectives); the others give
+/// none.
 pub fn world_on(
   folder folder: String,
   tables tables: table_store.Tables,
@@ -890,6 +898,18 @@ pub fn world_with_numbers(
             tables:,
             tutorial_chain: content_tutorial_quest.chain(key:),
             projector_landings: content_projector_landing.landings(key:),
+            arrival_objectives: objective_set.read(
+              key:,
+              table: arrival_objective.table,
+            ),
+            held_objectives: objective_set.read(
+              key:,
+              table: held_objective.table,
+            ),
+            script_rows: objective.ScriptRows(
+              kills: objective_set.read(key:, table: kill_objective.table),
+              clicks: objective_set.read(key:, table: click_objective.table),
+            ),
           )
         False -> connection_state.Settings(..held, tables:)
       }),
@@ -1666,6 +1686,11 @@ pub fn quest_sources(
     kinds: content_creature_kind.kinds(settings.world.spawns),
     veteran_landing:,
     zone_family: None,
+    scripts: quest_plan.Scripts(
+      arrivals: settings.game.settings.arrival_objectives,
+      held: settings.game.settings.held_objectives,
+      rows: settings.game.settings.script_rows,
+    ),
   )
 }
 
