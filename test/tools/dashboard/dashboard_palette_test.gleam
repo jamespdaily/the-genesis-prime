@@ -5,6 +5,7 @@
 //// for every dark value, and WCAG 2.x 1.4.3 and 1.4.11 for readability. The
 //// client holds no colour data.
 
+import code_rule/source
 import gleam/float
 import gleam/list
 import gleam/result
@@ -155,7 +156,7 @@ fn colour_role_problem(
 pub fn every_colour_role_has_a_light_and_a_dark_value_test() -> Nil {
   use <- owned_test.run(5000)
 
-  let palette = support.read(support.palette_path)
+  let palette = source.read(support.palette_path)
 
   // Every one of the 20 colour roles is a light and a dark value, the dark side
   // as it was and the light side as chosen; the 3 font roles have one value.
@@ -198,7 +199,7 @@ pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_
   // the document's sheets, so a custom property on `<html>` inherits in and a
   // `:root` rule of an adopted sheet matches nothing. The scheme and the two
   // pins therefore live in palette.css's own rules, and nowhere else.
-  let palette_rules = support.rules(support.read(support.palette_path))
+  let palette_rules = support.rules(source.read(support.palette_path))
   let assert Ok(root) = support.declarations_of(palette_rules, ":root")
     as "the palette has a :root rule"
   assert support.value_of(root, "color-scheme") == Ok("light dark")
@@ -207,7 +208,7 @@ pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_
   assert support.declarations_of(palette_rules, ":root[data-theme=\"dark\"]")
     == Ok([Declaration(property: "color-scheme", value: "dark")])
 
-  let style_rules = support.rules(support.read(support.style_path))
+  let style_rules = support.rules(source.read(support.style_path))
   assert style_rules != []
   list.each(style_rules, fn(rule) {
     assert !string.contains(rule.selector, ":root") as rule.selector
@@ -257,7 +258,7 @@ pub fn every_light_pair_is_as_readable_as_its_dark_pair_or_wcag_aa_test() -> Nil
   assert float.to_precision(support.contrast(grey, white), 2) == 4.54
 
   // Every pair the stylesheet draws reaches its floor in light.
-  let palette = support.read(support.palette_path)
+  let palette = source.read(support.palette_path)
   assert unreadable_pairs(palette) == []
 
   // The check can fail: Eldan's idle grey is 2.70 to 1 on a card, below the dark

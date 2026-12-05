@@ -7,9 +7,11 @@
 //// a module script is deferred and that blocked storage throws `SecurityError`
 //// on both a read and a write (Chrome 158); the ask of 2026-12-05.
 
+import code_rule/source
 import gleam/list
+import gleam/pair
+import gleam/result
 import gleam/string
-import simplifile
 import tools/dashboard/dashboard_palette_support.{type Declaration, Underline} as support
 import tools/dashboard/page
 import tools/dashboard_support
@@ -18,16 +20,11 @@ import tools/owned_test
 /// Each dashboard file that may not name a colour: its path and its text. Every
 /// `.gleam` file of the dashboard's folder, and `style.css`.
 fn colourless_files() -> List(#(String, String)) {
-  let assert Ok(names) = simplifile.read_directory(support.dashboard_folder)
-    as "the dashboard's folder reads"
   let views =
-    list.filter(names, fn(name) { string.ends_with(name, ".gleam") })
-    |> list.sort(string.compare)
-    |> list.map(fn(name) {
-      let path = support.dashboard_folder <> "/" <> name
-      #(path, support.read(path))
+    list.map(source.files(under: support.dashboard_folder), fn(file) {
+      #(file.path, file.text)
     })
-  [#(support.style_path, support.read(support.style_path)), ..views]
+  [#(support.style_path, source.read(support.style_path)), ..views]
 }
 
 /// The hex colours and colour functions in `text`, each as written. A hex colour
@@ -216,12 +213,12 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   })
 
   // Each colour property of style.css is a role, `transparent` or `none`.
-  let style = support.read(support.style_path)
+  let style = source.read(support.style_path)
   assert colour_property_problems(style) == []
 
   // Every role a file names is a role palette.css gives.
   let given =
-    list.map(support.palette_roles(support.read(support.palette_path)), fn(d) {
+    list.map(support.palette_roles(source.read(support.palette_path)), fn(d) {
       d.property
     })
   list.each(files, fn(file) {
@@ -265,17 +262,9 @@ fn opening_tags(html: String, name: String) -> List(String) {
 
 /// The value of an attribute of an opening tag.
 fn attribute_value(tag: String, name: String) -> Result(String, Nil) {
-  case string.split_once(tag, " " <> name <> "=\"") {
-    Ok(#(_, after)) -> string.split_once(after, "\"") |> result_first
-    Error(Nil) -> Error(Nil)
-  }
-}
-
-fn result_first(pair: Result(#(String, String), Nil)) -> Result(String, Nil) {
-  case pair {
-    Ok(#(value, _)) -> Ok(value)
-    Error(Nil) -> Error(Nil)
-  }
+  string.split_once(tag, " " <> name <> "=\"")
+  |> result.try(fn(split) { string.split_once(split.1, "\"") })
+  |> result.map(pair.first)
 }
 
 fn is_relative(link: String) -> Bool {

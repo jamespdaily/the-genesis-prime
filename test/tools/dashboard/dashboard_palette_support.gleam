@@ -1,5 +1,5 @@
-//// What the dashboard's palette and page tests share: the repository files
-//// they read, a reader of their flat CSS (rules and declarations), the
+//// What the dashboard's palette and page tests share: the paths of the
+//// repository files they read, a reader of their flat CSS (rules and declarations), the
 //// palette's `light-dark` values, WCAG 2 contrast, and the table of colour
 //// pairs the stylesheet draws.
 ////
@@ -12,7 +12,6 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
-import simplifile
 
 /// Where the tests read the dashboard's files, relative to the repository.
 pub const dashboard_folder = "dev/tools/dashboard"
@@ -20,11 +19,6 @@ pub const dashboard_folder = "dev/tools/dashboard"
 pub const palette_path = "dev/tools/dashboard/palette.css"
 
 pub const style_path = "dev/tools/dashboard/style.css"
-
-pub fn read(path: String) -> String {
-  let assert Ok(text) = simplifile.read(path) as "the test reads a repo file"
-  text
-}
 
 /// One `property: value` of a rule, the value with its white space squeezed to
 /// single spaces.
