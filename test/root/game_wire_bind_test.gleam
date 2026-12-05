@@ -35,6 +35,7 @@ import support/game_wire_support.{
 }
 import support/login_support
 import tools/owned_test
+import unit/cast/cast_support
 
 /// Creature2 26294's bind point, the one its spawn row (the world database's spawn 25841)
 /// stands for.
@@ -45,10 +46,6 @@ const bind_spell4_base = 7573
 
 /// The terminal's place (the world database's spawn 25841): World 51, area 227.
 const terminal = #(3447.618, -943.3118, -398.8342)
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
-}
 
 /// The unit of the first type 19 object a 0x262 among the frames creates.
 fn terminal_unit(frames frames: List(Frame)) -> Result(Int, Nil) {
@@ -127,10 +124,13 @@ pub fn a_bind_at_a_terminal_reaches_the_client_and_the_next_entry_test() -> Nil 
       game:,
       have:,
       what: "the bind cast's 0x07FD",
-      found: fn(frames) { list.contains(ids(frames:), 0x07FD) },
+      found: fn(frames) { list.contains(cast_support.ids(frames:), 0x07FD) },
     )
-  assert !list.contains(ids(frames: started_cast), 0x07F4)
-    && !list.contains(ids(frames: started_cast), bind_point.message_id)
+  assert !list.contains(cast_support.ids(frames: started_cast), 0x07F4)
+    && !list.contains(
+      cast_support.ids(frames: started_cast),
+      bind_point.message_id,
+    )
     as "opcode.0x7fd.csi: the cast starts and waits for the client's answer; nothing is bound yet"
   let assert [confirmed] =
     bot_frames.decoded(started_cast, 0x07FD, spell_cast_confirmed.decode)
@@ -163,10 +163,12 @@ pub fn a_bind_at_a_terminal_reaches_the_client_and_the_next_entry_test() -> Nil 
       game:,
       have:,
       what: "the bind's 0x016D",
-      found: fn(frames) { list.contains(ids(frames:), bind_point.message_id) },
+      found: fn(frames) {
+        list.contains(cast_support.ids(frames:), bind_point.message_id)
+      },
     )
-  assert list.contains(ids(frames: bound), 0x07F4)
-    && list.contains(ids(frames: bound), 0x07FE)
+  assert list.contains(cast_support.ids(frames: bound), 0x07F4)
+    && list.contains(cast_support.ids(frames: bound), 0x07FE)
     as "opcode.0x805, opcode.0x7f4: the answer 1 sends the go and the finish"
   let assert [told] =
     bot_frames.decoded(bound, bind_point.message_id, bind_point.decode)
