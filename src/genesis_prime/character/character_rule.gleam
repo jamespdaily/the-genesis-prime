@@ -2894,23 +2894,22 @@ fn bind_taken(
   rules rules: Rules,
   bind_point_id bind_point_id: Int,
 ) -> #(State, List(Out)) {
-  case bind_point_id == state.bind_point_id {
-    True -> #(state, [])
-    False -> {
-      let #(saves, save_sequence) = character.next_save(saves: state.saves)
-      asks_items(
-        state: State(..state, saves:),
-        request: store.Bind(store.SaveBindPoint(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          save_sequence:,
-          bind_point_id:,
-        )),
-        kind: character_ask.Binding(bind_point_id:),
-      )
-    }
-  }
+  use <- bool.guard(
+    when: bind_point_id == state.bind_point_id,
+    return: #(state, []),
+  )
+  let #(saves, save_sequence) = character.next_save(saves: state.saves)
+  asks_items(
+    state: State(..state, saves:),
+    request: store.Bind(store.SaveBindPoint(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      save_sequence:,
+      bind_point_id:,
+    )),
+    kind: character_ask.Binding(bind_point_id:),
+  )
 }
 
 /// The store answered a bind: a saved id is the character's and the client is told it in 0x016D

@@ -53,6 +53,7 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
@@ -265,91 +266,92 @@ fn bind_pressed(
       ]),
     ),
   )
-  case
-    pressable(
+  let decided = {
+    use Pressable(creature_id:, spawn_id:, creature:, body:, alive:, held:, ..) <- result.try(
+      pressable(
+        cast:,
+        client_cast_id:,
+        unit_id:,
+        kind: "bind",
+        target: target_of(unit_id),
+      ),
+    )
+    use point <- result.try(bind_point_offered(
       cast:,
+      caster:,
+      activations:,
       client_cast_id:,
       unit_id:,
-      kind: "bind",
-      target: target_of(unit_id),
+      creature_id:,
+    ))
+    use #(spell, effects, dropped, limits) <- result.try(activation_plan(
+      cast:,
+      client_cast_id:,
+      activations:,
+      spell4_id: activations.bind_spell,
+    ))
+    // The bind spell's other row, Spell4Effects 22123 (a UnitPropertyModifier of the caster's
+    // move speed, property 100, for 2600 ms), is left out: no reader of the client settles
+    // what its dataBits01 2 and its zero do (`spell4.8566`), and a stop the client did not ask
+    // for would hold the cast's finish and the player's feet for 2.6 s. Its Activate row plays.
+    Ok(
+      activation_decided(
+        cast:,
+        caster:,
+        caster_radius:,
+        now_ms:,
+        client_cast_id:,
+        unit_id:,
+        creature_id:,
+        spawn_id:,
+        creature:,
+        target: body,
+        alive:,
+        held:,
+        by_item: False,
+        spell: Spell(..spell, effects: []),
+        cast_time_ms: activate.cast_time_for(
+          creature:,
+          spell4_id: spell.spell4_id.value,
+        ),
+        effects:,
+        dropped:,
+        limits:,
+      )
+      |> result.map(fn(checked) {
+        case checked {
+          ActivationAnswered(taken:) -> taken
+          ActivationPassed(start:) ->
+            bind_begun(cast:, now_ms:, start:, bind_point_id: point.id)
+        }
+      }),
     )
-  {
-    Error(answered) -> answered
-    Ok(Pressable(creature_id:, spawn_id:, creature:, body:, alive:, held:, ..)) ->
-      case dict.get(activations.bind_points, creature_id) {
-        Error(Nil) ->
-          not_offered(
-            cast:,
-            client_cast_id:,
-            unit_id:,
-            kind: "bind",
-            why: "names a creature with no bind point",
-          )
-        Ok(point) ->
-          case
-            bind_faction.fits(row: point, faction_id: caster.factions.current)
-          {
-            False ->
-              not_offered(
-                cast:,
-                client_cast_id:,
-                unit_id:,
-                kind: "bind",
-                why: "names a bind point of another faction",
-              )
-            True ->
-              case
-                activation_plan(
-                  cast:,
-                  client_cast_id:,
-                  activations:,
-                  spell4_id: activations.bind_spell,
-                )
-              {
-                Error(answered) -> answered
-                Ok(#(spell, effects, dropped, limits)) ->
-                  // The bind spell's other row, Spell4Effects 22123 (a UnitPropertyModifier of
-                  // the caster's move speed, property 100, for 2600 ms), is left out: no reader
-                  // of the client settles what its dataBits01 2 and its zero do
-                  // (`spell4.8566`), and a stop the client did not ask for would hold the
-                  // cast's finish and the player's feet for 2.6 s. Its Activate row plays.
-                  activation_decided(
-                    cast:,
-                    caster:,
-                    caster_radius:,
-                    now_ms:,
-                    client_cast_id:,
-                    unit_id:,
-                    creature_id:,
-                    spawn_id:,
-                    creature:,
-                    target: body,
-                    alive:,
-                    held:,
-                    by_item: False,
-                    spell: Spell(..spell, effects: []),
-                    cast_time_ms: activate.cast_time_for(
-                      creature:,
-                      spell4_id: spell.spell4_id.value,
-                    ),
-                    effects:,
-                    dropped:,
-                    limits:,
-                  )
-                  |> result.map(fn(checked) {
-                    case checked {
-                      ActivationAnswered(taken:) -> taken
-                      ActivationPassed(start:) ->
-                        bind_begun(
-                          cast:,
-                          now_ms:,
-                          start:,
-                          bind_point_id: point.id,
-                        )
-                    }
-                  })
-              }
-          }
+  }
+  case decided {
+    Ok(answer) -> answer
+    Error(answer) -> answer
+  }
+}
+
+/// The BindPoint row of the creature the press names, or the answer that refuses a press the
+/// client would not have sent: a creature with no bind point, or one of another faction.
+fn bind_point_offered(
+  cast cast: State,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+) -> Result(BindPoint, Answer) {
+  let not_offered = fn(why) {
+    Error(not_offered(cast:, client_cast_id:, unit_id:, kind: "bind", why:))
+  }
+  case dict.get(activations.bind_points, creature_id) {
+    Error(Nil) -> not_offered("names a creature with no bind point")
+    Ok(point) ->
+      case bind_faction.fits(row: point, faction_id: caster.factions.current) {
+        False -> not_offered("names a bind point of another faction")
+        True -> Ok(point)
       }
   }
 }

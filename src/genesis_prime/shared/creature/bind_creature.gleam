@@ -12,15 +12,12 @@ import genesis_prime/data/table/id.{BindPointId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/set
-
-/// The entity type of a bind creature's spawn row (`static_object.BindPoint`,
-/// `opcode.0x262.type_data`).
-const entity_type = 19
 
 /// A creature of the Creature2 table whose bindPointId names a bind point, with the
 /// creature's own description for the coverage run's lines.
@@ -71,7 +68,7 @@ pub fn places(
   let by_creature =
     list.fold(rows, dict.new(), fn(found, row) {
       case
-        row.entity_type == entity_type && !dict.has_key(found, row.creature_id),
+        is_terminal_row(row:) && !dict.has_key(found, row.creature_id),
         spawn.row_place(row:)
       {
         True, Ok(place) -> dict.insert(found, row.creature_id, place)
@@ -86,9 +83,15 @@ pub fn places(
   })
 }
 
+/// Whether the spawn row is of a bind point, entity type 19 (`opcode.0x262.type_data`).
+fn is_terminal_row(row row: spawn.Row) -> Bool {
+  static_object.unit_type_of(entity_type: row.entity_type)
+  == Ok(static_object.BindPoint)
+}
+
 /// The creatures a spawn row of entity type 19 names.
 fn spawned_creatures(rows rows: List(spawn.Row)) -> set.Set(Int) {
-  list.filter(rows, fn(row) { row.entity_type == entity_type })
+  list.filter(rows, fn(row) { is_terminal_row(row:) })
   |> list.map(fn(row) { row.creature_id })
   |> set.from_list
 }
