@@ -18,11 +18,13 @@
 ////   gleam`) checks that the code states each setting; this test reads what
 ////   the running supervisor holds.
 
+import genesis_prime
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/report.{Reading}
+import genesis_prime/platform/health/tree
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/root/server
@@ -33,6 +35,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor
 import gleam/otp/supervision.{Permanent, Temporary}
+import gleam/result
 import map/map_support
 import root/ask_support
 import root/supervisor_flags.{Flags}
@@ -158,7 +161,16 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
     })
   let with_health =
     login_support.start_with(time:, change: fn(settings) {
-      server.Settings(..settings, health: Some(idle))
+      // The five names `with_health` gives the sampler, over the names these settings carry.
+      let assert Some(production) =
+        genesis_prime.with_health(settings:, read: fn(_name) { Ok(folder) }).health
+        as "a record folder gives the health settings"
+      server.Settings(
+        ..settings,
+        health: Some(
+          health.Settings(..idle, supervisors: production.supervisors),
+        ),
+      )
     })
   let children = supervisor_children.in_start_order(with_health.tree)
   assert list.length(children) == 10
@@ -176,6 +188,31 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
   assert supervisor_flags.read(status)
     == Flags(static_supervisor.OneForOne, 3, 60)
     as "the status supervisor is one-for-one and allows 3 restarts in 60 seconds"
+
+  // The row of the watched names: each of the five `with_health` passes gives a live process
+  // whose own count answers with a `specs` of 1 (a factory supervisor, which is safe to call),
+  // and the world's registry, which is not a factory, is not among them.
+  let assert Some(health.Settings(supervisors:, ..)) =
+    with_health.settings.health
+    as "the started settings carry the health settings"
+  assert list.map(supervisors, fn(watched) { watched.key }) == tree.all()
+    as "the five report keys are watched"
+  list.each(supervisors, fn(watched) {
+    let assert Ok(pid) = watched.find()
+      as { "a process holds the name of " <> tree.key(watched.key) }
+    assert process.is_alive(pid)
+      as { tree.key(watched.key) <> " is a live process" }
+    assert supervisor_children.specs_of(pid) == 1
+      as {
+        tree.key(watched.key) <> " is a factory supervisor: one specification"
+      }
+    assert health.children(pid, bound_ms: 60_000) |> result.is_ok
+      as { tree.key(watched.key) <> " answers the sampler's count" }
+  })
+  let assert Ok(registry) = process.named(with_health.settings.world.maps)
+    as "Maps is registered"
+  assert !list.any(supervisors, fn(watched) { watched.find() == Ok(registry) })
+    as "the registry of the maps is not among the five"
   login_support.stop(with_health)
 }
 
