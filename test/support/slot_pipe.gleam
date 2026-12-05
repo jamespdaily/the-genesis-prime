@@ -1,0 +1,55 @@
+//// A named pipe in place of the health file, to hold the sampler inside its truncating open: a
+//// write-only open of a pipe waits for a reader. A test swaps the file for the pipe, waits by
+//// event until the sampler is inside the native call, and releases the pipe by a read-only
+//// open, whose read to the end gives the bytes the sampler wrote. A guardian that watches the
+//// test lets a call still blocked go and removes the pipe when the test ends first, so a failed
+//// test leaves no thread waiting on it.
+
+import gleam/erlang/process.{type Pid}
+import support/event_wait
+
+/// The path of the pipe.
+pub opaque type Pipe {
+  Pipe(path: String)
+}
+
+/// Replaces the regular file at `file` with a named pipe at the same path, and starts the guardian.
+pub fn swap(file file: String) -> Pipe {
+  guard(file)
+  swap_file(file)
+  Pipe(path: file)
+}
+
+@external(erlang, "slot_pipe_ffi", "swap")
+fn swap_file(file: String) -> Nil
+
+@external(erlang, "slot_pipe_ffi", "guard")
+fn guard(file: String) -> Nil
+
+/// Waits until the process is inside the native file call (its current function is in
+/// `prim_file`), which a truncating open of a pipe with no reader is.
+pub fn wait_until_inside_the_call(sampler: Pid) -> Nil {
+  event_wait.until("the sampler is inside the native file call", fn() {
+    in_prim_file(sampler)
+  })
+}
+
+@external(erlang, "slot_pipe_ffi", "in_prim_file")
+fn in_prim_file(pid: Pid) -> Bool
+
+/// Releases the pipe by a read-only open and reads to its end: the bytes the blocked call wrote,
+/// empty when it wrote nothing.
+pub fn release(pipe: Pipe) -> BitArray {
+  release_path(pipe.path)
+}
+
+@external(erlang, "slot_pipe_ffi", "release")
+fn release_path(path: String) -> BitArray
+
+/// Removes the pipe, so the next write makes a regular file.
+pub fn remove(pipe: Pipe) -> Nil {
+  remove_path(pipe.path)
+}
+
+@external(erlang, "slot_pipe_ffi", "remove")
+fn remove_path(path: String) -> Nil

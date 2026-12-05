@@ -128,6 +128,7 @@ import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/group_registry.{type Scope}
 import genesis_prime/platform/hand_off
+import genesis_prime/platform/health/health
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
@@ -229,6 +230,9 @@ pub type Settings {
     login: Login,
     /// The game server's listener.
     game: Served(game_connection.Settings),
+    /// The health report's sampler: `None` writes no report. The status supervisor that holds
+    /// the sampler starts first, so it stops last.
+    health: Option(health.Settings),
   )
 }
 

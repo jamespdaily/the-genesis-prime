@@ -84,7 +84,8 @@ import gleam/string
 /// unit taking its `Begin` before the map's notice of sight: the helper that enters two players must end in that order, which
 /// needs the map, the creature, two units and two connections under a listener, and no layer below shows the helper's own wait.
 /// 210 with the bind at a Transmat Terminal, a new cast and store flow: the 0x0098, the client's Yes in the 0x805, the one store request that saves the bind point and the 0x016D, and the 0x025E of the next entry, which need the connection, the unit, the character and the store together under a listener.
-pub const ceiling = 210
+/// 211 with the real node started with a record directory, a new start flow: `run` fills the health setting in and the private `start` installs the logger handler after the server's two primary filters, which only a whole node reaches, and the first report's `log` shows the coverage rule holds over those filters.
+pub const ceiling = 211
 
 /// A function that starts the server's listener or application.
 pub type Starter {

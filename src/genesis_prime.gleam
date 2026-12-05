@@ -101,6 +101,7 @@ pub fn run(
       read: envoy.get,
       content: manifest.of(spawns),
     )
+    |> with_health(read: envoy.get)
   start(settings: change(settings), tables: count, say:)
 }
 
@@ -121,6 +122,18 @@ pub fn with_sitting(
     |> result.map_error(sitting.describe)
     as "the sitting could not begin"
   recorded
+}
+
+/// The settings, with the health report's sampler when `read` gives GENESIS_RECORD_DIR: it
+/// writes `health.rec` into that folder, and writes nothing when the folder is unset or empty.
+pub fn with_health(
+  settings settings: server.Settings,
+  read read: fn(String) -> Result(String, Nil),
+) -> server.Settings {
+  case sitting.record_folder(read:) {
+    None -> settings
+    Some(_folder) -> panic as "the health report is not built yet"
+  }
 }
 
 /// `with_sitting`, giving the reason in place of stopping when the sitting
@@ -425,6 +438,7 @@ pub fn settings(
     connection_shutdown_ms: 5000,
     login: login(),
     game: game(tables:, spawns:),
+    health: None,
   )
 }
 
