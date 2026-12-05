@@ -313,6 +313,7 @@ pub fn settings(home home: String) -> dashboard.Settings {
     port: free_port(),
     genesis_home: home,
     client_fonts_folder: home <> "/client-files/UI/Fonts",
+    terrain_folder: home <> "/terrain",
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "test/tools/dashboard_state_report.sh",
     poll_interval_ms: 86_400_000,
