@@ -1372,6 +1372,27 @@ pub fn entering_a_zone_advances_open_type_17_objectives_in_its_chain_test() -> N
   assert settled(log:, tables: none, items: [], zones: [0])
     == Advanced(log:, effects: [])
     as "data 0 names no zone (row 6375's shape), though the chain of zone 0 is [0]"
+
+  // Row 6375's own shape, data 0 and count 0: the client's done test is the value at
+  // least the count (`0x1406115a0`) and the value is 0, so it is done at the first check
+  // wherever the player stands, and no 0x361 goes out because its progress stays 0.
+  use zero <- quest_support.with_objectives(edits: [
+    #(1965, "data", 0),
+    #(1965, "count", 0),
+  ])
+  let done_at_once = [
+    SendState(quest_id: 1862, state: 2),
+    CompleteByServer(quest_id: 1862),
+  ]
+  let counted = settled(log:, tables: zero, items: [], zones: [12])
+  assert counted.effects == done_at_once
+    as "a visit of count 0 is done at the first settle in any zone, with no 0x361"
+  assert settled(log:, tables: zero, items: [], zones: []).effects
+    == done_at_once
+    as "and with no zone at all"
+  assert settled(log: counted.log, tables: zero, items: [], zones: [12])
+    == Advanced(log: counted.log, effects: [])
+    as "a second settle on the returned log changes nothing"
 }
 
 pub fn settle_counts_a_visit_once_its_objective_opens_test() -> Nil {
