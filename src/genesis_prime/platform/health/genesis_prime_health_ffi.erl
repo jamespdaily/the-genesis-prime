@@ -108,9 +108,23 @@ read_logger(Id, Counters) ->
          lists:member(Id, logger:get_handler_ids()),
          handler_view(Id, Counters),
          {primary_view, level(Level), action(Default), filters(Filters)},
-         logger:get_module_level() =/= []}
+         module_level_stops_warning()}
     catch throw:outside_the_types -> unreadable
     end.
+
+%% A module level replaces the primary level for the events of its module
+%% (`logger_config.erl:56-72`), so only one above warning can stop a warning. A lower one (the
+%% `ssl` application sets `ssl_logger` to debug when it starts, `ssl_app.erl:51-52`) lets more
+%% through, never fewer, and is no reason to doubt a count.
+module_level_stops_warning() ->
+    lists:any(fun({_Module, Level}) -> not admits_warning(Level) end, logger:get_module_level()).
+
+admits_warning(all) -> true;
+admits_warning(debug) -> true;
+admits_warning(info) -> true;
+admits_warning(notice) -> true;
+admits_warning(warning) -> true;
+admits_warning(_) -> false.
 
 handler_view(Id, Counters) ->
     case logger:get_handler_config(Id) of

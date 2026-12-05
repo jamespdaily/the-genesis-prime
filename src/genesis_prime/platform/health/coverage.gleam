@@ -48,7 +48,9 @@ pub type PrimaryView {
   PrimaryView(level: Level, filter_default: Action, filters: List(Filter))
 }
 
-/// What the logger holds that decides whether the handler sees a warning.
+/// What the logger holds that decides whether the handler sees a warning. `module_levels` is
+/// whether any module level is above warning, since a module level replaces the primary level
+/// for its module's events and a lower one only lets more through.
 pub type LoggerView {
   LoggerView(
     listed: Bool,

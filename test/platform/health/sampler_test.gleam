@@ -9,6 +9,7 @@ import genesis_prime/platform/health/health
 import genesis_prime/platform/health/report.{type Report, Counts, Report}
 import genesis_prime/platform/health/status
 import gleam/bit_array
+import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option.{None, Some}
@@ -27,6 +28,7 @@ import support/supervisor_children
 import tools/log_capture
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 /// The report of another VM with every field at its widest, for a file that held it before.
 fn a_long_report(seq seq: Int) -> Report {
@@ -278,6 +280,10 @@ pub fn a_killed_sampler_leaves_one_whole_record_per_tick_the_sequence_going_the_
 /// directory function, so a removed folder stays removed until the test makes it again.
 pub fn a_failed_write_warns_once_leaves_the_sampler_alive_and_the_next_tick_that_can_write_says_so_test() -> Nil {
   use <- owned_test.run(30_000)
+  // The test VM's primary level is notice, which drops the info line; the server's start sets
+  // info (`show_info_lines`). The level is the node's, so the test is serial.
+  use <- unitest.tag("serial")
+  use <- log_capture.at_level(level: atom.create("info"))
   let rows = [
     #(
       "the file is a directory",

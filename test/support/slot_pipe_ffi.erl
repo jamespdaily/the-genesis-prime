@@ -8,7 +8,7 @@
 %% Replaces the regular file with a named pipe at the same path.
 swap(File) ->
     _ = file:delete(File),
-    "" = os:cmd("mkfifo " ++ quote(File)),
+    "" = os:cmd("mkfifo " ++ quote(unicode:characters_to_list(File))),
     nil.
 
 quote(Path) -> "'" ++ lists:flatten(string:replace(Path, "'", "'\\''", all)) ++ "'".

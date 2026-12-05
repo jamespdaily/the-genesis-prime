@@ -170,7 +170,8 @@ type Change {
 /// The names one row makes up for itself.
 type Names {
   Names(
-    /// A handler filter id the rule does not know.
+    /// A handler filter id the rule does not know, and the domain of a filter's other arguments
+    /// (the probe's own is `never`, so these differ).
     extra: Atom,
     /// The id of the test's own primary filter, which the rule knows.
     probe: Atom,
@@ -268,7 +269,7 @@ fn change(what: Change, rig: Rig, names: Names) -> Nil {
       health_logger_support.replace_primary_filter(
         names.probe,
         OtherArguments,
-        names.never,
+        names.extra,
       )
     ModuleLevelSet ->
       health_logger_support.set_module_level(module_of_the_row())
