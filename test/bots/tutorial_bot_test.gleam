@@ -1129,7 +1129,7 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
   // Exile's Northern Wilds (`quest_plan.zone_family`).
   let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
-    as "the run goes on to a stop, not a failure"
+    as "the run goes on to its end, not a failure"
   let echoes =
     list.map(sent_of(run:, id: 0x0635), fn(frame) {
       let assert Ok(echoed) = client_control_echoed.decode(frame.body)
@@ -1148,7 +1148,9 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
     as "the landing's terrain is the landing zone's"
   assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
     as "the bot turned the departure quest in at the receiver standing in the landing"
-  assert option.is_some(played.stopped)
+  assert played.stopped == None
+    as "past the turn-in nothing answers the next accept and no other quest's giver has a spawn: each is set aside, so the run finishes"
+  assert played.aside != [] as "the quests the bot could not play are recorded"
   // With no zone family the run ends at the departure and sends none of it.
   let ended = {
     let run =
