@@ -2124,13 +2124,15 @@ fn settled_then_released(
 }
 
 /// The state with the events the facts raise appended to the pending ones, in the facts'
-/// order. A resource that changed at all raises `ResourceCrosses`, and a fall of the
-/// Stalker's suit power also `SuitPowerDrops`; the proc's own holder gate then decides
-/// whether the value is the one it waits for, on the holder as it is after the change
-/// (`procs_fire`). Two readings are guesses: the change of any slot is an event of kind 87,
-/// and the gate is not asked whether the value was on the other side before, so a change
-/// that stays inside or goes on past the gated range raises the event too (no client code
-/// reads a Proc row, `Spell4Effects.effectType.14.dataBits00`).
+/// order. A class resource that changed at all raises `ResourceCrosses`, and a fall of the
+/// Stalker's suit power also `SuitPowerDrops`; a fall of Focus raises `FocusDrops` and a
+/// rise of it nothing, and no `ResourceCrosses`, since no gate of a kind 87 row names the
+/// Focus vital. The proc's own holder gate then decides whether the value is the one it
+/// waits for, on the holder as it is after the change (`procs_fire`). Three readings are
+/// guesses: the change of any class slot is an event of kind 87, a fall of Focus is an
+/// event of kind 152, and the gate is not asked whether the value was on the other side
+/// before, so a change that stays inside or goes on past the gated range raises the event
+/// too (no client code reads a Proc row, `Spell4Effects.effectType.14.dataBits00.152`).
 pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
   let events =
     list.flat_map(facts, fn(fact) {
@@ -2144,31 +2146,34 @@ pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
           ),
         ]
         ResourceMoved(slot:, from:, to:, fired: False) if from != to ->
-          list.flatten([
-            [
-              proc_event.Event(
-                trigger: spell_plan.ResourceCrosses,
-                other_unit: None,
-                spell: None,
-                holder: None,
-              ),
-            ],
-            case slot == cast_state.suit_power_slot && to <. from {
-              True -> [
-                proc_event.Event(
-                  trigger: spell_plan.SuitPowerDrops,
-                  other_unit: None,
-                  spell: None,
-                  holder: None,
-                ),
-              ]
-              False -> []
-            },
-          ])
+          list.map(resource_triggers(slot:, fell: to <. from), fn(trigger) {
+            proc_event.Event(
+              trigger:,
+              other_unit: None,
+              spell: None,
+              holder: None,
+            )
+          })
         ResourceMoved(..) -> []
       }
     })
   State(..cast, pending: list.append(cast.pending, events))
+}
+
+/// The triggers a resource's change raises: Focus raises one on a fall alone, a class slot
+/// `ResourceCrosses` and, for the suit power, `SuitPowerDrops` on a fall.
+fn resource_triggers(
+  slot slot: Int,
+  fell fell: Bool,
+) -> List(spell_plan.Trigger) {
+  use <- bool.guard(slot == class_resource.focus_slot, case fell {
+    True -> [spell_plan.FocusDrops]
+    False -> []
+  })
+  case slot == cast_state.suit_power_slot && fell {
+    True -> [spell_plan.ResourceCrosses, spell_plan.SuitPowerDrops]
+    False -> [spell_plan.ResourceCrosses]
+  }
 }
 
 /// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending
