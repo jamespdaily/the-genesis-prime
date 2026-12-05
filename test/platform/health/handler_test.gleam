@@ -7,12 +7,14 @@
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/report.{Counts}
 import gleam/erlang/atom
+import gleam/erlang/process
 import gleam/list
 import gleam/string
 import support/health_logger_support.{
   AMap, AlreadyExist, BadLevel, CountersNotAReference, InvalidHandler, NoConfig,
   NoCounters, NoLevel, NoMessage, NotAMap, OtherTuple, Returned,
 }
+import support/health_support
 import tools/owned_test
 
 /// Source: OTP's logger levels in order (`logger:level()`: emergency, alert, critical, error,
@@ -141,4 +143,31 @@ pub fn a_boot_error_is_described_by_the_handler_id_and_the_reason_and_holds_no_c
     as "a reason that is a map: no reference"
   assert !string.contains(text, "counters")
     as "a reason that is a map: no config value"
+}
+
+/// Source: the CI run of pull request 1838, job `gleam-test 1/3`: `a_killed_sampler_leaves_..._test`
+/// read `{counts,0,1,0}` in its report of attempt 1, an error line another test logged after
+/// `health.install` added the handler and before the test added its domain filter. OTP
+/// `logger_backend.erl:46-54` reads a handler's config once and runs its filters and callback in
+/// the logging process, so a handler without its filter counts every line of the node until the
+/// filter is added. A process that logs an error line of another domain without pause stands for
+/// that other test; the domain keeps the line off the console (the default handler stops it).
+pub fn a_rig_handler_counts_nothing_logged_before_its_filter_stood_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let flood_domain = atom.create("health_handler_test_flood")
+  let flood = process.spawn(fn() { flood(flood_domain) })
+  list.each(list.repeat(Nil, 30), fn(_) {
+    let rig =
+      health_support.rig(folder: "no file is written")
+      |> health_support.with_handler
+    assert health.counts(rig.counters)
+      == Counts(warning: 0, error: 0, critical_or_worse: 0)
+      as "the counts of a rig's handler right after it stood"
+  })
+  process.kill(flood)
+}
+
+fn flood(domain: atom.Atom) -> Nil {
+  health_logger_support.log_in_domain("error", domain, "a line of another test")
+  flood(domain)
 }

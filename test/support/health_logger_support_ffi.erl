@@ -4,7 +4,7 @@
 %% puts the node's logger settings back. No timer and no timed receive.
 -module(health_logger_support_ffi).
 -export([boot_reason/3, deliver/2, deliver_odd/2, deliver_without/2,
-         add_handler_without_counters/2, add_handler/4, add_domain_filter/2,
+         add_handler_without_counters/2, add_handler/4, add_domain_filter/2, give_counters/2,
          remove_handler/1, listed_times/1, handler_config/2, set_handler_level/2,
          add_handler_filter/3, remove_handler_filter/2, restore_domain_filter/2,
          replace_handler_filter/4, add_primary_probe/2, remove_primary_filter/1,
@@ -89,6 +89,13 @@ add_handler(Id, Module, Counters, Domain) ->
 %% Adds the domain filter to a handler that `install` added.
 add_domain_filter(Id, Domain) ->
     ok = logger:add_handler_filter(Id, ?FILTER_ID, domain_filter(Domain)),
+    nil.
+
+%% Replaces the handler's config with one that holds these counters. The callback reads the
+%% counters from the config the logger gave it with the event, so a line that passed the handler
+%% before its filter stood is counted in the counters the handler held then, not in these.
+give_counters(Id, Counters) ->
+    ok = logger:set_handler_config(Id, config, #{counters => Counters}),
     nil.
 
 remove_handler(Id) ->

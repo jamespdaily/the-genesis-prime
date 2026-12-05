@@ -96,6 +96,11 @@ pub fn add_handler(
 @external(erlang, "health_logger_support_ffi", "add_domain_filter")
 pub fn add_domain_filter(id: Atom, domain: Atom) -> Nil
 
+/// Puts these counters in the config of a handler `install` added with others, so that no line
+/// logged before the handler's filter stood is in them.
+@external(erlang, "health_logger_support_ffi", "give_counters")
+pub fn give_counters(id: Atom, counters: Counters) -> Nil
+
 @external(erlang, "health_logger_support_ffi", "remove_handler")
 pub fn remove_handler(id: Atom) -> Nil
 

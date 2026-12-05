@@ -82,9 +82,12 @@ pub fn rig(folder folder: String) -> Rig {
 /// and what `known_filters` adds after it) and the handler's own filter. The handler is removed
 /// when the test's process ends.
 pub fn with_handler(rig: Rig) -> Rig {
-  health.install(rig.settings)
+  // The handler counts every line of the node from the moment `install` adds it until the
+  // filter stands, so it holds other counters until then.
+  health.install(Settings(..rig.settings, counters: health.new_counters()))
   health_logger_support.remove_handler_when_owner_ends(rig.names.handler)
   health_logger_support.add_domain_filter(rig.names.handler, rig.names.domain)
+  health_logger_support.give_counters(rig.names.handler, rig.counters)
   known_here(rig)
 }
 
