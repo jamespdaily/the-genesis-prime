@@ -20,7 +20,6 @@ import code_rule/syntax
 import glance
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/string
 
 /// The folder the rule judges.
@@ -67,33 +66,8 @@ fn simplifile_references(
   file: SourceFile,
   module: glance.Module,
 ) -> List(Breach) {
-  let imports =
-    list.filter_map(module.imports, fn(definition) {
-      case definition.definition.module == "simplifile" {
-        True -> Ok(definition.definition)
-        False -> Error(Nil)
-      }
-    })
-  let qualifiers =
-    list.filter_map(imports, fn(import_) {
-      option.to_result(syntax.import_name(import_), Nil)
-    })
-  let unqualified =
-    imports
-    |> list.flat_map(fn(import_) { import_.unqualified_values })
-    |> list.filter(fn(value) {
-      is_function(value.name) && value.name != allowed
-    })
-    |> list.map(fn(value) { option.unwrap(value.alias, value.name) })
-  syntax.references(module)
-  |> list.filter(fn(reference) {
-    case reference {
-      syntax.Qualified(qualifier:, name:, ..) ->
-        list.contains(qualifiers, qualifier)
-        && is_function(name)
-        && name != allowed
-      syntax.Unqualified(name:, ..) -> list.contains(unqualified, name)
-    }
+  syntax.references_where(module:, from: ["simplifile"], accepts: fn(name) {
+    !syntax.is_constructor(name) && name != allowed
   })
   |> list.map(fn(reference) {
     breach(file, syntax.location_of(reference).start)
@@ -102,21 +76,10 @@ fn simplifile_references(
 
 /// Each function that is an external to a function of the Erlang modules of the file server.
 fn external_functions(file: SourceFile, module: glance.Module) -> List(Breach) {
-  list.flat_map(module.functions, fn(definition) {
-    syntax.erlang_externals(definition.attributes)
-    |> list.filter(fn(external) { list.contains(erlang_modules, external.0) })
-    |> list.map(fn(_external) {
-      breach(file, definition.definition.location.start)
-    })
+  syntax.external_starts(module:, accepts: fn(external) {
+    list.contains(erlang_modules, external.0)
   })
-}
-
-/// Whether a name of a module's value is a function, not a constructor.
-fn is_function(name: String) -> Bool {
-  case string.first(name) {
-    Ok(first) -> string.lowercase(first) == first
-    Error(Nil) -> False
-  }
+  |> list.map(fn(start) { breach(file, start) })
 }
 
 fn breach(file: SourceFile, byte_offset: Int) -> Breach {

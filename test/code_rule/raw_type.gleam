@@ -483,8 +483,8 @@ fn compares_with_a_number(
 fn is_a_number(expression: glance.Expression) -> Bool {
   case expression {
     glance.Int(..) -> True
-    glance.Variable(name:, ..) -> !is_constructor(name)
-    glance.FieldAccess(label:, ..) -> !is_constructor(label)
+    glance.Variable(name:, ..) -> !syntax.is_constructor(name)
+    glance.FieldAccess(label:, ..) -> !syntax.is_constructor(label)
     glance.List(elements:, ..) -> list.any(elements, is_a_number)
     glance.Float(..)
     | glance.String(..)
@@ -503,13 +503,6 @@ fn is_a_number(expression: glance.Expression) -> Bool {
     | glance.Case(..)
     | glance.BinaryOperator(..)
     | glance.Echo(..) -> False
-  }
-}
-
-fn is_constructor(name: String) -> Bool {
-  case string.first(name) {
-    Ok(first) -> string.lowercase(first) != first
-    Error(Nil) -> False
   }
 }
 

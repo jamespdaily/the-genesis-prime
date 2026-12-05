@@ -49,15 +49,10 @@ fn unsafe_externals_in(
   file: SourceFile,
   module: glance.Module,
 ) -> List(Breach) {
-  list.flat_map(module.functions, fn(definition) {
-    syntax.erlang_externals(definition.attributes)
-    |> list.filter(fn(external) {
-      external.0 == "erlang" && list.contains(unsafe_externals, external.1)
-    })
-    |> list.map(fn(_external) {
-      breach(file, definition.definition.location.start)
-    })
+  syntax.external_starts(module:, accepts: fn(external) {
+    external.0 == "erlang" && list.contains(unsafe_externals, external.1)
   })
+  |> list.map(fn(start) { breach(file, start) })
 }
 
 fn breach(file: SourceFile, byte_offset: Int) -> Breach {
