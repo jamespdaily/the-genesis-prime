@@ -64,12 +64,7 @@ fn node(
 
 /// Four nodes along x of spline 1: a usable route at speed 5.
 fn four_nodes() -> List(Spline2Node) {
-  [
-    node(1, 1, 0, #(-10.0, 0.0, 0.0), 0.0, 0.0),
-    node(2, 1, 1, #(0.0, 0.0, 0.0), 0.0, 0.0),
-    node(3, 1, 2, #(10.0, 0.0, 0.0), 2.0, 0.0),
-    node(4, 1, 3, #(20.0, 0.0, 0.0), 2.0, 0.0),
-  ]
+  joined_by(join: 10.0)
 }
 
 fn route(

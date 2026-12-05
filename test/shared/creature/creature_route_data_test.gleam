@@ -287,18 +287,6 @@ fn steps(first: Int, last: Int) -> List(Int) {
   |> list.reverse
 }
 
-/// The distance from the first travelled node of a route to its last, in three dimensions.
-fn join_of(route route: Route) -> Float {
-  case creature_route.travelled(route:) {
-    [first, ..more] ->
-      case list.last(more) {
-        Ok(last) -> notice.spaced(first, last)
-        Error(Nil) -> 0.0
-      }
-    [] -> 0.0
-  }
-}
-
 /// How many of these spawn routes are open loops: data mode 2 or 5 with a join of 1 unit or more.
 fn open_loops(
   rows rows: List(SpawnRoute),
@@ -308,7 +296,8 @@ fn open_loops(
     let assert Ok(route) =
       creature_route_book.route(book:, spawn_id: row.spawn_id)
       as "the route is in the book"
-    { row.mode == 2 || row.mode == 5 } && join_of(route:) >=. 1.0
+    { row.mode == 2 || row.mode == 5 }
+    && creature_route.join_of(creature_route.travelled(route:)) >=. 1.0
   })
 }
 

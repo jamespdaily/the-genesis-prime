@@ -1690,6 +1690,14 @@ pub fn travelled(route route: Route) -> List(Vector) {
   |> list.map(fn(index) { point_of(route.points, index) })
 }
 
+/// The distance from the first of these travelled places to the last, in three dimensions; 0 for fewer than two.
+pub fn join_of(places places: List(Vector)) -> Float {
+  case places, list.last(places) {
+    [first, ..], Ok(last) -> distance(first, last)
+    _, _ -> 0.0
+  }
+}
+
 // ---------------------------------------------------------------- the bound
 
 /// A sphere that holds every place the route's walk reaches, offset included.

@@ -232,12 +232,10 @@ pub fn build(
 /// The distance from a spline's first travelled node to its last (the nodes between its first and last, which only
 /// shape the curve); 0 for a spline of fewer than 3 nodes.
 fn join_of(nodes nodes: List(creature_route.Node)) -> Float {
-  let travelled = list.drop(nodes, 1) |> list.take(list.length(nodes) - 2)
-  case travelled, list.last(travelled) {
-    [first, ..], Ok(last) ->
-      creature_route.distance(first.position, last.position)
-    _, _ -> 0.0
-  }
+  list.drop(nodes, 1)
+  |> list.take(list.length(nodes) - 2)
+  |> list.map(fn(node) { node.position })
+  |> creature_route.join_of
 }
 
 /// How far apart the first and the last travelled node of a one-way route are for the route to be open: the
