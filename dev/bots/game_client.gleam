@@ -24,6 +24,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
@@ -38,6 +39,7 @@ import genesis_prime/data/message/player_health
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/server_hello
@@ -747,6 +749,22 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
   )
 }
 
+/// The frames after the last 0x88c that marks the unit dead, or all of them when none does:
+/// what the server wrote after that death, as the 0x636 that gives the ghost control
+/// (opcode.0x88c, opcode.0x636).
+pub fn after_death_of(
+  frames frames: List(Frame),
+  unit unit: Int,
+) -> List(Frame) {
+  list.fold(frames, [], fn(after, frame) {
+    case list.contains(deaths_in(frames: [frame]), #(unit, True)) {
+      True -> []
+      False -> [frame, ..after]
+    }
+  })
+  |> list.reverse
+}
+
 /// The units each 0x88c among the frames marks dead, in order: the dead ones of
 /// `deaths_in` (opcode.0x88c).
 pub fn dead_in(frames frames: List(Frame)) -> List(Int) {
@@ -756,6 +774,17 @@ pub fn dead_in(frames frames: List(Frame)) -> List(Int) {
       False -> Error(Nil)
     }
   })
+}
+
+/// The resurrection offers each 0x1b3 among the frames makes, in order (opcode.0x1b3): the
+/// window opens with its dead bit set and closes with it clear.
+pub fn offers_in(frames frames: List(Frame)) -> List(ResurrectionWindow) {
+  decoded_in(
+    frames:,
+    message_id: resurrection_window.message_id,
+    decode: resurrection_window.decode,
+    name: "0x1b3",
+  )
 }
 
 /// The units each 0x355 among the frames removes, in order (opcode.0x355).
@@ -918,6 +947,23 @@ pub fn move_to(
       position_command(x:, y:, z:),
     ]),
   )
+}
+
+/// Chooses how the dead player comes back as the client's Death window does (opcode.0x15a):
+/// the player's own unit id, not the ghost's, the choice number and the value 0 the window
+/// always sends. The choice is the window's own, 1 or 2; a value the message cannot hold ends
+/// the process.
+pub fn choose_resurrection(
+  game game: Game,
+  unit_id unit_id: Int,
+  choice choice: Int,
+) -> Nil {
+  let body =
+    bit_stream.must(
+      ChooseResurrection(unit_id:, choice:, caster_unit_id: 0),
+      choose_resurrection.encode,
+    )
+  send_world(game:, message_id: choose_resurrection.message_id, body:)
 }
 
 /// Answers the server's 0x636 as the client does (opcode.0x635): the same echo value.

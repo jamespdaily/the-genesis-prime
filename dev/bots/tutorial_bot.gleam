@@ -25,8 +25,12 @@
 //// zone (0x63A) and its terrain (0xF2) after a projector's move. Time moves only by the
 //// `advance` of its `Env`, which the caller gives, so a step waits on the server's
 //// frames and never on a fixed time. Each step is named by its quest number.
+////
+//// Past the landing, a bot whose unit dies answers the server's offer (`death_answer`) and
+//// plays the step again; its third death on one quest ends the run (`death_limit`).
 
 import bots/bot_frames
+import bots/death_answer
 import bots/fight_bot
 import bots/fight_plan
 import bots/game_client.{type Game}
@@ -38,6 +42,7 @@ import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -108,7 +113,8 @@ pub type Stop {
   /// The server answered the press with this client cast id with a 0x7fc of these results.
   PressRefused(client_cast_id: Int, results: List(Int))
   /// A press refused as `PressRefused` is, after the server marked the bot's own unit dead
-  /// (0x88c): the bot has no handling of its death (no rest, heal or release). `killer` is the
+  /// (0x88c) and the bot sent no choice for it: before the landing the bot answers no death,
+  /// and past it the server made no offer to answer (`answer_the_death`). `killer` is the
   /// unit that cast the last damage on the bot and its Creature2, when the frames say.
   PressRefusedDead(
     client_cast_id: Int,
@@ -128,6 +134,16 @@ pub type Stop {
   NoUnitStands(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
+  /// The bot's unit died this many times on this quest (the limit is a guess that a bot
+  /// dying three times at one place will not get through); `killer` is as in
+  /// `PressRefusedDead`.
+  RepeatedDeath(quest_id: Option(Int), deaths: Int, killer: Option(Killer))
+  /// The server offered no choice the bot takes: `choices` is the offered byte of its 0x1b3.
+  NoChoiceOffered(choices: Int)
+  /// The bot sent this choice of the offered byte and its unit stayed dead: the server wrote
+  /// no 0x88c with the dead bit clear in the `frame_count` frames it wrote after it (a refused
+  /// 0x15a gets no answer frame).
+  ChoiceRefused(choice: Int, offered: Int, frame_count: Int)
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -148,17 +164,8 @@ pub fn describe(stop stop: Stop) -> String {
       <> string.join(list.map(results, int.to_string), " ")
     PressRefusedDead(client_cast_id:, results:, killer:) ->
       describe(stop: PressRefused(client_cast_id:, results:))
-      <> ", the bot's unit was dead (the bot does not handle its death), "
-      <> case killer {
-        Some(Killer(unit_id:, creature_id:)) ->
-          "last struck by unit "
-          <> int.to_string(unit_id)
-          <> case creature_id {
-            Some(creature_id) -> " of Creature2 " <> int.to_string(creature_id)
-            None -> " of no Creature2 seen"
-          }
-        None -> "with no strike on it in the frames"
-      }
+      <> ", the bot's unit was dead and the bot sent no choice for it, "
+      <> struck_by(killer:)
     MissingSpawn(creature_id:) ->
       "no spawn row of Creature2 " <> int.to_string(creature_id)
     ChargeNotBroken(client_cast_id:, struck:) ->
@@ -174,6 +181,41 @@ pub fn describe(stop stop: Stop) -> String {
       <> " stands within sight of its spawn rows"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+    RepeatedDeath(quest_id:, deaths:, killer:) ->
+      "the bot's unit died "
+      <> int.to_string(deaths)
+      <> " times "
+      <> case quest_id {
+        Some(quest_id) -> "on quest " <> int.to_string(quest_id)
+        None -> "in steps that name no quest"
+      }
+      <> ", "
+      <> struck_by(killer:)
+    NoChoiceOffered(choices:) ->
+      "the server's offer to the dead bot holds neither Wake Here nor Holocrypt: offered byte "
+      <> int.to_string(choices)
+    ChoiceRefused(choice:, offered:, frame_count:) ->
+      "the bot chose "
+      <> int.to_string(choice)
+      <> " of the offered byte "
+      <> int.to_string(offered)
+      <> " and its unit stayed dead: the server wrote "
+      <> int.to_string(frame_count)
+      <> " frames after the choice and none marked the unit alive"
+  }
+}
+
+/// The words for the unit that last struck the bot's unit, when the frames say.
+fn struck_by(killer killer: Option(Killer)) -> String {
+  case killer {
+    Some(Killer(unit_id:, creature_id:)) ->
+      "last struck by unit "
+      <> int.to_string(unit_id)
+      <> case creature_id {
+        Some(creature_id) -> " of Creature2 " <> int.to_string(creature_id)
+        None -> " of no Creature2 seen"
+      }
+    None -> "with no strike on it in the frames"
   }
 }
 
@@ -190,6 +232,9 @@ pub fn sets_quest_aside(stop stop: Stop) -> Bool {
     | NoFightingAbility(..)
     | PressRefused(..)
     | PressRefusedDead(..)
+    | RepeatedDeath(..)
+    | NoChoiceOffered(..)
+    | ChoiceRefused(..)
     | ChargeNotBroken(..) -> False
   }
 }
@@ -446,6 +491,13 @@ pub opaque type Bot {
     /// Whether the departure's landing was entered: a step that cannot go on after it sets its
     /// quest aside, before it the run fails.
     landed: Bool,
+    /// The resurrection offer (0x1b3) the server made for the bot's current death: the last
+    /// 0x1b3 read when its dead bit is set, none once one with the bit clear follows it or
+    /// the bot has answered it.
+    offer: Option(ResurrectionWindow),
+    /// How many times the bot's unit died, counted by the quest of the step it died in (none
+    /// for a step that names no quest): the answers it has given plus the death in hand.
+    deaths: Dict(Option(Int), Int),
   )
 }
 
@@ -582,10 +634,12 @@ fn go(
 
 /// The bot after `carry_out` of the action, or, past the landing, after a halt that names
 /// the action's quest: the quest is set aside, with the halt's words, as a pass the log
-/// folds, and the run goes on from the bot the halt carries. A halt that names the bot (its
-/// unit, its loadout or its fight), a halt of a bot whose own unit the server marked dead
-/// (0x88c), which cannot act in any step that follows, whatever the halt names, or an action
-/// that names no quest, ends the run as it does before the landing.
+/// folds, and the run goes on from the bot the halt carries. A halt of a bot whose own unit
+/// the server marked dead (0x88c) is the death, whatever the halt names (a dead unit cannot
+/// act): the bot answers the server's offer and the run goes on with the same plan, which
+/// resumes the quest it died in (`answer_the_death`). A halt that names the bot (its loadout
+/// or its fight), or an action that names no quest, ends the run as it does before the
+/// landing.
 fn carry_out_or_set_aside(
   bot bot: Bot,
   action action: quest_plan.Action,
@@ -597,7 +651,9 @@ fn carry_out_or_set_aside(
   let halted = case halt {
     Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
   }
-  use <- bool.guard(when: is_dead(bot: halted), return: Error(halt))
+  use <- bool.lazy_guard(when: is_dead(bot: halted), return: fn() {
+    answer_the_death(bot: halted, action:, halt:)
+  })
   let named = case halt {
     Blocked(bot: blocked, reason:) ->
       Some(#(
@@ -621,6 +677,133 @@ fn carry_out_or_set_aside(
   }
 }
 
+/// The most deaths on one quest the bot plays through: the third ends the run. A guess, that
+/// a bot dying three times in one quest's steps will not get through them; no frame says so.
+const death_limit = 3
+
+/// The bot after its own unit died in this action's step and the server brought it back: it
+/// answers the 0x636 the server gave the ghost, as the client does (`opcode.0x635`), then the
+/// offer of the death (`answering`). The run goes on from the bot, whose plan names the same
+/// quest.
+fn answer_the_death(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+) -> Result(Bot, Halt) {
+  let began = list.length(bot.chunks)
+  echo_controls(
+    bot:,
+    frames: game_client.after_death_of(frames: frames_of(bot), unit: bot.own),
+  )
+  use answered <- result.map(answering(bot:, action:, halt:))
+  heard_since(bot: answered, began:)
+}
+
+/// The bot after it answered the offer of its unit's death: with one 0x15a of its own unit
+/// (`death_answer`: Wake Here, or Holocrypt when Wake Here is not offered, after the offer's
+/// countdown), and again with the next offer when the server brought the unit back and killed
+/// it again in the frames it wrote after the choice. The halt stands when the server made no
+/// offer (a bot that cannot be brought back cannot go on). The run ends in a stop when this is
+/// the third death on the quest (`death_limit`), when the offer holds no choice the bot takes,
+/// or when the unit is dead after the choice and no 0x88c brought it back: a server refuses a
+/// 0x15a it does not take with no frame, so the stop names what it wrote.
+fn answering(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+) -> Result(Bot, Halt) {
+  case bot.offer {
+    None -> without_offer(bot:, halt:)
+    Some(offer) -> {
+      let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
+      let deaths = result.unwrap(dict.get(bot.deaths, quest), or: 0) + 1
+      let bot = Bot(..bot, deaths: dict.insert(bot.deaths, quest, deaths))
+      use <- bool.guard(
+        when: deaths >= death_limit,
+        return: Error(Stopped(
+          bot:,
+          stop: RepeatedDeath(quest_id: quest, deaths:, killer: killer_of(bot:)),
+        )),
+      )
+      use chosen <- result.try(chosen(bot:, offer:, waited_ms: 0))
+      case chosen {
+        Closed(bot:) -> without_offer(bot:, halt:)
+        Chose(bot:, offer:, choice:) ->
+          after_the_choice(bot:, offer:, choice:, action:, halt:)
+      }
+    }
+  }
+}
+
+/// The bot after it sent its choice of the offer, and read what the server wrote in answer: the
+/// 0x88c of its unit alive means the server took the choice, and a unit dead again in the same
+/// frames is a new death (`answering`); a unit dead with no 0x88c alive is a refused choice.
+fn after_the_choice(
+  bot bot: Bot,
+  offer offer: ResurrectionWindow,
+  choice choice: Int,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+) -> Result(Bot, Halt) {
+  game_client.choose_resurrection(game: bot.game, unit_id: bot.own, choice:)
+  let answered = settle_answering_controls(Bot(..bot, offer: None))
+  let written = newest_read(bot: answered)
+  let came_back =
+    list.contains(game_client.deaths_in(frames: written), #(bot.own, False))
+  case is_dead(bot: answered), came_back {
+    True, False ->
+      Error(Stopped(
+        bot: answered,
+        stop: ChoiceRefused(
+          choice:,
+          offered: offer.choices,
+          frame_count: list.length(written),
+        ),
+      ))
+    True, True -> answering(bot: answered, action:, halt:)
+    False, _ -> Ok(answered)
+  }
+}
+
+/// The bot that holds no offer to answer: alive, it goes on; dead, the halt stands, from this
+/// bot, since a bot that cannot be brought back cannot go on.
+fn without_offer(bot bot: Bot, halt halt: Halt) -> Result(Bot, Halt) {
+  use <- bool.guard(when: !is_dead(bot:), return: Ok(bot))
+  Error(in_halt(halt:, change: fn(_) { bot }))
+}
+
+/// What the wait for an offer's countdown came to.
+type Chosen {
+  /// The countdown has run: the bot sends this choice of this offer, the newest it holds.
+  Chose(bot: Bot, offer: ResurrectionWindow, choice: Int)
+  /// The server closed the window while the bot waited, and holds no offer.
+  Closed(bot: Bot)
+}
+
+/// The choice the offer gives once its countdown has run: each wait the rule names moves the
+/// clock by that many milliseconds and reads, and the rule is asked again with the time waited
+/// and the offer the bot holds after the read, so it ends in a choice, a stop, or a window the
+/// server closed.
+fn chosen(
+  bot bot: Bot,
+  offer offer: ResurrectionWindow,
+  waited_ms waited_ms: Int,
+) -> Result(Chosen, Halt) {
+  case death_answer.answer(offer:, waited_ms:) {
+    death_answer.Choose(choice:) -> Ok(Chose(bot:, offer:, choice:))
+    death_answer.Wait(ms:) -> {
+      bot.env.advance(ms)
+      let waited = settle_answering_controls(bot)
+      case waited.offer {
+        Some(offer) -> chosen(bot: waited, offer:, waited_ms: waited_ms + ms)
+        None -> Ok(Closed(bot: waited))
+      }
+    }
+    death_answer.Stop(choices:) ->
+      Error(Stopped(bot:, stop: NoChoiceOffered(choices:)))
+  }
+}
+
 /// The name of a step: the quest number, then what the step does.
 fn name_of(action action: quest_plan.Action) -> String {
   let quest = fn(quest_id, words) { int.to_string(quest_id) <> ": " <> words }
@@ -637,6 +820,13 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "use " <> creature(used) <> slot(at))
     quest_plan.Press(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "press " <> creature(pressed) <> slot(at))
+    quest_plan.PressOneOf(quest_id:, slot: at, ways:) ->
+      quest(
+        quest_id,
+        "press one of "
+          <> creatures_named(list.map(ways, fn(way) { way.creature }))
+          <> slot(at),
+      )
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -683,7 +873,8 @@ fn carry_out(
       talk_for_objective(bot:, creatures:, quest_id:, objective_index: slot)
     quest_plan.UseUnit(creature:, ..) -> use_creature(bot:, creature:)
     quest_plan.Press(creature:, cast_ms:, ..) ->
-      press(bot:, creature:, cast_ms:)
+      press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
+    quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -712,9 +903,14 @@ fn carry_out(
 /// The halt with its bot's log holding the frames the bot read since `began` chunks ago, as
 /// `carry_out` folds them for a step that went on.
 fn heard_by_halt(halt halt: Halt, began began: Int) -> Halt {
+  in_halt(halt:, change: heard_since(_, began:))
+}
+
+/// The halt with the bot it carries changed.
+fn in_halt(halt halt: Halt, change change: fn(Bot) -> Bot) -> Halt {
   case halt {
-    Blocked(bot:, reason:) -> Blocked(bot: heard_since(bot:, began:), reason:)
-    Stopped(bot:, stop:) -> Stopped(bot: heard_since(bot:, began:), stop:)
+    Blocked(bot:, reason:) -> Blocked(bot: change(bot), reason:)
+    Stopped(bot:, stop:) -> Stopped(bot: change(bot), stop:)
   }
 }
 
@@ -762,6 +958,7 @@ fn judged(
         | quest_plan.Talk(..)
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
+        | quest_plan.PressOneOf(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
@@ -846,6 +1043,8 @@ fn at_the_entry(
         level: level_in(frames: entry, own: own.unit_id, or: 1),
       ),
       landed: False,
+      offer: None,
+      deaths: dict.new(),
     ),
     frames: entry,
     have:,
@@ -1006,11 +1205,17 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     have:,
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
+    offer: case list.last(game_client.offers_in(frames:)) {
+      Ok(offer) if offer.dead == 1 -> Some(offer)
+      Ok(_) -> None
+      Error(Nil) -> bot.offer
+    },
   )
 }
 
 /// What the units hold after the frames the bot read: each creature created, where each
-/// unit stands, and every unit a 0x88c marks dead, whichever read it came in.
+/// unit stands, and every unit a 0x88c marks dead, whichever read it came in, until a later
+/// 0x88c marks it alive.
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   Units(
     ..units,
@@ -1018,7 +1223,12 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
     others: list.fold(frames, units.others, fn(others, frame) {
       game_client.observe(others:, frame:)
     }),
-    dead: set.union(units.dead, set.from_list(game_client.dead_in(frames:))),
+    dead: list.fold(game_client.deaths_in(frames:), units.dead, fn(dead, state) {
+      case state.1 {
+        True -> set.insert(dead, state.0)
+        False -> set.delete(dead, state.0)
+      }
+    }),
   )
 }
 
@@ -1039,8 +1249,11 @@ pub fn kills_since(
   |> set.size
 }
 
-/// The bot with the unit used up.
+/// The bot with the unit used up, unless the bot's own unit is dead: a press or a talk of a
+/// dead unit used nothing up, and the unit is still there for the step that goes on after the
+/// bot's revival.
 fn spend(bot: Bot, unit_id: Int) -> Bot {
+  use <- bool.guard(when: is_dead(bot:), return: bot)
   Bot(
     ..bot,
     units: Units(..bot.units, spent: set.insert(bot.units.spent, unit_id)),
@@ -1072,6 +1285,33 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
 fn settle(bot: Bot) -> Bot {
   let #(frames, have) = bot.env.reading(bot.game, bot.have)
   took(bot:, frames:, have:)
+}
+
+/// The frames of the bot's last read.
+fn newest_read(bot bot: Bot) -> List(Frame) {
+  result.unwrap(list.first(bot.chunks), or: [])
+}
+
+/// Reads as `settle` does and answers each 0x636 the read holds, as the client does
+/// (`opcode.0x635`).
+fn settle_answering_controls(bot: Bot) -> Bot {
+  let settled = settle(bot)
+  echo_controls(bot: settled, frames: newest_read(bot: settled))
+  settled
+}
+
+/// Sends a 0x635 for each 0x636 among the frames, in order: the same echo value.
+fn echo_controls(bot bot: Bot, frames frames: List(Frame)) -> Nil {
+  list.each(
+    bot_frames.decoded(
+      frames,
+      client_control_granted.message_id,
+      client_control_granted.decode,
+    ),
+    fn(granted) {
+      game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
+    },
+  )
 }
 
 /// Reads until the frames read here satisfy `found`, which waits for `what`: the name
@@ -1404,24 +1644,42 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 
 // Presses
 
-/// Presses the activate spell of the nearest unit of the creature, lets its cast time
-/// pass and reads what its go counts.
-fn press(
-  bot bot: Bot,
-  creature creature: Int,
-  cast_ms cast_ms: Int,
-) -> Result(Bot, Halt) {
-  use #(bot, _) <- result.try(pressed(bot, creature:))
-  bot.env.advance(cast_ms)
+/// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
+/// lets the cast time of that unit's creature pass and reads what its go counts.
+fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
+  use #(bot, _, creature) <- result.try(pressed(
+    bot,
+    creatures: list.map(ways, fn(way) { way.creature }),
+  ))
+  use way <- result.try(
+    list.find(ways, fn(way) { way.creature == creature })
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "the unit pressed is of Creature2 "
+        <> int.to_string(creature)
+        <> ", which no way names",
+    )),
+  )
+  bot.env.advance(way.cast_ms)
   let #(went, have) =
     quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
   Ok(took(bot:, frames: went.frames, have:))
 }
 
-/// Presses the activate spell of the nearest unit of the creature, and gives what the
-/// server confirmed of the cast.
-fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, [creature]))
+/// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
+/// gives what the server confirmed of the cast and the creature of the unit pressed.
+fn pressed(
+  bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int, Int), Halt) {
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, creatures))
+  use creature <- result.try(
+    dict.get(bot.units.creatures, unit_id)
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "no creature is known of unit " <> int.to_string(unit_id),
+    )),
+  )
   use cooldown_ms <- result.try(
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
     |> result.map_error(fn(error) {
@@ -1443,7 +1701,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
   case press_answer(frames: answer.frames, client_cast_id:) {
-    PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id))
+    PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id, creature))
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
@@ -1465,7 +1723,7 @@ fn project(
   landing landing: Place,
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, _) <- result.try(pressed(bot, creature:))
+  use #(bot, _, _) <- result.try(pressed(bot, creatures: [creature]))
   bot.env.advance(cast_ms)
   let bot =
     read_until(bot, what: "0x636 after the projector's go", found: fn(frames) {
@@ -1527,7 +1785,9 @@ fn depart(
   terminal terminal: Int,
   window_base window_base: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, server_cast_id) <- result.try(pressed(bot, creature: terminal))
+  use #(bot, server_cast_id, _) <- result.try(
+    pressed(bot, creatures: [terminal]),
+  )
   let #(answered, have) =
     quest_bot.answer_window(
       game: bot.game,

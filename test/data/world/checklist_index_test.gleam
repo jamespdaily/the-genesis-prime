@@ -28,9 +28,12 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/set
+import gleam/string
+import simplifile
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/quest_support
 import tools/owned_test
 import unitest
 
@@ -386,4 +389,63 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     )
     == #(432, 20, 2, 0)
     as "objectives by outcome: distinct, listed with no creature counted, listed with a count above 32 (7207 and 7355), sharing indexes"
+}
+
+/// The ids of the spawn rows of the bot measure's world data that are of the creature (the
+/// file's columns are the spawn id, entity type and Creature2 id), in the file's order.
+fn measure_spawns_of(creature creature: Int) -> List(Int) {
+  let assert Ok(text) =
+    simplifile.read("test/fixture/world_data_bot_measure/spawn.tsv")
+    as "the measure's spawn fixture reads"
+  string.split(text, "\n")
+  |> list.filter_map(fn(line) {
+    case string.split(line, "\t") {
+      [id, _, creature_id, ..] ->
+        case int.parse(id), int.parse(creature_id) {
+          Ok(id), Ok(found) if found == creature -> Ok(id)
+          _, _ -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their_checklists_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The measure's world data holds 12 spawns of Creature2 26016, the Signal Flares that
+  // TargetGroup 2766 lists (objective 10601, quest 6780 slot 1, count 5), and 9 of
+  // Creature2 13623, the Skeech Huts of TargetGroup 1460 (objective 5052, quest 3886
+  // slot 1, count 3). Its quest_checklist_index of the 12 flares is 0 for each, which
+  // would leave a mask of one bit; the index the server tells (`assign`) is its own. The
+  // client counts a mask of 32 bits and never counts an index of 32 or more
+  // (`0x140611680`), so each objective needs as many distinct indexes in 0 to 31 as its
+  // count.
+  let tables = fixture_tables.shared()
+  list.each(
+    [
+      #(26_016, 12, 6780, 1, "flares"),
+      #(13_623, 9, 3886, 1, "huts"),
+    ],
+    fn(row) {
+      let #(creature, spawns, quest, slot, name) = row
+      let numbers = measure_spawns_of(creature:)
+      assert list.length(numbers) == spawns
+        as { "the world data holds " <> int.to_string(spawns) <> " " <> name }
+      let indexes =
+        checklist_index.assign(
+          tables:,
+          candidates: spawns_of(tables:, creature:, numbers:),
+        )
+      let held = indexes_of(indexes:, numbers:)
+      assert list.all(held, fn(index) { index >= 0 && index < 32 })
+        as {
+          "every index of the " <> name <> " is one the client's mask holds"
+        }
+      assert set.size(set.from_list(held)) == spawns
+        as { "the " <> name <> " hold distinct indexes" }
+      assert set.size(set.from_list(held))
+        >= quest_support.objective_at(tables:, quest_id: quest, index: slot).count
+        as { "the " <> name <> " reach the count of their objective" }
+    },
+  )
 }
