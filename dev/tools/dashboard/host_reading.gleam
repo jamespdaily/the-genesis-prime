@@ -28,6 +28,7 @@
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -453,15 +454,16 @@ fn health_file(
 }
 
 fn hex_bytes(hex: String) -> Result(BitArray, Unreadable) {
-  case int.is_odd(string.length(hex)) {
-    True ->
-      Error(Unreadable("the health report's hex has an odd number of digits"))
-    False ->
-      bit_array.base16_decode(hex)
-      |> result.replace_error(Unreadable(
-        "the health report's hex holds a character that is not a hex digit",
-      ))
-  }
+  use <- bool.guard(
+    when: int.is_odd(string.length(hex)),
+    return: Error(Unreadable(
+      "the health report's hex has an odd number of digits",
+    )),
+  )
+  bit_array.base16_decode(hex)
+  |> result.replace_error(Unreadable(
+    "the health report's hex holds a character that is not a hex digit",
+  ))
 }
 
 // MERGING ---------------------------------------------------------------------
@@ -600,13 +602,40 @@ fn merged(
   pick pick: fn(Report) -> Result(a, Unreadable),
   now_ms now_ms: Int,
 ) -> Section(a) {
+  merged_by(
+    before:,
+    input:,
+    pick:,
+    after: fn(before, read) { after_fact(before:, read:, now_ms:) },
+    waiting: fn(value, read_ms) {
+      use <- bool.guard(
+        when: now_ms - read_ms >= stale_after_ms,
+        return: Stale(value:, cause: NoNewReading, read_ms:),
+      )
+      Fresh(value:, read_ms:)
+    },
+    now_ms:,
+  )
+}
+
+/// A fact's merge, with the two rules that differ between facts as arguments:
+/// `after` makes the section from the section shown and what a report gave
+/// (a run of the whole script that failed is every fact's failure and always
+/// goes through `after_fact`), and `waiting` judges a fresh section while a read
+/// is still running.
+fn merged_by(
+  before before: Option(Section(a)),
+  input input: Input,
+  pick pick: fn(Report) -> Result(a, Unreadable),
+  after after: fn(Option(Section(a)), Result(a, Unreadable)) -> Section(a),
+  waiting waiting: fn(a, Int) -> Section(a),
+  now_ms now_ms: Int,
+) -> Section(a) {
   case input, before {
-    Parsed(report:), _ -> after_fact(before:, read: pick(report), now_ms:)
+    Parsed(report:), _ -> after(before, pick(report))
     Failed(reason:), _ ->
       after_fact(before:, read: Error(Unreadable(reason)), now_ms:)
-    StillRunning, Some(Fresh(value:, read_ms:))
-      if now_ms - read_ms >= stale_after_ms
-    -> Stale(value:, cause: NoNewReading, read_ms:)
+    StillRunning, Some(Fresh(value:, read_ms:)) -> waiting(value, read_ms)
     StillRunning, Some(section) -> section
     StillRunning, None -> Never("no read has ended")
   }
@@ -631,22 +660,20 @@ fn after_fact(
 /// The health report after a read: a report that differs from the one shown is
 /// fresh as of now; the same report, or a read that is not a report, leaves the
 /// time of the last change alone, and the report is stale once that time is
-/// `health_stale_after_ms` old, with a read running or not. A failed run of the
-/// whole script is every fact's failure and is handled as theirs.
+/// `health_stale_after_ms` old, with a read running or not.
 fn merged_health(
   before before: Option(Section(health_report.Report)),
   input input: Input,
   now_ms now_ms: Int,
 ) -> Section(health_report.Report) {
-  case input, before {
-    Parsed(report:), _ -> after_health(before:, read: report.health, now_ms:)
-    Failed(reason:), _ ->
-      after_fact(before:, read: Error(Unreadable(reason)), now_ms:)
-    StillRunning, Some(Fresh(value:, read_ms:)) ->
-      judged(value:, read_ms:, now_ms:)
-    StillRunning, Some(section) -> section
-    StillRunning, None -> Never("no read has ended")
-  }
+  merged_by(
+    before:,
+    input:,
+    pick: fn(report: Report) { report.health },
+    after: fn(before, read) { after_health(before:, read:, now_ms:) },
+    waiting: fn(value, read_ms) { judged(value:, read_ms:, now_ms:) },
+    now_ms:,
+  )
 }
 
 fn after_health(
@@ -677,8 +704,9 @@ fn judged(
   read_ms read_ms: Int,
   now_ms now_ms: Int,
 ) -> Section(health_report.Report) {
-  case now_ms - read_ms >= health_stale_after_ms {
-    True -> Stale(value:, cause: Unchanged, read_ms:)
-    False -> Fresh(value:, read_ms:)
-  }
+  use <- bool.guard(
+    when: now_ms - read_ms >= health_stale_after_ms,
+    return: Stale(value:, cause: Unchanged, read_ms:),
+  )
+  Fresh(value:, read_ms:)
 }
