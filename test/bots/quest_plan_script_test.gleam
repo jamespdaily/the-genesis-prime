@@ -22,8 +22,8 @@
 //// lists no creature, and a marker the server cannot place a unit at.
 
 import bots/quest_plan.{
-  type Action, type Sources, AwaitUpdate, HeldObjective, Press, Scripts, Slay,
-  Sources, StandIn, Stop, TurnIn, UnhandledObjective, UseUnit, Visit,
+  type Action, type Sources, AwaitUpdate, HeldObjective, Scripts, Slay, Sources,
+  StandIn, Stop, TurnIn, UnhandledObjective, Visit,
 }
 import gleam/set
 import support/fixture_tables
@@ -47,15 +47,6 @@ fn plan_at(
   )
 }
 
-/// The quest, the slot and the creature of a use or a press, none for another action.
-fn used(action action: Action) -> Result(#(Int, Int, Int), Nil) {
-  case action {
-    UseUnit(quest_id:, slot:, creature:) -> Ok(#(quest_id, slot, creature))
-    Press(quest_id:, slot:, creature:, ..) -> Ok(#(quest_id, slot, creature))
-    _ -> Error(Nil)
-  }
-}
-
 pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_test() -> Nil {
   use <- owned_test.run(120_000)
   let sources = quest_plan_support.sources()
@@ -72,9 +63,9 @@ pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_te
   assert at(3170, 1) == Slay(quest_id: 3170, slot: 1, creatures: [9635])
     as "a kill script is done by killing a creature of its reward pane"
   assert at(5895, 0) == Slay(quest_id: 5895, slot: 0, creatures: [26_037])
-  assert used(at(5263, 0)) == Ok(#(5263, 0, 21_688))
+  assert quest_plan_support.used_creature(at(5263, 0)) == Ok(#(5263, 0, 21_688))
     as "a click script is done by activating a creature of its reward pane"
-  assert used(at(5918, 1)) == Ok(#(5918, 1, 26_436))
+  assert quest_plan_support.used_creature(at(5918, 1)) == Ok(#(5918, 1, 26_436))
   assert at(1805, 1)
     == Stop(UnhandledObjective(quest_id: 1805, slot: 1, type_number: 32))
     as "a type 32 slot no creature links has no action: a stop naming type 32"

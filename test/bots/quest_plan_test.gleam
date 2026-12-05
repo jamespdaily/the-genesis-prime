@@ -1325,15 +1325,6 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
     as "with item 6954 the item check passes"
 }
 
-/// The creature a use or press action of the quest and slot is on.
-fn used_creature(action action: Action) -> Result(#(Int, Int, Int), Nil) {
-  case action {
-    UseUnit(quest_id:, slot:, creature:)
-    | Press(quest_id:, slot:, creature:, ..) -> Ok(#(quest_id, slot, creature))
-    _ -> Error(Nil)
-  }
-}
-
 pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
   // deadline: 5 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
@@ -1341,12 +1332,12 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
   // creatures that link them are Creature2 12919 (questAnimStateId 3741, index 0) and
   // 26132 (questAnimStateId 5857, index 1) (`table_rows -- Creature2 questAnimStateId=3741`).
   // The coverage line of type 32: a use of a linked creature counts.
-  assert used_creature(
+  assert quest_plan_support.used_creature(
       action: plan(frames: quest_plan_support.holding(quest: 3741, credits: [])),
     )
     == Ok(#(3741, 0, 12_919))
     as "3741's slot 0 is a use of Creature2 12919"
-  assert used_creature(
+  assert quest_plan_support.used_creature(
       action: plan(
         frames: quest_plan_support.holding(quest: 5857, credits: [#(0, 1)]),
       ),
@@ -1741,7 +1732,7 @@ pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_witho
     as "a collect objective with a reward pane is a kill of the pane's creature"
   // Quest 3089's slot 0 (QuestObjective 4030, type 4, item 5966) is linked by Creature2 9066
   // (questAnimStateId 3089, index 0): the source is a use of that creature.
-  assert used_creature(
+  assert quest_plan_support.used_creature(
       action: plan(frames: quest_plan_support.holding(quest: 3089, credits: [])),
     )
     == Ok(#(3089, 0, 9066))

@@ -2,7 +2,8 @@
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
 import bots/quest_plan.{
-  type Log, type Scripts, type Sources, Family, Scripts, Sources,
+  type Action, type Log, type Scripts, type Sources, Family, Press, Scripts,
+  Sources, UseUnit,
 }
 import genesis_prime/character/character_state
 import genesis_prime/character/quest/arrival_objective
@@ -238,6 +239,15 @@ pub fn everyone_spawned(tables tables: table_store.Tables) -> Set(Int) {
   creature2.all(tables)
   |> list.map(fn(row) { { creature2.id(row) }.value })
   |> set.from_list
+}
+
+/// The quest, the slot and the creature of a use or a press, none for another action.
+pub fn used_creature(action action: Action) -> Result(#(Int, Int, Int), Nil) {
+  case action {
+    UseUnit(quest_id:, slot:, creature:)
+    | Press(quest_id:, slot:, creature:, ..) -> Ok(#(quest_id, slot, creature))
+    _ -> Error(Nil)
+  }
 }
 
 /// The frames of a held quest: its 0x35C (Accepted) and each slot's 0x361.
