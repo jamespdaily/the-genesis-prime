@@ -2,7 +2,7 @@
 %% (a write-only open of a pipe waits for a reader), and a raw handle for a late write. No timer
 %% and no timed receive: the test waits by event.
 -module(slot_pipe_ffi).
--export([swap/1, guard/1, in_prim_file/1, release/1, remove/1,
+-export([swap/1, guard/1, in_the_open/1, release/1, remove/1,
          open_late/1, write_late/2, close_late/1]).
 
 %% Replaces the regular file with a named pipe at the same path.
@@ -29,10 +29,12 @@ guard(File) ->
               end),
     nil.
 
-%% Whether the process is inside the native file call: its current function is in `prim_file`.
-in_prim_file(Pid) ->
-    case erlang:process_info(Pid, current_function) of
-        {current_function, {prim_file, _, _}} -> true;
+%% Whether the process is blocked inside the native open: its current function is `prim_file:open_nif/2`
+%% and it is running (the NIF holds a dirty IO thread). Before that call it is in Erlang code of
+%% `prim_file`, or queued for the thread (status `runnable`), and a kill still stops it there.
+in_the_open(Pid) ->
+    case {erlang:process_info(Pid, current_function), erlang:process_info(Pid, status)} of
+        {{current_function, {prim_file, open_nif, 2}}, {status, running}} -> true;
         _ -> false
     end.
 

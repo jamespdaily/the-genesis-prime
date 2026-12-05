@@ -26,16 +26,17 @@ fn swap_file(file: String) -> Nil
 @external(erlang, "slot_pipe_ffi", "guard")
 fn guard(file: String) -> Nil
 
-/// Waits until the process is inside the native file call (its current function is in
-/// `prim_file`), which a truncating open of a pipe with no reader is.
+/// Waits until the process is blocked inside the native open (its current function is `prim_file:open_nif/2`
+/// and it is running), which a truncating open of a pipe with no reader is. A process earlier in the call, in
+/// Erlang code or queued for a dirty IO thread, is not inside it: a kill stops it there.
 pub fn wait_until_inside_the_call(sampler: Pid) -> Nil {
   event_wait.until("the sampler is inside the native file call", fn() {
-    in_prim_file(sampler)
+    in_the_open(sampler)
   })
 }
 
-@external(erlang, "slot_pipe_ffi", "in_prim_file")
-fn in_prim_file(pid: Pid) -> Bool
+@external(erlang, "slot_pipe_ffi", "in_the_open")
+fn in_the_open(pid: Pid) -> Bool
 
 /// Releases the pipe by a read-only open and reads to its end: the bytes the blocked call wrote,
 /// empty when it wrote nothing.

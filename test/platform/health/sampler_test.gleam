@@ -252,8 +252,10 @@ pub fn a_killed_sampler_leaves_one_whole_record_per_tick_the_sequence_going_the_
     health_support.kill(sampler)
     let sampler = health_support.await_tick(rig)
     counted(health_support.whole_record(rig, seq: 4, generation: 2), 1)
-    assert health_logger_support.listed_times(rig.names.handler) == 1
-      as "the handler is listed once after the restart"
+    let #(_module, held) =
+      health_logger_support.handler_config(rig.names.handler, rig.counters)
+    assert held
+      as "the handler still holds the run's counters after the restart"
 
     warn()
     let sampler =

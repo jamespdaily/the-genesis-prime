@@ -86,9 +86,9 @@ pub fn the_handler_given_an_event_it_cannot_read_returns_ok_and_the_logger_keeps
   })
 
   // Through the real logger: a handler whose config has no counters, with the test's domain
-  // filter. A raise would have the logger remove the handler (asynchronously, by a message to its
-  // server from the logging process); the next call to the server comes after that message, so
-  // `set_handler_level` answers only once the removal would have happened.
+  // filter. A raise would have the logger remove the handler (`logger_backend` calls
+  // `logger:remove_handler` in the logging process, so the removal is done when the logging call returns),
+  // and `set_handler_level` then fails, as the support's `ok =` match refuses a missing handler.
   let names = health_logger_support.new_names()
   health_logger_support.add_handler_without_counters(
     names.handler,

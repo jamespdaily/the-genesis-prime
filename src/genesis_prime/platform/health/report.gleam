@@ -68,11 +68,10 @@ fn counts_decoder() -> decode.Decoder(Counts) {
   decode.success(Counts(warning:, error:, critical_or_worse:))
 }
 
-/// The report and its version, as the JSON holds them. A whole number is a share too: JSON
-/// has one number kind, and the Erlang reader gives a share of exactly 0 or 1 as an integer.
+/// The report and its version, as the JSON holds them. The share is a float, as the server writes it: gleam_json
+/// encodes 0.0 and 1.0 with their point, and the Erlang reader gives them back as floats (measured).
 fn versioned_decoder() -> decode.Decoder(#(Int, Report)) {
-  let share =
-    decode.one_of(decode.float, [decode.map(decode.int, int.to_float)])
+  let share = decode.float
   use v <- decode.field("v", decode.int)
   use generation <- decode.field("generation", decode.int)
   use seq <- decode.field("seq", decode.int)
