@@ -19,6 +19,7 @@ import tools/dashboard/host_reading.{
   UpdateLockRun, Updater, Waiting,
 }
 import tools/dashboard/script
+import tools/dashboard/soak_reading.{type Bots}
 import tools/owned_test
 
 /// What `healthy_lines` read must give, written out.
@@ -39,6 +40,7 @@ fn healthy_report() -> Report {
     )),
     live_lock: Ok(LiveLockFree),
     health: Ok(support.shown_health(support.healthy_health())),
+    bots: Ok(support.healthy_bots()),
   )
 }
 
@@ -52,15 +54,18 @@ const no_sitting_folder = [
 ]
 
 /// The lines of a report whose machine is down, with no container line and no
-/// health line.
+/// health line; the soak does not need the machine, and is printed.
 fn machine_down_lines() -> List(#(String, String)) {
-  [
-    #("machine", "down"),
-    #("held", "no"),
-    #("update_lock", "free"),
-    #("live_lock", "free"),
-    #("updater_last_line", support.last_line),
-  ]
+  list.append(
+    [
+      #("machine", "down"),
+      #("held", "no"),
+      #("update_lock", "free"),
+      #("live_lock", "free"),
+      #("updater_last_line", support.last_line),
+    ],
+    support.soak_lines(),
+  )
 }
 
 /// A health read that gave no report, from the folder `support.health_folder`.
@@ -466,6 +471,67 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
         )),
       ),
     ),
+    ReadRow(
+      "the soak is read with a run going: the bots fact is the judged soak",
+      support.healthy_lines(),
+      Report(..healthy, bots: Ok(support.healthy_bots())),
+    ),
+    ReadRow(
+      "the host has no soak folder: no soak run on this host",
+      support.changed(support.soak_is("missing", [])),
+      Report(..healthy, bots: Ok(soak_reading.NoSoak)),
+    ),
+    ReadRow(
+      "the script could not read the soak: its reason, and every other fact as it was",
+      support.changed(
+        support.soak_is("unreadable", [
+          support.Set("soak_reason", "the soak folder could not be listed"),
+        ]),
+      ),
+      Report(
+        ..healthy,
+        bots: Error(host_reading.Unreadable(
+          "the soak folder could not be listed",
+        )),
+      ),
+    ),
+    ReadRow(
+      "the script could not read the soak and gave no reason",
+      support.changed(support.soak_is("unreadable", [])),
+      Report(
+        ..healthy,
+        bots: Error(host_reading.Unreadable("the soak could not be read")),
+      ),
+    ),
+    ReadRow(
+      "a soak word the dashboard does not know",
+      support.changed(support.soak_is("weird", [])),
+      Report(
+        ..healthy,
+        bots: Error(host_reading.Unreadable("the soak is \"weird\"")),
+      ),
+    ),
+    ReadRow(
+      "a report from an older script has no soak line",
+      support.changed(support.soak_dropped()),
+      Report(
+        ..healthy,
+        bots: Error(host_reading.Unreadable("the report has no soak line")),
+      ),
+    ),
+    ReadRow(
+      "a read soak with no clock line is not readable, and no age is made from nothing",
+      support.changed([support.Drop("soak_now")]),
+      Report(
+        ..healthy,
+        bots: Error(host_reading.Unreadable("the report has no soak_now line")),
+      ),
+    ),
+    ReadRow(
+      "the launcher's last line holds an equals sign and spaces and is passed through",
+      support.changed([support.Set("soak_last_line", "  a=b  c = d ")]),
+      Report(..healthy, bots: Ok(support.healthy_bots_saying("  a=b  c = d "))),
+    ),
   ]
   list.each(rows, fn(row) {
     assert host_reading.parse(support.text(row.lines)) == Ok(row.expected)
@@ -814,6 +880,146 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
         Some(machine) -> {
           assert current.machine == machine
             as { row.name <> ": machine at " <> int.to_string(step.at) }
+        }
+        None -> Nil
+      }
+      reading
+    })
+  })
+}
+
+/// One step of a bots row: the clock, what the poller's read gave, the bots
+/// section after it, and the read time the other facts must show when the row
+/// looks at them (the machine and the live lock are fresh as of that read).
+type BotsStep {
+  BotsStep(
+    at: Int,
+    outcome: Outcome,
+    bots: Section(Bots),
+    others_read_ms: Option(Int),
+  )
+}
+
+type BotsRow {
+  BotsRow(name: String, steps: List(BotsStep))
+}
+
+/// A good read whose soak lines are the healthy ones with `changes`.
+fn soak_read(changes: List(support.Change)) -> Outcome {
+  good_run(changes)
+}
+
+pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason_and_a_first_read_says_why_test() -> Nil {
+  use <- owned_test.run(5000)
+  let bots = support.healthy_bots()
+  let fresh = fn(read_ms) { Fresh(bots, read_ms) }
+  let failed = fn(reason, read_ms) {
+    Stale(bots, host_reading.ReadFailed(reason), read_ms)
+  }
+  let unreadable = fn(reason) {
+    soak_read(
+      support.soak_is("unreadable", [support.Set("soak_reason", reason)]),
+    )
+  }
+  let no_soak_line = "the report has no soak line"
+  let no_clock = "the report has no soak_now line"
+  let listing = "the soak folder could not be listed"
+  let at = fn(at, outcome, bots, others_read_ms) {
+    BotsStep(at:, outcome:, bots:, others_read_ms:)
+  }
+  let rows = [
+    // A failed run of the whole script is the failure of every fact, the bots too.
+    BotsRow("a failed whole read keeps the last run, stale with the reason", [
+      at(0, good_run([]), fresh(0), Some(0)),
+      at(3000, exited_one(), failed(exited_one_reason, 0), None),
+      at(5000, deadline(), failed(deadline_reason, 0), None),
+      at(7000, good_run([]), fresh(7000), Some(7000)),
+    ]),
+    // The script's own word: only the bots fact goes stale, the others read on.
+    BotsRow("soak=unreadable stales the bots fact and no other", [
+      at(0, good_run([]), fresh(0), Some(0)),
+      at(2000, unreadable(listing), failed(listing, 0), Some(2000)),
+      at(4000, unreadable(listing), failed(listing, 0), Some(4000)),
+      at(6000, good_run([]), fresh(6000), Some(6000)),
+    ]),
+    BotsRow("a report with no soak line, from an older script", [
+      at(0, good_run([]), fresh(0), Some(0)),
+      at(
+        2000,
+        soak_read(support.soak_dropped()),
+        failed(no_soak_line, 0),
+        Some(2000),
+      ),
+    ]),
+    BotsRow("a read soak that lacks a key the rule needs", [
+      at(0, good_run([]), fresh(0), Some(0)),
+      at(
+        2000,
+        soak_read([support.Drop("soak_now")]),
+        failed(no_clock, 0),
+        Some(2000),
+      ),
+      at(
+        4000,
+        soak_read([support.Drop("soak_lock")]),
+        failed("the report has no soak_lock line", 0),
+        Some(4000),
+      ),
+    ]),
+    // Nothing valid was ever read: no run to show, the reason in words.
+    BotsRow("a first read that failed", [
+      at(0, exited_one(), Never(exited_one_reason), None),
+      at(2000, deadline(), Never(deadline_reason), None),
+      at(4000, good_run([]), fresh(4000), Some(4000)),
+    ]),
+    BotsRow("a first read with soak=unreadable says why", [
+      at(0, unreadable(listing), Never(listing), Some(0)),
+    ]),
+    BotsRow("a first read from an older script says there is no soak line", [
+      at(0, soak_read(support.soak_dropped()), Never(no_soak_line), Some(0)),
+    ]),
+    BotsRow("a first read while the read is still running", [
+      at(0, Waiting, Never("no read has ended"), None),
+    ]),
+    BotsRow("a host with no soak folder is a reading, not a failure", [
+      at(
+        0,
+        soak_read(support.soak_is("missing", [])),
+        Fresh(soak_reading.NoSoak, 0),
+        Some(0),
+      ),
+      at(
+        2000,
+        unreadable(listing),
+        Stale(soak_reading.NoSoak, host_reading.ReadFailed(listing), 0),
+        Some(2000),
+      ),
+    ]),
+    // The 6 s rule of every fact but the health report holds for the bots.
+    BotsRow("a read still running ages the bots fact like the others", [
+      at(0, good_run([]), fresh(0), Some(0)),
+      at(5999, Waiting, fresh(0), None),
+      at(6000, Waiting, Stale(bots, host_reading.NoNewReading, 0), None),
+      at(8000, good_run([]), fresh(8000), Some(8000)),
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    list.fold(row.steps, None, fn(previous, step) {
+      let reading =
+        host_reading.after_read(
+          previous:,
+          outcome: step.outcome,
+          now_ms: step.at,
+        )
+      let label = row.name <> " at " <> int.to_string(step.at)
+      let assert Some(current) = reading as { label <> ": a reading" }
+      assert current.bots == step.bots as { label <> ": the bots fact" }
+      case step.others_read_ms {
+        Some(read_ms) -> {
+          assert current.machine == Fresh(MachineUp, read_ms)
+            as { label <> ": the machine fact" }
+          assert current.live_lock == Fresh(LiveLockFree, read_ms)
+            as { label <> ": the live lock fact" }
         }
         None -> Nil
       }

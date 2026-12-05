@@ -5,7 +5,9 @@
 //// is shown dimmed with its age and why, and a reason that came from a script
 //// is text, never markup. Which state has which role is a guess (a stopped
 //// server is bad, a starting one warns); the words and roles are written out
-//// in each row.
+//// in each row. The Bots card's roles are the Decided list of its issue's test
+//// list: starting plain, running and finished ok, silent warn, stopped and no
+//// soak run idle, failed and ended without a record bad.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/list
@@ -19,6 +21,10 @@ import tools/dashboard/host_reading.{
   UpdateLockGone, UpdateLockOwnerless, UpdateLockRun, Updater,
 }
 import tools/dashboard/overview.{Model}
+import tools/dashboard/soak_reading.{
+  type Bots, type Outcome, Ended, Failed, NoSoak, Outcome, RanItsHours, Running,
+  Silent, Soak, Starting, StoppedBySignal, WithoutRecord,
+}
 import tools/owned_test
 
 fn html_of(reading: Reading) -> String {
@@ -496,10 +502,10 @@ pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_s
       False,
     ),
   ]
-  list.each(rows, fn(row) {
+  let check = fn(row: #(String, Reading, List(String), Bool), values) {
     let #(name, reading, words, has_value) = row
     let html = html_of(reading)
-    list.each(values, fn(named) {
+    list.each(values, fn(named: #(String, String)) {
       let found = fact(html, named.0)
       list.each(words, fn(word) {
         assert string.contains(found, word)
@@ -520,15 +526,482 @@ pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_s
         }
       }
     })
-  })
+  }
+  list.each(rows, check(_, values))
 
-  // No reading at all: the Health card says so, beside the four others.
+  // The Bots card: each of its facts keeps the run it last showed, dimmed, with
+  // the age and the reason of a read that failed, and says why when no read
+  // gave a run.
+  let bots = support.healthy_bots()
+  let bots_values = [
+    #("Soak run", "running"),
+    #("Last result", "stopped"),
+    #("Cooldown", "none"),
+    #("Soak last line", support.soak_last_line),
+  ]
+  let bots_reading = fn(bots) {
+    Reading(
+      ..support.every_fact(
+        composed_ms:,
+        freshness: support.AllFresh(read_ms: composed_ms),
+      ),
+      bots:,
+    )
+  }
+  let listing = "the soak folder could not be listed"
+  list.each(
+    [
+      #(
+        "the state script failed: the run is kept, dimmed, with its reason",
+        bots_reading(Stale(
+          bots,
+          host_reading.ReadFailed("the state script exited with status 1"),
+          read_ms,
+        )),
+        ["stale 17 s", "the state script exited with status 1"],
+        True,
+      ),
+      #(
+        "the soak could not be read: the run is kept, dimmed, with the script's reason",
+        bots_reading(Stale(bots, host_reading.ReadFailed(listing), read_ms)),
+        ["stale 17 s", listing],
+        True,
+      ),
+      #(
+        "no soak was ever read: each fact says why",
+        bots_reading(Never(listing)),
+        ["No reading: " <> listing],
+        False,
+      ),
+    ],
+    check(_, bots_values),
+  )
+
+  // No reading at all: every card says so, the Health card and the Bots card
+  // beside the four others.
   let html = element.to_string(overview.view(Model(reading: None)))
   let assert [_, ..cards] = string.split(html, "<div class=\"card\">")
     as "the view holds no card"
-  assert list.length(cards) == 5 as "five cards"
+  assert list.length(cards) == 6 as "six cards"
   assert list.any(cards, string.contains(_, ">Health<")) as "a Health card"
+  assert list.any(cards, string.contains(_, ">Bots<")) as "a Bots card"
   list.each(cards, fn(card) {
     assert string.contains(card, "No reading yet") as card
   })
+}
+
+/// A real run's outcome: finished after 28,804 s with a memory-growth alarm
+/// (run 2026-12-04-165439).
+fn finished_outcome() -> Outcome {
+  Outcome(
+    run: Some("2026-12-04-165439"),
+    end: RanItsHours,
+    length_s: Some(28_804),
+    alarms: ["memory-growth"],
+    early_ends: 2,
+    first_mib: Some(1779),
+    last_mib: Some(226),
+  )
+}
+
+/// A run that failed in its preparation, as run 2026-12-04-075102 did: no
+/// memory line.
+fn prepare_failed_outcome() -> Outcome {
+  Outcome(
+    run: Some("2026-12-04-075102"),
+    end: Failed("prepare failed for bot 1"),
+    length_s: Some(0),
+    alarms: [],
+    early_ends: 0,
+    first_mib: None,
+    last_mib: None,
+  )
+}
+
+fn bots_reading(bots: Bots) -> Reading {
+  Reading(..fresh(), bots: Fresh(bots, 1000))
+}
+
+fn soak(
+  standing standing: soak_reading.Standing,
+  last last: option.Option(Outcome),
+) -> Bots {
+  Soak(
+    standing:,
+    last:,
+    cooldown_left_s: None,
+    last_line: support.soak_last_line,
+  )
+}
+
+pub fn the_bots_card_says_each_run_state_in_words_and_in_the_role_it_deserves_test() -> Nil {
+  use <- owned_test.run(5000)
+  let run = support.soak_run
+  let stopped = support.run_before()
+  let ended = fn(outcome) { soak(standing: Ended(outcome), last: None) }
+  let going = Running(run:, mib: 300, age_s: 65)
+  let cases = [
+    Case(
+      name: "a run being started is plain text",
+      reading: bots_reading(soak(standing: Starting, last: None)),
+      fact: "Soak run",
+      words: [">starting<"],
+      role: "role-text",
+      absent: ["running", "silent", "failed"],
+    ),
+    Case(
+      name: "a run that writes its memory line is running, with its run, its memory and the age of the line",
+      reading: bots_reading(soak(standing: going, last: Some(stopped))),
+      fact: "Soak run",
+      words: [">running<", "run " <> run, "300 MiB", "1 min"],
+      role: "role-ok",
+      absent: ["silent", "stopped"],
+    ),
+    Case(
+      name: "a run whose last memory line is 151 s old is silent: a warning, with the age and the last memory",
+      reading: bots_reading(soak(
+        standing: Silent(run:, mib: 300, age_s: 151),
+        last: Some(stopped),
+      )),
+      fact: "Soak run",
+      words: [">silent<", "run " <> run, "300 MiB", "2 min"],
+      role: "role-warn",
+      absent: ["running"],
+    ),
+    Case(
+      name: "a run that ran its hours is finished",
+      reading: bots_reading(ended(finished_outcome())),
+      fact: "Soak run",
+      words: [">finished<", "run 2026-12-04-165439"],
+      role: "role-ok",
+      absent: ["failed", "stopped"],
+    ),
+    Case(
+      name: "a run stopped for a live session is stopped, grey and not failed",
+      reading: bots_reading(ended(stopped)),
+      fact: "Soak run",
+      words: [">stopped<", "run 2026-12-05-010011", "for a live session"],
+      role: "role-idle",
+      absent: ["failed", "role-bad"],
+    ),
+    Case(
+      name: "a run stopped by a signal to the launcher is stopped too",
+      reading: bots_reading(ended(Outcome(..stopped, end: StoppedBySignal))),
+      fact: "Soak run",
+      words: [">stopped<", "by a signal to the launcher"],
+      role: "role-idle",
+      absent: ["failed"],
+    ),
+    Case(
+      name: "a run that failed in its preparation is failed, with the event",
+      reading: bots_reading(ended(prepare_failed_outcome())),
+      fact: "Soak run",
+      words: [">failed<", "run 2026-12-04-075102", "prepare failed for bot 1"],
+      role: "role-bad",
+      absent: ["stopped", "finished"],
+    ),
+    Case(
+      name: "a run that ended without writing an end is bad, with its run",
+      reading: bots_reading(
+        ended(Outcome(
+          run: Some(run),
+          end: WithoutRecord,
+          length_s: None,
+          alarms: [],
+          early_ends: 0,
+          first_mib: Some(1996),
+          last_mib: Some(300),
+        )),
+      ),
+      fact: "Soak run",
+      words: [">ended without a record<", "run " <> run],
+      role: "role-bad",
+      absent: ["stopped", "finished"],
+    ),
+    Case(
+      name: "a lock with no run folder at all ends without a record and names no run",
+      reading: bots_reading(
+        ended(Outcome(
+          run: None,
+          end: WithoutRecord,
+          length_s: None,
+          alarms: [],
+          early_ends: 0,
+          first_mib: None,
+          last_mib: None,
+        )),
+      ),
+      fact: "Soak run",
+      words: [">ended without a record<", "no run folder"],
+      role: "role-bad",
+      absent: ["run 20"],
+    ),
+    Case(
+      name: "a host with no soak folder says so, in grey",
+      reading: bots_reading(NoSoak),
+      fact: "Soak run",
+      words: [">no soak run on this host<"],
+      role: "role-idle",
+      absent: ["failed", "running"],
+    ),
+    Case(
+      name: "the last result of a run going: how the run before ended, its length, its alarms, its early bot ends and its memory",
+      reading: bots_reading(soak(standing: going, last: Some(stopped))),
+      fact: "Last result",
+      words: [
+        ">stopped<", "run 2026-12-05-010011", "for a live session", "ran 3 h",
+        "alarms: none", "early bot ends: 0", "memory 1668 MiB at the start",
+        "254 MiB at the end",
+      ],
+      role: "role-idle",
+      absent: ["failed"],
+    ),
+    Case(
+      name: "the last result names the alarm kinds and counts the early bot ends",
+      reading: bots_reading(soak(
+        standing: going,
+        last: Some(finished_outcome()),
+      )),
+      fact: "Last result",
+      words: [
+        ">finished<", "ran 8 h", "alarms: memory-growth", "early bot ends: 2",
+        "memory 1779 MiB at the start", "226 MiB at the end",
+      ],
+      role: "role-ok",
+      absent: ["alarms: none"],
+    ),
+    Case(
+      name: "a failed last result keeps its event and shows no memory it never wrote",
+      reading: bots_reading(soak(
+        standing: going,
+        last: Some(prepare_failed_outcome()),
+      )),
+      fact: "Last result",
+      words: [
+        ">failed<",
+        "prepare failed for bot 1",
+        "ran 0 s",
+        "no memory lines",
+      ],
+      role: "role-bad",
+      absent: ["MiB"],
+    ),
+    Case(
+      name: "an ended run is its own last result",
+      reading: bots_reading(ended(finished_outcome())),
+      fact: "Last result",
+      words: [">finished<", "alarms: memory-growth"],
+      role: "role-ok",
+      absent: [],
+    ),
+    Case(
+      name: "a run with no end has no length to show",
+      reading: bots_reading(soak(
+        standing: Starting,
+        last: Some(Outcome(
+          run: Some(run),
+          end: WithoutRecord,
+          length_s: None,
+          alarms: [],
+          early_ends: 0,
+          first_mib: None,
+          last_mib: None,
+        )),
+      )),
+      fact: "Last result",
+      words: [">ended without a record<", "no memory lines"],
+      role: "role-bad",
+      absent: ["ran "],
+    ),
+    Case(
+      name: "the first run of a host has no earlier result",
+      reading: bots_reading(soak(standing: Starting, last: None)),
+      fact: "Last result",
+      words: [">no earlier run<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "a cooldown with 1,000 s left says how long, in grey",
+      reading: bots_reading(Soak(
+        standing: Ended(stopped),
+        last: None,
+        cooldown_left_s: Some(1000),
+        last_line: support.soak_last_line,
+      )),
+      fact: "Cooldown",
+      words: [">17 min left<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "no cooldown says none",
+      reading: bots_reading(soak(standing: Ended(stopped), last: None)),
+      fact: "Cooldown",
+      words: [">none<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "the launcher's last line is shown as it is",
+      reading: bots_reading(soak(standing: going, last: None)),
+      fact: "Soak last line",
+      words: [">" <> support.soak_last_line <> "<"],
+      role: "role-text",
+      absent: [],
+    ),
+    Case(
+      name: "no last line says so",
+      reading: bots_reading(Soak(
+        standing: going,
+        last: None,
+        cooldown_left_s: None,
+        last_line: "",
+      )),
+      fact: "Soak last line",
+      words: [">no log line<"],
+      role: "role-idle",
+      absent: [],
+    ),
+    Case(
+      name: "a last line that holds markup is text, never markup",
+      reading: bots_reading(Soak(
+        standing: going,
+        last: None,
+        cooldown_left_s: None,
+        last_line: "<b>x</b>",
+      )),
+      fact: "Soak last line",
+      words: ["&lt;b&gt;x&lt;/b&gt;"],
+      role: "role-text",
+      absent: ["<b>"],
+    ),
+    Case(
+      name: "an event text that holds markup is text, never markup",
+      reading: bots_reading(ended(
+        Outcome(..prepare_failed_outcome(), end: Failed("<i>odd</i>")),
+      )),
+      fact: "Soak run",
+      words: ["&lt;i&gt;odd&lt;/i&gt;"],
+      role: "role-bad",
+      absent: ["<i>"],
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let found = fact(html_of(row.reading), row.fact)
+    list.each(row.words, fn(word) {
+      assert string.contains(found, word) as { row.name <> ": " <> word }
+    })
+    list.each(row.absent, fn(word) {
+      assert !string.contains(found, word) as { row.name <> ": not " <> word }
+    })
+    assert string.contains(found, row.role) as { row.name <> ": " <> row.role }
+    list.each(
+      [
+        "role-ok",
+        "role-warn",
+        "role-bad",
+        "role-idle",
+        "role-data",
+        "role-text",
+      ]
+        |> list.filter(fn(role) { role != row.role }),
+      fn(other) {
+        assert !string.contains(found, other)
+          as { row.name <> ": only " <> row.role }
+      },
+    )
+    assert !string.contains(found, "stale") as { row.name <> ": a fresh fact" }
+  })
+}
+
+pub fn the_bots_card_holds_no_button_form_input_or_link_in_any_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  let stopped = support.run_before()
+  let going = Running(run: support.soak_run, mib: 300, age_s: 65)
+  // Every state the card has, with its state word.
+  let states = [
+    #("starting", soak(standing: Starting, last: None)),
+    #("running", soak(standing: going, last: Some(stopped))),
+    #(
+      "silent",
+      soak(
+        standing: Silent(run: support.soak_run, mib: 300, age_s: 151),
+        last: Some(stopped),
+      ),
+    ),
+    #("finished", soak(standing: Ended(finished_outcome()), last: None)),
+    #("stopped", soak(standing: Ended(stopped), last: None)),
+    #("failed", soak(standing: Ended(prepare_failed_outcome()), last: None)),
+    #(
+      "ended without a record",
+      soak(
+        standing: Ended(Outcome(
+          run: None,
+          end: WithoutRecord,
+          length_s: None,
+          alarms: [],
+          early_ends: 0,
+          first_mib: None,
+          last_mib: None,
+        )),
+        last: None,
+      ),
+    ),
+    #("no soak run on this host", NoSoak),
+  ]
+  let controls = [
+    "<button", "<form", "<input", "<select", "<textarea", "<a ", "<a>", "<link",
+    "href", "type=\"submit\"",
+  ]
+  let card_of = fn(reading) {
+    let assert [_, ..cards] =
+      string.split(
+        element.to_string(overview.view(Model(reading: Some(reading)))),
+        "<div class=\"card\">",
+      )
+      as "the view holds no card"
+    let assert Ok(card) = list.find(cards, string.contains(_, ">Bots<"))
+      as "the view holds no Bots card"
+    card
+  }
+  list.each(states, fn(state) {
+    let card = card_of(bots_reading(state.1))
+    assert string.contains(card, ">" <> state.0 <> "<")
+      as { state.0 <> ": the card says its state" }
+    list.each(controls, fn(control) {
+      assert !string.contains(card, control)
+        as { state.0 <> ": the card holds no " <> control }
+    })
+  })
+  // The states a failed or missing read gives hold none either.
+  list.each(
+    [
+      Reading(..fresh(), bots: Never("the soak folder could not be listed")),
+      Reading(
+        ..fresh(),
+        bots: Stale(
+          support.healthy_bots(),
+          host_reading.ReadFailed("the soak folder could not be listed"),
+          1000,
+        ),
+      ),
+    ],
+    fn(reading) {
+      let card = card_of(reading)
+      list.each(controls, fn(control) {
+        assert !string.contains(card, control)
+          as { "a card of a failed read holds no " <> control }
+      })
+    },
+  )
+  // The page's message type: a reading, or the join, and nothing the card sends.
+  let message_kind = fn(message: overview.Message) {
+    case message {
+      overview.Received(reading: _) -> "a reading"
+      overview.Joining(join: _) -> "the join"
+    }
+  }
+  assert message_kind(overview.Received(reading: fresh())) == "a reading"
+  assert message_kind(overview.Joining(join: fn() { Nil })) == "the join"
 }

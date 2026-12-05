@@ -295,6 +295,53 @@ pub fn state_sh_only_reads_test() -> Nil {
         as { row.name <> ": a call that reads nothing: " <> call }
     })
   })
+
+  // The soak's files, with a lock, logs, a failure and a cooldown, are read and
+  // none is changed: the home is the same, byte for byte and by change time,
+  // after the read as before it.
+  use scene <- support.with_scene
+  healthy(scene)
+  plant_a_soak(scene)
+  let before = support.snapshot(path: scene.home)
+  let ran = run_state(scene, [])
+  assert dict.get(support.report(ran), "soak") == Ok("read")
+    as { "the soak was read: " <> ran.output }
+  assert support.snapshot(path: scene.home) == before
+    as "the read changed a file or folder of the home"
+}
+
+/// A soak folder with everything the script reads: a lock whose owner has
+/// ended, two run folders with their logs, the launcher's last line, a failure
+/// and a cooldown.
+fn plant_a_soak(scene: Scene) -> Nil {
+  support.plant_soak_lock(
+    scene:,
+    owner: Some(int.to_string(support.ended_pid()) <> "\n"),
+  )
+  support.plant_soak_run(
+    scene:,
+    id: "2026-12-04-165439",
+    events: [
+      "t=1796421290 server started",
+      "t=1796450094 stop asked: server hours",
+    ],
+    rss: ["rss t=1796421350 mib=1779", "rss t=1796450030 mib=226"],
+    alarms: ["t=1796436272 memory-growth: rss grew: 177 MiB"],
+  )
+  support.plant_soak_run(
+    scene:,
+    id: "2026-12-05-010011",
+    events: ["t=1796450448 server started"],
+    rss: ["rss t=1796450728 mib=1668"],
+    alarms: [],
+  )
+  support.plant_home_file(
+    scene:,
+    name: "soak/last_line",
+    text: "run 2026-12-05-010011 starts: 2 bots of 30 minutes",
+  )
+  support.plant_home_file(scene:, name: "soak/failure", text: "port")
+  support.plant_home_file(scene:, name: "soak/cooldown", text: "1796494481\n")
 }
 
 /// How old a planted lock is when the script reads it: the rows that do not
@@ -657,7 +704,7 @@ pub fn state_sh_prints_the_newest_play_sittings_health_file_whole_as_hex_test() 
 const every_key = [
   "machine", "server", "server_revision", "server_address", "database",
   "database_ready", "game_connections", "held", "update_lock", "live_lock",
-  "updater_last_line", "health",
+  "updater_last_line", "health", "soak",
 ]
 
 pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {
@@ -670,13 +717,18 @@ pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {
       Some(
         "GENESIS_PLAY_ADDRESS=192.168.1.5\nGENESIS_PLAY_ACCOUNT=jim\nGENESIS_PLAY_PGPASSWORD="
         <> secret
-        <> "\n",
+        <> "\nGENESIS_SOAK_SOURCE_DATABASE="
+        <> secret
+        <> "-soak-database\nGENESIS_SOAK_NEAR="
+        <> secret
+        <> "-soak-near\n",
       ),
     ),
   ]
   list.each(environment_files, fn(file) {
     use scene <- support.with_scene
     healthy(scene)
+    plant_a_soak(scene)
     case file.1 {
       Some(text) -> support.plant_home_file(scene:, name: "env.sh", text:)
       None -> Nil
@@ -687,6 +739,8 @@ pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {
       assert dict.has_key(report, key)
         as { file.0 <> ": " <> key <> " in " <> ran.output }
     })
+    assert dict.get(report, "soak") == Ok("read")
+      as { file.0 <> ": the soak is read: " <> ran.output }
     assert !string.contains(ran.output, secret)
       as { file.0 <> ": the password is printed" }
   })

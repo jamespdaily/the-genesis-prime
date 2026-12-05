@@ -110,6 +110,7 @@ pub fn view(model: Model) -> Element(Message) {
     #("Updater", updater),
     #("Live lock", live_lock),
     #("Health", health),
+    #("Bots", bots),
   ]
   html.section([], [
     html.h2([], [html.text("Overview")]),
@@ -283,6 +284,12 @@ fn health(reading: Reading) -> List(Element(Message)) {
     report_fact("Uptime", fn(report) {
       Shown(duration_words(report.uptime_ms), RoleData, None)
     }),
+  ]
+}
+
+fn bots(reading: Reading) -> List(Element(Message)) {
+  [
+    fact(reading, "Soak run", reading.bots, fn(_) { Shown("", RolePlain, None) }),
   ]
 }
 

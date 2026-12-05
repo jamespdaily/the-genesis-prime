@@ -7,12 +7,13 @@
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import tools/dashboard/host_reading.{
   type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
   Reading, Server, Stale, UpdateLockFree, Updater,
 }
+import tools/dashboard/soak_reading.{type Bots, Outcome, Running, Soak}
 
 /// The last line of the updater's log in a planted report.
 pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"
@@ -65,9 +66,78 @@ pub fn health_lines(hex hex: String) -> List(#(String, String)) {
   [#("health", "read"), #("health_folder", health_folder), #("health_hex", hex)]
 }
 
+/// The launcher's last line in a planted report.
+pub const soak_last_line =
+  "run 2026-12-05-043324 starts: 2 bots of 30 minutes, ports 16600,33115,34000"
+
+/// The soak run that is going in a healthy report, and the one before it.
+pub const soak_run = "2026-12-05-043324"
+
+pub const soak_run_before = "2026-12-05-010011"
+
+/// The host's clock in a healthy report: 62 s after the going run's last memory
+/// line.
+pub const soak_now = 1_796_490_881
+
+/// What the script prints for the soak with a run going (the tails of two real
+/// runs of this host, cut to their first and last events): the lock held by a
+/// launcher, the going run's folder then the one before it, newest first, each
+/// with its events, its first and last memory lines.
+pub fn soak_lines() -> List(#(String, String)) {
+  [
+    #("soak", "read"),
+    #("soak_now", "1796490881"),
+    #("soak_lock", "held"),
+    #("soak_lock_pid", "14282"),
+    #("soak_last_line", soak_last_line),
+    #("soak_run", soak_run),
+    #("soak_event", "t=1796463236 server started"),
+    #("soak_event", "t=1796463504 bot 1 started"),
+    #("soak_event", "t=1796463504 bot 2 started"),
+    #("soak_rss_first", "rss t=1796463509 mib=1996"),
+    #("soak_rss_last", "rss t=1796490819 mib=200"),
+    #("soak_run", soak_run_before),
+    #("soak_event", "t=1796450448 server started"),
+    #("soak_event", "t=1796450723 bot 1 started"),
+    #("soak_event", "t=1796462888 stop asked: live lock"),
+    #("soak_event", "t=1796462893 bot 1 ended"),
+    #("soak_rss_first", "rss t=1796450728 mib=1668"),
+    #("soak_rss_last", "rss t=1796462834 mib=254"),
+  ]
+}
+
+/// What the run before the going one came to: stopped for a live session after
+/// 12,440 s, with no alarm and no early bot end.
+pub fn run_before() -> soak_reading.Outcome {
+  Outcome(
+    run: Some(soak_run_before),
+    end: soak_reading.StoppedForLiveSession,
+    length_s: Some(12_440),
+    alarms: [],
+    early_ends: 0,
+    first_mib: Some(1668),
+    last_mib: Some(254),
+  )
+}
+
+/// The Bots value `soak_lines` gives.
+pub fn healthy_bots() -> Bots {
+  healthy_bots_saying(soak_last_line)
+}
+
+/// The Bots value `soak_lines` gives when the launcher's last line is `line`.
+pub fn healthy_bots_saying(line: String) -> Bots {
+  Soak(
+    standing: Running(run: soak_run, mib: 200, age_s: 62),
+    last: Some(run_before()),
+    cooldown_left_s: None,
+    last_line: line,
+  )
+}
+
 /// What the script prints with everything healthy and nobody connected.
 pub fn healthy_lines() -> List(#(String, String)) {
-  list.append(
+  list.flatten([
     [
       #("machine", "up"),
       #("server", "running"),
@@ -82,7 +152,8 @@ pub fn healthy_lines() -> List(#(String, String)) {
       #("updater_last_line", last_line),
     ],
     health_lines(hex: record_hex(healthy_health())),
-  )
+    soak_lines(),
+  ])
 }
 
 /// A change to the healthy lines: a key set to a value (added when the
@@ -105,6 +176,18 @@ pub fn changed(changes: List(Change)) -> List(#(String, String)) {
       }
     })
   list.append(kept, set)
+}
+
+/// The changes that leave the report with no soak fact at all: a report of a
+/// script that does not print the soak.
+pub fn soak_dropped() -> List(Change) {
+  list.map(soak_lines(), fn(line) { Drop(line.0) })
+}
+
+/// The changes that leave the report with the soak word `word` and the lines
+/// `others`, and no other soak fact.
+pub fn soak_is(word: String, others: List(Change)) -> List(Change) {
+  list.flatten([soak_dropped(), [Set("soak", word)], others])
 }
 
 /// The lines as the script prints them.
@@ -150,7 +233,7 @@ fn section(value: a, freshness: Freshness) -> Section(a) {
 }
 
 /// The reading composed at `composed_ms` that holds the facts of the healthy
-/// lines, every fact in the same freshness. The one place the seven facts are
+/// lines, every fact in the same freshness. The one place the eight facts are
 /// listed.
 pub fn every_fact(
   composed_ms composed_ms: Int,
@@ -165,6 +248,7 @@ pub fn every_fact(
     updater: section(idle_updater(), freshness),
     live_lock: section(LiveLockFree, freshness),
     health: section(shown_health(healthy_health()), freshness),
+    bots: section(healthy_bots(), freshness),
   )
 }
 

@@ -39,6 +39,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import tools/dashboard/script
+import tools/dashboard/soak_reading.{type Bots}
 
 /// Whether the Podman machine answers.
 pub type Machine {
@@ -119,6 +120,7 @@ pub type Report {
     updater: Result(Updater, Unreadable),
     live_lock: Result(LiveLock, Unreadable),
     health: Result(Health, HealthUnreadable),
+    bots: Result(Bots, Unreadable),
   )
 }
 
@@ -151,6 +153,7 @@ pub type Reading {
     updater: Section(Updater),
     live_lock: Section(LiveLock),
     health: Section(Health),
+    bots: Section(Bots),
   )
 }
 
@@ -193,6 +196,7 @@ pub fn parse(output output: BitArray) -> Result(Report, Unreadable) {
             updater: updater(lines),
             live_lock: live_lock(lines),
             health: health(lines),
+            bots: Error(Unreadable("the soak facts are not read yet")),
           ))
         }
       }
@@ -569,7 +573,7 @@ fn failure_reason(failure: script.Failure) -> String {
   }
 }
 
-/// The seven facts, each merged on its own: the one place a reading is listed
+/// The eight facts, each merged on its own: the one place a reading is listed
 /// fact by fact.
 fn merge(
   previous previous: Option(Reading),
@@ -617,6 +621,12 @@ fn merge(
     health: merged_health(
       before: option.map(previous, fn(reading) { reading.health }),
       input:,
+      now_ms:,
+    ),
+    bots: merged(
+      before: option.map(previous, fn(reading) { reading.bots }),
+      input:,
+      pick: fn(report: Report) { report.bots },
       now_ms:,
     ),
   )
