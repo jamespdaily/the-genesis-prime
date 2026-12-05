@@ -589,6 +589,20 @@ fn two_players_enter_reading(
   )
 }
 
+/// The next frame the client reads that creates a player: a world with a creature in sight sends
+/// the creature's 0x262 first, or after the burst, and it is not the second player's create.
+/// The second player's create always comes, so the read ends.
+fn next_player_create(
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(Frame, BitArray) {
+  let #(frame, have) = game_client.next(game:, have:)
+  case game_client.player_created_in(frames: [frame]) {
+    Ok(_) -> #(frame, have)
+    Error(Nil) -> next_player_create(game:, have:)
+  }
+}
+
 /// Whether the frame is the create of a player that lists the sprint among its casts.
 fn lists_the_sprint(frame: Frame) -> Bool {
   case game_client.player_created_in(frames: [frame]) {
@@ -1162,6 +1176,39 @@ pub fn world_with_a_dagun_on(
     tables:,
     time:,
   )
+}
+
+/// `world_with_a_dagun_on` with the maps' reach `maps_reach` (a reach of `late_sends_support`).
+pub fn world_with_a_dagun_and_late_maps(
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  maps_reach maps_reach: fn(service.Reach(map_message.Outgoing)) ->
+    service.Reach(map_message.Outgoing),
+) -> login_support.Started {
+  let dagun = spawn_support.dagun(number: 1, x: 0.0)
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      game: server.Served(
+        ..settings.game,
+        settings: connection_state.Settings(..settings.game.settings, tables:),
+      ),
+      world: server.World(
+        ..settings.world,
+        maps_reach:,
+        spawns: spawn_support.key_in(
+          world_id: 1387,
+          spawns: [
+            creature_spawn.Spawn(
+              ..dagun,
+              place: beast_place(x: 1.5, z: dagun_z),
+            ),
+          ],
+          respawn_ms: 60_000,
+        ),
+      ),
+    )
+  })
 }
 
 /// A world 1387 with these spawns, which respawn after 1000 ms, on the tables given, its
