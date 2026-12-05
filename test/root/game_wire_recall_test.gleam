@@ -198,8 +198,9 @@ pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
           as "opcode.0x4db: the press casts Spell4 8568, the Recall Ability item's tier 1 spell"
       }
       // A 0x009A is answered by one 0x07FD under the client's own cast id; the spell is not
-      // in it, so that the cast is Spell4 8568 shows in the 10000 ms it runs before the
-      // teleport.
+      // in it, so this branch shows that the press casts a recall that lands the player at the
+      // bind point after 10000 ms. Which spell it is shows in the held-key branch above, whose
+      // 0x07FF names Spell4 8568, and in cast_recall_test.
       OnePress -> {
         let assert [confirmed] =
           bot_frames.decoded(started, 0x07FD, spell_cast_confirmed.decode)

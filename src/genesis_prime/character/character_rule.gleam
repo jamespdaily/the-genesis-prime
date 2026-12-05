@@ -562,8 +562,9 @@ fn move_taken(
 /// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons). The bind recall
 /// (1) moves a living player who holds a bind point to its bind place with the health it has;
 /// with no bind point held the client's own window offers no such button (`Stuck.lua:66`), so
-/// the go is logged and moves nobody; the cast has run its time by then, because the unit holds
-/// no bind point to refuse the press with. The dead are refused the bind and house recalls and
+/// the go is logged and moves nobody. The press of this window does not read the unit's
+/// `bind_held` (the Recall frame's press does, `press.ability_at`), so a client that sends the
+/// bind press with no bind point still runs the cast before this refusal. The dead are refused the bind and house recalls and
 /// allowed the death recall: a marked server guess, because Spell4Conditions 19 (mask 224) has
 /// no dead bit. The house and death recalls move nobody: their effects (Spell4Effects types 22
 /// and 130) are not built, and the cast rule refuses their press, so none starts a cast. An

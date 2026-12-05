@@ -637,6 +637,11 @@ pub fn a_save_the_server_refuses_gets_the_clients_result_and_changes_nothing_tes
         a_with(slot: 0, id: 26_038),
         18,
       ),
+      refuse(
+        "the Recall Ability item (Spell4Base 7575, Spell4SpellTypes 4), which the book holds but which the client's own check (0x1404aacb0) refuses in slots 0 to 7 as no Class - Ability spell",
+        a_with(slot: 0, id: 7575),
+        18,
+      ),
       refuse("an id no row has", a_with(slot: 0, id: 99_999_999), 18),
       refuse("an id above 18 bits", a_with(slot: 0, id: 262_144), 18),
       refuse("an ability in the gadget slot", a_with(slot: 8, id: 20_684), 18),

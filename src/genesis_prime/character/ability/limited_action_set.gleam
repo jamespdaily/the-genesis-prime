@@ -57,6 +57,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/quest/prerequisite.{type Relation}
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy
 import gleam/bool
@@ -1066,7 +1067,9 @@ fn amps_after(
 }
 
 /// The first slot that holds an id it may not: a gadget or path slot, a slot not open at the
-/// player's level, or an id the book does not hold.
+/// player's level, an id the book does not hold, or the Recall Ability item, which the book holds
+/// but which is no Class - Ability spell (Spell4SpellTypes 4), so the client's own check of an
+/// action set refuses it in slots 0 to 7 (`0x1404aacb0`).
 fn slot_fault(
   ids ids: List(Int),
   player player: Player,
@@ -1085,7 +1088,10 @@ fn slot_fault(
             False, False ->
               Ok(SlotUnlockPrereqFalse(slot:, id:, level: player.level))
             False, True ->
-              case list.contains(player.book, Spell4BaseId(id)) {
+              case
+                id != recall_spells.recall_item_base
+                && list.contains(player.book, Spell4BaseId(id))
+              {
                 True -> Error(Nil)
                 False -> Ok(BadSpellInActionSet(slot:, id:))
               }
