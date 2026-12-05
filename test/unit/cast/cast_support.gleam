@@ -83,6 +83,7 @@ import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as c
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/life/heal_split
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -655,6 +656,26 @@ pub fn holding_focus(
     changes: [#(5, focus)],
     level: 1,
   )
+}
+
+/// A class's Focus after a fall: the pool is `from` and full, and a payment takes the
+/// Focus down to `to`.
+pub fn focus_after_fall(
+  class_id class_id: Int,
+  from from: Float,
+  to to: Float,
+) -> class_resource.Resources {
+  let #(resources, _) =
+    class_resource.pay(
+      resources: holding_focus(class_id:, focus: from),
+      payments: [
+        class_resource.Payment(
+          slot: class_resource.focus_slot,
+          amount: float.round(from -. to),
+        ),
+      ],
+    )
+  resources
 }
 
 /// The result of each 0x7fc the effects write, in order.
