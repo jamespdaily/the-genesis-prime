@@ -564,7 +564,7 @@ fn items(
       action_sets:,
       credits_held:,
       credits_after:,
-      currencies: _,
+      currencies:,
       placed:,
       reputations:,
     ) ->
@@ -582,18 +582,20 @@ fn items(
         action_sets:,
         credits_held:,
         credits_after:,
+        currencies:,
         placed:,
         reputations:,
       )
   }
 }
 
-/// A quest turned in: save_place.sql and then turn_in_rewards.sql in the one transaction
-/// of the character's row lock, which also sets each standing of `reputations` to its total,
-/// answered with `TurnedIn`, the credits held after and the
-/// stacks made in the order of the request, when both changed their rows; `ItemsNotSaved`
-/// when either changed nothing, which rolls the other back; `SaveRefused` when a check or
-/// the unique key of a table refused a row, which rolls the transaction back too.
+/// A quest turned in: save_place.sql, then turn_in_rewards.sql, which also sets each standing
+/// of `reputations` to its total, then set_currency.sql for each of `currencies`, in the one
+/// transaction of the character's row lock. It answers `TurnedIn`, the credits held after and
+/// the stacks made in the order of the request, when every statement changed its rows;
+/// `ItemsNotSaved` when any changed nothing (a currency not held as the change read it
+/// included), which rolls the others back; `SaveRefused` when a check or the unique key of a
+/// table refused a row, which rolls the transaction back too.
 fn turn_in_quest(
   pool pool: pog.Connection,
   account_id account_id: store.AccountId,
@@ -608,6 +610,7 @@ fn turn_in_quest(
   action_sets action_sets: store.ActionSets,
   credits_held credits_held: Int,
   credits_after credits_after: Int,
+  currencies currencies: List(store.CurrencyChange),
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
 ) -> Result(ItemsAnswer, Nil) {
@@ -675,10 +678,27 @@ fn turn_in_quest(
         )
         |> result.map_error(Failed),
       )
-      case rewarded.rows {
-        [] -> Error(Unchanged)
-        _ -> Ok(rewarded)
-      }
+      use <- bool.guard(rewarded.rows == [], Error(Unchanged))
+      use _ <- result.try(
+        list.try_fold(currencies, Nil, fn(_, change) {
+          case
+            sql.set_currency(
+              connection,
+              character_id,
+              account_id,
+              store.session_epoch_number(session_epoch),
+              change.currency_type_id,
+              change.held,
+              change.after,
+            )
+          {
+            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
+            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+            Error(error) -> Error(Failed(error))
+          }
+        }),
+      )
+      Ok(rewarded)
     })
   }
   attempt(fn() {

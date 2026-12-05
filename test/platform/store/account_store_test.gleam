@@ -5816,7 +5816,7 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
       store.HeldCurrency(currency_type_id: 4, amount: 5),
     ]
     as "the next login finds the credits and each other currency, in rows the turn-in made"
-  let #(_, items) = bought_state(store:, account:, character_id:)
+  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 15)
     as "the grown stack holds its new count"
   let #(epoch, _) = login_currencies(store:, account:, character_id:)
@@ -5887,7 +5887,7 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
     as "the credits are as they were and no currency row was made"
   assert quest_states(store:, character_id: id) == []
     as "no quest row was written"
-  let #(_, items) = bought_state(store:, account:, character_id:)
+  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert experience_and_level_loaded(store:, account:, character_id: id)
@@ -5938,7 +5938,7 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
       store.HeldCurrency(currency_type_id: 2, amount: 300),
     ]
     as "the credits and the currency are as they were"
-  let #(_, items) = bought_state(store:, account:, character_id:)
+  let #(_, items) = held_everything(store:, account:, character_id:)
   assert item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
