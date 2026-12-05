@@ -6,8 +6,14 @@
 ////   race, 5 class, 10 episode, 3 level and 8 prerequisite quests (one check when
 ////   Quest2.preq_flags has bit 2), 9 exclusions, 6 reputation, 7 prerequisite item, 12
 ////   prerequisite, 13 path, 15 log full, 16 periodic, 17 contract. The server does not
-////   read 6, the per-item counter of 7, a prerequisite type it lacks, a periodic draw and
-////   17, and says so (`NotRead`) where the client would decide.
+////   read a prerequisite type it lacks, a periodic draw and 17, and says so (`NotRead`)
+////   where the client would decide.
+//// - Check 6 (`0x140552eb0`) asks `GetFactionLevelTo` (`0x140787760`) for each named faction
+////   with the player's faction: a held standing over the faction and its parents first
+////   (`ReputationToLevel` `0x1407a2a00`), then the Faction2Relationship level, then 10 for
+////   the player's own faction, else 5. Comparison 0 refuses a level below the one the quest
+////   names and any other comparison refuses a level above it. Check 7 counts the Item2 at
+////   the locations 0, 1, 8 and 9 (`0x1403ac840`, mask 0x303) and refuses at 0.
 //// - `client-facts opcode.0x35b`: the dialog's accept sends location 300 and bag index
 ////   0xFFFFFFFF; any other place is the item the quest came from, whose Item2
 ////   `quest2IdActivation` is the quest (Item2 4861 starts quest 2417). `opcode.0x365`:
@@ -21,7 +27,8 @@
 ////   condition at all; 1872 needs a mention (flags 0x404); 2989 is for Dominion and 2545
 ////   for Exile; 5259 is the quest its episode 411 holds back until 4791 is not
 ////   completed; 3918 and 5859 and 9299 name prerequisite quests; 3195 names exclusions
-////   3215 and 3216; 3243 needs reputation; 3627 and 9793 need an item; 3678, 4943 and
+////   3215 and 3216; 3243, 3721 and 1866 need reputation (3721 also item 6167); 3627 and 9793
+////   need an item; 3678, 4943 and
 ////   5084 name a prerequisite; 4004 and 4940 need a path; 9578, 9713 and 1857 repeat and
 ////   9880 is a contract.
 //// - Quest 10510 names Prerequisite 43306, a type 288 condition (the client's own title set,
@@ -33,6 +40,7 @@ import genesis_prime/character/quest/quest.{
   type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
 }
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/table/id.{Item2Id, Quest2Id}
@@ -40,6 +48,7 @@ import genesis_prime/data/table/quest2.{type Quest2, Quest2}
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, Accepted, ActiveQuest, ActiveRow, HeldItem,
+  HeldReputation,
 }
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Factions, Player}
@@ -90,6 +99,20 @@ fn at_level(asker: Asker, level: Int) -> Asker {
 
 fn on_path(asker: Asker, path: Int) -> Asker {
   Asker(..asker, player: Player(..asker.player, path:))
+}
+
+/// The asker with one saved standing, as 0x25E would have sent it.
+fn with_standing(
+  asker asker: Asker,
+  faction faction2_id: Int,
+  value value: Float,
+) -> Asker {
+  Asker(
+    ..asker,
+    standings: reputation_standing.from_held(held: [
+      HeldReputation(faction2_id:, value:),
+    ]),
+  )
 }
 
 fn holding(
@@ -475,19 +498,140 @@ pub fn accept_refuses_a_taken_exclusion_test() -> Nil {
     == Refused(code: 9)
 }
 
-pub fn accept_names_reputation_as_not_read_test() -> Nil {
+/// The real rows: 3721 (Dominion, faction 609, level 6, comparison 0, and item 6167), 3243
+/// (Exile, faction 648, level 5, comparison 1, and quests 3176 and 3185) and 1866 (either side,
+/// faction 438, level 6, comparison 0). Faction2Relationship 1231 gives 609 to Dominion 5, 1839
+/// gives 609 to Exile 0, 1295 gives 648 to 165 (the parent of both sides) 5, 1014 gives 438 to
+/// Dominion 0 and 1207 gives 438 to Exile 10. A level 6 is a standing of 2000 or more.
+pub fn accept_compares_each_named_faction_by_its_own_comparison_test() -> Nil {
   use <- owned_test.run(10_000)
-  // 3243 names factionIdPreq0 648 and prerequisite quests 3176 and 3185.
-  let done =
-    quest_request_support.asker(log: [
-      quest_support.completed(quest_id: 3176, at: 1000),
-      quest_support.completed(quest_id: 3185, at: 1000),
-    ])
-  assert verdict_of(3243, done) == NotRead(gap: quest.Reputation)
-    as "the server holds no reputation, so it says so and does not accept"
-  assert verdict_of(3243, quest_request_support.asker(log: []))
-    == Refused(code: 8)
-    as "check 8 comes before the reputation"
+  let exile_asker = quest_request_support.asker(log: [])
+  let from_dominion = dominion_asker(log: [])
+  let ready = holding(asker: from_dominion, item: 6167, location: 1)
+  assert verdict_of(3721, ready) == Refused(code: 6)
+    as "no standing: the relationship gives 5, below level 6"
+  assert verdict_of(3721, with_standing(ready, faction: 609, value: 2000.0))
+    == Acceptable
+    as "a standing of 2000 is level 6"
+  assert verdict_of(3721, with_standing(ready, faction: 609, value: 1999.0))
+    == Refused(code: 6)
+    as "a standing of 1999 is level 5"
+  assert verdict_of(3721, with_standing(ready, faction: 971, value: 2000.0))
+    == Acceptable
+    as "a standing held over the faction's parent counts"
+  assert verdict_of(3721, with_standing(ready, faction: 166, value: 32_000.0))
+    == Refused(code: 6)
+    as "a standing with the player's own faction is not the other's lineage"
+  let done = quest_request_support.asker(log: [done(3176), done(3185)])
+  assert verdict_of(3243, done) == Acceptable
+    as "no standing: the relationship gives 5, which comparison 1 allows"
+  assert verdict_of(3243, with_standing(done, faction: 648, value: 2000.0))
+    == Refused(code: 6)
+    as "a standing of 2000 is level 6, above the 5 that comparison 1 allows"
+  assert verdict_of(3243, with_standing(done, faction: 648, value: 1999.0))
+    == Acceptable
+  assert verdict_of(3243, with_standing(done, faction: 648, value: -9000.0))
+    == Acceptable
+    as "a lower level is not refused by comparison 1"
+  assert verdict_of(1866, exile_asker) == Acceptable
+    as "an Exile with no standing: relationship 1207 gives 10"
+  assert verdict_of(1866, from_dominion) == Refused(code: 6)
+    as "a Dominion with no standing: relationship 1014 gives 0"
+  assert verdict_of(1866, with_standing(from_dominion, 438, 2000.0))
+    == Acceptable
+  assert verdict_of(1866, with_standing(exile_asker, 438, -2000.0))
+    == Refused(code: 6)
+    as "a held standing comes before relationship 1207"
+  // Built rows over quest 1806, which names no condition.
+  let plain = row(1806)
+  let passing =
+    needing_reputation(
+      quest: plain,
+      slot: 0,
+      faction: 438,
+      level: 6,
+      refusing_above: False,
+    )
+  assert verdict(quest: passing, asker: exile_asker) == Acceptable
+    as "slot 0 passes for an Exile (level 10)"
+  let failing = fn(slot) {
+    needing_reputation(
+      quest: passing,
+      slot:,
+      faction: 609,
+      level: 6,
+      refusing_above: False,
+    )
+  }
+  assert verdict(quest: failing(1), asker: exile_asker) == Refused(code: 6)
+    as "slot 1 fails on its own (relationship 1839 gives 0)"
+  assert verdict(quest: failing(2), asker: exile_asker) == Refused(code: 6)
+    as "slot 2 fails on its own"
+  let above =
+    needing_reputation(
+      quest: passing,
+      slot: 1,
+      faction: 438,
+      level: 5,
+      refusing_above: True,
+    )
+  assert verdict(quest: above, asker: exile_asker) == Refused(code: 6)
+    as "slot 1 refuses above its level by its own comparison, slot 0's does not"
+  let not_above =
+    needing_reputation(
+      quest: passing,
+      slot: 1,
+      faction: 438,
+      level: 5,
+      refusing_above: False,
+    )
+  assert verdict(quest: not_above, asker: exile_asker) == Acceptable
+    as "the same level with the other comparison passes"
+  let unnamed =
+    needing_reputation(
+      quest: passing,
+      slot: 1,
+      faction: 0,
+      level: 10,
+      refusing_above: False,
+    )
+  assert verdict(quest: unnamed, asker: exile_asker) == Acceptable
+    as "a slot that names no faction is not read"
+  // Faction2 999999 has no row: level 5.
+  let unknown = fn(level, refusing_above) {
+    verdict(
+      quest: needing_reputation(
+        quest: plain,
+        slot: 0,
+        faction: 999_999,
+        level:,
+        refusing_above:,
+      ),
+      asker: exile_asker,
+    )
+  }
+  assert unknown(5, False) == Acceptable
+  assert unknown(6, False) == Refused(code: 6)
+  assert unknown(5, True) == Acceptable
+  assert unknown(4, True) == Refused(code: 6)
+}
+
+/// Check 6 reads the faction object at unit word 0x110 (`0x140552eb0`), which is the base
+/// faction: `SetUnitBaseFaction` (`0x14045ac60`) fills 0x110 and `SetUnitFaction`
+/// (`0x14045ab70`) replaces only 0x118. Quest 1866 allows either side, so check 1 passes for
+/// both; relationship 1014 gives faction 438 to Dominion 0 and 1207 gives it to Exile 10, and
+/// the quest needs level 6.
+pub fn accept_reads_the_reputation_from_the_base_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let exile_asker = quest_request_support.asker(log: [])
+  let dominion_by_birth =
+    Asker(..exile_asker, factions: Factions(current: 167, base: dominion))
+  assert verdict_of(1866, dominion_by_birth) == Refused(code: 6)
+    as "a Dominion base faction reads relationship 1014 (0), whatever the current faction is"
+  let exile_by_birth =
+    Asker(..exile_asker, factions: Factions(current: dominion, base: 167))
+  assert verdict_of(1866, exile_by_birth) == Acceptable
+    as "an Exile base faction reads relationship 1207 (10), whatever the current faction is"
 }
 
 pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
@@ -507,10 +651,13 @@ pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
     == Acceptable
     as "location 9 counts"
   assert verdict_of(3627, holding(asker: ready, item: 6873, location: 2))
-    == NotRead(gap: quest.PrerequisiteItemCounter)
-    as "location 2 is none of the four, and the per-item counter is not read"
-  assert verdict_of(3627, ready) == NotRead(gap: quest.PrerequisiteItemCounter)
-    as "an item not found in the four places may be in the per-item counter"
+    == Refused(code: 7)
+    as "location 2 (the bank) is none of the four places the client counts"
+  assert verdict_of(3627, ready) == Refused(code: 7)
+    as "no item held is a count of 0, which the client refuses"
+  assert verdict_of(3627, holding(asker: ready, item: 6874, location: 1))
+    == Refused(code: 7)
+    as "another item does not count"
   assert verdict_of(
       9793,
       holding(
@@ -521,6 +668,39 @@ pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
     )
     == Acceptable
     as "9793: preq_flags 24, preq_item 49795"
+  let bare = quest_request_support.asker(log: [])
+  assert verdict_of(9793, bare) == Refused(code: 7) as "9793 with no item"
+  assert verdict_of(9793, holding(asker: bare, item: 49_795, location: 2))
+    == Refused(code: 7)
+    as "9793 with the item in the bank"
+}
+
+const locations_8_and_9 =
+  "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is"
+
+/// `0x1403ac840` with mask 0x303 counts locations 0, 1, 8 and 9. InventoryConstructor
+/// `0x1403faa60` builds 8 and 9 and no client text names them, so the server counts what it
+/// holds there (nothing: it places no item there and refuses a move there) and says so.
+pub fn held_count_counts_locations_8_and_9_and_names_them_a_gap_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  let counted = fn(location) {
+    quest.held_count(
+      items: [item(item2_id: 6873, location:, bag_index: 0)],
+      item2_id: Item2Id(6873),
+    )
+  }
+  assert counted(8) == 1 as "location 8 counts"
+  assert counted(9) == 1 as "location 9 counts"
+  assert counted(0) == 1 as "equipped counts"
+  assert counted(1) == 1 as "a bag counts"
+  assert counted(2) == 0 as "the bank does not"
+  assert counted(5) == 0 as "location 5 does not"
+  assert counted(10) == 0 as "location 10 does not"
+  assert list.any(quest.gaps(), fn(entry) {
+    entry.area == "Quest acceptance" && entry.missing == locations_8_and_9
+  })
+    as "the gap list says what the server does not know about 8 and 9"
 }
 
 pub fn accept_checks_the_prerequisite_for_the_player_test() -> Nil {
@@ -713,8 +893,38 @@ fn needing_quest(quest quest: Quest2, quest_id quest_id: Int) -> Quest2 {
   Quest2(..quest, preq_quest0: quest_id)
 }
 
-fn needing_reputation(quest quest: Quest2, faction faction: Int) -> Quest2 {
-  Quest2(..quest, faction_id_preq0: faction)
+/// A reputation slot (0, 1 or 2) of the Quest2 row: the faction, the level it needs and the
+/// comparison (`True` refuses a level above it, `False` a level below it).
+fn needing_reputation(
+  quest quest: Quest2,
+  slot slot: Int,
+  faction faction: Int,
+  level level: Int,
+  refusing_above refusing_above: Bool,
+) -> Quest2 {
+  case slot {
+    0 ->
+      Quest2(
+        ..quest,
+        faction_id_preq0: faction,
+        faction_level_preq0: level,
+        faction_level_comp_preq0: refusing_above,
+      )
+    1 ->
+      Quest2(
+        ..quest,
+        faction_id_preq01: faction,
+        faction_level_preq01: level,
+        faction_level_comp_preq01: refusing_above,
+      )
+    _ ->
+      Quest2(
+        ..quest,
+        faction_id_preq02: faction,
+        faction_level_preq02: level,
+        faction_level_comp_preq02: refusing_above,
+      )
+  }
 }
 
 fn needing_item(quest quest: Quest2, item item: Int) -> Quest2 {
@@ -887,8 +1097,17 @@ fn order_8_9() -> Order {
   )
 }
 
+/// Quest 3195 is for the Exile only, so an Exile asker meets check 6 with a built slot for 609
+/// (relationship 1839 gives an Exile 0, below level 6).
 fn order_9_6() -> Order {
-  let target = needing_reputation(quest: row(3195), faction: 648)
+  let target =
+    needing_reputation(
+      quest: row(3195),
+      slot: 0,
+      faction: 609,
+      level: 6,
+      refusing_above: False,
+    )
   Order(
     name: "9 before 6",
     quest: target,
@@ -897,25 +1116,30 @@ fn order_9_6() -> Order {
     later: alone(
       quest: target,
       asker: quest_request_support.asker(log: []),
-      verdict: NotRead(gap: quest.Reputation),
+      verdict: Refused(code: 6),
     ),
   )
 }
 
+/// Quest 3243 refuses an Exile with a standing of 2000 or more toward 648 (level 6, above its 5).
 fn order_6_7() -> Order {
   let log = [done(3176), done(3185)]
+  let standing =
+    with_standing(
+      quest_request_support.asker(log:),
+      faction: 648,
+      value: 2000.0,
+    )
+  let target = needing_item(quest: row(3243), item: 6873)
   Order(
     name: "6 before 7",
-    quest: needing_item(quest: row(3243), item: 6873),
-    asker: quest_request_support.asker(log:),
-    earlier: NotRead(gap: quest.Reputation),
+    quest: target,
+    asker: standing,
+    earlier: Refused(code: 6),
     later: alone(
-      quest: needing_reputation(
-        quest: needing_item(quest: row(3243), item: 6873),
-        faction: 0,
-      ),
-      asker: quest_request_support.asker(log:),
-      verdict: NotRead(gap: quest.PrerequisiteItemCounter),
+      quest: Quest2(..target, faction_id_preq0: 0),
+      asker: standing,
+      verdict: Refused(code: 7),
     ),
   )
 }
@@ -926,7 +1150,7 @@ fn order_7_12() -> Order {
     name: "7 before 12",
     quest: target,
     asker: on_path(quest_request_support.asker(log: []), 1),
-    earlier: NotRead(gap: quest.PrerequisiteItemCounter),
+    earlier: Refused(code: 7),
     later: alone(
       quest: target,
       asker: holding(
@@ -1234,24 +1458,14 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
 
 /// Quest 2417 is Botched in the log and its item is in a bag, so a retry reaches the
 /// accept's checks (`retry_takes_only_a_botched_quest_test`). Each row changes one column of
-/// its Quest2 row so that a check needs what the server does not read: the factions
-/// (factionIdPreq0 names 648), the prerequisite item's counter (preq_item names 6873), a
-/// Prerequisite with a condition of type 19 (Prerequisite 8252, which quest 5084 names) and
-/// a contract (flags 0x80000). The log's line says what the server does not read and names no
-/// issue.
+/// its Quest2 row so that a check needs what the server does not read: a Prerequisite with a
+/// condition of type 19 (Prerequisite 8252, which quest 5084 names) and a contract (flags
+/// 0x80000). The log's line says what the server does not read and names no issue. A
+/// reputation level (factionIdPreq0 648 at level 6) and a prerequisite item (preq_item 6873)
+/// are read, so the line says the client's check refuses with its code.
 pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_test() -> Nil {
   use <- owned_test.run(10_000)
   let cases = [
-    #(
-      "factionIdPreq0",
-      648,
-      "the reputation a quest needs, which the server does not read",
-    ),
-    #(
-      "preq_item",
-      6873,
-      "a prerequisite item in the per-item inventory counter, which the server does not read",
-    ),
     #(
       "prerequisiteId",
       8252,
@@ -1259,28 +1473,29 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     ),
     #("flags", 0x80000, "a contract, which the contracts manager holds"),
   ]
+  let retried = fn(tables) {
+    quest.take(
+      asked: character_intent_support.quest(
+        message_id: quest_retry.message_id,
+        body: retry_body(quest_id: 2417),
+      ),
+      asker: quest_support.with_items(
+        quest_request_support.asker(log: [quest_support.known(2417, 4)]),
+        items: [item(item2_id: 4861, location: 1, bag_index: 0)],
+      ),
+      standing: quest_request_support.standing(),
+      facts: facts_support.none(),
+      tables: tables,
+      now_ms: 0,
+      logged: set.new(),
+    )
+  }
   list.each(cases, fn(row) {
     let #(column, value, sentence) = row
     use tables <- fixture_tables.changed(table: "Quest2", id: 2417, with: [
       #(column, Integer(value)),
     ])
-    let taken =
-      quest.take(
-        asked: character_intent_support.quest(
-          message_id: quest_retry.message_id,
-          body: retry_body(quest_id: 2417),
-        ),
-        asker: quest_support.with_items(
-          quest_request_support.asker(log: [quest_support.known(2417, 4)]),
-          items: [item(item2_id: 4861, location: 1, bag_index: 0)],
-        ),
-        standing: quest_request_support.standing(),
-        facts: facts_support.none(),
-        tables: tables,
-        now_ms: 0,
-        logged: set.new(),
-      )
-    let assert [quest.Log(level: LogWarning, text:)] = taken.effects
+    let assert [quest.Log(level: LogWarning, text:)] = retried(tables).effects
       as { "one warning for " <> column }
     assert string.ends_with(
       text,
@@ -1290,20 +1505,43 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     assert !string.contains(text, "#")
       as { column <> ": the line names no issue" }
   })
+  // The reputation and the item are read: the Exile with no standing has level 5 toward 648
+  // and holds no Item2 6873, so the client's check refuses and the line says with which code.
+  let refused = [
+    #(
+      "a faction level",
+      [#("factionIdPreq0", Integer(648)), #("factionLevelPreq0", Integer(6))],
+      6,
+    ),
+    #("an item", [#("preq_item", Integer(6873))], 7),
+  ]
+  list.each(refused, fn(row) {
+    let #(what, cells, code) = row
+    use tables <- fixture_tables.changed(table: "Quest2", id: 2417, with: cells)
+    let assert [quest.Log(level: LogWarning, text:)] = retried(tables).effects
+      as { "one warning for " <> what }
+    assert string.ends_with(
+      text,
+      ", which the client's check refuses with code "
+        <> int.to_string(code)
+        <> ": the client would not have sent it",
+    )
+      as { what <> ": the line names the code the client shows" }
+    assert !string.contains(text, "does not read")
+      as { what <> ": the line says nothing is unread" }
+  })
 }
 
 /// Each kind of `quest.Gap` has one sentence with no id in it, which is an entry of
 /// `quest.gaps()` and which the log's `describe_gap` contains. The `case` names every
-/// variant, so a new kind does not compile until its sentence is written here.
+/// variant, so a new kind does not compile until its sentence is written here. The list
+/// holds the kinds' entries and the two static ones: the supply satchel's count and the
+/// locations 8 and 9 (`held_count_counts_locations_8_and_9_and_names_them_a_gap_test`).
 pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
   let sentence_of = fn(kind: quest.Gap) {
     case kind {
-      quest.Reputation ->
-        "the reputation a quest needs, which the server does not read"
-      quest.PrerequisiteItemCounter ->
-        "a prerequisite item in the per-item inventory counter, which the server does not read"
       quest.PrerequisiteType(..) ->
         "a prerequisite condition of a type the server does not read"
       quest.PeriodicDraw(..) ->
@@ -1314,8 +1552,6 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   let entries = quest.gaps()
   list.each(
     [
-      quest.Reputation,
-      quest.PrerequisiteItemCounter,
       quest.PrerequisiteType(prerequisite_type: 118),
       quest.PeriodicDraw(group_id: 34),
       quest.Contract,
@@ -1335,6 +1571,11 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
         as { sentence <> ": the sentence names no id" }
     },
   )
+  assert list.map(entries, fn(entry) { entry.missing })
+    |> list.contains(locations_8_and_9)
+    as "the entry for the item locations 8 and 9"
+  assert list.length(entries) == 5
+    as "the three kinds, the satchel's count and the locations 8 and 9"
   assert quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 118))
     == quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 7))
     as "the sentence of a kind is the same for every id"
@@ -1432,6 +1673,79 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   assert quest_log.rows(log: accepted_botched.log, now_ms: 0)
     == quest_log.rows(log: botched.log, now_ms: 0)
     as "an accept for a Botched quest leaves the log as it was"
+  // The client's own check (0x140552550) runs before it sends 0x035B, so an accept of a quest
+  // that needs an item or a reputation level the character lacks is a request it would not
+  // send. Dorian Walker is made the giver of 3627 (item 6873) and of 3721 (faction 609 at
+  // level 6), for a Dominion character.
+  let from_walker = fn(quest_id, asker, logged) {
+    use tables <- fixture_tables.changed(table: "Creature2", id: 74_812, with: [
+      #("questIdGiven00", Integer(quest_id)),
+    ])
+    quest.take(
+      asked: character_intent_support.quest(
+        message_id: quest_accept.message_id,
+        body: quest_request_support.accept_body(
+          location: 300,
+          bag_index: 0xFFFF_FFFF,
+          quest_id:,
+        ),
+      ),
+      asker:,
+      standing: quest_request_support.standing(),
+      facts: facts_support.at(
+        picture: quest_walker_support.walker(
+          gap: 1.0,
+          alive: True,
+          hostile: False,
+        ),
+        now_ms: 0,
+      ),
+      tables:,
+      now_ms: 0,
+      logged:,
+    )
+  }
+  let dominion_unready = dominion_asker(log: [])
+  let rows = [
+    #(
+      3627,
+      7,
+      dominion_unready,
+      holding(asker: dominion_unready, item: 6873, location: 1),
+    ),
+    #(
+      3721,
+      6,
+      holding(asker: dominion_unready, item: 6167, location: 1),
+      with_standing(
+        holding(asker: dominion_unready, item: 6167, location: 1),
+        faction: 609,
+        value: 2000.0,
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(quest_id, code, lacking, ready) = row
+    let first = from_walker(quest_id, lacking, set.new())
+    let assert [quest.Log(level: LogWarning, text:)] = first.effects
+      as { "one warning for the quest " <> int.to_string(quest_id) }
+    assert string.contains(text, "quest " <> int.to_string(quest_id))
+      as "the line names the quest"
+    assert string.contains(
+      text,
+      "which the client's check refuses with code " <> int.to_string(code),
+    )
+      as "the line names the code of the check the character fails"
+    assert quest_log.rows(log: first.log, now_ms: 0)
+      == quest_log.rows(log: lacking.log, now_ms: 0)
+      as "the log is as it was"
+    let again = from_walker(quest_id, lacking, first.logged)
+    let assert [quest.Log(level: LogDebug, ..)] = again.effects
+      as "the same refusal again is a debug line"
+    assert from_walker(quest_id, ready, set.new()).effects
+      == [quest.SendState(quest_id:, state: 1, objective_id: 0)]
+      as "with the item or the standing the same request is taken"
+  })
   Nil
 }
 

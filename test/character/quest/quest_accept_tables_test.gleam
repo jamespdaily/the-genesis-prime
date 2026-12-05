@@ -3,13 +3,13 @@
 //// - `0x140552550` (CanAcceptQuest): the checks and what each reads; a row it needs
 ////   that the tables lack is a load that fails (CLAUDE.md), so no quest may end in a
 ////   check error.
-//// - Each gap names the column that makes it: `Quest2.factionIdPreq0` to `02` for a
-////   reputation, `Quest2.flags` 0x80000 for a contract, `Quest2.preqItem` for the
-////   per-item counter of a prerequisite item, `Quest2.questRepeatPeriodEnum` with a
-////   periodic group that draws or limits for a periodic draw, and a Prerequisite row
-////   of that type (nested rows followed) for a prerequisite type. A gap is counted
-////   for every quest whose own columns reach it, whatever the first check to stop a
-////   particular player is.
+//// - Each gap names the column that makes it: `Quest2.flags` 0x80000 for a contract,
+////   `Quest2.questRepeatPeriodEnum` with a periodic group that draws or limits for a
+////   periodic draw, and a Prerequisite row of that type (nested rows followed) for a
+////   prerequisite type. A gap is counted for every quest whose own columns reach it,
+////   whatever the first check to stop a particular player is. The reputation
+////   (`Quest2.factionIdPreq0` to `02`, check 6) and the item (`Quest2.preq_item`, check 7)
+////   are rules (`0x140552eb0`, `0x1403ac840`), so no quest answers `NotRead` for either.
 ////
 //// The counts of each verdict are printed for the issue's coverage measure.
 
@@ -18,10 +18,12 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest.{
   type Verdict, Acceptable, Asker, NotRead, Refused,
 }
-import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/character/reputation_standing
+import genesis_prime/data/table/id.{PrerequisiteId, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/tradeskill_material
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -41,22 +43,36 @@ import unitest
 
 const exile = 167
 
-fn verdict_of(tables: table_store.Tables, target: Quest2) -> Verdict {
+const dominion = 166
+
+/// The verdict for a level 20 character of this faction who holds no item, no standing and no
+/// quest, with these checks.
+fn verdict_as(
+  tables tables: table_store.Tables,
+  target target: Quest2,
+  faction faction: Int,
+  mask mask: Int,
+) -> Verdict {
   let asker =
     Asker(
       player: prerequisite_support.player(),
-      factions: Factions(current: exile, base: exile),
+      factions: Factions(current: faction, base: faction),
       log: quest_support.log_of(rows: []),
+      standings: reputation_standing.none(),
       checker: prerequisite_support.empty_checker(),
     )
   let assert Ok(verdict) =
-    quest.can_accept(tables:, quest: target, asker:, mask: quest.every_check)
+    quest.can_accept(tables:, quest: target, asker:, mask:)
     as {
       "quest "
       <> int.to_string(quest2.id(target).value)
       <> " runs the accept check against the client's tables"
     }
   verdict
+}
+
+fn verdict_of(tables: table_store.Tables, target: Quest2) -> Verdict {
+  verdict_as(tables:, target:, faction: exile, mask: quest.every_check)
 }
 
 fn has_flag(target: Quest2, flag: Int) -> Bool {
@@ -101,21 +117,45 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
       Acceptable | Refused(..) -> Nil
     }
   })
+  // The client's order puts check 7 before 12, 13, 15, 16 and 17: a character that holds no
+  // item is refused by check 7 or an earlier check for every quest that names an item, and
+  // the codes 6 and 7 are given only to a quest whose columns name a faction or an item.
+  let up_to_item = [11, 2, 14, 4, 5, 10, 3, 8, 9, 6, 7]
+  list.each(verdicts, fn(pair) {
+    let #(target, verdict) = pair
+    let id = int.to_string(quest2.id(target).value)
+    case target.preq_item != 0, verdict {
+      True, Refused(code:) -> {
+        assert list.contains(up_to_item, code)
+          as {
+            "quest " <> id <> " needs an item: refused by check 7 or earlier"
+          }
+        Nil
+      }
+      True, _ ->
+        panic as { "quest " <> id <> " needs an item and is not refused" }
+      False, Refused(code: 7) ->
+        panic as { "quest " <> id <> " names no item and is refused by check 7" }
+      False, _ -> Nil
+    }
+    case verdict {
+      Refused(code: 6) -> {
+        assert target.faction_id_preq0 != 0
+          || target.faction_id_preq01 != 0
+          || target.faction_id_preq02 != 0
+          as { "quest " <> id <> " names no faction and is refused by check 6" }
+        Nil
+      }
+      _ -> Nil
+    }
+  })
+  assert list.any(verdicts, fn(pair) { pair.1 == Refused(code: 7) })
+    as "some quest is refused for its item"
   let reached = list.flat_map(stated, gaps_of)
   // The gaps whose columns the table states directly, counted from the table.
   assert list.count(reached, fn(gap) { gap == quest.Contract })
     == list.count(stated, fn(target) { has_flag(target, 0x80000) })
     as "a contract gap for each quest with flags 0x80000"
-  assert list.count(reached, fn(gap) { gap == quest.Reputation })
-    == list.count(stated, fn(target) {
-      target.faction_id_preq0 != 0
-      || target.faction_id_preq01 != 0
-      || target.faction_id_preq02 != 0
-    })
-    as "a reputation gap for each quest that names a faction"
-  assert list.count(reached, fn(gap) { gap == quest.PrerequisiteItemCounter })
-    == list.count(stated, fn(target) { target.preq_item != 0 })
-    as "an item-counter gap for each quest that needs an item"
   let reached_counts =
     list.fold(reached, dict.new(), fn(counts, gap) {
       dict.upsert(counts, quest.describe_gap(gap:), fn(count) {
@@ -180,6 +220,88 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   assert dict.get(counts, "acceptable") != Error(Nil)
     as "some quest is acceptable to a clean level 1 Exile"
   Nil
+}
+
+/// `0x1403ac840` adds the supply satchel's count of an Item2 only when it is a TradeskillMaterial
+/// row's item (mask & 0x42 of `0x140552550` is set); the server holds no satchel items. So the
+/// server's count equals the client's for a quest whose item is none of them: 165 Quest2 rows
+/// name a prerequisite item, 151 distinct Item2 ids.
+pub fn no_prerequisite_item_is_a_tradeskill_material_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  // TradeskillMaterial is a table no rule of the server reads, so it is in `every_table` only.
+  let tables = client_tables.every_table()
+  let needing =
+    list.filter(quest2.all(tables), fn(target) { target.preq_item != 0 })
+  assert list.length(needing) == 165
+    as "165 Quest2 rows name a prerequisite item"
+  let items =
+    needing
+    |> list.map(fn(target) { target.preq_item })
+    |> list.unique
+  assert list.length(items) == 151 as "they name 151 distinct Item2 ids"
+  let material_items =
+    list.flat_map(tradeskill_material.all(tables), fn(row) {
+      [
+        tradeskill_material.item2_id(row).value,
+        tradeskill_material.item2_id_stat_revolution(row).value,
+      ]
+    })
+  list.each(items, fn(item) {
+    assert !list.contains(material_items, item)
+      as {
+        "Item2 "
+        <> int.to_string(item)
+        <> " is a TradeskillMaterial item, which the supply satchel would count"
+      }
+    Nil
+  })
+  // With the satchel left out and no item held, check 7 alone refuses each of the 165 quests.
+  list.each(needing, fn(target) {
+    assert verdict_as(tables:, target:, faction: exile, mask: 0x20)
+      == Refused(code: 7)
+      as {
+        "quest "
+        <> int.to_string(quest2.id(target).value)
+        <> " with no item held is refused by check 7"
+      }
+    Nil
+  })
+}
+
+/// Quest2 names a faction in 5 rows (`0x140552eb0`): 1866 (faction 438, level 6, comparison 0),
+/// 3243 (648, level 5, comparison 1) and 3721, 3724 and 3725 (609, level 6, comparison 0). A
+/// character with no standing reads the Faction2Relationship level: 1207 gives an Exile 10 toward
+/// 438 and 1014 gives a Dominion 0; 1295 gives 5 toward 648 for both (their parent 165); 1839 gives
+/// an Exile 0 and 1231 gives a Dominion 5 toward 609.
+pub fn the_five_reputation_quests_answer_as_the_client_with_no_standing_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let naming =
+    list.filter(quest2.all(tables), fn(target) {
+      target.faction_id_preq0 != 0
+      || target.faction_id_preq01 != 0
+      || target.faction_id_preq02 != 0
+    })
+  assert list.map(naming, fn(target) { quest2.id(target).value })
+    |> list.sort(int.compare)
+    == [1866, 3243, 3721, 3724, 3725]
+    as "exactly 5 Quest2 rows name a faction"
+  let checked = fn(quest_id, faction) {
+    let assert Ok(target) = quest2.get(tables:, id: Quest2Id(quest_id))
+      as "the quest has a row"
+    verdict_as(tables:, target:, faction:, mask: 0x10)
+  }
+  assert checked(1866, exile) == Acceptable
+  assert checked(1866, dominion) == Refused(code: 6)
+    as "a Dominion with no standing reads relationship 1014: level 0, below 6"
+  assert checked(3243, exile) == Acceptable
+  assert checked(3243, dominion) == Acceptable
+  list.each([3721, 3724, 3725], fn(quest_id) {
+    assert checked(quest_id, exile) == Refused(code: 6)
+    assert checked(quest_id, dominion) == Refused(code: 6)
+  })
 }
 
 /// The ids of the quests whose Prerequisite, with every row it nests (type 11, whose

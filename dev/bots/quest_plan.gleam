@@ -55,6 +55,7 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
@@ -268,6 +269,7 @@ fn asker_of(
         player: prerequisite.Player(..family.player, level: log.level),
         factions: family.factions,
         log: held,
+        standings: reputation_standing.none(),
         checker: prerequisite.Checker(
           items: [],
           book: [],

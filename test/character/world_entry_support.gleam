@@ -705,8 +705,37 @@ pub fn entry_at_played(
   quests quests: List(QuestRow),
   now now: Now,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_at_played_holding_standings(
+    tables:,
+    character:,
+    items:,
+    quests:,
+    reputations: [],
+    now:,
+  )
+}
+
+/// `entry_at_played` for a character the store holds these standings for.
+pub fn entry_at_played_holding_standings(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  reputations reputations: List(store.HeldReputation),
+  now now: Now,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let Played(character: played, unit: entered, effects:, ..) =
-    played_in(answered_at(tables:, character:, items:, quests:, now:))
+    played_in(answered_holding(
+      tables:,
+      character:,
+      items:,
+      quests:,
+      currencies: [],
+      reputations:,
+      reward_tracks: [],
+      bind_point_id: 0,
+      now:,
+    ))
   #(effects, played, entered)
 }
 

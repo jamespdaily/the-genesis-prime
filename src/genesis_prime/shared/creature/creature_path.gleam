@@ -70,7 +70,7 @@ pub type Path {
   /// zone, and the places of the walk are made from it. `base_ms` and `cycles` are the route's
   /// own clock (genesis_prime/shared/creature/creature_route_phase): the monotonic time its elapsed
   /// time was 0 and the one-way passes done. The client walks it from one kind 5 command, so no point,
-  /// time or arrival is held, and no timer ends it but a one-way route's restart.
+  /// time or arrival is held, and no timer ends it.
   Routed(key: RouteKey, home: Place, base_ms: Int, cycles: Int)
 }
 
@@ -152,7 +152,7 @@ pub type Rejoining {
 /// The meeting of a creature at `from` with the route of `key` (`home` is the spawn's place, `base_ms` the route's
 /// clock), running at `speed` from `now_ms`: the first place and time at which the creature, having run so far,
 /// is where the route's walker is (`creature_route_phase.rejoin`). The run's speed is `speed`, or less where the
-/// walker's place jumps back (a one-way route restarts, a loop wraps) after the creature could have got there: it
+/// walker's place jumps back (a loop wraps) after the creature could have got there: it
 /// runs so as to arrive at the jump, the first moment the walker is there. None when no catch is found.
 pub fn rejoining(
   key key: RouteKey,

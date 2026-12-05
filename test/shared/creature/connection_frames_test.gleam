@@ -928,8 +928,9 @@ pub fn a_routed_path_frames_kind_0_mode_state_defaults_and_kind_5_test() -> Nil 
         }
     },
   )
-  // A one-way route of speed -1 keeps -1.0's bits (the spline's own timing), and its offset is the elapsed time
-  // in the pass, capped at the pass: 1 pass is 10 s (frame times), 15 s elapsed is the held end.
+  // An open one-way route (data mode 0) of speed -1 keeps -1.0's bits (the spline's own timing) and is sent as the
+  // back-and-forth mode 1, whose offset is the elapsed time reduced by the period: 1 pass is 10 s (frame times), the
+  // period 20 s, so 15 s elapsed is sent as 15,000 and the client is 5 s into the way back.
   let one_way =
     creature_path.Routed(
       key: route_support.key_of(content: loop, spawn: 2),
@@ -951,14 +952,14 @@ pub fn a_routed_path_frames_kind_0_mode_state_defaults_and_kind_5_test() -> Nil 
         offset_x: 0x4400,
         offset_y: 0,
         offset_z: 0xC000,
-        mode: 0,
-        time_offset: 10_000,
+        mode: 1,
+        time_offset: 15_000,
         blends: 0,
         unread_11: 0,
         unread_12: 0,
       )),
     ]
-    as "a one-way route holds its end: the offset is the pass, at most"
+    as "an open one-way route is sent as mode 1: the offset is the elapsed time in the period"
   // None for a creature with no route: a creature that stands.
   assert frames.path_frame(
       entered: entered(),

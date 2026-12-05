@@ -1142,9 +1142,8 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
     as "3480 is not taken while 3479 is held"
   assert offered(log: first, quest: 3480) == Ok(Nil)
     as "3480 is taken when 3479 is not held"
-  assert offered(log: first, quest: 3783)
-    == Error(quest_plan.NotRead(3783, quest_rule.PrerequisiteItemCounter))
-    as "3783 is not taken without item 6954"
+  assert offered(log: first, quest: 3783) == Error(quest_plan.Declined(3783, 7))
+    as "3783 is not taken without item 6954: check 7 of CanAcceptQuest refuses it"
   // The item starts the quest, so no creature gives it (Creature2 11066 only receives it):
   // with the item held the one refusal left is the missing giver.
   assert offered(

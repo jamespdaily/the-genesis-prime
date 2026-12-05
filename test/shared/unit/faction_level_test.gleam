@@ -2,9 +2,12 @@
 //// works it out: GetFactionLevelTo `0x140787760` over the lineage `0x140717560`, and
 //// Hostile as 0 to 2 (`0x140787830`). Expected levels name the client's
 //// Faction2Relationship rows. Faction2: 166 (Dominion) and 167 (Exile) have parent 165,
-//// 170 and 171 have parent 164.
+//// 170 and 171 have parent 164; 438 has parent 169 (whose parent is 164) and 609 has parent 971
+//// (whose parent is 914). The level a held reputation makes is `ReputationToLevel` `0x1407a2a00`.
 
 import genesis_prime/shared/unit/faction_level.{Friendly, Hostile, Neutral}
+import gleam/dict
+import gleam/float
 import gleam/list
 import support/character_tables
 import support/fixture_tables
@@ -62,4 +65,74 @@ pub fn faction_level_walks_parents_as_the_client_test() -> Nil {
   let walked = faction_level.of(tables: cyclic)
   assert faction_level.level(levels: walked, from: 167, to: 171) == 10
   assert faction_level.level(levels: walked, from: 167, to: 170) == 0
+}
+
+pub fn reputation_to_level_follows_the_client_ladder_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // ReputationToLevel `0x1407a2a00`: 32000 and above is 10, 16000 is 9, 8000 is 8, 4000 is 7 and
+  // 2000 is 6 (each from its bound up); above -2000 is 5, above -4000 is 4, above -8000 is 3,
+  // above -16000 is 2, above -32000 is 1 and anything else 0 (a bound itself belongs below).
+  let rows = [
+    #(32_000.0, 10),
+    #(31_999.0, 9),
+    #(16_000.0, 9),
+    #(8000.0, 8),
+    #(4000.0, 7),
+    #(2000.0, 6),
+    #(1999.0, 5),
+    #(0.0, 5),
+    #(-1999.0, 5),
+    #(-2000.0, 4),
+    #(-3999.0, 4),
+    #(-4000.0, 3),
+    #(-8000.0, 2),
+    #(-16_000.0, 1),
+    #(-32_000.0, 0),
+  ]
+  list.each(rows, fn(row) {
+    let #(reputation, level) = row
+    assert faction_level.of_reputation(reputation:) == level
+      as {
+        "a reputation of " <> float.to_string(reputation) <> " makes the level"
+      }
+  })
+}
+
+pub fn a_held_standing_comes_before_any_relationship_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let levels = faction_level.of(tables: character_tables.shared())
+  let holding = fn(standings: List(#(Int, Float))) {
+    let held = dict.from_list(standings)
+    fn(faction) { dict.get(held, faction) }
+  }
+  let level_with = fn(standings, from, to) {
+    faction_level.level_with(levels:, held: holding(standings), from:, to:)
+  }
+  // Faction2Relationship 1207 gives Exile (167) level 10 toward 438; a held standing of -5000
+  // over 438 is level 3 and wins.
+  assert level_with([], 167, 438) == 10
+  assert level_with([#(438, -5000.0)], 167, 438) == 3
+    as "a held standing of -5000 over 438 is level 3, not the relationship 1207's 10"
+  // 609 has parent 971: a standing of 3000 held over 971 only counts for 609 when 609 has
+  // none (level 6), and the relationship 1839 (level 0, 609 and 167) is not read.
+  assert level_with([], 167, 609) == 0
+  assert level_with([#(971, 3000.0)], 167, 609) == 6
+  // 609's own standing wins over its parent's, whichever is higher.
+  assert level_with([#(609, -3000.0), #(971, 3000.0)], 167, 609) == 4
+  assert level_with([#(609, 3000.0), #(971, -3000.0)], 167, 609) == 6
+  // A standing held over a faction that is not the other's lineage changes nothing: not the
+  // player's own faction, not a faction the other is a parent of, not a faction of another
+  // lineage.
+  assert level_with([#(167, 9000.0), #(648, 9000.0), #(165, 9000.0)], 167, 438)
+    == 10
+  assert level_with([#(609, 9000.0)], 167, 971)
+    == faction_level.level(levels:, from: 167, to: 971)
+  // With no standing held, the answer is `level`, for each pair.
+  list.each([167, 166], fn(from) {
+    list.each([438, 609, 648, 971, 165, 999_999, 167], fn(to) {
+      assert level_with([], from, to)
+        == faction_level.level(levels:, from:, to:)
+        as "a player with no standing is read as the relationships read it"
+    })
+  })
 }

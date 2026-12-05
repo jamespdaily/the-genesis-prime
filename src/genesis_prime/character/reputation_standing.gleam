@@ -94,6 +94,15 @@ pub fn standing(
   result.unwrap(dict.get(standings.values, faction2_id), start_value)
 }
 
+/// The standing the character holds with a faction, only when one was saved or gained: never
+/// the start value (the client's lookup holds only what 0x25E sent).
+pub fn held(
+  standings standings: Standings,
+  faction2_id faction2_id: Int,
+) -> Result(Float, Nil) {
+  dict.get(standings.values, faction2_id)
+}
+
 /// The reputation a turn-in gives: the quest's type 2 rows among `given`, then its Quest2
 /// columns, added by faction, each faction's standing after the gain taken from `standings`.
 pub fn rewarded(
