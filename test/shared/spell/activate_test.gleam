@@ -143,6 +143,55 @@ pub fn activate_spell_with_a_ravel_signal_aimed_at_the_target_is_planned_test() 
     as "Spell4 85452, the tutorial mine's activate spell, is planned: its rows are a RavelSignal aimed at the primary target (targetFlags 2) and a SetBusy (effectType 107), and nothing else strikes"
 }
 
+/// Spell4 8566, the bind spell (`spell4.8566`), holds two rows: Spell4Effects 48901, an Activate
+/// row aimed at the target, and 22123, a UnitPropertyModifier of the caster's property 100 for
+/// 2600 ms, whose dataBits01 2 and zero value no reader of the client settles.
+pub fn the_bind_spell_leaves_out_its_listed_caster_row_by_its_id_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let activations = activate.activations(tables: fixture_tables.shared())
+  let assert Ok(Planned(spell:, effects:, dropped:, ..)) =
+    activate.planned_of(activations:, spell4_id: 8566)
+    as "Spell4 8566, the bind spell, is planned"
+  assert effects
+    == [
+      ActivateEffect(
+        effect_id: Spell4EffectsId(48_901),
+        delay_ms: 0,
+        phase_flags: 1,
+      ),
+    ]
+    as "Spell4Effects 48901 is its one Activate row, delay 0, phase flag 1"
+  assert list.map(dropped.left_out, fn(row) { row.effect_id })
+    == [Spell4EffectsId(22_123)]
+    as "Spell4Effects 22123 is the one row the plan leaves out, named by its id"
+  assert list.all(dropped.left_out, fn(row) { row.why != "" })
+    as "the left-out row says why in words"
+  assert list.map(spell.effects, fn(effect) { effect.effect_id }) == []
+    as "the spell's own plan holds no effect of that row, so no go applies it"
+}
+
+/// An effect row of the bind spell that no list names is the plan's to read: a copy of
+/// Spell4Effects 22123 with another id is a second caster row of Spell4 8566.
+pub fn another_caster_row_of_the_bind_spell_stays_in_its_plan_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 22_123,
+    id: 9_990_001,
+    with: [],
+  )
+  let activations = activate.activations(tables:)
+  let assert Ok(Planned(spell:, dropped:, ..)) =
+    activate.planned_of(activations:, spell4_id: 8566)
+    as "Spell4 8566 with a second caster row is planned"
+  assert list.map(dropped.left_out, fn(row) { row.effect_id })
+    == [Spell4EffectsId(22_123)]
+    as "only the listed id is left out"
+  assert list.map(spell.effects, fn(effect) { effect.effect_id })
+    == [Spell4EffectsId(9_990_001)]
+    as "the other caster row stays in the spell's plan, where a go applies it"
+}
+
 pub fn activate_spell_with_an_unread_target_effect_is_planned_test() -> Nil {
   use <- owned_test.run(10_000)
   let activations = activate.activations(tables: fixture_tables.shared())

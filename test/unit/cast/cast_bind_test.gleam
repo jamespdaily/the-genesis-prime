@@ -34,6 +34,7 @@ import genesis_prime/shared/spell/activate
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import gleam/list
+import gleam/string
 import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -101,11 +102,32 @@ fn pressed(
   target target: activate.Target,
   at ms: Int,
 ) -> Result(#(State, List(Effect)), cast_state.Refusal) {
+  pressed_on(
+    activations: activate.activations(tables: fixture_tables.shared()),
+    state:,
+    caster:,
+    client_cast_id:,
+    unit_id:,
+    target:,
+    at: ms,
+  )
+}
+
+/// The same press on the plans of these activations.
+fn pressed_on(
+  activations activations: activate.Activations,
+  state state: State,
+  caster caster: cast_state.Caster,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  target target: activate.Target,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.Refusal) {
   cast.bind(
     cast: state,
     press: CastBindPoint(client_cast_id:, target_unit_id: unit_id),
     caster:,
-    activations: activate.activations(tables: fixture_tables.shared()),
+    activations:,
     target_of: sees_only(target:),
     caster_radius:,
     now: support.at(ms:),
@@ -437,4 +459,81 @@ pub fn the_yes_answer_binds_and_a_refusal_does_not_test() -> Nil {
   assert bound(effects: cancelled) == []
     && support.ids(frames: support.writes(effects: cancelled)) == [0x07FE]
     as "a cancel after the window's 60000 ms ends the cast with its finish and binds nothing"
+}
+
+/// Spell4 8566's second row, Spell4Effects 22123, is left out by its id (`spell4.8566`), and
+/// the cast says so in a log line, once for the spell.
+pub fn the_bind_cast_logs_its_left_out_row_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let target = standing_east(exile_terminal, east: 1.0)
+  let #(live, started) =
+    pressed_ok(
+      state: cast_state.new(),
+      caster: exile(),
+      client_cast_id: clients_cast_id,
+      target:,
+      at: 1000,
+    )
+  let assert [#(level, text)] = support.logs(effects: started)
+    as "the start of the bind cast logs the row it leaves out, in one line"
+  assert level == LogWarning as "which is a warning"
+  assert string.contains(text, "22123") && string.contains(text, "8566")
+    as "the line names Spell4Effects 22123 and Spell4 8566"
+  // The cast ends and a second press of the spell logs nothing more.
+  let #(finished, _) =
+    answered(
+      state: live,
+      cast_id: support.pressed_id(effects: started),
+      result: interaction_result.Succeeded,
+      at: 3000,
+    )
+  let #(_, again) =
+    pressed_ok(
+      state: finished,
+      caster: exile(),
+      client_cast_id: clients_cast_id + 1,
+      target:,
+      at: 4000,
+    )
+  assert support.ids(frames: support.writes(effects: again)) == [0x07FD]
+    as "the second press starts a cast"
+  assert support.logs(effects: again) == []
+    as "the row is logged once for the spell"
+}
+
+/// A second caster row of Spell4 8566 (a copy of Spell4Effects 22123 under another id) is
+/// not cleared with the listed one: the yes applies it, as any cast's go applies its rows.
+pub fn another_caster_row_of_the_bind_spell_is_applied_at_the_yes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 22_123,
+    id: 9_990_001,
+    with: [],
+  )
+  let target = standing_east(exile_terminal, east: 1.0)
+  let assert Ok(#(live, started)) =
+    pressed_on(
+      activations: activate.activations(tables:),
+      state: cast_state.new(),
+      caster: exile(),
+      client_cast_id: clients_cast_id,
+      unit_id: its_unit,
+      target:,
+      at: 1000,
+    )
+    as "a 0x98 that fits the message is answered"
+  let id = support.pressed_id(effects: started)
+  let #(_, yes) =
+    answered(
+      state: live,
+      cast_id: id,
+      result: interaction_result.Succeeded,
+      at: 1200,
+    )
+  assert list.map(support.property_starts(effects: yes), fn(start) { start.0 })
+    == [support.source_of(cast_id: id, effect_id: 9_990_001)]
+    as "the added row starts its property modifier at the go, and the listed row 22123 starts none"
+  assert bound(effects: yes) == [6]
+    as "the yes still binds the terminal's point"
 }

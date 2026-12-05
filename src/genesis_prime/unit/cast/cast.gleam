@@ -792,7 +792,12 @@ fn item_on_user(
           spell:,
           role:,
           primary_target: caster.unit_id,
-          dropped: activate.Dropped(signals: [], despawns: [], unit_states: []),
+          dropped: activate.Dropped(
+            signals: [],
+            despawns: [],
+            unit_states: [],
+            left_out: [],
+          ),
           paid:,
         )),
       )

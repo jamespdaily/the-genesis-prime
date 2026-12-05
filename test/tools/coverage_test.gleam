@@ -1941,16 +1941,44 @@ fn terminal_row(number number: Int, creature_id creature_id: Int) -> spawn.Row {
   spawn.Row(..spawn_support.beast_row(number:), entity_type: 19, creature_id:)
 }
 
+/// Spell4 8566, the bind spell, holds Spell4Effects 22123, which its cast leaves out
+/// (`spell4.8566`): the coverage run lists the row after the other gaps, in plain words.
+pub fn the_coverage_run_lists_the_bind_spells_left_out_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let lines =
+    coverage.bind_creature_lines(tables: fixture_tables.shared(), rows: [
+      terminal_row(number: 1, creature_id: 10_483),
+    ])
+  let #(_, left_out) =
+    list.partition(lines, fn(line) {
+      !string.starts_with(line, "left out of an activate cast: ")
+    })
+  let assert [line] = left_out
+    as "the run lists the one row the activate cast leaves out"
+  assert string.starts_with(
+    line,
+    "left out of an activate cast: Spell4Effects 22123, ",
+  )
+    as "the line names the row by its Spell4Effects id"
+  assert string.contains(line, "dataBits01")
+    as "and says why: no reader of the client settles what its dataBits01 does"
+  assert !string.contains(line, "#") as "the line names no issue"
+}
+
 pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   // The fixture's four Transmat Terminals (Creature2 10483, 10817, 22411 and 26294), three
   // of them with a spawn row.
-  assert coverage.bind_creature_lines(tables: fixture_tables.shared(), rows: [
-      terminal_row(number: 1, creature_id: 10_483),
-      terminal_row(number: 2, creature_id: 10_817),
-      terminal_row(number: 3, creature_id: 26_294),
-    ])
+  assert list.take(
+      coverage.bind_creature_lines(tables: fixture_tables.shared(), rows: [
+        terminal_row(number: 1, creature_id: 10_483),
+        terminal_row(number: 2, creature_id: 10_817),
+        terminal_row(number: 3, creature_id: 26_294),
+      ]),
+      3,
+    )
     == [
       "bind creatures: 4, of them 3 with a spawn (unit type 19) and 1 with no spawn",
       "no spawn: Creature2 22411 Transmat Terminal - Galeras - Tract 4 - Sky Reach Post (bind point 25)",

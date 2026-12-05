@@ -595,8 +595,18 @@ pub type Dropped {
     signals: List(Spell4EffectsId),
     despawns: List(Spell4EffectsId),
     unit_states: List(Spell4EffectsId),
+    left_out: List(LeftOut),
   )
 }
+
+/// A row of an activate spell that the activate cast leaves out by its Spell4Effects id
+/// although it reaches the caster, with the reason in plain words.
+pub type LeftOut {
+  LeftOut(effect_id: Spell4EffectsId, why: String)
+}
+
+/// The rows the activate cast leaves out by their ids.
+pub const left_out_rows: List(LeftOut) = []
 
 /// Whether a row's effect reaches a unit past the caster: its aim names the primary target or
 /// the area, or its flags are one no aim reads (which a row of a kind the plan reads then
@@ -693,6 +703,7 @@ fn activate_rows_of(
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
           }),
+          left_out: [],
         ),
       ))
   }
