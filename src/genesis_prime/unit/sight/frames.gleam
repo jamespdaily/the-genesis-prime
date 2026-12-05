@@ -84,6 +84,7 @@ import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/int
@@ -572,6 +573,33 @@ pub fn path_frame(
       }
     }
   }
+}
+
+/// The 0x638 of each creature the picture shows on a path that moves, written again from where the creature is at
+/// `now_ms` (`creature_path.rest_of`), in unit id order: the frames a player's client takes at its first terrain-ready
+/// report, so each walk starts where the server holds the creature then and not where the held frames of the entry
+/// started it. No frame for a creature that stands, has landed or has arrived, nor for a player or an object.
+pub fn moving_creatures_framed(
+  entered entered: unit_state.State,
+  now_ms now_ms: Int,
+) -> List(Frame) {
+  shown.in_unit_order(picture: entered.shown)
+  |> list.filter_map(fn(entry) {
+    let #(unit_id, picture) = entry
+    case picture {
+      shown.ShownCreature(path:, face:, ..) ->
+        path_frame(
+          entered:,
+          unit_id:,
+          path: creature_path.rest_of(path:, now_ms:),
+          face:,
+          now_ms:,
+          replaces_route: False,
+        )
+        |> option.to_result(Nil)
+      shown.ShownPlayer(..) | shown.ShownObject(..) -> Error(Nil)
+    }
+  })
 }
 
 /// 0x638 for a creature that walks its route (`creature_path.Routed`): kind 0, the connection's own time `now_ms`
