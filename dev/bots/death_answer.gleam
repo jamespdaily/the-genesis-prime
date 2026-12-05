@@ -8,9 +8,10 @@
 //// cooldown. The forced-release countdown is a display, never a gate.
 ////
 //// The bot's order is its own choice, not the game's: Wake Here when it is offered, Holocrypt
-//// only when it is not. The Wake Here cost is not weighed: the server offers it with no cost
-//// (`death.server_choices`), and a cost above the bot's credits would be a gap to measure
-//// when a server offers one.
+//// only when it is not. Wake Here with a cost above 0 counts as not offered: the client enables
+//// it only when the player's credits cover the cost, and no currency is sent to the client, so
+//// the button stays disabled and a choice for it is one the client would not send
+//// (`death.window`). The server offers it with no cost (`death.server_choices`).
 
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import gleam/int
@@ -36,8 +37,9 @@ pub fn answer(
   offer offer: ResurrectionWindow,
   waited_ms waited_ms: Int,
 ) -> Answer {
-  let offered = fn(flag) { int.bitwise_and(offer.choices, flag) != 0 }
-  let gated_by = case offered(wake_here), offered(holocrypt) {
+  let in_the_byte = fn(flag) { int.bitwise_and(offer.choices, flag) != 0 }
+  let wake_here_enabled = in_the_byte(wake_here) && offer.wake_here_cost == 0
+  let gated_by = case wake_here_enabled, in_the_byte(holocrypt) {
     True, _ ->
       Ok(#(
         wake_here,

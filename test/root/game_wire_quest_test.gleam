@@ -599,11 +599,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         }
     })
   })
-  // The bot answers its own death (the server's offer, `death_answer`). In the baseline at
-  // `d7325947f` the Exile rows of the Warrior, ESPer, Spellslinger, Stalker and Medic stopped
-  // at level 3 with 1 quest finished after the landing, their unit dead to a level-3 creature;
-  // now no row stops on its death, and each of the five finishes more than 1 quest after the
-  // landing or ends with the stop of a unit that died three times on one quest.
+  // A bot whose unit dies answers the server's offer (`death_answer`): no row stops with its
+  // unit dead and no choice sent, and each of the five rows below, whose unit dies to a
+  // level-3 creature, finishes more than 1 quest after the landing or ends with the stop of
+  // a unit that died three times on one quest.
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)
@@ -622,7 +621,7 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     }
   }
   list.each(measured, fn(row) {
-    assert !stopped_with(row, "the bot does not handle its death")
+    assert !stopped_with(row, "the bot's unit was dead")
       as { row.key <> " stops on its own death: " <> string.inspect(row.ended) }
   })
   list.each(death_rows, fn(key) {

@@ -749,6 +749,22 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
   )
 }
 
+/// The frames after the last 0x88c that marks the unit dead, or all of them when none does:
+/// what the server wrote after that death, as the 0x636 that gives the ghost control
+/// (opcode.0x88c, opcode.0x636).
+pub fn after_death_of(
+  frames frames: List(Frame),
+  unit unit: Int,
+) -> List(Frame) {
+  list.fold(frames, [], fn(after, frame) {
+    case list.contains(deaths_in(frames: [frame]), #(unit, True)) {
+      True -> []
+      False -> [frame, ..after]
+    }
+  })
+  |> list.reverse
+}
+
 /// The units each 0x88c among the frames marks dead, in order: the dead ones of
 /// `deaths_in` (opcode.0x88c).
 pub fn dead_in(frames frames: List(Frame)) -> List(Int) {
@@ -935,19 +951,18 @@ pub fn move_to(
 
 /// Chooses how the dead player comes back as the client's Death window does (opcode.0x15a):
 /// the player's own unit id, not the ghost's, the choice number and the value 0 the window
-/// always sends. A value the message cannot hold is the caller's, so nothing is sent.
+/// always sends. The choice is the window's own, 1 or 2; a value the message cannot hold ends
+/// the process.
 pub fn choose_resurrection(
   game game: Game,
   unit_id unit_id: Int,
   choice choice: Int,
-) -> Result(Nil, bit_stream.EncodeError) {
-  use body <- result.map(
-    choose_resurrection.encode(ChooseResurrection(
-      unit_id:,
-      choice:,
-      caster_unit_id: 0,
-    )),
-  )
+) -> Nil {
+  let body =
+    bit_stream.must(
+      ChooseResurrection(unit_id:, choice:, caster_unit_id: 0),
+      choose_resurrection.encode,
+    )
   send_world(game:, message_id: choose_resurrection.message_id, body:)
 }
 

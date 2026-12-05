@@ -1263,7 +1263,7 @@ pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_
       killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
     ),
     tutorial_bot.NoChoiceOffered(choices: 4),
-    tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frames: 2),
+    tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 2),
     tutorial_bot.PressRefused(client_cast_id: 3, results: [14]),
     tutorial_bot.NoFightingAbility(error: fight_plan.NoKiller(bag: [#(0, 1)])),
     tutorial_bot.QuestGranted(quest_id: 10_521),
@@ -2132,7 +2132,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
       results: [57],
       killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
     ))
-    == "press 3 refused with result 57, the bot's unit was dead (the bot does not handle its death), last struck by unit 584 of Creature2 51126"
+    == "press 3 refused with result 57, the bot's unit was dead and the bot sent no choice for it, last struck by unit 584 of Creature2 51126"
   assert string.ends_with(
     tutorial_bot.describe(stop: tutorial_bot.PressRefusedDead(
       client_cast_id: 3,
@@ -2877,12 +2877,12 @@ pub fn a_refusal_of_the_choice_stops_the_bot_with_the_servers_answer_test() -> N
   let assert Ok(played) = run.ended
     as "a refused choice ends the run in a stop, not in a failure"
   assert played.stopped
-    == Some(tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frames: 0))
+    == Some(tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 0))
     as "the stop names the choice, the offered byte and what the server wrote after it"
   assert tutorial_bot.describe(stop: tutorial_bot.ChoiceRefused(
       choice: 1,
       offered: 3,
-      frames: 0,
+      frame_count: 0,
     ))
     == "the bot chose 1 of the offered byte 3 and its unit stayed dead: the server wrote 0 frames after the choice and none marked the unit alive"
   assert list.length(choices_sent(run:)) == 1
