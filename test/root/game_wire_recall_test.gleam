@@ -185,13 +185,29 @@ pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
         time:,
         game:,
         have: bound.have,
-        what: "the recall cast's start",
+        what: "the recall cast's answer",
         found: fn(frames) { cast_support.cast_lines(frames:) != [] },
       )
-    assert list.any(cast_support.cast_lines(frames: started), fn(line) {
-      string.starts_with(line, "started k1 8568 root 8568 parent 0")
-    })
-      as "the press casts Spell4 8568, the Recall Ability item's tier 1 spell, on either wire form"
+    case wire {
+      // A held key is answered by the server's own cast id and the cast's 0x07FF, with no
+      // 0x07FD (`cast.hold_answer`), and the 0x07FF names the spell the press cast.
+      KeyDownThenUp -> {
+        assert list.any(cast_support.cast_lines(frames: started), fn(line) {
+          string.starts_with(line, "started k1 8568 root 8568 parent 0")
+        })
+          as "opcode.0x4db: the press casts Spell4 8568, the Recall Ability item's tier 1 spell"
+      }
+      // A 0x009A is answered by one 0x07FD under the client's own cast id; the spell is not
+      // in it, so that the cast is Spell4 8568 shows in the 10000 ms it runs before the
+      // teleport.
+      OnePress -> {
+        let assert [confirmed] =
+          bot_frames.decoded(started, 0x07FD, spell_cast_confirmed.decode)
+          as "opcode.0x9a: one 0x07FD answers the press"
+        assert confirmed.client_cast_id == frame_cast_id
+          as "opcode.0x9a: it answers under the client's own cast id"
+      }
+    }
     lands_at_the_terminal(time:, game:, have:, started:)
     game_client.close(game:)
     login_support.stop(bound.started)

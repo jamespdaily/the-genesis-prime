@@ -117,6 +117,7 @@ fn start(
     saved_health: None,
     moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
+    bind_held: False,
     bars: entered.copies.bars,
     quests: entered.copies.quests,
     items: entered.copies.items,

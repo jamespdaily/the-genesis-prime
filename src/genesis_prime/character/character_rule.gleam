@@ -3016,10 +3016,14 @@ fn bind_answered(
 ) -> #(State, List(Out)) {
   let named = "the bind point " <> int.to_string(bind_point_id)
   case answer {
-    store.BindSaved ->
-      writing(state: State(..state, bind_point_id:), frames: [
-        character_frame.bind_point_frame(bind_point_id:),
-      ])
+    store.BindSaved -> {
+      let #(state, written) =
+        writing(state: State(..state, bind_point_id:), frames: [
+          character_frame.bind_point_frame(bind_point_id:),
+          ability_book_frame.recall_item_repeated(),
+        ])
+      #(state, [ToUnit(unit_message.BindHeld(from: state.address)), ..written])
+    }
     store.BindNotHeld -> #(state, [
       Log(
         level: LogWarning,

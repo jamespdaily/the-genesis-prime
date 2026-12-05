@@ -25,7 +25,7 @@ import genesis_prime/character/character_ask.{
   Answered, Binding, EndedBeforeAnswer, StoppedWaiting,
 }
 import genesis_prime/character/character_rule.{
-  type Out, Ask, Ends, Log, StopsWaiting,
+  type Out, Ask, Ends, Log, StopsWaiting, ToUnit,
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/spell_update.{SpellUpdate}
@@ -35,6 +35,7 @@ import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   BindNotHeld, BindRefused, BindSaved, ForBind,
 }
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
@@ -132,8 +133,11 @@ pub fn a_bind_asks_the_store_then_tells_the_client_test() -> Nil {
         _ -> True
       }
     })
-    == []
-    as "nothing else follows the frame"
+    == [ToUnit(unit_message.BindHeld(from: state.address))]
+    as "the unit is told the character holds a bind point, and nothing else follows the frames"
+  assert list.first(told)
+    == Ok(ToUnit(unit_message.BindHeld(from: state.address)))
+    as "the unit holds the bind point before the client can press the Recall item (the tell goes before the frames)"
   let unchanged = fn(outcome, others) {
     let #(after, outs) = answers(outcome)
     assert after.bind_point_id == 0 as "the id is not taken"

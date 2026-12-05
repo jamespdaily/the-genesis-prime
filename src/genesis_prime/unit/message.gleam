@@ -75,6 +75,9 @@ pub type CharacterMessage {
   /// sends it again after 100 ms (`departures`), the player dead or alive for an `Ordered` move,
   /// alive only for a `Landing`. A second one replaces the first.
   DepartureHeld(from: CharacterAddress, move: character_message.Move)
+  /// The character saved a bind point: the unit holds one from now on, so a press of the Recall
+  /// Ability item casts (`UnitStart.bind_held` says it at the start).
+  BindHeld(from: CharacterAddress)
   /// A development command placed the player at `place` in its world: the unit's current cast
   /// stops as the client's 0x83c stops it, then the unit is placed (the placement's frames and
   /// tells).

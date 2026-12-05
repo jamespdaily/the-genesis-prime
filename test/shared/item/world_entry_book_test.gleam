@@ -25,7 +25,7 @@ import shared/spell/ability_book_support as support
 import support/fixture_tables
 import tools/owned_test
 
-/// A class's level-1 abilities and innate, and the bases after the innate at a level.
+/// A class's level-1 abilities and innate, and the bases after the Recall Ability item at a level.
 type Case {
   Case(
     class_id: Int,
@@ -55,7 +55,12 @@ pub fn entry_at_a_level_sends_a_0x0111_per_bag_slot_in_bag_order_and_one_0x01a0_
   list.each(cases(), fn(case_) {
     let #(frames, _) =
       world_entry_support.entering(class_id: case_.class_id, level: case_.level)
-    let bag = list.flatten([case_.level_one, [case_.innate], case_.later])
+    let bag =
+      list.flatten([
+        case_.level_one,
+        [case_.innate, recall_item],
+        case_.later,
+      ])
     assert support.added_in(frames:)
       == list.index_map(bag, fn(base, bag_index) {
         support.Added(
@@ -106,7 +111,7 @@ pub fn the_bag_a_rejoin_sends_is_the_one_the_session_holds_test() -> Nil {
   let #(entry_frames, _) = world_entry_support.entering(class_id: 4, level: 4)
   assert support.added_in(frames: rejoin_frames)
     == support.added_in(frames: entry_frames)
-    as "the rejoin's location-4 items are the entry of a Medic at level 4, Fissure's base 26038 at slot 4"
+    as "the rejoin's location-4 items are the entry of a Medic at level 4, Fissure's base 26038 at slot 5"
 }
 
 /// Spell4Base 7575, the Recall Ability item.

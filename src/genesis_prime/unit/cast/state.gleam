@@ -954,8 +954,10 @@ pub type PressedFrom {
   /// passed-in value at that level (genesis_prime/unit/spell/passed_in_value), which the cast's
   /// heals and absorbs read in place of the player's own.
   Item(item_level: Int, passed_in: Float)
-  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`): its last go raises
-  /// `Recalled` with the action, and the cast counts no objective.
+  /// A press of one of the Stuck window's recall buttons (`opcode.0x831`), or of the Recall
+  /// frame's button, which presses the Recall Ability item's bag slot and recalls to the bind
+  /// point (`RecallBind`): its last go raises `Recalled` with the action, and the cast counts
+  /// no objective.
   Recall(action: RecallAction)
 }
 

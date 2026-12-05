@@ -9,7 +9,8 @@
 //// - `0x1403bb040`: the client's own availability check asks the rows of the player's
 ////   class for `characterLevel` at or below the unit's level, with the prerequisite passed.
 //// - The innate sits at the index the three level-1 abilities number (3): Class
-////   `spell4IdInnateAbilityActive00` (Warrior 30828, Medic 46615, Spellslinger 31213).
+////   `spell4IdInnateAbilityActive00` (Warrior 30828, Medic 46615, Spellslinger 31213); the
+////   Recall Ability item is at index 4, so a rise's abilities follow it.
 //// - `0x1405c9900`: the Recall frame's button walks the bag from index 0 for the first item of
 ////   Spell4Base 7575, so the bag of every character holds it; the client holds no rule for who
 ////   gets it, and every character gets it (guess: the server's own choice).
@@ -31,15 +32,20 @@ import support/planted_table.{Integer}
 import tools/owned_test
 import unitest
 
-/// A class, its innate's Spell4Base, and the abilities after the innate at the levels the
-/// committed rows hold: (level, the bases the bag holds after the innate).
+/// A class, its innate's Spell4Base, and the abilities after the Recall Ability item at the
+/// levels the committed rows hold: (level, the bases the bag holds after the item).
 type Case {
-  Case(class_id: Int, level: Int, after_the_innate: List(Int), why: String)
+  Case(class_id: Int, level: Int, after_the_item: List(Int), why: String)
 }
 
 fn cases() -> List(Case) {
   [
-    Case(1, 1, [], "level 1 holds the level-1 abilities and the innate only"),
+    Case(
+      1,
+      1,
+      [],
+      "level 1 holds the level-1 abilities, the innate and the Recall Ability item only",
+    ),
     Case(1, 3, [], "no row of any class falls in levels 2 and 3"),
     Case(1, 4, [18_359], "SpellLevel 921 is at level 4"),
     Case(
@@ -88,9 +94,9 @@ pub fn the_bag_at_a_level_is_the_bar_the_innate_then_the_rows_up_to_the_level_te
     let set = support.loadout_of(tables:, class_id: case_.class_id)
     let bag = values(bases: ability_book.bag(loadout: set, level: case_.level))
     assert list.drop(bag, 3)
-      == [innate_of(class_id: case_.class_id), ..case_.after_the_innate]
+      == [innate_of(class_id: case_.class_id), 7575, ..case_.after_the_item]
       as case_.why
-    assert list.length(bag) == 4 + list.length(case_.after_the_innate)
+    assert list.length(bag) == 5 + list.length(case_.after_the_item)
       as case_.why
   })
 }
@@ -109,8 +115,8 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
   let set = support.loadout_of(tables:, class_id: 1)
   assert values(bases: ability_book.bag(loadout: set, level: 50))
     == [
-      18_309, 37_968, 38_017, 30_828, 18_359, 19_778, 37_245, 39_339, 18_578,
-      23_169, 18_547, 30_896,
+      18_309, 37_968, 38_017, 30_828, 7575, 18_359, 19_778, 37_245, 39_339,
+      18_578, 23_169, 18_547, 30_896,
     ]
     as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row with a prerequisite; the fixture's SpellLevel 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
   assert values(bases: ability_book.granted(
@@ -121,7 +127,7 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
     == [18_359]
     as "the rise to level 4 grants 921 only: the planted row is at level 4 but has a prerequisite, and 934 is at level 5, above the level"
   assert values(bases: ability_book.bag(loadout: set, level: 4))
-    == [18_309, 37_968, 38_017, 30_828, 18_359]
+    == [18_309, 37_968, 38_017, 30_828, 7575, 18_359]
     as "a Warrior at level 4 holds no ability of level 5 or above (0x1403bb040 gates a row by its characterLevel)"
 }
 
@@ -168,18 +174,19 @@ pub fn the_bag_at_a_higher_level_is_the_bag_at_a_lower_one_plus_what_the_rise_gr
   })
 }
 
-pub fn a_character_of_any_class_at_level_50_holds_28_bag_entries_test() -> Nil {
+pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // SpellLevel.spell4Id.no_prerequisite: each class has 3 rows at level 1 and 24 above it,
-  // none naming the class's innate base, and no two sharing a base.
+  // none naming the class's innate base, and no two sharing a base; the bag adds the Recall
+  // Ability item (Spell4Base 7575, `0x1405c9900`).
   list.each([1, 2, 3, 4, 5, 7], fn(class_id) {
     let held = support.loadout_of(tables:, class_id:)
     let bag = values(bases: ability_book.bag(loadout: held, level: 50))
-    assert list.length(bag) == 28
-      as "3 level-1 abilities, the innate, and 24 abilities above level 1"
-    assert list.length(list.unique(bag)) == 28
+    assert list.length(bag) == 29
+      as "3 level-1 abilities, the innate, the Recall Ability item, and 24 abilities above level 1"
+    assert list.length(list.unique(bag)) == 29
       as "no two bag items share a base, which the client finds the spell by (0x14077dfa0)"
     assert option.map(held.innate, fn(innate) { innate.active_base.value })
       == option.from_result(list.first(list.drop(bag, 3)))
