@@ -442,6 +442,8 @@ fn intended(
       connection_casting.cast_message(entered: state, rules:, now:, asked: cast)
     intent_unit.Activating(press:) ->
       connection_casting.activate_message(entered: state, rules:, now:, press:)
+    intent_unit.Binding(press:) ->
+      connection_casting.bind_message(entered: state, rules:, now:, press:)
     intent_unit.ShortcutPressed(press:) ->
       connection_casting.shortcut_message(entered: state, rules:, now:, press:)
     intent_unit.UnitActivated(activation:) ->

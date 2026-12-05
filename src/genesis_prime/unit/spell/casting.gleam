@@ -77,6 +77,7 @@
 ////   frames it takes and everything else), and the casts it ends are written after what
 ////   the input wrote itself.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -116,6 +117,7 @@ import genesis_prime/unit/spell/item_spend as connection_item_spend
 import genesis_prime/unit/spell/item_use
 
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
@@ -213,19 +215,51 @@ pub fn activate_message(
   now now: Now,
   press press: CastActivate,
 ) -> #(unit_state.State, List(Out)) {
-  let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(rules:, now:, entered:)
-  case
+  pressed(entered:, rules:, now:, decide: fn(world_cast) {
     cast.activate(
       cast: entered.cast,
       press:,
-      caster:,
+      caster: world_cast.caster,
       activations: unit_rules.activations(rules:),
-      target_of:,
-      caster_radius:,
+      target_of: world_cast.target_of,
+      caster_radius: world_cast.caster_radius,
       now:,
     )
-  {
+  })
+}
+
+/// The player's right-click of a Transmat Terminal, its 0x98, from inside 0x038C in the
+/// world: the cast rule decides it as it decides an activate press (`cast.bind`), and its
+/// last go raises the bind, which `effect_carried` sends to the character.
+pub fn bind_message(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  press press: CastBindPoint,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, rules:, now:, decide: fn(world_cast) {
+    cast.bind(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_rules.activations(rules:),
+      target_of: world_cast.target_of,
+      caster_radius: world_cast.caster_radius,
+      now:,
+    )
+  })
+}
+
+/// A press of a unit the cast rule `decide`s from the player's picture: its effects are
+/// carried out on the unit, and a refusal of the frame ends the connection.
+fn pressed(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  decide decide: fn(WorldCast) ->
+    Result(#(cast_state.State, List(cast_state.Effect)), cast_state.Refusal),
+) -> #(unit_state.State, List(Out)) {
+  case decide(world_cast(rules:, now:, entered:)) {
     Ok(#(updated, effects)) ->
       cast_effects(
         entered: with_cast(entered:, cast: updated),
@@ -1453,6 +1487,12 @@ fn effect_carried(
       tick_strike_begins(entered:, rules:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, rules:, now:, asked:)
+    cast_state.Bound(bind_point_id:) -> #(entered, [
+      out.ToCharacter(message: character_message.Bind(
+        from: entered.address,
+        bind_point_id:,
+      )),
+    ])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts

@@ -1,8 +1,9 @@
 //// A static object: a world database spawn of unit type 4 (Door), 8
 //// (Collectible), 10 (Simple), 11 (Platform), 12 (Mailbox), 13 (Turret), 14
-//// (InstancePortal) or 32 (SimpleCollidable), which the client draws from a
-//// Creature2 row and a display and places where its 0x262 says, and nothing
-//// more: it has no process, no fight and no use. The map owns these units
+//// (InstancePortal), 19 (BindPoint) or 32 (SimpleCollidable), which the client draws from a
+//// Creature2 row and a display and places where its 0x262 says: it has no process and no
+//// fight, and a player's click may cast at it (an activate cast, or for a type 19 unit a
+//// bind cast, genesis_prime/unit/cast/cast `bind`). The map owns these units
 //// (genesis_prime/map/map): it decides who sees each and tells the
 //// player's connection, which writes the 0x262 this module builds and the 0x355.
 ////
@@ -13,10 +14,10 @@
 ////
 //// - **Type data**, by the unit type's reader (`opcode.0x262.type_data`): types 8,
 ////   10, 11, 13 and 32 the Creature2 id and the spawn's quest checklist index, as
-////   a creature's (`0x140095fb0`, opcode.0x262.simple); types 4 and 12 the
+////   a creature's (`0x140095fb0`, opcode.0x262.simple); types 4, 12 and 19 the
 ////   Creature2 id alone (`0x140080d30`); type 14 the id and a time left of 0
 ////   (`0x140095ed0`, `opcode.0x262.portal_time`).
-//// - **Health and level:** types 4, 8, 10, 11, 12 and 14 send stat 0 and stat 10
+//// - **Health and level:** types 4, 8, 10, 11, 12, 14 and 19 send stat 0 and stat 10
 ////   only as the spawn records them, since the client never creates them dead
 ////   (`0x140457bc5`); types 13 and 32 send both always, as a creature's
 ////   (genesis_prime/shared/creature/spawn): the recorded stats, else the creature's
@@ -35,6 +36,9 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_bind_point.{
+  type UnitCreateBindPoint, UnitCreateBindPoint,
+}
 import genesis_prime/data/message/unit_create_door.{
   type UnitCreateDoor, UnitCreateDoor,
 }
@@ -60,7 +64,7 @@ import gleam/option.{type Option}
 import gleam/result
 
 /// The unit type of a static object, as message 0x262 numbers it
-/// (`0x140649e20`, `world_data.entity_type`): only these eight are static
+/// (`0x140649e20`, `world_data.entity_type`): only these nine are static
 /// objects, so no other type can be one.
 pub type UnitType {
   /// Type 4: a door, drawn from its Creature2 row alone.
@@ -77,6 +81,8 @@ pub type UnitType {
   Turret
   /// Type 14: an instance portal, drawn with a time left.
   InstancePortal
+  /// Type 19: a bind point, a Transmat Terminal, drawn from its Creature2 row alone.
+  BindPoint
   /// Type 32: drawn and solid, and created dead with health 0.
   SimpleCollidable
 }
@@ -129,10 +135,11 @@ pub type Health {
 
 /// The static object type of a row's entity type, the 0x262's unit type, or
 /// `Error(Nil)` for a type that is not one. Types 8, 10, 11, 13 and 32 are the
-/// generated `static_unit_type`'s; types 4 (Door), 12 (Mailbox) and 14
-/// (InstancePortal) are numbered by `opcode.0x262.type_data`, the reader table
-/// of message 0x262 (`0x140096fa0`), and are the constants the schema's
-/// `unit_create_door`, `unit_create_mailbox` and `unit_create_portal` write.
+/// generated `static_unit_type`'s; types 4 (Door), 12 (Mailbox), 14
+/// (InstancePortal) and 19 (BindPoint) are numbered by `opcode.0x262.type_data`, the reader
+/// table of message 0x262 (`0x140096fa0`), and are the constants the schema's
+/// `unit_create_door`, `unit_create_mailbox`, `unit_create_portal` and
+/// `unit_create_bind_point` write.
 pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
   case static_unit_type.from_value(entity_type) {
     static_unit_type.Collectible -> Ok(Collectible)
@@ -143,12 +150,13 @@ pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
     static_unit_type.Other(4) -> Ok(Door)
     static_unit_type.Other(12) -> Ok(Mailbox)
     static_unit_type.Other(14) -> Ok(InstancePortal)
+    static_unit_type.Other(19) -> Ok(BindPoint)
     static_unit_type.Other(_) -> Error(Nil)
   }
 }
 
-/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14 or 32. The numbers 4,
-/// 12 and 14 are those of `unit_type_of`, from `opcode.0x262.type_data`.
+/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
+/// 12, 14 and 19 are those of `unit_type_of`, from `opcode.0x262.type_data`.
 pub fn type_number(unit_type unit_type: UnitType) -> Int {
   case unit_type {
     Door -> 4
@@ -158,13 +166,14 @@ pub fn type_number(unit_type unit_type: UnitType) -> Int {
     Mailbox -> 12
     Turret -> static_unit_type.to_value(static_unit_type.Turret)
     InstancePortal -> 14
+    BindPoint -> 19
     SimpleCollidable ->
       static_unit_type.to_value(static_unit_type.SimpleCollidable)
   }
 }
 
 /// Message 0x262 for an object, in the form of its unit type's reader: types 4,
-/// 12 and 14 each have a message of their own, and the types that read a quest
+/// 12, 14 and 19 each have a message of their own, and the types that read a quest
 /// checklist index share one.
 pub type Created {
   /// Types 8, 10, 11, 13 and 32 (`0x140095fb0`).
@@ -175,6 +184,8 @@ pub type Created {
   CreatedMailbox(UnitCreateMailbox)
   /// Type 14 (`0x140095ed0`).
   CreatedPortal(UnitCreatePortal)
+  /// Type 19 (`0x140080d30`).
+  CreatedBindPoint(UnitCreateBindPoint)
 }
 
 /// The id of the unit a 0x262 creates.
@@ -184,6 +195,7 @@ pub fn unit_id(created created: Created) -> Int {
     CreatedDoor(message) -> message.unit_id
     CreatedMailbox(message) -> message.unit_id
     CreatedPortal(message) -> message.unit_id
+    CreatedBindPoint(message) -> message.unit_id
   }
 }
 
@@ -194,6 +206,7 @@ pub fn creature_id(created created: Created) -> Creature2Id {
     CreatedDoor(message) -> Creature2Id(message.creature_id)
     CreatedMailbox(message) -> Creature2Id(message.creature_id)
     CreatedPortal(message) -> Creature2Id(message.creature_id)
+    CreatedBindPoint(message) -> Creature2Id(message.creature_id)
   }
 }
 
@@ -202,7 +215,10 @@ pub fn creature_id(created created: Created) -> Creature2Id {
 pub fn checklist_index(created created: Created) -> Int {
   case created {
     CreatedWithChecklist(message) -> message.checklist_index
-    CreatedDoor(_) | CreatedMailbox(_) | CreatedPortal(_) -> 0
+    CreatedDoor(_)
+    | CreatedMailbox(_)
+    | CreatedPortal(_)
+    | CreatedBindPoint(_) -> 0
   }
 }
 
@@ -218,6 +234,7 @@ fn tail_of(created created: Created) -> UnitCreateTail {
     CreatedDoor(message) -> message.tail
     CreatedMailbox(message) -> message.tail
     CreatedPortal(message) -> message.tail
+    CreatedBindPoint(message) -> message.tail
   }
 }
 
@@ -305,6 +322,8 @@ pub fn create(
   case object.unit_type {
     Door -> CreatedDoor(UnitCreateDoor(unit_id:, creature_id:, tail:))
     Mailbox -> CreatedMailbox(UnitCreateMailbox(unit_id:, creature_id:, tail:))
+    BindPoint ->
+      CreatedBindPoint(UnitCreateBindPoint(unit_id:, creature_id:, tail:))
     InstancePortal ->
       CreatedPortal(UnitCreatePortal(
         unit_id:,

@@ -113,7 +113,13 @@ pub fn first_unplayed(
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   spell spell: spell_plan.Spell,
 ) -> Option(String) {
-  first_unplayed_leaving_out(tables:, sources:, place_of:, spell:, taught: set.new())
+  first_unplayed_leaving_out(
+    tables:,
+    sources:,
+    place_of:,
+    spell:,
+    taught: set.new(),
+  )
 }
 
 /// `first_unplayed` that leaves out the rows whose ids are `taught`: the type 38 rows of an item's

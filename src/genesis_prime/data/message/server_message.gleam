@@ -16,6 +16,7 @@ import genesis_prime/data/message/account_entitlements.{type AccountEntitlements
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
+import genesis_prime/data/message/bind_point.{type BindPoint}
 import genesis_prime/data/message/bit_stream.{type DecodeError}
 import genesis_prime/data/message/buyback_added.{type BuybackAdded}
 import genesis_prime/data/message/buyback_list.{type BuybackList}
@@ -123,6 +124,9 @@ import genesis_prime/data/message/spell_threshold_opened.{
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{type UnitCombatState}
+import genesis_prime/data/message/unit_create_bind_point.{
+  type UnitCreateBindPoint,
+}
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
@@ -220,6 +224,7 @@ pub type ServerMessage {
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
   UnitCreateMailbox(message: UnitCreateMailbox)
+  UnitCreateBindPoint(message: UnitCreateBindPoint)
   UnitCreatePortal(message: UnitCreatePortal)
   UnitCreateGhost(message: UnitCreateGhost)
   SpellCastRefused(message: SpellCastRefused)
@@ -264,6 +269,7 @@ pub type ServerMessage {
   CurrencyChanged(message: CurrencyChanged)
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
+  BindPoint(message: BindPoint)
   SchematicLearned(message: SchematicLearned)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
@@ -359,6 +365,14 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_bind_point.decode,
+          UnitCreateBindPoint,
+        )
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
@@ -553,6 +567,7 @@ pub fn decode(
     0x01A5 ->
       decoded(body, message_id, reputation_changed.decode, ReputationChanged)
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
+    0x016D -> decoded(body, message_id, bind_point.decode, BindPoint)
     0x085F ->
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
@@ -628,6 +643,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
+    UnitCreateBindPoint(..) -> "unit_create_bind_point"
     UnitCreatePortal(..) -> "unit_create_portal"
     UnitCreateGhost(..) -> "unit_create_ghost"
     SpellCastRefused(..) -> "spell_cast_refused"
@@ -672,6 +688,7 @@ pub fn name(message: ServerMessage) -> String {
     CurrencyChanged(..) -> "currency_changed"
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
+    BindPoint(..) -> "bind_point"
     SchematicLearned(..) -> "schematic_learned"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"

@@ -18,7 +18,7 @@
 ////   both player factions, `0x14045a950.faction_zero`), whose health
 ////   stat is not 0, and either whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   trainer, station, taxi, bind or portal link; a row with no stats is kept. The
+////   trainer, station, taxi or portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -36,10 +36,10 @@
 //// - **Creatures placed with a map object.** A NonPlayer row whose `active_prop_id`
 ////   is not 0 starts as any NonPlayer row does, with run speed 0 and its link in
 ////   `Spawn.world_object_id`, and never moves (`creature_unit_type.can_move`).
-//// - **Static objects.** A row of entity type 4, 8, 10, 11, 12, 13, 14 or 32 is a
+//// - **Static objects.** A row of entity type 4, 8, 10, 11, 12, 13, 14, 19 or 32 is a
 ////   static object (genesis_prime/shared/creature/static_object), checked as a
-////   NonPlayer row is and kept whatever its faction. Types 4, 8, 10, 11, 12 and
-////   14 carry the stats the row records and no other, since the client never
+////   NonPlayer row is and kept whatever its faction. Types 4, 8, 10, 11, 12, 14 and
+////   19 carry the stats the row records and no other, since the client never
 ////   creates them dead (`0x140457bc5`); types 13 and 32 take a creature's level
 ////   and health by the rule below, and one with health 0 is left out and counted,
 ////   since the client would create it dead (`0x140457bc5`, opcode.0x262.simple).
@@ -473,12 +473,17 @@ pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest and
   /// has no link to an objective.
   FriendlyToBoth
-  /// The creature's row has a trainer, station, taxi, bind or portal link and
+  /// The creature's row has a trainer, station, taxi or portal link and
   /// no quest.
   ServiceLink
   /// Health stat 0: the client creates the unit dead (`opcode.0x262.creature`).
   Dead
 }
+
+/// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
+/// whose own systems the server lacks.
+pub const service_link_gap =
+  "a creature with a trainer, station, taxi or portal link and no quest does not start: the service waits for its own system"
 
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
@@ -1410,7 +1415,7 @@ type Judged {
 }
 
 /// Whether the client would create the object dead: a type 13 or 32 object with
-/// health 0 (`0x140457bc5`: types 4, 8, 10, 11, 12 and 14 are in the set never
+/// health 0 (`0x140457bc5`: types 4, 8, 10, 11, 12, 14 and 19 are in the set never
 /// created dead, 13 and 32 are not, opcode.0x262.simple).
 fn created_dead(object: StaticObject) -> Bool {
   case object.unit_type {
@@ -1423,7 +1428,8 @@ fn created_dead(object: StaticObject) -> Bool {
     | static_object.Simple
     | static_object.Platform
     | static_object.Mailbox
-    | static_object.InstancePortal -> False
+    | static_object.InstancePortal
+    | static_object.BindPoint -> False
   }
 }
 
@@ -2279,8 +2285,9 @@ fn left_out_for(
 }
 
 /// Whether the creature trains a class or a tradeskill, is a tradeskill station,
-/// or links to a taxi, a bind point or an instance portal: the columns the client
-/// reads for a unit's services, which wait for their own systems.
+/// or links to a taxi or an instance portal: the columns the client reads for a unit's
+/// services, which wait for their own systems. A bind point is no service link: a
+/// Transmat Terminal is a unit of type 19 with its own cast (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
   list.any(
     [
@@ -2288,7 +2295,6 @@ fn has_service_link(row: Creature2) -> Bool {
       row.trade_skill_id_trainer,
       row.trade_skill_id_station,
       row.taxi_node_id,
-      row.bind_point_id,
       row.instance_portal_id,
     ],
     fn(column) { column != 0 },
@@ -2343,6 +2349,7 @@ pub const object_types = [
   static_object.Mailbox,
   static_object.Turret,
   static_object.InstancePortal,
+  static_object.BindPoint,
   static_object.SimpleCollidable,
 ]
 
@@ -2437,6 +2444,23 @@ fn coverage_of(judged: List(Judged)) -> List(WorldCoverage) {
   })
 }
 
+/// The place a row stands at: its world, area, position and facing (the row's three
+/// rotations as yaw, pitch and roll), or `Error(Nil)` for a world the client has no place in.
+pub fn row_place(row row: Row) -> Result(Place, Nil) {
+  start_place.place(
+    world_id: row.world_id,
+    world_zone_id: row.area_id,
+    x: row.x,
+    y: row.y,
+    z: row.z,
+    facing: start_place.Facing(
+      yaw: row.rotation_x,
+      pitch: row.rotation_y,
+      roll: row.rotation_z,
+    ),
+  )
+}
+
 /// What the client's checks of a row find, a NonPlayer row's or a static object
 /// row's: the creature's row and the place.
 type Drawn {
@@ -2457,18 +2481,7 @@ fn client_checks(
     return: Error(InNoWorld(world_id: row.world_id)),
   )
   use place <- result.try(
-    start_place.place(
-      world_id: row.world_id,
-      world_zone_id: row.area_id,
-      x: row.x,
-      y: row.y,
-      z: row.z,
-      facing: start_place.Facing(
-        yaw: row.rotation_x,
-        pitch: row.rotation_y,
-        roll: row.rotation_z,
-      ),
-    )
+    row_place(row:)
     |> result.replace_error(InNoWorld(world_id: row.world_id)),
   )
   use _in_group <- result.try(display_in_group(
@@ -2518,7 +2531,8 @@ fn object_checks(
     | static_object.Simple
     | static_object.Platform
     | static_object.Mailbox
-    | static_object.InstancePortal ->
+    | static_object.InstancePortal
+    | static_object.BindPoint ->
       Ok(#(
         option.map(row.level, float.truncate),
         option.map(row.health, fn(stat) {

@@ -443,8 +443,8 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items' and the player's learned recipes', so a rule names only the groups it does not
-/// ask as a mismatch.
+/// items', the player's learned recipes' and the player's bind point's, so a rule names only
+/// the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -452,6 +452,23 @@ pub type Request {
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
   Schematics(request: SchematicsRequest)
+  Bind(request: BindRequest)
+}
+
+/// What the player's bind point asks the store.
+pub type BindRequest {
+  /// Stores that the character holds the BindPoint id `bind_point_id` as its bind point: one
+  /// statement, in the transaction that holds the character's row lock, that changes the row
+  /// only while the character's `session_epoch` is still `session_epoch`, the one the login
+  /// was told, and only when `save_sequence` is above the one stored (save_bind_point.sql). A
+  /// second bind overwrites the first. Answered by `ForBind`.
+  SaveBindPoint(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    save_sequence: Int,
+    bind_point_id: Int,
+  )
 }
 
 /// What the player's learned crafting recipes ask the store.
@@ -774,6 +791,21 @@ pub type Answer {
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
+  ForBind(answer: BindAnswer)
+}
+
+/// What the store answers a `SaveBindPoint`.
+pub type BindAnswer {
+  /// The bind point is stored: the character's `session_epoch` was the request's and its
+  /// `save_sequence` was below the request's.
+  BindSaved
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, a newer write of this login came first, or the account has no such character.
+  BindNotHeld
+  /// The database refused the id for the check constraint of this name
+  /// (`character_bind_point_id_is_16_bits`), which no BindPoint row of a table breaks: a bug of
+  /// the server's, so nothing was stored.
+  BindRefused(constraint: String)
 }
 
 /// What the store answers a `LearnSchematic`.
@@ -810,7 +842,8 @@ pub type WorldAnswer {
   /// (none for a character that never saved a bar or bought a tier) and the crafting recipes it
   /// has learned (`schematics`, TradeskillSchematic2 ids in id order; none for a character
   /// that learned none) and its reward tracks (`reward_tracks`, by track id; none for a
-  /// character with no row). Asking again takes the
+  /// character with no row) and the BindPoint id it holds (`bind_point_id`, 0 for a character
+  /// that never bound). Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
     character: Character,
@@ -825,6 +858,7 @@ pub type WorldAnswer {
     reputations: List(HeldReputation),
     schematics: List(Int),
     reward_tracks: List(HeldRewardTrack),
+    bind_point_id: Int,
   )
   /// The account has no character with the id.
   NotTheAccounts

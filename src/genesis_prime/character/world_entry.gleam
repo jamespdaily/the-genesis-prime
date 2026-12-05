@@ -151,6 +151,7 @@ import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/barrier.{type Barrier}
+import genesis_prime/character/bind_point_held
 import genesis_prime/character/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
@@ -257,6 +258,9 @@ pub opaque type State {
     schematics: List(Int),
     /// The reward tracks the store holds, as it held them: the join judges them once.
     reward_tracks: List(store.HeldRewardTrack),
+    /// The BindPoint id the store holds, as it held it: the join judges it once
+    /// (genesis_prime/character/bind_point_held).
+    bind_point_id: Int,
   )
   /// The map is asked to take the character at `place`, with the movement it
   /// enters with: at a play, the saved place as the login whose epoch the store
@@ -299,6 +303,9 @@ pub opaque type State {
     /// (genesis_prime/character/tradeskill/schematic_book `judged`); a map change keeps the
     /// stay's own.
     schematics: Set(Int),
+    /// The BindPoint id the character holds and 0x25E told the client, judged at the load
+    /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
+    bind_point_id: Int,
     buyback: Buyback,
     map: MapId,
     entry: Entry,
@@ -649,6 +656,7 @@ pub fn loaded(
         reputations:,
         schematics:,
         reward_tracks:,
+        bind_point_id:,
       )
     ->
       Ok(case character.place {
@@ -688,6 +696,7 @@ pub fn loaded(
                     action_sets:,
                     schematics:,
                     reward_tracks:,
+                    bind_point_id:,
                     connection:,
                     tables:,
                     visibility:,
@@ -710,6 +719,7 @@ pub fn loaded(
                     action_sets:,
                     schematics:,
                     reward_tracks:,
+                    bind_point_id:,
                     tables:,
                   )
               }
@@ -728,6 +738,7 @@ pub fn loaded(
       action_sets:,
       schematics:,
       reward_tracks:,
+      bind_point_id:,
       ..,
     ),
       store.ChargesFilled(answer:)
@@ -749,6 +760,7 @@ pub fn loaded(
             action_sets:,
             schematics:,
             reward_tracks:,
+            bind_point_id:,
             connection:,
             tables:,
             visibility:,
@@ -818,6 +830,7 @@ fn charges_asked(
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
+  bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
   let filled =
@@ -849,6 +862,7 @@ fn charges_asked(
           action_sets:,
           schematics: stored_schematics,
           reward_tracks: held_reward_tracks,
+          bind_point_id:,
         ),
         effects: list.append(
           lost_spawns_warned(character_id: character_number(character), lost:),
@@ -920,6 +934,7 @@ fn joining_a_play(
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
+  bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
@@ -927,6 +942,7 @@ fn joining_a_play(
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let reward_tracks = contract_track.judged(tables:, held: held_reward_tracks)
+  let bind_point = bind_point_held.judged(tables:, stored: stored_bind_point_id)
   let place =
     departures.recovered(
       tables:,
@@ -959,6 +975,7 @@ fn joining_a_play(
           experience:,
           currencies:,
           standings:,
+          bind_point: bind_point.held,
         )
       case
         contract_track.entries(
@@ -997,6 +1014,7 @@ fn joining_a_play(
               quests:,
               action_sets:,
               schematics: schematics.known,
+              bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               connection:,
               entry: PlayEntry(
@@ -1027,13 +1045,23 @@ fn joining_a_play(
                           schematic_book.dropped_text(dropped:)
                         },
                       ),
-                      dropped_rows_warned(
-                        character:,
-                        holds: "stored reward tracks the tables do not allow, which it drops",
-                        dropped: reward_tracks.dropped,
-                        named: fn(dropped) {
-                          contract_track.dropped_text(dropped:)
-                        },
+                      list.append(
+                        dropped_rows_warned(
+                          character:,
+                          holds: "stored reward tracks the tables do not allow, which it drops",
+                          dropped: reward_tracks.dropped,
+                          named: fn(dropped) {
+                            contract_track.dropped_text(dropped:)
+                          },
+                        ),
+                        dropped_rows_warned(
+                          character:,
+                          holds: "a stored bind point the tables do not allow, which it drops",
+                          dropped: bind_point.dropped,
+                          named: fn(dropped) {
+                            bind_point_held.dropped_text(dropped:)
+                          },
+                        ),
                       ),
                     ),
                   ),
@@ -1080,6 +1108,7 @@ pub fn joined(
       quests:,
       action_sets:,
       schematics:,
+      bind_point_id:,
       buyback:,
       map:,
       entry:,
@@ -1216,6 +1245,7 @@ pub fn joined(
               quests:,
               action_sets:,
               schematics:,
+              bind_point_id:,
               buttons:,
               completing:,
               gear: worn,
@@ -1642,6 +1672,7 @@ pub fn rejoining(
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
+    bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     connection:,
     entry: InWorldEntry(completing: character.completing, told:),
@@ -1669,6 +1700,7 @@ fn joining(
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
+  bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   connection connection: ConnectionId,
   entry entry: Entry,
@@ -1702,6 +1734,7 @@ fn joining(
       quests:,
       action_sets:,
       schematics:,
+      bind_point_id:,
       buyback:,
       map:,
       entry:,

@@ -109,6 +109,11 @@ pub type Message {
   /// (genesis_prime/character/tradeskill/schematic_book). A recipe held already, or with no
   /// table row, writes nothing. A learn of a unit that is not the attached one is dropped.
   Learn(from: UnitAddress, tradeskill_schematic2_id: Int)
+  /// The unit `from` bound the player at the Transmat Terminal of the BindPoint id
+  /// `bind_point_id` (the client's yes answer to the bind's prompt): the character asks the
+  /// store to save it, and on the store's answer holds the id and tells the client in 0x016D. The
+  /// held id again changes nothing. A bind of a unit that is not the attached one is dropped.
+  Bind(from: UnitAddress, bind_point_id: Int)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)

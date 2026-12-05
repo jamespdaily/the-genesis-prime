@@ -99,9 +99,9 @@ import genesis_prime/unit/cast/state.{
   type Threshold, type Unbuilt, type Verdict, Accept, Activation,
   AnswerSucceeded, AwaitingAnswer, Base, CancelTimer, CannotTell, ChargeLevel,
   Child, CooldownModifierEnds, CooldownModifierStarts, DroppedControls,
-  DroppedDespawns, DroppedSignals, DroppedUnitStates, Finish, ForcedMoveStart,
-  GateFails, Go, Hold, HoldForCast, Holding, Log, ModifierEnd, ModifierStart,
-  NoInteraction, NodesEnd, NotBuilt, OnCaster, OnPlayer, Passive,
+  DroppedDespawns, DroppedLeftOut, DroppedSignals, DroppedUnitStates, Finish,
+  ForcedMoveStart, GateFails, Go, Hold, HoldForCast, Holding, Log, ModifierEnd,
+  ModifierStart, NoInteraction, NodesEnd, NotBuilt, OnCaster, OnPlayer, Passive,
   PlayerChangeEnd, PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld,
   Resolution, RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts,
   State, StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell,
@@ -405,10 +405,11 @@ pub fn activation_spell(
 }
 
 /// The log of the rows an activate cast drops, the first time for the spell, one line for
-/// the RavelSignal rows, one for the DespawnUnit rows and one for the UnitStateSet rows: the
-/// server has no script to start for the first, and the activate cast strikes no unit, so
-/// there is no creature for the second to remove or the third to hold a state on
-/// (`activate.activate_rows_of`).
+/// the RavelSignal rows, one for the DespawnUnit rows, one for the UnitStateSet rows and one
+/// for the rows left out by their ids: the server has no script to start for the first, the
+/// activate cast strikes no unit, so there is no creature for the second to remove or the
+/// third to hold a state on, and each of the last has its own reason
+/// (`activate.activate_rows_of`, `activate.left_out_rows`).
 pub fn rows_dropped(
   cast cast: State,
   spell4_id spell4_id: Int,
@@ -449,7 +450,18 @@ pub fn rows_dropped(
       effect_ids: dropped.unit_states,
       why: "the activate cast strikes no unit for them to hold a state on",
     )
-  #(cast, list.flatten([signals, despawns, unit_states]))
+  let #(cast, left_out) =
+    dropped_once(
+      cast:,
+      key: DroppedLeftOut(spell4_id:),
+      spell4_id:,
+      unit_id:,
+      creature_id:,
+      kind: "left-out",
+      effect_ids: list.map(dropped.left_out, fn(row) { row.effect_id }),
+      why: string.join(list.map(dropped.left_out, fn(row) { row.why }), "; "),
+    )
+  #(cast, list.flatten([signals, despawns, unit_states, left_out]))
 }
 
 /// The log of the `effect_ids` an activate cast drops, once for the `key`.
@@ -539,6 +551,7 @@ pub fn not_built_refusal(
     | DroppedSignals(..)
     | DroppedDespawns(..)
     | DroppedUnitStates(..)
+    | DroppedLeftOut(..)
     | DroppedControls(..) -> "the activate cast of Spell4 "
   }
   let #(cast, logs) =

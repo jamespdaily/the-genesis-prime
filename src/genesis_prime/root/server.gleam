@@ -1217,7 +1217,10 @@ fn ground_of_start(
 ) -> Option(terrain.Ground) {
   case wanted.spawn {
     spawn_source.Stored(..) ->
-      Some(content_terrain.world(key: world.spawns, world_id: wanted.map.world_id))
+      Some(content_terrain.world(
+        key: world.spawns,
+        world_id: wanted.map.world_id,
+      ))
     spawn_source.RunOnly(..) -> None
   }
 }
