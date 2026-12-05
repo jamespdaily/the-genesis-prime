@@ -594,7 +594,8 @@ type ActivateRows {
 /// The rows of an activate spell that the activate cast drops, aimed at the target or an
 /// area, in row order: RavelSignal rows, which start a script the server does not have,
 /// DespawnUnit rows, which remove a creature the activate cast has no strike to name, and
-/// UnitStateSet rows, which hold a state on a creature the same way (`activate_rows_of`).
+/// UnitStateSet rows, which hold a state on a creature the same way (`activate_rows_of`);
+/// and the rows left out by their ids, whatever they aim at (`left_out_rows`).
 pub type Dropped {
   Dropped(
     signals: List(Spell4EffectsId),
