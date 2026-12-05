@@ -22,6 +22,8 @@ import bots/game_client.{type Game}
 import bots/quest_plan
 import bots/socket_read
 import bots/tutorial_bot.{Units}
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/client_control_echoed
@@ -32,6 +34,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_movement
+import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go.{SpellGo}
@@ -367,6 +370,7 @@ pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
     tutorial_bot.Played(
       frames: [],
       stopped: Some(tutorial_bot.PressRefused(client_cast_id: 3, results: [4])),
+      aside: [],
     )
   assert tutorial_bot.require_no_stop(played: stopped)
     == Error(
@@ -375,7 +379,7 @@ pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
       ),
     )
     as "a run that stopped is refused with its stop"
-  let finished = tutorial_bot.Played(frames: [], stopped: None)
+  let finished = tutorial_bot.Played(frames: [], stopped: None, aside: [])
   assert tutorial_bot.require_no_stop(played: finished) == Ok(finished)
     as "a run that reached its landing is the played run"
 }
@@ -451,6 +455,12 @@ fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
 /// The press with client cast id 9 confirmed as the server's cast 70 and started, with a
 /// Proxy child 71 that names its spell as the root.
 fn the_press() -> List(Frame) {
+  the_press_of(client_cast_id: 9)
+}
+
+/// The press with this client cast id, confirmed as the server's cast 70 and started, with a
+/// Proxy child 71 that names its spell as the root.
+fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
   let own =
     started(
       cast_id: 70,
@@ -459,7 +469,7 @@ fn the_press() -> List(Frame) {
       caster: player,
     )
   [
-    cast_frame.confirmed_frame(client_cast_id: 9, start: own),
+    cast_frame.confirmed_frame(client_cast_id:, start: own),
     cast_frame.started_frame(start: own),
     cast_frame.started_frame(start: started(
       cast_id: 71,
@@ -943,6 +953,29 @@ fn departure_run(
   landing landing: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
+  departure_run_answering(
+    quest:,
+    terminal:,
+    spell4_id:,
+    sources:,
+    landing:,
+    spawned:,
+    first: fn(_, _) { [] },
+  )
+}
+
+/// `departure_run` where `first` is asked about the peer and the messages the client sent
+/// before the run's own answers: the frames it gives, when it gives any, are the reading, and
+/// nothing else is answered then; it may write to the peer.
+fn departure_run_answering(
+  quest quest: Int,
+  terminal terminal: Int,
+  spell4_id spell4_id: Int,
+  sources sources: quest_plan.Sources,
+  landing landing: List(Frame),
+  spawned spawned: List(Int),
+  first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
+) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   // The departures terminal stands beside the player (its landing is the bot's Veteran
   // landing).
@@ -963,6 +996,60 @@ fn departure_run(
     )
   // A regressed order would turn the quest in at its receivers (Creature2 53532 and 53533 for 10528, 53619 and 53620 for 10530); no
   // spawn holds them, so the run would stop with a missing creature rather than wait.
+  let answered = fn(sent: List(Frame)) -> List(Frame) {
+    let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+    case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
+      True, _ -> [
+        cast_frame.confirmed_frame(
+          client_cast_id: 1,
+          start: started(
+            cast_id: 70,
+            spell4_id:,
+            root: spell4_id,
+            caster: 0x2002,
+          ),
+        ),
+      ]
+      False, True -> {
+        // The yes counts the travel and the choice, Achieves the quest, and enters the
+        // destination.
+        tutorial_bot_support.write_frames(
+          peer:,
+          frames: list.flatten([
+            [
+              quest_plan_support.credited(quest:, slot: 1, progress: 1),
+              quest_plan_support.credited(quest:, slot: 2, progress: 1),
+              quest_plan_support.told(quest:, state: 2),
+              quest_plan_support.entered_world(),
+            ],
+            landing,
+            [
+              message_support.encoded_frame(
+                0x01BC,
+                chat_channel_joined.encode(ChatChannelJoined(
+                  channel_type: 9,
+                  channel_id: 1,
+                  name: "",
+                  unread_4: 0,
+                  custom_channel_slot: 0,
+                  unread_6: 0,
+                )),
+              ),
+            ],
+          ]),
+        )
+        []
+      }
+      False, False -> {
+        // The talk to the receiver in the landing (unit 0x2200) is answered with the
+        // completion that its turn-in then reads.
+        case talked_to(sent:, unit: 0x2200) {
+          True -> [quest_plan_support.told(quest:, state: 3)]
+          False -> []
+        }
+      }
+    }
+  }
   run_over_peer_knowing(
     spawns: Some(set.from_list(spawned)),
     peer:,
@@ -970,68 +1057,30 @@ fn departure_run(
     sources:,
     route_start: quest,
     answer: fn(sent) {
-      let sent_ids = list.map(sent, fn(frame) { frame.message_id })
-      case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
-        True, _ -> [
-          cast_frame.confirmed_frame(
-            client_cast_id: 1,
-            start: started(
-              cast_id: 70,
-              spell4_id:,
-              root: spell4_id,
-              caster: 0x2002,
-            ),
-          ),
-        ]
-        False, True -> {
-          // The yes counts the travel and the choice, Achieves the quest, and enters the
-          // destination.
-          tutorial_bot_support.write_frames(
-            peer:,
-            frames: list.flatten([
-              [
-                quest_plan_support.credited(quest:, slot: 1, progress: 1),
-                quest_plan_support.credited(quest:, slot: 2, progress: 1),
-                quest_plan_support.told(quest:, state: 2),
-                quest_plan_support.entered_world(),
-              ],
-              landing,
-              [
-                message_support.encoded_frame(
-                  0x01BC,
-                  chat_channel_joined.encode(ChatChannelJoined(
-                    channel_type: 9,
-                    channel_id: 1,
-                    name: "",
-                    unread_4: 0,
-                    custom_channel_slot: 0,
-                    unread_6: 0,
-                  )),
-                ),
-              ],
-            ]),
-          )
-          []
-        }
-        False, False -> {
-          // The talk to the receiver in the landing (unit 0x2200) is answered with the
-          // completion that its turn-in then reads.
-          let talked_to_the_receiver =
-            list.any(sent, fn(frame) {
-              case interaction_request.decode(frame.body) {
-                Ok(request) if frame.message_id == 0x07EA ->
-                  request.unit_id == 0x2200
-                _ -> False
-              }
-            })
-          case talked_to_the_receiver {
-            True -> [quest_plan_support.told(quest:, state: 3)]
-            False -> []
-          }
-        }
+      case first(peer, sent) {
+        [] -> answered(sent)
+        given -> given
       }
     },
   )
+}
+
+/// Whether the messages include a talk to the unit (0x07EA).
+fn talked_to(sent sent: List(Frame), unit unit: Int) -> Bool {
+  list.any(sent, fn(frame) {
+    case interaction_request.decode(frame.body) {
+      Ok(request) if frame.message_id == 0x07EA -> request.unit_id == unit
+      _ -> False
+    }
+  })
+}
+
+/// The unit id of the Exile's own unit, as the entry's 0x262 holds it.
+fn exile_unit() -> Int {
+  game_client.unit_create_player_in(frames: tutorial_bot_support.entry_with(
+    quest_id: 10_528,
+    bag: tutorial_bot_support.medic_bag,
+  )).unit_id
 }
 
 /// The frames the landing of the Exile's departure writes that the bot answers: the player's
@@ -1070,6 +1119,16 @@ fn exile_landing() -> List(Frame) {
 /// The run of the Exile's departure with a zone family, over the landing's frames, in which
 /// nothing answers the turn-in.
 fn run_past_the_exile_landing() -> PeerRun {
+  run_past_the_landing_with(more: [], spawned: [])
+}
+
+/// `run_past_the_exile_landing` where the landing's frames go on with `more` (a quest the
+/// server told, a creature beside the player) and the bot knows a spawn of these creatures
+/// besides the terminal, the receiver and the giver of 3480.
+fn run_past_the_landing_with(
+  more more: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
   let tables = fixture_tables.shared()
   departure_run(
     quest: 10_528,
@@ -1079,8 +1138,8 @@ fn run_past_the_exile_landing() -> PeerRun {
       tables:,
       spawned: quest_plan_support.everyone_spawned(tables:),
     ),
-    landing: exile_landing(),
-    spawned: [73_606, 53_532, 11_061],
+    landing: list.append(exile_landing(), more),
+    spawned: list.append([73_606, 53_532, 11_061], spawned),
   )
 }
 
@@ -1097,7 +1156,7 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
   // Exile's Northern Wilds (`quest_plan.zone_family`).
   let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
-    as "the run goes on to a stop, not a failure"
+    as "the run goes on to its end, not a failure"
   let echoes =
     list.map(sent_of(run:, id: 0x0635), fn(frame) {
       let assert Ok(echoed) = client_control_echoed.decode(frame.body)
@@ -1116,7 +1175,9 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
     as "the landing's terrain is the landing zone's"
   assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
     as "the bot turned the departure quest in at the receiver standing in the landing"
-  assert option.is_some(played.stopped)
+  assert played.stopped == None
+    as "past the turn-in nothing answers the next accept and no other quest's giver has a spawn: each is set aside, so the run finishes"
+  assert played.aside != [] as "the quests the bot could not play are recorded"
   // With no zone family the run ends at the departure and sends none of it.
   let ended = {
     let run =
@@ -1134,24 +1195,125 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
     as "a run that ends at the departure answers only the entry's 0x636 and loads only the entry's terrain"
 }
 
-pub fn a_stuck_step_past_the_landing_is_a_recorded_stop_and_one_before_it_fails_test() -> Nil {
+pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_the_run_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each stop is the end of a halt. The first four are about what a quest needs (a creature
+  // with no spawn, none standing at its spawns, a step the quest's own objective cannot
+  // carry out, a quest or slot the tables give no action for): the quest is set aside and the
+  // run goes on. The rest are about the bot's unit, loadout or fight, which every later quest
+  // would meet again: a death refuses every press after it, so setting a quest aside for it
+  // would set every later quest aside. The case is exhaustive, so a new stop must be placed.
+  let names_its_quest = fn(stop: tutorial_bot.Stop) -> Bool {
+    case stop {
+      tutorial_bot.MissingSpawn(..)
+      | tutorial_bot.NoUnitStands(..)
+      | tutorial_bot.StuckAfterTheLanding(..)
+      | tutorial_bot.Unplayable(..) -> True
+      tutorial_bot.QuestGranted(..)
+      | tutorial_bot.NoFightingAbility(..)
+      | tutorial_bot.PressRefused(..)
+      | tutorial_bot.PressRefusedDead(..)
+      | tutorial_bot.ChargeNotBroken(..) -> False
+    }
+  }
+  let stops = [
+    tutorial_bot.MissingSpawn(creature_id: 26_072),
+    tutorial_bot.NoUnitStands(creature_ids: [26_072, 26_199]),
+    tutorial_bot.StuckAfterTheLanding(
+      step: "3480: accept from 11061",
+      reason: "the accept of quest 3480 gave no quest state",
+    ),
+    tutorial_bot.Unplayable(reason: quest_plan.NoGiver(quest_id: 3667)),
+    tutorial_bot.PressRefusedDead(
+      client_cast_id: 3,
+      results: [57],
+      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    ),
+    tutorial_bot.PressRefused(client_cast_id: 3, results: [14]),
+    tutorial_bot.NoFightingAbility(error: fight_plan.NoKiller(bag: [#(0, 1)])),
+    tutorial_bot.QuestGranted(quest_id: 10_521),
+    tutorial_bot.ChargeNotBroken(client_cast_id: 4, struck: [0x3001]),
+  ]
+  list.each(stops, fn(stop) {
+    assert tutorial_bot.sets_quest_aside(stop:) == names_its_quest(stop)
+      as { "the halt of: " <> tutorial_bot.describe(stop:) }
+  })
+}
+
+pub fn a_turn_in_with_no_spawned_receiver_sets_the_quest_aside_and_the_run_goes_on_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 5868 has four receivers (Creature2 26072, 26199, 26200 and 30240, by
+  // `Creature2.questIdReceive`); the bot knows a spawn of none. The quest is Achieved when the
+  // landing is entered (QuestObjective 19084 is optional, flags 0x28 holds 0x20).
+  let tables = fixture_tables.shared()
+  let run =
+    departure_run(
+      quest: 10_528,
+      terminal: 73_606,
+      spell4_id: 34_680,
+      sources: quest_plan_support.zone_sources_over(
+        tables:,
+        spawned: quest_plan_support.everyone_spawned(tables:),
+      ),
+      landing: list.append(exile_landing(), [
+        quest_plan_support.told(quest: 5868, state: 2),
+      ]),
+      spawned: [73_606, 53_532, 11_061],
+    )
+  let assert Ok(played) = run.ended as "the run goes on, it does not fail"
+  assert played.stopped == None
+    as "a receiver with no spawn names its quest: no stop ends the run"
+  let assert [first, ..] = played.aside as "the quest is set aside"
+  assert first
+    == quest_plan.Aside(
+      quest_id: 5868,
+      slot: None,
+      reason: tutorial_bot.describe(stop: tutorial_bot.MissingSpawn(
+        creature_id: 26_072,
+      )),
+    )
+    as "with the words of the stop that names the first receiver"
+  let turned_in =
+    list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
+      let assert Ok(turned) = quest_turn_in.decode(frame.body)
+        as "0x35D decodes"
+      turned.quest_id
+    })
+  assert turned_in == [10_528]
+    as "the departure quest was turned in at its receiver and 5868 was not"
+  let accepted =
+    list.map(sent_of(run:, id: quest_accept.message_id), fn(frame) {
+      let assert Ok(accept) = quest_accept.decode(frame.body) as "0x35B decodes"
+      accept.quest_id
+    })
+  assert list.first(accepted) == Ok(3480)
+    as "the next action is the accept of the zone's lowest quest, which the peer received"
+}
+
+pub fn a_stuck_step_past_the_landing_is_set_aside_and_one_before_it_fails_test() -> Nil {
   use <- owned_test.run(60_000)
   // Before the landing a step that changes nothing is a failed run (`Stuck`).
   let assert Error(stuck) = first_visit_run().ended
     as "a blocked step before the landing fails the run"
   assert string.contains(stuck.reason, "brought no relevant change")
   // Past it the same kind of step, the accept of 3480 (the lowest quest the zone offers) at
-  // its giver that nothing answers with a quest state, is a stop of the run, with the step and
-  // its reason.
+  // its giver that nothing answers with a quest state, names its quest: it is set aside with
+  // the step and its reason, and the run goes on to the quests it is offered next. Only 11061
+  // has a spawn the bot knows, so the others end at a giver with none and are set aside too:
+  // nothing is left and the run is finished, not stopped.
   let run = run_past_the_exile_landing()
   let assert Ok(played) = run.ended
-    as "a blocked step past the landing ends the run played, not failed"
-  let assert Some(stop) = played.stopped as "and records a stop"
-  let words = tutorial_bot.describe(stop:)
-  assert string.starts_with(words, "stuck at 3480: accept from 11061")
-    as { "the stop names the step: " <> words }
-  assert string.contains(words, "gave no quest state")
-    as { "and the reason: " <> words }
+    as "a blocked step past the landing does not fail the run"
+  assert played.stopped == None
+    as "the quests the zone offers were all set aside: the run finished"
+  let assert [first, ..] = played.aside
+    as "the blocked accept of 3480 is the first quest set aside"
+  assert first.quest_id == 3480
+  assert first.slot == None as "an accept names no slot"
+  assert string.starts_with(first.reason, "stuck at 3480: accept from 11061")
+    as { "the entry names the step: " <> first.reason }
+  assert string.contains(first.reason, "gave no quest state")
+    as { "and the reason: " <> first.reason }
 }
 
 pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
@@ -1929,7 +2091,7 @@ pub fn the_ghost_the_server_sends_after_the_bots_death_is_a_unit_the_bot_knows_t
 }
 
 pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
-  use <- owned_test.run(5000)
+  use <- owned_test.run(60_000)
   assert tutorial_bot.describe(stop: tutorial_bot.PressRefusedDead(
       client_cast_id: 3,
       results: [57],
@@ -1944,4 +2106,308 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
     )),
     "with no strike on it in the frames",
   )
+
+  // The same death past the landing is still the end of the run: the accept of 3480 is
+  // answered, the press on its creature (Creature2 11070, unit 0x2400, standing beside the
+  // player) is answered with the death of the bot's own unit and a refusal (result 57), and
+  // no quest is set aside for it, since every later press would be refused the same way.
+  let tables = fixture_tables.shared()
+  let own = exile_unit()
+  // The departure's own press (on the terminal, unit 0x2002) is left to the helper's answers;
+  // the accept of 3480 is told, and the press on the creature of 3480 (unit 0x2400) is the
+  // one that dies, so the death comes past the landing.
+  let dies_at_the_press = fn(_, sent: List(Frame)) -> List(Frame) {
+    let accepted =
+      list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
+    case accepted, presses_at(sent:, unit: 0x2400) {
+      True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
+      False, [client_cast_id, ..] -> [
+        death(unit_id: own, dead: 1),
+        message_support.encoded_frame(
+          0x07FC,
+          spell_cast_refused.encode(SpellCastRefused(
+            client_cast_id:,
+            spell4_id: 1817,
+            result: cast_result.from_value(57),
+          )),
+        ),
+      ]
+      False, [] -> []
+    }
+  }
+  let run =
+    departure_run_answering(
+      quest: 10_528,
+      terminal: 73_606,
+      spell4_id: 34_680,
+      sources: quest_plan_support.zone_sources_over(
+        tables:,
+        spawned: quest_plan_support.everyone_spawned(tables:),
+      ),
+      landing: list.append(
+        exile_landing(),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+        ),
+      ),
+      spawned: [73_606, 53_532, 11_061, 11_070],
+      first: dies_at_the_press,
+    )
+  let assert Ok(played) = run.ended
+    as "a death past the landing ends the run in a stop, not in a failure"
+  let assert Some(tutorial_bot.PressRefusedDead(results:, ..)) = played.stopped
+    as "the refused press of a dead bot is the stop"
+  assert results == [57]
+  assert played.aside == [] as "a stop that names the bot sets no quest aside"
+}
+
+pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() -> Nil {
+  use <- owned_test.run(180_000)
+  // A dead unit cannot act (baseline rows 1 to 3, 5 and 6: the five Exile deaths come away
+  // from a press, and every step after one would meet the same death), so a halt of a bot whose
+  // own unit the server marked dead (0x88c) is the end of the run whatever it names: an
+  // unanswered visit, talk or accept, or a receiver with no spawn, each of which sets its quest
+  // aside while the bot lives. The death comes in the landing's frames, before the step.
+  let dead = death(unit_id: exile_unit(), dead: 1)
+  let no_change = "brought no relevant change"
+  // Each row: what the landing holds besides the death (a quest the server told, a creature
+  // beside the player), the creatures the bot knows a spawn of, and the stop the halt is.
+  // Quest2 3163 opens with a visit and 3170 with a talk to Creature2 10334; 3480 is the zone's
+  // lowest quest, whose accept nothing answers; Creature2 26072, 26199, 26200 and 30240
+  // receive 5868, and the bot knows a spawn of none.
+  let rows = [
+    #("a visit", [quest_plan_support.told(quest: 3163, state: 1)], [], fn(stop) {
+      stop
+      == tutorial_bot.StuckAfterTheLanding(
+        step: "3163: visit a place, slot 0",
+        reason: no_change,
+      )
+    }),
+    #(
+      "a talk",
+      list.append(
+        [quest_plan_support.told(quest: 3170, state: 1)],
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2500,
+          creature_id: 10_334,
+        ),
+      ),
+      [10_334],
+      fn(stop) {
+        stop
+        == tutorial_bot.StuckAfterTheLanding(
+          step: "3170: talk to 10334, slot 0",
+          reason: "the talk to unit "
+            <> int.to_string(0x2500)
+            <> " of Creature2 10334 did not progress objective slot 0 of quest 3170",
+        )
+      },
+    ),
+    #("an accept", [], [], fn(stop) {
+      case stop {
+        tutorial_bot.StuckAfterTheLanding(step:, reason:) ->
+          step == "3480: accept from 11061"
+          && string.contains(reason, "gave no quest state")
+        _ -> False
+      }
+    }),
+    #(
+      "a turn-in at a receiver with no spawn",
+      [quest_plan_support.told(quest: 5868, state: 2)],
+      [],
+      fn(stop) { stop == tutorial_bot.MissingSpawn(creature_id: 26_072) },
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, more, spawned, is_the_halt) = row
+    let run = run_past_the_landing_with(more: [dead, ..more], spawned:)
+    let assert Ok(played) = run.ended
+      as {
+        label
+        <> ": a death past the landing ends the run in a stop, not in a failure"
+      }
+    let assert Some(stop) = played.stopped
+      as {
+        label
+        <> ": the run ends in the halt, it does not go on to the next quest"
+      }
+    assert is_the_halt(stop)
+      as {
+        label
+        <> ": the stop is the step's own halt: "
+        <> tutorial_bot.describe(stop:)
+      }
+    assert played.aside == []
+      as { label <> ": a bot that cannot act sets no quest aside" }
+  })
+  // With the unit alive the same visit sets its quest aside and the run goes on.
+  let alive =
+    run_past_the_landing_with(
+      more: [quest_plan_support.told(quest: 3163, state: 1)],
+      spawned: [],
+    )
+  let assert Ok(played) = alive.ended
+    as "a living bot's unanswered visit does not fail the run"
+  assert played.stopped == None
+    as "the quests the zone offers are set aside, so the run finishes"
+  let assert [first, ..] = played.aside
+    as "the unanswered visit sets its quest aside"
+  assert first.quest_id == 3163 && first.slot == Some(0)
+    as "the visit names quest 3163, slot 0"
+}
+
+/// The client cast ids of the presses among these frames, in order: the activate presses
+/// (0x0097) and the ability presses (0x009A).
+fn cast_ids_of(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0097 ->
+        result.map(cast_activate.decode(frame.body), fn(press) {
+          press.client_cast_id
+        })
+        |> result.replace_error(Nil)
+      0x009A ->
+        result.map(cast_ability.decode(frame.body), fn(press) {
+          press.client_cast_id
+        })
+        |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The client cast ids of the activate presses (0x0097) at the unit, in order.
+fn presses_at(sent sent: List(Frame), unit unit: Int) -> List(Int) {
+  cast_ids_of(
+    frames: list.filter(sent, fn(frame) {
+      case cast_activate.decode(frame.body) {
+        Ok(press) -> frame.message_id == 0x0097 && press.target_unit_id == unit
+        Error(..) -> False
+      }
+    }),
+  )
+}
+
+pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
+  use <- owned_test.run(180_000)
+  // `press_answer` matches an answer to a press by its client cast id, so a press that
+  // repeats the id of an earlier one can be answered with the earlier one's confirmation or
+  // refusal. Past the landing the fight of a turret that halts (the interrupting press
+  // unanswered, its break without the turret's immunity log, its stun that broke no charge)
+  // sets its quest aside and the run goes on to the accept of 3480 and the press on its
+  // creature (Creature2 11070, unit 0x2400): that press has an id no press before it had.
+  let turret_unit = 0x3001
+  let own = exile_unit()
+  let before_the_turret = [#(0, 5), #(1, 1), #(2, 1), #(3, 1)]
+  let landing = [
+    quest_plan_support.told(quest: 10_518, state: 1),
+    ..list.flatten([
+      list.map(before_the_turret, fn(credit) {
+        quest_plan_support.credited(
+          quest: 10_518,
+          slot: credit.0,
+          progress: credit.1,
+        )
+      }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: turret_unit,
+        creature_id: 73_494,
+      ),
+      // The guard (cast 60) is up and the first charge (cast 50) is open when the fight begins.
+      [
+        cast_frame.started_frame(start: started(
+          cast_id: 60,
+          spell4_id: 85_474,
+          root: 85_474,
+          caster: turret_unit,
+        )),
+        cast_frame.started_frame(start: started(
+          cast_id: 50,
+          spell4_id: 85_469,
+          root: 85_469,
+          caster: turret_unit,
+        )),
+      ],
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+      ),
+    ])
+  ]
+  // Each row: the frames the server writes after the interrupting press with that client
+  // cast id, and the words of the halt it ends in.
+  let rows = [
+    #("the interrupt unanswered", fn(_) { [] }, "neither confirmed"),
+    #(
+      "the break with no immunity log",
+      fn(client_cast_id) {
+        list.append(the_press_of(client_cast_id:), the_break())
+      },
+      "the turret wrote no 0x247 of type 18",
+    ),
+    #(
+      "the stun that broke no charge",
+      fn(client_cast_id) { the_press_of(client_cast_id:) },
+      "broke no charge",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, after_the_interrupt, halt_words) = row
+    let first = fn(peer, sent: List(Frame)) -> List(Frame) {
+      let interrupts =
+        cast_ids_of(
+          frames: list.filter(sent, fn(frame) {
+            frame.message_id == cast_ability.message_id
+          }),
+        )
+      let accepted =
+        list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
+      case interrupts, accepted, talked_to(sent:, unit: 0x2200) {
+        [client_cast_id, ..], _, _ -> after_the_interrupt(client_cast_id)
+        [], True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
+        // The turn-in of the departure quest is the last step before the fight; the turret's
+        // aggro on the player is read from the connection, so it is written now.
+        [], False, True -> {
+          tutorial_bot_support.write_frames(peer:, frames: [
+            unit_target_frame(unit_id: turret_unit, target_unit_id: own),
+          ])
+          []
+        }
+        [], False, False -> []
+      }
+    }
+    let tables = fixture_tables.shared()
+    let run =
+      departure_run_answering(
+        quest: 10_528,
+        terminal: 73_606,
+        spell4_id: 34_680,
+        sources: quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        ),
+        landing: list.append(exile_landing(), landing),
+        spawned: [73_606, 53_532, 11_061, 73_494, 11_070],
+        first:,
+      )
+    let assert Ok(played) = run.ended
+      as { label <> ": the halt is past the landing, so the run goes on" }
+    let assert [halted, ..] = played.aside
+      as { label <> ": the turret's quest is set aside" }
+    assert halted.quest_id == 10_518
+      as { label <> ": the first quest set aside is the turret's" }
+    assert string.contains(halted.reason, halt_words)
+      as { label <> ": the halt is the fight's: " <> halted.reason }
+    let pressed_on_the_creature = presses_at(sent: run.sent, unit: 0x2400)
+    assert pressed_on_the_creature != []
+      as { label <> ": the run went on to the press on the creature of 3480" }
+    let ids = cast_ids_of(frames: run.sent)
+    assert list.length(list.unique(ids)) == list.length(ids)
+      as {
+        label
+        <> ": every press carries a cast id of its own, sent in order: "
+        <> string.join(list.map(ids, int.to_string), " ")
+      }
+  })
 }

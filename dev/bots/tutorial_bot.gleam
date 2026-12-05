@@ -6,9 +6,13 @@
 //// spawns or the plan name: the quest the entry granted, a loadout with no ability to
 //// kill or none to interrupt with, the result of a refused press, a stun that did not break a
 //// turret's charge, a creature with no spawn row, a quest or slot the tables give no action
-//// for. A step that cannot go on for any other reason gives the `Stuck` that names it, and a
-//// step that waits on a frame that never comes is named to the test that owns the process
-//// (`open_wait`); neither is a stop.
+//// for. Past the landing, a stop that names what its quest needs (a creature with no spawn
+//// row or no unit standing, a step that cannot go on, a quest or slot with no action) does
+//// not end the run: the quest is set aside with the stop's words and the run goes on with
+//// the next quest it is offered (`sets_quest_aside`); only a stop that names the bot's unit,
+//// loadout or fight ends it. Before the landing a step that cannot go on gives the `Stuck`
+//// that names it, and a step that waits on a frame that never comes is named to the test
+//// that owns the process (`open_wait`); neither is a stop.
 ////
 //// ```
 //// frames ─ quest_plan.hear ─▶ Log ─ quest_plan.next ─▶ Action
@@ -79,9 +83,14 @@ pub type Env {
 }
 
 /// The path played to its end: every frame the server wrote, in the order read,
-/// beginning with the entry's.
+/// beginning with the entry's, the stop that ended it (none for a plan that finished) and
+/// the quests the bot set aside on the way.
 pub type Played {
-  Played(frames: List(Frame), stopped: Option(Stop))
+  Played(
+    frames: List(Frame),
+    stopped: Option(Stop),
+    aside: List(quest_plan.Aside),
+  )
 }
 
 /// A run that could not go on and is no stop: the step it was in, why, and every frame the
@@ -158,13 +167,30 @@ pub fn describe(stop stop: Stop) -> String {
       <> " went on units ["
       <> string.join(list.map(struck, int.to_string), " ")
       <> "] and the turret's charge was not broken"
-    Unplayable(reason:) -> describe_unplayable(reason:)
+    Unplayable(reason:) -> quest_plan.describe(reason:)
     NoUnitStands(creature_ids:) ->
       "no unit of Creature2 "
       <> string.join(list.map(creature_ids, int.to_string), " or ")
       <> " stands within sight of its spawn rows"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+  }
+}
+
+/// Whether a halt of this stop, past the landing, sets its quest aside and lets the run go on
+/// (the stop names what a quest needs), or ends the run (the stop names the bot's unit, loadout
+/// or fight).
+pub fn sets_quest_aside(stop stop: Stop) -> Bool {
+  case stop {
+    MissingSpawn(..)
+    | NoUnitStands(..)
+    | StuckAfterTheLanding(..)
+    | Unplayable(..) -> True
+    QuestGranted(..)
+    | NoFightingAbility(..)
+    | PressRefused(..)
+    | PressRefusedDead(..)
+    | ChargeNotBroken(..) -> False
   }
 }
 
@@ -187,40 +213,6 @@ pub fn opening_presses(
     presses,
     interrupter.linger_ms + { presses - 1 } * killer.wait_ms + killer.lands_ms,
   )
-}
-
-/// The words of the reason a plan ends in a stop.
-fn describe_unplayable(reason reason: quest_plan.Reason) -> String {
-  case reason {
-    quest_plan.UnreadableCheck(why:) ->
-      "the accept checks cannot be made: " <> why
-    quest_plan.NoGiver(quest_id:) ->
-      "no creature gives quest " <> int.to_string(quest_id)
-    quest_plan.UnhandledObjective(quest_id:, slot:, type_number:) ->
-      "quest "
-      <> int.to_string(quest_id)
-      <> " slot "
-      <> int.to_string(slot)
-      <> " is an objective of type "
-      <> int.to_string(type_number)
-      <> ", which the bot has no action for"
-    quest_plan.NoCollectSource(quest_id:, slot:, class:) ->
-      "quest "
-      <> int.to_string(quest_id)
-      <> " slot "
-      <> int.to_string(slot)
-      <> " collects an item the server gives no source for: "
-      <> class
-    quest_plan.UnknownQuest(quest_id:) ->
-      "the tables hold no row of quest "
-      <> int.to_string(quest_id)
-      <> " or of one of its objectives"
-    quest_plan.NoTerminal(quest_id:) ->
-      "no terminal of the departure of quest "
-      <> int.to_string(quest_id)
-      <> " lands where its receiver is"
-    quest_plan.NoNextQuest -> "no quest is open, granted or eligible"
-  }
 }
 
 /// What the frames since an interrupting press show of the turret's charge.
@@ -389,11 +381,13 @@ pub fn missing_spawn(
   }
 }
 
-/// Why a step cannot go on: it is stuck for a reason that names no evidence, which fails
-/// the run, or it reached a stop the script's limits name, which ends the run with the
-/// bot as it stood.
+/// Why a step cannot go on, with the bot as it stood, holding every frame the step read: it
+/// is stuck for a reason that names no evidence (a failure of the run before the landing),
+/// or it reached a stop the script's limits name. Past the landing, a halt that names its
+/// quest sets that quest aside and the run goes on from the bot; any other halt ends the
+/// run.
 type Halt {
-  Blocked(reason: String)
+  Blocked(bot: Bot, reason: String)
   Stopped(bot: Bot, stop: Stop)
 }
 
@@ -449,8 +443,8 @@ pub opaque type Bot {
     held_ms: Int,
     /// What the server told of the quests: every frame read since the entry, in reads.
     log: quest_plan.Log,
-    /// Whether the departure's landing was entered: a step that cannot go on after it is a
-    /// stop of the run, before it a failure.
+    /// Whether the departure's landing was entered: a step that cannot go on after it sets its
+    /// quest aside, before it the run fails.
     landed: Bool,
   )
 }
@@ -460,8 +454,9 @@ pub opaque type Bot {
 /// landing in the Northern Wilds (or, with a zone family in the plan's sources, at the end of
 /// the starting zone's quests, after entering the landing as the first world was entered) or
 /// `until` holds of what the server told, and gives every frame the server wrote, or the step
-/// it stopped at. Past the landing a step that cannot go on is a stop of the run. `route_start` is the quest the caller
-/// expects the entry to grant, and `start_zone` the zone the character enters in.
+/// it stopped at, and the quests it set aside. Past the landing a step that cannot go on sets
+/// its quest aside, and one that names the bot is a stop of the run. `route_start` is the quest
+/// the caller expects the entry to grant, and `start_zone` the zone the character enters in.
 pub fn play(
   game game: Game,
   have have: BitArray,
@@ -562,7 +557,8 @@ pub fn approach_unit(bot bot: Bot, at at: Point) -> Bot {
 }
 
 /// The plan's next action as a step of its own, until it finishes, stops or `until` holds. The
-/// condition is checked between actions, so a run ends at a credited boundary.
+/// condition is checked between actions, so a run ends at a credited boundary. A pass the plan
+/// names is no step: the log folds it and the plan is asked again.
 fn go(
   bot bot: Bot,
   until until: fn(quest_plan.Log) -> Bool,
@@ -570,9 +566,58 @@ fn go(
   use <- bool.guard(when: until(bot.log), return: Ok(played(bot)))
   case quest_plan.next(sources: bot.env.sources, log: bot.log) {
     quest_plan.Finished -> Ok(played(bot))
-    quest_plan.Stop(reason:) ->
-      Ok(Played(frames: frames_of(bot), stopped: Some(Unplayable(reason:))))
-    action -> step(bot, name_of(action:), carry_out(_, action:), go(_, until:))
+    quest_plan.Stop(reason:) -> Ok(played_at(bot:, stop: Unplayable(reason:)))
+    quest_plan.Pass(..) as pass ->
+      go(
+        bot: Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)),
+        until:,
+      )
+    action ->
+      step(bot, name_of(action:), carry_out_or_set_aside(_, action:), go(
+        _,
+        until:,
+      ))
+  }
+}
+
+/// The bot after `carry_out` of the action, or, past the landing, after a halt that names
+/// the action's quest: the quest is set aside, with the halt's words, as a pass the log
+/// folds, and the run goes on from the bot the halt carries. A halt that names the bot (its
+/// unit, its loadout or its fight), a halt of a bot whose own unit the server marked dead
+/// (0x88c), which cannot act in any step that follows, whatever the halt names, or an action
+/// that names no quest, ends the run as it does before the landing.
+fn carry_out_or_set_aside(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+) -> Result(Bot, Halt) {
+  use <- bool.lazy_guard(when: !bot.landed, return: fn() {
+    carry_out(bot:, action:)
+  })
+  use halt <- result.try_recover(carry_out(bot:, action:))
+  let halted = case halt {
+    Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
+  }
+  use <- bool.guard(when: is_dead(bot: halted), return: Error(halt))
+  let named = case halt {
+    Blocked(bot: blocked, reason:) ->
+      Some(#(
+        blocked,
+        describe(stop: StuckAfterTheLanding(step: name_of(action:), reason:)),
+      ))
+    Stopped(bot: stopped, stop:) ->
+      case sets_quest_aside(stop:) {
+        True -> Some(#(stopped, describe(stop:)))
+        False -> None
+      }
+  }
+  case named {
+    Some(#(halted, reason)) ->
+      case quest_plan.passing(action:, reason:) {
+        Some(pass) ->
+          Ok(Bot(..halted, log: quest_plan.sent(log: halted.log, action: pass)))
+        None -> Error(halt)
+      }
+    None -> Error(halt)
   }
 }
 
@@ -606,6 +651,7 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "await its next state")
     quest_plan.AwaitUpdate(quest_plan.Grant) ->
       "the next quest: await the server's grant"
+    quest_plan.Pass(quest_id:, ..) -> quest(quest_id, "set aside")
     quest_plan.Finished -> "finished"
     quest_plan.Stop(..) -> "stopped"
   }
@@ -629,7 +675,7 @@ fn carry_out(
   let bot = Bot(..bot, log: quest_plan.sent(log: bot.log, action:))
   let before = bot.log
   let began = list.length(bot.chunks)
-  use bot <- result.try(case action {
+  let carried = case action {
     quest_plan.Accept(quest_id:, givers:, mention:) ->
       accept_from(bot:, givers:, quest_id:, mention:)
     quest_plan.Visit(place:, ..) -> visit(bot:, place: point_of(place:))
@@ -653,10 +699,23 @@ fn carry_out(
     quest_plan.TurnIn(quest_id:, receivers:) ->
       turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
-    quest_plan.Finished | quest_plan.Stop(..) ->
-      Error(Blocked("an action that ends the plan was carried out"))
-  })
+    quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
+      Error(Blocked(
+        bot:,
+        reason: "an action that ends the plan was carried out",
+      ))
+  }
+  use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
   judged(bot: heard_since(bot:, began:), action:, before:)
+}
+
+/// The halt with its bot's log holding the frames the bot read since `began` chunks ago, as
+/// `carry_out` folds them for a step that went on.
+fn heard_by_halt(halt halt: Halt, began began: Int) -> Halt {
+  case halt {
+    Blocked(bot:, reason:) -> Blocked(bot: heard_since(bot:, began:), reason:)
+    Stopped(bot:, stop:) -> Stopped(bot: heard_since(bot:, began:), stop:)
+  }
 }
 
 /// The bot with the frames read since `began` chunks ago folded into its log as one read.
@@ -719,9 +778,13 @@ fn judged(
                 ),
               ))
             False ->
-              Error(Blocked(name_of(action:) <> " brought no relevant change"))
+              Error(Blocked(
+                bot:,
+                reason: name_of(action:) <> " brought no relevant change",
+              ))
           }
-        quest_plan.Finished | quest_plan.Stop(..) -> Ok(bot)
+        quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
+          Ok(bot)
       }
   }
 }
@@ -738,7 +801,16 @@ fn frames_of(bot: Bot) -> List(Frame) {
 
 /// The path played to its end.
 fn played(bot: Bot) -> Played {
-  Played(frames: frames_of(bot), stopped: None)
+  Played(
+    frames: frames_of(bot),
+    stopped: None,
+    aside: quest_plan.aside(log: bot.log),
+  )
+}
+
+/// The path ended at the stop, holding every frame the bot read.
+fn played_at(bot bot: Bot, stop stop: Stop) -> Played {
+  Played(..played(bot), stopped: Some(stop))
 }
 
 /// The bot standing where the entry placed it, holding the entry's frames.
@@ -789,17 +861,16 @@ fn step(
 ) -> Result(Played, Stuck) {
   case open_wait.named(name, fn() { run(bot) }) {
     Ok(bot) -> then(bot)
-    Error(Blocked(reason:)) ->
+    Error(Blocked(bot: blocked, reason:)) ->
       case bot.landed {
         True ->
-          Ok(Played(
-            frames: frames_of(bot),
-            stopped: Some(StuckAfterTheLanding(step: name, reason:)),
+          Ok(played_at(
+            bot: blocked,
+            stop: StuckAfterTheLanding(step: name, reason:),
           ))
-        False -> Error(Stuck(step: name, reason:, frames: frames_of(bot)))
+        False -> Error(Stuck(step: name, reason:, frames: frames_of(blocked)))
       }
-    Error(Stopped(bot: stopped, stop:)) ->
-      Ok(Played(frames: frames_of(stopped), stopped: Some(stop)))
+    Error(Stopped(bot: stopped, stop:)) -> Ok(played_at(bot: stopped, stop:))
   }
 }
 
@@ -813,7 +884,8 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
   use <- bool.guard(
     when: abilities == [],
     return: Error(Blocked(
-      "the entry held no 0x111 of a bag item to read the slot from",
+      bot:,
+      reason: "the entry held no 0x111 of a bag item to read the slot from",
     )),
   )
   case bot_frames.decoded(entry, quest_state.message_id, quest_state.decode) {
@@ -823,7 +895,7 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
       case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
         Ok(plan) -> Ok(Bot(..bot, plan: Some(plan)))
         Error(fight_plan.UnknownBase(..) as error) ->
-          Error(Blocked(fight_plan.describe(error:)))
+          Error(Blocked(bot:, reason: fight_plan.describe(error:)))
         Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
       }
   }
@@ -833,7 +905,10 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
 fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
   option.to_result(
     bot.plan,
-    Blocked("a fight began before the preflight step planned the fights"),
+    Blocked(
+      bot:,
+      reason: "a fight began before the preflight step planned the fights",
+    ),
   )
 }
 
@@ -872,7 +947,7 @@ fn answer_the_grant(
       let began = list.length(bot.chunks)
       Ok(heard_since(bot: settle(bot), began:))
     }
-    [] -> Error(Blocked(what <> " held no 0x636 to answer"))
+    [] -> Error(Blocked(bot:, reason: what <> " held no 0x636 to answer"))
   }
 }
 
@@ -891,11 +966,17 @@ fn entered_the_landing(
     bot_frames.at_enter_world(heard, nth: bot_frames.enter_worlds_in(heard)).1
   use zone <- result.try(
     list.first(family.zones)
-    |> result.replace_error(Blocked("the zone family names no landing zone")),
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "the zone family names no landing zone",
+    )),
   )
   use own <- result.try(
     game_client.player_created_in(frames: landing)
-    |> result.replace_error(Blocked("the landing held no 0x262 of the player")),
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "the landing held no 0x262 of the player",
+    )),
   )
   let bot =
     Bot(
@@ -1211,9 +1292,10 @@ fn accept_from(
   case accepted.states {
     [] ->
       Error(Blocked(
-        "the accept of quest "
-        <> int.to_string(quest_id)
-        <> " gave no quest state",
+        bot:,
+        reason: "the accept of quest "
+          <> int.to_string(quest_id)
+          <> " gave no quest state",
       ))
     _ -> Ok(bot)
   }
@@ -1248,14 +1330,15 @@ fn talk_for_objective(
     True -> Ok(bot)
     False ->
       Error(Blocked(
-        "the talk to unit "
-        <> int.to_string(unit_id)
-        <> " of Creature2 "
-        <> creatures_named(creatures)
-        <> " did not progress objective slot "
-        <> int.to_string(objective_index)
-        <> " of quest "
-        <> int.to_string(quest_id),
+        bot:,
+        reason: "the talk to unit "
+          <> int.to_string(unit_id)
+          <> " of Creature2 "
+          <> creatures_named(creatures)
+          <> " did not progress objective slot "
+          <> int.to_string(objective_index)
+          <> " of quest "
+          <> int.to_string(quest_id),
       ))
   }
 }
@@ -1342,7 +1425,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
   use cooldown_ms <- result.try(
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
     |> result.map_error(fn(error) {
-      Blocked(quest_plan.describe_cooldown(error:))
+      Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
   bot.env.advance(cooldown_ms)
@@ -1365,9 +1448,10 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
       Error(Blocked(
-        "the press on Creature2 "
-        <> int.to_string(creature)
-        <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
+        bot:,
+        reason: "the press on Creature2 "
+          <> int.to_string(creature)
+          <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
       ))
   }
 }
@@ -1396,7 +1480,8 @@ fn project(
       client_control_granted.decode,
     )
   case list.last(granted) {
-    Error(Nil) -> Error(Blocked("the projector's go wrote no 0x636"))
+    Error(Nil) ->
+      Error(Blocked(bot:, reason: "the projector's go wrote no 0x636"))
     Ok(granted) -> {
       let zone = start_place.world_zone_id(landing)
       game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
@@ -1529,7 +1614,10 @@ fn slay_since(
   case set.contains(bot.units.dead, unit_id) {
     True -> slay_since(bot: settle(bot), creatures:, kills:, before:)
     False ->
-      Error(Blocked("the unit " <> int.to_string(unit_id) <> " did not die"))
+      Error(Blocked(
+        bot:,
+        reason: "the unit " <> int.to_string(unit_id) <> " did not die",
+      ))
   }
 }
 
@@ -1574,10 +1662,15 @@ fn refusal(
   client_cast_id client_cast_id: Int,
   results results: List(Int),
 ) -> Stop {
-  case set.contains(bot.units.dead, bot.own) {
+  case is_dead(bot:) {
     False -> PressRefused(client_cast_id:, results:)
     True -> PressRefusedDead(client_cast_id:, results:, killer: killer_of(bot:))
   }
+}
+
+/// Whether the server marked the bot's own unit dead (0x88c).
+fn is_dead(bot bot: Bot) -> Bool {
+  set.contains(bot.units.dead, bot.own)
 }
 
 /// The unit that cast the last go (0x7f4) with damage on the bot's own unit, from the 0x7ff
@@ -1659,9 +1752,10 @@ fn destroy_a_turret(
   use guard <- result.try(option.to_result(
     kind.guard,
     Blocked(
-      "the creature "
-      <> int.to_string(creature)
-      <> " has no guard in its kind, so it is no turret",
+      bot:,
+      reason: "the creature "
+        <> int.to_string(creature)
+        <> " has no guard in its kind, so it is no turret",
     ),
   ))
   let spells =
@@ -1798,13 +1892,14 @@ fn open_and_press(
     [#(charge_cast, _), ..] -> Ok(charge_cast)
     [] ->
       Error(Blocked(
-        "the turret "
-        <> int.to_string(turret)
-        <> " opened no charge, 0x7ff of Spell4 "
-        <> int.to_string(spells.charge_spell4_id)
-        <> ", in "
-        <> int.to_string(spells.interval_ms)
-        <> " ms after its aggro or its guard's return",
+        bot:,
+        reason: "the turret "
+          <> int.to_string(turret)
+          <> " opened no charge, 0x7ff of Spell4 "
+          <> int.to_string(spells.charge_spell4_id)
+          <> ", in "
+          <> int.to_string(spells.interval_ms)
+          <> " ms after its aggro or its guard's return",
       ))
   })
   // The press interrupts the charge: the interrupter's stun breaks it, and the turret's guard
@@ -1814,14 +1909,17 @@ fn open_and_press(
   let interrupter = plan.interrupter
   let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
+  let interrupt_cast = bot.cast_id
   game_client.press_ability(
     game: bot.game,
-    client_cast_id: bot.cast_id,
+    client_cast_id: interrupt_cast,
     bag_index: interrupter.bag_index,
     target: 0,
   )
+  // The id is spent from the press on: a halt after it, which past the landing sets the
+  // turret's quest aside and goes on, hands the next press an id no earlier press sent.
+  let bot = Bot(..bot, cast_id: interrupt_cast + 1)
   bot.env.advance(interrupter.lands_ms)
-  let interrupt_cast = bot.cast_id
   let verdict_of = fn(frames) {
     charge_verdict(
       frames:,
@@ -1864,25 +1962,28 @@ fn open_and_press(
       && press_answer(frames: since(bot), client_cast_id: interrupt_cast)
       == PressUnanswered,
     return: Error(Blocked(
-      "the interrupting press "
-      <> int.to_string(interrupt_cast)
-      <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
+      bot:,
+      reason: "the interrupting press "
+        <> int.to_string(interrupt_cast)
+        <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
     )),
   )
   use _ <- result.try(case verdict_of(since(bot)) {
     ImmunityMissing ->
       Error(Blocked(
-        "the interrupting press "
-        <> int.to_string(interrupt_cast)
-        <> " broke the charge, and its tree holds a damage effect, but the turret wrote no 0x247 of type 18",
+        bot:,
+        reason: "the interrupting press "
+          <> int.to_string(interrupt_cast)
+          <> " broke the charge, and its tree holds a damage effect, but the turret wrote no 0x247 of type 18",
       ))
     NotStunned(struck:) ->
       Error(Blocked(
-        "the interrupting press "
-        <> int.to_string(interrupt_cast)
-        <> " broke no charge and its gos named units ["
-        <> string.join(list.map(struck, int.to_string), " ")
-        <> "], none the turret",
+        bot:,
+        reason: "the interrupting press "
+          <> int.to_string(interrupt_cast)
+          <> " broke no charge and its gos named units ["
+          <> string.join(list.map(struck, int.to_string), " ")
+          <> "], none the turret",
       ))
     StunnedUnbroken(struck:) ->
       Error(Stopped(
@@ -1944,7 +2045,7 @@ fn open_and_press(
         game: bot.game,
         have: bot.have,
         target: turret,
-        cast_id: bot.cast_id + 1,
+        cast_id: bot.cast_id,
         seen: [],
         presses: presses_in_the_opening,
       ),
@@ -1954,13 +2055,14 @@ fn open_and_press(
   let bot =
     Bot(
       ..took(bot:, frames: killed, have:),
-      cast_id: bot.cast_id + presses_in_the_opening + 1,
+      cast_id: bot.cast_id + presses_in_the_opening,
     )
   case list.contains(game_client.deaths_in(frames: killed), #(turret, True)) {
     True -> Ok(bot)
     False if openings <= 1 ->
       Error(Blocked(
-        "the turret " <> int.to_string(turret) <> " was not destroyed",
+        bot:,
+        reason: "the turret " <> int.to_string(turret) <> " was not destroyed",
       ))
     False -> {
       // The opening ends its own length after the interrupt, and the guard is cast anew.
@@ -1981,9 +2083,10 @@ fn open_and_press(
       use <- bool.guard(
         when: !returned,
         return: Error(Blocked(
-          "the turret "
-          <> int.to_string(turret)
-          <> " cast no guard anew when its opening ended",
+          bot:,
+          reason: "the turret "
+            <> int.to_string(turret)
+            <> " cast no guard anew when its opening ended",
         )),
       )
       open_and_press(

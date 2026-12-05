@@ -1611,6 +1611,7 @@ fn asker_of(
       base: state.loaded.faction_id,
     ),
     log: state.quests,
+    standings: state.standings,
     checker: prerequisite.Checker(
       items: state.items,
       book: ability_book.bag(loadout: rules.loadout, level:),
