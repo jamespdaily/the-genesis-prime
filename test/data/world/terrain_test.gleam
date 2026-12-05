@@ -20,7 +20,6 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/order
 import gleam/result
 import qcheck
 import tools/owned_test
@@ -208,10 +207,6 @@ fn the_cell_reads_as_a_hole_or_as_the_plain_grid(
   }
 }
 
-fn row_then_column(a: #(Int, Int), b: #(Int, Int)) -> order.Order {
-  int.compare(a.0, b.0) |> order.break_tie(int.compare(a.1, b.1))
-}
-
 pub fn a_ground_lists_the_row_and_column_of_each_area_it_holds_test() -> Nil {
   use <- owned_test.run(60_000)
   // The corners of the 128 by 128 areas, the area holding the origin and two
@@ -230,8 +225,11 @@ pub fn a_ground_lists_the_row_and_column_of_each_area_it_holds_test() -> Nil {
     terrain_support.ground_of(
       list.map(squares, fn(square) { #(square.0, square.1, flat) }),
     )
-  assert list.sort(terrain.squares(ground:), by: row_then_column)
-    == list.sort(squares, by: row_then_column)
+  // The seven squares are all different, so the same length and each one found
+  // make the list the same set.
+  let found = terrain.squares(ground:)
+  assert list.length(found) == list.length(squares)
+  assert list.all(squares, list.contains(found, _))
   assert terrain.squares(ground: terrain.empty()) == []
 }
 

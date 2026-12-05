@@ -11,6 +11,7 @@
 //// smooth ground, 201 ms of noise against 10 and 196 ms).
 
 import gleam/bit_array
+import gleam/bool
 import gleam/list
 
 /// Why a picture cannot be written as a PNG.
@@ -43,30 +44,25 @@ pub fn encode(
   height height: Int,
   pixels pixels: BitArray,
 ) -> Result(BitArray, Refusal) {
-  case width < 1 || height < 1 {
-    True -> Error(NoPixels)
-    False -> {
-      let row_bytes = 2 * width
-      let expected = row_bytes * height
-      case bit_array.byte_size(pixels) == expected {
-        False ->
-          Error(WrongPixelCount(expected:, found: bit_array.byte_size(pixels)))
-        True -> {
-          // 8 bits a sample, colour type 4 (grey and alpha), the standard's one
-          // compression and filter method, no interlacing.
-          let header = <<width:size(32), height:size(32), 8, 4, 0, 0, 0>>
-          Ok(
-            bit_array.concat([
-              signature(),
-              chunk(<<"IHDR":utf8>>, header),
-              chunk(<<"IDAT":utf8>>, compress(filtered_rows(pixels, row_bytes))),
-              chunk(<<"IEND":utf8>>, <<>>),
-            ]),
-          )
-        }
-      }
-    }
-  }
+  use <- bool.guard(when: width < 1 || height < 1, return: Error(NoPixels))
+  let row_bytes = 2 * width
+  let expected = row_bytes * height
+  let found = bit_array.byte_size(pixels)
+  use <- bool.guard(
+    when: found != expected,
+    return: Error(WrongPixelCount(expected:, found:)),
+  )
+  // 8 bits a sample, colour type 4 (grey and alpha), the standard's one
+  // compression and filter method, no interlacing.
+  let header = <<width:size(32), height:size(32), 8, 4, 0, 0, 0>>
+  Ok(
+    bit_array.concat([
+      signature(),
+      chunk(<<"IHDR":utf8>>, header),
+      chunk(<<"IDAT":utf8>>, compress(filtered_rows(pixels, row_bytes))),
+      chunk(<<"IEND":utf8>>, <<>>),
+    ]),
+  )
 }
 
 /// The rows of `pixels`, each led by the filter byte 0 (none): the layout of the

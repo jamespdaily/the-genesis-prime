@@ -22,9 +22,11 @@
 
 import genesis_prime/data/world/terrain.{type Ground}
 import gleam/bit_array
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// World units a pixel covers along x and along z. This project's own constant.
@@ -90,7 +92,8 @@ pub fn of(ground ground: Ground) -> Result(Picture, NoPicture) {
     })
     |> list.reverse
   use #(lowest, highest) <- result.try(
-    list.fold(rows, Error(NoHeight), fn(range, row) { widen_over(row, range) }),
+    list.fold(rows, None, fn(range, row) { widen_over(row, range) })
+    |> option.to_result(NoHeight),
   )
   Ok(Picture(
     left:,
@@ -141,24 +144,28 @@ fn heights_row(
   int.range(from: 0, to: width, with: <<>>, run: fn(row, x) {
     case terrain.height_at(ground:, x: centre(left, x), z:) {
       Ok(height) -> <<row:bits, 1, height:float>>
-      // Every `NoGround` is drawn clear: no file, no chunk, no layer, a hole.
-      Error(_) -> <<row:bits, 0>>
+      // Every `NoGround` is drawn clear.
+      Error(terrain.OutsideTheWorld)
+      | Error(terrain.NoFile)
+      | Error(terrain.NoChunk)
+      | Error(terrain.NoLayer)
+      | Error(terrain.Hole) -> <<row:bits, 0>>
     }
   })
 }
 
 /// The lowest and highest height over a row of `heights_row` bytes and a range already
-/// found, or `NoHeight` while no height has been found.
+/// found, which is `None` while no height has been found.
 fn widen_over(
   row: BitArray,
-  range: Result(#(Float, Float), NoPicture),
-) -> Result(#(Float, Float), NoPicture) {
+  range: Option(#(Float, Float)),
+) -> Option(#(Float, Float)) {
   case row {
     <<1, height:float, rest:bits>> ->
       widen_over(rest, case range {
-        Ok(#(low, high)) ->
-          Ok(#(float.min(low, height), float.max(high, height)))
-        Error(_) -> Ok(#(height, height))
+        Some(#(low, high)) ->
+          Some(#(float.min(low, height), float.max(high, height)))
+        None -> Some(#(height, height))
       })
     <<0, rest:bits>> -> widen_over(rest, range)
     _ -> range
@@ -191,14 +198,11 @@ fn alpha_of(
   lowest lowest: Float,
   highest highest: Float,
 ) -> Int {
-  case highest >. lowest {
-    True ->
-      float.round(
-        int.to_float(floor_alpha)
-        +. int.to_float(255 - floor_alpha)
-        *. { height -. lowest }
-        /. { highest -. lowest },
-      )
-    False -> 255
-  }
+  use <- bool.guard(when: highest <=. lowest, return: 255)
+  float.round(
+    int.to_float(floor_alpha)
+    +. int.to_float(255 - floor_alpha)
+    *. { height -. lowest }
+    /. { highest -. lowest },
+  )
 }

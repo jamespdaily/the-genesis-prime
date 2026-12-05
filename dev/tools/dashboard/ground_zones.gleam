@@ -3,7 +3,12 @@
 
 import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/world.{type World}
-import gleam/option.{type Option}
+import genesis_prime/root/content/terrain as content_terrain
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
 import simplifile
 
 /// One asset folder that holds ground, and the worlds whose asset it is, in
@@ -18,18 +23,52 @@ pub type ZoneWorld {
 }
 
 /// The zones of the folders listed, in the order given: a world with no asset
-/// name, or whose folder is not listed, is under no zone.
+/// name, or whose folder is not listed, is under no zone. A world's asset is the
+/// part of its asset path after the last backslash (`content_terrain.asset`).
 pub fn of(
-  worlds _worlds: List(World),
-  folders _folders: List(String),
-  language _language: Option(LanguageFile),
+  worlds worlds: List(World),
+  folders folders: List(String),
+  language language: Option(LanguageFile),
 ) -> List(Zone) {
-  []
+  list.map(folders, fn(folder) {
+    Zone(
+      folder:,
+      worlds: worlds
+        |> list.filter(fn(each) { content_terrain.asset(world: each) == folder })
+        |> list.map(fn(each) { zone_world(each, language) }),
+    )
+  })
 }
 
-/// The names of the asset folders inside the terrain folder, in order.
+/// A world with its name: the language file's text of `localizedTextIdName`, or
+/// `World <id>` where the row names no text (id 0), the file holds none, there is
+/// no file, or the file's entry is damaged.
+fn zone_world(world: World, language: Option(LanguageFile)) -> ZoneWorld {
+  let text = case language, world.localized_text_id_name {
+    Some(file), text_id if text_id != 0 ->
+      language_file.text(file:, text_id:) |> result.unwrap(None)
+    _, _ -> None
+  }
+  ZoneWorld(id: world.id, name: case text {
+    Some(name) -> name
+    None -> "World " <> int.to_string(world.id)
+  })
+}
+
+/// The names of the asset folders inside the terrain folder, in order: the
+/// folders only, so the extractor's `state.json` beside them is not one.
 pub fn folders(
-  terrain_folder _terrain_folder: String,
+  terrain_folder terrain_folder: String,
 ) -> Result(List(String), simplifile.FileError) {
-  Ok([])
+  use names <- result.try(simplifile.read_directory(terrain_folder))
+  list.try_fold(names, [], fn(kept, name) {
+    use is_folder <- result.map(simplifile.is_directory(
+      terrain_folder <> "/" <> name,
+    ))
+    case is_folder {
+      True -> [name, ..kept]
+      False -> kept
+    }
+  })
+  |> result.map(list.sort(_, string.compare))
 }

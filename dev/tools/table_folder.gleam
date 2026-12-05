@@ -1,5 +1,6 @@
 //// The folders of the client's extracted game tables and other files, for the tools
-//// that read them: `GENESIS_TABLE_DIR`, else `tables` under the home folder; and for
+//// that read them: `GENESIS_TABLE_DIR`, else `tables` under the home folder; for the
+//// ground files `GENESIS_TERRAIN_DIR`, else `terrain` under the home folder; and for
 //// the other files `GENESIS_CLIENT_FILES_DIR`, else `client-files` under the home
 //// folder. The home folder is `GENESIS_HOME`, else `.genesis-prime` under the
 //// user's home, else `.genesis-prime` in the working folder.
@@ -32,6 +33,15 @@ pub fn path() -> String {
   case envoy.get("GENESIS_TABLE_DIR") {
     Ok(folder) -> folder
     Error(Nil) -> home() <> "/tables"
+  }
+}
+
+/// The folder of the client's extracted ground files: one folder for each asset, each
+/// holding that asset's `.heights` files.
+pub fn terrain_path() -> String {
+  case envoy.get("GENESIS_TERRAIN_DIR") {
+    Ok(folder) -> folder
+    Error(Nil) -> home() <> "/terrain"
   }
 }
 
