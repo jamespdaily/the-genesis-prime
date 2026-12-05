@@ -952,6 +952,7 @@ fn put_worlds(
   content_spawn.put_visibility(key:, visibility: dict.new())
   creature_route_book.put(key:, book:)
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
+  content_spawn.put_bind_places(key:, places: dict.new())
   content_spawn.put_loaded_spawns(
     key:,
     loaded: LoadedSpawns(
