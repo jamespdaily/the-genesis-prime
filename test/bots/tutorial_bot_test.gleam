@@ -2119,19 +2119,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
   let dies_at_the_press = fn(_, sent: List(Frame)) -> List(Frame) {
     let accepted =
       list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
-    let pressed_on_the_creature =
-      list.filter_map(sent, fn(frame) {
-        case frame.message_id == cast_activate.message_id {
-          True ->
-            case cast_activate.decode(frame.body) {
-              Ok(press) if press.target_unit_id == 0x2400 ->
-                Ok(press.client_cast_id)
-              _ -> Error(Nil)
-            }
-          False -> Error(Nil)
-        }
-      })
-    case accepted, pressed_on_the_creature {
+    case accepted, presses_at(sent:, unit: 0x2400) {
       True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
       False, [client_cast_id, ..] -> [
         death(unit_id: own, dead: 1),
@@ -2210,7 +2198,9 @@ pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() ->
         stop
         == tutorial_bot.StuckAfterTheLanding(
           step: "3170: talk to 10334, slot 0",
-          reason: no_change,
+          reason: "the talk to unit "
+            <> int.to_string(0x2500)
+            <> " of Creature2 10334 did not progress objective slot 0 of quest 3170",
         )
       },
     ),
@@ -2267,10 +2257,10 @@ pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() ->
     as "the visit names quest 3163, slot 0"
 }
 
-/// The client cast ids of the presses the client sent, in order: the activate presses
+/// The client cast ids of the presses among these frames, in order: the activate presses
 /// (0x0097) and the ability presses (0x009A).
-fn cast_ids_of(sent sent: List(Frame)) -> List(Int) {
-  list.filter_map(sent, fn(frame) {
+fn cast_ids_of(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
     case frame.message_id {
       0x0097 ->
         result.map(cast_activate.decode(frame.body), fn(press) {
@@ -2285,6 +2275,18 @@ fn cast_ids_of(sent sent: List(Frame)) -> List(Int) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The client cast ids of the activate presses (0x0097) at the unit, in order.
+fn presses_at(sent sent: List(Frame), unit unit: Int) -> List(Int) {
+  cast_ids_of(
+    frames: list.filter(sent, fn(frame) {
+      case cast_activate.decode(frame.body) {
+        Ok(press) -> frame.message_id == 0x0097 && press.target_unit_id == unit
+        Error(..) -> False
+      }
+    }),
+  )
 }
 
 pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
@@ -2354,16 +2356,11 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
     let #(label, after_the_interrupt, halt_words) = row
     let first = fn(peer, sent: List(Frame)) -> List(Frame) {
       let interrupts =
-        list.filter_map(sent, fn(frame) {
-          case frame.message_id == cast_ability.message_id {
-            True ->
-              result.map(cast_ability.decode(frame.body), fn(press) {
-                press.client_cast_id
-              })
-              |> result.replace_error(Nil)
-            False -> Error(Nil)
-          }
-        })
+        cast_ids_of(
+          frames: list.filter(sent, fn(frame) {
+            frame.message_id == cast_ability.message_id
+          }),
+        )
       let accepted =
         list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
       case interrupts, accepted, talked_to(sent:, unit: 0x2200) {
@@ -2402,21 +2399,10 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
       as { label <> ": the first quest set aside is the turret's" }
     assert string.contains(halted.reason, halt_words)
       as { label <> ": the halt is the fight's: " <> halted.reason }
-    let pressed_on_the_creature =
-      list.filter_map(run.sent, fn(frame) {
-        case frame.message_id == cast_activate.message_id {
-          True ->
-            case cast_activate.decode(frame.body) {
-              Ok(press) if press.target_unit_id == 0x2400 ->
-                Ok(press.client_cast_id)
-              _ -> Error(Nil)
-            }
-          False -> Error(Nil)
-        }
-      })
+    let pressed_on_the_creature = presses_at(sent: run.sent, unit: 0x2400)
     assert pressed_on_the_creature != []
       as { label <> ": the run went on to the press on the creature of 3480" }
-    let ids = cast_ids_of(sent: run.sent)
+    let ids = cast_ids_of(frames: run.sent)
     assert list.length(list.unique(ids)) == list.length(ids)
       as {
         label

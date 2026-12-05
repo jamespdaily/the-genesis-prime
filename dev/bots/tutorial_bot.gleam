@@ -583,8 +583,9 @@ fn go(
 /// The bot after `carry_out` of the action, or, past the landing, after a halt that names
 /// the action's quest: the quest is set aside, with the halt's words, as a pass the log
 /// folds, and the run goes on from the bot the halt carries. A halt that names the bot (its
-/// unit, its loadout or its fight), or an action that names no quest, ends the run as it
-/// does before the landing.
+/// unit, its loadout or its fight), a halt of a bot whose own unit the server marked dead
+/// (0x88c), which cannot act in any step that follows, whatever the halt names, or an action
+/// that names no quest, ends the run as it does before the landing.
 fn carry_out_or_set_aside(
   bot bot: Bot,
   action action: quest_plan.Action,
@@ -593,6 +594,10 @@ fn carry_out_or_set_aside(
     carry_out(bot:, action:)
   })
   use halt <- result.try_recover(carry_out(bot:, action:))
+  let halted = case halt {
+    Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
+  }
+  use <- bool.guard(when: is_dead(bot: halted), return: Error(halt))
   let named = case halt {
     Blocked(bot: blocked, reason:) ->
       Some(#(
@@ -1657,10 +1662,15 @@ fn refusal(
   client_cast_id client_cast_id: Int,
   results results: List(Int),
 ) -> Stop {
-  case set.contains(bot.units.dead, bot.own) {
+  case is_dead(bot:) {
     False -> PressRefused(client_cast_id:, results:)
     True -> PressRefusedDead(client_cast_id:, results:, killer: killer_of(bot:))
   }
+}
+
+/// Whether the server marked the bot's own unit dead (0x88c).
+fn is_dead(bot bot: Bot) -> Bool {
+  set.contains(bot.units.dead, bot.own)
 }
 
 /// The unit that cast the last go (0x7f4) with damage on the bot's own unit, from the 0x7ff
@@ -1899,14 +1909,17 @@ fn open_and_press(
   let interrupter = plan.interrupter
   let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
+  let interrupt_cast = bot.cast_id
   game_client.press_ability(
     game: bot.game,
-    client_cast_id: bot.cast_id,
+    client_cast_id: interrupt_cast,
     bag_index: interrupter.bag_index,
     target: 0,
   )
+  // The id is spent from the press on: a halt after it, which past the landing sets the
+  // turret's quest aside and goes on, hands the next press an id no earlier press sent.
+  let bot = Bot(..bot, cast_id: interrupt_cast + 1)
   bot.env.advance(interrupter.lands_ms)
-  let interrupt_cast = bot.cast_id
   let verdict_of = fn(frames) {
     charge_verdict(
       frames:,
@@ -2032,7 +2045,7 @@ fn open_and_press(
         game: bot.game,
         have: bot.have,
         target: turret,
-        cast_id: bot.cast_id + 1,
+        cast_id: bot.cast_id,
         seen: [],
         presses: presses_in_the_opening,
       ),
@@ -2042,7 +2055,7 @@ fn open_and_press(
   let bot =
     Bot(
       ..took(bot:, frames: killed, have:),
-      cast_id: bot.cast_id + presses_in_the_opening + 1,
+      cast_id: bot.cast_id + presses_in_the_opening,
     )
   case list.contains(game_client.deaths_in(frames: killed), #(turret, True)) {
     True -> Ok(bot)
