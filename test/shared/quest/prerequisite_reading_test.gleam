@@ -1,0 +1,156 @@
+//// What the plan makes of one PrerequisiteType a gate holds
+//// (`prerequisite.prerequisite_type_reading`, `genesis_prime/shared/column_reading`).
+//// Expected values come from these places:
+//// - The fact file's type records (`Prerequisite.prerequisiteTypeId.N`): a type the server has
+////   not decoded and whose record is graded guess or fairly sure is that record's open
+////   question; a record graded sure leaves nothing open.
+//// - The client's check (`0x1404a2100`): a type it has a case for and the server decodes
+////   reads; a number it has no case for (0, 17 and 296) fails and no record explains it.
+//// No client files are read.
+
+import genesis_prime/shared/column_reading.{Open, Reads, Unexplained}
+import genesis_prime/shared/quest/prerequisite
+import gleam/dict
+import gleam/int
+import gleam/list
+import gleam/option.{Some}
+import gleam/string
+import support/fact_file
+import tools/coverage/fact_record
+import tools/coverage_support
+import tools/owned_test
+
+/// The key of a type's record.
+fn key_of(type_id type_id: Int) -> String {
+  "Prerequisite.prerequisiteTypeId." <> int.to_string(type_id)
+}
+
+pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 102 and 177 are fairly sure, 149 and 117 guess; 56 and 12 were written with this reading.
+  [102, 177, 149, 117, 12, 56]
+  |> list.each(fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    assert !prerequisite.is_read(type_id:)
+      as { label <> " is undecoded, so a gate on it is refused" }
+    let assert Open(question:) =
+      prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      as { label <> " reads as the open question of its record" }
+    assert question.fact == key_of(type_id:)
+      as { label <> ": the question is in the type's own record" }
+    coverage_support.assert_question_recorded(question:, label:)
+  })
+}
+
+pub fn a_decoded_type_reads_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 1 the unit's level, 15 and 59 and 129 the casts held on a unit, 179 the unit's difficulty.
+  [1, 15, 59, 129, 179]
+  |> list.each(fn(type_id) {
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Reads
+      as { "prerequisite type " <> int.to_string(type_id) <> " is decoded" }
+  })
+}
+
+pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 27, 76, 30, 167 and 142: their evaluator slot calls the stub `0x140001ba0`, which returns 0.
+  // 44: a TargetGroup membership test. 295: a constant answer inline.
+  [27, 76, 30, 167, 142, 44, 295]
+  |> list.each(fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    assert !prerequisite.is_read(type_id:)
+      as { label <> " is undecoded, so a gate on it is refused" }
+    assert fact_file.grade_of(record: key_of(type_id:))
+      == Ok(Some(fact_record.Sure))
+      as { label <> ": the client's check is read, so its record is sure" }
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Reads
+      as { label <> ": a sure record leaves no question open" }
+  })
+}
+
+pub fn a_type_no_record_names_is_unexplained_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0 is below the first type, 17 is one of the 24 types from 1 to 295 the client's check has
+  // no case for, and 296 is above the highest (295).
+  [0, 17, 296]
+  |> list.each(fn(type_id) {
+    let label = "number " <> int.to_string(type_id)
+    assert !coverage_support.has_record(
+      facts: fact_file.records(),
+      key: key_of(type_id:),
+    )
+      as { label <> ": the fact file holds no record of it" }
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Unexplained
+      as { label <> " is no type a record explains" }
+  })
+}
+
+pub fn the_reading_of_every_type_the_fact_file_records_follows_its_grade_and_decoding_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let records = fact_file.records()
+  let types =
+    dict.keys(records)
+    |> list.filter_map(fn(key) {
+      case string.split_once(key, "Prerequisite.prerequisiteTypeId.") {
+        Ok(#("", rest)) -> int.parse(rest)
+        _ -> Error(Nil)
+      }
+    })
+  assert list.length(types) > 60
+    as "the fact file holds a record for each prerequisite type read so far"
+  list.each(types, fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    let reading =
+      prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+    let assert Ok(grade) = fact_file.grade_of(record: key_of(type_id:))
+      as { label <> " has a record" }
+    case prerequisite.is_read(type_id:), grade {
+      True, _ -> {
+        assert reading == Reads as { label <> " is decoded" }
+      }
+      False, Some(fact_record.Sure) -> {
+        assert reading == Reads
+          as { label <> ": a sure record leaves nothing open" }
+      }
+      False, _ -> {
+        let assert Open(question:) = reading
+          as { label <> " is undecoded with a gap, so it is an open question" }
+        assert question.fact == key_of(type_id:)
+          as { label <> ": the question is in the type's own record" }
+        coverage_support.assert_question_recorded(question:, label:)
+      }
+    }
+  })
+}
+
+pub fn every_type_the_classifier_asks_about_or_reads_without_decoding_has_its_record_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Walks the classifier's numbers, not the fact file's keys, so a deleted record fails here
+  // and not only in the whole-table test over the refused spell rows. 300 is above the
+  // client's highest type (295).
+  int.range(from: 0, to: 301, with: Nil, run: fn(_, type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    case prerequisite.prerequisite_type_reading(prerequisite_type: type_id) {
+      Open(question:) ->
+        coverage_support.assert_question_recorded(question:, label:)
+      Reads ->
+        case prerequisite.is_read(type_id:) {
+          True -> Nil
+          False -> {
+            assert fact_file.grade_of(record: key_of(type_id:))
+              == Ok(Some(fact_record.Sure))
+              as {
+                label
+                <> ": the classifier reads it with no decoding, so its record is sure"
+              }
+            Nil
+          }
+        }
+      Unexplained -> Nil
+    }
+  })
+}
