@@ -16,6 +16,7 @@ import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_spell
 import genesis_prime/unit/state as unit_state
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -185,14 +186,12 @@ pub fn settled(
   rules rules: UnitRules,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  case
+  let gone =
     sprint.combat_cast(state: entered.sprint)
     && !cast.spell_stands(
       cast: entered.cast,
       spell: sprint_spell.combat_spell(tables: rules.tables),
     )
-  {
-    True -> took(entered:, rules:, now:, input: sprint.CombatCastGone)
-    False -> #(entered, [])
-  }
+  use <- bool.guard(when: !gone, return: #(entered, []))
+  took(entered:, rules:, now:, input: sprint.CombatCastGone)
 }

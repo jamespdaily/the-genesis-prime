@@ -370,16 +370,7 @@ pub fn a_warriors_combat_sprint_adds_45_of_slot_1_at_each_drain_tick_only_while_
         until_ms: 2000,
       )
     list.filter_map(steps, fn(step) {
-      case
-        list.filter(list.flatten(support.gains(effects: step.1)), fn(gain) {
-          case gain {
-            Gain(slot: 1, ..) -> True
-            Gain(..)
-            | class_resource.ClassVitalGain(..)
-            | class_resource.FocusShare(..) -> False
-          }
-        })
-      {
+      case slot_1_gains_in(effects: step.1) {
         [] -> Error(Nil)
         gains -> Ok(#(step.0, gains))
       }
@@ -406,4 +397,16 @@ pub fn a_warriors_combat_sprint_adds_45_of_slot_1_at_each_drain_tick_only_while_
     cast_state.Caster(..holding(class_id: 2, energy: full), in_combat: True)
   assert slot_1_gains(with_kinetic_drive, engineer) == []
     as "another class fails 24579's type 3 (class 1): the other classes get nothing"
+}
+
+/// The gains of slot 1 among the effects.
+fn slot_1_gains_in(effects effects: List(Effect)) -> List(class_resource.Gain) {
+  list.filter(list.flatten(support.gains(effects:)), fn(gain) {
+    case gain {
+      Gain(slot: 1, ..) -> True
+      Gain(..)
+      | class_resource.ClassVitalGain(..)
+      | class_resource.FocusShare(..) -> False
+    }
+  })
 }

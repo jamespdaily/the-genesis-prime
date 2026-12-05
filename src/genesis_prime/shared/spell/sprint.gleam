@@ -36,6 +36,8 @@
 //// - **One cast of each.** The rule remembers whether each cast runs, so an input that changes
 ////   nothing asks for nothing: two presses give one `StartCast` or one `StartCombatCast`.
 
+import genesis_prime/data/gap
+import gleam/bool
 import gleam/list
 
 /// What the rule holds.
@@ -178,8 +180,20 @@ fn combat_cast_taken(
 }
 
 fn effect(start start: Bool) -> Effect {
-  case start {
-    True -> StartCast
-    False -> EndCast
-  }
+  use <- bool.guard(when: start, return: StartCast)
+  EndCast
+}
+
+/// What the sprint leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Combat sprint",
+      missing: "two effects of Spell4 1316 are not carried out: the Proc 89378, which casts the Daze sprint Spell4 40364 and is left out because its aim is not read (dataBits03 33), and Spell4Effects 136625, whose type 2 the client's effect switch has no case for; nothing is sent for either, as the client cannot say what they would do",
+    ),
+    gap.Entry(
+      area: "Sprint",
+      missing: "the sprint of a mounted player and of a hoverboard (the spells GameFormula 415 and 1227 name) is not read, a press while mounted is not refused, and the passive abilities that trigger on a sprint are not handled: no event of the cast rule fires a sprint's procs",
+    ),
+  ]
 }

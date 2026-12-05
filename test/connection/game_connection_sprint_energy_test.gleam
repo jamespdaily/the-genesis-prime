@@ -4,8 +4,10 @@
 //// tests the connection's own job, once. Expected values come from these places:
 //// - `opcode.0x935`: a 32-bit unit, a 5-bit stat and a float; stat 2 is slot 0.
 //// - A cost of type 5 reads slot 0 (`CheckInnateCost` 0x1403b3320, `spell_plan.slot_of`).
-////   The client's Spell4 1316 holds one of 25; its plan is a later step's, so the test
-////   plants the cost (5, 25) in Spell Surge 47273, whose row holds none, and presses it.
+////   The client's Spell4 1316 holds one of 25 and is the combat sprint
+////   (`game_connection_sprint_combat_test`); this test plants the cost (5, 25) in Spell Surge
+////   47273, whose row holds none, and presses it, so the payment and the refill's timer are
+////   tested apart from the sprint's own rule.
 //// - The server's marked guesses: the sprint energy starts full at 1000 and refills 50
 ////   a second in 250 ms ticks, which is 12.5 a tick.
 
