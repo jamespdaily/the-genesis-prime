@@ -20,7 +20,6 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
-import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource.{Payment}
@@ -76,23 +75,6 @@ fn energy(unit_id unit_id: Int, value value: Float) -> UnitFloatStatChanged {
   UnitFloatStatChanged(unit_id:, stat_id: 2, value: float32.to_bits(value))
 }
 
-/// The values of property `property_id` the step's 0x93A frames write, in order.
-fn property_values(
-  taken taken: ConnectionStep(Request),
-  property_id property_id: Int,
-) -> List(Int) {
-  connection_support.decoded(
-    connection_support.written(taken:),
-    0x093A,
-    unit_properties_changed.decode,
-  )
-  |> list.flat_map(fn(message: unit_properties_changed.UnitPropertiesChanged) {
-    message.properties
-  })
-  |> list.filter(fn(property) { property.property_id == property_id })
-  |> list.map(fn(property) { property.value })
-}
-
 pub fn a_press_below_25_is_dropped_with_a_log_and_the_true_value_of_stat_2_is_sent_again_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, unit_id) = in_combat()
@@ -135,10 +117,16 @@ pub fn a_combat_press_writes_0x7ff_then_0x935_of_stat_2_then_0x93a_to_the_player
   assert resource_frames_support.changes_written(pressed)
     == [energy(unit_id:, value: 975.0)]
     as "1000 less 25, as 0x935 of stat 2, once"
-  assert property_values(taken: pressed, property_id: 100)
+  assert connection_support.property_values(
+      frames: connection_support.written(taken: pressed),
+      property_id: 100,
+    )
     == [float32.to_bits(1.5)]
     as "property 100 rises by half (effect 1921)"
-  assert property_values(taken: pressed, property_id: 16)
+  assert connection_support.property_values(
+      frames: connection_support.written(taken: pressed),
+      property_id: 16,
+    )
     == [float32.to_bits(0.0)]
     as "and property 16 is zeroed (effect 1923)"
   let news = connection_support.news_broadcast(pressed)
@@ -190,7 +178,10 @@ pub fn a_combat_sprint_the_drain_runs_dry_ends_with_0x7f9_and_0x7fe_and_property
     ))
     == [#(first_cast_id(steps:), 282, unit_id, 0)]
     as "the failure is result 282, the persistence's (`cast_persistence_test`)"
-  assert property_values(taken: ending, property_id: 100)
+  assert connection_support.property_values(
+      frames: connection_support.written(taken: ending),
+      property_id: 100,
+    )
     == [float32.to_bits(1.0)]
     as "property 100 is back at 1"
   assert !list.any(steps, support.stops) as "the connection goes on"

@@ -8,7 +8,6 @@ import genesis_prime/platform/step/step.{type Now, LogWarning}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint
 import genesis_prime/unit/cast/cast
-import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -74,11 +73,11 @@ fn carried(
 ) -> #(unit_state.State, List(Out)) {
   case effect {
     sprint.StartCast ->
-      cast_carried(
+      connection_casting.cast_carried(
         entered:,
         rules:,
         now:,
-        decided: cast.level_up_started(
+        taken: cast.level_up_started(
           cast: entered.cast,
           caster: connection_casting.caster_of(tables: rules.tables, entered:),
           spell: sprint_spell.spell(tables: rules.tables),
@@ -86,11 +85,11 @@ fn carried(
         ),
       )
     sprint.EndCast ->
-      cast_carried(
+      connection_casting.cast_carried(
         entered:,
         rules:,
         now:,
-        decided: cast.sprint_ended(
+        taken: cast.sprint_ended(
           cast: entered.cast,
           spell: sprint_spell.spell(tables: rules.tables),
           now:,
@@ -98,33 +97,17 @@ fn carried(
       )
     sprint.StartCombatCast -> combat_cast_started(entered:, rules:, now:)
     sprint.EndCombatCast ->
-      cast_carried(
+      connection_casting.cast_carried(
         entered:,
         rules:,
         now:,
-        decided: cast.sprint_ended(
+        taken: cast.sprint_ended(
           cast: entered.cast,
           spell: sprint_spell.combat_spell(tables: rules.tables),
           now:,
         ),
       )
   }
-}
-
-/// The cast rule's decision carried out with the cast state it gave.
-fn cast_carried(
-  entered entered: unit_state.State,
-  rules rules: UnitRules,
-  now now: Now,
-  decided decided: #(cast_state.State, List(cast_state.Effect)),
-) -> #(unit_state.State, List(Out)) {
-  let #(started, effects) = decided
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: started),
-    rules:,
-    now:,
-    effects:,
-  )
 }
 
 /// The combat cast's press: the cast rule pays the 25 of slot 0 and starts the cast. A press the
@@ -144,7 +127,8 @@ fn combat_cast_started(
       now:,
     )
   {
-    Ok(decided) -> cast_carried(entered:, rules:, now:, decided:)
+    Ok(decided) ->
+      connection_casting.cast_carried(entered:, rules:, now:, taken: decided)
     Error(refusal) -> {
       let value =
         class_resource.value(
