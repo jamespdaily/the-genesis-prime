@@ -3284,12 +3284,13 @@ fn two_creature_checklist_run() -> PeerRun {
         ),
       ],
     )
+  let counting = counting_presses(quest: 3907, slot: 0, units:)
   run_over_peer(
     peer:,
     entry:,
     sources: quest_plan_support.sources(),
     route_start: 3907,
-    answer: counting_presses(quest: 3907, slot: 0, units:)(peer, _),
+    answer: counting(peer, _),
   )
 }
 
@@ -3315,7 +3316,8 @@ pub fn the_unit_to_press_is_the_nearest_unspent_one_of_any_listed_creature_with_
 
 /// 6780 with its slot 0 done, whose open slot 1 is the checklist of QuestObjective 10601 (5
 /// of TargetGroup 2766: Creature2 26016), over a peer that stands 12 flares beside the player
-/// (units 0x2001 to 0x200C) and counts each press of them (`counting_presses`).
+/// (units 0x2001 to 0x200C) and counts each press of them (`counting_presses`). Only the
+/// flares' spawn rows are loaded.
 fn flares_run() -> #(PeerRun, List(Int)) {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let flares = int.range(from: 0x2001, to: 0x200D, with: [], run: list.prepend)
@@ -3343,13 +3345,15 @@ fn flares_run() -> #(PeerRun, List(Int)) {
         ),
       ],
     )
+  let counting = counting_presses(quest: 6780, slot: 1, units: flares)
   let run =
-    run_over_peer(
+    run_over_peer_knowing(
+      spawns: Some(set.from_list([26_016])),
       peer:,
       entry:,
       sources: quest_plan_support.dominion_sources(),
       route_start: 6780,
-      answer: counting_presses(quest: 6780, slot: 1, units: flares)(peer, _),
+      answer: counting(peer, _),
     )
   #(run, flares)
 }
@@ -3366,10 +3370,10 @@ pub fn a_bot_presses_a_different_flare_each_time_until_the_checklist_reaches_its
     as "five different flares: a flare is pressed once"
   assert list.all(pressed, list.contains(flares, _))
     as "each press is at a flare"
-  let assert Error(stuck) = run.ended
-    as "the objective is done: the quest waits for its state"
-  assert string.contains(stuck.step, "await its next state")
-    as { "the next step is no press: " <> stuck.step }
+  let assert Ok(played) = run.ended
+    as "the objective is done: the next step is the turn-in, which ends at a stop"
+  assert played.stopped == Some(tutorial_bot.MissingSpawn(creature_id: 26_014))
+    as "the next step is the turn-in at Creature2 26014, whose spawn rows this run loads none of, and no press"
 }
 
 pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pressing_each_once_test() -> Nil {
