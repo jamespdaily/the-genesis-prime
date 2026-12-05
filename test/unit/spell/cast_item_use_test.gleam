@@ -1914,7 +1914,6 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
     as "a recipe the player holds is answered, not started"
   assert support.refused_with(effects:) == [#(clients_cast_id, 36_956, 180)]
     as "with 180 for the item's spell"
-  assert after.press_watermark == None
-    && support.started_timers(effects:) == []
+  assert after.press_watermark == None && support.started_timers(effects:) == []
     as "it takes no press id and starts nothing, so no spend follows and the item keeps its charge"
 }
