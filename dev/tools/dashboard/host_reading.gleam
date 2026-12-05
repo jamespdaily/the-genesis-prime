@@ -31,6 +31,10 @@
 //// - The bots fact is the soak run as `soak_reading` judges it from the script's
 ////   soak lines, and it follows the rules of every fact but health: a run that
 ////   stopped writing is a finding in the value (silent), not a stale section.
+//// - The history is the ring of health reports the reads found, each added once
+////   at the time of the read that found it (`history.gleam` keeps its rules). A
+////   read that found no report, one that failed and one still running leave it as
+////   it was.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
@@ -591,8 +595,8 @@ fn failure_reason(failure: script.Failure) -> String {
   }
 }
 
-/// The eight facts, each merged on its own: the one place a reading is listed
-/// fact by fact.
+/// The eight facts, each merged on its own, and the history: the one place a
+/// reading is listed field by field.
 fn merge(
   previous previous: Option(Reading),
   input input: Input,
@@ -647,9 +651,34 @@ fn merge(
       pick: fn(report: Report) { report.bots },
       now_ms:,
     ),
-    history: option.map(previous, fn(reading) { reading.history })
-      |> option.unwrap(history.empty()),
+    history: recorded(previous:, input:, now_ms:),
   )
+}
+
+/// The history after a read: the health report the read found is added (the
+/// history leaves out one it already has), and a read that found none leaves the
+/// history as it was.
+fn recorded(
+  previous previous: Option(Reading),
+  input input: Input,
+  now_ms now_ms: Int,
+) -> History {
+  let before =
+    option.map(previous, fn(reading) { reading.history })
+    |> option.unwrap(history.empty())
+  case input {
+    Parsed(report: Report(health: Ok(Health(folder:, report:)), ..)) ->
+      history.record(
+        history: before,
+        folder:,
+        report:,
+        at_ms: now_ms,
+        break_after_ms: health_stale_after_ms,
+      )
+    Parsed(report: Report(health: Error(HealthUnreadable(..)), ..))
+    | Failed(_)
+    | StillRunning -> before
+  }
 }
 
 /// One fact after a read: fresh when the report gives it; else its last value
