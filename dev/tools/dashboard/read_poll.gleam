@@ -244,7 +244,7 @@ fn builder(
     let selector =
       process.new_selector()
       |> process.select(self)
-      |> subscribers.select_ended(Pages)
+      |> subscribers.select_ended(page_request)
     initial(self)
     |> actor.initialised
     |> actor.selecting(selector)
@@ -259,8 +259,7 @@ fn builder(
 pub fn page_request(
   request request: subscribers.Request(item),
 ) -> Message(item, answer) {
-  let _ = request
-  panic as "read_poll.page_request is not built yet"
+  Pages(request:)
 }
 
 /// Subscribes a page: it is sent what the process shows, each time that
@@ -269,5 +268,5 @@ pub fn subscribe(
   poll poll: Subject(Message(item, answer)),
   subscriber subscriber: Subject(item),
 ) -> Nil {
-  process.send(poll, Pages(subscribers.Join(subscriber:)))
+  process.send(poll, page_request(subscribers.Join(subscriber:)))
 }
