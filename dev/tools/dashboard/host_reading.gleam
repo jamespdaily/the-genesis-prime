@@ -21,10 +21,13 @@
 ////   keeps changing, not while it is read: the section holds in `read_ms` the time
 ////   the report last changed (any field that differs), on the dashboard's own
 ////   monotonic clock, and it is stale 15 s after that (`health_stale_after_ms`),
-////   whether or not a read is running. A read that is not a report (a missing,
-////   empty, cut or unreadable file) changes nothing and never resets that
-////   deadline; a failed run of the whole script stales it at once with the
-////   reason, like every other fact.
+////   whether or not a read is running. The section keeps the play sitting folder
+////   the report came from. A read that is not a report (a missing, empty, cut or
+////   unreadable file) from that folder changes nothing and never resets that
+////   deadline; one from another folder, or that names none, shows no report and
+////   says why, so the newest sitting's missing file is never hidden by an older
+////   sitting's report. A failed run of the whole script stales it at once with
+////   the reason, like every other fact.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
@@ -685,10 +688,12 @@ fn after_fact(
   }
 }
 
-/// The health report after a read: a report that differs from the one shown is
-/// fresh as of now; the same report, or a read that is not a report, leaves the
-/// time of the last change alone, and the report is stale once that time is
-/// `health_stale_after_ms` old, with a read running or not.
+/// The health report after a read: a report that differs from the one shown (one
+/// from another folder always does) is fresh as of now; the same report, or a
+/// read that is not a report from the shown report's folder, leaves the time of
+/// the last change alone, and the report is stale once that time is
+/// `health_stale_after_ms` old, with a read running or not. A read that is not a
+/// report and names another folder, or none, shows no report, with its reason.
 fn merged_health(
   before before: Option(Section(Health)),
   input input: Input,
@@ -719,9 +724,13 @@ fn after_health(
       judged(value:, read_ms:, now_ms:)
     Ok(health), Some(_) | Ok(health), None ->
       Fresh(value: health, read_ms: now_ms)
-    Error(HealthUnreadable(..)), Some(#(value, read_ms)) ->
-      judged(value:, read_ms:, now_ms:)
-    Error(HealthUnreadable(reason:, ..)), None -> Never(reason:)
+    Error(HealthUnreadable(folder:, ..)),
+      Some(#(Health(folder: shown_folder, ..) as value, read_ms))
+      if folder == Some(shown_folder)
+    -> judged(value:, read_ms:, now_ms:)
+    Error(HealthUnreadable(reason:, ..)), Some(_)
+    | Error(HealthUnreadable(reason:, ..)), None
+    -> Never(reason:)
   }
 }
 
