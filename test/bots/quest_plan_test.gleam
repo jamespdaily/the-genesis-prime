@@ -543,6 +543,46 @@ pub fn a_finished_quest_is_turned_in_or_awaited_by_its_receivers_test() -> Nil {
     == AwaitUpdate(StateOf(10_513))
 }
 
+/// The frames of a held quest with these slots credited as done.
+fn holding_done(quest quest: Int, slots slots: List(Int)) -> List(Frame) {
+  holding(
+    quest:,
+    credits: list.map(slots, fn(slot) { #(slot, done_progress(quest:, slot:)) }),
+  )
+}
+
+pub fn an_accepted_quest_whose_required_slots_are_all_done_is_turned_in_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The client reads a stored Accepted quest as Achieved once every objective without flag
+  // 0x20 is done, and a quest with no objective at once (`0x1405fbc40`; `quest_view.state`),
+  // and the server turns it in on that reading (`quest_turn_in.row_and_state`), so it tells
+  // no 0x35C for it and a plan that waits for one waits for ever.
+  // Quest2 6142 has all six objective columns 0; Creature2 questIdReceive: 26084, 32926 and
+  // 47076 take it.
+  let achieved = plan(frames: [quest_plan_support.told(quest: 6142, state: 2)])
+  let assert TurnIn(quest_id: 6142, receivers:) = achieved
+    as "an Achieved quest is turned in at its receivers"
+  assert receivers == [26_084, 32_926, 47_076]
+  assert plan(frames: holding(quest: 6142, credits: [])) == achieved
+    as "an Accepted quest with no objective gives the turn-in an Achieved one gets, not a wait"
+  // Quest2 5868 holds three objectives, flags 0, 3 and 40 (0x28: optional): slots 0 and 1
+  // done, slot 2 never credited. Creature2 26072, 26199, 26200 and 30240 take it.
+  assert plan(frames: holding_done(quest: 5868, slots: [0, 1]))
+    == TurnIn(5868, [26_072, 26_199, 26_200, 30_240])
+    as "the optional slot left open does not keep an Accepted quest from its turn-in"
+  // Quest2 10525 holds six required objectives and Creature2 73421 takes it: with the sixth
+  // open its action is asked, with all six credited it is turned in.
+  assert slot_of(
+      action: plan(frames: holding_done(quest: 10_525, slots: [0, 1, 2, 3, 4])),
+    )
+    == Ok(#(10_525, 5))
+    as "one required slot still open gives that slot's action"
+  assert plan(frames: holding_done(quest: 10_525, slots: [0, 1, 2, 3, 4, 5]))
+    == TurnIn(10_525, [73_421])
+    as "every required slot done is the turn-in"
+}
+
 pub fn a_quest_that_needs_a_mention_mentions_it_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
