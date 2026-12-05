@@ -18,6 +18,7 @@ import scripts/workflow/soak/soak_support as soak
 import simplifile
 import support/character_support
 import support/number_support
+import support/recording_support
 import tools/owned_test
 
 /// One row of the table: a failure-table row and the scene it runs in.
@@ -685,5 +686,22 @@ pub fn both_calls_of_one_bot_use_the_same_name_test() -> Nil {
         <> string.join(prepared, "|")
       }
   })
+  Nil
+}
+
+pub fn a_marker_file_with_no_status_written_yet_is_not_the_end_of_the_run_test() -> Nil {
+  use folder <- recording_support.in_folder
+  // The launcher's process creates `ended` and only then writes the status into it
+  // (`simplifile.write`), so a reader between the two finds the file empty.
+  assert simplifile.write(folder <> "/ended", "") == Ok(Nil)
+    as "the empty marker was planted"
+  assert !soak.has_ended(folder)
+    as "an empty ended file is not the end of the run"
+  assert soak.ended_status(folder) == Error(Nil)
+    as "an empty ended file holds no status"
+  assert simplifile.write(folder <> "/ended", "12") == Ok(Nil)
+    as "the status was written"
+  assert soak.has_ended(folder) as "a file holding 12 is the end of the run"
+  assert soak.ended_status(folder) == Ok(12) as "the status read is 12"
   Nil
 }
