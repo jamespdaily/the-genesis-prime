@@ -58,6 +58,7 @@ import genesis_prime/data/message/spell_threshold_opened
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_combat_state
+import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
@@ -1271,6 +1272,13 @@ fn object_created(body body: BitArray) -> Result(Created, Nil) {
     |> result.replace_error(Nil)
   })
   |> result.lazy_or(fn() {
+    unit_create_bind_point.decode(body)
+    |> result.map(fn(unit) {
+      ObjectCreated(unit.unit_id, static_object.BindPoint, unit.tail)
+    })
+    |> result.replace_error(Nil)
+  })
+  |> result.lazy_or(fn() {
     unit_create_portal.decode(body)
     |> result.map(fn(unit) {
       ObjectCreated(unit.unit_id, static_object.InstancePortal, unit.tail)
@@ -1281,7 +1289,7 @@ fn object_created(body body: BitArray) -> Result(Created, Nil) {
 }
 
 /// The static object of a type whose reader takes a checklist index (types 8, 10,
-/// 11, 13 and 32), or `Error(Nil)` for any other type, types 4, 12 and 14 among
+/// 11, 13 and 32), or `Error(Nil)` for any other type, types 4, 12, 14 and 19 among
 /// them: their readers take no checklist index.
 fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
   use unit <- result.try(
@@ -1293,8 +1301,10 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
     )),
   )
   case unit_type {
-    static_object.Door | static_object.Mailbox | static_object.InstancePortal ->
-      Error(Nil)
+    static_object.Door
+    | static_object.Mailbox
+    | static_object.InstancePortal
+    | static_object.BindPoint -> Error(Nil)
     static_object.Collectible
     | static_object.Simple
     | static_object.Platform

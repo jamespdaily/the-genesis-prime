@@ -88,6 +88,7 @@ pub fn frame(
   experience experience: Int,
   currencies currencies: Currencies,
   standings standings: Standings,
+  bind_point bind_point: Int,
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -109,7 +110,7 @@ pub fn frame(
         reputations: reputation_standing.list_of(standings:),
         pets: [],
         input_key_set: 3,
-        bind_point: 0,
+        bind_point:,
         costume_index: 0xFFFFFFFF,
         attribute_points: 0,
         pvp_flag_time_left_ms: 0,

@@ -96,6 +96,7 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
@@ -563,13 +564,25 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       101,
       239,
       79 + 2,
+      44,
       1178 + 23 + 2,
     ]
     as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
-    == [0, 0, 302 + 1, 0, 0, 0, 0, 15 + 3 + 2]
+    == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
     as "world 3460's static objects, by type: the 3 Dominion mines placed at their markers (Creature2 73463, 73667 and 73668) and the 2 Dominion terminals are type 32 beside its 15 stored, and Juro 74778 is type 10 beside its 302"
+  // The Transmat Terminals: the client's Creature2 table has 55 rows with a bind point and
+  // `spawn.tsv` holds one row of entity type 19 for 44 of them, so 11 have no spawn
+  // (the investigation of the bind point, a scratch Python script over both). A later
+  // import that adds a spawn changes these counts.
+  let bind_listing = bind_creature.listed(tables:, rows:)
+  assert list.length(bind_listing.spawned) == 44
+    as "the bind creatures with a spawn row of entity type 19"
+  assert list.length(bind_listing.without_spawn) == 11
+    as "the bind creatures with none"
+  assert dict.size(bind_creature.places(tables:, rows:)) == 44
+    as "one place for each bind point whose creature has a spawn row"
   assert list.all(objects, fn(object) {
     case object.unit_type {
       static_object.Turret | static_object.SimpleCollidable ->
@@ -582,7 +595,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       | static_object.Simple
       | static_object.Platform
       | static_object.Mailbox
-      | static_object.InstancePortal -> True
+      | static_object.InstancePortal
+      | static_object.BindPoint -> True
     }
   })
     as "every type 13 and 32 object is sent a health above 0, so the client does not create it dead"

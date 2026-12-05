@@ -2538,6 +2538,7 @@ pub fn a_casts_role_decides_whether_its_go_raises_a_landing_test() -> Nil {
           alive_at_press: True,
           by_item: False,
           effects: [],
+          bind_point_id: None,
         ),
         interaction: cast_state.NoInteraction,
       ),

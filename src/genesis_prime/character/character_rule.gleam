@@ -33,6 +33,10 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
+////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
+////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
+////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
+////        BindNotHeld and BindRefused ─▶ a log line and no frame
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the bags are
 ////        asked for the picked item (reason 15 in the answer), or the drop is lost with one log line
@@ -302,6 +306,7 @@ fn sent_by(
     character_message.Event(from:, ..)
     | character_message.Spend(from:, ..)
     | character_message.Learn(from:, ..)
+    | character_message.Bind(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -363,6 +368,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a learn")
         True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
+      }
+    character_message.Bind(from:, bind_point_id:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a bind")
+        True -> bind_taken(state:, rules:, bind_point_id:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -644,6 +654,7 @@ fn answered(
         character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
         character_ask.ReadSchematics(answer:) ->
           read_schematics(state:, kind:, answer:)
+        character_ask.ReadBind(answer:) -> read_bind(state:, kind:, answer:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
@@ -694,6 +705,7 @@ fn read_items(
       )
     character_ask.SavingPlace(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -727,6 +739,7 @@ fn read_move(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -751,11 +764,37 @@ fn read_schematics(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.Spending(..)
+    | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
     | character_ask.Joining ->
       panic as "the table reads an answer of the recipes only for a learn"
+  }
+}
+
+/// The store's answer of a saved bind point, read for the bind.
+fn read_bind(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.BindAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.Binding(bind_point_id:) ->
+      bind_answered(state:, bind_point_id:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of a bind only for a bind"
   }
 }
 
@@ -819,6 +858,7 @@ fn read_map(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Binding(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -865,6 +905,7 @@ fn ended_without_reading(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -911,6 +952,7 @@ fn ended_without_a_save(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -2842,6 +2884,68 @@ fn learn_answered(
           <> " by the constraint "
           <> constraint
           <> "; nothing was learned",
+      ),
+    ])
+  }
+}
+
+/// The unit bound the player at the bind point `bind_point_id`: the id the character holds is
+/// already its own, and the client never offers it (`interaction.kind_4.offer`), so it asks
+/// nothing and writes nothing; any other is saved by the store first, in the next save number of
+/// the login's epoch, and told on its answer (`bind_answered`).
+fn bind_taken(
+  state state: State,
+  rules rules: Rules,
+  bind_point_id bind_point_id: Int,
+) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: bind_point_id == state.bind_point_id,
+    return: #(state, []),
+  )
+  let #(saves, save_sequence) = character.next_save(saves: state.saves)
+  asks_items(
+    state: State(..state, saves:),
+    request: store.Bind(store.SaveBindPoint(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      save_sequence:,
+      bind_point_id:,
+    )),
+    kind: character_ask.Binding(bind_point_id:),
+  )
+}
+
+/// The store answered a bind: a saved id is the character's and the client is told it in 0x016D
+/// (`opcode.0x16d`). A character a later login or a newer save holds, or an id the database
+/// refused, changes nothing and tells nothing, and play goes on.
+fn bind_answered(
+  state state: State,
+  bind_point_id bind_point_id: Int,
+  answer answer: store.BindAnswer,
+) -> #(State, List(Out)) {
+  let named = "the bind point " <> int.to_string(bind_point_id)
+  case answer {
+    store.BindSaved ->
+      writing(state: State(..state, bind_point_id:), frames: [
+        character_frame.bind_point_frame(bind_point_id:),
+      ])
+    store.BindNotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the bind at "
+          <> named
+          <> " changed nothing: a later login or a newer save holds the character",
+      ),
+    ])
+    store.BindRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the database refused "
+          <> named
+          <> " by the constraint "
+          <> constraint
+          <> "; nothing was bound",
       ),
     ])
   }

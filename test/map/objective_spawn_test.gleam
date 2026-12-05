@@ -2389,9 +2389,11 @@ pub fn a_click_marker_stands_as_the_unit_type_of_its_creation_type_test() -> Nil
     )
   }
   let bind_point = placed_with(18)
-  assert click_of(placed: bind_point, creatures: [mine]) == []
-    && not_started(bind_point, 19)
-    as "18 stands as unit type 19, which the server does not start"
+  let rows = click_of(placed: bind_point, creatures: [mine])
+  assert rows != [] && list.all(rows, fn(row) { row.entity_type == 19 })
+    as "18 stands as unit type 19, a Transmat Terminal, which the server starts"
+  assert !not_started(bind_point, 19)
+    as "a started unit type is not reported as left out"
   let collidable = placed_with(20)
   let rows = click_of(placed: collidable, creatures: [mine])
   assert rows != [] && list.all(rows, fn(row) { row.entity_type == 32 })
@@ -2442,8 +2444,8 @@ pub fn the_start_test_the_placement_uses_is_the_one_select_applies_test() -> Nil
 
 pub fn a_target_whose_unit_type_the_server_does_not_start_is_skipped_and_reported_test() -> Nil {
   use <- owned_test.run(60_000)
-  // CreationTypeEnum 3 and 9 are their own unit types; 18 pairs with 19, BindPoint.
-  list.each([#(3, 3), #(9, 9), #(18, 19)], fn(pair) {
+  // CreationTypeEnum 3, 9 and 15 are their own unit types, and the server starts none of them.
+  list.each([#(3, 3), #(9, 9), #(15, 15)], fn(pair) {
     let #(creation_type, unit_type) = pair
     use changed <- fixture_tables.changed(table: "Creature2", id: mine, with: [
       #("CreationTypeEnum", Integer(creation_type)),

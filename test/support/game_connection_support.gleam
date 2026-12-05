@@ -717,22 +717,21 @@ pub fn joining_holding_currencies(
     taken:,
     outcome: step.Answer(
       FromStore(
-        ForWorld(
-          CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            saved_health,
-            saved_experience,
-            items,
-            [],
-            quests,
-            currencies,
-            action_sets,
-            reputations,
-            [],
-            reward_tracks: [],
-          ),
-        ),
+        ForWorld(CharacterLoaded(
+          character,
+          character_support.epoch(1),
+          saved_health,
+          saved_experience,
+          items,
+          [],
+          quests,
+          currencies,
+          action_sets,
+          reputations,
+          [],
+          reward_tracks: [],
+          bind_point_id: 0,
+        )),
       ),
     ),
   )
@@ -1204,22 +1203,21 @@ pub fn entered_stocking_with_quests(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(
-            CharacterLoaded(
-              character,
-              character_support.epoch(1),
-              None,
-              None,
-              list.append(world_entry_support.novice_items(character:), items),
-              [],
-              quests,
-              [HeldCurrency(currency_type_id: 1, amount: credits)],
-              limited_action_set.rows(saved: limited_action_set.none()),
-              [],
-              [],
-              reward_tracks: [],
-            ),
-          ),
+          ForWorld(CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            None,
+            None,
+            list.append(world_entry_support.novice_items(character:), items),
+            [],
+            quests,
+            [HeldCurrency(currency_type_id: 1, amount: credits)],
+            limited_action_set.rows(saved: limited_action_set.none()),
+            [],
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+          )),
         ),
       ),
     )
@@ -2552,25 +2550,24 @@ pub fn entered_with_dev_commands(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(
-            CharacterLoaded(
-              character,
-              character_support.epoch(1),
-              None,
-              None,
-              list.append(world_entry_support.novice_items(character:), items),
-              [],
-              quests,
-              case credits {
-                0 -> []
-                _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
-              },
-              limited_action_set.rows(saved: limited_action_set.none()),
-              [],
-              [],
-              reward_tracks: [],
-            ),
-          ),
+          ForWorld(CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            None,
+            None,
+            list.append(world_entry_support.novice_items(character:), items),
+            [],
+            quests,
+            case credits {
+              0 -> []
+              _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
+            },
+            limited_action_set.rows(saved: limited_action_set.none()),
+            [],
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+          )),
         ),
       ),
     )
