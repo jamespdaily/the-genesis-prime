@@ -137,16 +137,13 @@ fn failure_text(text: String) -> Bool {
 
 /// Whether the text is `before`, digits, `after`.
 fn is_numbered(text: String, before: String, after: String) -> Bool {
-  case string.starts_with(text, before) && string.ends_with(text, after) {
-    False -> False
-    True -> {
-      let middle =
-        text
-        |> string.drop_start(string.length(before))
-        |> string.drop_end(string.length(after))
-      is_digits(middle)
-    }
-  }
+  string.starts_with(text, before)
+  && string.ends_with(text, after)
+  && is_digits(
+    text
+    |> string.drop_start(string.length(before))
+    |> string.drop_end(string.length(after)),
+  )
 }
 
 fn is_digits(text: String) -> Bool {

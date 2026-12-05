@@ -12,29 +12,14 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import scripts/workflow/play_service/play_service_support.{
-  type Ran, type Scene, Answer,
-} as support
+import scripts/workflow/play_service/play_service_support.{type Ran, type Scene} as support
+import scripts/workflow/soak/soak_support
 import shellout
 import simplifile
 import tools/owned_test
 
-const state_script = "scripts/workflow/play_service/state.sh"
-
 /// The one event line the running rows plant.
 const started = "t=1796463236 server started"
-
-fn machine_down(scene: Scene) -> Nil {
-  support.plant(
-    scene:,
-    key: support.info,
-    answer: Answer(..support.quiet, exits: [125]),
-  )
-}
-
-fn run_state(scene: Scene) -> Ran {
-  support.run_script(scene:, script: state_script, extra: [])
-}
 
 /// The lines of a run that start with `soak`, in the order printed, with
 /// `soak_now` left out (the clock differs at every read).
@@ -69,14 +54,6 @@ fn start(command command: String, word word: String) -> Int {
   pid
 }
 
-/// Ends the process.
-fn stop(pid: Int) -> Nil {
-  let assert Ok(_) =
-    shellout.command(run: "kill", with: [int.to_string(pid)], in: ".", opt: [])
-    as "the process was running"
-  Nil
-}
-
 /// A launcher that runs until its hold file is gone: a script named `run.sh`,
 /// as the real launcher is, so `ps` names it as the real one's command does.
 /// The scene's folder is removed after the test, and the hold with it.
@@ -103,9 +80,9 @@ type Row {
 
 fn check(row: Row) -> Nil {
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   row.plant(scene)
-  let ran = run_state(scene)
+  let ran = support.run_state(scene, [])
   assert ran.status == 0 as { row.name <> ": the script ended " <> ran.output }
   assert soak_lines(ran) == row.prints as { row.name <> ": " <> ran.output }
 }
@@ -298,12 +275,12 @@ pub fn state_sh_prints_the_soak_run_the_way_its_folder_and_lock_say_test() -> Ni
   // The lock is held when its owner is a live process whose command is a
   // `run.sh`, as the launcher's is.
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   plant_a_folder(scene)
   let launcher = start_launcher(scene)
   lock_owned_by(launcher)(scene)
-  let ran = run_state(scene)
-  stop(launcher)
+  let ran = support.run_state(scene, [])
+  soak_support.end_process(launcher)
   assert soak_lines(ran)
     == [
       #("soak", "read"),
@@ -430,19 +407,19 @@ pub fn a_lock_owner_that_is_another_program_is_not_a_held_lock_test() -> Nil {
 
   // A pid the system gave to a `sleep` after the launcher's ended.
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   let sleeper = start(command: "sleep 30", word: "sleep")
   planted(scene, sleeper)
-  let ran = run_state(scene)
+  let ran = support.run_state(scene, [])
   assert support.alive(sleeper) as "the sleep runs while the script reads"
-  stop(sleeper)
+  soak_support.end_process(sleeper)
   assert soak_lines(ran) == expected(sleeper)
     as { "an owner that is a sleep: " <> ran.output }
 
   // The test's own VM is alive too, and is no launcher.
   let own = support.os_pid()
   planted(scene, own)
-  let ran = run_state(scene)
+  let ran = support.run_state(scene, [])
   assert soak_lines(ran) == expected(own)
     as { "an owner that is the test's VM: " <> ran.output }
 }
@@ -450,7 +427,7 @@ pub fn a_lock_owner_that_is_another_program_is_not_a_held_lock_test() -> Nil {
 pub fn state_sh_prints_the_age_inputs_on_one_clock_test() -> Nil {
   use <- owned_test.run(120_000)
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   let before = support.epoch_seconds()
   let planted = before - 1000
   let line = "rss t=" <> int.to_string(planted) <> " mib=300"
@@ -461,7 +438,7 @@ pub fn state_sh_prints_the_age_inputs_on_one_clock_test() -> Nil {
     rss: [line],
     alarms: [],
   )
-  let ran = run_state(scene)
+  let ran = support.run_state(scene, [])
   let after = support.epoch_seconds()
   let report = support.report(ran)
   let assert Ok(now_text) = dict.get(report, "soak_now") as ran.output

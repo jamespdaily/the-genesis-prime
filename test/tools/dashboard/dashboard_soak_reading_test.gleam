@@ -8,6 +8,7 @@
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import simplifile
 import tools/dashboard/dashboard_reading_support as support
@@ -581,32 +582,31 @@ pub fn a_run_ends_at_its_first_end_event_and_later_events_change_nothing_test() 
   ])
 }
 
+/// The texts between double quotes right after `opener`, in each code line that has it.
+fn quoted_after(code: List(String), opener: String) -> List(String) {
+  list.flat_map(code, fn(line) {
+    case string.split(line, opener) {
+      [_, ..openings] ->
+        list.filter_map(openings, fn(after) {
+          string.split_once(after, "\"") |> result.map(fn(split) { split.0 })
+        })
+      [] -> []
+    }
+  })
+}
+
 pub fn every_event_text_run_sh_writes_is_an_end_or_a_progress_note_the_card_classes_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Ok(script) = simplifile.read("scripts/workflow/soak/run.sh")
   let code =
     string.split(script, "\n")
     |> list.filter(fn(line) { !string.starts_with(string.trim(line), "#") })
-  let quoted_after = fn(opener: String) {
-    list.flat_map(code, fn(line) {
-      case string.split(line, opener) {
-        [_, ..openings] ->
-          list.filter_map(openings, fn(after) {
-            case string.split_once(after, "\"") {
-              Ok(#(text, _)) -> Ok(text)
-              Error(Nil) -> Error(Nil)
-            }
-          })
-        [] -> []
-      }
-    })
-  }
-  let reasons = quoted_after("stop_all \"")
+  let reasons = quoted_after(code, "stop_all \"")
   assert list.sort(reasons, string.compare)
     == ["launcher signalled", "live lock", "server hours"]
     as "run.sh stops for three reasons; a new one is a new text for the card to class"
   let texts =
-    quoted_after("event \"")
+    quoted_after(code, "event \"")
     |> list.flat_map(fn(text) {
       case text {
         "stop asked: $1" ->

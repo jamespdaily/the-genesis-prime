@@ -17,8 +17,6 @@ import scripts/workflow/play_service/play_service_support.{
 import simplifile
 import tools/owned_test
 
-const state_script = "scripts/workflow/play_service/state.sh"
-
 const server = support.server_container
 
 const database = support.database_container
@@ -58,24 +56,11 @@ fn healthy(scene: Scene) -> Nil {
   )
 }
 
-/// The base of the rows about files: the machine is down, so no container is asked.
-fn machine_down(scene: Scene) -> Nil {
-  support.plant(
-    scene:,
-    key: support.info,
-    answer: Answer(..support.quiet, exits: [125]),
-  )
-}
-
-fn run_state(scene: Scene, extra: List(#(String, String))) -> Ran {
-  support.run_script(scene:, script: state_script, extra:)
-}
-
 fn run_row(row: Row, base: fn(Scene) -> Nil) -> #(Ran, List(String)) {
   use scene <- support.with_scene
   base(scene)
   row.plant(scene)
-  let ran = run_state(scene, [])
+  let ran = support.run_state(scene, [])
   #(ran, support.calls(scene))
 }
 
@@ -303,7 +288,7 @@ pub fn state_sh_only_reads_test() -> Nil {
   healthy(scene)
   plant_a_soak(scene)
   let before = support.snapshot(path: scene.home)
-  let ran = run_state(scene, [])
+  let ran = support.run_state(scene, [])
   assert dict.get(support.report(ran), "soak") == Ok("read")
     as { "the soak was read: " <> ran.output }
   assert support.snapshot(path: scene.home) == before
@@ -527,7 +512,7 @@ fn locks_and_hold_rows() -> List(Row) {
 
 pub fn state_sh_reports_the_hold_and_the_two_locks_from_their_files_test() -> Nil {
   use <- owned_test.run(60_000)
-  list.each(locks_and_hold_rows(), check_row(_, machine_down))
+  list.each(locks_and_hold_rows(), check_row(_, support.machine_down))
 }
 
 pub fn state_sh_reports_the_updaters_last_log_line_test() -> Nil {
@@ -542,13 +527,13 @@ pub fn state_sh_reports_the_updaters_last_log_line_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     use scene <- support.with_scene
-    machine_down(scene)
+    support.machine_down(scene)
     case row.1 {
       Some(text) ->
         support.plant_home_file(scene:, name: "play-service.log", text:)
       None -> Nil
     }
-    let report = support.report(run_state(scene, []))
+    let report = support.report(support.run_state(scene, []))
     assert dict.get(report, "updater_last_line") == Ok(row.2) as row.0
   })
 }
@@ -675,19 +660,19 @@ fn health_rows() -> List(Row) {
 
 pub fn state_sh_prints_the_newest_play_sittings_health_file_whole_as_hex_test() -> Nil {
   use <- owned_test.run(60_000)
-  list.each(health_rows(), check_row(_, machine_down))
+  list.each(health_rows(), check_row(_, support.machine_down))
 
   // A file the script cannot read is a fact that could not be read, not a failed
   // run: the other facts are still printed and the script ends with status 0.
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   support.plant_sitting(scene:, name: newer_sitting, health: Some("ok 1\n"))
   let assert Ok(Nil) =
     simplifile.set_permissions_octal(
       support.sitting_health_path(scene:, name: newer_sitting),
       0o000,
     )
-  let ran = run_state(scene, [])
+  let ran = support.run_state(scene, [])
   let report = support.report(ran)
   assert ran.status == 0 as { "the script ended: " <> ran.output }
   assert dict.get(report, "health") == Ok("unreadable") as ran.output
@@ -733,7 +718,7 @@ pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {
       Some(text) -> support.plant_home_file(scene:, name: "env.sh", text:)
       None -> Nil
     }
-    let ran = run_state(scene, [])
+    let ran = support.run_state(scene, [])
     let report = support.report(ran)
     list.each(every_key, fn(key) {
       assert dict.has_key(report, key)
@@ -815,7 +800,8 @@ pub fn a_hung_read_ends_within_its_bound_and_leaves_no_process_test() -> Nil {
     use scene <- support.with_scene
     healthy(scene)
     support.plant_block(scene:, key: hang.key)
-    let ran = run_state(scene, [#("GENESIS_PLAY_COMMAND_BOUND_TENTHS", "2")])
+    let ran =
+      support.run_state(scene, [#("GENESIS_PLAY_COMMAND_BOUND_TENTHS", "2")])
     let report = support.report(ran)
     list.each(hang.present, fn(line) {
       assert dict.get(report, line.0) == Ok(line.1)
@@ -889,7 +875,7 @@ pub fn a_read_that_used_its_budget_asks_nothing_more_test() -> Nil {
   healthy(scene)
   support.plant_block(scene:, key: support.status(server))
   let ran =
-    run_state(scene, [
+    support.run_state(scene, [
       #("GENESIS_PLAY_COMMAND_BOUND_TENTHS", "10"),
       #("GENESIS_PLAY_READ_BUDGET_TENTHS", "3"),
     ])
@@ -918,7 +904,7 @@ pub fn a_read_that_used_its_budget_asks_nothing_more_test() -> Nil {
 pub fn a_damaged_update_lock_owner_file_prints_one_line_test() -> Nil {
   use <- owned_test.run(60_000)
   use scene <- support.with_scene
-  machine_down(scene)
+  support.machine_down(scene)
   let pid = int.to_string(support.os_pid())
   support.plant_update_lock(scene:, owner: Some(support.os_pid()))
   // The second line is text no report line can hold by chance (a number could
@@ -929,7 +915,7 @@ pub fn a_damaged_update_lock_owner_file_prints_one_line_test() -> Nil {
       support.update_lock_path(scene) <> "/owner",
       pid <> "\n" <> second_line <> "\n",
     )
-  let ran = run_state(scene, [])
+  let ran = support.run_state(scene, [])
   assert dict.get(support.report(ran), "update_lock_pid") == Ok(pid)
     as "the first line of the owner file"
   assert !string.contains(ran.output, second_line)

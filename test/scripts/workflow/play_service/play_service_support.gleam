@@ -253,6 +253,18 @@ pub fn run_script(
   )
 }
 
+const state_script = "scripts/workflow/play_service/state.sh"
+
+/// Runs `state.sh` with the scene's environment and these extra variables.
+pub fn run_state(scene: Scene, extra: List(#(String, String))) -> Ran {
+  run_script(scene:, script: state_script, extra:)
+}
+
+/// The base of the rows about files: the machine is down, so no container is asked.
+pub fn machine_down(scene: Scene) -> Nil {
+  plant(scene:, key: info, answer: Answer(..quiet, exits: [125]))
+}
+
 /// The text of an executable file that runs the repository's script `path` as
 /// `run_script` does, for a caller that starts the script itself (the
 /// dashboard's runner); the scene's environment stands in place of the caller's.
