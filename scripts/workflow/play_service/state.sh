@@ -58,6 +58,41 @@
 #                                          the whole text, final newline and trailing bytes
 #                                          included, and a line of this contract cannot carry
 #                                          them; the script does not judge the record
+#   soak=read|missing|unreadable           the soak launcher's files ($home/soak, written by
+#                                          scripts/workflow/soak/run.sh): read, or missing when
+#                                          there is no soak folder (no other soak line is then
+#                                          printed), or unreadable when a file in it could not be
+#                                          read (soak_reason= says which; no other soak line is
+#                                          then printed). The script prints what the files say
+#                                          and judges nothing; the dashboard's soak_reading does.
+#                                          The Podman machine is not asked, so the lines are
+#                                          printed with it down
+#   soak_now=                              the host's clock when the soak was read, in seconds
+#                                          since the epoch, so the age of a line is the same
+#                                          clock's difference: the `t=` of a memory line is the
+#                                          clock of the host that wrote it
+#   soak_lock=free|taking|held|stale       run.lock, the launcher's lock: free (no folder),
+#                                          taking (no owner file, under a minute old: its taker
+#                                          is still writing it), held (its owner is a running
+#                                          process whose command is a run.sh), stale (its owner
+#                                          is gone or is another program, or no owner file over
+#                                          a minute: the next start takes it over)
+#   soak_lock_pid=                         the owner's process id, when the lock names one
+#   soak_cooldown=, soak_failure=          the first line of the file `cooldown` (the epoch at
+#                                          which the launcher may start again) and of `failure`,
+#                                          each when the file holds one
+#   soak_last_line=                        the launcher's last line (the file `last_line`, with
+#                                          no final newline), empty when there is none
+#   soak_run=                              the name of a run folder ($home/soak/runs/NAME), for
+#                                          the two newest by name, newest first (no third); the
+#                                          lines that follow it are that run's, up to the next
+#                                          soak_run:
+#   soak_event=                            one line of its events.log, in file order
+#   soak_rss_first=, soak_rss_last=        the first and the last line of its rss.log
+#   soak_alarm=                            one line of its alarms.log, in file order
+#                                          A line of the three logs that has no newline yet (the
+#                                          launcher is writing it) is not printed: a cut line
+#                                          never stands in for a whole one.
 #
 # A fact that could not be read prints `KEY=unreadable` and `KEY_reason=WHY` (one line
 # of words); the other facts are still printed. The script ends 0 whenever it printed.
@@ -314,6 +349,143 @@ health_report() {
   fi
 }
 
+# soak_print KEY FILE: each non-empty whole line of the file as a KEY= line, without its
+# carriage return. The last line is left out when it has no newline, because run.sh may be
+# writing it: `read` fails on it, so the loop never sees it. A missing or empty file prints
+# nothing; one that could not be read fails. The loop runs no process.
+soak_print() {
+  local line
+  [ -s "$2" ] || return 0
+  {
+    while IFS= read -r line; do
+      line=${line%$'\r'}
+      [ -z "$line" ] || printf '%s=%s\n' "$1" "$line"
+    done <"$2"
+  } 2>/dev/null
+}
+
+# soak_rss_ends FILE: the first and the last non-empty whole line of the memory log as
+# soak_rss_first= and soak_rss_last= lines, read as soak_print reads.
+soak_rss_ends() {
+  local line first= last=
+  [ -s "$1" ] || return 0
+  {
+    while IFS= read -r line; do
+      line=${line%$'\r'}
+      if [ -n "$line" ]; then
+        [ -n "$first" ] || first=$line
+        last=$line
+      fi
+    done <"$1"
+  } 2>/dev/null || return 1
+  [ -z "$first" ] || printf 'soak_rss_first=%s\nsoak_rss_last=%s\n' "$first" "$last"
+}
+
+# soak_owner_runs PID: whether the process is alive and its command is a run.sh, as the
+# soak launcher's is (a pid the system gave to another program after the launcher ended
+# is no launcher).
+soak_owner_runs() {
+  local command
+  case "$1" in '' | *[!0-9]* | 0) return 1 ;; esac
+  kill -0 "$1" 2>/dev/null || return 1
+  command=$(ps -ww -o command= -p "$1" 2>/dev/null)
+  case " $command " in
+    *" run.sh "* | *"/run.sh "*) return 0 ;;
+  esac
+  return 1
+}
+
+# soak_lock_report: the soak_lock lines (see the header).
+soak_lock_report() {
+  local lock=$home/soak/run.lock owner
+  if [ ! -d "$lock" ]; then
+    echo soak_lock=free
+    return 0
+  fi
+  owner=$(head -n 1 "$lock/owner" 2>/dev/null | tr -d '\r')
+  if [ ! -d "$lock" ]; then
+    echo soak_lock=free
+    return 0
+  fi
+  if [ -z "$owner" ]; then
+    if older_than_a_minute "$lock"; then echo soak_lock=stale; else echo soak_lock=taking; fi
+    return 0
+  fi
+  if soak_owner_runs "$owner"; then echo soak_lock=held; else echo soak_lock=stale; fi
+  printf 'soak_lock_pid=%s\n' "$owner"
+}
+
+# soak_first_line KEY FILE: the file's first line as a KEY= line, when the file has a
+# non-empty one; a file that exists and could not be read sets soak_problem.
+soak_first_line() {
+  local line=
+  [ -s "$2" ] || return 0
+  if { IFS= read -r line <"$2" || [ -n "$line" ]; } 2>/dev/null; then
+    line=${line%$'\r'}
+    [ -z "$line" ] || printf '%s=%s\n' "$1" "$line"
+  else
+    soak_problem="${2##*/} could not be read"
+  fi
+}
+
+# soak_run_report FOLDER: the run's lines (see the header); a log that exists and could
+# not be read sets soak_problem.
+soak_run_report() {
+  local name=${1##*/}
+  printf 'soak_run=%s\n' "$name"
+  if ! soak_print soak_event "$1/events.log"; then
+    soak_problem="events.log in $name could not be read"
+    return 0
+  fi
+  if ! soak_rss_ends "$1/rss.log"; then
+    soak_problem="rss.log in $name could not be read"
+    return 0
+  fi
+  if ! soak_print soak_alarm "$1/alarms.log"; then
+    soak_problem="alarms.log in $name could not be read"
+  fi
+}
+
+# soak_report: the soak lines (see the header). They are collected first, so a file that
+# could not be read leaves one unreadable soak and no half of the others.
+soak_problem=
+soak_report() {
+  local soak=$home/soak last folder
+  if [ ! -d "$soak" ]; then
+    echo soak=missing
+    return 0
+  fi
+  : >"$scratch/soak.out"
+  soak_lock_report >>"$scratch/soak.out"
+  soak_first_line soak_cooldown "$soak/cooldown" >>"$scratch/soak.out"
+  soak_first_line soak_failure "$soak/failure" >>"$scratch/soak.out"
+  last=
+  if [ -e "$soak/last_line" ]; then
+    if head -n 1 "$soak/last_line" >"$scratch/soak.lines" 2>/dev/null; then
+      last=$(tr -d '\r' <"$scratch/soak.lines")
+    else
+      soak_problem="last_line could not be read"
+    fi
+  fi
+  printf 'soak_last_line=%s\n' "$last" >>"$scratch/soak.out"
+  if [ -d "$soak/runs" ]; then
+    if find "$soak/runs" -mindepth 1 -maxdepth 1 -type d >"$scratch/soak.found" 2>/dev/null; then
+      sort -r "$scratch/soak.found" | head -n 2 >"$scratch/soak.runs"
+      while IFS= read -r folder; do
+        soak_run_report "$folder" >>"$scratch/soak.out"
+      done <"$scratch/soak.runs"
+    else
+      soak_problem="the soak's runs folder could not be listed"
+    fi
+  fi
+  if [ -n "$soak_problem" ]; then
+    unreadable soak "$soak_problem"
+    return 0
+  fi
+  printf 'soak=read\nsoak_now=%s\n' "$(date +%s)"
+  cat "$scratch/soak.out"
+}
+
 if machine_report; then
   server_report
   database_report
@@ -323,5 +495,6 @@ if [ -e "$state/held" ]; then echo held=yes; else echo held=no; fi
 update_lock_report
 live_lock_report
 health_report
+soak_report
 printf 'updater_last_line=%s\n' "$(tail -n 1 "$log_file" 2>/dev/null | tr -d '\r')"
 exit 0

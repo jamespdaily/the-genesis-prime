@@ -13,4 +13,5 @@ printf '%s\n' \
   held=no \
   update_lock=free \
   live_lock=free \
+  soak=missing \
   'updater_last_line=2026-11-20 02:41:58 play-service: replacing genesis-play'

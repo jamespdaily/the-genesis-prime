@@ -14,6 +14,7 @@
 
 import envoy
 import filepath
+import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -252,6 +253,18 @@ pub fn run_script(
   )
 }
 
+const state_script = "scripts/workflow/play_service/state.sh"
+
+/// Runs `state.sh` with the scene's environment and these extra variables.
+pub fn run_state(scene: Scene, extra: List(#(String, String))) -> Ran {
+  run_script(scene:, script: state_script, extra:)
+}
+
+/// The base of the rows about files: the machine is down, so no container is asked.
+pub fn machine_down(scene: Scene) -> Nil {
+  plant(scene:, key: info, answer: Answer(..quiet, exits: [125]))
+}
+
 /// The text of an executable file that runs the repository's script `path` as
 /// `run_script` does, for a caller that starts the script itself (the
 /// dashboard's runner); the scene's environment stands in place of the caller's.
@@ -373,6 +386,10 @@ pub fn report(ran ran: Ran) -> Dict(String, String) {
 /// The operating-system process id of the test's own VM: a live lock owner.
 @external(erlang, "play_service_support_ffi", "os_pid")
 pub fn os_pid() -> Int
+
+/// The host's clock in whole seconds since 1970, as `date +%s` reads it.
+@external(erlang, "play_service_support_ffi", "epoch_seconds")
+pub fn epoch_seconds() -> Int
 
 /// The process id of a process that has ended: no process holds it now.
 pub fn ended_pid() -> Int {
@@ -554,4 +571,63 @@ pub fn returned(ran ran: Ran) -> Result(Int, Nil) {
 /// The updater's log; empty when it wrote none.
 pub fn log_of(scene: Scene) -> String {
   result.unwrap(simplifile.read(scene.home <> "/play-service.log"), "")
+}
+
+/// The path of the soak launcher's folder under the home.
+pub fn soak_path(scene: Scene) -> String {
+  scene.home <> "/soak"
+}
+
+/// Plants the soak's lock folder (`soak/run.lock`), with its owner file when
+/// there is some.
+pub fn plant_soak_lock(scene scene: Scene, owner owner: Option(String)) -> Nil {
+  plant_lock(soak_path(scene) <> "/run.lock", owner)
+}
+
+/// The lines as a file holds them: each ended by a newline.
+pub fn file_of(lines: List(String)) -> String {
+  list.map(lines, fn(line) { line <> "\n" }) |> string.concat
+}
+
+/// Plants the soak's run folder `id` (under `soak/runs`) with its `events.log`,
+/// `rss.log` and `alarms.log`, each line ended by a newline; a log with no
+/// line is an empty file.
+pub fn plant_soak_run(
+  scene scene: Scene,
+  id id: String,
+  events events: List(String),
+  rss rss: List(String),
+  alarms alarms: List(String),
+) -> Nil {
+  let folder = "soak/runs/" <> id <> "/"
+  plant_home_file(scene:, name: folder <> "events.log", text: file_of(events))
+  plant_home_file(scene:, name: folder <> "rss.log", text: file_of(rss))
+  plant_home_file(scene:, name: folder <> "alarms.log", text: file_of(alarms))
+}
+
+/// Every file and folder under `path` with its bytes (as hex) and its change
+/// time, sorted by path: what a script that must only read leaves the same.
+pub fn snapshot(path path: String) -> List(#(String, String)) {
+  let assert Ok(names) = simplifile.read_directory(path)
+  list.sort(names, string.compare)
+  |> list.flat_map(fn(name) {
+    let entry = path <> "/" <> name
+    let assert Ok(info) = simplifile.file_info(entry)
+    let changed = int.to_string(info.mtime_seconds)
+    case simplifile.is_directory(entry) {
+      Ok(True) -> [#(entry, "folder " <> changed), ..snapshot(path: entry)]
+      _ -> {
+        let assert Ok(bytes) = simplifile.read_bits(entry)
+        [
+          #(
+            entry,
+            "file "
+              <> changed
+              <> " "
+              <> string.lowercase(bit_array.base16_encode(bytes)),
+          ),
+        ]
+      }
+    }
+  })
 }
