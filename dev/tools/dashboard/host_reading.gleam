@@ -17,6 +17,14 @@
 //// - A read still running 6 s after a fact was read stales that fact: the poller
 ////   reads every 2 s, so 6 s of silence is three misses.
 //// - A fact never read stays unread, with the reason of the last attempt.
+//// - The health fact is the play server's health report, and it is fresh while it
+////   keeps changing, not while it is read: the section holds in `read_ms` the time
+////   the report last changed (any field that differs), on the dashboard's own
+////   monotonic clock, and it is stale 15 s after that (`health_stale_after_ms`),
+////   whether or not a read is running. A read that is not a report (a missing,
+////   empty, cut or unreadable file) changes nothing and never resets that
+////   deadline; a failed run of the whole script stales it at once with the
+////   reason, like every other fact.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
@@ -139,6 +147,12 @@ pub type Outcome {
 /// How long a read may run before the facts last read are shown stale: three
 /// of the poller's default 2 s intervals. A guess: a read takes 0.6 to 1.6 s.
 const stale_after_ms = 6000
+
+/// How long the health report may stay the same before it is shown stale: the
+/// server writes it every 5 s and the poller reads every 2 s, so the longest gap
+/// between two changes the dashboard sees is about 7 s; 15 s forgives one missed
+/// write (a gap of about 12 s) and not a second (about 17 s). A guess.
+const health_stale_after_ms = 15_000
 
 // PARSING ---------------------------------------------------------------------
 
@@ -401,10 +415,53 @@ fn live_lock(lines: Dict(String, String)) -> Result(LiveLock, Unreadable) {
   }
 }
 
+/// The health fact: the report in the file the script carried as hex, or why
+/// there is none. The whole text goes to `health_report.latest`, which accepts
+/// exactly one whole record and nothing else (a cut, empty, mixed or
+/// trailing-bytes text is none).
 fn health(
-  _lines: Dict(String, String),
+  lines: Dict(String, String),
 ) -> Result(health_report.Report, Unreadable) {
-  Error(Unreadable("the health report is not read yet"))
+  case dict.get(lines, "health") {
+    Error(Nil) -> Error(Unreadable("the report has no health line"))
+    Ok("read") -> health_file(lines)
+    Ok("missing") | Ok("unreadable") ->
+      Error(Unreadable(reason_of(lines, "health")))
+    Ok(other) -> Error(Unreadable("the health is \"" <> other <> "\""))
+  }
+}
+
+fn health_file(
+  lines: Dict(String, String),
+) -> Result(health_report.Report, Unreadable) {
+  use hex <- result.try(
+    dict.get(lines, "health_hex")
+    |> result.replace_error(Unreadable("the report has no health_hex line")),
+  )
+  use bytes <- result.try(hex_bytes(hex))
+  use text <- result.try(
+    bit_array.to_string(bytes)
+    |> result.replace_error(Unreadable("the health report is not text")),
+  )
+  case text {
+    "" -> Error(Unreadable("the health report is empty"))
+    text ->
+      health_report.latest(text)
+      |> option.to_result(Nil)
+      |> result.replace_error(Unreadable("not a whole health report"))
+  }
+}
+
+fn hex_bytes(hex: String) -> Result(BitArray, Unreadable) {
+  case int.is_odd(string.length(hex)) {
+    True ->
+      Error(Unreadable("the health report's hex has an odd number of digits"))
+    False ->
+      bit_array.base16_decode(hex)
+      |> result.replace_error(Unreadable(
+        "the health report's hex holds a character that is not a hex digit",
+      ))
+  }
 }
 
 // MERGING ---------------------------------------------------------------------
@@ -480,7 +537,7 @@ fn failure_reason(failure: script.Failure) -> String {
   }
 }
 
-/// The six facts, each merged on its own: the one place a reading is listed
+/// The seven facts, each merged on its own: the one place a reading is listed
 /// fact by fact.
 fn merge(
   previous previous: Option(Reading),
@@ -525,7 +582,11 @@ fn merge(
       pick: fn(report: Report) { report.live_lock },
       now_ms:,
     ),
-    health: Never("the health report is not merged yet"),
+    health: merged_health(
+      before: option.map(previous, fn(reading) { reading.health }),
+      input:,
+      now_ms:,
+    ),
   )
 }
 
@@ -564,5 +625,60 @@ fn after_fact(
           Stale(value:, cause: ReadFailed(reason:), read_ms:)
         Some(Never(_)) | None -> Never(reason:)
       }
+  }
+}
+
+/// The health report after a read: a report that differs from the one shown is
+/// fresh as of now; the same report, or a read that is not a report, leaves the
+/// time of the last change alone, and the report is stale once that time is
+/// `health_stale_after_ms` old, with a read running or not. A failed run of the
+/// whole script is every fact's failure and is handled as theirs.
+fn merged_health(
+  before before: Option(Section(health_report.Report)),
+  input input: Input,
+  now_ms now_ms: Int,
+) -> Section(health_report.Report) {
+  case input, before {
+    Parsed(report:), _ -> after_health(before:, read: report.health, now_ms:)
+    Failed(reason:), _ ->
+      after_fact(before:, read: Error(Unreadable(reason)), now_ms:)
+    StillRunning, Some(Fresh(value:, read_ms:)) ->
+      judged(value:, read_ms:, now_ms:)
+    StillRunning, Some(section) -> section
+    StillRunning, None -> Never("no read has ended")
+  }
+}
+
+fn after_health(
+  before before: Option(Section(health_report.Report)),
+  read read: Result(health_report.Report, Unreadable),
+  now_ms now_ms: Int,
+) -> Section(health_report.Report) {
+  let shown = case before {
+    Some(Fresh(value:, read_ms:)) | Some(Stale(value:, read_ms:, ..)) ->
+      Some(#(value, read_ms))
+    Some(Never(_)) | None -> None
+  }
+  case read, shown {
+    Ok(report), Some(#(value, read_ms)) if report == value ->
+      judged(value:, read_ms:, now_ms:)
+    Ok(report), Some(_) | Ok(report), None ->
+      Fresh(value: report, read_ms: now_ms)
+    Error(Unreadable(..)), Some(#(value, read_ms)) ->
+      judged(value:, read_ms:, now_ms:)
+    Error(Unreadable(reason:)), None -> Never(reason:)
+  }
+}
+
+/// A report last changed at `read_ms`: fresh until it has been the same for
+/// `health_stale_after_ms`.
+fn judged(
+  value value: health_report.Report,
+  read_ms read_ms: Int,
+  now_ms now_ms: Int,
+) -> Section(health_report.Report) {
+  case now_ms - read_ms >= health_stale_after_ms {
+    True -> Stale(value:, cause: Unchanged, read_ms:)
+    False -> Fresh(value:, read_ms:)
   }
 }
