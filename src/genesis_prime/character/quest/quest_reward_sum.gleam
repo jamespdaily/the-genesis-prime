@@ -1,8 +1,9 @@
 //// Reward amounts added by the object they name, the one place a turn-in adds the rows that name
-//// the same faction or currency into one amount. The client hands each Quest2Reward row to the
-//// reward dialog and reads an absolute total back, so a rule that gives one change per object
+//// the same faction or currency into one amount, so a rule that gives one change per object
 //// (`genesis_prime/character/reputation_standing`,
-//// `genesis_prime/character/quest/quest_currency_reward`) adds first.
+//// `genesis_prime/character/quest/quest_currency_reward`) adds first. A currency's change
+//// is an absolute total the client stores (`opcode.0x919`); a faction's change is one the
+//// client adds to its standing (`opcode.0x1a5`).
 
 import gleam/dict
 import gleam/list

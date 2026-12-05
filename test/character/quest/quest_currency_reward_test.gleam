@@ -8,7 +8,7 @@
 //// - `GetCurrencyCap.entitlement_14` (`0x1403b59f0`): the cap of Renown is GameFormula 1116's
 ////   dataint0 (5,000), of any other currency its CurrencyType `capAmount` (Prestige 12,000,
 ////   Shade's Eve and Winterfest 5,000), where 0 is no cap. The client does not clamp a total
-////   (`opcode.0x919.credits`), so the server does.
+////   (`0x1403b5730`), so the server does.
 //// - `opcode.0x919`: the message sets the client's amount of the currency of kind type - 1 to a
 ////   total, and the client keeps types 1 to 14. `opcode.0xdd`: the message prints "You receive
 ////   X" for a gain (type, amount, signature amount 0 from the server) and changes no total.
@@ -312,7 +312,7 @@ pub fn a_currency_reward_the_client_has_no_row_for_is_left_out_with_its_line_tes
   use <- owned_test.run(10_000)
   let tables = fixture_tables.shared()
   // CurrencyType has rows 1 to 7 and 9 to 14: none for 8, for 0 or for 15 (the client keeps
-  // types 1 to 14: it logs and drops kinds 14 to 21 of a 0x919, `opcode.0x919.credits`).
+  // types 1 to 14: it logs and drops kinds 14 to 21 of a 0x919, `opcode.0x919`).
   list.each([8, 0, 15], fn(currency_type_id) {
     assert quest_currency_reward.rewarded(
         tables:,

@@ -23,6 +23,7 @@
 ////   (`0x1403b5730`); `added` does, as the server's choice: the total stops at the cap and
 ////   the excess is lost. A purchase only lowers a total.
 
+import genesis_prime/data/gap
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
@@ -196,4 +197,18 @@ pub fn total_frames(
       [total_frame, Frame(message_id: currency_gained.message_id, body:)]
     }
   }
+}
+
+/// What the currency messages leave undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Currency",
+      missing: "which gains retail sent the gain notice (0xDD) for: the client does not say, so the server sends one with each currency total that rose, for credits and every other currency",
+    ),
+    gap.Entry(
+      area: "Currency",
+      missing: "the part of a gain that came from Signature: the notice carries 0 for it, because no premium bonus is modelled, so the client never prints the Signature line",
+    ),
+  ]
 }

@@ -71,8 +71,8 @@
 ////   stack, in the order of the placed items.
 //// - **The save** is the whole turn-in in the one transaction of the store's request: the
 ////   character's row lock, the place save carrying the log with the quest Completed, the
-////   experience and the level, then the credits, the other currencies, the items and the
-////   standings, so storage holds the whole turn-in or none of it.
+////   experience and the level, then the credits, the items and the standings, then each other
+////   currency, so storage holds the whole turn-in or none of it.
 //// - **The frames, in this order** (a server choice; the client needs only 0x35C last of the
 ////   turn-in's): 0x111 (reason 8) for each stack made, a count change for each stack grown,
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
@@ -1222,26 +1222,28 @@ pub fn answered(
   case answer {
     store.TurnedIn(credits:, made:) -> {
       let grow = list.flat_map(turn_in.placed, fn(one) { one.grow })
-      let credits_changed =
-        credits
-        != currency.held(currencies:, currency_type_id: currency.credits_type)
+      let credits_held =
+        currency.held(currencies:, currency_type_id: currency.credits_type)
+      let changes = case credits != credits_held {
+        True -> [
+          store.CurrencyChange(
+            currency_type_id: currency.credits_type,
+            held: credits_held,
+            after: credits,
+          ),
+          ..turn_in.currencies
+        ]
+        False -> turn_in.currencies
+      }
       Saved(
         items: list.append(inventory.grown(items:, grow:), made),
-        currencies: list.fold(
-          turn_in.currencies,
+        currencies: list.fold(changes, currencies, fn(held, change) {
           currency.with_amount(
-            currencies:,
-            currency_type_id: currency.credits_type,
-            total: credits,
-          ),
-          fn(held, change) {
-            currency.with_amount(
-              currencies: held,
-              currency_type_id: change.currency_type_id,
-              total: change.after,
-            )
-          },
-        ),
+            currencies: held,
+            currency_type_id: change.currency_type_id,
+            total: change.after,
+          )
+        }),
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {
@@ -1262,30 +1264,13 @@ pub fn answered(
           Send,
         ),
         then: list.map(
-          case credits_changed {
-            True ->
-              currency.total_frames(
-                currency_type_id: currency.credits_type,
-                before: currency.held(
-                  currencies:,
-                  currency_type_id: currency.credits_type,
-                ),
-                total: credits,
-              )
-            False -> []
-          }
-            |> list.append(
-              list.flat_map(turn_in.currencies, fn(change) {
-                currency.total_frames(
-                  currency_type_id: change.currency_type_id,
-                  before: currency.held(
-                    currencies:,
-                    currency_type_id: change.currency_type_id,
-                  ),
-                  total: change.after,
-                )
-              }),
+          list.flat_map(changes, fn(change) {
+            currency.total_frames(
+              currency_type_id: change.currency_type_id,
+              before: change.held,
+              total: change.after,
             )
+          })
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
             |> list.append([
               quest_log.quest_state_frame(
@@ -1349,6 +1334,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest turn-in",
       missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a quest reward of a currency the client's currency table has no row for (types 0, 8 and 15 or more): the client keeps only types 1 to 14, so the server logs the reward once and gives nothing",
     ),
   ]
 }

@@ -14,9 +14,9 @@
 ////   builder passes it to Lua unchanged (`0x140665c80`).
 //// - The server keeps a currency the client's CurrencyType table has a row for. The table
 ////   has rows 1 to 7 and 9 to 14, so the numbers 0, 8 and 15 and over are left out
-////   (`opcode.0x919.credits`: the client keeps types 1 to 14 and logs and drops the rest).
+////   (`opcode.0x919`: the client keeps types 1 to 14 and logs and drops the rest).
 //// - A total stops at the currency's cap (`currency.cap`), because the client does not clamp
-////   a total (`opcode.0x919.credits`). A change is the held amount and the total after, so the
+////   a total (`0x1403b5730`). A change is the held amount and the total after, so the
 ////   store's fence can refuse a save over an amount the rule did not read, and the gain the
 ////   client prints is the total after minus the held amount.
 //// - The rows of one currency are added into one change, the currencies in the order of their
