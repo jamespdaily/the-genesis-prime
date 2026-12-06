@@ -38,6 +38,27 @@ pub fn wait_until_inside_the_call(sampler: Pid) -> Nil {
 @external(erlang, "slot_pipe_ffi", "in_the_open")
 fn in_the_open(pid: Pid) -> Bool
 
+/// A read-only open of the pipe, held until `drain`.
+pub type Reader
+
+/// Opens the pipe read-only. Not built yet.
+pub fn open_reader(pipe: Pipe) -> Reader {
+  let _ = pipe
+  panic as "slot_pipe.open_reader is a stub"
+}
+
+/// Opens the pipe read-only without waiting for a writer. Not built yet.
+pub fn open_reader_that_waits_for_no_writer(pipe: Pipe) -> Reader {
+  let _ = pipe
+  panic as "slot_pipe.open_reader_that_waits_for_no_writer is a stub"
+}
+
+/// Reads to the end and closes. Not built yet.
+pub fn drain(reader: Reader) -> BitArray {
+  let _ = reader
+  panic as "slot_pipe.drain is a stub"
+}
+
 /// Releases the pipe by a read-only open and reads to its end: the bytes the blocked call wrote,
 /// empty when it wrote nothing.
 pub fn release(pipe: Pipe) -> BitArray {

@@ -105,11 +105,12 @@ pub fn a_blocked_write_ended_by_an_outside_kill_leaves_the_replacement_blocked_t
     let replacement = health_support.replacement_of(status, killed)
     slot_pipe.wait_until_inside_the_call(replacement)
 
-    let released = record_of(slot_pipe.release(pipe))
-    assert released.seq == 3 && released.generation == 2
-      as "the pipe holds the replacement's record whole and nothing from the killed call"
+    let reader = slot_pipe.open_reader(pipe)
     let sampler = health_support.await_tick(rig)
     slot_pipe.remove(pipe)
+    let released = record_of(slot_pipe.drain(reader))
+    assert released.seq == 3 && released.generation == 2
+      as "the pipe holds the replacement's record whole and nothing from the killed call"
     let _sampler =
       health_support.tick(
         rig,
@@ -163,9 +164,10 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     assert reason == process.Abnormal(atom.to_dynamic(atom.create("shutdown")))
       as "the sampler's exit reason is shutdown"
 
-    assert slot_pipe.release(pipe) == <<>>
-      as "the killed call wrote nothing, so the pipe gives eof"
+    let reader = slot_pipe.open_reader_that_waits_for_no_writer(pipe)
     slot_pipe.remove(pipe)
+    assert slot_pipe.drain(reader) == <<>>
+      as "the killed call wrote nothing, so the pipe gives eof"
   })
 
   // The row of the count call: the sampler is blocked in a call to a supervisor that is
