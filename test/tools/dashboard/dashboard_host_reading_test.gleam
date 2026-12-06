@@ -30,6 +30,7 @@ fn healthy_report() -> Report {
       state: host_reading.ContainerRunning,
       revision: Some("9d2015a0"),
       address: Some("192.168.1.5"),
+      ready: True,
     )),
     connections: Ok(0),
     database: Ok(Database(state: host_reading.ContainerRunning, ready: True)),
@@ -90,8 +91,8 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
   use <- owned_test.run(5000)
   let healthy = healthy_report()
   let down = "the Podman machine is down"
-  let server = fn(state, revision, address) {
-    Ok(Server(state:, revision:, address:))
+  let server = fn(state, revision, address, ready) {
+    Ok(Server(state:, revision:, address:, ready:))
   }
   let labels = #(Some("9d2015a0"), Some("192.168.1.5"))
   let database = fn(state, ready) { Ok(Database(state:, ready:)) }
@@ -152,38 +153,53 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
     ),
     ReadRow(
       "the server is stopping",
-      support.changed([support.Set("server", "stopping")]),
+      support.changed([
+        support.Set("server", "stopping"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerStopping, labels.0, labels.1),
+        server: server(
+          host_reading.ContainerStopping,
+          labels.0,
+          labels.1,
+          False,
+        ),
       ),
     ),
     ReadRow(
       "the server has exited",
-      support.changed([support.Set("server", "exited")]),
+      support.changed([
+        support.Set("server", "exited"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerExited, labels.0, labels.1),
+        server: server(host_reading.ContainerExited, labels.0, labels.1, False),
       ),
     ),
     ReadRow(
       "the server is created",
-      support.changed([support.Set("server", "created")]),
+      support.changed([
+        support.Set("server", "created"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerCreated, labels.0, labels.1),
+        server: server(host_reading.ContainerCreated, labels.0, labels.1, False),
       ),
     ),
     ReadRow(
       "the server is missing and prints no labels",
       support.changed([
         support.Set("server", "missing"),
+        support.Drop("server_ready"),
         support.Drop("server_revision"),
         support.Drop("server_address"),
       ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerMissing, None, None),
+        server: server(host_reading.ContainerMissing, None, None, False),
       ),
     ),
     ReadRow(
@@ -194,7 +210,54 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
       ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerRunning, None, None),
+        server: server(host_reading.ContainerRunning, None, None, True),
+      ),
+    ),
+    ReadRow(
+      "the server runs and has not said its ready line",
+      support.changed([support.Set("server_ready", "no")]),
+      Report(
+        ..healthy,
+        server: server(host_reading.ContainerRunning, labels.0, labels.1, False),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line could not be read",
+      support.changed([
+        support.Set("server_ready", "unreadable"),
+        support.Set("server_ready_reason", "podman exited with status 125"),
+      ]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable("podman exited with status 125")),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line could not be read and no reason is given",
+      support.changed([support.Set("server_ready", "unreadable")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable("server_ready could not be read")),
+      ),
+    ),
+    ReadRow(
+      "the report has no server_ready line for a running server",
+      support.changed([support.Drop("server_ready")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable(
+          "the report has no server_ready line",
+        )),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line is a word that is not yes or no",
+      support.changed([support.Set("server_ready", "soon")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable(
+          "server_ready is \"soon\", not yes or no",
+        )),
       ),
     ),
     ReadRow(
@@ -568,21 +631,10 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
   })
 }
 
-/// A good state script run (status 0) whose lines are the healthy ones with
-/// `changes`, as the poller hands it over.
-fn good_run(changes: List(support.Change)) -> Outcome {
-  Ran(
-    Ok(script.Finished(
-      output: support.text(support.changed(changes)),
-      status: 0,
-    )),
-  )
-}
-
 /// A read in which the health file of the play sitting `folder`, the newest,
 /// holds `hex`.
 fn file_in(folder: String, hex: String) -> Outcome {
-  good_run([
+  support.good_run([
     support.Set("health_folder", folder),
     support.Set("health_hex", hex),
   ])
@@ -655,7 +707,7 @@ const no_file_in_newer = "no health.rec in 2026-12-05-110112-play-c1d2e3f"
 /// A read in which the newest play sitting, the folder `folder`, has no health
 /// file.
 fn missing_file_in(folder: String) -> Outcome {
-  good_run([
+  support.good_run([
     support.Set("health_folder", folder),
     support.Set("health", "missing"),
     support.Set("health_reason", "no health.rec in " <> folder),
@@ -912,7 +964,11 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
     // shown report is no one's current report.
     HealthRow("a read that names no folder shows no report", [
       step(0, gives(first), fresh(first, 0)),
-      step(4000, good_run(no_sitting_folder), Never("no play sitting folder")),
+      step(
+        4000,
+        support.good_run(no_sitting_folder),
+        Never("no play sitting folder"),
+      ),
     ]),
     // A failed run stales the card; the next good run must not turn the old
     // folder's report fresh again when it finds a newer folder with no report.
@@ -1020,7 +1076,7 @@ type BotsRow {
 
 /// A good read whose soak lines are the healthy ones with `changes`.
 fn soak_read(changes: List(support.Change)) -> Outcome {
-  good_run(changes)
+  support.good_run(changes)
 }
 
 pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason_and_a_first_read_says_why_test() -> Nil {
@@ -1044,20 +1100,20 @@ pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason
   let rows = [
     // A failed run of the whole script is the failure of every fact, the bots too.
     BotsRow("a failed whole read keeps the last run, stale with the reason", [
-      at(0, good_run([]), fresh(0), Some(0)),
+      at(0, support.good_run([]), fresh(0), Some(0)),
       at(3000, exited_one(), failed(exited_one_reason, 0), None),
       at(5000, deadline(), failed(deadline_reason, 0), None),
-      at(7000, good_run([]), fresh(7000), Some(7000)),
+      at(7000, support.good_run([]), fresh(7000), Some(7000)),
     ]),
     // The script's own word: only the bots fact goes stale, the others read on.
     BotsRow("soak=unreadable stales the bots fact and no other", [
-      at(0, good_run([]), fresh(0), Some(0)),
+      at(0, support.good_run([]), fresh(0), Some(0)),
       at(2000, unreadable(listing), failed(listing, 0), Some(2000)),
       at(4000, unreadable(listing), failed(listing, 0), Some(4000)),
-      at(6000, good_run([]), fresh(6000), Some(6000)),
+      at(6000, support.good_run([]), fresh(6000), Some(6000)),
     ]),
     BotsRow("a report with no soak line, from an older script", [
-      at(0, good_run([]), fresh(0), Some(0)),
+      at(0, support.good_run([]), fresh(0), Some(0)),
       at(
         2000,
         soak_read(support.soak_dropped()),
@@ -1066,7 +1122,7 @@ pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason
       ),
     ]),
     BotsRow("a read soak that lacks a key the rule needs", [
-      at(0, good_run([]), fresh(0), Some(0)),
+      at(0, support.good_run([]), fresh(0), Some(0)),
       at(
         2000,
         soak_read([support.Drop("soak_now")]),
@@ -1084,7 +1140,7 @@ pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason
     BotsRow("a first read that failed", [
       at(0, exited_one(), Never(exited_one_reason), None),
       at(2000, deadline(), Never(deadline_reason), None),
-      at(4000, good_run([]), fresh(4000), Some(4000)),
+      at(4000, support.good_run([]), fresh(4000), Some(4000)),
     ]),
     BotsRow("a first read with soak=unreadable says why", [
       at(0, unreadable(listing), Never(listing), Some(0)),
@@ -1112,10 +1168,10 @@ pub fn a_failed_or_unreadable_soak_read_keeps_the_last_run_stale_with_its_reason
     ]),
     // The 6 s rule of every fact but the health report holds for the bots.
     BotsRow("a read still running ages the bots fact like the others", [
-      at(0, good_run([]), fresh(0), Some(0)),
+      at(0, support.good_run([]), fresh(0), Some(0)),
       at(5999, Waiting, fresh(0), None),
       at(6000, Waiting, Stale(bots, host_reading.NoNewReading, 0), None),
-      at(8000, good_run([]), fresh(8000), Some(8000)),
+      at(8000, support.good_run([]), fresh(8000), Some(8000)),
     ]),
   ]
   list.each(rows, fn(row) {
