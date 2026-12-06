@@ -119,8 +119,7 @@ pub fn supervised(
   settings settings: Settings,
   name name: Name(Message),
 ) -> ChildSpecification(Subject(Message)) {
-  supervision.worker(fn() { actor.start(actor.named(builder(settings), name)) })
-  |> supervision.timeout(shutdown_ms)
+  service.named_worker(builder: builder(settings), name:, shutdown_ms:)
 }
 
 fn builder(

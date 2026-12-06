@@ -123,17 +123,16 @@ pub fn supervised(
   settings settings: Settings,
   name name: Name(Message),
 ) -> supervision.ChildSpecification(Subject(Message)) {
-  supervision.worker(fn() {
-    actor.new(State(
+  service.named_worker(
+    builder: actor.new(State(
       zones: settings.zones,
       make: settings.make,
       made: dict.new(),
     ))
-    |> actor.on_message(handle)
-    |> actor.named(name)
-    |> actor.start
-  })
-  |> supervision.timeout(1000)
+      |> actor.on_message(handle),
+    name:,
+    shutdown_ms: 1000,
+  )
 }
 
 fn handle(state: State, message: Message) -> actor.Next(State, Message) {
