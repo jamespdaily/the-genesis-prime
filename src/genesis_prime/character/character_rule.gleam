@@ -1576,7 +1576,8 @@ fn event_taken(
 }
 
 /// The unit a kill's credit names, as the objectives' groups read it: its Creature2 row, the
-/// Faction2 its spawn gave it and the race of its row.
+/// Faction2 its spawn gave it, the race of its row and the creature set its row of the
+/// creature_set table gives (0 for a creature with none), which a TargetGroup of type 9 reads.
 fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
   let assert Ok(row) =
     creature2.get(tables: rules.tables, id: credit.creature_id)
@@ -1585,7 +1586,10 @@ fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
     creature_id: credit.creature_id,
     faction_id: credit.faction_id,
     unit_race_id: creature2.unit_race_id(row),
-    set_id: 0,
+    set_id: creature_set.value_of(
+      sets: rules.quests.creature_sets,
+      creature2_id: credit.creature_id.value,
+    ),
   )
 }
 

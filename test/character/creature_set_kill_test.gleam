@@ -4,6 +4,8 @@
 //// - `TargetGroupContainsUnit` (`0x1403b4a20`, case 9) tests a unit's value against each
 ////   non-zero word of the group, and `QuestObjectiveCountsUnit` (`0x140550c50`) counts a
 ////   unit of a type 8 objective's group (`TargetGroup.type.9`, `QuestObjective.type.8`).
+//// - A kill objective of a count above 1 with flag 0x200 clear stores its progress in
+////   thousandths of completion (`0x1406113b0`), so one kill of the four is 250.
 //// - Quest2 4536 holds QuestObjective 6176 (type 8, TargetGroup 1584, count 4) and 6178
 ////   (type 2, Creature2 16630, count 1); TargetGroup 1584 is type 9 with the words 16040,
 ////   16041 and 16042. Creature2 16632 is the Yeti Frostclaw of the quest's text (client
@@ -49,8 +51,8 @@ pub fn a_kill_of_a_creature_with_a_set_row_advances_its_type_9_objective_test() 
     quest_frames(outs:)
   }
   assert killed(16_632)
-    == [message_support.quest_progress_frame(quest:, index: 0, progress: 1)]
-    as "a kill of the creature the table gives set 16040 counts for objective 6176, whose type 9 group 1584 holds 16040"
+    == [message_support.quest_progress_frame(quest:, index: 0, progress: 250)]
+    as "a kill of the creature the table gives set 16040 counts for objective 6176 (one of four, 250 thousandths), whose type 9 group 1584 holds 16040"
   assert killed(16_631) == []
     as "a kill of a creature with no set row counts for no objective of the quest"
   let without_rows =

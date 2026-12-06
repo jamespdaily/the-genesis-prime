@@ -1334,6 +1334,9 @@ fn advance_event(
                 creature_id: Creature2Id(creature_id),
                 faction_id: Faction2Id(0),
                 unit_race_id: creature2.unit_race_id(row),
+                // The use's unit is rebuilt from its Creature2 row alone, so it carries 0
+                // and no TargetGroup of type 9 holds it: a use that waits on a type 9
+                // group is not served (genesis_prime/shared/creature/creature_set).
                 set_id: 0,
               ),
               checklist_index: 0,

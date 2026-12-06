@@ -42,12 +42,11 @@ pub type UnitCreateTail {
     world_object_id: Int,
     world_socket_id: Int,
     cluster_id: Int,
-    /// Open: Which creature carries which creature-set id? The client tests
-    /// this value in TargetGroup type 9 (unit_create_tail.field_20) and 40
-    /// quest objectives reach such groups; neither the client nor the world
-    /// database says which creature belongs to which set.
-    /// Safe by `opcode.0x262.unit_fields`: the client's code gives this field
-    /// no use the server needs, and that fact shows its value is safe.
+    /// Open: Which creature-set value does each creature carry? The client
+    /// compares this value with each word of a TargetGroup of type 9
+    /// (TargetGroupContainsUnit 0x1403b4a20) and keeps no table of it, so the
+    /// server sends its own pick for a creature with a row in the creature_set
+    /// table and 0 for every other unit; no record holds the retail value.
     field_20: Int,
     minimap_marker_id: Int,
     display_info_id: Int,

@@ -1164,6 +1164,10 @@ fn checklist_candidate(
       creature_id: Creature2Id(creature.id),
       faction_id: Faction2Id(faction_id),
       unit_race_id: creature2.unit_race_id(creature),
+      // The candidate is made before the sets reach the spawns, so it carries 0 and no
+      // TargetGroup of type 9 holds it: a checklist objective of type 14 or 18 that
+      // reaches a type 9 group gives its creatures no index
+      // (genesis_prime/shared/creature/creature_set).
       set_id: 0,
     ),
   )
@@ -2720,6 +2724,7 @@ fn load_checks(
         world_object_id: row.world_object_id,
         visibility: visibility_of(creature:),
         checklist_index: 0,
+        // Set by `started_in`, once the load's sets and the checklist indexes are in hand.
         set_id: 0,
       ),
     ),

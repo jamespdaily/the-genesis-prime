@@ -351,6 +351,9 @@ fn talked_to(
       creature_id:,
       faction_id: Faction2Id(faction_id),
       unit_race_id: creature2.unit_race_id(row),
+      // A talk target is read from a shown unit, which keeps no creature set, so it
+      // carries 0 and no TargetGroup of type 9 holds it
+      // (genesis_prime/shared/creature/creature_set).
       set_id: 0,
     )
   let target = talk_targets(unit, checklist_index)

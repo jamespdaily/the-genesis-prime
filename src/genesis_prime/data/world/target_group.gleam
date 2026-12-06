@@ -33,10 +33,11 @@ pub type Unit {
 /// The client's cases: types 1, 3 and 12 are members when a non-zero data word equals
 /// the unit's Creature2, Faction2 or UnitRace id, and types 2, 4 and 13 are their
 /// negations. Type 10 needs every sub-group its words name (not its own id) and type 11
-/// any. A missing row, or a type the client has no case for, is not a member. Types 5 to
-/// 9 read the unit's race, class and the third tagged value of its 0x262, which the
-/// server does not hold, so they are never members here, though server rules reach type 9
-/// groups.
+/// any. A missing row, or a type the client has no case for, is not a member. Type 9 is a
+/// member when a non-zero word equals the unit's creature-set value (the third tagged
+/// entry of its 0x262: `TargetGroup.type.9`), so a unit with the value 0 is in none. Types
+/// 5 to 8 read the unit's race and class, which the server does not hold, so they are
+/// never members here.
 pub fn contains(
   tables tables: table_store.Tables,
   group group: Int,
@@ -176,6 +177,7 @@ fn row_has(
       names(words:, value: unit.unit_race_id.value)
     target_group_kind.NotUnitRace ->
       !names(words:, value: unit.unit_race_id.value)
+    target_group_kind.BySet -> names(words:, value: unit.set_id)
     target_group_kind.AllOf ->
       list.all(others(words:, row:), fn(sub) {
         member(tables:, group: sub, unit:, path:)
@@ -184,12 +186,11 @@ fn row_has(
       list.any(others(words:, row:), fn(sub) {
         member(tables:, group: sub, unit:, path:)
       })
-    // The unit's race, class and 0x262 set value are not held: never members.
+    // The unit's race and class are not held: never members.
     target_group_kind.ByRace
     | target_group_kind.NotRace
     | target_group_kind.ByClass
     | target_group_kind.NotClass
-    | target_group_kind.BySet
     | target_group_kind.Unread(_) -> False
   }
 }
@@ -255,7 +256,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Target groups",
-      missing: "the membership of a TargetGroup of types 5 to 9, which read a unit's race, class and the third tagged value of its 0x262: the server holds none, so no unit is a member",
+      missing: "the membership of a TargetGroup of types 5 to 8, which read a unit's race and class: the server holds neither, so no unit is a member",
+    ),
+    gap.Entry(
+      area: "Target groups",
+      missing: "the membership of a TargetGroup of type 9 for a unit that is not a kill's: a kill carries its creature's set value (the creature_set table), but a unit a use, a talk, a standing, a departure or a checklist target is built for carries 0, so a use or checklist objective whose group reaches type 9 holds none",
     ),
   ]
 }

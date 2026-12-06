@@ -899,7 +899,7 @@ fields = [
   { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "0x140096fa0", named_by = "opcode.0x262.unit_fields" },
   { name = "third_tag", kind = "constant", bits = 2, value = 1, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "cluster_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "0x14045ad90" },
-  { name = "field_20", kind = "unsigned", bits = 18, evidence = "0x140096fa0", open = "Which creature carries which creature-set id? The client tests this value in TargetGroup type 9 (unit_create_tail.field_20) and 40 quest objectives reach such groups; neither the client nor the world database says which creature belongs to which set.", safe_by = "opcode.0x262.unit_fields" },
+  { name = "field_20", kind = "unsigned", bits = 18, evidence = "0x140096fa0", open = "Which creature-set value does each creature carry? The client compares this value with each word of a TargetGroup of type 9 (TargetGroupContainsUnit 0x1403b4a20) and keeps no table of it, so the server sends its own pick for a creature with a row in the creature_set table and 0 for every other unit; no record holds the retail value." },
   { name = "minimap_marker_id", kind = "unsigned", bits = 14, evidence = "0x140096fa0", named_by = "opcode.0x262.unit_fields" },
   { name = "display_info_id", kind = "unsigned", bits = 17, evidence = "0x140096fa0", named_by = "0x14047c210" },
   { name = "outfit_info_id", kind = "unsigned", bits = 15, evidence = "0x140096fa0", named_by = "0x14047c320" },
