@@ -19,6 +19,10 @@
 //// store is asked is the game connection's to hold, with the client's other
 //// frames (test/root/game_connection_select_test.gleam).
 
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_currency_total.{
+  type AccountCurrencyTotal, AccountCurrencyTotal,
+}
 import genesis_prime/data/message/account_entitlements
 import genesis_prime/data/message/character_list
 import genesis_prime/data/message/character_list_entry.{type CharacterListEntry}
@@ -75,6 +79,16 @@ fn listed_with_slots(
   characters characters: List(Character),
   character_slots character_slots: Int,
 ) -> Result(#(character_select.State, List(character_select.Effect)), Nil) {
+  listed_holding(state:, characters:, character_slots:, account_currencies: [])
+}
+
+/// The list answer for an account that holds these totals of account currencies.
+fn listed_holding(
+  state state: character_select.State,
+  characters characters: List(Character),
+  character_slots character_slots: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> Result(#(character_select.State, List(character_select.Effect)), Nil) {
   character_select.listed(
     state,
     character_support.unequipped(characters),
@@ -82,6 +96,7 @@ fn listed_with_slots(
     realm_id: 1,
     max_characters: 2,
     character_slots:,
+    account_currencies:,
     tables: character_tables.shared(),
   )
 }
@@ -205,6 +220,7 @@ pub fn a_list_is_0x0036_with_the_accounts_highest_level_and_then_0x0117_test() -
   let assert [
     Frame(message_id: 0x097F, ..),
     Frame(message_id: 0x0968, ..),
+    Frame(message_id: 0x0966, ..),
     Frame(message_id: 0x0036, body: level),
     Frame(message_id: 0x0117, ..),
   ] = sent(effects)
@@ -216,11 +232,101 @@ pub fn a_list_is_0x0036_with_the_accounts_highest_level_and_then_0x0117_test() -
   let assert [
     Frame(message_id: 0x097F, ..),
     Frame(message_id: 0x0968, ..),
+    Frame(message_id: 0x0966, ..),
     Frame(message_id: 0x0036, body: none),
     Frame(message_id: 0x0117, ..),
   ] = sent(effects)
   assert max_character_level.decode(none) == Ok(MaxCharacterLevel(0))
     as "opcode.0x36: an account with no characters has reached level 0, so the Veteran start stays disabled (0x1400266f0)"
+  let #(asking, _) = character_select.started(AccountId(7))
+  let assert Ok(#(_, effects)) =
+    listed_holding(
+      state: asking,
+      characters: [
+        stored(id: 1, name: "Ab Cd", level: 12),
+        stored(id: 2, name: "Ef Gh", level: 50),
+      ],
+      character_slots: 2,
+      account_currencies: [held_total(6, 2), held_total(15, 300)],
+    )
+  let assert [
+    Frame(message_id: 0x097F, ..),
+    Frame(message_id: 0x0968, ..),
+    Frame(message_id: 0x0966, ..),
+    Frame(message_id: 0x0036, body: level),
+    Frame(message_id: 0x0117, ..),
+  ] = sent(effects)
+    as "opcode.0x966 comes before 0x0036 for an account that holds currencies, and the frames after it do not move"
+  assert max_character_level.decode(level) == Ok(MaxCharacterLevel(50))
+    as "opcode.0x36: the highest level is still 50"
+}
+
+/// The account's total of one account currency, as the store's list answer holds it.
+fn held_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
+  store.HeldAccountCurrency(account_currency_type_id: id, amount:)
+}
+
+/// The totals the 0x0966 in the effects carries, in its order.
+fn account_totals_of(
+  effects: List(character_select.Effect),
+) -> List(AccountCurrencyTotal) {
+  let assert Ok(Frame(body:, ..)) =
+    list.find(sent(effects), fn(frame) { frame.message_id == 0x0966 })
+    as "the effects send 0x0966"
+  let assert Ok(message) = account_currency_list.decode(body)
+    as "0x0966 decodes"
+  message.entries
+}
+
+pub fn a_list_reply_sends_0x966_with_each_account_total_before_the_character_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The store answers the rows in any order; the frame lists them in ascending id.
+  let held = [held_total(15, 5_000_000_000), held_total(6, 2)]
+  let characters = [stored(id: 1, name: "Ab Cd", level: 4)]
+  let ids = fn(effects) {
+    list.map(sent(effects), fn(frame) { frame.message_id })
+  }
+  let #(asking, _) = character_select.started(AccountId(7))
+  let assert Ok(#(_, holding)) =
+    listed_holding(
+      state: asking,
+      characters:,
+      character_slots: 2,
+      account_currencies: held,
+    )
+  assert ids(holding) == [0x097F, 0x0968, 0x0966, 0x0036, 0x0117]
+    as "opcode.0x966.order: one 0x0966 among the account's frames, before 0x0036 and 0x0117 (the client places no order, so this is the server's choice)"
+  assert account_totals_of(holding)
+    == [
+      AccountCurrencyTotal(account_currency_type_id: 6, total: 2),
+      AccountCurrencyTotal(account_currency_type_id: 15, total: 5_000_000_000),
+    ]
+    as "opcode.0x966: every total the account holds, in ascending id"
+  let #(asking, _) = character_select.started(AccountId(7))
+  let assert Ok(#(_, holding_none)) =
+    listed_holding(
+      state: asking,
+      characters:,
+      character_slots: 2,
+      account_currencies: [],
+    )
+  assert ids(holding_none) == [0x097F, 0x0968, 0x0966, 0x0036, 0x0117]
+    as "an account holding none is sent the same frames"
+  assert account_totals_of(holding_none) == []
+    as "opcode.0x966: a count of 0, which the client reads as no entry and keeps its reset 0"
+  let #(refused, _) =
+    character_select.play_refused(account_id: AccountId(7), character_id: 1)
+  let assert Ok(#(_, after_refusal)) =
+    listed_holding(
+      state: refused,
+      characters:,
+      character_slots: 2,
+      account_currencies: held,
+    )
+  assert ids(after_refusal) == [0x097F, 0x0968, 0x0966, 0x0036, 0x0117]
+    as "the list that follows a refused play sends 0x0966 too"
+  assert account_totals_of(after_refusal) == account_totals_of(holding)
+    as "and the same totals"
 }
 
 pub fn a_list_built_from_0x07e0_selects_no_character_by_its_logout_test() -> Nil {
@@ -300,6 +406,7 @@ fn listed_worn(
       realm_id: 1,
       max_characters: 2,
       character_slots: 2,
+      account_currencies: [],
       tables:,
     )
   effects
@@ -698,7 +805,7 @@ pub fn an_entry_carries_the_rename_bit_from_the_characters_naming_and_the_in_wor
   assert list.map(entries(effects), fn(entry) { entry.requires_rename })
     == [1, 0]
     as "lua.CharacterSelection.OnSelectCharacter: bRequiresRename opens the rename form; opcode.0x117 names the entry's bit"
-  let assert [_, _, _, Frame(message_id: 0x0117, body:)] = sent(effects)
+  let assert [_, _, _, _, Frame(message_id: 0x0117, body:)] = sent(effects)
   let assert Ok(list_message) = character_list.decode(body)
   assert list_message.in_world_realm_id == 0
     && list_message.in_world_character_id == 0
@@ -735,6 +842,7 @@ pub fn after_a_refused_play_the_character_it_named_is_selected_by_the_clients_ru
   let assert [
     Frame(message_id: 0x097F, ..),
     Frame(message_id: 0x0968, ..),
+    Frame(message_id: 0x0966, ..),
     Frame(message_id: 0x0036, ..),
     Frame(message_id: 0x0117, ..),
   ] = sent(effects)
@@ -806,7 +914,7 @@ pub fn a_list_is_sent_after_the_premium_tier_and_the_entitlements_in_that_order_
   let assert Ok(#(_, effects)) =
     listed_with_slots(state: asking, characters: [], character_slots: 6)
   assert list.map(sent(effects), fn(frame) { frame.message_id })
-    == [0x097F, 0x0968, 0x0036, 0x0117]
+    == [0x097F, 0x0968, 0x0966, 0x0036, 0x0117]
     as "opcode.0x97f before opcode.0x968, since 0x968 refreshes the tier and a tier never sent drops from 255 to 0; both before opcode.0x117, which character select reads them from when it arrives"
   let assert Ok(Frame(body:, ..)) =
     list.find(sent(effects), fn(frame) { frame.message_id == 0x097F })

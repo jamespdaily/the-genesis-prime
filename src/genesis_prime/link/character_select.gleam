@@ -229,6 +229,7 @@ pub fn listed(
   realm_id realm_id: Int,
   max_characters max_characters: Int,
   character_slots character_slots: Int,
+  account_currencies _account_currencies: List(store.HeldAccountCurrency),
   tables tables: table_store.Tables,
 ) -> Result(#(State, List(Effect)), Nil) {
   case state {

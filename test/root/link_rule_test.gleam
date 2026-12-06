@@ -699,6 +699,7 @@ pub fn the_select_answer_rows_test() -> Nil {
       realm_id: 5,
       max_characters: 9,
       character_slots: 3,
+      account_currencies: [],
       tables: connection_support.settings().tables,
     )
   }

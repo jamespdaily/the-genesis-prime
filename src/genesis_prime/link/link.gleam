@@ -778,6 +778,7 @@ fn select_answered(
             realm_id: settings.realm_id,
             max_characters: settings.max_characters,
             character_slots: settings.character_slots,
+            account_currencies: [],
             tables: settings.tables,
           )
         store.Created(answer:) -> character_select.created(select, answer)
