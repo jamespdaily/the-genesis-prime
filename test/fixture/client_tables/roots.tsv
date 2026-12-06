@@ -2417,9 +2417,6 @@ Quest2	9760	quest rewarding 25 Shades Eve currency (type 3, currency 6)	quest_cu
 Quest2	9758	quest rewarding 10 Winterfest currency (type 3, currency 9)	quest_currency_reward_test
 Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest2Reward type 7)	quest_account_currency_reward_test
 Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test
-Quest2	4907	quest of the objective 7089 an arrival or held row names	content_load_test
-Quest2	4762	quest of the objective 7116 an arrival or held row names	content_load_test
-Quest2	5108	quest of the objective 7319 an arrival or held row names	content_load_test
 Quest2	4766	quest of the objective 7551 an arrival or held row names	content_load_test
 Quest2	5372	quest of the objective 7915 an arrival or held row names	content_load_test
 Quest2	5547	quest of the objective 8328 an arrival or held row names	content_load_test
@@ -2429,17 +2426,10 @@ Quest2	5841	quest of the objective 9209 an arrival or held row names	content_loa
 Quest2	6605	quest of the objective 10314 an arrival or held row names	content_load_test
 Quest2	6604	quest of the objective 11553 an arrival or held row names	content_load_test
 Quest2	8768	quest of the objective 15723 an arrival or held row names	content_load_test
-Quest2	8076	quest of the objective 15927 an arrival or held row names	content_load_test
-Quest2	7752	quest of the objective 15931 an arrival or held row names	content_load_test
 Quest2	9087	quest of the objective 16430 an arrival or held row names	content_load_test
 Quest2	9006	quest of the objective 16568 an arrival or held row names	content_load_test
 Quest2	9164	quest of the objective 16582 an arrival or held row names	content_load_test
-Quest2	7913	quest of the objective 18026 an arrival or held row names	content_load_test
 Quest2	9875	quest of the objective 18908 an arrival or held row names	content_load_test
-WorldLocation2	13481	marker of objective 7089 of quest 4907	content_load_test
-WorldLocation2	12991	marker of objective 7116 of quest 4762	content_load_test
-WorldLocation2	14896	marker of objective 7319 of quest 5108	content_load_test
-WorldLocation2	40892	marker of objective 7320 of quest 5108	content_load_test
 WorldLocation2	12971	marker of objective 7551 of quest 4766	content_load_test
 WorldLocation2	16524	marker of objective 7915 of quest 5372	content_load_test
 WorldLocation2	17947	marker of objective 8328 of quest 5547	content_load_test
@@ -2448,7 +2438,6 @@ WorldLocation2	19417	marker of objective 8968 of quest 5914	content_load_test
 WorldLocation2	19549	marker of objective 9209 of quest 5841	content_load_test
 WorldLocation2	23470	marker of objective 10314 of quest 6605	content_load_test
 WorldLocation2	23726	marker of objective 11553 of quest 6604	content_load_test
-WorldLocation2	44991	marker of objective 15927 of quest 8076	content_load_test
 WorldLocation2	41785	marker of objective 16430 of quest 9087	content_load_test
 WorldLocation2	41787	marker of objective 16434 of quest 9087	content_load_test
 WorldLocation2	24034	marker of objective 16461 of quest 9087	content_load_test
@@ -2456,8 +2445,6 @@ WorldLocation2	42410	marker of objective 16568 of quest 9006	content_load_test
 WorldLocation2	43042	marker of objective 16582 of quest 9164	content_load_test
 WorldLocation2	43043	marker of objective 16583 of quest 9164	content_load_test
 WorldLocation2	43044	marker of objective 16584 of quest 9164	content_load_test
-WorldLocation2	44945	marker of objective 18026 of quest 7913	content_load_test
-WorldLocation2	44946	marker of objective 18026 of quest 7913	content_load_test
 WorldLocation2	49376	marker of objective 18908 of quest 9875	content_load_test
 WorldLocation2	49378	marker of objective 18910 of quest 9875	content_load_test
 WorldLocation2	49377	marker of objective 18911 of quest 9875	content_load_test

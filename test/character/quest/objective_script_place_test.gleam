@@ -1229,21 +1229,21 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     == 58
     as "the objectives no quest lists are none of the rules'"
   // The class counts come from the client's rows (the objective's flags, the marker rows,
-  // the creatures' links, the type 42 rows and the items) and the arrival table's 79 rows.
+  // the creatures' links, the type 42 rows and the items) and the arrival table's 72 rows.
   assert counted_classes(tables:, arrivals:, rows:)
     == [
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
       #(objective.NamedAction, 70),
-      #(objective.PlaceScript, 79),
+      #(objective.PlaceScript, 72),
       #(objective.KillScript, 9),
       #(objective.ClickScript, 5),
-      #(objective.StandInOnAccept, 403),
+      #(objective.StandInOnAccept, 410),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 79 places, 9 kills, 5 clicks, 403 stand-ins on accept (496 less the 79 places, the 9 kills and the 5 clicks moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
-  assert set.size(arrivals) == 79
-    as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 29 of 0064"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 410 stand-ins on accept (496 less the 72 places, the 9 kills and the 5 clicks moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+  assert set.size(arrivals) == 72
+    as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146
     as "the held table's rows: the 130 of the unmarked scripts, the 15 of the instance quests and the store purchase 21267"
   // The hold is an override: of the 146, the 15 marked rows of the instance quests are of

@@ -12,6 +12,7 @@
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -510,5 +511,17 @@ pub fn type_5_places(
       #(quest, index, objective)
     })
     |> list.filter(fn(place) { { place.2 }.kind == objective_kind.Scripted })
+  })
+}
+
+/// The Creature2 rows a TargetGroup pane lists.
+pub fn pane_creatures(
+  tables tables: table_store.Tables,
+  pane pane: Int,
+) -> List(Creature2) {
+  list.map(target_group.listed_creatures(tables:, group: pane), fn(creature_id) {
+    let assert Ok(row) = creature2.get(tables, id.Creature2Id(creature_id))
+      as "the pane's creature is a row of the client's table"
+    row
   })
 }

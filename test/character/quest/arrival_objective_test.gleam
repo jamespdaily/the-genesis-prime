@@ -12,10 +12,11 @@
 ////   6589 (quest 4748) by Item2 12448; 9659 (quest 6296, type 12) is linked by Creature2
 ////   27768; 16132 (quest 6296, flags 8) is hidden; 1962 (quest 1859, no marker) is a script
 ////   with no marker.
-//// - Migrations 0038, 0043 and 0064: 42, 8 and 29 rows, each a `server_choice`. The 29 of 0064
-////   are scripted steps of 22 quests whose text asks to be at a place, or to use or watch
-////   something there, and for which the client offers no click (`click_objective`): nothing but
-////   the player's position at the marker (`0x140485fa0`) shows them done.
+//// - Migrations 0038, 0043 and 0064: 42, 8 and 22 rows, each a `server_choice`. The 22 of 0064
+////   are scripted steps whose text asks to be at a place, or to use or watch something there,
+////   and that the click table does not take (`click_objective`): the player's position at the
+////   marker (`0x140485fa0`) shows them done. Two of them, 15723 and 15737, name a transport
+////   officer the client offers a click on; the server builds no spell for that click.
 
 import envoy
 import genesis_prime/character/quest/arrival_objective
@@ -23,10 +24,14 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal.{type Refusal, RowId}
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/root/content/objective_set
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -194,30 +199,36 @@ pub fn the_arrival_table_refuses_bad_rows_test() -> Nil {
   )
 }
 
-pub fn the_arrival_migrations_seed_79_server_choice_rows_test() -> Nil {
+pub fn the_arrival_migrations_seed_72_server_choice_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(rows) =
     objective_set.rows(db: content_support.connect(database:))
     as "the query ran"
   assert list.length(objective_set.ids(rows:, table: arrival_objective.table))
-    == 79
-    as "migration 0038 seeds 42 rows, migration 0043 adds 8 and migration 0064 adds 29"
+    == 72
+    as "migration 0038 seeds 42 rows, migration 0043 adds 8 and migration 0064 adds 22"
   assert content_support.count(
       database:,
       sql: "select count(*) from arrival_objective where source = 'server_choice' and source_row is null",
     )
-    == 79
+    == 72
     as "each row is the server's choice"
 }
 
-/// The QuestObjective ids migration 0064 adds: scripted steps (type 5) of 22 quests, each
-/// visible, required, marked and linked by no creature, whose text asks to be at a place, or to
-/// use or watch something there.
+/// The QuestObjective ids migration 0064 adds: scripted steps (type 5), each visible, required,
+/// marked and linked by no creature, whose text asks to be at a place, or to use or watch
+/// something there.
 const step_1_ids = [
-  6159, 7089, 7116, 7319, 7320, 7551, 7915, 8328, 8419, 8968, 9209, 9998, 10_314,
-  11_553, 15_723, 15_737, 15_927, 15_931, 16_430, 16_434, 16_461, 16_568, 16_582,
-  16_583, 16_584, 18_026, 18_908, 18_910, 18_911,
+  6159, 7551, 7915, 8328, 8419, 8968, 9209, 9998, 10_314, 11_553, 15_723, 15_737,
+  16_430, 16_434, 16_461, 16_568, 16_582, 16_583, 16_584, 18_908, 18_910, 18_911,
+]
+
+/// The rows of `step_1_ids` that share a marker with an objective before them in their quest.
+/// Their flag 2 keeps each closed behind that objective (`0x140553790`), so each completes once
+/// the earlier one is done, if the player still stands at the marker.
+const step_1_rows_sharing_a_marker = [
+  7551, 7915, 8328, 8968, 9998, 10_314, 11_553, 16_568,
 ]
 
 pub fn every_row_of_the_arrival_table_passes_the_load_check_over_the_client_tables_test() -> Nil {
@@ -227,48 +238,91 @@ pub fn every_row_of_the_arrival_table_passes_the_load_check_over_the_client_tabl
     content_support.objective_ids(table: arrival_objective.table)
     |> set.to_list
     |> list.sort(int.compare)
-  assert list.length(ids) == 79
-    as "the table holds the 79 rows of migrations 0038, 0043 and 0064"
+  assert list.length(ids) == 72
+    as "the table holds the 72 rows of migrations 0038, 0043 and 0064"
   assert arrival_objective.select(ids:, tables: client_tables.shared())
     == Ok(set.from_list(ids))
     as "each row is a visible, required, marked script that no creature links and no spell effect or item names, over the client's own rows"
 }
 
-pub fn every_new_arrival_row_is_a_script_the_client_offers_no_click_for_test() -> Nil {
+pub fn every_new_arrival_row_but_the_two_transport_officers_has_no_creature_the_client_offers_a_click_on_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   assert list.filter(step_1_ids, fn(id) { !set.contains(arrivals, id) }) == []
-    as "migration 0064's 29 objectives are rows of the arrival table"
-  // The client sends a click only for a creature with an activate spell or an Interact flag
-  // (`activate.offers_click`), and the click table's rule takes a row only when its reward pane
-  // lists such a creature: a row it refuses for lack of one is a step no click completes.
+    as "migration 0064's 22 objectives are rows of the arrival table"
+  // The client sends a click for a creature with an activate spell or an Interact flag
+  // (`activate.offers_click`); a pane with one is a step a click can complete.
+  let offered =
+    list.filter(step_1_ids, fn(id) {
+      let assert Ok(row) =
+        quest_objective.get(tables:, id: QuestObjectiveId(id))
+        as "the objective is a row of the client's table"
+      quest_support.pane_creatures(
+        tables:,
+        pane: row.target_group_id_reward_pane,
+      )
+      |> list.any(fn(creature) { activate.offers_click(row: creature) })
+    })
+  assert offered == [15_723, 15_737]
+    as "only the rows of the transport officer Creature2 45780 (quests 8768 and 8767) have a creature the client offers a click on: its transport spell is one the server does not build, so the arrival completes the step without the trip"
   let taken =
-    list.filter_map(step_1_ids, fn(id) {
-      case click_objective.select(ids: [id], tables:) {
-        Ok(_) -> Ok(#(id, ["the click table takes it"]))
-        Error(refusals) ->
-          case
-            list.any(refusals, fn(refusal: Refusal) {
-              string.contains(refusal.rule, "has no reward pane")
-              || string.contains(
-                refusal.rule,
-                "no creature the client offers a click on",
-              )
-            })
-          {
-            True -> Error(Nil)
-            False ->
-              Ok(#(
-                id,
-                list.map(refusals, fn(refusal: Refusal) { refusal.rule }),
-              ))
-          }
-      }
+    list.filter(step_1_ids, fn(id) {
+      result.is_ok(click_objective.select(ids: [id], tables:))
     })
   assert taken == []
-    as "each of the 29 has no reward pane or a pane with no creature the client offers a click on, so its position at the marker is all the server can see"
+    as "the click table takes none of the 22, so no objective has two completing rules"
+}
+
+pub fn the_new_arrival_rows_that_share_a_marker_with_an_earlier_objective_are_the_eight_the_migration_names_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sharing =
+    list.filter_map(
+      listed_rows(tables:, ids: set.from_list(step_1_ids)),
+      fn(row) {
+        let #(objective_id, quest_id) = row
+        let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+          as "the quest of a row is a quest of the tables"
+        let markers_of = fn(id) {
+          let assert Ok(objective_row) =
+            quest_objective.get(tables:, id: QuestObjectiveId(id))
+            as "an objective of the quest is a row of the table"
+          quest_row.marker_ids(objective: objective_row)
+        }
+        let own = markers_of(objective_id)
+        let before =
+          list.take_while(quest.objectives, fn(objective) {
+            objective.objective_id != objective_id
+          })
+        case
+          list.any(before, fn(objective) {
+            list.any(markers_of(objective.objective_id), fn(marker) {
+              list.contains(own, marker)
+            })
+          })
+        {
+          True -> Ok(objective_id)
+          False -> Error(Nil)
+        }
+      },
+    )
+    |> list.sort(int.compare)
+  assert sharing == step_1_rows_sharing_a_marker
+    as "the migration's header lists the rows that share a marker with an earlier objective of their quest"
+  list.each(sharing, fn(objective_id) {
+    let assert Ok(row) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as "the objective is a row of the table"
+    assert int.bitwise_and(row.flags, 2) == 2
+      as {
+        "objective "
+        <> int.to_string(objective_id)
+        <> " is closed behind the one before it (flag 2)"
+      }
+  })
 }
 
 pub fn no_arrival_row_marker_holds_a_spawn_of_its_quests_giver_test() -> Nil {
@@ -280,8 +334,8 @@ pub fn no_arrival_row_marker_holds_a_spawn_of_its_quests_giver_test() -> Nil {
   let tables = client_tables.shared()
   let ids = content_support.objective_ids(table: arrival_objective.table)
   let rows = listed_rows(tables:, ids:)
-  assert list.length(rows) == 79
-    as "each of the 79 rows is listed by one quest, and the load gives each a marker row"
+  assert list.length(rows) == 72
+    as "each of the 72 rows is listed by one quest, and the load gives each a marker row"
   let givers = givers_by_quest(tables:)
   let spawned =
     list.group(collect.stored_by_the_world_database(), fn(row) {
@@ -305,6 +359,19 @@ pub fn no_arrival_row_marker_holds_a_spawn_of_its_quests_giver_test() -> Nil {
     })
   assert inside == []
     as "no giver of a row's quest stands inside the row's marker: a player taking the quest there would complete the row at accept"
+  // Only this step's rows are held to it: four older rows (objectives 18630, 19192, 19346 and
+  // 19357) name a quest whose giver creatures have no stored spawn in the world database.
+  let unspawned =
+    list.filter(rows, fn(row) {
+      let none_spawned =
+        dict.get(givers, row.1)
+        |> result.unwrap(set.new())
+        |> set.to_list
+        |> list.all(fn(creature_id) { !dict.has_key(spawned, creature_id) })
+      list.contains(step_1_ids, row.0) && none_spawned
+    })
+  assert unspawned == []
+    as "each of this step's rows has a quest with a giver that has a stored spawn, so a player can take the quest"
 }
 
 /// The arrival rows the client's quests list, each as its objective id and its quest id.
