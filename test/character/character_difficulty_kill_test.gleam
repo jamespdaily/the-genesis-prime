@@ -10,16 +10,14 @@
 //// - Creature2 23428 has Creature2Difficulty 6 and Creature2 9611 has 5. The player is
 ////   Dominion (Faction2 166), whose Faction2Relationship rows hold level 0 to Faction2 171
 ////   (685) and level 10 to Faction2 170 (770); Faction2 174 has no row.
-//// - Objective 1890 (quest 1805, index 1) is edited into QuestObjective 18972 of quest 9940
+//// - Objective 1890 (the first of quest 1805's two objectives, index 0) is edited into QuestObjective 18972 of quest 9940
 ////   "Prime Executioner": type 46, data 6, count 20, flags 1536, no reward pane. Flag 0x200
 ////   makes the progress the raw count.
 
 import character/character_loot_support as loot
 import genesis_prime/character/character.{State}
-import genesis_prime/character/character_rule
 import genesis_prime/character/reputation_standing
 import genesis_prime/platform/store/store
-import gleam/list
 import support/character_rule_driver_support as driver
 import support/message_support
 import support/quest_support
@@ -42,13 +40,6 @@ const dominion_friend = 170
 
 const faction_with_no_row = 174
 
-/// The frames of the objectives' progress and the quest's state the outs write.
-fn quest_frames(outs outs: List(character_rule.Out)) -> List(#(Int, BitArray)) {
-  loot.written(outs:)
-  |> list.filter(fn(frame) { frame.message_id == 0x0361 })
-  |> list.map(fn(frame) { #(frame.message_id, frame.body) })
-}
-
 pub fn a_kill_credit_reads_the_killed_creatures_rank_and_the_characters_standing_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- quest_support.with_objectives(edits: prime_executioner)
@@ -67,10 +58,10 @@ pub fn a_kill_credit_reads_the_killed_creatures_rank_and_the_characters_standing
           from: entered.unit.address,
         ),
       ])
-    quest_frames(outs:)
+    loot.quest_frames(outs:)
   }
   let one_kill = [
-    message_support.quest_progress_frame(quest: 1805, index: 1, progress: 1),
+    message_support.quest_progress_frame(quest: 1805, index: 0, progress: 1),
   ]
   let held = fn(faction2_id, value) {
     State(

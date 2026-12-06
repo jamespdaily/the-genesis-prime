@@ -560,8 +560,8 @@ pub fn a_kill_in_its_target_group_advances_types_8_and_16_test() -> Nil {
 }
 
 /// The columns of QuestObjective 18972 (quest 9940 "Prime Executioner": type 46, data 6,
-/// count 20, flags 1536, no reward pane), which these edits give objective 1890, the second
-/// of quest 1805's two objectives.
+/// count 20, flags 1536, no reward pane), which these edits give objective 1890, the first
+/// of quest 1805's two objectives (index 0).
 const prime_executioner = [
   #(1890, "type", 46),
   #(1890, "data", 6),
@@ -569,7 +569,7 @@ const prime_executioner = [
   #(1890, "flags", 1536),
 ]
 
-/// What a kill of the unit does to objective 1890 (index 1) of an accepted quest 1805,
+/// What a kill of the unit does to objective 1890 (index 0) of an accepted quest 1805,
 /// edited as the caller's tables are: the progress sent for it, or nothing.
 fn difficulty_kill_progress(
   tables tables: table_store.Tables,
@@ -597,7 +597,7 @@ pub fn a_difficulty_kill_counts_only_a_hostile_unit_of_the_rank_or_higher_test()
   // makes the progress the raw count. A unit of Faction2 1441 and Creature2 73464 is in no
   // pane, group or data of quest 1805.
   let one_kill = [
-    SendProgress(quest_id: 1805, objective_index: 1, progress: 1),
+    SendProgress(quest_id: 1805, objective_index: 0, progress: 1),
   ]
   let rank_6 = {
     use tables <- quest_support.with_objectives(edits: prime_executioner)

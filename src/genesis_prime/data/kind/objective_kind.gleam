@@ -553,8 +553,32 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
 
 /// The lowest Creature2Difficulty id a kill counts for: type 46
 /// (`QuestObjective.type.46`).
-pub fn kills_by_difficulty(_kind: Kind) -> Result(Creature2DifficultyId, Nil) {
-  Error(Nil)
+pub fn kills_by_difficulty(kind: Kind) -> Result(Creature2DifficultyId, Nil) {
+  case kind {
+    KillByDifficulty(creature2_difficulty_id:) -> Ok(creature2_difficulty_id)
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | CollectItem(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CollectVirtualItem(_)
+    | CraftItem(_)
+    | ObtainSchematic(_)
+    | Unread(_) -> Error(Nil)
+  }
 }
 
 /// The units a checklist objective counts: the TargetGroup of types 14 and 18, the
@@ -657,10 +681,10 @@ pub fn is_checklist(
 }
 
 /// Whether a rule of the server advances an objective of this type: the coverage
-/// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15, 31 and
-/// 46 differ from the decode: 10, 13, 15, 31 and 46 decode but advance no objective
-/// (progress of 10 and 13 comes only from the server, no kill advances 15 or 46, 31 is
-/// not shown).
+/// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15 and 31
+/// differ from the decode: they decode but advance no objective (progress of 10 and 13
+/// comes only from the server, no kill advances 15, 31 is not shown). Type 46 counts a
+/// kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {
@@ -681,12 +705,12 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | CollectVirtualItem(_)
     | CraftItem(_)
     | ObtainSchematic(_)
-    | ChecklistActivate(_) -> True
+    | ChecklistActivate(_)
+    | KillByDifficulty(_) -> True
     Unconditional
     | ServerChecklist
     | KillByCluster(_)
     | Placeholder
-    | KillByDifficulty(_)
     | Unread(_) -> False
   }
 }

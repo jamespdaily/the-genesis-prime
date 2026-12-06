@@ -172,12 +172,13 @@ pub fn level_with(
 /// Whether the player's faction is Hostile to the other, the level read with the player's
 /// held standings first (`level_with`).
 pub fn hostile_with(
-  levels _levels: Levels,
-  held _held: fn(Int) -> Result(Float, Nil),
-  from _this: Int,
-  to _other: Int,
+  levels levels: Levels,
+  held held: fn(Int) -> Result(Float, Nil),
+  from this: Int,
+  to other: Int,
 ) -> Bool {
-  False
+  disposition_of_level(level: level_with(levels:, held:, from: this, to: other))
+  == Hostile
 }
 
 /// Whether a faction is Hostile toward another: its level is 0 to 2.

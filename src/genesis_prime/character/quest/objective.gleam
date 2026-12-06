@@ -520,7 +520,7 @@ pub fn counts(
         Some(CastTarget(unit:, ..)) -> in_pane(tables:, objective:, unit:)
         None -> True
       }
-    Killed(target:, ..) -> {
+    Killed(target:, difficulty:, hostile:) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
         Ok(objective_kind.OneCreature(creature2_id:)) ->
           creature2_id == target.creature_id
@@ -532,7 +532,15 @@ pub fn counts(
           )
         Error(Nil) -> False
       }
-      by_data || killed_in_pane(tables:, objective:, target:, scripts:)
+      // A type 46 objective counts a Hostile unit of its rank or higher (`0x140550c50`,
+      // case 0x2e).
+      let by_rank = case objective_kind.kills_by_difficulty(objective.kind) {
+        Ok(lowest) -> hostile && difficulty.value >= lowest.value
+        Error(Nil) -> False
+      }
+      by_data
+      || by_rank
+      || killed_in_pane(tables:, objective:, target:, scripts:)
     }
   }
 }
@@ -1666,7 +1674,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "a kill that counts for a type 15 or 46 objective by a unit's cluster and rank, for which the server has no unit data: only a kill by the objective's reward pane counts",
+      missing: "a kill that counts for a type 15 objective by a unit's cluster, for which the server has no unit data: only a kill by the objective's reward pane counts",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a kill that counts for a type 46 objective by a unit that holds the player on its threat list: the server reads hostility from the faction level and the character's reputation standings only, so a Neutral unit of the rank that the player kills counts nothing",
     ),
     gap.Entry(
       area: "Quest objectives",

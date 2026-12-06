@@ -121,7 +121,7 @@ import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Item2Id, Creature2DifficultyId, CurrencyTypeId, Item2Id,
+  type Creature2DifficultyId, type Item2Id, CurrencyTypeId, Item2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -165,6 +165,7 @@ import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_facts
@@ -1515,8 +1516,8 @@ fn event_taken(
       let event =
         objective_event.Killed(
           target: killed_unit(rules:, credit:),
-          difficulty: Creature2DifficultyId(0),
-          hostile: False,
+          difficulty: killed_difficulty(rules:, credit:),
+          hostile: killed_hostile(state:, rules:, credit:),
         )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
@@ -1597,6 +1598,42 @@ fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
       sets: rules.quests.creature_sets,
       creature2_id: credit.creature_id.value,
     ),
+  )
+}
+
+/// The Creature2 difficulty id of the unit a kill's credit names: the id of its row, which
+/// `GetUnitDifficulty` (`0x14045ba40`) reads while it is 24 or less (no Creature2 row holds a
+/// larger one). Fairly sure; gap: the other writers of the unit's own field were not searched.
+fn killed_difficulty(
+  rules rules: Rules,
+  credit credit: Credit,
+) -> Creature2DifficultyId {
+  let assert Ok(row) =
+    creature2.get(tables: rules.tables, id: credit.creature_id)
+    as "the kill's creature row was read by the experience rule"
+  creature2.creature2_difficulty_id(row)
+}
+
+/// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the
+/// player's faction, the standings the character holds first (`GetUnitDispositionTo`
+/// `0x14045a950`, faction-level branch; `faction_level.level_with`). A unit with no faction is
+/// Neutral. Gap: a unit that holds the player on its threat list is Hostile whatever its
+/// faction, which the server does not compute (`credit_for` runs before the strike's threat is
+/// added), so a Neutral unit the player kills is not Hostile here. The other unit's faction is
+/// the spawn's Faction2 and the player's is the character's, as `asker_of` states.
+fn killed_hostile(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> Bool {
+  use <- bool.guard(when: credit.faction_id.value == 0, return: False)
+  faction_level.hostile_with(
+    levels: faction_level.of(tables: rules.tables),
+    held: fn(faction) {
+      reputation_standing.held(standings: state.standings, faction2_id: faction)
+    },
+    from: state.loaded.faction_id,
+    to: credit.faction_id.value,
   )
 }
 
