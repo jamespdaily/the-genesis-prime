@@ -114,9 +114,14 @@ pub type Unevaluated {
     max_time_ms: Int,
     last_pulse_ms: Int,
   )
-  /// The special's Spell4 names a target conditions row (`spell4CCConditionsIdTarget`), a
-  /// state its target must or must not hold, which no creature special reads.
-  TargetConditionNotRead(spell4_id: Int, conditions_id: Int)
+  /// The special's Spell4 names a target conditions row (`spell4CCConditionsIdTarget`) whose
+  /// ccStateMask names states: a target that holds one refuses the cast
+  /// (`CheckSpellCCConditions`, `0x1403b2c40`), and no creature special learns the states its
+  /// target holds. A row that masks nothing refuses nothing and is no refusal.
+  TargetStatesNotRead(spell4_id: Int, conditions_id: Int, mask: Int)
+  /// The special's Spell4 names a target conditions row the client's Spell4CCConditions
+  /// table lacks.
+  NoTargetConditionsRow(spell4_id: Int, conditions_id: Int)
   /// The plan cannot read the special (genesis_prime/shared/spell/spell_plan `spell_alone`).
   NotPlanned(spell4_id: Int, error: spell_plan.PlanError)
   /// The special has no go time: a spell held until its release.
@@ -281,7 +286,8 @@ pub fn special_checked(
   use Nil <- result.try(evaluated(tables:, spell4_id:))
   use Nil <- result.try(case row.spell4_cc_conditions_id_target {
     0 -> Ok(Nil)
-    conditions_id -> Error(TargetConditionNotRead(spell4_id:, conditions_id:))
+    conditions_id ->
+      Error(TargetStatesNotRead(spell4_id:, conditions_id:, mask: 0))
   })
   use spell <- result.try(
     spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
@@ -797,12 +803,20 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> " ms and whose cast ends at channelMaxTime "
       <> int.to_string(max_time_ms)
       <> " ms, which the creature's round has no finish for"
-    TargetConditionNotRead(spell4_id:, conditions_id:) ->
+    TargetStatesNotRead(spell4_id:, conditions_id:, mask:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
       <> " has target conditions row "
       <> int.to_string(conditions_id)
-      <> " (spell4CCConditionsIdTarget), a state its target must or must not hold, which no creature special reads"
+      <> " (spell4CCConditionsIdTarget) whose ccStateMask "
+      <> int.to_string(mask)
+      <> " refuses the cast for a target that holds any of its states, which no creature special reads"
+    NoTargetConditionsRow(spell4_id:, conditions_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " has target conditions row "
+      <> int.to_string(conditions_id)
+      <> " (spell4CCConditionsIdTarget), which the client's Spell4CCConditions table does not hold"
     NotPlanned(spell4_id:, error:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
