@@ -78,7 +78,7 @@ pub fn judge(reading reading: Reading) -> Verdict {
       health_missing_or_still(reading),
       unreadable_facts(reading),
       read_ended_long_ago(reading),
-      supervisors_restarted(reading),
+      supervisors_restarted(reading:),
       log_rise_problems(reading),
       schedulers_busy(reading),
       update_problems(reading),
@@ -279,8 +279,9 @@ fn waiting_age(section: Section(a), now_ms: Int) -> List(Int) {
 }
 
 /// A sentence for each supervisor that restarted since the sampler began, in the
-/// order the Developer page lists them.
-fn supervisors_restarted(reading: Reading) -> List(String) {
+/// order the Developer page lists them: the verdict's problems that the Overview
+/// flashes.
+pub fn supervisors_restarted(reading reading: Reading) -> List(String) {
   let listed = case known(reading.health) {
     Some(health) -> option.unwrap(health.report.tree, dict.new())
     None -> dict.new()
