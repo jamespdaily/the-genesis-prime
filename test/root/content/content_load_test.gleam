@@ -327,7 +327,7 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
   let tables = [
     ObjectiveTable(
       table: arrival_objective.table,
-      size: 50,
+      size: 79,
       members: [4770, 19_336, 19_357, 7342, 18_099],
       not_a_member: 4849,
       carried: fn(settings) { settings.arrival_objectives },

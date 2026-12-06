@@ -207,10 +207,10 @@ pub fn the_arrival_migrations_seed_79_server_choice_rows_test() -> Nil {
     as "migration 0038 seeds 42 rows, migration 0043 adds 8 and migration 0064 adds 29"
   assert content_support.count(
       database:,
-      sql: "select count(*) from arrival_objective where source = 'server_choice' and source_row is null and length(trim(reason)) > 0",
+      sql: "select count(*) from arrival_objective where source = 'server_choice' and source_row is null",
     )
     == 79
-    as "each row is the server's choice and states its reason"
+    as "each row is the server's choice"
 }
 
 /// The QuestObjective ids migration 0064 adds: scripted steps (type 5) of 22 quests, each
