@@ -1127,10 +1127,11 @@ fn receivers_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Int) {
-  list.filter(creature2.all(tables), fn(row) {
-    list.contains(creature_quest.received_quest_ids(row), quest_id)
-  })
-  |> list.map(fn(row) { { creature2.id(row) }.value })
+  creatures_listing(
+    tables:,
+    quest_id:,
+    listed: creature_quest.received_quest_ids,
+  )
 }
 
 /// The creatures that give the quest (Creature2 `questIdGiven`), in id order.
@@ -1138,8 +1139,17 @@ fn givers_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Int) {
+  creatures_listing(tables:, quest_id:, listed: creature_quest.given_quest_ids)
+}
+
+/// The creatures whose `listed` quest ids hold the quest, in id order.
+fn creatures_listing(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  listed listed: fn(creature2.Creature2) -> List(Int),
+) -> List(Int) {
   list.filter(creature2.all(tables), fn(row) {
-    list.contains(creature_quest.given_quest_ids(row), quest_id)
+    list.contains(listed(row), quest_id)
   })
   |> list.map(fn(row) { { creature2.id(row) }.value })
 }
