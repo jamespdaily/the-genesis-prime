@@ -4,6 +4,8 @@
 //// (genesis_prime/root/content/content).
 
 import gleam/int
+import gleam/list
+import gleam/result
 
 /// One refused row: the table's name, the row's key and the rule it breaks, in
 /// words.
@@ -29,4 +31,28 @@ pub fn describe(refusal refusal: Refusal) -> String {
   }
   <> " is refused: "
   <> refusal.rule
+}
+
+/// The refusal of each row `rule` refuses, in row order: the row named by its `id_of` number
+/// and the first rule it breaks. `rule` gives `Error(Nil)` for a row it takes.
+pub fn of_rows(
+  table table: String,
+  rows rows: List(row),
+  id_of id_of: fn(row) -> Int,
+  rule rule: fn(row) -> Result(String, Nil),
+) -> List(Refusal) {
+  list.filter_map(rows, fn(row) {
+    rule(row)
+    |> result.map(fn(broken) {
+      Refusal(table:, row: RowId(id_of(row)), rule: broken)
+    })
+  })
+}
+
+/// The rows `rule` takes, leaving out the ones it refuses.
+pub fn taken(
+  rows rows: List(row),
+  rule rule: fn(row) -> Result(String, Nil),
+) -> List(row) {
+  list.filter(rows, fn(row) { result.is_error(rule(row)) })
 }

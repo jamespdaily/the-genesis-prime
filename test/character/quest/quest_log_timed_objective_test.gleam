@@ -159,6 +159,7 @@ fn killed_5006() -> objective_event.Event {
     creature_id: Creature2Id(5006),
     faction_id: Faction2Id(1441),
     unit_race_id: UnitRaceId(0),
+    set_id: 0,
   ))
 }
 

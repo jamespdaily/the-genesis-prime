@@ -341,6 +341,10 @@ pub fn standings(
         creature_id:,
         faction_id: Faction2Id(faction_id),
         unit_race_id: creature2.unit_race_id(row),
+        // A standing is read from the spawn list's creature and faction, not its set, so
+        // it carries 0 and no TargetGroup of type 9 holds it
+        // (genesis_prime/shared/creature/creature_set).
+        set_id: 0,
       ),
       checklist_index:,
       world_id: start_place.world_id(place),

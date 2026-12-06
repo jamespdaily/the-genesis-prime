@@ -120,6 +120,52 @@ pub fn the_overview_shows_the_word_the_problems_the_game_connections_and_when_th
       ["&lt;b&gt;x&lt;/b&gt;"],
       ["<b>x"],
     ),
+    // The problem that names a supervisor that restarted flashes; no other does.
+    Row(
+      "a restarted supervisor's line flashes and the other line is plain",
+      Some(
+        Reading(
+          ..healthy,
+          health: support.health_with_tree(support.supervision_with_a_restart()),
+          connections: Stale(
+            3,
+            host_reading.ReadFailed("lsof is not there"),
+            8000,
+          ),
+        ),
+      ),
+      [
+        "<li class=\"flash\">Creatures restarted 2 times since the sampler began.</li>",
+        "<li>The game connections could not be read: lsof is not there.</li>",
+      ],
+      ["<li class=\"flash\">The game connections"],
+    ),
+    Row(
+      "a healthy reading holds no flash, and a tree with no restart none",
+      Some(
+        Reading(
+          ..healthy,
+          health: support.health_with_tree(support.supervision()),
+        ),
+      ),
+      ["<p class=\"empty\">No problems found.</p>"],
+      ["flash"],
+    ),
+    Row(
+      "a reason that came from a script stays escaped text beside a flash",
+      Some(
+        Reading(
+          ..healthy,
+          health: support.health_with_tree(support.supervision_with_a_restart()),
+          connections: Stale(3, host_reading.ReadFailed("<b>x</b>"), 8000),
+        ),
+      ),
+      [
+        "<li class=\"flash\">Creatures restarted 2 times since the sampler began.</li>",
+        "<li>The game connections could not be read: &lt;b&gt;x&lt;/b&gt;.</li>",
+      ],
+      ["<b>x"],
+    ),
     // The uptime, from the health report, with its age when that is stale.
     Row(
       "the uptime is a fact of the health report",

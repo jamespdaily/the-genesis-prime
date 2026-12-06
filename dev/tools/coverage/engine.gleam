@@ -221,6 +221,16 @@ fn quest_objectives() -> EngineDeclaration {
         reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest, and no table or text picks the row of a type 31 slot, so no quest holds them; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
         fact_key: "QuestObjective.type.38",
       ),
+      Missing(
+        type_number: 8,
+        reason: kill_set_gap,
+        fact_key: "QuestObjective.type.8",
+      ),
+      Missing(
+        type_number: 16,
+        reason: kill_set_gap,
+        fact_key: "QuestObjective.type.16",
+      ),
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
@@ -228,6 +238,13 @@ fn quest_objectives() -> EngineDeclaration {
     starting_abilities: None,
   )
 }
+
+/// What types 8 and 16 lack where their TargetGroup reaches a group of type 9, which holds a
+/// unit by the creature-set value of its 0x262 (`TargetGroup.type.9`). The client keeps no
+/// table of sets, so the creature_set table is the server's own choice of a value for each
+/// creature it names.
+const kill_set_gap =
+  "a kill counts for an objective whose TargetGroup reaches a group of type 9 only when the creature's creature_set row gives it a set value that group holds, and every set value is a server guess; an objective no creature of the table serves is not finished by a kill, and the creature set section of the measure names each, with the set values it waits on; a non-kill objective whose reward pane reaches a type 9 group is not served, and a unit a use, a talk, a standing, a departure or a checklist target is built for carries no set value"
 
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
