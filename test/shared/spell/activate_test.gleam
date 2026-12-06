@@ -258,8 +258,8 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
   let count_of = fn(reason) {
     list.count(refusals, fn(found) { found == reason })
   }
-  assert count_of("aimed at the target") == 34
-    as "34 hold a Spell4Effects row aimed at the target or an area that the strike applies, which an activate cast strikes no one with (Spell4Effects targetFlags), among them Spell4 87571 (effect 229208, a Fluff row, which comes before its until-removed Knockdown row 229281 that the plan drops), Spell4 29217 (its CCStateSet row 163681) and Spell4 29659 and 47304 (their until-removed or lasting rows 52518 and 134966, flags 3, which hold the bit of the primary target as well as the caster bit: the plan refused them as an unread aim before #794); the other 39 of the 74 held only a RavelSignal row aimed there, which the plan drops with a log when the cast starts (Spell4Effects.effectType.81)"
+  assert count_of("aimed at the target") == 35
+    as "35 hold a Spell4Effects row aimed at the target or an area that the strike applies, which an activate cast strikes no one with (Spell4Effects targetFlags), among them Spell4 87571 (effect 229208, a Fluff row, which comes before its until-removed Knockdown row 229281 that the plan drops), Spell4 29217 (its CCStateSet row 163681), Spell4 29659 and 47304 (their until-removed or lasting rows 52518 and 134966, flags 3, which hold the bit of the primary target as well as the caster bit: the plan refused them as an unread aim before #794) and Spell4 82228 (its Fluff row 216478; its RavelSignal row 216305 behind target apply prerequisite 38432, one condition of type 76, no longer refuses it, since the client's check on type 76 always fails and the plan reads that); the other 39 of the 74 held only a RavelSignal row aimed there, which the plan drops with a log when the cast starts (Spell4Effects.effectType.81)"
   assert count_of("disguise") == 4
     as "4 hold a DisguiseOutfit effect the server does not read (Spell4Effects.effectType.112). Gap: the issue Spells work in depth on the real client (#336) owns it"
   assert count_of("force remove counts") == 2
@@ -275,8 +275,6 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
     }
   })
     as "Spell4 33716 and 33966 are planned: each holds one CCStateSet row of state 11 (effects 191135 and 191167, read with `table_rows -- Spell4Effects`; 191135 behind caster apply 10128) and the plan reads a control row behind an apply prerequisite"
-  assert count_of("target gate") == 1
-    as "1 holds a RavelSignal row aimed at the target behind target apply prerequisite 38432, one condition of type 76, which the server does not decode: Spell4 82228 (effect 216305; its Fluff row 216478, aimed at the target, would also refuse it). Gap: the issue that reads the prerequisite types effects use owns it (#818)"
   assert list.length(refusals) == 42
     as "42 of the 767 are refused, each for one of the reasons above, so 725 are planned, among them Spell4 33716, 33966, 33742, 33743, 33967 and 33968 (state 11), 47274, 47396, 47446, 47509 and 47541 (state 26) and 82086 (a state aimed at the caster), which each hold a CCStateSet row of a state the server reads"
 }
@@ -293,7 +291,6 @@ fn refusal_reason(why why: String) -> String {
       "lasting aim",
     ),
     #("whose mask tests stealth", "stealth condition"),
-    #("with a condition of type 76", "target gate"),
   ]
   let assert Ok(#(_, reason)) =
     list.find(reasons, fn(reason) { string.contains(why, reason.0) })

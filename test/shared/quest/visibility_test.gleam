@@ -13,6 +13,8 @@ import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite, Subject}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/visibility
+import gleam/int
+import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import shared/quest/prerequisite_support
@@ -49,16 +51,48 @@ pub fn a_type_47_visibility_condition_is_not_decided_test() -> Nil {
   // returns false), but the client never tests Creature2's visibility column, so a
   // creature behind it stays shown until the server's reading of that gate is settled
   // (issue 818).
-  let gated =
-    prerequisite_support.single(id: 13_046, condition: #(47, 2, 0, 12_156))
+  // The same holds for the client's other stub types 27, 30, 76, 142 and 167, which call the
+  // same slot (`Prerequisite.prerequisiteTypeId.27` and the others): Prerequisite 18689
+  // (type 27, Creature2 45883's) and 7616 (type 76, flags 1, Creature2 23110's) are real rows;
+  // the rows of 30 (as 2249), 142 and 167 (as 24027's first condition) are planted.
+  let gates = [
+    #(
+      47,
+      prerequisite_support.single(id: 13_046, condition: #(47, 2, 0, 12_156)),
+    ),
+    #(27, prerequisite_support.single(id: 18_689, condition: #(27, 1, 0, 0))),
+    #(
+      76,
+      prerequisite_support.loaded(id: 7616, rows: [
+        prerequisite_support.row(id: 7616, flags: 1, conditions: [
+          #(76, 1, 8276, 0),
+        ]),
+      ]),
+    ),
+    #(30, prerequisite_support.single(id: 2249, condition: #(30, 1, 3611, 48))),
+    #(142, prerequisite_support.single(id: 7, condition: #(142, 1, 0, 1))),
+    #(167, prerequisite_support.single(id: 8, condition: #(167, 1, 6, 0))),
+  ]
   let subject = player_with(log: quest_support.view_of(rows: []))
-  assert prerequisite.check(prerequisite: gated, subject:) == prerequisite.Fails
-    as "a cast behind type 47 fails"
-  assert prerequisite.check_for_visibility(prerequisite: gated, subject:)
-    == prerequisite.NotRead(prerequisite_type: 47)
-    as "a visibility prerequisite behind type 47 is not decided"
-  assert visibility.hidden([gated], subject) == set.new()
-    as "so the creature stays shown"
+  list.each(gates, fn(gate) {
+    let #(type_id, gated) = gate
+    assert prerequisite.check(prerequisite: gated, subject:)
+      == prerequisite.Fails
+      as { "a cast behind type " <> int.to_string(type_id) <> " fails" }
+    assert prerequisite.check_for_visibility(prerequisite: gated, subject:)
+      == prerequisite.NotRead(prerequisite_type: type_id)
+      as {
+        "a visibility prerequisite behind type "
+        <> int.to_string(type_id)
+        <> " is not decided"
+      }
+    assert visibility.hidden([gated], subject) == set.new()
+      as {
+        "so the creature behind type "
+        <> int.to_string(type_id)
+        <> " stays shown"
+      }
+  })
 }
 
 pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one_test() -> Nil {

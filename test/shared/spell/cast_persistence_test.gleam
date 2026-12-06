@@ -416,6 +416,99 @@ pub fn a_target_persistence_on_a_cast_the_caster_is_the_target_of_ends_it_with_2
     as "282 before 283, as CasterCast is checked before TargetCast"
 }
 
+pub fn a_persistence_gate_on_a_stub_type_ends_the_cast_the_way_a_failed_one_does_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Types 27, 30, 76, 142 and 167 call the client's empty stub 0x140001ba0, so no condition
+  // of them passes (`Prerequisite.prerequisiteTypeId.27`); the client never evaluates a
+  // persistence column, so the server ends a cast behind them as it ends one whose condition
+  // fails (Jim's decision of 2026-12-05). The rows are the client's: Prerequisite 28536
+  // (Spell4 34443's CasterPersistence), 20392 (Spell4 47837's TargetPersistence) and 12779
+  // (flags 1, two type 27 conditions: the persistence of the periodic Proxy row 84098 of
+  // Spell4 38852), all type 27 comparison 1 (`gleam run -m tools/table_rows -- Prerequisite`).
+  let caster_gate =
+    prerequisites.loaded(id: 28_536, rows: [
+      prerequisites.row(id: 28_536, flags: 0, conditions: [#(27, 1, 0, 7224)]),
+    ])
+  let target_gate =
+    prerequisites.loaded(id: 20_392, rows: [
+      prerequisites.row(id: 20_392, flags: 0, conditions: [#(27, 1, 0, 5986)]),
+    ])
+  let proxy_gate =
+    prerequisites.loaded(id: 12_779, rows: [
+      prerequisites.row(id: 12_779, flags: 1, conditions: [
+        #(27, 1, 0, 3813),
+        #(27, 1, 0, 7328),
+      ]),
+    ])
+  assert prerequisite.unread_types(prerequisite: caster_gate) == []
+    && prerequisite.unread_types(prerequisite: target_gate) == []
+    && prerequisite.unread_types(prerequisite: proxy_gate) == []
+    as "type 27 is a type the server reads"
+  let fighting = support.caster_in_combat(in_combat: True)
+  let no_debug_line = fn(effects) {
+    list.map(support.logs(effects:), fn(line) { line.0 }) == []
+  }
+
+  let caster_plans =
+    support.plans_of([
+      casting_for_a_second(
+        caster_persistence: Some(caster_gate),
+        target_persistence: None,
+      ),
+    ])
+  let #(state, pressed) =
+    support.press_by(
+      plans: caster_plans,
+      state: cast_state.new(),
+      caster: fighting,
+      bag: bag_of_base_3,
+      at: 1000,
+    )
+  let cast_id = support.pressed_id(effects: pressed)
+  let #(_, effects) = persisted(state:, caster: fighting, at: 1100)
+  assert support.failed(effects:) == [#(cast_id, 282, 7, 0)]
+    as "a CasterPersistence on type 27 fails: 0x7f9 {the cast id, 282 Prereq_CasterPersistence, the caster, 0}"
+  assert support.ids(frames: support.writes(effects:)) == [0x07F9, 0x07FE]
+    as "then the 0x7fe that takes the cast out of the client's table"
+  assert no_debug_line(effects)
+    as "the gate is read, so no debug line is written"
+
+  let target_plans =
+    support.plans_of([
+      casting_for_a_second(
+        caster_persistence: None,
+        target_persistence: Some(target_gate),
+      ),
+    ])
+  let #(state, pressed) =
+    support.press_by(
+      plans: target_plans,
+      state: cast_state.new(),
+      caster: fighting,
+      bag: bag_of_base_3,
+      at: 1000,
+    )
+  let cast_id = support.pressed_id(effects: pressed)
+  let #(_, effects) = persisted(state:, caster: fighting, at: 1100)
+  assert support.failed(effects:) == [#(cast_id, 283, 7, 0)]
+    as "a TargetPersistence on type 27, on a cast the caster is the target of, fails with 283"
+  assert no_debug_line(effects)
+    as "the gate is read, so no debug line is written"
+
+  let periodic_plans =
+    support.plans_of([
+      periodic_holder(spell4_id: 7021, base: 3, persistence: Some(proxy_gate)),
+    ])
+  let #(state, pressed) =
+    pressed_periodic(plans: periodic_plans, caster: fighting)
+  let cast_id = support.pressed_id(effects: pressed)
+  let #(_, effects) = persisted(state:, caster: fighting, at: 1100)
+  assert support.failed(effects:) == [#(cast_id, 282, 7, 0)]
+    as "a periodic Proxy's persistence of 27 OR 27 fails: the whole cast ends with 282"
+  assert no_debug_line(effects)
+    as "the gate is read, so no debug line is written"
+}
+
 // ---- several casts ----
 
 pub fn two_casts_whose_persistence_fails_in_one_input_end_in_cast_id_order_test() -> Nil {

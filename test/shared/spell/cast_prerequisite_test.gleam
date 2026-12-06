@@ -795,7 +795,10 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
   // 5744 29089`). The client fails type 47 for every check (slot 0x140001ba0, comparison or
   // not) and reads an objective the server does not hold as status 0 (`Prerequisite.
   // prerequisiteTypeId.118`), so the press is refused with the CasterCast result, 151.
-  list.each([5744, 29_089], fn(prerequisite_id) {
+  // The client's other stub types fail the same way (`Prerequisite.prerequisiteTypeId.27`,
+  // `.30`, `.76`): Spell4 25270 holds CasterCast 4477 (type 27), Spell4 8414 holds 2249
+  // (type 30) and Spell4 31725 holds 8919 (type 76).
+  list.each([5744, 29_089, 4477, 2249, 8919], fn(prerequisite_id) {
     let #(_, effects) =
       support.press_by(
         plans: support.plans_with(spell: gated(
@@ -812,7 +815,7 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
     assert refusals(effects:) == [151]
       as "the press behind a condition that cannot pass is refused 151"
     assert support.logs(effects:) == []
-      as "both types are read, so no warning about an unread condition is written"
+      as "every type is read, so no warning about an unread condition is written"
   })
   // The same objective condition with the comparison the other way round passes.
   let #(_, accepted) =
