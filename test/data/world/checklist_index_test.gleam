@@ -46,6 +46,7 @@ fn unit_of(tables tables: table_store.Tables, creature creature: Int) -> Unit {
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(row.faction_id),
     unit_race_id: creature2.unit_race_id(row),
+    set_id: 0,
   )
 }
 
@@ -318,6 +319,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
         creature_id: creature2.id(row),
         faction_id: Faction2Id(row.faction_id),
         unit_race_id: creature2.unit_race_id(row),
+        set_id: 0,
       )
     })
   let counted =

@@ -713,8 +713,8 @@ pub fn accept_checks_the_prerequisite_for_the_player_test() -> Nil {
   assert verdict_of(4943, quest_request_support.asker(log: [])) == Acceptable
     as "4943's Prerequisite 2968 holds for this player"
   assert verdict_of(5084, quest_request_support.asker(log: []))
-    == NotRead(gap: quest.PrerequisiteType(prerequisite_type: 19))
-    as "5084's Prerequisite 8252 holds a condition of type 19, which the server does not read"
+    == Refused(code: 12)
+    as "5084's Prerequisite 8252 holds a condition of type 19 (comparison 4 on TradeskillTier 1: tradeskill 1, tier 1); the asker holds no tier, which the client measures as 0 (0x14049f0f0)"
   // Quest 3524 of the client names Prerequisite 2755, which the table lacks, and the
   // client's evaluator fails an id with no row (`0x1404a1ca0`, slot 0x18); the
   // fixture holds no row 2755 either, so quest 1806 is given it.
@@ -1459,17 +1459,18 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
 /// Quest 2417 is Botched in the log and its item is in a bag, so a retry reaches the
 /// accept's checks (`retry_takes_only_a_botched_quest_test`). Each row changes one column of
 /// its Quest2 row so that a check needs what the server does not read: a Prerequisite with a
-/// condition of type 19 (Prerequisite 8252, which quest 5084 names) and a contract (flags
-/// 0x80000). The log's line says what the server does not read and names no issue. A
-/// reputation level (factionIdPreq0 648 at level 6) and a prerequisite item (preq_item 6873)
-/// are read, so the line says the client's check refuses with its code.
+/// condition of type 117 (Prerequisite 39049) and a contract (flags 0x80000). The log's line
+/// says what the server does not read and names no issue. A reputation level
+/// (factionIdPreq0 648 at level 6), a prerequisite item (preq_item 6873) and a tradeskill tier
+/// (Prerequisite 8252, which quest 5084 names: type 19 on TradeskillTier 1, tier 1 of
+/// tradeskill 1) are read, so the line says the client's check refuses with its code.
 pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_test() -> Nil {
   use <- owned_test.run(10_000)
   let cases = [
     #(
       "prerequisiteId",
-      8252,
-      "a prerequisite condition of a type the server does not read, type 19",
+      39_049,
+      "a prerequisite condition of a type the server does not read, type 117",
     ),
     #("flags", 0x80000, "a contract, which the contracts manager holds"),
   ]
@@ -1505,8 +1506,9 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     assert !string.contains(text, "#")
       as { column <> ": the line names no issue" }
   })
-  // The reputation and the item are read: the Exile with no standing has level 5 toward 648
-  // and holds no Item2 6873, so the client's check refuses and the line says with which code.
+  // The reputation, the item and the tier are read: the Exile with no standing has level 5
+  // toward 648, holds no Item2 6873 and holds no tradeskill tier (measured as 0, below tier 1 of
+  // Prerequisite 8252), so the client's check refuses and the line says with which code.
   let refused = [
     #(
       "a faction level",
@@ -1514,6 +1516,7 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
       6,
     ),
     #("an item", [#("preq_item", Integer(6873))], 7),
+    #("a tradeskill tier", [#("prerequisiteId", Integer(8252))], 12),
   ]
   list.each(refused, fn(row) {
     let #(what, cells, code) = row

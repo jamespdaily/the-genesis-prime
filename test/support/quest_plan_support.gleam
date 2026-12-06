@@ -359,5 +359,6 @@ pub fn unit_of(
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(row.faction_id),
     unit_race_id: creature2.unit_race_id(row),
+    set_id: 0,
   )
 }

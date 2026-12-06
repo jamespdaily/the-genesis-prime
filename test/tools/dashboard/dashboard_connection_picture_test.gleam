@@ -132,6 +132,44 @@ pub fn the_picture_names_each_part_and_link_by_class_dash_and_words_test() -> Ni
       ],
       ["game connections seen"],
     ),
+    // The dot that travels the game link, 200 units from the client's box to
+    // the server's: drawn when the link is measured and has a connection to
+    // show, never on an unreadable link or on one that counts none.
+    Row(
+      "the game link with 3 connections holds one dot that travels its 200 units",
+      with_3_connections(),
+      "link game",
+      ["<circle", "class=\"link-dot\"", "--dx:200px"],
+      [],
+    ),
+    Row(
+      "the game link with 1 connection holds the dot too",
+      Reading(..with_3_connections(), connections: Fresh(1, 10_000)),
+      "link game",
+      ["<circle", "class=\"link-dot\"", "--dx:200px"],
+      [],
+    ),
+    Row(
+      "the game link with no connection holds no dot, since nothing moves",
+      Reading(..with_3_connections(), connections: Fresh(0, 10_000)),
+      "link game",
+      [">0 game connections<"],
+      ["link-dot", "<circle"],
+    ),
+    Row(
+      "a stale game link holds no dot",
+      Reading(..with_3_connections(), connections: Stale(3, unreadable, 8000)),
+      "link game unreadable",
+      [">unreadable<"],
+      ["link-dot", "<circle"],
+    ),
+    Row(
+      "a game link never read holds no dot",
+      Reading(..with_3_connections(), connections: Never("lsof is not there")),
+      "link game unreadable",
+      [">unreadable<"],
+      ["link-dot", "<circle"],
+    ),
     // The client: no state, only the address the server hands out.
     Row(
       "the client box is labelled and says it connects to the address",
@@ -381,7 +419,15 @@ fn check_the_unmeasured_links() -> Nil {
     assert string.contains(group, ">not measured<")
       as "an unmeasured link says so in its words"
   })
-  // The picture draws nothing as measured but the game link.
+  // The picture draws nothing as measured but the game link, and no dot but
+  // the game link's: one dot in the whole picture, none on a link that nothing
+  // measures.
+  assert list.length(string.split(svg, "class=\"link-dot\"")) == 2
+    as "the picture holds exactly one dot"
+  list.each(found, fn(group) {
+    assert !string.contains(group, "link-dot")
+      as "a link that nothing measures has no dot"
+  })
   assert list.length(groups(svg, "link game")) == 1
     as "one game link is drawn as measured"
   assert groups(svg, "link game")

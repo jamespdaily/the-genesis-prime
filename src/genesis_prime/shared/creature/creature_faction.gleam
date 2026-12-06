@@ -19,7 +19,7 @@
 //// - **The faction** is checked against the client's Faction2 table: the 0x262 field
 ////   is 14 bits, and a faction the client holds no row for has no relationships.
 
-import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
@@ -54,14 +54,14 @@ pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
 ) -> Result(Factions, List(Refusal)) {
-  let refused =
-    list.filter_map(rows, fn(row) {
-      refusal_of(row:, tables:)
-      |> result.map(fn(rule) {
-        Refusal(table:, row: RowId(row.creature_id), rule:)
-      })
-    })
-  case refused {
+  case
+    refusal.of_rows(
+      table:,
+      rows:,
+      id_of: fn(row) { row.creature_id },
+      rule: fn(row) { refusal_of(row:, tables:) },
+    )
+  {
     [] -> Ok(taken(rows:))
     refusals -> Error(refusals)
   }
@@ -72,11 +72,7 @@ pub fn taken_of(
   rows rows: List(Row),
   tables tables: table_store.Tables,
 ) -> Factions {
-  taken(
-    rows: list.filter(rows, fn(row) {
-      result.is_error(refusal_of(row:, tables:))
-    }),
-  )
+  taken(rows: refusal.taken(rows:, rule: fn(row) { refusal_of(row:, tables:) }))
 }
 
 fn taken(rows rows: List(Row)) -> Factions {

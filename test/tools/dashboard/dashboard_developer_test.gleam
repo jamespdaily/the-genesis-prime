@@ -476,7 +476,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Store",
       words: [">children 2, restarts seen 0<"],
       role: "role-data",
-      absent: ["not answering"],
+      absent: ["not answering", "flash"],
     ),
     Case(
       name: "a writers supervisor with one child",
@@ -484,7 +484,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Writers",
       words: [">children 1, restarts seen 0<"],
       role: "role-data",
-      absent: [],
+      absent: ["flash"],
     ),
     Case(
       name: "the creatures supervisor with 2400 children is counted, not listed",
@@ -492,7 +492,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Creatures",
       words: [">children 2400, restarts seen 0<"],
       role: "role-data",
-      absent: [],
+      absent: ["flash"],
     ),
     Case(
       name: "a units supervisor with three children",
@@ -500,13 +500,13 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Units",
       words: [">children 3, restarts seen 0<"],
       role: "role-data",
-      absent: [],
+      absent: ["flash"],
     ),
     Case(
       name: "a restart seen is the warning role, with the counts kept",
       reading: supervised(support.supervision_with_a_restart()),
       fact: "Creatures",
-      words: [">children 2400, restarts seen 2<"],
+      words: [">children 2400, restarts seen 2<", "fact role-warn flash"],
       role: "role-warn",
       absent: [],
     ),
@@ -516,7 +516,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Units",
       words: [">children 3, restarts seen 0<"],
       role: "role-data",
-      absent: [],
+      absent: ["flash"],
     ),
     Case(
       name: "a supervisor that does not answer says so, on its own row, in the idle role",
@@ -524,7 +524,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
       fact: "Maps",
       words: [">not answering<"],
       role: "role-idle",
-      absent: ["children", "restarts seen"],
+      absent: ["children", "restarts seen", "flash"],
     ),
     Case(
       name: "a report with no tree shows one line, not listed, in the idle role",

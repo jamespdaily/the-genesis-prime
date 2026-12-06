@@ -372,9 +372,10 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
   let rows = prerequisite.table_rows(tables:)
   let arcs = prerequisite.table_arcs(tables:)
   let quests = prerequisite.table_quests(tables:)
+  let tiers = prerequisite.table_tiers(tables:)
   use prerequisites <- result.try(
     list.try_map(prerequisite_ids, fn(prerequisite_id) {
-      spell_plan.column_of(id: prerequisite_id, rows:, arcs:, quests:)
+      spell_plan.column_of(id: prerequisite_id, rows:, arcs:, quests:, tiers:)
       |> result.map(fn(loaded) { #(prerequisite_id, loaded) })
     })
     |> result.map_error(PrerequisiteNotLoaded),
@@ -394,6 +395,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
             rows:,
             arcs:,
             quests:,
+            tiers:,
           )
         {
           Ok(held) -> Ok([#(prerequisite_id, held), ..loaded])

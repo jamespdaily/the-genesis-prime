@@ -83,6 +83,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into creature_faction (creature_id, faction_id, source) values (73464, 233, 'server_choice')",
     ),
     Row(
+      "creature_set",
+      "insert into creature_set (creature_id, set_id, source) values (1, 1, 'server_choice')",
+    ),
+    Row(
       "creature_kind",
       "insert into creature_kind (creature_id, respawn_ms, attack_spell4_id, attack_interval_ms, source) values (73464, 5000, 5649, 1500, 'server_choice')",
     ),
