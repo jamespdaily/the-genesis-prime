@@ -263,34 +263,6 @@ pub fn no_refusal_of_a_spell_row_names_a_stub_type_or_295_test() -> Nil {
   })
 }
 
-/// The first three conditions of a row the client keeps, as (type, comparison, objectId,
-/// value): those before the first of type 0 (`0x1404a5190`).
-fn kept_conditions(
-  row row: prerequisite_table.Prerequisite,
-) -> List(#(Int, Int, Int, Int)) {
-  [
-    #(
-      row.prerequisite_type_id0,
-      row.prerequisite_comparison_id0,
-      row.object_id0,
-      row.value0,
-    ),
-    #(
-      row.prerequisite_type_id1,
-      row.prerequisite_comparison_id1,
-      row.object_id1,
-      row.value1,
-    ),
-    #(
-      row.prerequisite_type_id2,
-      row.prerequisite_comparison_id2,
-      row.object_id2,
-      row.value2,
-    ),
-  ]
-  |> list.take(list.length(prerequisite.condition_types(row:)))
-}
-
 /// The rows that hold one of the six types, or nest a row that does, however deep, in table
 /// order.
 fn holders_of_a_decided_type(
@@ -298,7 +270,7 @@ fn holders_of_a_decided_type(
 ) -> List(prerequisite_table.Prerequisite) {
   let direct =
     list.filter(rows, fn(row) {
-      list.any(kept_conditions(row:), fn(condition) {
+      list.any(prerequisite.kept_conditions(row:), fn(condition) {
         list.contains(decided_types, condition.0)
       })
     })
@@ -315,7 +287,7 @@ fn nesting(
   let grown =
     list.fold(rows, known, fn(known, row) {
       case
-        list.any(kept_conditions(row:), fn(condition) {
+        list.any(prerequisite.kept_conditions(row:), fn(condition) {
           condition.0 == prerequisite.nested_type
           && set.contains(known, condition.2)
         })
