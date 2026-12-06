@@ -307,10 +307,15 @@ const save_sentence =
 
 const hold_sentence = "The updater leaves the server stopped until a Start."
 
+/// What the actions card says beside the tab's own offer: the offer is the tab's
+/// to confirm or cancel, so it is not "another offer".
+const own_offer_sentence = "Confirm or cancel the offer first."
+
 /// The six actions while nothing is held: a button where the reading offers the
 /// action, and the reason where it does not. With no reading, one sentence says
 /// that nothing is offered. While an offer or a command stands, no action is
-/// asked.
+/// asked: beside the tab's own offer the card says what to do with it, and
+/// beside another tab's offer or a running command that another stands.
 fn actions_card(model: Model) -> Element(Message) {
   let label = html.div([attribute.class("label")], [html.text("Actions")])
   html.div([attribute.class("card")], case model.standing.held, model.reading {
@@ -324,7 +329,11 @@ fn actions_card(model: Model) -> Element(Message) {
         html.text(control.describe_refusal(control.NoReading)),
       ]),
     ]
-    _, _ -> [
+    control.YourOffer(..), _ -> [
+      label,
+      html.p([attribute.class("empty")], [html.text(own_offer_sentence)]),
+    ]
+    control.AnotherOffer, _ | control.Underway(..), _ -> [
       label,
       html.p([attribute.class("empty")], [
         html.text(control.describe_refusal(control.Busy)),
