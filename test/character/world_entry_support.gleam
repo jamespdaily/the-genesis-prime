@@ -310,23 +310,12 @@ pub fn loaded_with_tradeskills(
   unset unset: List(UnsetItem),
   tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
-  loaded_answer(
+  loaded_with_unset_schematics_and_tradeskills(
     tables:,
     character:,
-    items: novice_items(character:),
-    currencies: [],
-    reputations: [],
+    held: novice_items(character:),
     unset:,
-    saved_health: None,
-    saved_experience: None,
-    quests: [],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
-    visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
-    reward_tracks: [],
-    bind_point_id: 0,
-    account_currencies: [],
     tradeskills:,
   )
 }
@@ -340,6 +329,26 @@ pub fn loaded_with_unset_and_schematics(
   held items: List(HeldItem),
   unset unset: List(UnsetItem),
   schematics schematics: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_schematics_and_tradeskills(
+    tables:,
+    character:,
+    held: items,
+    unset:,
+    schematics:,
+    tradeskills: [],
+  )
+}
+
+/// The store's answer to a play of the character when it holds these items (`held` with their
+/// charges, `unset` with none recorded), recipes and tradeskills, and nothing else.
+fn loaded_with_unset_schematics_and_tradeskills(
+  tables tables: table_store.Tables,
+  character character: Character,
+  held items: List(HeldItem),
+  unset unset: List(UnsetItem),
+  schematics schematics: List(Int),
+  tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
@@ -358,7 +367,7 @@ pub fn loaded_with_unset_and_schematics(
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
-    tradeskills: [],
+    tradeskills:,
   )
 }
 

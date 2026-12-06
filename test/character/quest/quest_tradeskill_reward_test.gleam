@@ -115,11 +115,7 @@ fn after_drawing(
   case outs {
     [character_rule.Draw(count:)] ->
       driver.steps(state:, rules:, messages: [
-        character_message.Drawn(
-          entropy: list.fold(list.repeat(0, count), <<>>, fn(bytes, byte) {
-            <<bytes:bits, byte>>
-          }),
-        ),
+        character_message.Drawn(entropy: <<0:size(count * 8)>>),
       ])
     _ -> #(state, outs)
   }
