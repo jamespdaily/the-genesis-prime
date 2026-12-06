@@ -8,8 +8,9 @@
 //// start ──► key ──► entry file written (private, not yet published)
 ////                         │
 ////          supervisor ────┼── (rebuilt together, poller first)
-////                         │     poller of the state script ──► Overview runtimes' readings
+////                         │     poller of the state script ──► Overview and Developer runtimes' readings
 ////                         │     factory of the Overview's runtimes (one per tab)
+////                         │     factory of the Developer page's runtimes (one per tab)
 ////                         ├── (rebuilt together, followers first)
 ////                         │     follower of each log file ──► Logs runtimes' lines
 ////                         │     follower of each container's log (reads through podman)
@@ -31,7 +32,8 @@
 ////   `GENESIS_CLIENT_FILES_DIR` (else `client-files` under the home). The
 ////   state script is `scripts/workflow/play_service/state.sh` of the worktree the dashboard
 ////   runs from; it is run with `GENESIS_HOME` set to the settings' home.
-//// - A poller that dies is rebuilt together with the Overview's runtimes, and a
+//// - A poller that dies is rebuilt together with the Overview's and the Developer
+////   page's runtimes (so is the Developer factory when the Overview's dies), and a
 ////   log follower that dies with the Logs page's runtimes, whose sockets then
 ////   close, so every open page reconnects and subscribes again instead of
 ////   showing its last reading or lines as if they were fresh.
@@ -82,6 +84,7 @@ import simplifile
 import tools/dashboard/access.{type Gate, Gate}
 import tools/dashboard/container_follow
 import tools/dashboard/container_log
+import tools/dashboard/developer
 import tools/dashboard/follow
 import tools/dashboard/ground_cache
 import tools/dashboard/ground_route
@@ -140,6 +143,10 @@ pub type Running {
     gate: Gate,
     owner: Pid,
     runtimes: socket.Runtimes(Subject(host.Message), overview.Message),
+    developer_runtimes: socket.Runtimes(
+      Subject(host.Message),
+      developer.Message,
+    ),
     log_runtimes: socket.Runtimes(logs.Followers, logs.Message),
     poller: Subject(host.Message),
     updater_log: Subject(follow.Message),
@@ -174,7 +181,7 @@ const default_port = 7700
 
 /// The pages of the dashboard, in the order of the navigation.
 pub fn pages() -> List(Page) {
-  [overview.page(), logs.page(), map.page()]
+  [overview.page(), logs.page(), map.page(), developer.page()]
 }
 
 /// Reads the settings from the environment.
@@ -293,6 +300,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     |> result.map_error(EntryNotKept),
   )
   let runtimes_name = process.new_name("dashboard_runtimes")
+  let developer_runtimes_name = process.new_name("dashboard_developer_runtimes")
   let poller_name = process.new_name("dashboard_poller")
   let poller = process.named_subject(poller_name)
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
@@ -327,6 +335,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let served =
     Served(
       runtimes_name:,
+      developer_runtimes_name:,
       poller:,
       log_runtimes_name:,
       followers:,
@@ -401,6 +410,13 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         |> factory_supervisor.named(runtimes_name)
         |> factory_supervisor.supervised,
       )
+      |> static_supervisor.add(
+        lustre.factory(developer.app())
+        |> factory_supervisor.restart_strategy(supervision.Temporary)
+        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
+        |> factory_supervisor.named(developer_runtimes_name)
+        |> factory_supervisor.supervised,
+      )
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(
@@ -467,6 +483,9 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
             gate:,
             owner:,
             runtimes: factory_supervisor.get_by_name(runtimes_name),
+            developer_runtimes: factory_supervisor.get_by_name(
+              developer_runtimes_name,
+            ),
             log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
             poller:,
             updater_log: followers.updater,
@@ -541,12 +560,13 @@ pub fn start_report(gate gate: Gate) -> Report {
 /// How many page runtimes are alive, of every page.
 pub fn runtime_count(running running: Running) -> Int {
   factory_supervisor.count_children(running.runtimes)
+  + factory_supervisor.count_children(running.developer_runtimes)
   + factory_supervisor.count_children(running.log_runtimes)
   + factory_supervisor.count_children(running.map_runtimes)
 }
 
 /// What the pages' runtimes are started with and where their factories are
-/// named: the Overview's by the poller, the Logs page's by the log followers, the
+/// named: the Overview's and the Developer page's by the poller, the Logs page's by the log followers, the
 /// Map page's by the zones and the cache; and what a request for a ground picture
 /// asks the cache with.
 type Served {
@@ -555,6 +575,12 @@ type Served {
       factory_supervisor.Message(
         Subject(host.Message),
         Subject(lustre.RuntimeMessage(overview.Message)),
+      ),
+    ),
+    developer_runtimes_name: process.Name(
+      factory_supervisor.Message(
+        Subject(host.Message),
+        Subject(lustre.RuntimeMessage(developer.Message)),
       ),
     ),
     poller: Subject(host.Message),
@@ -616,7 +642,12 @@ fn respond(
             argument: served.map_start,
             request:,
           )
-        page.DeveloperKey -> panic as "the Developer page is not served yet"
+        page.DeveloperKey ->
+          upgraded(
+            runtimes_name: served.developer_runtimes_name,
+            argument: served.poller,
+            request:,
+          )
       }
   }
 }
