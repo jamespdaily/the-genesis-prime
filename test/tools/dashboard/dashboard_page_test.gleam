@@ -101,12 +101,20 @@ fn colour_property_problems(css: String) -> List(String) {
   |> list.flat_map(fn(rule) {
     list.filter(rule.declarations, fn(declaration: Declaration) {
       is_colour_property(declaration.property)
-      && !list.all(string.split(declaration.value, " "), is_colourless_token)
+      && !list.all(tokens_of(declaration.value), is_colourless_token)
     })
     |> list.map(fn(declaration) {
       rule.selector <> ": " <> declaration.property <> ": " <> declaration.value
     })
   })
+}
+
+/// The words of a value, with a comma between two parts of it (a `box-shadow` of
+/// two roles) read as a space.
+fn tokens_of(value: String) -> List(String) {
+  string.replace(value, ",", " ")
+  |> string.split(" ")
+  |> list.filter(fn(token) { token != "" })
 }
 
 fn is_colour_property(property: String) -> Bool {
@@ -150,7 +158,7 @@ fn roles_used(text: String) -> List(String) {
 
 /// The custom properties the views set themselves and the stylesheet reads with
 /// `var(--name)`: layout, not colour, so the palette gives them no value.
-const layout_variables: List(String) = []
+const layout_variables: List(String) = ["--dx"]
 
 /// The names in `text`'s `var(--name)` that are neither a role the palette gives
 /// nor one of the views' layout variables.
@@ -178,16 +186,35 @@ fn colour_rules(rules: List(support.Rule)) -> List(#(String, String, String)) {
   })
 }
 
+/// Whether a colour rule is one the table of pairs leaves out: a translucent
+/// role, which shades a shape and draws no text or line; a backdrop of the
+/// table; or the text colour of a flashed row, which the contrast test measures
+/// on the wash laid over the card.
+fn needs_no_pair(
+  row: #(String, String, String),
+  translucent: List(String),
+) -> Bool {
+  list.contains(translucent, row.2)
+  || list.contains(support.backdrops, row)
+  || {
+    string.contains(row.0, ".flash")
+    && row.1 == "color"
+    && list.contains(support.flash_text_roles, row.2)
+  }
+}
+
 /// What is wrong between `css`'s colour rules and the table of pairs: a rule
 /// that sets `color`, `stroke` or `fill` to a role the table gives no pair with
-/// that selector and property, and a pair whose selector is no rule of `css`
-/// that sets the pair's property to that role.
+/// that selector and property, a pair whose selector is no rule of `css` that
+/// sets the pair's property to that role, and a backdrop that no rule sets.
 fn pair_problems(css: String) -> List(String) {
   let rules = support.rules(css)
+  let translucent = support.translucent_roles(source.read(support.palette_path))
   let unpaired =
     list.filter_map(colour_rules(rules), fn(row) {
       let covered =
-        list.any(support.pairs(), fn(pair) {
+        needs_no_pair(row, translucent)
+        || list.any(support.pairs(), fn(pair) {
           pair.property == row.1
           && pair.foreground == row.2
           && list.contains(pair.selectors, row.0)
@@ -227,7 +254,17 @@ fn pair_problems(css: String) -> List(String) {
         }
       })
     })
-  list.append(unpaired, stale)
+  let unset_backdrops =
+    list.filter_map(support.backdrops, fn(backdrop) {
+      case list.contains(colour_rules(rules), backdrop) {
+        True -> Error(Nil)
+        False ->
+          Ok(
+            backdrop.0 <> " does not set " <> backdrop.1 <> " to " <> backdrop.2,
+          )
+      }
+    })
+  list.flatten([unpaired, stale, unset_backdrops])
 }
 
 pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
@@ -582,9 +619,9 @@ pub fn every_class_the_views_add_for_the_look_has_a_rule_in_the_stylesheet_test(
 
 /// The size of a `font-size` value written in pixels: `28px` is 28.
 fn pixels(value: String) -> Result(Int, Nil) {
-  case string.ends_with(value, "px") {
-    True -> int.parse(string.drop_end(value, 2))
-    False -> Error(Nil)
+  case string.split_once(value, "px") {
+    Ok(#(number, "")) -> int.parse(number)
+    Ok(#(_, _)) | Error(Nil) -> Error(Nil)
   }
 }
 

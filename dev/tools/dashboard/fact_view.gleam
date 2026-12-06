@@ -15,10 +15,12 @@ import tools/dashboard/host_reading.{
   type ContainerState, type Reading, type Section,
 }
 
-/// How a state looks: the palette role its words are shown in.
+/// How a state looks: the palette role its words are shown in. `RoleRestarted`
+/// is a warning that also flashes, for a supervisor the sampler has seen restart.
 pub type Role {
   RoleOk
   RoleWarn
+  RoleRestarted
   RoleBad
   RoleIdle
   RoleData
@@ -35,6 +37,7 @@ pub fn role_class(role role: Role) -> String {
   case role {
     RoleOk -> "role-ok"
     RoleWarn -> "role-warn"
+    RoleRestarted -> "role-warn flash"
     RoleBad -> "role-bad"
     RoleIdle -> "role-idle"
     RoleData -> "role-data"

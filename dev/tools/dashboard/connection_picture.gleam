@@ -73,7 +73,8 @@ type Box(value) {
 }
 
 /// A link: the class that styles it, the title and the words that say what it
-/// is, the name of what it carries and the dash of its line, if dashed.
+/// is, the name of what it carries, the dash of its line, if dashed, and whether
+/// something moves along it (a dot travels it).
 type Link {
   Link(
     class: String,
@@ -81,6 +82,7 @@ type Link {
     name: String,
     words: String,
     dash: Option(String),
+    travels: Bool,
   )
 }
 
@@ -211,6 +213,7 @@ fn running_part(box: Box(value), detail: fn(value) -> #(String, Role)) -> Part {
           RoleOk -> role
           RoleWarn
           | RoleBad
+          | fact_view.RoleRestarted
           | fact_view.RoleIdle
           | fact_view.RoleData
           | fact_view.RolePlain -> box.role
@@ -253,6 +256,7 @@ fn boxed(value: value, state: ContainerState, stale stale: Bool) -> Box(value) {
           RoleOk -> RoleWarn
           RoleWarn
           | RoleBad
+          | fact_view.RoleRestarted
           | fact_view.RoleIdle
           | fact_view.RoleData
           | fact_view.RolePlain -> shown.role
@@ -321,8 +325,9 @@ fn part(
 
 // THE LINKS -------------------------------------------------------------------
 
-/// The game link: solid and counting the connections when they were read, dashed
-/// and unreadable when the read failed, has not been renewed or was never made.
+/// The game link: solid and counting the connections when they were read, with a
+/// dot that travels it while there is a connection to carry, dashed and
+/// unreadable when the read failed, has not been renewed or was never made.
 fn game_link(connections: Section(Int)) -> Link {
   case connections {
     Fresh(value: 1, ..) ->
@@ -332,6 +337,7 @@ fn game_link(connections: Section(Int)) -> Link {
         name: "Port 24000 (game)",
         words: "1 game connection",
         dash: None,
+        travels: True,
       )
     Fresh(value: count, ..) ->
       Link(
@@ -340,6 +346,7 @@ fn game_link(connections: Section(Int)) -> Link {
         name: "Port 24000 (game)",
         words: int.to_string(count) <> " game connections",
         dash: None,
+        travels: count > 0,
       )
     Stale(..) | Never(..) ->
       Link(
@@ -348,6 +355,7 @@ fn game_link(connections: Section(Int)) -> Link {
         name: "Port 24000 (game)",
         words: "unreadable",
         dash: Some(unreadable_dash),
+        travels: False,
       )
   }
 }
@@ -360,44 +368,68 @@ fn unmeasured(name: String) -> Link {
     name:,
     words: "not measured",
     dash: Some(unmeasured_dash),
+    travels: False,
   )
 }
 
-/// One link: a line between two boxes at height `y`, its name above and its
-/// words below.
+/// One link: a line between two boxes at height `y`, the dot that travels it
+/// when something moves along it, its name above and its words below.
 fn link(link: Link, from from: Int, to to: Int, y y: Int) -> Element(message) {
   let centre = { from + to } / 2
-  svg.g([attribute.class(link.class)], [
-    svg.title([], [element.text(link.title)]),
-    svg.line(
-      list.flatten([
-        [
-          svg_attribute.whole("x1", from),
-          svg_attribute.whole("y1", y),
-          svg_attribute.whole("x2", to),
-          svg_attribute.whole("y2", y),
-        ],
-        case link.dash {
-          Some(dash) -> [attribute.attribute("stroke-dasharray", dash)]
-          None -> []
-        },
-      ]),
-    ),
-    svg.text(
+  svg.g(
+    [attribute.class(link.class)],
+    list.flatten([
       [
-        svg_attribute.whole("x", centre),
-        svg_attribute.whole("y", y - 8),
-        attribute.attribute("text-anchor", "middle"),
+        svg.title([], [element.text(link.title)]),
+        svg.line(
+          list.flatten([
+            [
+              svg_attribute.whole("x1", from),
+              svg_attribute.whole("y1", y),
+              svg_attribute.whole("x2", to),
+              svg_attribute.whole("y2", y),
+            ],
+            case link.dash {
+              Some(dash) -> [attribute.attribute("stroke-dasharray", dash)]
+              None -> []
+            },
+          ]),
+        ),
       ],
-      link.name,
-    ),
-    svg.text(
+      case link.travels {
+        True -> [dot(from:, to:, y:)]
+        False -> []
+      },
       [
-        svg_attribute.whole("x", centre),
-        svg_attribute.whole("y", y + 18),
-        attribute.attribute("text-anchor", "middle"),
+        svg.text(
+          [
+            svg_attribute.whole("x", centre),
+            svg_attribute.whole("y", y - 8),
+            attribute.attribute("text-anchor", "middle"),
+          ],
+          link.name,
+        ),
+        svg.text(
+          [
+            svg_attribute.whole("x", centre),
+            svg_attribute.whole("y", y + 18),
+            attribute.attribute("text-anchor", "middle"),
+          ],
+          link.words,
+        ),
       ],
-      link.words,
-    ),
+    ]),
+  )
+}
+
+/// The dot that travels a link: it starts at the link's left end and moves the
+/// link's whole length, which the stylesheet's animation reads from `--dx`.
+fn dot(from from: Int, to to: Int, y y: Int) -> Element(message) {
+  svg.circle([
+    attribute.class("link-dot"),
+    svg_attribute.whole("cx", from),
+    svg_attribute.whole("cy", y),
+    svg_attribute.whole("r", 4),
+    attribute.style("--dx", int.to_string(to - from) <> "px"),
   ])
 }

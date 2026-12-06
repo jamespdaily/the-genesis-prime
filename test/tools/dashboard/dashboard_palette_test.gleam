@@ -310,7 +310,7 @@ fn ratio_on_flash(
 /// laid over `base`, as "role, scheme": the accent (the row's own mark) and the
 /// warn colour of a restart's state.
 fn unreadable_on_flash(roles: List(Declaration), base: String) -> List(String) {
-  list.flat_map(["--accent", "--warn"], fn(foreground) {
+  list.flat_map(support.flash_text_roles, fn(foreground) {
     list.filter_map([Light, Dark], fn(scheme) {
       case ratio_on_flash(roles, foreground, base, scheme) >=. 4.5 {
         True -> Error(Nil)
