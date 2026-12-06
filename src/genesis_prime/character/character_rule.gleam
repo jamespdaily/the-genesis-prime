@@ -938,6 +938,7 @@ fn read_map(
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
+        | map_message.Looked(..)
         | map_message.Noticed(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
