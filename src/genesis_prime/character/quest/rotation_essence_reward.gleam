@@ -21,10 +21,9 @@
 //// - Server choices, marked as guesses (the client has no rule for any of them): a quest pays
 ////   one essence, the day's pick of the pool; the pool is the essences whose `minPlayerLevel` is
 ////   at most the character's level after the quest's own experience; the day is the reset time
-////   the server told the client divided by the seconds of a day, the step
-////   `good_contract.good_contracts` picks the day's contracts at, so the pick is the one the
-////   rotation the server tells the client later names; and a type 10 change joins a type 7
-////   change of the same currency (`quest_account_currency_reward.joined`).
+////   the server told the client divided by the seconds of a day (`rotation.of_reset`, the step
+////   `good_contract.good_contracts` picks the day's contracts at); and a type 10 change joins a
+////   type 7 change of the same currency (`quest_account_currency_reward.joined`).
 //// - The change is the amount to add to the account's total, the same as a type 7 reward's
 ////   (`quest_account_currency_reward`).
 
@@ -32,6 +31,8 @@ import genesis_prime/character/quest/quest_account_currency_reward
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/reward/rotation.{type Rotation}
 import genesis_prime/data/gap
+import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/reward_rotation_essence
@@ -39,10 +40,6 @@ import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import gleam/result
-
-/// The seconds of a day, the step of the pick: the reset comes once a day. The same step as
-/// the Good contracts' pick, so the two rotate together.
-const seconds_in_a_day = 86_400
 
 /// What a turn-in gives in rotation essence: the account change to add, and the
 /// Quest2Reward ids of the type 10 rows that give nothing because no essence is open to the
@@ -73,7 +70,7 @@ pub fn picked(
   reset_time reset_time: Int,
 ) -> Result(Int, Nil) {
   use open <- result.map(pool(tables:, level:))
-  rotation.at(rotation: open, turn: reset_time / seconds_in_a_day)
+  rotation.of_reset(rotation: open, reset_time:)
 }
 
 /// The account change the type 10 rows among `given` add: their amounts of the picked essence,
@@ -86,23 +83,52 @@ pub fn rewarded(
 ) -> Rewarded {
   let rows =
     list.filter(given, fn(reward) {
-      quest_reward_kind.is_rotation_essence(quest_reward_kind.of_row(reward))
+      quest_reward_kind.of_row(reward) == quest_reward_kind.RotationEssence
     })
-  case rows, picked(tables:, level:, reset_time:) {
-    [], _ -> Rewarded(changes: [], left_out: [])
-    [_, ..], Error(Nil) ->
-      Rewarded(changes: [], left_out: list.map(rows, fn(reward) { reward.id }))
-    [_, ..], Ok(currency) ->
-      Rewarded(
-        changes: quest_account_currency_reward.changes_of(sums: [
-          #(
-            currency,
-            int.sum(list.map(rows, fn(reward) { reward.object_amount })),
-          ),
-        ]),
-        left_out: [],
-      )
+  case rows {
+    [] -> Rewarded(changes: [], left_out: [])
+    [_, ..] ->
+      case picked(tables:, level:, reset_time:) {
+        Error(Nil) ->
+          Rewarded(
+            changes: [],
+            left_out: list.map(rows, fn(reward) { reward.id }),
+          )
+        Ok(currency) ->
+          Rewarded(
+            changes: quest_account_currency_reward.changes_of(sums: [
+              #(
+                currency,
+                int.sum(list.map(rows, fn(reward) { reward.object_amount })),
+              ),
+            ]),
+            left_out: [],
+          )
+      }
   }
+}
+
+/// The AccountCurrencyType row of each essence the table names: a load that cannot add an
+/// essence to an account's totals must not start, as for a type 7 reward's currency.
+pub fn requirements() -> List(table_store.Requirement) {
+  [
+    table_store.Requirement(
+      from_table: "RewardRotationEssence",
+      column: "accountCurrencyTypeId",
+      to_table: "AccountCurrencyType",
+      missing: fn(tables) {
+        reward_rotation_essence.all(tables)
+        |> list.map(fn(row) { row.account_currency_type_id })
+        |> list.unique
+        |> list.filter(fn(currency_id) {
+          result.is_error(account_currency_type.get(
+            tables:,
+            id: AccountCurrencyTypeId(currency_id),
+          ))
+        })
+      },
+    ),
+  ]
 }
 
 /// What the server does not do that the client does, or that the client's code does not show,

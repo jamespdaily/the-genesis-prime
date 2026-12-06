@@ -127,21 +127,6 @@ pub fn is_account_currency(kind: Kind) -> Bool {
   }
 }
 
-/// Whether the reward is rotation essence: type 10, whose object is 0 on every row of the
-/// client's table (`Quest2Reward.quest2RewardTypeId`, `Quest2Reward.objectId`).
-pub fn is_rotation_essence(kind: Kind) -> Bool {
-  case kind {
-    RotationEssence -> True
-    Item(_)
-    | Reputation
-    | Money(_)
-    | TradeskillExperience
-    | TradeskillGrant
-    | AccountCurrency
-    | Unread(_) -> False
-  }
-}
-
 /// The type number of a reward the server does not read, for the log line that names it.
 pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
   case kind {

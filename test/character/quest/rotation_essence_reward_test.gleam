@@ -26,6 +26,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward.{Rewarded}
 import genesis_prime/character/reward/rotation
 import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{AccountCurrencyChange}
@@ -265,4 +266,27 @@ fn add_one(found: option.Option(Int)) -> Int {
     option.Some(count) -> count + 1
     option.None -> 1
   }
+}
+
+pub fn an_essence_whose_currency_has_no_row_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(_) = fixture_tables.load(rows: fixture_tables.rows())
+    as "the fixture's rows load"
+  // AccountCurrencyType has rows 15 to 18 and no row 19: an essence of currency 19 would add to
+  // an account's totals a currency the client has no row for, so the load fails instead.
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "RewardRotationEssence",
+      id: 5,
+      with: [#("accountCurrencyTypeId", Integer(19))],
+    )
+    as "the fixture holds RewardRotationEssence 5"
+  assert fixture_tables.load(rows:)
+    == Error(table_store.RowMissing(
+      from_table: "RewardRotationEssence",
+      column: "accountCurrencyTypeId",
+      to_table: "AccountCurrencyType",
+      id: 19,
+    ))
 }
