@@ -176,8 +176,9 @@ fn quest_objectives() -> EngineDeclaration {
     // rule advances; the comment below names each rule.
     // Talk (type 3) and use (type 12) objectives count a talk to a creature or a use of
     // one, and kill objectives count a kill: type 2 by the creature, types 8 and 16 by a
-    // TargetGroup (genesis_prime/character/quest/objective). Types 15 and 46 need a unit's cluster
-    // and rank the server does not hold, so no kill advances them. Collect
+    // TargetGroup, and type 46 by the unit's rank when it is Hostile to the player
+    // (genesis_prime/character/quest/objective). Type 15 needs a unit's cluster the server
+    // does not hold, so no kill advances it. Collect
     // (types 4, 33 and 38) objectives take the held count and visit (type 17) objectives the
     // player's zone chain, both after every change of either. A use of a creature whose
     // row names the objective counts a scripted objective (type 5) or a collectible
@@ -220,6 +221,11 @@ fn quest_objectives() -> EngineDeclaration {
         type_number: 38,
         reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest, and no table or text picks the row of a type 31 slot, so no quest holds them; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
         fact_key: "QuestObjective.type.38",
+      ),
+      Missing(
+        type_number: 46,
+        reason: "a unit counts when it is Hostile to the player and of the objective's rank or higher; the server reads hostility from the faction level and the standings the character holds, and does not compute the threat list branch of GetUnitDispositionTo (a unit that holds the player on its threat list is Hostile whatever its faction), so a Neutral unit of the rank that the player kills counts nothing; the only row is QuestObjective 18972 of quest 9940",
+        fact_key: "QuestObjective.type.46",
       ),
       Missing(
         type_number: 8,

@@ -237,6 +237,25 @@ fn assert_answers(
   })
 }
 
+pub fn objective_kind_difficulty_kill_names_its_rank_from_data_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_answers(
+    accessor: objective_kind.kills_by_difficulty,
+    yes: [#(46, Creature2DifficultyId(data))],
+    evidence: "QuestObjective.type.46 compares the unit's Creature2Difficulty id with the data (0x140550c50); no other type does",
+  )
+  assert objective_kind.kills_by_difficulty(objective_kind.kind_of(
+      type_number: 46,
+      data: 6,
+    ))
+    == Ok(Creature2DifficultyId(6))
+    as "the data 6 of QuestObjective 18972 is the rank Prime"
+  assert objective_kind.is_counted(46)
+    as "a kill advances a type 46 objective (0x140550c50)"
+  assert !objective_kind.is_counted(15)
+    as "no kill advances a type 15 objective: the server holds no cluster of a unit"
+}
+
 pub fn objective_kind_used_creature_is_type_12_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_answers(

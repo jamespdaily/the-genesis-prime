@@ -16,7 +16,7 @@ import bots/quest_plan.{
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{QuestObjectiveId}
+import genesis_prime/data/table/id.{Creature2DifficultyId, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
@@ -224,10 +224,11 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
       list.filter(creatures, fn(creature) {
         !objective.counts(
           tables:,
-          event: objective_event.Killed(target: quest_plan_support.unit_of(
-            tables:,
-            creature:,
-          )),
+          event: objective_event.Killed(
+            target: quest_plan_support.unit_of(tables:, creature:),
+            difficulty: Creature2DifficultyId(0),
+            hostile: False,
+          ),
           quest_id: slot.quest.id,
           index: slot.index,
           objective: slot.objective,

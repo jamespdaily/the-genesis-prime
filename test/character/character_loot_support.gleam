@@ -35,6 +35,13 @@ pub fn ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: written(outs:))
 }
 
+/// The frames of the objectives' progress (0x361) the outs write, each as its id and body.
+pub fn quest_frames(outs outs: List(Out)) -> List(#(Int, BitArray)) {
+  written(outs:)
+  |> list.filter(fn(frame) { frame.message_id == 0x0361 })
+  |> list.map(fn(frame) { #(frame.message_id, frame.body) })
+}
+
 /// The end of an input, which starts the first drop owed.
 pub fn end_of_input() -> character_message.Message {
   character_message.Completing(facts: facts_support.none())
