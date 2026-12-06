@@ -31,12 +31,15 @@ trap 'exit 130' INT TERM
 
 cd "$worktree"
 seconds=${CODEX_REVIEW_SECONDS:-900}
+# The read-only sandbox still reads any file on the machine; a review once read the play passwords
+# from ~/.genesis-prime/env.sh and they reached the outside session. Every prompt forbids it.
+guard="Do not read ~/.genesis-prime/env.sh or print any environment value; read only this repository, the files the instructions name and ~/.genesis-prime/decompiled."
 case "$mode" in
   code)
     timeout --kill-after=10 "$seconds" codex review -c sandbox_mode='"read-only"' \
-      "$text Review the changes in $base..$commit. Follow this repository's CLAUDE.md." </dev/null
+      "$text Review the changes in $base..$commit. Follow this repository's CLAUDE.md. $guard" </dev/null
     ;;
   ask)
-    timeout --kill-after=10 "$seconds" codex exec -s read-only "$text Follow this repository's CLAUDE.md." </dev/null
+    timeout --kill-after=10 "$seconds" codex exec -s read-only "$text Follow this repository's CLAUDE.md. $guard" </dev/null
     ;;
 esac
