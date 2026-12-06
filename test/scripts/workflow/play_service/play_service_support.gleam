@@ -607,12 +607,36 @@ fn calls_with_flag(
   file file: String,
   word word: String,
 ) -> List(#(String, Bool)) {
-  let flags =
-    result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
-    |> string.split("\n")
-    |> list.filter(fn(line) { line != "" })
-    |> list.map(fn(line) { line == word })
+  let flags = list.map(lines_of(scene, file), fn(line) { line == word })
   list.zip(calls(scene), flags)
+}
+
+/// Every call the fake tools recorded, in order, with the process id the updater's lock's
+/// owner file held when the call was made (`none` when it held none).
+pub fn calls_with_update_lock_owner(scene: Scene) -> List(#(String, String)) {
+  list.zip(calls(scene), lines_of(scene, "owners"))
+}
+
+/// The lines of a file the fake tool writes one line to for each call, so line n answers
+/// call n.
+fn lines_of(scene: Scene, file: String) -> List(String) {
+  result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
+  |> string.split("\n")
+  |> list.filter(fn(line) { line != "" })
+}
+
+/// Plants a `mkdir` that writes the hold when it is asked to make the update lock's
+/// folder, then makes it: a `stop.sh --hold` that ran after a check of the hold and
+/// before the lock was taken.
+pub fn plant_hold_when_the_lock_is_made(scene: Scene) -> Nil {
+  let path = scene.fakes <> "/mkdir"
+  let assert Ok(Nil) =
+    simplifile.write(
+      path,
+      "#!/bin/bash\ncase \"${*: -1}\" in\n  */update.lock)\n    /bin/mkdir -p \"$GENESIS_HOME/play-service\"\n    : >\"$GENESIS_HOME/play-service/held\"\n    ;;\nesac\nexec /bin/mkdir \"$@\"\n",
+    )
+  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+  Nil
 }
 
 /// Plants the three values `load_environment` requires, as env.sh sets them.

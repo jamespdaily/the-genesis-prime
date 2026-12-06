@@ -26,7 +26,8 @@
 # hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
 # of calls, so a test can tell what was written before which call. The same goes for
 # $FAKE_DIR/locks, `locked` or `free`, for whether the updater's lock folder
-# ($GENESIS_HOME/play-service/update.lock) stood.
+# ($GENESIS_HOME/play-service/update.lock) stood, and $FAKE_DIR/owners for the process id its owner
+# file held, or `none`.
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
 # under their names too): createdb, dropdb and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
@@ -43,6 +44,8 @@ tool=${0##*/}
 printf '%s %s\n' "$tool" "$*" >>"$fakes/calls"
 if [ -e "${GENESIS_HOME:-/nonexistent}/play-service/held" ]; then echo held; else echo free; fi >>"$fakes/holds"
 if [ -d "${GENESIS_HOME:-/nonexistent}/play-service/update.lock" ]; then echo locked; else echo free; fi >>"$fakes/locks"
+owner=$(cat "${GENESIS_HOME:-/nonexistent}/play-service/update.lock/owner" 2>/dev/null) || owner=
+echo "${owner:-none}" >>"$fakes/owners"
 
 key=unplanned
 if [ "$tool" = lsof ]; then
