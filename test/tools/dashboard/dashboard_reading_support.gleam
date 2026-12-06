@@ -11,11 +11,19 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import tools/dashboard/history
 import tools/dashboard/host_reading.{
-  type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
-  Reading, Server, Stale, UpdateLockFree, Updater,
+  type Outcome, type Reading, type Section, Database, Fresh, LiveLockFree,
+  MachineUp, Never, Ran, Reading, Server, Stale, UpdateLockFree, Updater,
 }
+import tools/dashboard/script
 import tools/dashboard/soak_reading.{type Bots, Outcome, Running, Soak}
+
+/// What would make a page or a card do something: a control, a link, or a form.
+pub const controls = [
+  "<button", "<form", "<input", "<select", "<textarea", "<a ", "<a>", "<link",
+  "href", "type=\"submit\"",
+]
 
 /// The last line of the updater's log in a planted report.
 pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"
@@ -31,6 +39,11 @@ pub const newer_health_folder = "2026-12-05-110112-play-c1d2e3f"
 /// `health_folder`.
 pub fn shown_health(report: health_report.Report) -> host_reading.Health {
   host_reading.Health(folder: health_folder, report:)
+}
+
+/// The sequence number of every sample the history holds, oldest first.
+pub fn seqs(ring: history.History) -> List(Int) {
+  list.map(history.samples(ring), fn(sample) { sample.seq })
 }
 
 /// The health report a healthy report holds.
@@ -171,6 +184,7 @@ pub fn healthy_lines() -> List(#(String, String)) {
     [
       #("machine", "up"),
       #("server", "running"),
+      #("server_ready", "yes"),
       #("server_revision", "9d2015a0"),
       #("server_address", "192.168.1.5"),
       #("database", "running"),
@@ -227,12 +241,19 @@ pub fn text(lines: List(#(String, String))) -> BitArray {
   |> bit_array.from_string
 }
 
+/// A good state script run (status 0) whose lines are the healthy ones with
+/// `changes`, as the poller hands it over.
+pub fn good_run(changes: List(Change)) -> Outcome {
+  Ran(Ok(script.Finished(output: text(changed(changes)), status: 0)))
+}
+
 /// The server a healthy report holds.
 pub fn running_server() -> host_reading.Server {
   Server(
     state: host_reading.ContainerRunning,
     revision: Some("9d2015a0"),
     address: Some("192.168.1.5"),
+    ready: True,
   )
 }
 
@@ -279,6 +300,7 @@ pub fn every_fact(
     live_lock: section(LiveLockFree, freshness),
     health: section(shown_health(healthy_health()), freshness),
     bots: section(healthy_bots(), freshness),
+    history: history.empty(),
   )
 }
 

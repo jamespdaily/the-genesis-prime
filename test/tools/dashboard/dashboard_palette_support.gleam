@@ -293,23 +293,27 @@ fn linear(channel: Int) -> Float {
   }
 }
 
-/// What a pair of colours is for: text (WCAG 1.4.3, 4.5 to 1) or the tab
-/// underline, a non-text mark (WCAG 1.4.11, 3 to 1).
+/// What a pair of colours is for: text (WCAG 1.4.3, 4.5 to 1), the tab
+/// underline or a stroke or shape fill of a picture, which are non-text marks
+/// (WCAG 1.4.11, 3 to 1). The text of a picture is `Text`, set by `fill`.
 pub type Kind {
   Text
   Underline
+  Graphic
 }
 
 /// A foreground role drawn on a background role by these `style.css` selectors:
-/// each sets `color` (a `Text` pair) or `border-bottom-color` (an `Underline`)
-/// to the foreground role, on the box that holds it, whose background the
-/// stylesheet gives: `body` is the ground, `.card`, `.log`, `.zone` and
-/// `.zone-picture` the surface, `.log-body` the log ground.
+/// each sets `property` to the foreground role, on the box that holds it, whose
+/// background the stylesheet gives: `body` is the ground, `.card`, `.log`,
+/// `.zone`, `.zone-picture` and the pictures of the Overview the surface,
+/// `.log-body` the log ground. `property` is `color` for text, `border-bottom-color` for
+/// the tab underline, and `stroke` or `fill` for a picture.
 pub type Pair {
   Pair(
     foreground: String,
     background: String,
     kind: Kind,
+    property: String,
     selectors: List(String),
   )
 }
@@ -318,7 +322,34 @@ pub type Pair {
 /// on-accent pair has no selector: no rule uses that role yet.
 pub fn pairs() -> List(Pair) {
   let text = fn(foreground, background, selectors) {
-    Pair(foreground:, background:, kind: Text, selectors:)
+    Pair(foreground:, background:, kind: Text, property: "color", selectors:)
+  }
+  let picture_text = fn(foreground, selectors) {
+    Pair(
+      foreground:,
+      background: "--surface",
+      kind: Text,
+      property: "fill",
+      selectors:,
+    )
+  }
+  let stroke = fn(foreground, selectors) {
+    Pair(
+      foreground:,
+      background: "--surface",
+      kind: Graphic,
+      property: "stroke",
+      selectors:,
+    )
+  }
+  let shape = fn(foreground, selectors) {
+    Pair(
+      foreground:,
+      background: "--surface",
+      kind: Graphic,
+      property: "fill",
+      selectors:,
+    )
   }
   [
     text("--text", "--ground", [
@@ -347,10 +378,11 @@ pub fn pairs() -> List(Pair) {
       foreground: "--accent",
       background: "--ground",
       kind: Underline,
+      property: "border-bottom-color",
       selectors: [".tabs a[aria-current=\"page\"]"],
     ),
     text("--data", "--surface", [".role-data .state"]),
-    text("--ok", "--surface", [".role-ok .state"]),
+    text("--ok", "--surface", [".role-ok .state", ".status.role-ok"]),
     text("--warn", "--surface", [".role-warn .state", ".status.role-warn"]),
     text("--bad", "--surface", [".role-bad .state", ".status.role-bad"]),
     text("--ok", "--log-ground", [".line.role-ok"]),
@@ -358,5 +390,24 @@ pub fn pairs() -> List(Pair) {
     text("--bad", "--log-ground", [".line.role-bad"]),
     text("--on-accent", "--accent", []),
     text("--idle", "--surface", [".role-idle .state"]),
+    // The Overview's picture and charts, drawn on the surface. Meaning is in
+    // the words and the dash style as well; the roles never carry it alone.
+    picture_text("--text", [".part text"]),
+    picture_text("--text-dim", [".link text", ".chart text"]),
+    stroke("--ok", [".part.role-ok rect"]),
+    stroke("--warn", [".part.role-warn rect"]),
+    stroke("--bad", [".part.role-bad rect"]),
+    stroke("--text-dim", [
+      ".part.client rect",
+      ".link.unmeasured line",
+      ".link.unreadable line",
+      ".series.processes",
+    ]),
+    stroke("--text-faint", [".chart .axis"]),
+    stroke("--data", [".link.game line", ".series.busy"]),
+    stroke("--accent", [".series.memory"]),
+    shape("--data", [".dot.busy"]),
+    shape("--accent", [".dot.memory"]),
+    shape("--text-dim", [".dot.processes"]),
   ]
 }
