@@ -608,17 +608,7 @@ fn exit_reason(output: BitArray, status: Int) -> String {
 }
 
 fn failure_reason(failure: script.Failure) -> String {
-  case failure {
-    script.DeadlineReached(deadline_ms:) ->
-      "the state script did not finish in "
-      <> int.to_string(deadline_ms / 1000)
-      <> " s"
-    script.NotFound(path:) -> "the state script is not found: " <> path
-    script.NotExecutable(path:) ->
-      "the state script is not executable: " <> path
-    script.NotStarted(path:, reason:) ->
-      "the state script did not start (" <> path <> "): " <> reason
-  }
+  script.describe_failure(failure:, script: "the state script")
 }
 
 /// The eight facts, each merged on its own, and the history: the one place a
