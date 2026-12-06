@@ -77,6 +77,19 @@ pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
       },
       False,
     ),
+    // A hold written after the run began and before it holds the lock (by a stop.sh --hold
+    // run by hand) is seen by the check made once the lock is held: the run stands down and
+    // releases the lock. The row above is the same result for a hold there from the start.
+    UpdateRow(
+      "a hold is made while the run takes its lock",
+      support.plant_hold_when_the_lock_is_made,
+      fn(_) {
+        Stands(
+          "the service is held (stop.sh --hold or database.sh stop; start.sh releases it); nothing done",
+        )
+      },
+      False,
+    ),
     UpdateRow(
       "the update lock's owner runs",
       fn(scene) { support.plant_update_lock(scene:, owner: Some(alive)) },
@@ -143,6 +156,13 @@ pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
     case row.outcome(scene) {
       Stands(says:) -> {
         assert ran.status == 0 as { row.name <> ": ends well: " <> ran.output }
+        // A run that stands down asks neither GitHub nor Podman.
+        assert support.calls(scene) == []
+          as {
+            row.name
+            <> ": it called "
+            <> string.join(support.calls(scene), "; ")
+          }
         assert string.contains(support.log_of(scene), says)
           as {
             row.name

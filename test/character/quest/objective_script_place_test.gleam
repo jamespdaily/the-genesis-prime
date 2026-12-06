@@ -53,7 +53,6 @@ import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
@@ -868,22 +867,6 @@ fn arrival_ids() -> Set(Int) {
   content_support.objective_ids(table: arrival_objective.table)
 }
 
-/// Every type 5 objective of the client's quests: the quest as the log reads it, the index,
-/// and the objective.
-fn type_5_places(
-  tables tables: table_store.Tables,
-) -> List(#(quest_row.Quest, Int, quest_row.Objective)) {
-  quest2.all(tables)
-  |> list.flat_map(fn(row) {
-    let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
-      as "the Quest2 row's objectives are rows of the table"
-    list.index_map(quest.objectives, fn(objective, index) {
-      #(quest, index, objective)
-    })
-    |> list.filter(fn(place) { { place.2 }.kind == objective_kind.Scripted })
-  })
-}
-
 /// The (quest, objective index) pairs the Item2 rows name: a quest and a non-negative index
 /// (`0x140398cc0`: -1 names the whole quest).
 fn item2_pairs(tables tables: table_store.Tables) -> List(#(Int, Int)) {
@@ -926,7 +909,7 @@ pub fn the_spell_advanced_set_names_every_type_42_and_item_objective_test() -> N
   // Of the visible, required, marked, unlinked type 5 objectives, 70 are named by an effect
   // or an item: 53 by an effect and 17 only by an item.
   let named =
-    type_5_places(tables:)
+    quest_support.type_5_places(tables:)
     |> list.filter(fn(place) {
       objective.script_of(
         tables:,
@@ -966,7 +949,7 @@ fn counted_classes(
   rows rows: objective.ScriptRows,
 ) -> List(#(objective.Script, Int)) {
   let scripts =
-    list.map(type_5_places(tables:), fn(place) {
+    list.map(quest_support.type_5_places(tables:), fn(place) {
       objective.script_of(
         tables:,
         quest_id: { place.0 }.id,
@@ -1068,7 +1051,7 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
   let rows = script_rows()
   let none = set.new()
   let scripted =
-    list.map(type_5_places(tables:), fn(place) {
+    list.map(quest_support.type_5_places(tables:), fn(place) {
       #(
         place,
         objective.script_of(
@@ -1168,7 +1151,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
   let held = content_support.objective_ids(table: held_objective.table)
   let rows = script_rows()
   let wrong =
-    list.filter_map(type_5_places(tables:), fn(place) {
+    list.filter_map(quest_support.type_5_places(tables:), fn(place) {
       let id = { place.2 }.objective_id
       let class =
         objective.script_of(
@@ -1235,7 +1218,7 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
   let rows = script_rows()
-  let places = type_5_places(tables:)
+  let places = quest_support.type_5_places(tables:)
   assert list.length(places) == 1498
     as "1556 QuestObjective rows of type 5, 58 of them in no quest, the others in one quest each"
   assert quest_objective.all(tables)
@@ -1246,21 +1229,21 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     == 58
     as "the objectives no quest lists are none of the rules'"
   // The class counts come from the client's rows (the objective's flags, the marker rows,
-  // the creatures' links, the type 42 rows and the items) and the arrival table's 50 rows.
+  // the creatures' links, the type 42 rows and the items) and the arrival table's 72 rows.
   assert counted_classes(tables:, arrivals:, rows:)
     == [
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
       #(objective.NamedAction, 70),
-      #(objective.PlaceScript, 50),
+      #(objective.PlaceScript, 72),
       #(objective.KillScript, 9),
       #(objective.ClickScript, 5),
-      #(objective.StandInOnAccept, 432),
+      #(objective.StandInOnAccept, 410),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 50 places, 9 kills, 5 clicks, 432 stand-ins on accept (454 less the 8 places, the 9 kills and the 5 clicks moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
-  assert set.size(arrivals) == 50
-    as "the arrival table's rows: the 42 of migration 0038 and the 8 of 0043"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 410 stand-ins on accept (496 less the 72 places, the 9 kills and the 5 clicks moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+  assert set.size(arrivals) == 72
+    as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146
     as "the held table's rows: the 130 of the unmarked scripts, the 15 of the instance quests and the store purchase 21267"
   // The hold is an override: of the 146, the 15 marked rows of the instance quests are of
@@ -1423,7 +1406,7 @@ fn place_of(
   objective_id objective_id: Int,
 ) -> #(quest_row.Quest, Int, quest_row.Objective) {
   let assert Ok(place) =
-    list.find(type_5_places(tables:), fn(place) {
+    list.find(quest_support.type_5_places(tables:), fn(place) {
       { place.2 }.objective_id == objective_id
     })
     as "the objective is a type 5 objective of a quest in the tables"
@@ -1599,6 +1582,50 @@ pub fn a_new_place_row_behind_other_objectives_waits_for_them_test() -> Nil {
     )
     == Advanced(log: opened, effects: [])
     as "a held place stays open at its marker"
+}
+
+pub fn a_quest_of_three_arrival_rows_completes_at_its_last_marker_not_its_first_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let arrivals = arrival_ids()
+  // Quest 9087 "Touring Woodhaven" (the client's full tables; the fixture lacks it): its
+  // objectives 16430, 16434 and 16461 are arrival rows at indexes 1, 2 and 4, marked at
+  // WorldLocation2 41785, 41787 and 24034 in World 51, 48 to 57 m apart, of radius 1 to 1.5.
+  // Indexes 2 and 4 are of flags 3, which `0x140553790` keeps closed behind the objectives
+  // before them. Indexes 0 (optional), 3 (type 3) and 5 (type 18) are none of the rules' and
+  // are done here, so the three rows are all that is left of the quest.
+  let settled_at = fn(log, marker) {
+    settle_sets(
+      log:,
+      tables:,
+      at: centre_of(tables:, marker:),
+      arrivals:,
+      held: set.new(),
+      scripts: objective.no_rows(),
+    )
+  }
+  let start = logged(tables:, quest_id: 9087, done: [0, 3, 5])
+  assert settled_at(start, 24_034) == Advanced(log: start, effects: [])
+    as "at the last marker with the first row open nothing completes: its row is closed behind the two before it"
+  assert settled_at(start, 41_787) == Advanced(log: start, effects: [])
+    as "at the second marker with the first row open nothing completes: its row is closed behind the first"
+  let first = settled_at(start, 41_785)
+  assert told(effects: first.effects)
+    == [SendProgress(quest_id: 9087, objective_index: 1, progress: 1)]
+    as "at the first marker the first row completes, and the quest is not Achieved"
+  assert settled_at(first.log, 24_034) == Advanced(log: first.log, effects: [])
+    as "at the last marker with the second row open the last row is still closed"
+  let second = settled_at(first.log, 41_787)
+  assert told(effects: second.effects)
+    == [SendProgress(quest_id: 9087, objective_index: 2, progress: 1)]
+    as "at the second marker the second row completes, and the quest is not Achieved"
+  assert told(effects: settled_at(second.log, 24_034).effects)
+    == [
+      SendProgress(quest_id: 9087, objective_index: 4, progress: 1),
+      SendState(quest_id: 9087, state: 2),
+    ]
+    as "at the last marker the last row completes and the quest is Achieved"
 }
 
 // ---- the equips and buys stay stand-ins on accept ----
