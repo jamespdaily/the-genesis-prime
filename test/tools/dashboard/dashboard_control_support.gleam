@@ -11,6 +11,7 @@ import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/otp/factory_supervisor
 import gleam/result
 import gleam/string
 import lustre
@@ -48,6 +49,7 @@ pub type Call {
 pub type Rig {
   Rig(
     commander: Name(commander.Message),
+    workers: Name(factory_supervisor.Message(commander.Job, Nil)),
     poller: Subject(host.Message),
     calls: Subject(Call),
     timers: Subject(timers.Event),
@@ -66,35 +68,23 @@ pub fn with_rig(body body: fn(Rig) -> a) -> a {
   let workers = process.new_name("controls_test_workers")
   let commander_name = process.new_name("controls_test_commander")
   let poller_name = process.new_name("controls_test_poller")
-  let calls = process.new_subject()
   let events = process.new_subject()
   let reads = process.new_subject()
   let clock = login_clock.new()
   let now = fn() { login_clock.read(clock) }
+  let rig =
+    Rig(
+      commander: commander_name,
+      workers:,
+      poller: process.named_subject(poller_name),
+      calls: process.new_subject(),
+      timers: events,
+      reads:,
+      clock:,
+    )
   let factory = commander.worker_factory(workers)
   let assert Ok(_) = factory.start() as "the workers' factory started"
-  let spec =
-    commander.supervised(
-      settings: commander.Settings(
-        now_ms: now,
-        arm: timers.arm(events),
-        token: fn() { secret.make(crypto.strong_random_bytes) },
-        runner: fn(action) {
-          let answers = process.new_subject()
-          process.send(
-            calls,
-            Call(action:, worker: process.self(), answer: process.send(
-              answers,
-              _,
-            )),
-          )
-          process.receive_forever(answers)
-        },
-        workers:,
-      ),
-      name: commander_name,
-    )
-  let assert Ok(_) = spec.start() as "the commander started"
+  start_commander(rig:, name: commander_name)
   let poller =
     host.supervised(
       settings: host.Settings(
@@ -107,14 +97,41 @@ pub fn with_rig(body body: fn(Rig) -> a) -> a {
       name: poller_name,
     )
   let assert Ok(_) = poller.start() as "the poller started"
-  body(Rig(
-    commander: commander_name,
-    poller: process.named_subject(poller_name),
-    calls:,
-    timers: events,
-    reads:,
-    clock:,
-  ))
+  body(rig)
+}
+
+/// Starts a commander under `name` that works as the rig's own: it reads the
+/// rig's clock and arms its timers on the rig's, its runner hands each call to
+/// the rig's `calls` and waits for the answer, and its workers are the rig's. A
+/// test that needs a commander that is away at first starts it late, under a
+/// name its tab was opened with.
+pub fn start_commander(
+  rig rig: Rig,
+  name name: Name(commander.Message),
+) -> Nil {
+  let spec =
+    commander.supervised(
+      settings: commander.Settings(
+        now_ms: fn() { login_clock.read(rig.clock) },
+        arm: timers.arm(rig.timers),
+        token: fn() { secret.make(crypto.strong_random_bytes) },
+        runner: fn(action) {
+          let answers = process.new_subject()
+          process.send(
+            rig.calls,
+            Call(action:, worker: process.self(), answer: process.send(
+              answers,
+              _,
+            )),
+          )
+          process.receive_forever(answers)
+        },
+        workers: rig.workers,
+      ),
+      name:,
+    )
+  let assert Ok(_) = spec.start() as "the commander started"
+  Nil
 }
 
 /// The next armed timer of this many milliseconds, the timers before it passed

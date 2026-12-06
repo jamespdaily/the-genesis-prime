@@ -31,6 +31,18 @@ pub fn read_until(
   client: Subject(server_component.ClientMessage(message)),
   text: String,
 ) -> Nil {
+  let _sent = read_through(client, text)
+  Nil
+}
+
+/// Reads what a page's runtime sends its client until a message holds `text`,
+/// and gives every message it read, the last one the one that holds it, each as
+/// the websocket would send it: for a test that must also see what the page
+/// showed on the way.
+pub fn read_through(
+  client: Subject(server_component.ClientMessage(message)),
+  text: String,
+) -> List(String) {
   let message =
     open_wait.received(
       from: client,
@@ -38,7 +50,7 @@ pub fn read_until(
     )
   let sent = json.to_string(server_component.client_message_to_json(message))
   case string.contains(sent, text) {
-    True -> Nil
-    False -> read_until(client, text)
+    True -> [sent]
+    False -> [sent, ..read_through(client, text)]
   }
 }

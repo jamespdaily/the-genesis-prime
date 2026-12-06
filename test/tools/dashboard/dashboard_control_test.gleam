@@ -10,11 +10,12 @@
 //// start or podman: the process tests use a fake runner and the edge tests a
 //// planted `control.sh` that records its calls.
 
-import gleam/erlang/process.{type Pid, type Subject}
+import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import lustre
 import lustre/element
 import support/already_there
 import support/event_wait
@@ -1237,10 +1238,14 @@ type Watcher {
 
 /// Joins a tab to the commander as the page's runtime does.
 fn join(rig: Rig) -> Watcher {
+  join_on(rig.commander)
+}
+
+/// Joins a tab to the commander held under this name.
+fn join_on(commander: Name(commander.Message)) -> Watcher {
   let seen = process.new_subject()
   let #(pid, subject) = dashboard_page_support.a_page(seen)
-  let assert Ok(Nil) =
-    commander.subscribe(commander: rig.commander, subscriber: subject)
+  let assert Ok(Nil) = commander.subscribe(commander:, subscriber: subject)
     as "the commander took the tab"
   Watcher(pid:, told: seen)
 }
@@ -1519,6 +1524,48 @@ pub fn an_ask_while_the_commander_is_away_is_refused_as_not_running_and_not_wait
   already_there.nothing(
     rig.calls,
     because: "the rig's commander was never asked, so its runner made no call",
+  )
+}
+
+pub fn a_tab_opened_while_the_commander_was_away_is_told_by_it_from_its_first_click_after_it_is_back_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use rig <- rigs.with_rig
+  let late = process.new_name("controls_test_late_commander")
+  login_clock.set(rig.clock, 100_000)
+
+  // The tab starts while no process holds the commander's name: its join
+  // finds nobody.
+  let tab = rigs.open_tab_on(poller: rig.poller, commander: late)
+  rigs.answer_read(rig)
+  dashboard_page_support.read_until(tab.client, "Stop server")
+
+  // The commander comes back, and a second tab that joins it hears the standing
+  // each change makes.
+  rigs.start_commander(rig:, name: late)
+  let other = join_on(late)
+  assert told(other) == nothing_held()
+
+  // The first tab asks. The commander publishes its offer to the tabs it knows,
+  // the newest first: the second tab's news of it, which comes after the first
+  // tab's if the first is known, is the signal that the commander has done so.
+  rigs.click(
+    tab,
+    rigs.button_path(view: rigs.free_view(), label: "Stop server"),
+  )
+  let assert commander.Changed(Standing(control.AnotherOffer, _)) = told(other)
+    as "the second tab is told that an offer stands"
+
+  // The message that the commander could not reach the tab with, sent to the
+  // tab's own runtime after that signal, shows in either page. The page the
+  // tab showed up to it holds the Confirm button only if the commander told the
+  // tab its offer.
+  lustre.send(to: tab.runtime, message: lustre.dispatch(controls.Away))
+  let shown = dashboard_page_support.read_through(tab.client, not_running_text)
+  assert list.any(shown, string.contains(_, "Confirm"))
+    as "the tab was told its offer, so it showed the Confirm button"
+  already_there.nothing(
+    rig.calls,
+    because: "no confirm was sent, so no command ran",
   )
 }
 
