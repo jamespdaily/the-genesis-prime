@@ -13,11 +13,16 @@ import bots/quest_plan.{
   AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, Press, Slay, StandIn,
   Stop, UnhandledObjective, UseTool, UseUnit, Visit,
 }
+import bots/tutorial_bot
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_display_group_entry
+import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
-  Creature2DifficultyId, QuestObjectiveId, Spell4Id,
+  Creature2DifficultyId, Creature2DisplayInfoId, Creature2Id, QuestObjectiveId,
+  RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -25,13 +30,18 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
+import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/quest/objective_event.{CastTarget}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_plan.{type Limits, Limits}
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -406,6 +416,46 @@ fn has_a_way(
   }
 }
 
+/// Whether a player standing where the bot presses a tool's button at the creature is within
+/// the spell's limits by the server's own test (`activate.range_of`). The bot stands
+/// `tutorial_bot.tool_distance` from the creature's place; the player's radius is a
+/// Human's (1.2, the same for the eight player races) and the creature's is the largest
+/// hit radius among the displays of its group, since the one it stands with is the first
+/// of them, a server choice: the widest is the worst case for the minimum range.
+fn stands_in_reach(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  limits limits: Limits,
+) -> Bool {
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
+    as "the creature is one of the tables"
+  let target_radius =
+    creature2_display_group_entry.all(tables)
+    |> list.filter(fn(entry) {
+      entry.creature2_display_group_id == row.creature2_display_group_id
+    })
+    |> list.filter_map(fn(entry) {
+      creature2_display_info.get(
+        tables:,
+        id: Creature2DisplayInfoId(entry.creature2_display_info_id),
+      )
+      |> result.map(fn(display) { hit_radius.of_creature(display:) })
+    })
+    |> list.fold(0.0, float.max)
+  let at = fn(x) {
+    place_support.at(world_id: 3460, world_zone_id: 6009, x:, y: 0.0, z: 0.0)
+  }
+  activate.range_of(
+    limits:,
+    caster: activate.Body(
+      place: at(tutorial_bot.tool_distance(limits:)),
+      radius: hit_radius.of_playing(tables:, race_id: RaceId(1)),
+    ),
+    target: activate.Body(place: at(0.0), radius: target_radius),
+  )
+  == activate.Within
+}
+
 pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_test() -> Nil {
   use <- owned_test.run(900_000)
   use <- unitest.guard(client_tables.present())
@@ -435,9 +485,21 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
           group: slot.objective.reward_pane,
         )
       case planned {
-        UseTool(quest_id:, slot: index, spell4_id:, creatures:, cast_ms:) -> {
+        UseTool(
+          quest_id:,
+          slot: index,
+          spell4_id:,
+          creatures:,
+          cast_ms:,
+          limits:,
+        ) -> {
           let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
             as "the tool's spell has a Spell4 row"
+          let in_reach =
+            limits == spell_plan.limits_of(row: spell)
+            && list.all(creatures, fn(creature) {
+              stands_in_reach(tables:, creature:, limits:)
+            })
           let counted =
             list.all(creatures, fn(creature) {
               objective.counts(
@@ -461,6 +523,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
             && creatures != []
             && cast_ms == spell.cast_time
             && counted
+            && in_reach
           {
             True -> Error(Nil)
             False -> Ok(#(named(slot), planned))
@@ -471,7 +534,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
     })
   assert wrong == []
     as {
-      "tool slots not planned as the press of the pane's creatures by the spell the server counts, in the cast time of the spell, as quest, slot and action: "
+      "tool slots not planned as the press of the pane's creatures by the spell the server counts, in the cast time and within the range limits of the spell, as quest, slot and action: "
       <> string.inspect(wrong)
     }
 
@@ -487,7 +550,14 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
           ]),
         ),
       )
-      == UseTool(5041, 0, 28_447, pane, 1500)
+      == UseTool(
+        5041,
+        0,
+        28_447,
+        pane,
+        1500,
+        Limits(min: 0.0, max: 20.0, vertical: -1.0),
+      )
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
 }

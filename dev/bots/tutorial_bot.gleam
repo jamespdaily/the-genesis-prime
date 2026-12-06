@@ -49,6 +49,7 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -886,8 +887,8 @@ fn carry_out(
     quest_plan.Press(creature:, cast_ms:, ..) ->
       press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
     quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
-    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, ..) ->
-      use_tool(bot:, spell4_id:, creatures:, cast_ms:)
+    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, ..) ->
+      use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -1357,6 +1358,18 @@ fn move(bot: Bot, to to: Point) -> Bot {
   settle(Bot(..bot, at: to, clock: bot.clock + 100))
 }
 
+/// The distance, between the bot's place and the unit's, at which the bot presses a
+/// tool's button: close (`use_distance`) for a spell with no minimum range, else midway
+/// between the spell's minimum and maximum so the margin on each side takes both hit
+/// radii (the server measures the edge-to-edge gap, `activate.range_of`). The unit's
+/// radius is not known to the bot; the test beside `UseTool` holds every shipped row to it.
+pub fn tool_distance(limits limits: Limits) -> Float {
+  case limits.min >. 0.0 {
+    True -> { limits.min +. limits.max } /. 2.0
+    False -> use_distance
+  }
+}
+
 /// Moves to where a unit at `at` is within reach of use.
 fn approach(bot bot: Bot, at at: Point) -> Bot {
   move(bot, to: #(at.0 +. use_distance, at.1, at.2))
@@ -1689,9 +1702,10 @@ fn use_tool(
   spell4_id spell4_id: Int,
   creatures creatures: List(Int),
   cast_ms cast_ms: Int,
+  limits limits: Limits,
 ) -> Result(Bot, Halt) {
   use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
-  let bot = approach(bot:, at:)
+  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.press_tool(

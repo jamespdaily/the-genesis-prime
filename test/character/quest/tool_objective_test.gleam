@@ -312,7 +312,7 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
   let ids =
     objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
-  assert ids == tool_ids as "the table holds the 14 rows of migration 0066"
+  assert ids == tool_ids as "the table holds the 14 rows of migration 0067"
   let elsewhere =
     list.flat_map(
       [
@@ -334,7 +334,7 @@ pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
   assert objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
     == tool_ids
-    as "migration 0066 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
+    as "migration 0067 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
   assert content_support.count(
       database:,
       sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",

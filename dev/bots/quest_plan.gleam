@@ -467,13 +467,15 @@ pub type Action {
   /// of that unit's creature.
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
   /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
-  /// pressed of any of these creatures, and wait the cast time.
+  /// pressed of any of these creatures, and wait the cast time. `limits` are the spell's own
+  /// range limits, which the bot stands inside.
   UseTool(
     quest_id: Int,
     slot: Int,
     spell4_id: Int,
     creatures: List(Int),
     cast_ms: Int,
+    limits: spell_plan.Limits,
   )
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
@@ -1397,12 +1399,12 @@ fn tool_press(
       |> result.replace_error(Nil),
     )
     use spell <- result.map(spell4.get(tables:, id: Spell4Id(link.spell4_id)))
-    #(link.spell4_id, spell.cast_time)
+    #(link.spell4_id, spell.cast_time, spell_plan.limits_of(row: spell))
   }
   case tool, creatures {
     Ok(_), [] -> Stop(NoToolUnit(quest_id:, slot:))
-    Ok(#(spell4_id, cast_ms)), _ ->
-      UseTool(quest_id:, slot:, spell4_id:, creatures:, cast_ms:)
+    Ok(#(spell4_id, cast_ms, limits)), _ ->
+      UseTool(quest_id:, slot:, spell4_id:, creatures:, cast_ms:, limits:)
     Error(Nil), _ -> unhandled
   }
 }
