@@ -55,6 +55,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/float
@@ -655,14 +656,10 @@ pub fn read_the_sprint_property_unless_the_create_lists_it(
   have have: BitArray,
   created created: Frame,
 ) -> BitArray {
-  case lists_the_sprint(created) {
-    True -> have
-    False -> {
-      let #(_sprint_property, have) =
-        game_client.read_message(game:, have:, message_id: 0x093A)
-      have
-    }
-  }
+  use <- bool.guard(when: lists_the_sprint(created), return: have)
+  let #(_sprint_property, have) =
+    game_client.read_message(game:, have:, message_id: 0x093A)
+  have
 }
 
 /// Whether the frame is the create of a player that lists the sprint among its casts.
