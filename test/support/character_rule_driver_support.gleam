@@ -131,9 +131,18 @@ pub fn steps(
 }
 
 /// A kill of the creature Creature2 `creature`, told by the unit `from`: the event the unit
-/// tells the character when a blow of the player killed it.
+/// tells the character when a blow of the player killed it. The unit has no faction.
 pub fn a_kill_of(
   creature creature: Int,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  a_kill_of_a_unit_of(creature:, faction: 0, from:)
+}
+
+/// `a_kill_of` a unit of this Faction2.
+pub fn a_kill_of_a_unit_of(
+  creature creature: Int,
+  faction faction: Int,
   from from: unit_address.UnitAddress,
 ) -> character_message.Message {
   character_message.Event(
@@ -142,7 +151,7 @@ pub fn a_kill_of(
     event: character_message.Killed(credit: Credit(
       unit_id: 7,
       creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(0),
+      faction_id: Faction2Id(faction),
       level: 1,
     )),
   )

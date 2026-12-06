@@ -201,7 +201,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(state, taken) = game_connection_support.playing_from(state, 42)
   let #(state, taken) =

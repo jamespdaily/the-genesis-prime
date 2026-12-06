@@ -84,7 +84,6 @@ import gleam/bool
 import gleam/dict
 import gleam/float
 import gleam/int
-import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 
@@ -358,8 +357,7 @@ fn talked_to(
     )
   let target = talk_targets(unit, checklist_index)
   use <- bool.guard(
-    when: !target
-      && !list.any(creature_quest.quest_ids(row), fn(id) { id != 0 }),
+    when: !target && !creature_quest.gives_or_receives_quest(row),
     return: Error(NoQuest(unit_id:, creature_id:)),
   )
   use <- bool.guard(

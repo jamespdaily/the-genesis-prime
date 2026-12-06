@@ -19,8 +19,9 @@
 ////   strike at their last go.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4CCConditionsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/strike_tell
@@ -425,17 +426,58 @@ fn refused_when(
   rule
 }
 
+pub fn a_target_conditions_row_that_masks_no_state_loads_the_special_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Earthen Roar (Spell4 55317) names no target conditions row, so its
+  // spell4CCConditionsIdTarget is changed to 2, a row of the client's Spell4CCConditions whose
+  // ccStateMask is 0 (`table_rows -- Spell4CCConditions`). The client's check of a target
+  // (`CheckSpellCCConditions`, `0x1403b2c40`) tests a state only where the mask has its bit, so
+  // a row that masks nothing refuses no target, and the special loads.
+  let assert Ok(row) =
+    spell4_cc_conditions.get(
+      tables: fixture_tables.shared(),
+      id: Spell4CCConditionsId(2),
+    )
+    as "the client's Spell4CCConditions table holds row 2"
+  assert row.cc_state_mask == 0 as "row 2 masks no state"
+  use tables <- fixture_tables.changed(table: "Spell4", id: 55_317, with: [
+    #("spell4CCConditionsIdTarget", Integer(2)),
+  ])
+  let assert Ok(kinds) =
+    creature_kind.taken(
+      no_strike: set.new(),
+      rows: [default_row],
+      special_rows: [special(spell4_id: 55_317)],
+      auto_attack_rows: [],
+      tables:,
+    )
+    as "the default row is taken"
+  assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
+    == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+    as "a target row that masks no state leaves the special loaded"
+  assert refused_over(tables:, creature_id: 12_212, spell4_ids: [55_317]) == []
+    as "the load refuses nothing of the special"
+}
+
 pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: each change is one cell of a real row of Spell4 55317 (Spell4Effects 131967
   // and 131968, SpellPhase 11192), which the client holds as the other tests read it.
-  assert string.contains(
+  let masked =
     roar_refused_when(table: "Spell4", id: 55_317, cells: [
       #("spell4CCConditionsIdTarget", Integer(1)),
-    ]),
-    "target conditions row 1",
-  )
+    ])
+  assert string.contains(masked, "target conditions row 1")
     as "a target state the cast needs is one no special reads"
+  assert string.contains(masked, "ccStateMask 218960739")
+    as "the sentence gives the row's mask: Spell4CCConditions 1 masks 13 states"
+  let lacking =
+    roar_refused_when(table: "Spell4", id: 55_317, cells: [
+      #("spell4CCConditionsIdTarget", Integer(99)),
+    ])
+  assert string.contains(lacking, "target conditions row 99")
+    && string.contains(lacking, "does not hold")
+    as "a target row the client's table lacks (it holds 12 rows, none of id 99) is refused by its id"
   assert string.contains(
     roar_refused_when(table: "Spell4", id: 55_317, cells: [
       #("spell4AoeTargetConstraintsId", Integer(0)),
@@ -560,8 +602,9 @@ pub fn the_order_and_target_row_lifts_load_63569_70256_and_55846_test() -> Nil {
   // m, targetSelection 3, Random), no Spell4Telegraph row, no target conditions. 70256 (area
   // row 580, Random) names TelegraphDamage 11230 (tt 2, flags 0: it follows its target) and
   // 55846 (area row 116, Closest) 7874 (tt 2, 0x905000: fixed at it). 46696 names 14428 (tt 4,
-  // each struck unit) and 39905 a target condition (spell4CCConditionsIdTarget 2), which the
-  // special's own check refuses before its area is read.
+  // each struck unit) and 39905 a Proxy row (Spell4Effects 90108, effect type 26) beside a
+  // target conditions row 2 that masks nothing, which the special's own check refuses before
+  // its area is read.
   let charge_of = fn(spell4_id) {
     let spawn =
       spawn_support.special_creature(number: 1, creature_id: 12_212, spell4_id:)
@@ -595,9 +638,9 @@ pub fn the_order_and_target_row_lifts_load_63569_70256_and_55846_test() -> Nil {
     as "46696's damage rows name no go, which the special's own check finds before its area"
   assert string.contains(
     rule_of(row: special(spell4_id: 39_905)),
-    "target conditions row 2",
+    "Spell4Effects 90108 has effect type 26",
   )
-    as "a target condition is refused before the area is read"
+    as "its target row 2 masks no state and loads past the target check; its Proxy row is refused before the area is read"
   // No loadable special holds a row on each struck unit, so 55846's row 7874 is changed to tt 4.
   use tables <- fixture_tables.changed(
     table: "TelegraphDamage",

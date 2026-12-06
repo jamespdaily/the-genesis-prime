@@ -64,8 +64,9 @@
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
 ////   client draws as a lying body (`Creature2.uiFlags.bit8`), or one a player cannot target
-////   (`Creature2.flags.bit0`) with no attack row of its own, and that no kill objective
-////   counts, does not fight; only the lying body is out of a player's area
+////   (`Creature2.flags.bit0`) or that gives or receives a quest
+////   (`creature_quest.gives_or_receives_quest`) with no attack row of its own, and that no
+////   kill objective counts, does not fight; only the lying body is out of a player's area
 ////   (genesis_prime/data/world/combatant). Its faction's `hostile_to` and `attackable` are kept.
 //// - **What a creature brings to a fight** (`Combat`) is worked out here with the rest of
 ////   its values: the hit radius of its display (Creature2DisplayInfo.hitRadius), whom it
@@ -1726,6 +1727,9 @@ fn combat_of(
         kill_named: catalog.kill_named,
         has_attack_row:,
         no_strike:,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(
+          creature,
+        ),
         creature:,
       ),
       area_pickable: combatant.area_pickable(
@@ -2309,7 +2313,7 @@ fn left_out_for(
 ) -> Result(LeftOut, Nil) {
   case
     attackable.exile || attackable.dominion,
-    list.any(creature_quest.quest_ids(creature), fn(id) { id != 0 }),
+    creature_quest.gives_or_receives_quest(creature),
     has_service_link(creature),
     health == 0,
     objective_link.has_link(row: creature)

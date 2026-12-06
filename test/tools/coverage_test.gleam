@@ -693,11 +693,17 @@ pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test
   })
   // A prop (race 37) and a Splorg (race 260) that hold nothing and no retail page lists an
   // attack for: the report counts them on a line of their own by class, and no punch line
-  // counts them. A Jabbit joins them by hand.
+  // counts them. A Jabbit joins them by hand. The Splorg is 11061, a quest giver that takes no
+  // part in combat with no attack row, so its three quest columns are set to 0 as well.
   let classed =
     fixture_tables.changes(
       edits: [
-        #("Creature2", 11_061, [#("unitRaceId", Integer(260))]),
+        #("Creature2", 11_061, [
+          #("unitRaceId", Integer(260)),
+          #("questIdGiven00", Integer(0)),
+          #("questIdReceive00", Integer(0)),
+          #("questIdReceive01", Integer(0)),
+        ]),
         #("Creature2", 11_710, [#("unitRaceId", Integer(37))]),
       ],
       body: fn(tables) {

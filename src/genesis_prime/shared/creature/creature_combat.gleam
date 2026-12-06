@@ -144,10 +144,10 @@ pub type InterruptArmor {
 /// sight, its defence, its own attack, the auto-attacks it strikes with after it in turn,
 /// its specials and its Interrupt Armor. `fights` is False for a creature that takes no part in
 /// combat (genesis_prime/data/world/combatant): a lying body (`Creature2.uiFlags.bit8`), or one a
-/// player cannot target (`Creature2.flags.bit0`) with no attack row of its own, that no kill
-/// objective counts, or a prop, Jabbit or Splorg no retail page gives an attack (the kill-named
-/// ones too). It aggroes no one, and no approach or strike starts a fight with it; a player may
-/// still attack and kill it.
+/// player cannot target (`Creature2.flags.bit0`) or that gives or receives a quest, with no
+/// attack row of its own, that no kill objective counts, or a prop, Jabbit or Splorg no retail
+/// page gives an attack (the kill-named ones too). It aggroes no one, and no approach or strike
+/// starts a fight with it; a player may still attack and kill it.
 /// `area_pickable` is False for a lying body no kill objective counts: no player's area picks
 /// it. `attackable` and `hostile_to` stay the faction's, which a click and a quest offer read.
 pub type Combat {

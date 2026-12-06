@@ -12,6 +12,10 @@
 
 import genesis_prime/data/message/ability_points.{type AbilityPoints}
 import genesis_prime/data/message/ability_tiers.{type AbilityTiers}
+import genesis_prime/data/message/account_currency_list.{
+  type AccountCurrencyList,
+}
+import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
@@ -177,6 +181,8 @@ pub type ServerMessage {
   CharacterList(message: CharacterList)
   PremiumTier(message: PremiumTier)
   AccountEntitlements(message: AccountEntitlements)
+  AccountCurrencyList(message: AccountCurrencyList)
+  AccountCurrencySet(message: AccountCurrencySet)
   CreateCharacterResult(message: CreateCharacterResult)
   PlayCharacterRefused(message: PlayCharacterRefused)
   DeleteCharacterResult(message: DeleteCharacterResult)
@@ -319,6 +325,15 @@ pub fn decode(
         account_entitlements.decode,
         AccountEntitlements,
       )
+    0x0966 ->
+      decoded(
+        body,
+        message_id,
+        account_currency_list.decode,
+        AccountCurrencyList,
+      )
+    0x0967 ->
+      decoded(body, message_id, account_currency_set.decode, AccountCurrencySet)
     0x00DC ->
       decoded(
         body,
@@ -598,6 +613,8 @@ pub fn name(message: ServerMessage) -> String {
     CharacterList(..) -> "character_list"
     PremiumTier(..) -> "premium_tier"
     AccountEntitlements(..) -> "account_entitlements"
+    AccountCurrencyList(..) -> "account_currency_list"
+    AccountCurrencySet(..) -> "account_currency_set"
     CreateCharacterResult(..) -> "create_character_result"
     PlayCharacterRefused(..) -> "play_character_refused"
     DeleteCharacterResult(..) -> "delete_character_result"

@@ -452,7 +452,7 @@ pub fn a_camp_while_stealthed_writes_no_stealth_and_the_next_stay_starts_unsteal
     support.answer(
       state:,
       taken: listing,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(again, _) =
     support.entered_again_from(
