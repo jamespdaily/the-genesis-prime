@@ -5,6 +5,7 @@
 //// entry is read by none. The coverage tool and the tests of the client's
 //// tables load every table (`genesis_prime/root/table_loader/table.load`).
 
+import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/cc_state_additional_data
@@ -120,6 +121,8 @@ import genesis_prime/root/table_loader/requirement
 ///   player's faction (genesis_prime/shared/unit/faction_level, genesis_prime/character/quest/communicator).
 /// - CurrencyType: the cap of a currency other than credits and Renown
 ///   (genesis_prime/character/item/currency).
+/// - AccountCurrencyType: the account currencies a quest reward of type 7 may add to
+///   (genesis_prime/character/quest/quest_account_currency_reward).
 /// - CustomizationParameter and CustomizationParameterMap: the bone values a
 ///   create request carries (genesis_prime/shared/item/appearance).
 /// - GameFormula and XpPerLevel: the starting level (genesis_prime/shared/player/level).
@@ -194,6 +197,7 @@ import genesis_prime/root/table_loader/requirement
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 pub fn entries() -> List(store.Entry) {
   [
+    account_currency_type.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
     cc_state_additional_data.entry(),

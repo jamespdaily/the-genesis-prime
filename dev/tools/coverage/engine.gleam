@@ -250,9 +250,10 @@ const kill_set_gap =
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
 /// rewards (`0x140551ac0`). Items (type 1), reputation (type 2) and money (type 3, every
 /// currency the CurrencyType table has a row for) are given by the turn-in
-/// (genesis_prime/character/quest/quest_turn_in).
+/// (genesis_prime/character/quest/quest_turn_in). The turn-in saves an account currency (type 7,
+/// every currency the AccountCurrencyType table has a row for) and does not tell the client.
 fn quest_rewards() -> EngineDeclaration {
-  let not_given = fn(type_number, reason) {
+  let reward_type = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
   }
   EngineDeclaration(
@@ -267,15 +268,19 @@ fn quest_rewards() -> EngineDeclaration {
         })
       },
     ),
-    handled: Listed(ids: [1, 2, 3]),
-    partial: [],
+    handled: Listed(ids: [1, 2, 3, 7]),
+    partial: [
+      reward_type(
+        7,
+        "an account currency reward is saved and the client is not told (no 0x967 or 0x966)",
+      ),
+    ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [
-      not_given(4, "a tradeskill experience reward is not given"),
-      not_given(5, "a new tradeskill is not given"),
-      not_given(7, "an account currency reward is not given"),
-      not_given(10, "a rotation essence reward is not given"),
+      reward_type(4, "a tradeskill experience reward is not given"),
+      reward_type(5, "a new tradeskill is not given"),
+      reward_type(10, "a rotation essence reward is not given"),
     ],
     starting_abilities: None,
   )

@@ -61,9 +61,14 @@
 ////   (`genesis_prime/character/quest/quest_currency_reward`); a currency with no row is logged
 ////   once and gives nothing. The reputation is the quest's type 2 rows and Quest2 reputation columns
 ////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
-////   with no Faction2 row is logged once and gives nothing. Reward kinds the server does not
-////   build (account currency, rotation essence, tradeskill kinds, contracts) are logged once
-////   per kind and the turn-in goes on.
+////   with no Faction2 row is logged once and gives nothing. The account currencies are the type 7
+////   rows of a currency the client's AccountCurrencyType table has a row for, each currency's
+////   rows added into one amount to add to the account's total
+////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
+////   character of the account, so the store adds the amount to the total it holds and answers
+////   with the new total, which `answered` takes. A currency with no row is logged once and gives
+////   nothing. Reward kinds the server does not build (rotation essence, tradeskill kinds,
+////   contracts) are logged once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -72,7 +77,7 @@
 //// - **The save** is the whole turn-in in the one transaction of the store's request: the
 ////   character's row lock, the place save carrying the log with the quest Completed, the
 ////   experience and the level, then the credits, the items and the standings, then each other
-////   currency, so storage holds the whole turn-in or none of it.
+////   currency, then the account currencies, so storage holds the whole turn-in or none of it.
 //// - **The frames, in this order** (a server choice; the client needs only 0x35C last of the
 ////   turn-in's): 0x111 (reason 8) for each stack made, a count change for each stack grown,
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
@@ -92,6 +97,7 @@
 //// | the server's completion of a quest with a reward choice | the fixed rewards only, the quest Completed |
 //// | the server's completion with no room for a reward item | 0x106 code 27, the quest stays Achieved |
 
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -100,6 +106,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest
+import genesis_prime/character/quest/quest_account_currency_reward
 import genesis_prime/character/quest/quest_currency_reward
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
@@ -252,6 +259,7 @@ pub type TurnIn {
     currencies: List(store.CurrencyChange),
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
+    account_currencies: List(store.AccountCurrencyChange),
   )
 }
 
@@ -266,11 +274,12 @@ pub type Taken {
 
 /// What the store's answer leaves.
 pub type Answered {
-  /// Saved: the items and currencies after it, the effects before the experience's (the
-  /// items) and after it (0x919, 0xDD and 0x35C).
+  /// Saved: the items, currencies and account currencies after it, the effects before the
+  /// experience's (the items) and after it (0x919, 0xDD and 0x35C).
   Saved(
     items: List(HeldItem),
     currencies: Currencies,
+    account_currencies: AccountCurrencies,
     rewards: List(Effect),
     then: List(Effect),
   )
@@ -619,6 +628,8 @@ fn rewarded(
     )
   let other_currencies =
     quest_currency_reward.rewarded(tables:, given:, held: currencies)
+  let account_currencies =
+    quest_account_currency_reward.rewarded(tables:, given:)
   let reputation =
     reputation_standing.rewarded(tables:, row:, given:, standings:)
   Ok(#(
@@ -631,13 +642,17 @@ fn rewarded(
       currencies: other_currencies.changes,
       placed:,
       gains: reputation.gains,
+      account_currencies: account_currencies.changes,
     ),
     list.append(
       left_out(
         quest_id:,
         row:,
         given:,
-        currencies_left: other_currencies.left_out,
+        currencies_left: list.append(
+          other_currencies.left_out,
+          account_currencies.left_out,
+        ),
       ),
       list.map(reputation.without_row, fn(faction2_id) {
         #(
@@ -1079,7 +1094,7 @@ fn left_out(
   }
   let kinds = [
     #(
-      has(CurrencyLeft) || currencies_left != [],
+      currencies_left != [],
       #("currency reward", line("a reward of a currency but credits")),
     ),
     #(
@@ -1121,19 +1136,19 @@ fn left_out(
 
 /// The reward kinds the server leaves out, one for each line `left_out` gives.
 type Left {
-  CurrencyLeft
   RotationLeft
   TradeskillLeft
   NotLeft
 }
 
-/// Which left-out line a reward kind belongs to: money, items, reputation and the unread types
-/// have none (an unread type has its own line; money of a currency but credits is left out
-/// only when `quest_currency_reward` leaves it out, which `left_out` is told).
+/// Which left-out line a reward kind belongs to: money, account currency, items, reputation and
+/// the unread types have none (an unread type has its own line; money of a currency but credits
+/// is left out only when `quest_currency_reward` leaves it out, and an account currency only
+/// when `quest_account_currency_reward` leaves it out, which `left_out` is told).
 fn left_of(kind: quest_reward_kind.Kind) -> Left {
   case kind {
     quest_reward_kind.Money(_) -> NotLeft
-    quest_reward_kind.AccountCurrency -> CurrencyLeft
+    quest_reward_kind.AccountCurrency -> NotLeft
     quest_reward_kind.RotationEssence -> RotationLeft
     quest_reward_kind.TradeskillExperience
     | quest_reward_kind.TradeskillGrant -> TradeskillLeft
@@ -1179,7 +1194,9 @@ pub fn rolled(
   TurnIn(..turn_in, placed:)
 }
 
-/// The request that asks the store to save the turn-in with the place save.
+/// The request that asks the store to save the turn-in with the place save. The account
+/// currencies go in ascending order of their AccountCurrencyType id, so every turn-in locks the
+/// account's rows in the same order.
 pub fn request(
   turn_in turn_in: TurnIn,
   account_id account_id: AccountId,
@@ -1207,20 +1224,28 @@ pub fn request(
     currencies: turn_in.currencies,
     placed: turn_in.placed,
     reputations: reputation_standing.saved(gains: turn_in.gains),
+    account_currencies: list.sort(turn_in.account_currencies, fn(a, b) {
+      int.compare(a.account_currency_type_id, b.account_currency_type_id)
+    }),
   ))
 }
 
 /// What the store's answer leaves. Only the three answers to a turn-in come: the others are
 /// answers to other requests, and the connection takes them as an answer it did not ask for.
+/// A saved turn-in sets each account total it changed to the total the store answers with, not
+/// to the sum the rule computed: the account's row is shared and the store is its arbiter. An
+/// account currency the turn-in did not change keeps the total held. No frame tells the client
+/// of an account total (see `gaps`).
 pub fn answered(
   turn_in turn_in: TurnIn,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  account_currencies account_currencies: AccountCurrencies,
   answer answer: ItemsAnswer,
   now_unix_ms now_unix_ms: Int,
 ) -> Answered {
   case answer {
-    store.TurnedIn(credits:, made:) -> {
+    store.TurnedIn(credits:, made:, account_currencies: totals) -> {
       let grow = list.flat_map(turn_in.placed, fn(one) { one.grow })
       let credits_held =
         currency.held(currencies:, currency_type_id: currency.credits_type)
@@ -1244,6 +1269,7 @@ pub fn answered(
             total: change.after,
           )
         }),
+        account_currencies: account_currency.saved(account_currencies:, totals:),
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {
@@ -1338,6 +1364,22 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest turn-in",
       missing: "a quest reward of a currency the client's currency table has no row for (types 0, 8 and 15 or more): the client keeps only types 1 to 14, so the server logs the reward once and gives nothing",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the client is not told of an account currency reward: the account's total is saved and held, but no message of the account's currencies is sent, so the client's own totals do not show it",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a cap on an account currency: the client's AccountCurrencyType table has no cap column, so the server sets none; a total past the 64-bit range fails inside the database, the whole turn-in rolls back, the store's worker ends and is not restarted, the turn-in's answer is lost and the player's connection ends (reason 8); the next login opens a new worker. The largest type 7 amount in the client's table is 5000",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the account totals a login holds are a snapshot: a turn-in still in flight on a connection a new login of the account took over can be saved after the new login loaded, and the new login holds a total too low for that currency until its own turn-in of it or its next login; the storage is exact and nothing is decided from the held total",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "no retail capture of an account currency reward was checked: the amounts are the client's Quest2Reward rows, and the order of the rows of one currency is the server's own choice",
     ),
   ]
 }

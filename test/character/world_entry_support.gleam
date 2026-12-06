@@ -174,6 +174,7 @@ pub fn loaded_seeing(
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
+    account_currencies: [],
   )
 }
 
@@ -203,6 +204,7 @@ pub fn loaded_with_spawns(
     spawns:,
     reward_tracks: [],
     bind_point_id: 0,
+    account_currencies: [],
   )
 }
 
@@ -323,6 +325,7 @@ pub fn loaded_with_unset_and_schematics(
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
+    account_currencies: [],
   )
 }
 
@@ -350,6 +353,7 @@ pub fn loaded_with_action_sets(
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
+    account_currencies: [],
   )
 }
 
@@ -369,6 +373,7 @@ fn loaded_answer(
   spawns spawns: LoadedSpawns,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let #(state, _asks) =
     world_entry.take(
@@ -393,6 +398,7 @@ fn loaded_answer(
         schematics:,
         reward_tracks:,
         bind_point_id:,
+        account_currencies:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -649,6 +655,7 @@ pub fn entry_at(
       reputations:,
       reward_tracks: [],
       bind_point_id: 0,
+      account_currencies: [],
       now:,
     ))
   #(effects, entered)
@@ -670,6 +677,7 @@ pub fn entry_with_reward_tracks(
       reputations: [],
       reward_tracks:,
       bind_point_id: 0,
+      account_currencies: [],
       now: now(),
     )
   let Played(effects:, ..) = played_in(joined)
@@ -683,6 +691,37 @@ pub fn entry_with_bind_point(
   character character: Character,
   bind_point_id bind_point_id: Int,
 ) -> #(List(world_entry.Effect), character.State) {
+  entry_with_loaded_rows(
+    tables:,
+    character:,
+    bind_point_id:,
+    account_currencies: [],
+  )
+}
+
+/// `entry_at` for a character the store holds these account currency totals for: the
+/// character the entry builds.
+pub fn entry_with_account_currencies(
+  tables tables: table_store.Tables,
+  character character: Character,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> character.State {
+  let #(_, played) =
+    entry_with_loaded_rows(
+      tables:,
+      character:,
+      bind_point_id: 0,
+      account_currencies:,
+    )
+  played
+}
+
+fn entry_with_loaded_rows(
+  tables tables: table_store.Tables,
+  character character: Character,
+  bind_point_id bind_point_id: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(List(world_entry.Effect), character.State) {
   let #(joined, before_the_map) =
     answered_holding_warned(
       tables:,
@@ -693,6 +732,7 @@ pub fn entry_with_bind_point(
       reputations: [],
       reward_tracks: [],
       bind_point_id:,
+      account_currencies:,
       now: now(),
     )
   let Played(character: played, effects:, ..) = played_in(joined)
@@ -736,6 +776,7 @@ pub fn entry_at_played_holding_standings(
       reputations:,
       reward_tracks: [],
       bind_point_id: 0,
+      account_currencies: [],
       now:,
     ))
   #(effects, played, entered)
@@ -761,6 +802,7 @@ pub fn answered_at(
     reputations: [],
     reward_tracks: [],
     bind_point_id: 0,
+    account_currencies: [],
     now:,
   )
 }
@@ -774,6 +816,7 @@ fn answered_holding(
   reputations reputations: List(store.HeldReputation),
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   now now: Now,
 ) -> world_entry.Joined {
   let #(joined, _) =
@@ -786,6 +829,7 @@ fn answered_holding(
       reputations:,
       reward_tracks:,
       bind_point_id:,
+      account_currencies:,
       now:,
     )
   joined
@@ -802,6 +846,7 @@ fn answered_holding_warned(
   reputations reputations: List(store.HeldReputation),
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   now now: Now,
 ) -> #(world_entry.Joined, List(world_entry.Effect)) {
   let assert #(_, world_entry.Join(state:, effects:)) =
@@ -821,6 +866,7 @@ fn answered_holding_warned(
       spawns: spawn_id.LoadedSpawns(ids: set.new()),
       reward_tracks:,
       bind_point_id:,
+      account_currencies:,
     )
     as "the store holds the character, its place and its level's row"
   #(

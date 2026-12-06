@@ -103,7 +103,11 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForItems(TurnedIn(credits: 0, made: [])))),
+      outcome: step.Answer(
+        FromStore(
+          ForItems(TurnedIn(credits: 0, made: [], account_currencies: [])),
+        ),
+      ),
     )
   assert game_connection_support.written_ids(answered)
     == [0x01AC, 0x0938, 0x093A, 0x035C]
@@ -179,7 +183,11 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
     game_connection_support.answer(
       state: asked,
       taken:,
-      outcome: step.Answer(FromStore(ForItems(TurnedIn(credits: 0, made: [])))),
+      outcome: step.Answer(
+        FromStore(
+          ForItems(TurnedIn(credits: 0, made: [], account_currencies: [])),
+        ),
+      ),
     )
   let #(_, later) =
     game_connection_support.feed(
@@ -236,7 +244,11 @@ pub fn turn_in_with_reputation_sends_0x1a5_and_relogin_lists_the_sum_test() -> N
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForItems(TurnedIn(credits: 1, made: [])))),
+      outcome: step.Answer(
+        FromStore(
+          ForItems(TurnedIn(credits: 1, made: [], account_currencies: [])),
+        ),
+      ),
     )
   let ids = game_connection_support.written_ids(answered)
   let assert [change] =

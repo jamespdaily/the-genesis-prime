@@ -50,7 +50,6 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import gleam/string
-import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
 import support/content_support
@@ -59,14 +58,11 @@ import support/game_connection_support as connection_support
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
+import support/settle_support
 import tools/owned_test
 import unitest
 
 const nature = 6296
-
-/// The time the settles run at: 2025-04-24 20:26:40 UTC in Unix milliseconds, the entry
-/// time of the connection tests (`world_entry_support.filetime`).
-const settled_at_ms = 1_745_526_400_000
 
 fn settled(
   log log: quest_log.QuestLog,
@@ -99,19 +95,14 @@ fn settled_with(
   items items: List(HeldItem),
   held held: List(Int),
 ) -> Advanced {
-  objective.settle(
+  settle_support.settled(
     log:,
     tables:,
     items:,
-    zones: [],
     place: place_support.live_character_place(),
-    standing: fn() { [] },
-    now_ms: 0,
-    numbers: spawn_support.numbers,
-    arrival_objectives: set.new(),
-    held_objectives: set.from_list(held),
-    unix_ms: settled_at_ms,
-    scripts: objective.no_rows(),
+    arrivals: set.new(),
+    rows: objective.no_rows(),
+    held: set.from_list(held),
   )
 }
 
@@ -568,116 +559,18 @@ fn completes_every_script(
   scripts scripts: List(Int),
 ) -> Bool {
   let sent =
-    sent_over_settles(
+    settle_support.sent_over_settles(
       tables:,
       quest:,
       scripts:,
+      place: place_support.live_character_place(),
+      arrivals: set.new(),
+      rows: objective.no_rows(),
       held: [],
       done_mask: 0,
       sent: [],
     )
   list.all(scripts, list.contains(sent, _))
-}
-
-/// The indexes of the `scripts` the settles complete: settles with the player's work
-/// done, again with the scripts the last settle completed and the objectives they opened
-/// done, while a settle completes a script not completed before: a script the client keeps
-/// closed behind an objective is completed by a later settle (`0x140553790`). A script is
-/// complete when the settled log holds its done bit, which a count-0 script has with no
-/// progress sent. The `held` objective ids are the scripts the settle leaves open.
-fn sent_over_settles(
-  tables tables: table_store.Tables,
-  quest quest: quest_row.Quest,
-  scripts scripts: List(Int),
-  held held: List(Int),
-  done_mask done_mask: Int,
-  sent sent: List(Int),
-) -> List(Int) {
-  let log = player_done(tables:, quest:, scripts:, done_mask:)
-  let settled =
-    settled_with(
-      log:,
-      tables:,
-      items: quest_support.held_for(tables:, quest:),
-      held:,
-    ).log
-  let done =
-    list.index_map(quest.objectives, fn(_, index) { index })
-    |> list.filter(quest_view.objective_done(
-      view: quest_log.view(log: settled),
-      quest:,
-      index: _,
-    ))
-  let completed =
-    list.filter(done, fn(index) {
-      list.contains(scripts, index)
-      && !quest_view.objective_done(
-        view: quest_log.view(log: log),
-        quest:,
-        index:,
-      )
-    })
-  let new_scripts =
-    list.filter(completed, fn(index) { !list.contains(sent, index) })
-  let sent = list.append(sent, new_scripts)
-  case new_scripts {
-    [] -> sent
-    _ ->
-      sent_over_settles(
-        tables:,
-        quest:,
-        scripts:,
-        held:,
-        done_mask: list.fold(done, 0, fn(mask, index) {
-          int.bitwise_or(mask, int.bitwise_shift_left(1, index))
-        }),
-        sent:,
-      )
-  }
-}
-
-/// The log of a quest in which every required objective that is open and not one of the
-/// `scripts` is done, again until none is open.
-fn player_done(
-  tables tables: table_store.Tables,
-  quest quest: quest_row.Quest,
-  scripts scripts: List(Int),
-  done_mask done_mask: Int,
-) -> quest_log.QuestLog {
-  let assert Ok(log) =
-    quest_log.from_rows(
-      rows: [
-        quest_support.active(
-          quest_id: quest.id,
-          state: 1,
-          placeholder: 0,
-          tracked: False,
-          done_mask:,
-          progress: list.map(quest.objectives, fn(_) { 0 }),
-        ),
-      ],
-      tables:,
-    )
-    as "the saved row is one the client takes"
-  let next =
-    quest_log.open_objectives(log:, quest:)
-    |> list.filter(fn(open) {
-      let #(index, objective) = open
-      !list.contains(scripts, index)
-      && int.bitwise_and(objective.flags, quest_row.optional_flag) == 0
-    })
-  case next {
-    [] -> log
-    _ ->
-      player_done(
-        tables:,
-        quest:,
-        scripts:,
-        done_mask: list.fold(next, done_mask, fn(mask, open) {
-          int.bitwise_or(mask, int.bitwise_shift_left(1, open.0))
-        }),
-      )
-  }
 }
 
 pub fn the_hidden_data_0_scripted_objectives_the_rule_completes_are_the_unlinked_ones_test() -> Nil {
@@ -956,10 +849,13 @@ pub fn every_stand_in_row_completes_and_every_held_row_stays_open_test() -> Nil 
       let scripts =
         list.append(unlinked_hidden_scripts(tables:, quest:), visible)
       let sent =
-        sent_over_settles(
+        settle_support.sent_over_settles(
           tables:,
           quest:,
           scripts:,
+          place: place_support.live_character_place(),
+          arrivals: set.new(),
+          rows: objective.no_rows(),
           held:,
           done_mask: 0,
           sent: [],

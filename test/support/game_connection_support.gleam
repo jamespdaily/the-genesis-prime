@@ -720,21 +720,24 @@ pub fn joining_holding_currencies(
     taken:,
     outcome: step.Answer(
       FromStore(
-        ForWorld(CharacterLoaded(
-          character,
-          character_support.epoch(1),
-          saved_health,
-          saved_experience,
-          items,
-          [],
-          quests,
-          currencies,
-          action_sets,
-          reputations,
-          [],
-          reward_tracks: [],
-          bind_point_id: 0,
-        )),
+        ForWorld(
+          CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            saved_health,
+            saved_experience,
+            items,
+            [],
+            quests,
+            currencies,
+            action_sets,
+            reputations,
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+            account_currencies: [],
+          ),
+        ),
       ),
     ),
   )
@@ -1206,21 +1209,24 @@ pub fn entered_stocking_with_quests(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            [HeldCurrency(currency_type_id: 1, amount: credits)],
-            limited_action_set.rows(saved: limited_action_set.none()),
-            [],
-            [],
-            reward_tracks: [],
-            bind_point_id: 0,
-          )),
+          ForWorld(
+            CharacterLoaded(
+              character,
+              character_support.epoch(1),
+              None,
+              None,
+              list.append(world_entry_support.novice_items(character:), items),
+              [],
+              quests,
+              [HeldCurrency(currency_type_id: 1, amount: credits)],
+              limited_action_set.rows(saved: limited_action_set.none()),
+              [],
+              [],
+              reward_tracks: [],
+              bind_point_id: 0,
+              account_currencies: [],
+            ),
+          ),
         ),
       ),
     )
@@ -2553,24 +2559,27 @@ pub fn entered_with_dev_commands(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            None,
-            None,
-            list.append(world_entry_support.novice_items(character:), items),
-            [],
-            quests,
-            case credits {
-              0 -> []
-              _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
-            },
-            limited_action_set.rows(saved: limited_action_set.none()),
-            [],
-            [],
-            reward_tracks: [],
-            bind_point_id: 0,
-          )),
+          ForWorld(
+            CharacterLoaded(
+              character,
+              character_support.epoch(1),
+              None,
+              None,
+              list.append(world_entry_support.novice_items(character:), items),
+              [],
+              quests,
+              case credits {
+                0 -> []
+                _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
+              },
+              limited_action_set.rows(saved: limited_action_set.none()),
+              [],
+              [],
+              reward_tracks: [],
+              bind_point_id: 0,
+              account_currencies: [],
+            ),
+          ),
         ),
       ),
     )
@@ -4230,10 +4239,15 @@ pub fn item_change_saved(
 }
 
 /// The store's answer to the turn-in the step asked: saved as asked, each stack
-/// the turn-in placed made with its own guid.
+/// the turn-in placed made with its own guid and each account currency total the amount
+/// added (the account held none before).
 pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
-  let assert AskStore(store.Items(store.TurnInQuest(credits_after:, placed:, ..))) =
-    ask_request(taken)
+  let assert AskStore(store.Items(store.TurnInQuest(
+    credits_after:,
+    placed:,
+    account_currencies:,
+    ..,
+  ))) = ask_request(taken)
     as "the step asks the store for a turn-in"
   step.Answer(
     FromStore(
@@ -4266,6 +4280,12 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
               item_flags: 0,
               expires_at_unix_ms: None,
             ),
+          )
+        }),
+        account_currencies: list.map(account_currencies, fn(change) {
+          store.HeldAccountCurrency(
+            account_currency_type_id: change.account_currency_type_id,
+            amount: change.amount,
           )
         }),
       )),

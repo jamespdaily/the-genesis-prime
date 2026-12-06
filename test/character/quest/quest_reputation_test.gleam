@@ -83,7 +83,12 @@ fn after_saving(
       turn_in:,
       items: [],
       currencies: support.credits(total: scene.credits),
-      answer: store.TurnedIn(credits: scene.credits, made: []),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(
+        credits: scene.credits,
+        made: [],
+        account_currencies: [],
+      ),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"
@@ -345,8 +350,8 @@ pub fn turn_in_still_logs_the_other_left_out_reward_types_test() -> Nil {
     ),
     #("type 5, a new tradeskill", with_row(5, 1, 1), "a tradeskill reward"),
     #(
-      "type 7, an account currency",
-      with_row(7, 6, 100),
+      "type 7 of account currency 0, which has no AccountCurrencyType row",
+      with_row(7, 0, 100),
       "a reward of a currency but credits",
     ),
     #(
@@ -710,7 +715,11 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
       character_message.Answered(
         outcome: character_ask.Answered(
           answer: store.ForItems(
-            answer: store.TurnedIn(credits: credits_after, made: []),
+            answer: store.TurnedIn(
+              credits: credits_after,
+              made: [],
+              account_currencies: [],
+            ),
           ),
         ),
       ),

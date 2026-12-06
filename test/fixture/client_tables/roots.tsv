@@ -2441,3 +2441,5 @@ Creature2	59017	a creature the creature_set table gives set 58915 (server choice
 TargetGroup	2362	QuestObjective 7941 names this group, whose sub-groups hold set 23050	creature_set_load_test
 TargetGroup	9166	QuestObjective 17983 names this group, whose sub-groups hold set 60157	creature_set_load_test
 TargetGroup	9008	QuestObjective 18095 names this group, whose sub-groups hold set 58915	creature_set_load_test
+Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest2Reward type 7)	quest_account_currency_reward_test
+Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test

@@ -418,7 +418,13 @@ fn answered_turn_in_state(
     after_ms: 0,
     message: character_message.Answered(
       outcome: character_ask.Answered(
-        answer: ForItems(answer: TurnedIn(credits: credits_after, made:)),
+        answer: ForItems(
+          answer: TurnedIn(
+            credits: credits_after,
+            made:,
+            account_currencies: [],
+          ),
+        ),
       ),
     ),
   )

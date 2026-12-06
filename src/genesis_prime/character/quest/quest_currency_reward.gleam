@@ -48,40 +48,35 @@ pub fn rewarded(
   given given: List(Quest2Reward),
   held held: Currencies,
 ) -> Rewarded {
-  let #(kept, left_out) =
-    list.filter(given, fn(reward) {
-      quest_reward_kind.is_other_currency(quest_reward_kind.of_row(reward))
-    })
-    |> list.partition(fn(reward) {
-      result.is_ok(currency_type.get(
-        tables:,
-        id: CurrencyTypeId(reward.object_id),
-      ))
-    })
+  let #(sums, left_out) =
+    quest_reward_sum.kept_by_object(
+      given:,
+      is_kind: fn(reward) {
+        quest_reward_kind.is_other_currency(quest_reward_kind.of_row(reward))
+      },
+      has_row: fn(object_id) {
+        result.is_ok(currency_type.get(tables:, id: CurrencyTypeId(object_id)))
+      },
+    )
   Rewarded(
-    changes: list.map(kept, fn(reward) {
-      #(reward.object_id, reward.object_amount)
-    })
-      |> quest_reward_sum.by_object
-      |> list.filter_map(fn(sum) {
-        let held_amount =
-          currency.held(currencies: held, currency_type_id: sum.0)
-        let after =
-          currency.added(
+    changes: list.filter_map(sums, fn(sum) {
+      let held_amount = currency.held(currencies: held, currency_type_id: sum.0)
+      let after =
+        currency.added(
+          held: held_amount,
+          paid: sum.1,
+          cap: currency.cap(tables:, currency_type_id: sum.0),
+        )
+      case after == held_amount {
+        True -> Error(Nil)
+        False ->
+          Ok(store.CurrencyChange(
+            currency_type_id: sum.0,
             held: held_amount,
-            paid: sum.1,
-            cap: currency.cap(tables:, currency_type_id: sum.0),
-          )
-        case after == held_amount {
-          True -> Error(Nil)
-          False ->
-            Ok(store.CurrencyChange(
-              currency_type_id: sum.0,
-              held: held_amount,
-              after:,
-            ))
-        }
-      }),
-    left_out: list.map(left_out, fn(reward) { reward.object_id }),
+            after:,
+          ))
+      }
+    }),
+    left_out:,
   )
 }
