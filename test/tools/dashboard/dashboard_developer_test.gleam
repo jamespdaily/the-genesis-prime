@@ -101,7 +101,12 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
     Reading(
       ..fresh(),
       server: Fresh(
-        Server(state:, revision: Some("9d2015a0"), address: Some("192.168.1.5")),
+        Server(
+          state:,
+          revision: Some("9d2015a0"),
+          address: Some("192.168.1.5"),
+          ready: False,
+        ),
         at,
       ),
     )
@@ -114,6 +119,7 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
           state: host_reading.ContainerMissing,
           revision: None,
           address: None,
+          ready: False,
         ),
         at,
       ),
@@ -574,6 +580,72 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
   })
   assert list.length(string.split(without_tree, "<div class=\"fact")) == 2
     as "no tree gives one line"
+}
+
+/// The Developer page for the first read of a state script that printed the healthy lines
+/// with `changes`: the text goes through `host_reading`, as the poller's read does.
+fn first_read_html(changes: List(support.Change)) -> String {
+  let assert Some(reading) =
+    host_reading.after_read(
+      previous: None,
+      outcome: support.good_run(changes),
+      now_ms: 1000,
+    )
+    as "a first read gives a reading"
+  html_of(reading)
+}
+
+pub fn the_server_reads_as_starting_from_its_container_running_until_the_ready_line_is_read_test() -> Nil {
+  use <- owned_test.run(5000)
+  let reasons = "podman exited with status 125: Error: no such container"
+  // Each row: the lines the state script printed for the server, the words the Server fact
+  // must hold and must not hold, and its role (a role of "" is a fact with no reading).
+  let rows = [
+    #(
+      "the container runs and the ready line is not read yet",
+      [support.Set("server_ready", "no")],
+      ["starting", "9d2015a0", "192.168.1.5"],
+      ["running"],
+      "role-warn",
+    ),
+    #(
+      "the container runs and the ready line is read",
+      [support.Set("server_ready", "yes")],
+      ["running", "9d2015a0", "192.168.1.5"],
+      ["starting"],
+      "role-ok",
+    ),
+    #(
+      "the log could not be read: neither word is guessed",
+      [
+        support.Set("server_ready", "unreadable"),
+        support.Set("server_ready_reason", reasons),
+      ],
+      ["No reading: " <> reasons],
+      ["starting", "running"],
+      "",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, changes, words, absent, role) = row
+    let found = fact(first_read_html(changes), "Server")
+    list.each(words, fn(word) {
+      assert string.contains(found, word)
+        as { name <> ": the Server fact lacks " <> word <> " in " <> found }
+    })
+    list.each(absent, fn(word) {
+      assert !string.contains(found, word)
+        as { name <> ": the Server fact holds " <> word <> " in " <> found }
+    })
+    case role {
+      "" -> Nil
+      _ -> {
+        assert string.contains(found, role)
+          as { name <> ": the role is not " <> role <> " in " <> found }
+        Nil
+      }
+    }
+  })
 }
 
 pub fn a_stale_or_unread_health_report_says_its_age_and_why_and_no_reading_yet_says_so_test() -> Nil {

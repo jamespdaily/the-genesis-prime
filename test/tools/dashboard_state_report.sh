@@ -5,6 +5,7 @@
 printf '%s\n' \
   machine=up \
   server=running \
+  server_ready=yes \
   server_revision=9d2015a0 \
   server_address=192.168.1.5 \
   database=running \
