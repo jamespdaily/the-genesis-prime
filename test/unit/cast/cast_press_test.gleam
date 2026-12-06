@@ -145,6 +145,7 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
             world_difficulty: 0,
             in_duel: False,
             healthy_gaming_state: 0,
+            tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
           ),
         )
       let assert Ok(resolution) =
@@ -211,6 +212,7 @@ fn level_10_esper(
         world_difficulty: 0,
         in_duel: False,
         healthy_gaming_state: 0,
+        tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
       ),
     )
   let assert Ok(index) =

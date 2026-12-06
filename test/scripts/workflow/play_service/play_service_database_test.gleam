@@ -4,11 +4,11 @@
 //// rule that a stopped database is started again unless the service is held, and the rule
 //// of `start.sh` that the database is up before the server starts.
 
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
-import simplifile
 import tools/owned_test
 
 const server = support.server_container
@@ -87,13 +87,9 @@ pub fn database_sh_stop_writes_the_hold_first_then_stops_the_database_with_the_s
         <> ": a call came outside the updater's lock: "
         <> string.inspect(locked)
       }
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { row.name <> ": the updater's lock was left" }
   })
-}
-
-fn update_lock_stands(scene: Scene) -> Bool {
-  simplifile.is_directory(support.update_lock_path(scene)) == Ok(True)
 }
 
 /// A row of a refusal: how it is asked, what the containers and locks are, whether the
@@ -236,9 +232,37 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
     // A refusal changes nothing: the hold stands as it did.
     assert support.is_held(scene) == row.held_before
       as { row.name <> ": the hold is as it was" }
-    assert update_lock_stands(scene) == row.lock_stands
+    assert support.update_lock_stands(scene) == row.lock_stands
       as { row.name <> ": the updater's lock is as it should be" }
   })
+}
+
+/// A lock lent by an environment value alone is not lent: the value names the live owner of
+/// the updater's lock, but the owner is not this script's parent, so the script refuses and
+/// leaves the other run's lock as it was, and nothing is stopped.
+pub fn database_sh_stop_refuses_a_lent_lock_whose_owner_is_not_its_parent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  plant_status(scene, server, "exited")
+  plant_status(scene, database, "running")
+  support.plant(scene:, key: support.stop(database), answer: support.quiet)
+  // The test VM is alive and is not the parent of a script it runs.
+  let owner = support.os_pid()
+  assert owner != support.caller_pid() as "the VM is the scripts' parent"
+  support.plant_update_lock(scene:, owner: Some(owner))
+  let before = support.snapshot(path: support.update_lock_path(scene))
+  let ran =
+    support.run_script_with(scene:, script:, arguments: ["stop"], extra: [
+      #("GENESIS_PLAY_POLL_SECONDS", "0"),
+      #("GENESIS_PLAY_LOCK_OWNER", int.to_string(owner)),
+    ])
+  assert ran.status != 0 as { "it ended well: " <> ran.output }
+  assert string.contains(ran.output, "an update or another stop runs")
+    as { "it says " <> ran.output }
+  assert stops(scene) == [] as string.join(support.calls(scene), "; ")
+  assert !support.is_held(scene) as "it wrote the hold"
+  assert support.snapshot(path: support.update_lock_path(scene)) == before
+    as "the other run's lock changed"
 }
 
 /// A database that podman cannot stop (it ends with a status): the script says so with the
@@ -276,7 +300,7 @@ pub fn database_sh_stop_that_podman_cannot_finish_says_so_and_leaves_the_hold_as
       as { name <> ": " <> string.join(support.calls(scene), "; ") }
     assert support.is_held(scene) == held_before
       as { name <> ": the hold is as it was" }
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { name <> ": the updater's lock was left" }
   })
 }
