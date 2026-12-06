@@ -49,6 +49,7 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -827,6 +828,15 @@ fn name_of(action action: quest_plan.Action) -> String {
           <> creatures_named(list.map(ways, fn(way) { way.creature }))
           <> slot(at),
       )
+    quest_plan.UseTool(quest_id:, slot: at, spell4_id:, creatures:, ..) ->
+      quest(
+        quest_id,
+        "press tool "
+          <> int.to_string(spell4_id)
+          <> " at one of "
+          <> creatures_named(creatures)
+          <> slot(at),
+      )
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -877,6 +887,8 @@ fn carry_out(
     quest_plan.Press(creature:, cast_ms:, ..) ->
       press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
     quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
+    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, ..) ->
+      use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -961,6 +973,7 @@ fn judged(
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
         | quest_plan.PressOneOf(..)
+        | quest_plan.UseTool(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
@@ -1345,6 +1358,18 @@ fn move(bot: Bot, to to: Point) -> Bot {
   settle(Bot(..bot, at: to, clock: bot.clock + 100))
 }
 
+/// The distance, between the bot's place and the unit's, at which the bot presses a
+/// tool's button: close (`use_distance`) for a spell with no minimum range, else midway
+/// between the spell's minimum and maximum so the margin on each side takes both hit
+/// radii (the server measures the edge-to-edge gap, `activate.range_of`). The unit's
+/// radius is not known to the bot; the test beside `UseTool` holds every shipped row to it.
+pub fn tool_distance(limits limits: Limits) -> Float {
+  case limits.min >. 0.0 {
+    True -> { limits.min +. limits.max } /. 2.0
+    False -> use_distance
+  }
+}
+
 /// Moves to where a unit at `at` is within reach of use.
 fn approach(bot bot: Bot, at at: Point) -> Bot {
   move(bot, to: #(at.0 +. use_distance, at.1, at.2))
@@ -1667,6 +1692,51 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   let #(went, have) =
     quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
   Ok(took(bot:, frames: went.frames, have:))
+}
+
+/// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
+/// creatures (the client's 0x9d, with the unit's position), lets the cast time pass and reads
+/// what its go counts. A press the server refuses ends the path with its refusal.
+fn use_tool(
+  bot bot: Bot,
+  spell4_id spell4_id: Int,
+  creatures creatures: List(Int),
+  cast_ms cast_ms: Int,
+  limits limits: Limits,
+) -> Result(Bot, Halt) {
+  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
+  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
+  let client_cast_id = bot.cast_id
+  let #(answer, have) =
+    quest_bot.press_tool(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      client_cast_id:,
+      spell4_id:,
+      unit_id:,
+      at:,
+    )
+  let bot =
+    Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
+    |> spend(unit_id)
+  case press_answer(frames: answer.frames, client_cast_id:) {
+    PressConfirmed(..) -> {
+      bot.env.advance(cast_ms)
+      let #(went, have) =
+        quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
+      Ok(took(bot:, frames: went.frames, have:))
+    }
+    PressRefusedWith(results:) ->
+      Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
+    PressUnanswered ->
+      Error(Blocked(
+        bot:,
+        reason: "the press of tool spell "
+          <> int.to_string(spell4_id)
+          <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
+      ))
+  }
 }
 
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and

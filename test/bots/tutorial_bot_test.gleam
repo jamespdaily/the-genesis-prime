@@ -19,11 +19,13 @@
 import bots/bot_measure
 import bots/fight_plan
 import bots/game_client.{type Game}
+import bots/quest_bot
 import bots/quest_plan
 import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/choose_resurrection
@@ -828,6 +830,7 @@ fn stand_in_run(reads reads: List(List(Frame))) -> PeerRun {
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
         | quest_plan.PressOneOf(..)
+        | quest_plan.UseTool(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
@@ -3593,4 +3596,34 @@ pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pres
         as "3480 is set aside at slot 0 with the words of the stop that names the creature"
     },
   )
+}
+
+pub fn the_bots_tool_press_is_the_clients_0x9d_with_cast_id_spell_and_unit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `opcode.0x9d`: the client's cast id (32 bits), the Spell4 id (18), the unit id (32) and a
+  // position of three floats (32 bits each), packed by the widths of the client's reader
+  // (`message_support.packed`), here 1.0, 2.0 and -1.5 (0x3F800000, 0x40000000, 0xBFC00000).
+  let body =
+    quest_bot.tool_press_body(
+      client_cast_id: 7,
+      spell4_id: 28_447,
+      unit_id: 40,
+      at: #(1.0, 2.0, -1.5),
+    )
+  assert body
+    == message_support.packed([
+      #(32, 7),
+      #(18, 28_447),
+      #(32, 40),
+      #(32, 0x3F800000),
+      #(32, 0x40000000),
+      #(32, 0xBFC00000),
+    ])
+    as "opcode.0x9d {7, 28447, 40, 1.0, 2.0, -1.5} by the client's widths"
+  let assert Ok(press) = cast_objective_ability.decode(body)
+    as "the server's reader takes the bot's press"
+  assert press.client_cast_id == 7
+    && press.spell4_id == 28_447
+    && press.target_unit_id == 40
+    as "the cast id, the spell and the unit survive the codec"
 }

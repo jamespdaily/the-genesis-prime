@@ -21,6 +21,7 @@ import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{Refusal}
@@ -355,6 +356,15 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
       refused: 4_000_000,
       refused_because: "an objective the client lacks",
     ),
+    ObjectiveTable(
+      table: tool_objective.table,
+      size: 14,
+      members: [7367, 7224, 13_904],
+      not_a_member: 7515,
+      carried: fn(settings) { settings.script_rows.tools },
+      refused: 4_000_000,
+      refused_because: "an objective the client lacks",
+    ),
   ]
   list.each(tables, fn(row) {
     let database = database_support.new_database(on: database_support.shared())
@@ -415,6 +425,7 @@ pub fn the_load_puts_every_term_the_game_listener_reads_at_start_test() -> Nil {
   let _arrivals = objective_set.read(key:, table: arrival_objective.table)
   let _kills = objective_set.read(key:, table: kill_objective.table)
   let _clicks = objective_set.read(key:, table: click_objective.table)
+  let _tools = objective_set.read(key:, table: tool_objective.table)
   Nil
 }
 

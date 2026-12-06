@@ -3,7 +3,7 @@ dev/bots/frame_reader 2
 dev/bots/game_client 64
 dev/bots/item_bot 8
 dev/bots/login_client 16
-dev/bots/quest_bot 7
+dev/bots/quest_bot 1
 dev/bots/scripted_client 7
 dev/bots/sitting_bot 15
 dev/bots/sitting_bot/effects 4

@@ -1,0 +1,344 @@
+//// The tool_objective content table (read by `genesis_prime/root/content/objective_set`) and the
+//// load's check of its rows (`genesis_prime/character/quest/tool_objective`): the visible scripted
+//// objectives that ask the player to use a tool at the units of the objective's reward pane.
+//// Expected values come from these places.
+//// - `QuestObjective.type.5`: a type 5 objective is done only by the server's 0x361, and
+////   `0x140550c50` counts a unit of the objective's reward pane for an objective of any type, so
+////   a press of the tool's spell at a pane unit is the count.
+//// - A row must be a press the server can see done: a visible (flag 0x8 clear), required
+////   (flag 0x20 clear) type 5 objective that no creature links and no spell effect or item
+////   names, that no other script table holds, with a marker row, whose link is one spell
+////   (`genesis_prime/shared/quest/tool_link`), planned as one that takes a unit the press names
+////   (`shortcut_spell.Aimed`), and whose reward pane and the spell's cast group share a creature
+////   (the press is refused 89 at a unit outside the cast group).
+//// - The fixture's rows (`table_rows -- QuestObjective 7367 7722 9659 4849`, `Spell4 28447
+////   28479 29062`, `Spell4Base 14929 14961`, `TargetGroup 2049 6299 7595 12687`): 7367 (quest
+////   5041, type 5, flags 4, count 5, pane 2049) is linked to spell 28447 by its cast group 2049;
+////   7722 (quest 5257, flags 7, count 1, pane 7595 that lists Creature2 21646) is linked to
+////   spell 29062 alone, whose cast group 12687 lists the same creature; 9659 (quest 6296, type 12)
+////   is linked by Creature2 27768; 4849 (quest 3769) is named by Spell4Effects 89873.
+//// - Rows of the client's tables outside the fixture (`table_rows -- QuestObjective 7848 7562`):
+////   7848 (quest 5360, pane 7608) is the row whose spell can never count; 7562 (quest 5207,
+////   count 5) is named by a self-aimed spell and its pane shares no creature with the spell's
+////   cast group.
+////   8366 (quest 5594, pane 7684) has no row: its one pane creature, 39962, has flags bit 0 set
+////   and the spell 31056 has no cast group, so every press is refused 89.
+//// - A row of the migration is a `server_choice`.
+
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/tool_objective
+import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/root/content/objective_set
+import genesis_prime/unit/spell/shortcut_spell
+import gleam/int
+import gleam/list
+import gleam/result
+import gleam/set
+import gleam/string
+import support/client_tables
+import support/content_support
+import support/database_support
+import support/fixture_tables
+import support/planted_table.{type Cell, Integer, Text}
+import tools/owned_test
+import unitest
+
+/// The objectives the migration lists, in id order.
+const tool_ids = [
+  7224, 7225, 7367, 7722, 7854, 7961, 8855, 8920, 8965, 8966, 9690, 10_277,
+  13_777, 13_904,
+]
+
+/// What a row of the table does to the load.
+type Outcome {
+  Accepted
+  Refused(saying: String)
+}
+
+/// A row to check: the cells changed first (a table, a row id and the cells), the objective
+/// named, the objectives another script table holds, what the load does with it and why.
+type Case {
+  Case(
+    why: String,
+    edits: List(#(String, Int, List(#(String, Cell)))),
+    objective: Int,
+    elsewhere: List(Int),
+    outcome: Outcome,
+  )
+}
+
+/// The ids of every objective table the migrated database holds, read from a database of the
+/// test's own.
+fn migrated() -> #(String, objective_set.Rows) {
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    objective_set.rows(db: content_support.connect(database:))
+    as "the query ran"
+  #(database, rows)
+}
+
+/// What `select` makes of the ids, with the real plans of the tables' spells.
+fn selected(
+  ids ids: List(Int),
+  tables tables: table_store.Tables,
+  elsewhere elsewhere: List(Int),
+) -> Result(set.Set(Int), List(refusal.Refusal)) {
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  tool_objective.select(
+    ids:,
+    tables:,
+    elsewhere: set.from_list(elsewhere),
+    aimed: fn(spell4_id) {
+      shortcut_spell.aimed_or_why(shortcuts:, spell4_id:)
+      |> result.map_error(shortcut_spell.not_aimed_in_words)
+    },
+  )
+}
+
+pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> Nil {
+  use <- owned_test.run(300_000)
+  list.each(cases(), fn(row) {
+    use tables <- fixture_tables.changes(edits: row.edits)
+    let result =
+      selected(ids: [row.objective], tables:, elsewhere: row.elsewhere)
+    case row.outcome {
+      Accepted -> {
+        assert result == Ok(set.from_list([row.objective]))
+          as { row.why <> ": the load takes the row" }
+      }
+      Refused(saying:) -> {
+        let assert Error([refusal]) = result
+          as { row.why <> ": one refusal for the objective" }
+        assert refusal.row == RowId(row.objective)
+        assert string.contains(refusal.rule, saying)
+          as {
+            row.why
+            <> ": the rule says "
+            <> saying
+            <> "; it said "
+            <> refusal.rule
+          }
+      }
+    }
+  })
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Quest 5360's objective 7848 (pane 7608) is linked to spell 29581, whose cast group and
+  // the pane share no creature: no press at a pane unit could count. Quest 5207's objective
+  // 7562 is named by a spell cast at the caster and its pane lists no creature the press is
+  // let through at; the plan is asked only of a row no other rule refuses, so the reason is
+  // the pane's alone. Quest 5594's objective 8366 (spell 31056, cast group 0) has one pane
+  // creature, 39962, whose Creature2.flags bit 0 is set and whose activate spell is another:
+  // the client refuses every press at it (89), so the step could never count.
+  let expected = [
+    #(7848, "share no creature"),
+    #(7562, "share no creature"),
+    #(8366, "every creature listed has Creature2.flags bit 0 set"),
+  ]
+  list.each(expected, fn(row) {
+    let #(objective, saying) = row
+    let name = int.to_string(objective)
+    let assert Error([refusal]) =
+      selected(ids: [objective], tables:, elsewhere: [])
+      as { name <> " is refused" }
+    assert string.contains(refusal.rule, saying)
+      as {
+        name <> ": the rule says " <> saying <> "; it said " <> refusal.rule
+      }
+    assert !string.contains(refusal.rule, "holds no plan")
+      as { name <> ": a row another rule refuses is not blamed on the plan" }
+  })
+}
+
+fn cases() -> List(Case) {
+  let base =
+    Case(
+      why: "quest 5041's objective 7367 is the use of spell 28447 at the units of group 2049",
+      edits: [],
+      objective: 7367,
+      elsewhere: [],
+      outcome: Accepted,
+    )
+  [
+    base,
+    Case(
+      ..base,
+      why: "quest 5257's objective 7722: spell 29062 alone names the quest and its cast group 12687 lists Creature2 21646 of the pane 7595",
+      objective: 7722,
+    ),
+    Case(
+      ..base,
+      why: "a type 2 row is not a scripted objective",
+      edits: [#("QuestObjective", 7367, [#("type", Integer(2))])],
+      outcome: Refused("not 5 (a scripted objective)"),
+    ),
+    Case(
+      ..base,
+      why: "flag 0x8 hides it",
+      edits: [#("QuestObjective", 7367, [#("flags", Integer(4 + 8))])],
+      outcome: Refused("flag 0x8 hides it"),
+    ),
+    Case(
+      ..base,
+      why: "flag 0x20 makes it optional",
+      edits: [#("QuestObjective", 7367, [#("flags", Integer(4 + 0x20))])],
+      outcome: Refused("flag 0x20 makes it optional"),
+    ),
+    Case(
+      ..base,
+      why: "no marker row, so no creature can stand at it",
+      edits: [
+        #("QuestObjective", 7367, [#("worldLocationsIdIndicator00", Integer(0))]),
+      ],
+      outcome: Refused(
+        "none of its worldLocationsIdIndicator markers names a WorldLocation2 row",
+      ),
+    ),
+    Case(
+      ..base,
+      why: "Creature2 27768 links objective 9659, made a type 5 row with the pane of 7367",
+      edits: [
+        #("QuestObjective", 9659, [
+          #("type", Integer(5)),
+          #("flags", Integer(0)),
+          #("targetGroupIdRewardPane", Integer(2049)),
+        ]),
+      ],
+      objective: 9659,
+      outcome: Refused("a creature links it"),
+    ),
+    Case(
+      ..base,
+      why: "Spell4Effects 89873 names objective 4849, given the pane of 7367",
+      edits: [
+        #("QuestObjective", 4849, [#("targetGroupIdRewardPane", Integer(2049))]),
+      ],
+      objective: 4849,
+      outcome: Refused("a spell effect or an item names it"),
+    ),
+    Case(
+      ..base,
+      why: "an arrival, kill, click or held row of the same objective would finish it a second way",
+      elsewhere: [7367],
+      outcome: Refused("another script table holds it"),
+    ),
+    Case(
+      ..base,
+      why: "spell 28479 has the cast group 2049 too: two spells match the pane equally",
+      edits: [
+        #("Spell4Base", 14_961, [#("targetGroupIdCastGroup", Integer(2049))]),
+      ],
+      outcome: Refused(
+        "more than one spell has the reward pane as its cast group",
+      ),
+    ),
+    Case(
+      ..base,
+      why: "neither spell that named quest 5041 does now",
+      edits: [
+        #("Spell4", 28_447, [
+          #("description", Text("A spell that names no quest")),
+        ]),
+        #("Spell4", 28_479, [
+          #("description", Text("A spell that names no quest")),
+        ]),
+      ],
+      outcome: Refused("no spell's description names the quest"),
+    ),
+    Case(
+      ..base,
+      why: "two spells name quest 5041 and neither cast group is the pane 6299",
+      edits: [
+        #("QuestObjective", 7367, [#("targetGroupIdRewardPane", Integer(6299))]),
+      ],
+      outcome: Refused("none has the reward pane as its cast group"),
+    ),
+    Case(
+      ..base,
+      why: "spell 28447 is made a spell cast at the caster (target mechanic 2, target type 0)",
+      edits: [
+        #("Spell4Base", 14_929, [#("spell4TargetMechanicId", Integer(2))]),
+      ],
+      outcome: Refused(
+        "spell 28447 is not one a press can aim at a unit: it is aimed at the caster",
+      ),
+    ),
+    Case(
+      ..base,
+      why: "spell 28447's Spell4TargetMechanics row is not in the tables, so its plan cannot be built",
+      edits: [
+        #("Spell4Base", 14_929, [
+          #("spell4TargetMechanicId", Integer(4_000_000)),
+        ]),
+      ],
+      outcome: Refused(
+        "spell 28447 is not one a press can aim at a unit: its plan is not built: its Spell4TargetMechanics row is not in the tables",
+      ),
+    ),
+    Case(
+      ..base,
+      why: "the pane 2049 lists no creature of the cast group 12687 of spell 29062",
+      edits: [
+        #("QuestObjective", 7722, [#("targetGroupIdRewardPane", Integer(2049))]),
+      ],
+      objective: 7722,
+      outcome: Refused("share no creature"),
+    ),
+    Case(
+      ..base,
+      why: "pane 0 names no unit",
+      edits: [
+        #("QuestObjective", 7367, [#("targetGroupIdRewardPane", Integer(0))]),
+      ],
+      outcome: Refused("has no reward pane"),
+    ),
+    Case(
+      ..base,
+      why: "the QuestObjective table has no row 4000000",
+      objective: 4_000_000,
+      outcome: Refused("QuestObjective table has no row"),
+    ),
+  ]
+}
+
+pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.guard(client_tables.present())
+  let #(_, rows) = migrated()
+  let ids =
+    objective_set.ids(rows:, table: tool_objective.table)
+    |> list.sort(int.compare)
+  assert ids == tool_ids as "the table holds the 14 rows of migration 0067"
+  let elsewhere =
+    list.flat_map(
+      [
+        arrival_objective.table,
+        kill_objective.table,
+        click_objective.table,
+        held_objective.table,
+      ],
+      fn(table) { objective_set.ids(rows:, table:) },
+    )
+  assert selected(ids:, tables: client_tables.shared(), elsewhere:)
+    == Ok(set.from_list(ids))
+    as "each row is a visible, required, marked script that no creature links, no spell effect or item names and no other table holds, with one aimed spell its pane can be pressed at, over the client's own rows"
+}
+
+pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(database, rows) = migrated()
+  assert objective_set.ids(rows:, table: tool_objective.table)
+    |> list.sort(int.compare)
+    == tool_ids
+    as "migration 0067 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",
+    )
+    == 14
+    as "each row is the server's choice"
+}

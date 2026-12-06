@@ -490,7 +490,7 @@ Quest2	3244	quest whose one objective 4242 is a type 5 objective	cast_activate_u
 Creature2	53445	a creature with both link columns: questAnim 9110 index 5 and prerequisiteIdAnimState 29873, a type 36 condition on quest 9110's objective 5	cast_activate_test
 Quest2	9110	quest whose objective 5 (18164, type 5, flags 3) is the questAnim link of Creature2 53445 and the one Prerequisite 29873 reads	cast_activate_test
 Creature2	19277	a creature whose prerequisiteIdAnimState 7341 reaches the type 5 objective 15980 of quest 4975 only through the nested Prerequisite 7340	objective_test
-Quest2	4975	quest whose objective 0 (15980) is type 5 with count 3, named by Prerequisite 7340	objective_test
+Quest2	4975	quest whose objective 0 (15980) is type 5 with count 3, named by Prerequisite 7340	tool_link_test, objective_test, tool_objective_test
 Quest2	7540	quest whose two objectives are type 24, naming quests 6305 and 6306	objective_test
 Quest2	6305	quest named by a type 24 objective	objective_test
 Quest2	6306	quest named by a type 24 objective	objective_test
@@ -523,7 +523,7 @@ Quest2	9161	quest whose objective 18165 is a type 11 cast of Spell4 70503, castM
 Quest2	6674	quest whose objective 10349 is a type 11 cast of Spell4 34448 with a caster cast prerequisite	cast_shortcut_test
 Quest2	4832	quest whose objective 6761 is a type 11 cast of Spell4 30173, a targeted spell	cast_shortcut_test
 Spell4	40471	cast objective spell of quest 7618	objective_test, game_connection_objective_cast_test
-Spell4	25306	cast objective spell of quest 3915, self-aimed, cast time 2000	cast_shortcut_test, objective_test
+Spell4	25306	cast objective spell of quest 3915, self-aimed, cast time 2000	cast_shortcut_test, objective_test, tool_link_test
 Spell4	25287	cast objective spell of quest 3955	objective_test
 Spell4	33300	cast objective spell of quest 6372	objective_test
 Spell4	70503	cast objective spell of castMethod 5 (quest 9161)	cast_shortcut_test
@@ -693,7 +693,7 @@ Spell4	30485	cast objective spell of row 1913, targeted, no cast group, range 0 
 Spell4	36050	cast objective spell of row 12624, range 5 to 15, Spell4Conditions 15	cast_shortcut_test
 Spell4	38090	cast objective spell of row 13003, Spell4Conditions 16, cast group 4075	cast_shortcut_test
 Spell4	36212	cast objective spell of row 12612, Spell4Conditions 17, cast group 3829	cast_shortcut_test
-Spell4	27684	cast objective spell of row 7082, valid targets 10	cast_shortcut_test
+Spell4	27684	cast objective spell of row 7082, valid targets 10	tool_link_test, cast_shortcut_test, tool_objective_test
 Spell4	77268	cast objective spell of row 18770, mechanics flags 11, a TargetCast of type 15	cast_shortcut_test
 Spell4	77269	the Spell4 that Prerequisite 36053 of spell 77268 names	cast_shortcut_test
 Spell4	43164	cast objective spell of row 15363, a TargetCast of type 71	cast_shortcut_test
@@ -2478,3 +2478,57 @@ WorldLocation2	43044	marker of objective 16584 of quest 9164	content_load_test
 WorldLocation2	49376	marker of objective 18908 of quest 9875	content_load_test
 WorldLocation2	49378	marker of objective 18910 of quest 9875	content_load_test
 WorldLocation2	49377	marker of objective 18911 of quest 9875	content_load_test
+Quest2	5041	Control, Halt, Defeat: objective 7367 (flags 4, count 5, pane 2049, marker WorldLocation2 33227) is a use of tool spell 28447, whose cast group is 2049 (rule B); spell 28479 names the quest too	tool_link_test, tool_objective_test, objective_script_place_test, game_connection_objective_cast_test
+Spell4	28447	the tool spell of quest 5041: its description names the quest and its cast group 2049 is the objective pane	tool_link_test, tool_objective_test, game_connection_objective_cast_test
+Spell4	28479	the second spell whose description names quest 5041, its cast group not the pane	tool_link_test, tool_objective_test
+Quest2	5257	You Can Run: objective 7722 (index 1, flags 7, count 1, pane 7595) waits for 7721 and is a use of tool spell 29062 (rule A: cast group 12687 is not the pane)	tool_link_test, tool_objective_test
+Spell4	29062	the one spell whose description names quest 5257, its cast group 12687 not the pane 7595	tool_link_test, tool_objective_test
+Spell4	25450	the second spell naming quest 3915, whose first, 25306, is its type 11 objective spell	tool_link_test, tool_objective_test
+Creature2	19895	a creature of target group 2049, the pane and cast group of objective 7367	tool_objective_test, game_connection_objective_cast_test
+WorldLocation2	33227	marker of objective 7367 of quest 5041	tool_objective_test, objective_tool_script_test, objective_script_place_test, game_connection_objective_cast_test
+WorldLocation2	16042	marker of objective 7722 of quest 5257	tool_objective_test, objective_tool_script_test
+Quest2	5056	Obligatory Volunteers: objectives 7224 (pane 2022) and 7225 (pane 2014) are uses of tool spells 28353 and 28315 (rule B); spell 28305 names the quest too	content_load_test
+Spell4	28305	names quest 5056, its cast group 4288 neither pane of objectives 7224 and 7225	content_load_test
+Spell4	28315	the spell objective 7225 of quest 5056 is linked to, its cast group 2014 the pane (rule B)	content_load_test
+Spell4	28353	the spell objective 7224 of quest 5056 is linked to, its cast group 2022 the pane (rule B)	content_load_test
+WorldLocation2	14842	marker of objectives 7224 and 7225 of quest 5056	content_load_test
+Quest2	5367	Finding Frozen Fuzzies: objective 7854 (pane 2354) is a use of tool spell 29633 (rule B); spell 28262 names the quest too	content_load_test
+Spell4	28262	names quest 5367, its cast group 0 not the pane 2354	content_load_test
+Spell4	29633	the spell objective 7854 of quest 5367 is linked to, its cast group 2354 the pane (rule B)	content_load_test
+WorldLocation2	16342	marker of objective 7854 of quest 5367	content_load_test
+Quest2	5395	Nanite Negation: objective 7961 (pane 2373) is a use of tool spell 29724 (rule B)	content_load_test
+Spell4	29724	the spell objective 7961 of quest 5395 is linked to, its cast group 2373 the pane (rule B)	content_load_test
+WorldLocation2	26765	marker of objective 7961 of quest 5395	content_load_test
+Quest2	6332	Disable the Detonators: objective 9690 (pane 3123) is a use of tool spell 32748 (rule B)	content_load_test
+Spell4	32748	the spell objective 9690 of quest 6332 is linked to, its cast group 3123 the pane (rule B)	content_load_test
+WorldLocation2	21456	marker of objective 9690 of quest 6332	content_load_test
+Quest2	5881	Conservation Efforts: objectives 8855, 8965 and 8966 (panes 3956, 3957, 3958) are uses of tool spell 31721 (rule A: cast group 2783 is none of the panes)	content_load_test
+Spell4	31721	the one spell whose description names quest 5881, its cast group 2783 none of the panes 3956, 3957 and 3958	content_load_test
+WorldLocation2	19419	marker of objectives 8855 and 8965 of quest 5881	content_load_test
+WorldLocation2	19648	marker of objective 8966 of quest 5881	content_load_test
+Quest2	5924	A Shocking Solution: objective 8920 (pane 4121) is a use of tool spell 31756 (rule A: cast group 2797 is not the pane)	content_load_test
+Spell4	31756	the one spell whose description names quest 5924, its cast group 2797 not the pane 4121	content_load_test
+WorldLocation2	19647	marker of objective 8920 of quest 5924	content_load_test
+Quest2	6616	Scaring the Scavengers: objective 10277 (pane 6544) is a use of tool spell 34275 (rule A: cast group 0), a spell cast group 0 lets through a creature whose flags bit 0 is clear	content_load_test
+Spell4	34275	the one spell whose description names quest 6616, its cast group 0	content_load_test
+WorldLocation2	23609	marker of objective 10277 of quest 6616	content_load_test
+Creature2	30146	a creature of pane 6544 of objective 10277, flags bit 0 clear, so a spell with no cast group can be pressed at it	content_load_test
+Quest2	7411	Burn the Brides: objective 13777 (pane 5720) is a use of tool spell 39937 (rule A: cast group 4496 is not the pane)	content_load_test
+Spell4	39937	the one spell whose description names quest 7411, its cast group 4496 not the pane 5720	content_load_test
+WorldLocation2	28823	marker of objective 13777 of quest 7411	content_load_test
+Quest2	5489	Tear Gas: objective 13904 (pane 4607) is a use of tool spell 40527 (rule A: cast group 0)	content_load_test
+Spell4	40527	the one spell whose description names quest 5489, its cast group 0	content_load_test
+WorldLocation2	40906	marker of objective 13904 of quest 5489	content_load_test
+Creature2	23097	a creature of pane 4607 of objective 13904, flags bit 0 clear, so a spell with no cast group can be pressed at it	content_load_test
+Creature2	19949	the creature of pane 2022 of objective 7224, in its cast group 2022 too	content_load_test
+Creature2	19892	the creature of pane 2014 of objective 7225, in its cast group 2014 too	content_load_test
+Creature2	22764	the first creature of pane 2354 of objective 7854, in its cast group 2354 too	content_load_test
+Creature2	22456	the first creature of pane 2373 of objective 7961, in its cast group 2373 too	content_load_test
+Creature2	27456	the first creature of pane 3123 of objective 9690, in its cast group 3123 too	content_load_test
+Creature2	21646	the creature of pane 7595 of objective 7722, in its cast group 12687 too	content_load_test
+Creature2	26101	the first creature of pane 3956 of objective 8855, in its cast group 2783 too	content_load_test
+Creature2	26103	the creature of pane 3957 of objective 8965, in its cast group 2783 too	content_load_test
+Creature2	26100	the creature of pane 3958 of objective 8966, in its cast group 2783 too	content_load_test
+Creature2	26073	the creature of pane 4121 of objective 8920, in its cast group 2797 too	content_load_test
+Creature2	35917	the first creature of pane 5720 of objective 13777, in its cast group 4496 too	content_load_test
+Quest2	5044	the quest Prerequisite 6692 of quest 5041 asks completed (type 6)	game_connection_objective_cast_test

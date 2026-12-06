@@ -9,8 +9,9 @@ import bots/quest_plan.{
   Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
   GatedByPrerequisite, Grant, LinkOnly, NeverOffered, NoChecklistWay,
   NoCollectSource, NoCreatureInGroup, NoGiver, NoNextQuest, NoReceiver,
-  NoReceiverStands, NoTerminal, Pass, Press, PressOneOf, Project, ReadAgain,
-  Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseUnit, Visit, Way,
+  NoReceiverStands, NoTerminal, NoToolUnit, Pass, Press, PressOneOf, Project,
+  ReadAgain, Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
+  UseUnit, Visit, Way,
 }
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
@@ -314,6 +315,7 @@ fn string_of(action action: Action) -> String {
     | UseUnit(..)
     | Press(..)
     | PressOneOf(..)
+    | UseTool(..)
     | Project(..)
     | Slay(..) -> "a slot's action"
     DestroyTurret(..)
@@ -382,6 +384,36 @@ pub fn a_kill_count_is_asked_one_kill_at_a_time_until_needed_test() -> Nil {
     )
     == Press(10_518, 1, 73_463, 2000)
     as "5 of 5 moves on"
+}
+
+pub fn a_tool_slot_with_no_pane_unit_the_bot_can_name_is_a_stop_not_a_wait_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest 5041's objective 7367 is a row of the tool table whose reward pane is TargetGroup
+  // 2049; with the group's seven creatures cleared it lists none, so no unit can be named.
+  use tables <- fixture_tables.changed(table: "TargetGroup", id: 2049, with: [
+    #("data0", Integer(0)),
+    #("data1", Integer(0)),
+    #("data2", Integer(0)),
+    #("data3", Integer(0)),
+    #("data4", Integer(0)),
+    #("data5", Integer(0)),
+    #("data6", Integer(0)),
+  ])
+  let action =
+    quest_plan.next(
+      sources: quest_plan_support.sources_over(tables:),
+      log: quest_plan_support.heard(
+        frames: quest_plan_support.holding(quest: 5041, credits: []),
+      ),
+    )
+  assert action == Stop(NoToolUnit(quest_id: 5041, slot: 0))
+    as "a tool row whose pane lists no creature is a stop that names its quest and slot, and not the wait of a stand-in"
+  assert string.contains(
+    quest_plan.describe(reason: NoToolUnit(quest_id: 5041, slot: 0)),
+    "quest 5041 slot 0",
+  )
+    as "the reason says which slot it is"
 }
 
 pub fn a_partial_checklist_visits_the_first_place_whose_bit_is_unset_in_the_directions_order_test() -> Nil {
@@ -808,6 +840,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
       Ok(#(creature, cast_ms))
     Accept(..)
     | PressOneOf(..)
+    | UseTool(..)
     | Visit(..)
     | Talk(..)
     | UseUnit(..)

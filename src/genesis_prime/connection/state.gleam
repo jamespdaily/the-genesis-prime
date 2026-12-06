@@ -137,9 +137,10 @@ pub type Settings {
     /// (genesis_prime/root/content/objective_set, table `arrival_objective`): the settle completes
     /// one when the player stands at a marker (genesis_prime/character/quest/objective `script_of`).
     arrival_objectives: Set(Int),
-    /// The scripted objectives whose real rule is a kill or a click, from the content load
-    /// (genesis_prime/root/content/objective_set, tables `kill_objective` and `click_objective`): a
-    /// kill or an activation of a creature of the objective's reward pane counts for one
+    /// The scripted objectives whose real rule is a kill, a click or a press of a tool, from the
+    /// content load (genesis_prime/root/content/objective_set, tables `kill_objective`,
+    /// `click_objective` and `tool_objective`): a kill or an activation of a creature of the
+    /// objective's reward pane counts for one, and so does a press of the tool's spell at one
     /// (genesis_prime/character/quest/objective `counts`).
     script_rows: objective.ScriptRows,
   )
