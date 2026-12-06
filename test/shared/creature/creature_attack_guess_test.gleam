@@ -1046,6 +1046,13 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   // 30233 holds a Sword_1Hand whose Item2Type slot is 43 (1017). 11710 and 12722 hold nothing
   // and share look group 28300 with 12487 and 12537, which hold the claws' pair in the stored
   // retail rows; 11071 shares group 23899 with 12518 (claws) and 25977 (the punch).
+  // 11061 is a quest giver, which takes no part in combat with no attack row; its three quest
+  // columns are set to 0 here so it stays the creature that reaches the look-share reason.
+  use tables <- fixture_tables.changed(table: "Creature2", id: 11_061, with: [
+    #("questIdGiven00", Integer(0)),
+    #("questIdReceive00", Integer(0)),
+    #("questIdReceive01", Integer(0)),
+  ])
   let spawns = [
     #(27_669, 248),
     #(27_669, 248),
@@ -1069,7 +1076,7 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   let derived =
     creature_attack_guess.plan(
       names: dict.new(),
-      tables: fixture_tables.shared(),
+      tables:,
       kill_named: set.new(),
       named: set.new(),
       summoned: set.new(),

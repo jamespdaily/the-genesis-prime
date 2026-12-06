@@ -1,17 +1,19 @@
 //// Which creatures take part in combat. A creature the client draws as a lying body is no
-//// target of a player's area and fights no one; one a player cannot target that has no attack
-//// row of its own fights no one either, though an area may still pick it. A kill objective
-//// that names a creature keeps it in both. The load asks it once for each shared combat
-//// (`spawn`), and the answers are `creature_combat.Combat.area_pickable` and
-//// `creature_combat.Combat.fights`.
+//// target of a player's area and fights no one; one a player cannot target, or that gives or
+//// receives a quest, and has no attack row of its own fights no one either, though an area may
+//// still pick it. A kill objective that names a creature keeps it in both. The load asks it
+//// once for each shared combat (`spawn`), and the answers are
+//// `creature_combat.Combat.area_pickable` and `creature_combat.Combat.fights`.
 ////
 //// ```
 //// the tables' kill objectives,
 //// and the accepted kill table ─▶ kill_named    ─▶ the creature ids they name
 //// Creature2 row, that set     ─▶ area_pickable ─▶ False: no area picks it (shown)
 //// Creature2 row, that set,
-//// and whether the kinds hold
-//// a row of its own for it     ─▶ fights        ─▶ False: aggroes no one (map ring), no strike or approach
+//// whether the kinds hold
+//// a row of its own for it,
+//// and whether it gives or
+//// receives a quest            ─▶ fights        ─▶ False: aggroes no one (map ring), no strike or approach
 ////                                                        starts a fight (creature_fight)
 //// ```
 ////
@@ -27,6 +29,13 @@
 ////   the default row 0 is no creature's own) such a creature fights no one: a server choice.
 ////   The area picks of a player's spell stay as the lying-body rule has them, so a spell whose
 ////   target group names such a creature still reaches it.
+//// - A creature that gives or receives a quest (a Creature2 column questIdGiven00 to 24 or
+////   questIdReceive00 to 24 that is not 0) and has no attack row of its own fights no one
+////   either, as the client holds no attack for any creature (approved 2026-12-06: a quest giver
+////   never starts a fight on sight). Its faction is the client's whatever it holds, so a
+////   giver Hostile to a player faction (Commander Durek, Creature2 11061, Hostile to the
+////   Dominion) stays Hostile and attackable to it and the client reads that for a click.
+////   A giver with an attack row of its own, or one a kill objective names, keeps fighting.
 //// - A creature a kill objective names keeps fighting and stays pickable. Which creatures an
 ////   objective names is the mapping the objective's creatures are placed by
 ////   (`target_group.kill_targets`, `target_group.placed_creatures`): the creature of a type 2
@@ -100,23 +109,26 @@ pub fn untargetable(creature creature: Creature2) -> Bool {
 
 /// Whether the creature of the Creature2 row takes part in combat. A creature a kill objective
 /// names does (`kill_named`). Any other does not when the client draws it as a lying body, or
-/// when its flags have bit 0 (a player cannot target it) and it has no attack row of its own
-/// (`has_attack_row`, `creature_kind.has_row`): the client holds no attack for a creature, so
-/// only a retail record gives one. A creature that never strikes (`no_strike`: a prop, Jabbit
-/// or Splorg that `creature_attack_guess` judged no guess and no retail page gives an attack)
-/// does not, whether or not a kill objective names it, so it starts no fight; a player may
-/// still attack and kill it, which the area pick and the strike's own checks decide.
+/// when it has no attack row of its own (`has_attack_row`, `creature_kind.has_row`) and either
+/// its flags have bit 0 (a player cannot target it) or it gives or receives a quest
+/// (`gives_or_receives_quest`, `creature_quest.gives_or_receives_quest`): the client holds no
+/// attack for a creature, so only a retail record gives one. A creature that never strikes
+/// (`no_strike`: a prop, Jabbit or Splorg that `creature_attack_guess` judged no guess and no
+/// retail page gives an attack) does not, whether or not a kill objective names it, so it
+/// starts no fight; a player may still attack and kill it, which the area pick and the
+/// strike's own checks decide.
 pub fn fights(
   kill_named kill_named: Set(Int),
   has_attack_row has_attack_row: Bool,
   no_strike no_strike: Bool,
-  gives_or_receives_quest _gives_or_receives_quest: Bool,
+  gives_or_receives_quest gives_or_receives_quest: Bool,
   creature creature: Creature2,
 ) -> Bool {
-  let untargetable_and_unarmed = untargetable(creature:) && !has_attack_row
+  let unarmed_bystander =
+    !has_attack_row && { untargetable(creature:) || gives_or_receives_quest }
   !no_strike
   && area_pickable(kill_named:, creature:)
-  && { set.contains(kill_named, creature.id) || !untargetable_and_unarmed }
+  && { set.contains(kill_named, creature.id) || !unarmed_bystander }
 }
 
 /// The faction "Friendly To All": Friendly to both player factions, so the client refuses a
@@ -231,6 +243,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creatures that cannot be attacked and strike",
       missing: "a creature whose Creature2 flags have bit 0 and that has no attack row of its own (kind, auto-attack or special) never aggroes, approaches, strikes or casts, since the client holds no creature attack and a player cannot target it. The retail record (database genesis_929r) gives a row to such creatures that are hostile to a player and spawned in the world database; the coverage run counts them, with those a kill objective names, which fight whatever the rows (unless a prop, Jabbit or Splorg, which never strikes), and the test over them lists them by Creature2 id; in a database without the retail rows the others strike no one. A hazard, mine or security beam with no retail row has no known strike: its source is an open question",
+    ),
+    gap.Entry(
+      area: "Creatures that give or receive a quest and strike",
+      missing: "a creature that gives or receives a quest, has no attack row of its own (kind, auto-attack or special) and is not named by a kill objective never aggroes, approaches, strikes or casts, whatever its faction: an approved server choice (2026-12-06), since the client holds no creature attack. A quest giver with an attack row of its own (the retail record's) keeps fighting",
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
