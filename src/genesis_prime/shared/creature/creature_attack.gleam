@@ -42,6 +42,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -266,7 +267,9 @@ pub fn evaluated(
 }
 
 /// The first reason the spell is not one the creature's fight can cast as a special, or
-/// `Ok(Nil)`: the attack rule evaluates it (`evaluated`); it names no target conditions; the
+/// `Ok(Nil)`: the attack rule evaluates it (`evaluated`); its target conditions row, if it names
+/// one, masks no state (`crowd_control.mask_of`: a row that masks nothing refuses no target, and
+/// a row the table lacks is refused by its id); the
 /// plan reads it, and a channel is one the round can carry (`channel_carried`); its damage rows
 /// name at least one go; it
 /// holds rows of damage (8) and NpcExecutionDelay (35) alone; its area and the hit shapes of
@@ -284,11 +287,24 @@ pub fn special_checked(
     |> result.replace_error(NoSpellRow(spell4_id:)),
   )
   use Nil <- result.try(evaluated(tables:, spell4_id:))
-  use Nil <- result.try(case row.spell4_cc_conditions_id_target {
-    0 -> Ok(Nil)
-    conditions_id ->
-      Error(TargetStatesNotRead(spell4_id:, conditions_id:, mask: 0))
-  })
+  use Nil <- result.try(
+    case
+      crowd_control.mask_of(tables:, id: row.spell4_cc_conditions_id_target)
+    {
+      Error(Nil) ->
+        Error(NoTargetConditionsRow(
+          spell4_id:,
+          conditions_id: row.spell4_cc_conditions_id_target,
+        ))
+      Ok(0) -> Ok(Nil)
+      Ok(mask) ->
+        Error(TargetStatesNotRead(
+          spell4_id:,
+          conditions_id: row.spell4_cc_conditions_id_target,
+          mask:,
+        ))
+    },
+  )
   use spell <- result.try(
     spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),

@@ -30,7 +30,9 @@
 ////   type other than 8 (damage) and 35 (NpcExecutionDelay), no damage phase, a phase flag
 ////   naming no go, an empty or non-increasing go schedule, a delay row the plan leaves out
 ////   (aimed at another unit, or with no duration) or one that names a go other than the
-////   cast's last, a target condition (`spell4CCConditionsIdTarget`) other than 0, a delay row
+////   cast's last, a target conditions row (`spell4CCConditionsIdTarget`) that masks a state
+////   (`creature_attack.TargetStatesNotRead`; a row that masks nothing refuses no target and
+////   loads) or that the client's table lacks, a delay row
 ////   behind a prerequisite, and any caster prerequisite the attack rule refuses. A bad row is
 ////   refused, never left out silently.
 //// - **A cast strikes at each go its damage rows name**: with those rows' blows, inside the hit
