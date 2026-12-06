@@ -382,7 +382,7 @@ pub fn pairs() -> List(Pair) {
       selectors: [".tabs a[aria-current=\"page\"]"],
     ),
     text("--data", "--surface", [".role-data .state"]),
-    text("--ok", "--surface", [".role-ok .state"]),
+    text("--ok", "--surface", [".role-ok .state", ".status.role-ok"]),
     text("--warn", "--surface", [".role-warn .state", ".status.role-warn"]),
     text("--bad", "--surface", [".role-bad .state", ".status.role-bad"]),
     text("--ok", "--log-ground", [".line.role-ok"]),

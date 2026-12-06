@@ -14,16 +14,51 @@ import gleam/option.{type Option, None, Some}
 import tools/dashboard/dashboard_reading_support as support
 import tools/dashboard/history.{type History, History, Sample, Segment}
 import tools/dashboard/host_reading.{
-  type Reading, type Section, Database, Fresh, LiveLockGone, MachineDown,
-  MachineUp, Never, Reading, Server, Stale, UpdateLockGone, UpdateLockRun,
-  Updater,
+  type Reading, type Section, Database, Fresh, LiveLockGone, MachineUp, Never,
+  Reading, Server, Stale, UpdateLockGone, UpdateLockRun, Updater,
 }
 import tools/dashboard/monitor_status.{Down, NeedsALook, Up, Verdict}
+import tools/dashboard/script
 import tools/owned_test
 
 /// Everything healthy, read at 10 s.
 fn healthy() -> Reading {
   support.fresh(10_000)
+}
+
+/// The reading the poller builds when a healthy read at 10 s is followed by a
+/// read at 40 s whose machine does not answer: the script prints no server,
+/// database or connection line, so those three keep their old values as stale
+/// (`host_reading.after_read`, not values written by hand).
+fn after_the_machine_went_down() -> Reading {
+  let read = fn(previous: Option(Reading), changes: List(support.Change), at) {
+    host_reading.after_read(
+      previous:,
+      outcome: host_reading.Ran(
+        Ok(script.Finished(
+          output: support.text(support.changed(changes)),
+          status: 0,
+        )),
+      ),
+      now_ms: at,
+    )
+  }
+  let assert Some(first) = read(None, [], 10_000)
+  let assert Some(down) =
+    read(
+      Some(first),
+      [
+        support.Set("machine", "down"),
+        support.Drop("server"),
+        support.Drop("server_revision"),
+        support.Drop("server_address"),
+        support.Drop("database"),
+        support.Drop("database_ready"),
+        support.Drop("game_connections"),
+      ],
+      40_000,
+    )
+  down
 }
 
 /// The store restarted once and the writers not at all: the shortest tree with
@@ -135,20 +170,19 @@ pub fn the_status_word_and_each_problem_follow_the_table_test() -> Nil {
   let rows = [
     Row("nothing wrong is Up", healthy(), Up, []),
     // D1: the machine does not answer. Its facts below it are unknown, so the
-    // server and the database are not listed.
+    // server, the connections and the database are not listed, whatever the
+    // last good read held and however long ago it was.
     Row(
-      "D1 the machine does not answer, and hides D2 and D3",
-      Reading(
-        ..healthy(),
-        machine: Fresh(MachineDown, 10_000),
-        server: Fresh(server_in(host_reading.ContainerMissing), 10_000),
-        database: Fresh(
-          database_in(host_reading.ContainerMissing, False),
-          10_000,
-        ),
-      ),
+      "D1 the machine does not answer, and hides D2, D3, the unread rows and the stale health",
+      after_the_machine_went_down(),
       Down,
-      ["The Podman machine does not answer."],
+      [
+        "The Podman machine does not answer.",
+        // The fixture's log counts, held in the history from the first read: they
+        // are what the server logged before, not a read the machine failed.
+        "1 error or worse log line in the last 1 min.",
+        "3 warning log lines in the last 1 min.",
+      ],
     ),
     // D2: the play server is not running, in the words of each state.
     Row(

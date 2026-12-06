@@ -111,7 +111,7 @@ pub fn view(reading reading: Reading) -> Element(message) {
         width: client_width,
         name: "WildStar client",
         lines: case address(reading) {
-          Some(address) -> [address]
+          Some(address) -> ["connects to", address]
           None -> []
         },
       ),

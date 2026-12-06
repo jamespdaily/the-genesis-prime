@@ -129,10 +129,10 @@ pub fn the_picture_names_each_part_and_link_by_class_dash_and_words_test() -> Ni
     ),
     // The client: no state, only the address the server hands out.
     Row(
-      "the client box is labelled and shows the address beside it",
+      "the client box is labelled and says it connects to the address",
       with_3_connections(),
       "part client",
-      [">WildStar client<", ">192.168.1.5<"],
+      [">WildStar client<", ">connects to<", ">192.168.1.5<"],
       ["role-"],
     ),
     Row(

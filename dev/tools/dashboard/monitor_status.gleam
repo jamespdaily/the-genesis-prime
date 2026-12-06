@@ -100,7 +100,18 @@ fn known(section: Section(a)) -> Option(a) {
   }
 }
 
+/// Whether the machine's last read says it does not answer. The container lines
+/// of such a report are left out, so the server, the connections and the database
+/// are unknown while it holds, whatever they were before.
+fn machine_down(reading: Reading) -> Bool {
+  case known(reading.machine) {
+    Some(MachineDown) -> True
+    Some(MachineUp) | None -> False
+  }
+}
+
 fn server_runs(reading: Reading) -> Bool {
+  use <- bool.guard(when: machine_down(reading), return: False)
   case known(reading.server) {
     Some(Server(state: ContainerRunning, ..)) -> True
     Some(Server(..)) | None -> False
@@ -110,9 +121,9 @@ fn server_runs(reading: Reading) -> Bool {
 // DOWN ------------------------------------------------------------------------
 
 fn down_problems(reading: Reading) -> List(String) {
-  case known(reading.machine) {
-    Some(MachineDown) -> ["The Podman machine does not answer."]
-    Some(MachineUp) | None ->
+  case machine_down(reading) {
+    True -> ["The Podman machine does not answer."]
+    False ->
       list.append(server_not_running(reading), database_not_running(reading))
   }
 }
@@ -166,6 +177,7 @@ fn database_not_running(reading: Reading) -> List(String) {
 // NEEDS A LOOK ----------------------------------------------------------------
 
 fn database_not_ready(reading: Reading) -> List(String) {
+  use <- bool.guard(when: machine_down(reading), return: [])
   case known(reading.database) {
     Some(host_reading.Database(state: ContainerRunning, ready: False)) -> [
       "The play database runs but does not accept a connection.",
@@ -194,13 +206,26 @@ fn health_missing_or_still(reading: Reading) -> List(String) {
 
 /// One sentence for each of the five facts that could not be read: its last
 /// read failed, or it has never been read. A health report never read is the
-/// sentence of `health_missing_or_still`, not this one.
+/// sentence of `health_missing_or_still`, not this one. While the machine does
+/// not answer the three container facts are not read on purpose, so they get no
+/// sentence: the Down sentence says why.
 fn unreadable_facts(reading: Reading) -> List(String) {
+  let container_facts = case machine_down(reading) {
+    True -> []
+    False ->
+      list.flatten([
+        unreadable("The play server", reading.server, never_counts: True),
+        unreadable(
+          "The game connections",
+          reading.connections,
+          never_counts: True,
+        ),
+        unreadable("The play database", reading.database, never_counts: True),
+      ])
+  }
   list.flatten([
     unreadable("The Podman machine", reading.machine, never_counts: True),
-    unreadable("The play server", reading.server, never_counts: True),
-    unreadable("The game connections", reading.connections, never_counts: True),
-    unreadable("The play database", reading.database, never_counts: True),
+    container_facts,
     unreadable("The health report", reading.health, never_counts: False),
   ])
 }

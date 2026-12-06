@@ -950,10 +950,10 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
       ringed(step(2000, gives(first), fresh(first, 0)), [1]),
       ringed(step(4000, empty_file(), fresh(first, 0)), [1]),
       ringed(step(6000, gives(second), fresh(second, 6000)), [1, 2]),
-      ringed(
-        step(8000, exited_one(), failed(second, exited_one_reason, 6000)),
-        [1, 2],
-      ),
+      ringed(step(8000, exited_one(), failed(second, exited_one_reason, 6000)), [
+        1,
+        2,
+      ]),
       Step(
         at: 9000,
         outcome: Waiting,

@@ -134,19 +134,21 @@ fn charts_card(reading: Reading) -> Element(Message) {
   html.div([attribute.class("card")], [
     html.div([attribute.class("label")], [html.text("Last hour")]),
     html.p([attribute.class("empty")], [
-      html.text(case history.samples(reading.history) {
-        [oldest, ..] ->
-          "The charts began "
-          <> fact_view.duration_words(reading.composed_ms - oldest.at_ms)
-          <> " ago."
-        [] -> "The charts have no sample yet."
-      }),
+      html.text(
+        case history.window(reading.history, now_ms: reading.composed_ms) {
+          [history.Segment(samples: [oldest, ..], ..), ..] ->
+            "The charts began "
+            <> fact_view.duration_words(reading.composed_ms - oldest.at_ms)
+            <> " ago."
+          _ -> "The charts have no sample yet."
+        },
+      ),
     ]),
     load_chart.busy(history: reading.history, now_ms: reading.composed_ms),
     load_chart.size(history: reading.history, now_ms: reading.composed_ms),
     html.p([attribute.class("empty")], [
       html.text(
-        "The charts record only while an Overview or Developer tab is open; a gap in a line means no tab was open.",
+        "The charts record only while an Overview or Developer tab is open. A break in a line means no tab was open, the server or its sampler restarted, or no new report came for 15 s.",
       ),
     ]),
   ])

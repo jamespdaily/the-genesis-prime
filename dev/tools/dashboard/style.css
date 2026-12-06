@@ -205,6 +205,9 @@ h2 {
 .status {
   margin: 8px 0 0;
 }
+.status.role-ok {
+  color: var(--ok);
+}
 .status.role-warn {
   color: var(--warn);
 }

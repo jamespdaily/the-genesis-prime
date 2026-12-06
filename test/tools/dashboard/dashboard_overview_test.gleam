@@ -212,7 +212,7 @@ pub fn the_overview_shows_the_word_the_problems_the_game_connections_and_when_th
       "the page says the charts record only while a tab is open",
       Some(healthy),
       [
-        "The charts record only while an Overview or Developer tab is open; a gap in a line means no tab was open.",
+        "The charts record only while an Overview or Developer tab is open. A break in a line means no tab was open, the server or its sampler restarted, or no new report came for 15 s.",
       ],
       [],
     ),
