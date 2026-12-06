@@ -63,9 +63,9 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
   }
 }
 
-/// The Overview's content: the one word, the problems behind it, the two facts
-/// that tell most at a glance, the picture and the charts; or the words that
-/// there is no reading yet.
+/// The Overview's content: the one word, the problems behind it, the facts that
+/// tell most at a glance, the picture and the charts; or the words that there is
+/// no reading yet.
 pub fn view(model: Model) -> Element(Message) {
   html.section([], [
     html.h2([], [html.text("Overview")]),
@@ -84,8 +84,9 @@ pub fn view(model: Model) -> Element(Message) {
   ])
 }
 
-/// The status word with the problems behind it, then the uptime and the game
-/// connections. A problem that a supervisor restarted flashes.
+/// The status word with the problems behind it, then the uptime, the players in
+/// the world and the game connections. A problem that a supervisor restarted
+/// flashes.
 fn status_card(reading: Reading) -> Element(Message) {
   let verdict = monitor_status.judge(reading:)
   html.div([attribute.class("card")], [
@@ -119,6 +120,7 @@ fn status_card(reading: Reading) -> Element(Message) {
       }
     },
     fact_view.uptime(reading),
+    fact_view.players(reading),
     fact_view.connections(
       reading,
       "Game connections",

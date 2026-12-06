@@ -5,6 +5,7 @@
 
 import genesis_prime/platform/health/report as health_report
 import genesis_prime/platform/health/tree
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -112,14 +113,31 @@ pub fn connections(
   })
 }
 
-/// The players in the world, a fact of the health report.
-pub fn players(reading _reading: Reading) -> Element(message) {
-  element.none()
+/// The players in the world, a fact of the health report: the units supervisor's count of active
+/// children, one unit for each player's stay, as of the sampler's last tick.
+pub fn players(reading reading: Reading) -> Element(message) {
+  report_fact(reading, "Players in the world", players_shown)
 }
 
-/// What the players fact says of a report.
-pub fn players_shown(report _report: health_report.Report) -> Shown {
-  Shown("", RoleIdle, None)
+/// What the players fact says of a report: the units supervisor's count in the data role, or why
+/// there is none, in the idle role: `not counted` when the supervisor gave no answer at that tick (a
+/// zero would say there is no player), `not listed` when the report holds no tree or no units row.
+///
+/// Gaps: a player is counted from the start of its unit until the unit ends, so a player who has
+/// asked to camp (0xBF) is counted until the client's 0xC0 ends the stay
+/// (`unit/player/camp.gleam`), as a player in the world is. The count is the one of the sampler's
+/// last tick (`period_ms: 5000`, `genesis_prime.gleam`), up to 5 s old, and the fact shows stale
+/// after 15 s with no change in the report. A bot is a unit like a player, and nothing here tells
+/// them apart.
+pub fn players_shown(report report: health_report.Report) -> Shown {
+  let detail =
+    Some("Player units alive in the play server, counted every 5 seconds.")
+  case option.map(report.tree, dict.get(_, tree.Units)) {
+    Some(Ok(Some(counted))) ->
+      Shown(int.to_string(counted.active), RoleData, detail)
+    Some(Ok(None)) -> Shown("not counted", RoleIdle, detail)
+    Some(Error(Nil)) | None -> Shown("not listed", RoleIdle, detail)
+  }
 }
 
 fn shown(
