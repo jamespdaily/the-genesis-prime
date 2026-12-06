@@ -110,6 +110,17 @@ pub fn in_range_at(
   )
 }
 
+/// The first whole millisecond from `from_ms` and before `until_ms` at which `holds` is true; None when there is none.
+pub fn first_ms_where(
+  from_ms from_ms: Int,
+  until_ms until_ms: Int,
+  holds holds: fn(Int) -> Bool,
+) -> Option(Int) {
+  use <- bool.guard(from_ms >= until_ms, None)
+  use <- bool.guard(holds(from_ms), Some(from_ms))
+  first_ms_where(from_ms: from_ms + 1, until_ms:, holds:)
+}
+
 /// The expected entry by the scan: the first whole millisecond from `from_ms` and before `until_ms` at which the
 /// route is in range and was not the millisecond before (the first millisecond of the route has none before it).
 pub fn scan(
@@ -119,25 +130,11 @@ pub fn scan(
   target target: Vector,
   range range: Float,
 ) -> Option(Int) {
-  scan_from(route:, at_ms: int.max(0, from_ms), until_ms:, target:, range:)
-}
-
-fn scan_from(
-  route route: Route,
-  at_ms at_ms: Int,
-  until_ms until_ms: Int,
-  target target: Vector,
-  range range: Float,
-) -> Option(Int) {
-  use <- bool.guard(at_ms >= until_ms, None)
-  case
+  first_ms_where(from_ms: int.max(0, from_ms), until_ms:, holds: fn(at_ms) {
     at_ms > 0
     && in_range_at(route:, at_ms:, target:, range:)
     && !in_range_at(route:, at_ms: at_ms - 1, target:, range:)
-  {
-    True -> Some(at_ms)
-    False -> scan_from(route:, at_ms: at_ms + 1, until_ms:, target:, range:)
-  }
+  })
 }
 
 /// The place the route's clock has brought the walker to at monotonic time `at_ms`: the drawn place at the elapsed
@@ -161,14 +158,38 @@ pub fn walker(
 
 /// Whether the walker's own clock wraps between monotonic times `before_ms` and `at_ms`, so its place may jump there
 /// and nowhere else: a one-way route when `cycles_at` changes, a loop (modes 2 and 5) when a whole position from 1 up
-/// lies in the closed span of its raw positions, a back-and-forth route never.
+/// lies in the closed span of its raw positions (mode 2 holds q 1.0 at p = 1.0 and wraps just after it; from p = 2 on
+/// both loops wrap on the whole position), a back-and-forth route never.
 pub fn wraps_between(
-  route _route: Route,
-  base_ms _base_ms: Int,
-  before_ms _before_ms: Int,
-  at_ms _at_ms: Int,
+  route route: Route,
+  base_ms base_ms: Int,
+  before_ms before_ms: Int,
+  at_ms at_ms: Int,
 ) -> Bool {
-  panic as "wraps_between is not built yet"
+  let position = fn(ms) {
+    creature_route.raw_position(
+      route:,
+      elapsed_ms: creature_route_phase.elapsed_ms(
+        route:,
+        base_ms:,
+        cycles: 0,
+        now_ms: ms,
+      ),
+    )
+  }
+  case creature_route.mode_of(route:).course {
+    creature_route.OnceForward
+    | creature_route.OnceBackward
+    | creature_route.OnceForwardUnflagged ->
+      creature_route_phase.cycles_at(route:, base_ms:, now_ms: before_ms)
+      != creature_route_phase.cycles_at(route:, base_ms:, now_ms: at_ms)
+    creature_route.LoopForward | creature_route.LoopBackward ->
+      float.floor(position(at_ms))
+      >=. float.max(1.0, float.ceiling(position(before_ms)))
+    creature_route.BackAndForth
+    | creature_route.BackAndForthFromEnd
+    | creature_route.BackAndForthPausedOnce -> False
+  }
 }
 
 /// A straight leg of 100 along x from the origin, no pause.

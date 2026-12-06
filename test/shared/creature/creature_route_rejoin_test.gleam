@@ -15,7 +15,6 @@ import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import genesis_prime/shared/creature/creature_route_phase.{Rejoin}
-import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -316,7 +315,8 @@ type Claim {
   NotThereByTheCatch
   /// The millisecond before, the runner had already got there.
   NotTheFirstMillisecond
-  /// The aimed place is this far from the walker's place the millisecond before, with no wrap of the walker's clock.
+  /// The aimed place is this far from the walker's place the millisecond before, more than a wrap of the walker's
+  /// clock (or none) allows.
   Jump(Float)
 }
 
@@ -346,6 +346,25 @@ fn start_of(drawn: Case, route: Route) -> Vector {
   #(here.0 +. drawn.away.0, here.1 +. drawn.away.1, here.2 +. drawn.away.2)
 }
 
+/// The most the walker's place may move between monotonic times `before_ms` and `at_ms`: 0.05 units and the `turn` of
+/// an offset, and where the walker's own clock wraps (`wraps_between`) also the distance from the first stop to the
+/// last. Never more at a turn of a back-and-forth walker.
+fn allowed_move(
+  route route: Route,
+  base_ms base_ms: Int,
+  before_ms before_ms: Int,
+  at_ms at_ms: Int,
+  stops stops: List(#(Vector, Float)),
+  turn turn: Float,
+) -> Float {
+  let assert [#(first, _), ..] = stops
+  let assert Ok(#(last, _)) = list.last(stops)
+  case notice.wraps_between(route:, base_ms:, before_ms:, at_ms:) {
+    True -> notice.spaced(first, last) +. 0.05 +. turn
+    False -> 0.05 +. turn
+  }
+}
+
 /// The claims a landing (`found`: the catch the rule gave, or a wrong one a test makes) breaks, none for a right
 /// landing.
 fn claims_of(
@@ -371,17 +390,19 @@ fn claims_of(
       // and has no neighbour to compare to (the places a millisecond apart are far apart, over 0.05).
       let before = int.max(drawn.now_ms, at_ms - 1)
       let jump = notice.spaced(walker_at(before), place)
-      let length = case creature_route_phase.pass_ms(route:) {
-        Some(pass) -> pass
-        None -> option.unwrap(creature_route.period_ms(route:), 1.0e12)
-      }
-      let passes = fn(ms) {
-        float.floor(int.to_float(int.max(0, ms - drawn.base_ms)) /. length)
-      }
       // The offset is drawn in the frame of the route's heading, so a turn (a corner of the spline, the turn of a
       // back-and-forth route) moves a spawn with an offset by at most twice the offset's length in one millisecond.
       let turn = 2.0 *. notice.spaced(origin, drawn.offset)
-      let jumps = jump >. 0.05 +. turn && passes(before) == passes(at_ms)
+      let allowed =
+        allowed_move(
+          route:,
+          base_ms: drawn.base_ms,
+          before_ms: before,
+          at_ms:,
+          stops: drawn.stops,
+          turn:,
+        )
+      let jumps = jump >. allowed
       [
         #(at_ms < drawn.now_ms, BeforeTheStart),
         #(place != walker_at(at_ms), NotTheWalkers),
@@ -664,66 +685,49 @@ pub fn a_loop_may_jump_only_where_its_position_crosses_a_whole_number_test() -> 
   })
 }
 
-/// The first millisecond from `at_ms` and before `until_ms` at which the walker's place moves over 0.05 units where its
-/// clock does not wrap, or over `length` + 0.05 where it does, with that millisecond and the move; None when there
-/// is none. `previous` is the place the millisecond before `at_ms`.
-fn first_unexcused_step(
-  route route: Route,
-  at_ms at_ms: Int,
-  until_ms until_ms: Int,
-  previous previous: Vector,
-  length length: Float,
-) -> Option(#(Int, Float)) {
-  use <- bool.guard(at_ms >= until_ms, None)
-  let place = notice.walker(route:, base_ms: 0, at_ms:)
-  let step = notice.spaced(previous, place)
-  let excused =
-    step <=. 0.05
-    || notice.wraps_between(route:, base_ms: 0, before_ms: at_ms - 1, at_ms:)
-    && step <=. length +. 0.05
-  use <- bool.guard(!excused, Some(#(at_ms, step)))
-  first_unexcused_step(
-    route:,
-    at_ms: at_ms + 1,
-    until_ms:,
-    previous: place,
-    length:,
-  )
-}
-
 pub fn the_walker_jumps_only_at_a_wrap_and_never_at_a_turn_with_no_wait_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(120_000)
   // The issue's route (two stops 18 units apart, no wait, straight, base 0): every millisecond of 60 s at modes 0 to 8
   // and speeds 2 to 12. A step over 0.05 units is allowed only where `wraps_between` says the walker's clock wraps,
   // and then by at most the first-to-last distance: so the back-and-forth modes 1, 4, 6, 7 and 8 never step over 0.05
   // (the measured scan: modes 0, 2, 3 and 5 jump 253, 253, 253 and 249 times, each at a wrap or a restart).
-  let last = #(8.0, 8.0, -14.0)
-  let length = notice.spaced(origin, last)
+  let stops = [#(origin, 0.0), #(#(8.0, 8.0, -14.0), 0.0)]
   list.each([0, 1, 2, 3, 4, 5, 6, 7, 8], fn(mode) {
     list.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], fn(speed) {
       let route =
         notice.route(
           curve: spline_kind.Straight,
-          stops: [#(origin, 0.0), #(last, 0.0)],
+          stops:,
           mode:,
           speed: int.to_float(speed),
           offset: origin,
         )
       let found =
-        first_unexcused_step(
-          route:,
-          at_ms: 1,
-          until_ms: 60_001,
-          previous: notice.walker(route:, base_ms: 0, at_ms: 0),
-          length:,
-        )
+        notice.first_ms_where(from_ms: 1, until_ms: 60_001, holds: fn(at_ms) {
+          let step =
+            notice.spaced(
+              notice.walker(route:, base_ms: 0, at_ms: at_ms - 1),
+              notice.walker(route:, base_ms: 0, at_ms:),
+            )
+          // The allowance is never under 0.05, so the walk of an ordinary millisecond skips its lookup.
+          step >. 0.05
+          && step
+          >. allowed_move(
+            route:,
+            base_ms: 0,
+            before_ms: at_ms - 1,
+            at_ms:,
+            stops:,
+            turn: 0.0,
+          )
+        })
       assert found == None
         as {
           "mode "
           <> int.to_string(mode)
           <> " at speed "
           <> int.to_string(speed)
-          <> " steps over 0.05 where it does not wrap, at ms and by: "
+          <> " steps over what its clock allows at ms: "
           <> string.inspect(found)
         }
     })
