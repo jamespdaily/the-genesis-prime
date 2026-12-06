@@ -6,7 +6,6 @@
 //// folder of the test's choice, with edits to its `update.sh` that stand for a
 //// commit that changed the updater.
 
-import filepath
 import gleam/list
 import gleam/result
 import gleam/string
@@ -45,14 +44,6 @@ fn remote_path(scene: Scene) -> String {
 fn read(path: String) -> String {
   let assert Ok(text) = simplifile.read(path) as { "readable: " <> path }
   text
-}
-
-fn write_executable(path: String, text: String) -> Nil {
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(filepath.directory_name(path))
-  let assert Ok(Nil) = simplifile.write(path, text)
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
-  Nil
 }
 
 fn replace_once(text: String, from: String, to: String) -> String {
@@ -187,7 +178,9 @@ pub fn push_commit(
 ) -> String {
   let work = scene.folder <> "/work"
   result.unwrap(simplifile.delete(work), Nil)
-  list.each(files, fn(file) { write_executable(work <> "/" <> file.0, file.1) })
+  list.each(files, fn(file) {
+    support.write_executable(work <> "/" <> file.0, file.1)
+  })
   git(work, ["init", "-q"])
   git(work, ["add", "-A"])
   git(work, ["commit", "-q", "-m", "c"])
@@ -216,7 +209,10 @@ pub fn prepare(
   support.plant_home_file(scene:, name: "terrain/terrain", text: "terrain\n")
   git(scene.folder, ["init", "-q", "--bare", remote_path(scene)])
   list.each(edited_scripts(installed_edits), fn(script) {
-    write_executable(installed_folder(scene) <> "/" <> script.0, script.1)
+    support.write_executable(
+      installed_folder(scene) <> "/" <> script.0,
+      script.1,
+    )
   })
   support.plant(scene:, key: support.info, answer: quiet)
   support.plant(scene:, key: "network.exists", answer: quiet)
