@@ -1,6 +1,7 @@
 -module(dashboard_support_ffi).
 -export([free_port/0, bound_addresses/1, accepts/1, open/2, close/1, suspend/1,
-         resume/1, kill/1, queued_calls/1, is_running/1]).
+         resume/1, kill/1, queued_calls/1, is_running/1, send_text/2,
+         read_text_frame/1, owner_of_os_pid/1, os_process_alive/1]).
 
 %% A loopback port the system chose: listens on port 0 and closes the socket
 %% again, so nothing listens on the port that is returned. The dashboard's
@@ -143,3 +144,79 @@ header(Line) ->
 close(Socket) ->
     _ = gen_tcp:close(Socket),
     nil.
+%% Sends one text frame as a browser does: masked, with the length in the form
+%% its size needs (RFC 6455, section 5.2).
+-spec send_text(port(), binary()) -> nil.
+send_text(Socket, Text) ->
+    Length = byte_size(Text),
+    Mask = crypto:strong_rand_bytes(4),
+    Header =
+        if
+            Length < 126 -> <<16#81, 1:1, Length:7>>;
+            Length < 65536 -> <<16#81, 1:1, 126:7, Length:16>>;
+            true -> <<16#81, 1:1, 127:7, Length:64>>
+        end,
+    ok = gen_tcp:send(Socket, [Header, Mask, masked(Text, Mask)]),
+    nil.
+
+masked(Payload, Mask) ->
+    Size = byte_size(Payload),
+    Key = binary:copy(Mask, (Size div 4) + 1),
+    crypto:exor(Payload, binary:part(Key, 0, Size)).
+
+%% Reads frames until a text frame is whole, or the server closed the
+%% connection (a close frame or the socket's end). Ping, pong and continuation
+%% frames are passed over: the dashboard sends none of them. A read waits for the
+%% server to write: it ends with the bytes, not with a time.
+-spec read_text_frame(port()) -> {text, binary()} | closed.
+read_text_frame(Socket) ->
+    try
+        next_frame(Socket)
+    catch
+        throw:closed -> closed
+    end.
+
+next_frame(Socket) ->
+    <<_Fin:1, _Reserved:3, Opcode:4, _Masked:1, Short:7>> = bytes(Socket, 2),
+    Length =
+        case Short of
+            126 -> <<Medium:16>> = bytes(Socket, 2), Medium;
+            127 -> <<Long:64>> = bytes(Socket, 8), Long;
+            _ -> Short
+        end,
+    Payload =
+        case Length of
+            0 -> <<>>;
+            _ -> bytes(Socket, Length)
+        end,
+    case Opcode of
+        1 -> {text, Payload};
+        8 -> closed;
+        _ -> next_frame(Socket)
+    end.
+
+bytes(Socket, Count) ->
+    case gen_tcp:recv(Socket, Count, infinity) of
+        {ok, Bytes} -> Bytes;
+        {error, _} -> throw(closed)
+    end.
+
+%% The process that owns the port that runs the operating-system process
+%% `OsPid`: the process that called `open_port` for it.
+-spec owner_of_os_pid(integer()) -> {ok, pid()} | {error, nil}.
+owner_of_os_pid(OsPid) ->
+    Owners = [
+        Owner
+     || Port <- erlang:ports(),
+        erlang:port_info(Port, os_pid) =:= {os_pid, OsPid},
+        {connected, Owner} <- [erlang:port_info(Port, connected)]
+    ],
+    case Owners of
+        [Owner | _] -> {ok, Owner};
+        [] -> {error, nil}
+    end.
+
+%% Whether the operating-system process is alive: `kill -0` sends no signal.
+-spec os_process_alive(integer()) -> boolean().
+os_process_alive(OsPid) ->
+    os:cmd("kill -0 " ++ integer_to_list(OsPid) ++ " 2>/dev/null && echo alive") =:= "alive\n".

@@ -13,6 +13,7 @@ import gleam/int
 import gleam/list
 import support/already_there
 import support/login_clock
+import tools/dashboard/dashboard_page_support
 import tools/dashboard/dashboard_reading_support as support
 import tools/dashboard/dashboard_timer_support as timers
 import tools/dashboard/history
@@ -29,25 +30,6 @@ import tools/owned_test
 
 /// An interval and a deadline that no test reaches.
 const day_ms = 86_400_000
-
-/// A page: a process of its own, since the poller monitors the process that
-/// owns a page's subject. It hands the test the subject and forwards what that
-/// subject is sent to `seen`.
-fn a_page(seen: Subject(item)) -> #(Pid, Subject(item)) {
-  let handed = process.new_subject()
-  let page =
-    process.spawn_unlinked(fn() {
-      let mine = process.new_subject()
-      process.send(handed, mine)
-      forward(from: mine, to: seen)
-    })
-  #(page, open_wait.received(from: handed, what: "the page's subject"))
-}
-
-fn forward(from from: Subject(item), to to: Subject(item)) -> Nil {
-  process.send(to, process.receive_forever(from))
-  forward(from:, to:)
-}
 
 /// How a fact is shown: fresh, stale and why, or never read.
 fn how(section: Section(a)) -> String {
@@ -110,7 +92,7 @@ pub fn the_poller_keeps_its_reading_and_history_when_the_last_page_leaves_and_ha
 
   // A page joins, a read answers at 10 s, and the page is handed the reading
   // with the one sample of the health report the read found.
-  let #(first, first_subject) = a_page(seen)
+  let #(first, first_subject) = dashboard_page_support.a_page(seen)
   read_poll.subscribe(poll: poller, subscriber: first_subject)
   let assert timers.Armed(..) =
     open_wait.received(from: events, what: "the timer the first page started")
@@ -136,7 +118,7 @@ pub fn the_poller_keeps_its_reading_and_history_when_the_last_page_leaves_and_ha
   // history, every fact read 10 s ago stale for want of a new reading, and the
   // health report, which goes stale only after 15 s of the same record, fresh.
   login_clock.set(clock, 20_000)
-  let #(second, second_subject) = a_page(seen)
+  let #(second, second_subject) = dashboard_page_support.a_page(seen)
   read_poll.subscribe(poll: poller, subscriber: second_subject)
   let joiner =
     open_wait.received(
@@ -222,7 +204,7 @@ fn joined(
   rig: Rig,
   poll: read_poll.Poll(Int, String),
 ) -> #(Pid, Subject(Int), read_poll.Poll(Int, String)) {
-  let #(page, subject) = a_page(rig.seen)
+  let #(page, subject) = dashboard_page_support.a_page(rig.seen)
   let #(poll, happened) = asked(rig, poll, subscribers.Join(subject))
   assert happened == read_poll.PageJoined(subscriber: subject)
     as "the page joined"

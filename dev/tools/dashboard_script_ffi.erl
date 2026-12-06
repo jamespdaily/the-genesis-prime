@@ -3,8 +3,9 @@
 %% or `{error, Failure}`. The port merges the script's standard error into its
 %% output. A script still running at the deadline gets SIGTERM, and SIGKILL if
 %% it has not ended `?end_wait_ms` later, and this returns once it has ended.
+%% `run_to_end` has no deadline and sends no signal.
 -module(dashboard_script_ffi).
--export([run/4, find_on_path/1]).
+-export([run/4, run_to_end/3, find_on_path/1]).
 
 -define(end_wait_ms, 2000).
 
@@ -15,6 +16,31 @@
     | {error, {not_started, binary(), binary()}}
     | {error, {deadline_reached, integer()}}.
 run(Path, Arguments, Environment, DeadlineMs) ->
+    case open(Path, Arguments, Environment) of
+        {ok, Port} ->
+            Deadline = erlang:monotonic_time(millisecond) + DeadlineMs,
+            collect(Port, Deadline, DeadlineMs, []);
+        {error, _} = Error ->
+            Error
+    end.
+
+%% Runs the script to its end: no deadline and no signal, however long it runs.
+-spec run_to_end(binary(), [binary()], [{binary(), binary()}]) ->
+    {ok, {finished, binary(), integer()}}
+    | {error, {not_found, binary()}}
+    | {error, {not_executable, binary()}}
+    | {error, {not_started, binary(), binary()}}.
+run_to_end(Path, Arguments, Environment) ->
+    case open(Path, Arguments, Environment) of
+        {ok, Port} ->
+            collect_to_end(Port, []);
+        {error, _} = Error ->
+            Error
+    end.
+
+%% Starts the script as the file it is, with the environment added to this VM's
+%% and the arguments handed over whole.
+open(Path, Arguments, Environment) ->
     Executable = unicode:characters_to_list(Path),
     Env = [
         {unicode:characters_to_list(Name), unicode:characters_to_list(Value)}
@@ -26,8 +52,7 @@ run(Path, Arguments, Environment, DeadlineMs) ->
     ],
     try open_port({spawn_executable, Executable}, Options) of
         Port ->
-            Deadline = erlang:monotonic_time(millisecond) + DeadlineMs,
-            collect(Port, Deadline, DeadlineMs, [])
+            {ok, Port}
     catch
         error:enoent ->
             {error, {not_found, Path}};
@@ -35,6 +60,14 @@ run(Path, Arguments, Environment, DeadlineMs) ->
             {error, {not_executable, Path}};
         error:Reason ->
             {error, {not_started, Path, iolist_to_binary(io_lib:format("~p", [Reason]))}}
+    end.
+
+collect_to_end(Port, Output) ->
+    receive
+        {Port, {data, Data}} ->
+            collect_to_end(Port, [Output, Data]);
+        {Port, {exit_status, Status}} ->
+            {ok, {finished, iolist_to_binary(Output), Status}}
     end.
 
 collect(Port, Deadline, DeadlineMs, Output) ->

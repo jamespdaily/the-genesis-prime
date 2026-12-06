@@ -178,8 +178,9 @@ pub type Outcome {
 }
 
 /// How long a read may run before the facts last read are shown stale: three
-/// of the poller's default 2 s intervals. A guess: a read takes 0.6 to 1.6 s.
-const stale_after_ms = 6000
+/// of the poller's default 2 s intervals. A guess: a read takes 0.6 to 1.6 s. The Controls
+/// page refuses an action on a fact this old (`control`).
+pub const stale_after_ms = 6000
 
 /// How long the health report may stay the same before it is shown stale: the
 /// server writes it every 5 s and the poller reads every 2 s, so the longest gap
@@ -607,17 +608,7 @@ fn exit_reason(output: BitArray, status: Int) -> String {
 }
 
 fn failure_reason(failure: script.Failure) -> String {
-  case failure {
-    script.DeadlineReached(deadline_ms:) ->
-      "the state script did not finish in "
-      <> int.to_string(deadline_ms / 1000)
-      <> " s"
-    script.NotFound(path:) -> "the state script is not found: " <> path
-    script.NotExecutable(path:) ->
-      "the state script is not executable: " <> path
-    script.NotStarted(path:, reason:) ->
-      "the state script did not start (" <> path <> "): " <> reason
-  }
+  script.describe_failure(failure:, script: "the state script")
 }
 
 /// The eight facts, each merged on its own, and the history: the one place a

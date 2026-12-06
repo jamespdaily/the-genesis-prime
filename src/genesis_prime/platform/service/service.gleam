@@ -183,6 +183,22 @@ pub fn temporary_factory(
   |> supervision.restart(supervision.Permanent)
 }
 
+/// A worker child of a supervisor that starts `builder`'s actor registered under
+/// `name`, given `shutdown_ms` to stop. A restarted worker holds the same name, so
+/// whoever reaches it by that name (`process.named_subject`) reaches the new one,
+/// where a subject from a start would be dead. The start's error passes to the
+/// supervisor unchanged. It stands once for the four dashboard processes that
+/// are reached by a name (the poller, the follower, the ground cache and the
+/// commander), which differ only in their builder and their shutdown time.
+pub fn named_worker(
+  builder builder: actor.Builder(state, message, return),
+  name name: Name(message),
+  shutdown_ms shutdown_ms: Int,
+) -> ChildSpecification(return) {
+  supervision.worker(fn() { actor.start(actor.named(builder, name)) })
+  |> supervision.timeout(shutdown_ms)
+}
+
 /// Why a child of a factory supervisor was not started.
 pub type StartChildError {
   /// No process holds the supervisor's name, or it ended while the call

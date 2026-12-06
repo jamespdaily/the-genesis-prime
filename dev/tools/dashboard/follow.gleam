@@ -35,6 +35,7 @@
 //// - The follower keeps no state a restart cannot rebuild: pages subscribe again
 ////   when their runtimes are rebuilt (the supervisor restarts both together).
 
+import genesis_prime/platform/service/service
 import gleam/bit_array
 import gleam/bool
 import gleam/erlang/process.{type Name, type Subject}
@@ -251,8 +252,7 @@ pub fn supervised(
   settings settings: Settings,
   name name: Name(Message),
 ) -> supervision.ChildSpecification(Subject(Message)) {
-  supervision.worker(fn() { actor.start(actor.named(builder(settings), name)) })
-  |> supervision.timeout(shutdown_ms)
+  service.named_worker(builder: builder(settings), name:, shutdown_ms:)
 }
 
 /// Subscribes a page: it is sent the newest lines at once, and an update each

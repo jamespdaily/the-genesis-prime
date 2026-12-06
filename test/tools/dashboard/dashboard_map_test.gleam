@@ -8,7 +8,6 @@
 
 import genesis_prime/root/content/terrain as content_terrain
 import gleam/erlang/process
-import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -17,6 +16,7 @@ import lustre/element
 import lustre/server_component
 import root/ask_support
 import simplifile
+import tools/dashboard/dashboard_page_support
 import tools/dashboard/ground_cache.{Figures}
 import tools/dashboard/ground_cache_support
 import tools/dashboard/ground_picture
@@ -24,7 +24,6 @@ import tools/dashboard/ground_zones.{type Zone, Zone, ZoneWorld}
 import tools/dashboard/map
 import tools/dashboard/png
 import tools/dashboard_support
-import tools/open_wait
 import tools/owned_test
 
 /// What a runtime of the page starts with, for a rule or a view that asks no
@@ -323,22 +322,5 @@ pub fn a_map_runtime_keeps_an_answer_the_cache_gives_the_moment_it_joins_test() 
   // The cache's figures are 897.2 at the highest: the page shows them once its
   // join is made, and an answer that came before the selector was merged would
   // never be shown, leaving the page waiting.
-  read_until(client, "897.2")
-}
-
-/// Reads what the runtime sends the client until a message holds `text`.
-fn read_until(
-  client: process.Subject(server_component.ClientMessage(map.Message)),
-  text: String,
-) -> Nil {
-  let message =
-    open_wait.received(
-      from: client,
-      what: "a message of the Map page's runtime holding " <> text,
-    )
-  let sent = json.to_string(server_component.client_message_to_json(message))
-  case string.contains(sent, text) {
-    True -> Nil
-    False -> read_until(client, text)
-  }
+  dashboard_page_support.read_until(client, "897.2")
 }

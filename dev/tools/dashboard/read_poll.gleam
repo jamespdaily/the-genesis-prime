@@ -23,6 +23,7 @@
 ////   page is subscribed by then, the next read starts at once; two reads never
 ////   run at once.
 
+import genesis_prime/platform/service/service
 import gleam/erlang/process.{type Name, type Subject}
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
@@ -229,10 +230,7 @@ pub fn supervised(
     actor.Next(state, Message(item, answer)),
   name name: Name(Message(item, answer)),
 ) -> supervision.ChildSpecification(Subject(Message(item, answer))) {
-  supervision.worker(fn() {
-    actor.start(actor.named(builder(initial, handle), name))
-  })
-  |> supervision.timeout(shutdown_ms)
+  service.named_worker(builder: builder(initial, handle), name:, shutdown_ms:)
 }
 
 fn builder(
