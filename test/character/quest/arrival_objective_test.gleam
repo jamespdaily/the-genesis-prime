@@ -283,7 +283,10 @@ pub fn no_arrival_row_marker_holds_a_spawn_of_its_quests_giver_test() -> Nil {
   assert list.length(rows) == 79
     as "each of the 79 rows is listed by one quest, and the load gives each a marker row"
   let givers = givers_by_quest(tables:)
-  let spawned = spawns_by_creature(collect.stored_by_the_world_database())
+  let spawned =
+    list.group(collect.stored_by_the_world_database(), fn(row) {
+      row.creature_id
+    })
   // A spawn inside the marker would complete the row at accept, as the stand-in does today
   // (`0x140485fa0`: horizontal distance within the radius, height within the limit).
   let inside =
@@ -336,10 +339,6 @@ fn givers_by_quest(tables tables: table_store.Tables) -> Dict(Int, Set(Int)) {
       }
     })
   })
-}
-
-fn spawns_by_creature(stored: List(Row)) -> Dict(Int, List(Row)) {
-  list.group(stored, fn(row) { row.creature_id })
 }
 
 /// Whether a stored spawn stands at a marker of the objective, in the marker's world.
