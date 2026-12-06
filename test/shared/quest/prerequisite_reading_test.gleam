@@ -61,10 +61,9 @@ pub fn a_decoded_type_reads_test() -> Nil {
 
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  // 44: a TargetGroup membership test.
   // 61, 67 and 117: the client's read of the player's path mission count, path mission
   // completion and public event (2026-12-05) settled each; the server holds none.
-  [44, 61, 67, 117]
+  [61, 67, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

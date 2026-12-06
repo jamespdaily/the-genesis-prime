@@ -24,6 +24,8 @@
 //// - Types 1, 2, 3 and 52: level, race, class and path (`Prerequisite.prerequisiteTypeId.1`).
 //// - Type 26: the player is in the zone or one above it (`Prerequisite.prerequisiteTypeId.26`).
 //// - Types 38 and 39: who the first unit is (`Prerequisite.prerequisiteTypeId.38`, `.39`).
+//// - Type 44: the first unit is in the TargetGroup the value names, by its Creature2 id and
+////   current faction (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`, `0x1403b4a20`).
 //// - Types 243 and 47 never pass (`Prerequisite.prerequisiteTypeId.243`, `.47`, `0x140001ba0`).
 //// - Type 214: the ability book holds the Spell4Base (`Prerequisite.prerequisiteTypeId.214`).
 //// - Types 13, 14 and 246: the checker holds the Item2 (`Prerequisite.prerequisiteTypeId.13`).
@@ -41,10 +43,12 @@
 //// - The first unit is the subject, the second the caster (`of_struck`, `of_creature`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{
   type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
-  type Spell4Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+  type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+  UnitRaceId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -269,6 +273,10 @@ type Condition {
   /// Type 38: the first unit's Creature2 id against the value
   /// (`Prerequisite.prerequisiteTypeId.38`, `0x14049ecc0`).
   IsCreature(comparison: Comparison, value: Int)
+  /// Type 44: whether the first unit is in the TargetGroup the value names, as the tree
+  /// `load` read once (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`, `0x1403b4a20`). The
+  /// objectId is not read, and a value of 0 is `NeverMet`.
+  InTargetGroup(comparison: Comparison, tree: target_group.Tree)
   /// Type 214: whether the checker's ability book holds the Spell4Base
   /// (`Prerequisite.prerequisiteTypeId.214`, `0x14049d680`).
   SpellKnown(comparison: Comparison, spell4_base_id: Int)
@@ -1030,6 +1038,7 @@ pub fn live_cast_of(
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
+    | InTargetGroup(..)
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -1113,6 +1122,8 @@ fn condition_read(
       |> result.map(fn(row) {
         HeldTradeskillTier(relation: relation_of(code: comparison), row:)
       })
+    44 ->
+      Ok(target_group_condition(comparison:, value:, groups: lookups.groups))
     6 | 68 | 43 | 94 | 22 | 23 | 33 | 34 | 35 | 36 ->
       quest_named(object_id:, quests: lookups.quests)
       |> result.map(fn(quest) {
@@ -1120,6 +1131,50 @@ fn condition_read(
       })
     _ -> Ok(condition_of(type_id:, comparison:, object_id:, value:))
   }
+}
+
+/// A type 44 condition: the tree of the TargetGroup the value names. The client fails a value
+/// of 0 whatever the comparison and the unit (`0x14049ee40`), so it is `NeverMet`. A tree that
+/// tests a value of the unit the server does not hold for a gate's unit (`value_not_held`)
+/// stays `Unread(44)` with the type, so no gate decides on a guess.
+fn target_group_condition(
+  comparison comparison: Int,
+  value value: Int,
+  groups groups: fn(Int) -> Result(target_group_table.TargetGroup, Nil),
+) -> Condition {
+  use <- bool.guard(when: value == 0, return: NeverMet)
+  let tree = target_group.load(group: value, rows: groups)
+  case list.any(target_group.kinds_read(tree:), value_not_held) {
+    True -> Unread(prerequisite_type: 44)
+    False -> InTargetGroup(comparison: comparison_of(comparison), tree:)
+  }
+}
+
+/// Whether a TargetGroup kind tests a value of the unit the server does not hold for the unit
+/// a gate is tested on: a creature set, a UnitRace, a race or a class. The Creature2 id and the
+/// faction are the two it holds (the faction only for a unit whose subject carries `factions`).
+fn value_not_held(kind: target_group_kind.Kind) -> Bool {
+  case kind {
+    target_group_kind.BySet
+    | target_group_kind.ByUnitRace
+    | target_group_kind.NotUnitRace
+    | target_group_kind.ByRace
+    | target_group_kind.NotRace
+    | target_group_kind.ByClass
+    | target_group_kind.NotClass -> True
+    target_group_kind.ByCreature
+    | target_group_kind.NotCreature
+    | target_group_kind.ByFaction
+    | target_group_kind.NotFaction
+    | target_group_kind.AllOf
+    | target_group_kind.AnyOf
+    | target_group_kind.Unread(_) -> False
+  }
+}
+
+/// Whether a TargetGroup kind tests the unit's current faction: types 3 and 4.
+fn reads_faction(kind: target_group_kind.Kind) -> Bool {
+  kind == target_group_kind.ByFaction || kind == target_group_kind.NotFaction
 }
 
 /// The quest a condition's objectId names: none when the table has no Quest2 row for
@@ -1392,6 +1447,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
+    | InTargetGroup(..)
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -1407,8 +1463,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
 
 /// The types whose decode needs a row of a table they name, so `condition_of` alone gives
 /// them no variant and `condition_read` decodes them: 108 (its PositionalRequirement row),
-/// 19 (its TradeskillTier row).
-pub const row_named_types = [108, 19]
+/// 19 (its TradeskillTier row), 44 (its TargetGroup row).
+pub const row_named_types = [108, 19, 44]
 
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
@@ -1456,6 +1512,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
+      | InTargetGroup(..)
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -1518,6 +1575,7 @@ pub fn objective_links(
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
+      | InTargetGroup(..)
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -1585,6 +1643,7 @@ pub fn press_unread_types(
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
+      | InTargetGroup(..)
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -1654,6 +1713,7 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
+      | InTargetGroup(..)
       | SpellKnown(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -1702,7 +1762,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    44 | 61 | 67 | 117 -> column_reading.Reads
+    61 | 67 | 117 -> column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
@@ -1828,6 +1888,11 @@ fn reading_of(condition condition: Condition) -> Reading {
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
     UnderGroup(..) -> CastsHeld(prerequisite_type: 129)
     IsCreature(..) | IsPlayer(..) -> WhoItIs
+    InTargetGroup(tree:, ..) ->
+      case list.any(target_group.kinds_read(tree:), reads_faction) {
+        True -> OwnState(prerequisite_type: 44)
+        False -> WhoItIs
+      }
     Nested(row: None, ..)
     | UnderCastBy(..)
     | StackCountByCaster(..)
@@ -2021,6 +2086,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
+    | InTargetGroup(..)
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -2336,6 +2402,10 @@ fn condition_decided(
       NonPlayer(creature2_id:) ->
         equality_verdict(comparison:, equal: creature2_id == value)
     })
+    InTargetGroup(comparison:, tree:) -> #(
+      rolls,
+      target_group_verdict(comparison:, tree:, subject:),
+    )
     SpellKnown(comparison:, spell4_base_id:) -> #(
       rolls,
       case subject.first_unit, subject.checker {
@@ -2642,6 +2712,46 @@ fn faction_verdict(
   }
 }
 
+/// The verdict of a type 44 condition: comparison 1 passes when the first unit is in the tree, 2
+/// when it is not, any other fails (`0x14049ee40`). The unit is tested by the Creature2 id of its
+/// row (a player has 0) and its current faction, the only two values of it the server holds for a
+/// gate's unit (`value_not_held`). A first unit the check cannot name is `NotRead`, and so is a
+/// tree that tests a faction when the subject holds none, so a unit is never judged on a faction
+/// it was not given.
+fn target_group_verdict(
+  comparison comparison: Comparison,
+  tree tree: target_group.Tree,
+  subject subject: Subject,
+) -> Verdict {
+  use <- bool.guard(
+    when: option.is_none(subject.factions)
+      && list.any(target_group.kinds_read(tree:), reads_faction),
+    return: NotRead(prerequisite_type: 44),
+  )
+  let faction =
+    option.map(subject.factions, fn(factions) { factions.current })
+    |> option.unwrap(or: 0)
+  let in_tree = fn(creature2_id) {
+    equality_verdict(
+      comparison:,
+      equal: target_group.holds(
+        tree:,
+        unit: target_group.Unit(
+          creature_id: Creature2Id(creature2_id),
+          faction_id: Faction2Id(faction),
+          unit_race_id: UnitRaceId(0),
+          set_id: 0,
+        ),
+      ),
+    )
+  }
+  case subject.first_unit {
+    UnknownUnit -> NotRead(prerequisite_type: 44)
+    NonPlayer(creature2_id:) -> in_tree(creature2_id)
+    TheChecker | OtherPlayer -> in_tree(0)
+  }
+}
+
 /// The verdict of a condition that asks whether two numbers are equal: comparison 1
 /// passes when they are, 2 when they are not, any other fails.
 fn equality_verdict(
@@ -2780,6 +2890,18 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "what a persistence column of a spell or an effect does behind a type 27, 30, 76, 142 or 167 condition: the client never evaluates those columns, so the server ends the cast as a failed check does (a choice, not a client rule)",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the membership of a unit in a TargetGroup that tests a creature set (type 9), a UnitRace (types 12 and 13), a race (types 5 and 6) or a class (types 7 and 8), under a type 44 condition: the server holds none of those values of the unit a gate is tested on, so the condition stays undecoded and the gate behind it is not decided",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the faction of a creature the caster struck, which a type 44 condition over a faction group reads: the caster's picture of the creature holds none, so an effect row behind such a gate on a struck creature is not built",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "which unit the client tests a Proxy's apply gates on: a type 44 gate there is tested on the unit the caster's picture holds, the server's choice and not a client rule",
     ),
     gap.Entry(
       area: "Prerequisites",
