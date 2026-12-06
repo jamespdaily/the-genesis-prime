@@ -16,6 +16,13 @@
 #                                          the server container's State.Status as Podman
 #                                          words it (any other word is passed on as it is),
 #                                          or missing when there is none
+#   server_ready=yes|no|unreadable         whether the container's log since its last start
+#                                          (State.StartedAt in RFC 3339, so the lines of an
+#                                          earlier run never count) holds the ready line, which
+#                                          comes 93 to 339 s after the start (measured); asked
+#                                          only while the container runs and left out otherwise
+#                                          (database_ready, also asked only while its container
+#                                          runs, says no instead)
 #   server_revision=, server_address=      the container's genesis.revision and
 #                                          genesis.address labels, when it exists and they
 #                                          could be read; when they could not,
@@ -209,16 +216,13 @@ unreadable() { printf '%s=unreadable\n%s_reason=%s\n' "$1" "$1" "$2"; }
 container_word=
 container_report() {
   local word code=0
-  word=$(container_status "$2") || code=$?
-  case "$code" in
-    0) container_word=$word ;;
-    1) container_word=missing ;;
-    *)
-      container_word=unreadable
-      unreadable "$1" "$(failure_reason podman "$code")"
-      return 0
-      ;;
-  esac
+  word=$(container_condition "$2") || code=$?
+  if [ "$code" -ne 0 ]; then
+    container_word=unreadable
+    unreadable "$1" "$(failure_reason podman "$code")"
+    return 0
+  fi
+  container_word=$word
   printf '%s=%s\n' "$1" "$container_word"
 }
 
@@ -236,11 +240,29 @@ machine_report() {
   [ "$code" -eq 0 ]
 }
 
+# server_ready_report: prints whether the running server has said its ready line since it
+# last started.
+server_ready_report() {
+  local code=0 since log
+  since=$(server_started_at) || code=$?
+  if [ "$code" -eq 0 ]; then
+    log=$(server_log "$since") || code=$?
+  fi
+  if [ "$code" -ne 0 ]; then
+    unreadable server_ready "$(failure_reason podman "$code")"
+  elif ready_line_said "$log"; then
+    echo server_ready=yes
+  else
+    echo server_ready=no
+  fi
+}
+
 server_report() {
   local labels code=0 revision address
   container_report server "$server_container"
   case "$container_word" in
     missing | unreadable) return 0 ;;
+    running) server_ready_report ;;
   esac
   labels=$(server_labels) || code=$?
   if [ "$code" -ne 0 ]; then

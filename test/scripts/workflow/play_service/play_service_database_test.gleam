@@ -139,6 +139,16 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       "could not say whether the server container runs",
     ),
     Refusal(
+      "the database container is stopping",
+      ["stop"],
+      fn(scene) {
+        plant_status(scene, server, "exited")
+        plant_status(scene, database, "stopping")
+      },
+      False,
+      "the database container is stopping",
+    ),
+    Refusal(
       "a word the script does not know",
       ["restart"],
       database_runs,

@@ -65,6 +65,8 @@
 #   machine_up                     starts the Podman machine when it is not running
 #   container_running NAME         whether the container exists and is running
 #   container_status NAME          prints the container's status; 1 when there is none
+#   container_condition NAME       the same, with missing for a container that is not there;
+#                                  returns podman's status when it could not say
 #   postgres_ready                 whether Postgres accepts a connection to the play database now
 #   ensure_postgres                makes the network and the Postgres container, starts it,
 #                                  and returns once it accepts connections
@@ -73,6 +75,12 @@
 #   server_state                   server_labels with its failure and its error text dropped:
 #                                  nothing when there is none
 #   run_server IMAGE REVISION ADDRESS   replaces the server container with a new one
+#   hold_service                   writes the hold: update.sh leaves the service alone until
+#                                  start.sh removes it
+#   server_started_at              prints when the server container last started, RFC 3339
+#   server_log [SINCE]             prints the server container's log, since SINCE when given
+#   ready_line_said LOG            whether the text holds the server's ready line
+#   server_ready                   whether the server container has said its ready line
 #   wait_up                        waits for the server container's ready line for
 #                                  GENESIS_PLAY_UP_SECONDS (default 900) seconds and sets up_seconds
 #                                  to the seconds waited; on a container that exited or restarted,
@@ -188,6 +196,10 @@ remote_head() {
 }
 
 live_lock_held() { [ -d "$home/live.lock" ]; }
+
+# hold_service: writes the hold, the file update.sh looks for: while it stands the updater
+# does nothing, and start.sh removes it.
+hold_service() { mkdir -p "$state" && : >"$state/held"; }
 
 image_inputs() {
   local commit=$1 containerfile sources problems tree inputs missing
@@ -457,6 +469,18 @@ container_status() {
   printf '%s\n' "$status"
 }
 
+# container_condition NAME: prints container_status's word, or missing when there is no such
+# container; returns podman's own status when it could not say.
+container_condition() {
+  local code=0 word
+  word=$(container_status "$1") || code=$?
+  case "$code" in
+    0) printf '%s\n' "$word" ;;
+    1) echo missing ;;
+    *) return "$code" ;;
+  esac
+}
+
 # postgres_ready: whether Postgres in its container accepts a connection to the play
 # database now; pg_isready's status when it does not.
 postgres_ready() {
@@ -523,9 +547,41 @@ run_server() {
     "$image" >/dev/null
 }
 
+# server_started_at: prints when the server container last started, in RFC 3339 with the
+# offset (podman logs --since refuses the raw State.StartedAt text, measured on podman 5);
+# podman's own status when it could not say.
+server_started_at() {
+  podman container inspect \
+    --format '{{.State.StartedAt.Format "2006-01-02T15:04:05.999999999Z07:00"}}' \
+    "$server_container"
+}
+
+# server_log [SINCE]: prints the server container's log, from SINCE (an RFC 3339 time) on
+# when one is given; podman's own status when it could not.
+server_log() {
+  if [ -n "${1:-}" ]; then
+    podman logs --since "$1" "$server_container" 2>&1
+  else
+    podman logs "$server_container" 2>&1
+  fi
+}
+
+# ready_line_said LOG: whether the text holds the server's ready line (the one
+# genesis_prime.gleam prints once the tables are loaded and the STS login is served). The
+# text is a variable and not a pipe: a grep -q that stops reading early would kill
+# the writer with SIGPIPE, and pipefail would then call a found line not found.
+ready_line_said() {
+  case "$1" in
+    *'serves the STS login'*) return 0 ;;
+  esac
+  return 1
+}
+
 # server_ready: whether the server container has said its ready line.
 server_ready() {
-  podman logs "$server_container" 2>&1 | grep -q 'serves the STS login'
+  local log
+  log=$(server_log) || return 1
+  ready_line_said "$log"
 }
 
 # server_failure: prints why the server container is not well and succeeds when it
