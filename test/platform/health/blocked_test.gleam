@@ -151,15 +151,16 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
       })
     let _status = open_wait.received(started, "the status supervisor's start")
     let sampler = health_support.await_tick(rig)
+    // The monitor is in place while the sampler is idle, before anything is sent that ends it.
+    let blocked = health_support.pid_of(sampler)
+    let monitor = mailbox_support.monitor_in_place(blocked)
     let _first = health_support.whole_record(rig, seq: 1, generation: 1)
 
     let pipe = slot_pipe.swap(file: rig.file)
     health_support.feed(rig, health_support.reading(active: 20, total: 200))
     process.send(sampler, Tick)
-    let blocked = health_support.pid_of(sampler)
     slot_pipe.wait_until_inside_the_call(blocked)
 
-    let monitor = process.monitor(blocked)
     process.kill(parent)
     let assert process.ProcessDown(reason:, ..) =
       process.new_selector()
@@ -204,6 +205,8 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
       })
     let _status = open_wait.received(started, "the status supervisor's start")
     let sampler = health_support.await_tick(rig)
+    let blocked = health_support.pid_of(sampler)
+    let monitor = mailbox_support.monitor_in_place(blocked)
     assert health_support.tree_of(rig)
       == Some(
         dict.from_list([
@@ -216,13 +219,11 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     ask_support.while_suspended(process: supervisor_pid, body: fn() {
       health_support.feed(rig, health_support.reading(active: 20, total: 200))
       process.send(sampler, Tick)
-      let blocked = health_support.pid_of(sampler)
       event_wait.until(
         "the sampler's count call waits in the suspended supervisor's mailbox",
         fn() { mailbox_support.call_waiting_from(supervisor_pid, blocked) },
       )
 
-      let monitor = process.monitor(blocked)
       process.kill(parent)
       let assert process.ProcessDown(reason:, ..) =
         process.new_selector()
