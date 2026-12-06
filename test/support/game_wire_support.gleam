@@ -55,6 +55,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/float
@@ -484,7 +485,7 @@ pub fn two_players_enter_saved_each(
     second_health:,
     first_acts:,
     reads_the_sprint: True,
-    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+    around_second: no_around,
   )
 }
 
@@ -504,7 +505,7 @@ pub fn two_players_enter_with_late_sends(
     second_health: None,
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: False,
-    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+    around_second: no_around,
   )
 }
 
@@ -519,6 +520,9 @@ pub type Around {
 fn no_hook() -> Nil {
   Nil
 }
+
+/// An `Around` that acts at neither point.
+pub const no_around = Around(before_second: no_hook, after_second_entry: no_hook)
 
 /// As `two_players_enter`, for a server whose maps hold the notice of sight until the test lets
 /// it go: `around_second` shuts the hold before the second plays and opens it once the second
@@ -603,21 +607,13 @@ fn two_players_enter_reading(
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
     next_player_create(game: first, have: first_have)
-  // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
-  // enters. Whether that start reaches the first before or after the map's create of the second
-  // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
-  // beyond the create; before it, the create lists the sprint among its casts and no start
-  // follows.
-  let first_have = case reads_the_sprint && !lists_the_sprint(seen_second) {
-    True -> {
-      let #(_sprint_property, first_have) =
-        game_client.read_message(
-          game: first,
-          have: first_have,
-          message_id: 0x093A,
-        )
-      first_have
-    }
+  let first_have = case reads_the_sprint {
+    True ->
+      read_the_sprint_property_unless_the_create_lists_it(
+        game: first,
+        have: first_have,
+        created: seen_second,
+      )
     False -> first_have
   }
   TwoEntered(
@@ -646,6 +642,24 @@ fn next_player_create(
     Ok(_) -> #(frame, have)
     Error(Nil) -> next_player_create(game:, have:)
   }
+}
+
+/// Reads the 0x093A of property 100 that follows `created`, the create of a player the viewer's
+/// client just read, unless the create lists the sprint among its casts. Gives the bytes the
+/// viewer's client holds after.
+/// A player out of combat at the Sprint setting starts its sprint cast as it enters, and the start
+/// reaches a viewer before or after the map's create of that player, in either order. After the
+/// create, the viewer reads the 0x7ff, 0x7f4 and the 0x093A beyond it; before it, the create lists
+/// the sprint and no start follows, so a read of the 0x093A would wait for ever.
+pub fn read_the_sprint_property_unless_the_create_lists_it(
+  game game: game_client.Game,
+  have have: BitArray,
+  created created: Frame,
+) -> BitArray {
+  use <- bool.guard(when: lists_the_sprint(created), return: have)
+  let #(_sprint_property, have) =
+    game_client.read_message(game:, have:, message_id: 0x093A)
+  have
 }
 
 /// Whether the frame is the create of a player that lists the sprint among its casts.

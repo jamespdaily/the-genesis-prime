@@ -72,7 +72,7 @@ pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
       support.plant_hold,
       fn(_) {
         Stands(
-          "the service is held (stop.sh --hold; start.sh releases it); nothing done",
+          "the service is held (stop.sh --hold or database.sh stop; start.sh releases it); nothing done",
         )
       },
       False,

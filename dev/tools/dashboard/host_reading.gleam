@@ -12,6 +12,8 @@
 ////   give, or gives in a form the dashboard does not know, keeps its last
 ////   value, stale with the reason (`scripts/workflow/play_service/state.sh`'s header lists
 ////   each key and its values).
+//// - The server fact holds whether a running server has said its ready line (`server_ready`);
+////   a ready line the script could not read makes the whole fact unreadable.
 //// - A read that did not succeed (the script's status, its deadline, a script
 ////   that is missing) stales every fact the same way, with the reason.
 //// - A read still running 6 s after a fact was read stales that fact: the poller
@@ -31,6 +33,10 @@
 //// - The bots fact is the soak run as `soak_reading` judges it from the script's
 ////   soak lines, and it follows the rules of every fact but health: a run that
 ////   stopped writing is a finding in the value (silent), not a stale section.
+//// - The history is the ring of health reports the reads found, each added once
+////   at the time of the read that found it (`history.gleam` keeps its rules). A
+////   read that found no report, one that failed and one still running leave it as
+////   it was.
 
 import genesis_prime/platform/health/report as health_report
 import gleam/bit_array
@@ -41,6 +47,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import tools/dashboard/history.{type History}
 import tools/dashboard/script
 import tools/dashboard/soak_reading.{type Bots}
 
@@ -59,12 +66,14 @@ pub type ContainerState {
   ContainerMissing
 }
 
-/// The play server's container: its state and the labels it was made with.
+/// The play server's container: its state, the labels it was made with and whether it has
+/// said its ready line since it last started.
 pub type Server {
   Server(
     state: ContainerState,
     revision: Option(String),
     address: Option(String),
+    ready: Bool,
   )
 }
 
@@ -157,6 +166,7 @@ pub type Reading {
     live_lock: Section(LiveLock),
     health: Section(Health),
     bots: Section(Bots),
+    history: History,
   )
 }
 
@@ -297,16 +307,37 @@ fn container(
 fn server(lines: Dict(String, String)) -> Result(Server, Unreadable) {
   use state <- result.try(container(lines, "server"))
   case state {
-    ContainerMissing -> Ok(Server(state:, revision: None, address: None))
+    ContainerMissing ->
+      Ok(Server(state:, revision: None, address: None, ready: False))
     ContainerRunning | ContainerStopping | ContainerExited | ContainerCreated ->
       case dict.get(lines, "server_labels") {
         Ok("unreadable") -> Error(Unreadable(reason_of(lines, "server_labels")))
         Ok(_) | Error(Nil) -> {
           use revision <- result.try(label(lines, "server_revision"))
-          use address <- result.map(label(lines, "server_address"))
-          Server(state:, revision:, address:)
+          use address <- result.try(label(lines, "server_address"))
+          use ready <- result.map(server_ready(lines, state))
+          Server(state:, revision:, address:, ready:)
         }
       }
+  }
+}
+
+/// Whether a server that exists has said its ready line since it last started. The report
+/// asks only a running server, so any other state is not ready and its line, if any, is
+/// not read.
+fn server_ready(
+  lines: Dict(String, String),
+  state: ContainerState,
+) -> Result(Bool, Unreadable) {
+  case state, dict.get(lines, "server_ready") {
+    ContainerRunning, Ok("unreadable") ->
+      Error(Unreadable(reason_of(lines, "server_ready")))
+    ContainerRunning, _ -> yes_or_no(lines, "server_ready")
+    ContainerStopping, _
+    | ContainerExited, _
+    | ContainerCreated, _
+    | ContainerMissing, _
+    -> Ok(False)
   }
 }
 
@@ -589,8 +620,8 @@ fn failure_reason(failure: script.Failure) -> String {
   }
 }
 
-/// The eight facts, each merged on its own: the one place a reading is listed
-/// fact by fact.
+/// The eight facts, each merged on its own, and the history: the one place a
+/// reading is listed field by field.
 fn merge(
   previous previous: Option(Reading),
   input input: Input,
@@ -645,7 +676,34 @@ fn merge(
       pick: fn(report: Report) { report.bots },
       now_ms:,
     ),
+    history: recorded(previous:, input:, now_ms:),
   )
+}
+
+/// The history after a read: the health report the read found is added (the
+/// history leaves out one it already has), and a read that found none leaves the
+/// history as it was.
+fn recorded(
+  previous previous: Option(Reading),
+  input input: Input,
+  now_ms now_ms: Int,
+) -> History {
+  let before =
+    option.map(previous, fn(reading) { reading.history })
+    |> option.unwrap(history.empty())
+  case input {
+    Parsed(report: Report(health: Ok(Health(folder:, report:)), ..)) ->
+      history.record(
+        history: before,
+        folder:,
+        report:,
+        at_ms: now_ms,
+        break_after_ms: health_stale_after_ms,
+      )
+    Parsed(report: Report(health: Error(HealthUnreadable(..)), ..))
+    | Failed(_)
+    | StillRunning -> before
+  }
 }
 
 /// One fact after a read: fresh when the report gives it; else its last value

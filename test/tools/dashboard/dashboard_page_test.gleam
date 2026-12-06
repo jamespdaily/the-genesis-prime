@@ -9,10 +9,9 @@
 
 import code_rule/source
 import gleam/list
-import gleam/pair
-import gleam/result
 import gleam/string
-import tools/dashboard/dashboard_palette_support.{type Declaration, Underline} as support
+import tools/dashboard/dashboard_markup_support as markup
+import tools/dashboard/dashboard_palette_support.{type Declaration} as support
 import tools/dashboard/page
 import tools/dashboard_support
 import tools/owned_test
@@ -137,45 +136,57 @@ fn roles_used(text: String) -> List(String) {
   }
 }
 
-/// The rules that set `color` to a role, as `#(selector, role)`.
-fn colour_rules(rules: List(support.Rule)) -> List(#(String, String)) {
-  list.filter_map(rules, fn(rule) {
-    case support.value_of(rule.declarations, "color") {
-      Ok("var(" <> role) -> Ok(#(rule.selector, string.drop_end(role, 1)))
-      Ok(_) | Error(Nil) -> Error(Nil)
-    }
+/// The colour properties a pair of the contrast table can cover: `color` for
+/// text, `stroke` and `fill` for a picture.
+const paired_properties = ["color", "stroke", "fill"]
+
+/// The rules that set `color`, `stroke` or `fill` to a role, as
+/// `#(selector, property, role)`.
+fn colour_rules(rules: List(support.Rule)) -> List(#(String, String, String)) {
+  list.flat_map(rules, fn(rule) {
+    list.filter_map(paired_properties, fn(property) {
+      case support.value_of(rule.declarations, property) {
+        Ok("var(" <> role) ->
+          Ok(#(rule.selector, property, string.drop_end(role, 1)))
+        Ok(_) | Error(Nil) -> Error(Nil)
+      }
+    })
   })
 }
 
 /// What is wrong between `css`'s colour rules and the table of pairs: a rule
-/// that sets `color` to a role the table gives no pair with that selector, and a
-/// pair whose selector is no rule of `css` that sets its colour to that role.
+/// that sets `color`, `stroke` or `fill` to a role the table gives no pair with
+/// that selector and property, and a pair whose selector is no rule of `css`
+/// that sets the pair's property to that role.
 fn pair_problems(css: String) -> List(String) {
   let rules = support.rules(css)
   let unpaired =
     list.filter_map(colour_rules(rules), fn(row) {
       let covered =
         list.any(support.pairs(), fn(pair) {
-          pair.kind != Underline
-          && pair.foreground == row.1
+          pair.property == row.1
+          && pair.foreground == row.2
           && list.contains(pair.selectors, row.0)
         })
       case covered {
         True -> Error(Nil)
         False ->
-          Ok(row.0 <> " sets color to " <> row.1 <> ", which has no pair")
+          Ok(
+            row.0
+            <> " sets "
+            <> row.1
+            <> " to "
+            <> row.2
+            <> ", which has no pair",
+          )
       }
     })
   let stale =
     list.flat_map(support.pairs(), fn(pair) {
-      let property = case pair.kind {
-        Underline -> "border-bottom-color"
-        _ -> "color"
-      }
       list.filter_map(pair.selectors, fn(selector) {
         let sets = case support.declarations_of(rules, selector) {
           Ok(declarations) ->
-            support.value_of(declarations, property)
+            support.value_of(declarations, pair.property)
             == Ok("var(" <> pair.foreground <> ")")
           Error(Nil) -> False
         }
@@ -185,7 +196,7 @@ fn pair_problems(css: String) -> List(String) {
             Ok(
               selector
               <> " does not set "
-              <> property
+              <> pair.property
               <> " to "
               <> pair.foreground,
             )
@@ -202,7 +213,16 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   // The folder read found the views and the stylesheet.
   let paths = list.map(files, fn(file) { file.0 })
   assert list.contains(paths, support.style_path)
-  assert list.contains(paths, support.dashboard_folder <> "/overview.gleam")
+  list.each(
+    [
+      "overview", "developer", "monitor_status", "connection_picture",
+      "load_chart", "history",
+    ],
+    fn(module) {
+      let path = support.dashboard_folder <> "/" <> module <> ".gleam"
+      assert list.contains(paths, path) as { "the scan holds " <> path }
+    },
+  )
   assert list.contains(paths, support.dashboard_folder <> "/logs.gleam")
   assert list.contains(paths, support.dashboard_folder <> "/page.gleam")
 
@@ -243,28 +263,14 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   let planted_unpaired = style <> ".x { color: var(--ok); }"
   assert pair_problems(planted_unpaired)
     == [".x sets color to --ok, which has no pair"]
-}
-
-/// The text of every opening tag called `name` in `html`, from `<` to `>`.
-fn opening_tags(html: String, name: String) -> List(String) {
-  case string.split(html, "<" <> name) {
-    [] -> []
-    [_, ..pieces] ->
-      list.filter_map(pieces, fn(piece) {
-        case string.first(piece), string.split_once(piece, ">") {
-          Ok(" "), Ok(#(inside, _)) | Ok(">"), Ok(#(inside, _)) ->
-            Ok("<" <> name <> inside <> ">")
-          _, _ -> Error(Nil)
-        }
-      })
-  }
-}
-
-/// The value of an attribute of an opening tag.
-fn attribute_value(tag: String, name: String) -> Result(String, Nil) {
-  string.split_once(tag, " " <> name <> "=\"")
-  |> result.try(fn(split) { string.split_once(split.1, "\"") })
-  |> result.map(pair.first)
+  // A stroke and a fill need a pair as text does, and the idle grey never
+  // draws a picture.
+  let planted_stroke = style <> ".x { stroke: var(--idle); }"
+  assert pair_problems(planted_stroke)
+    == [".x sets stroke to --idle, which has no pair"]
+  let planted_fill = style <> ".x { fill: var(--ok); }"
+  assert pair_problems(planted_fill)
+    == [".x sets fill to --ok, which has no pair"]
 }
 
 fn is_relative(link: String) -> Bool {
@@ -288,18 +294,18 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(bar, _)) = string.split_once(from_bar, "</header>") as what
     let assert Ok(#(_, after_navigation)) = string.split_once(bar, "</nav>")
       as what
-    let buttons = opening_tags(after_navigation, "button")
-    assert opening_tags(document, "button") == buttons as what
+    let buttons = markup.opening_tags(after_navigation, "button")
+    assert markup.opening_tags(document, "button") == buttons as what
     let assert [button] = buttons as what
-    assert attribute_value(button, "type") == Ok("button") as what
-    assert attribute_value(button, "class") == Ok("theme-toggle") as what
+    assert markup.attribute_value(button, "type") == Ok("button") as what
+    assert markup.attribute_value(button, "class") == Ok("theme-toggle") as what
     let assert Ok(#(_, from_button)) =
       string.split_once(after_navigation, button)
       as what
     let assert Ok(#(shown, _)) = string.split_once(from_button, "</button>")
       as what
     assert string.trim(shown) != ""
-      || attribute_value(button, "aria-label") != Error(Nil)
+      || markup.attribute_value(button, "aria-label") != Error(Nil)
       as what
 
     // One classic inline script comes before the first stylesheet link, and the
@@ -307,7 +313,7 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(before_links, from_links)) =
       string.split_once(document, "<link")
       as what
-    assert opening_tags(before_links, "script") == ["<script>"] as what
+    assert markup.opening_tags(before_links, "script") == ["<script>"] as what
     assert string.contains(
       before_links,
       "<script>" <> page.theme_script <> "</script>",
@@ -316,25 +322,29 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(links, _)) =
       string.split_once(from_links, "<script type=\"module\"")
       as what
-    let stylesheets = opening_tags("<link" <> links, "link")
-    assert list.map(stylesheets, attribute_value(_, "rel"))
+    let stylesheets = markup.opening_tags("<link" <> links, "link")
+    assert list.map(stylesheets, markup.attribute_value(_, "rel"))
       == [Ok("stylesheet"), Ok("stylesheet")]
       as what
 
     // Every link, stylesheet and runtime route is relative to the document.
     let hrefs =
       list.flatten([
-        list.map(stylesheets, attribute_value(_, "href")),
-        list.map(opening_tags(bar, "a"), attribute_value(_, "href")),
+        list.map(stylesheets, markup.attribute_value(_, "href")),
+        list.map(markup.opening_tags(bar, "a"), markup.attribute_value(
+          _,
+          "href",
+        )),
       ])
     assert list.length(hrefs) > 2 as what
     list.each(hrefs, fn(href) {
       let assert Ok(link) = href as what
       assert is_relative(link) as { what <> ": " <> link }
     })
-    let assert [component] = opening_tags(document, "lustre-server-component")
+    let assert [component] =
+      markup.opening_tags(document, "lustre-server-component")
       as what
-    let assert Ok(route) = attribute_value(component, "route") as what
+    let assert Ok(route) = markup.attribute_value(component, "route") as what
     assert is_relative(route) as what
   })
 }
