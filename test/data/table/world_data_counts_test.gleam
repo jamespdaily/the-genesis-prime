@@ -91,6 +91,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn
@@ -102,6 +103,8 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -121,6 +124,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/owned_key
+import support/world_content_support
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -134,6 +138,36 @@ fn asking() -> readiness.Settings {
     pause_ms: 100,
   )
 }
+
+/// The spawns the selection starts, in all worlds: the world each stands in, its database id
+/// number and the spawn.
+fn started_in_all(
+  selection selection: spawn.Selection,
+) -> List(#(Int, Int, creature_spawn.Spawn)) {
+  dict.to_list(selection.worlds)
+  |> list.flat_map(fn(world) {
+    list.map(dict.to_list({ world.1 }.by_id), fn(one) {
+      let SpawnId(number) = one.0
+      #(world.0, number, one.1)
+    })
+  })
+}
+
+/// The eight creatures that train a tradeskill and have no quest, with the world each stands
+/// in: Creature2 36167, 36168, 36447, 71171 and 41107 in world 22, 36457 and 71172 in world 51,
+/// 41115 in world 1061. Each has exactly one row in `spawn.tsv` (entity type 0, health stat above
+/// 0, faction 170 or 171). The database numbers its spawns itself, so a row is named by its
+/// world and creature and not by its `spawn.tsv` id.
+const trainer_creatures = [
+  #(22, 36_167),
+  #(22, 36_168),
+  #(22, 36_447),
+  #(22, 71_171),
+  #(22, 41_107),
+  #(51, 36_457),
+  #(51, 71_172),
+  #(1061, 41_115),
+]
 
 pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test() -> Nil {
   // A hang guard, not a result check: the world-data part took 162 s and 202 s on
@@ -524,24 +558,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "the linked rows the load starts are the ones the selection starts"
   // The rows left out in all worlds are the selection's own count over the same
   // rows and tables: the load keeps the selection's spawns and logs these.
-  let selection =
-    spawn.select(
-      kills: content_support.objective_ids(table: kill_objective.table),
-      rows:,
-      tables:,
-      formulas: rating.formulas(tables:),
-      kinds: spawn_support.kinds(),
-      vendor_creatures: set.new(),
-      factions: spawn_support.the_boss_is_given_233(tables:),
-    )
-  let left_out_in_all = fn(reason) {
-    list.flat_map(selection.coverage, fn(world) { world.left_out })
-    |> list.filter(fn(entry) { entry.0 == reason })
-    |> list.fold(0, fn(total, entry) { total + entry.1 })
-  }
+  let selection = world_content_support.selected(tables:, rows:)
   assert list.map(
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
-      left_out_in_all,
+      spawn_support.left_out_in_all(selection:, reason: _),
     )
     == [5482, 33, 215]
     as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight), a service link, health 0"
@@ -605,6 +625,139 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   })
     as "every type 13 and 32 object is sent a health above 0, so the client does not create it dead"
   Nil
+}
+
+pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(
+    world_content_support.spawn_file_sha256()
+    == world_content_support.pinned_spawn_sha256,
+  )
+  // Of the 38 stored NonPlayer rows whose creature has a service link and no quest, 30 have
+  // a taxi node and 8 a trainer link (a scratch Python script over `spawn.tsv` and the
+  // client's Creature2 rows); 5 of the 30 are Friendly to both player factions. A server
+  // choice (approved 2026-12-06): the 8 trainer rows start, so a service link leaves out 25.
+  let tables = client_tables.with_content_tables()
+  let rows = world_content_support.stored_rows()
+  let selection = world_content_support.selection()
+  assert list.map(
+      [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
+      spawn_support.left_out_in_all(selection:, reason: _),
+    )
+    == [5482, 25, 215]
+    as "the rows left out in all worlds: a service link 25, the 30 taxi rows less the 5 Friendly to both"
+  let started =
+    list.map(started_in_all(selection:), fn(one) {
+      #(one.0, { one.2.creature_id }.value)
+    })
+  assert list.all(trainer_creatures, fn(trainer) {
+    list.contains(started, trainer)
+  })
+    as "each of the 8 trainer creatures starts in its world"
+  // The rows no rule starts that a player faction may attack, with no quest and health above
+  // 0, are the ones left out as a service link; each one's creature has a taxi node.
+  let levels = faction_level.build(tables:)
+  let started_numbers = list.map(started, fn(one) { one.1 })
+  let left_out_as_a_link =
+    list.filter(rows, fn(row) {
+      let assert Ok(creature) =
+        creature2.get(tables, Creature2Id(row.creature_id))
+        as "a stored row's creature is in the client's table"
+      let SpawnId(number) = row.id
+      row.entity_type == 0
+      && !list.contains(started_numbers, number)
+      && row.health != Some(0.0)
+      && list.all(creature_quest.quest_ids(creature), fn(id) { id == 0 })
+      && !{
+        faction_level.friendly_to(
+          levels:,
+          player: faction_level.exile_faction,
+          unit: row.faction_id,
+        )
+        && faction_level.friendly_to(
+          levels:,
+          player: faction_level.dominion_faction,
+          unit: row.faction_id,
+        )
+      }
+    })
+  assert list.length(left_out_as_a_link) == 25
+    as "25 rows are left out with no quest, a player faction that may attack them and health above 0"
+  assert list.all(left_out_as_a_link, fn(row) {
+    let assert Ok(creature) =
+      creature2.get(tables, Creature2Id(row.creature_id))
+      as "a stored row's creature is in the client's table"
+    creature.taxi_node_id != 0
+  })
+    as "every one of them is a taxi creature: a station or portal creature has no such row, and a trainer starts"
+}
+
+pub fn no_started_trainer_fights_on_sight_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(
+    world_content_support.spawn_file_sha256()
+    == world_content_support.pinned_spawn_sha256,
+  )
+  let tables = client_tables.with_content_tables()
+  let selection = world_content_support.selection()
+  let kill_named =
+    combatant.kill_named(
+      tables:,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
+  let trainers =
+    list.filter(started_in_all(selection:), fn(one) {
+      list.contains(trainer_creatures, #(one.0, { one.2.creature_id }.value))
+    })
+  assert list.length(trainers) == 8 as "the 8 trainer rows start"
+  // Faction2Relationship 770 (166, 170) and 686 (167, 170) give faction 170 level 10 to
+  // Dominion and 0 to Exile; 771 (167, 171) and 685 (166, 171) give faction 171 level 10 to
+  // Exile and 0 to Dominion: each trainer is Hostile to one player faction and Friendly to
+  // the other.
+  let levels = faction_level.build(tables:)
+  list.each(trainers, fn(trainer) {
+    let unit = trainer.2
+    let name = int.to_string({ unit.creature_id }.value)
+    assert unit.faction_id == 170 || unit.faction_id == 171
+      as { "Creature2 " <> name <> " stands with faction 170 or 171" }
+    let hostile_to = fn(player) {
+      faction_level.hostile(levels:, from: player, to: unit.faction_id)
+    }
+    let friendly_to = fn(player) {
+      faction_level.friendly_to(levels:, player:, unit: unit.faction_id)
+    }
+    let exile = faction_level.exile_faction
+    let dominion = faction_level.dominion_faction
+    assert hostile_to(exile)
+      && friendly_to(dominion)
+      || hostile_to(dominion)
+      && friendly_to(exile)
+      as {
+        "Creature2 "
+        <> name
+        <> " is Hostile to one player faction and Friendly to the other"
+      }
+    // A creature fights on sight whatever its faction says only when a kill objective names it
+    // and its faction is Friendly To All (`combatant.fights_on_sight`).
+    let assert Ok(creature) = creature2.get(tables, unit.creature_id)
+      as "a started creature is in the client's table"
+    assert !combatant.fights_on_sight(
+      kill_named:,
+      has_override: False,
+      creature:,
+    )
+      as {
+        "Creature2 "
+        <> name
+        <> " is not a kill-named creature of Friendly To All"
+      }
+  })
 }
 
 pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
