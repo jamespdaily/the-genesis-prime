@@ -91,6 +91,7 @@ import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
@@ -449,6 +450,7 @@ pub fn candidate_of(
       kill_named:,
       has_attack_row: set.contains(with_any_row, creature.id),
       no_strike: False,
+      gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
       creature:,
     ),
     has_own_attack_row: set.contains(with_attack_row, creature.id),

@@ -10,7 +10,7 @@
 //// - Each table's own insert is the valid row of its refusal test: the keys the table's
 ////   other checks and its name tables allow (`game_number_name` lists the names a number
 ////   may take).
-//// - The rule that gave a special's cooldown (migration 0065, `creature_special.cooldown_source`):
+//// - The rule that gave a special's cooldown (migration 0066, `creature_special.cooldown_source`):
 ////   `client` for Spell4's `spellCoolDown` and `server_choice` for the guess. The rows of
 ////   migrations 0035 and 0037 hold 10 000 ms on the Spell4 55283, 55296, 55308, 55317, 55327
 ////   and 55330, whose `spellCoolDown` is 0 in the client's table, so they are `server_choice`.

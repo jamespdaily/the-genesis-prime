@@ -175,6 +175,7 @@ pub fn loaded_seeing(
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
+    tradeskills: [],
   )
 }
 
@@ -205,6 +206,7 @@ pub fn loaded_with_spawns(
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
+    tradeskills: [],
   )
 }
 
@@ -299,6 +301,25 @@ pub fn loaded_with_schematics(
   )
 }
 
+/// What the store's answer to a play of the character leads to when the store holds these
+/// tradeskills for it and the items `unset` with no charges recorded (the charges path, which
+/// asks the store to fill them first).
+pub fn loaded_with_tradeskills(
+  tables tables: table_store.Tables,
+  character character: Character,
+  unset unset: List(UnsetItem),
+  tradeskills tradeskills: List(store.HeldTradeskill),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_schematics_and_tradeskills(
+    tables:,
+    character:,
+    held: novice_items(character:),
+    unset:,
+    schematics: [],
+    tradeskills:,
+  )
+}
+
 /// What the store's answer to a play of the character leads to when the store holds the items
 /// `held` with their charges, the items `unset` with none recorded (the charges path, which asks
 /// the store to fill them first) and these stored TradeskillSchematic2 ids.
@@ -308,6 +329,26 @@ pub fn loaded_with_unset_and_schematics(
   held items: List(HeldItem),
   unset unset: List(UnsetItem),
   schematics schematics: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_schematics_and_tradeskills(
+    tables:,
+    character:,
+    held: items,
+    unset:,
+    schematics:,
+    tradeskills: [],
+  )
+}
+
+/// The store's answer to a play of the character when it holds these items (`held` with their
+/// charges, `unset` with none recorded), recipes and tradeskills, and nothing else.
+fn loaded_with_unset_schematics_and_tradeskills(
+  tables tables: table_store.Tables,
+  character character: Character,
+  held items: List(HeldItem),
+  unset unset: List(UnsetItem),
+  schematics schematics: List(Int),
+  tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
@@ -326,6 +367,7 @@ pub fn loaded_with_unset_and_schematics(
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
+    tradeskills:,
   )
 }
 
@@ -354,6 +396,7 @@ pub fn loaded_with_action_sets(
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
+    tradeskills: [],
   )
 }
 
@@ -374,6 +417,7 @@ fn loaded_answer(
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,
   account_currencies account_currencies: List(store.HeldAccountCurrency),
+  tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let #(state, _asks) =
     world_entry.take(
@@ -399,6 +443,7 @@ fn loaded_answer(
         reward_tracks:,
         bind_point_id:,
         account_currencies:,
+        tradeskills:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -867,6 +912,7 @@ fn answered_holding_warned(
       reward_tracks:,
       bind_point_id:,
       account_currencies:,
+      tradeskills: [],
     )
     as "the store holds the character, its place and its level's row"
   #(
