@@ -242,19 +242,24 @@ type Condition {
     value: Int,
     quest: Option(Quest),
   )
-  /// Types 125, 69 and 74: a flag of the player's challenge record (in cooldown,
-  /// active, unlocked: a guess for 74); the server holds no challenge record, so every flag is clear
-  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`).
-  ChallengeFlag(comparison: Comparison)
+  /// A question the client answers that nothing the server holds can make true: comparison 1
+  /// fails, 2 passes, any other fails (`asked`). Types 125, 69 and 74: a flag of the player's
+  /// challenge record (in cooldown, active, unlocked: a guess for 74); the server holds no
+  /// challenge record, so every flag is clear (`Prerequisite.prerequisiteTypeId.125`, `.69`,
+  /// `.74`). Type 295: a constant answer the client's check gives a unit it has, whatever the
+  /// value and the objectId hold (`Prerequisite.prerequisiteTypeId.295`, `0x1404a2100` case 295).
+  NeverHolds(comparison: Comparison)
   /// Type 288: whether the client's own set of owned titles holds a title
   /// (`Prerequisite.prerequisiteTypeId.288`, `0x1404a1830`). The set is empty, as the server
   /// sends the client no title.
   TitleOwned(comparison: Comparison)
   /// Type 243: never met (`Prerequisite.prerequisiteTypeId.243`, `0x140001ba0`).
   NeverMet
-  /// Type 47: never met by a cast, an effect or a gossip entry, as type 243, but
-  /// the visibility check does not decide it (`Prerequisite.prerequisiteTypeId.47`).
-  ServerGated
+  /// Types 47, 27, 30, 76, 142 and 167: never met by a cast, an effect or a gossip entry, as
+  /// type 243, but the visibility check does not decide it (`Prerequisite.prerequisiteTypeId.47`).
+  /// The evaluator `0x1404a2100` calls the empty stub slot `0x140001ba0` for 27, 30, 76, 142 and
+  /// 167, which returns false whatever the ids hold (`.27`, `.30`, `.76`, `.142`, `.167`).
+  ServerGated(prerequisite_type: Int)
   /// Type 38: the first unit's Creature2 id against the value
   /// (`Prerequisite.prerequisiteTypeId.38`, `0x14049ecc0`).
   IsCreature(comparison: Comparison, value: Int)
@@ -968,10 +973,10 @@ pub fn live_cast_of(
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHolds(..)
     | TitleOwned(..)
     | NeverMet
-    | ServerGated
+    | ServerGated(..)
     | IsCreature(..)
     | SpellKnown(..)
     | ItemHeld(..)
@@ -1210,10 +1215,10 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    125 | 69 | 74 -> ChallengeFlag(comparison: comparison_of(comparison))
+    125 | 69 | 74 | 295 -> NeverHolds(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     243 -> NeverMet
-    47 -> ServerGated
+    47 | 27 | 30 | 76 | 142 | 167 -> ServerGated(prerequisite_type: type_id)
     38 -> IsCreature(comparison: comparison_of(comparison), value:)
     214 ->
       SpellKnown(
@@ -1301,10 +1306,10 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHolds(..)
     | TitleOwned(..)
     | NeverMet
-    | ServerGated
+    | ServerGated(..)
     | IsCreature(..)
     | SpellKnown(..)
     | ItemHeld(..)
@@ -1358,10 +1363,10 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHolds(..)
       | TitleOwned(..)
       | NeverMet
-      | ServerGated
+      | ServerGated(..)
       | IsCreature(..)
       | SpellKnown(..)
       | ItemHeld(..)
@@ -1422,7 +1427,7 @@ pub fn objective_links(
       | TargetCounted(..)
       | ObjectiveProgress(..)
       | NeverMet
-      | ServerGated
+      | ServerGated(..)
       | IsCreature(..)
       | SpellKnown(..)
       | ItemHeld(..)
@@ -1432,7 +1437,7 @@ pub fn objective_links(
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
-      | ChallengeFlag(..)
+      | NeverHolds(..)
       | TitleOwned(..)
       | NoCase
       | Unread(..) -> []
@@ -1483,10 +1488,10 @@ pub fn press_unread_types(
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHolds(..)
       | TitleOwned(..)
       | NeverMet
-      | ServerGated
+      | ServerGated(..)
       | IsCreature(..)
       | SpellKnown(..)
       | ItemHeld(..)
@@ -1554,7 +1559,7 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | TargetCounted(..)
       | ObjectiveProgress(..)
       | NeverMet
-      | ServerGated
+      | ServerGated(..)
       | IsCreature(..)
       | SpellKnown(..)
       | ItemHeld(..)
@@ -1564,7 +1569,7 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
-      | ChallengeFlag(..)
+      | NeverHolds(..)
       | TitleOwned(..)
       | NoCase -> []
     }
@@ -1602,7 +1607,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    19 | 27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 -> column_reading.Reads
+    19 | 44 | 61 | 67 | 117 -> column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
@@ -1745,7 +1750,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | TargetCounted(..)
     | ObjectiveProgress(..)
     | NeverMet
-    | ServerGated
+    | ServerGated(..)
     | SpellKnown(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -1754,7 +1759,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
-    | ChallengeFlag(..)
+    | NeverHolds(..)
     | TitleOwned(..)
     | NoCase
     | Unread(..) -> ReadElsewhere
@@ -1804,8 +1809,8 @@ pub fn check(
 }
 
 /// The prerequisite checked for what a unit's visibility prerequisite decides: as `check`,
-/// except that type 47, which fails every cast, effect and gossip entry, is `NotRead`, so
-/// a creature behind it stays shown.
+/// except that types 47, 27, 30, 76, 142 and 167, which fail every cast, effect and gossip
+/// entry, are `NotRead`, so a creature behind one stays shown.
 pub fn check_for_visibility(
   prerequisite prerequisite: Prerequisite,
   subject subject: Subject,
@@ -1913,10 +1918,10 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHolds(..)
     | TitleOwned(..)
     | NeverMet
-    | ServerGated
+    | ServerGated(..)
     | IsCreature(..)
     | SpellKnown(..)
     | ItemHeld(..)
@@ -2200,20 +2205,21 @@ fn condition_decided(
     )
     // No 0xc7 is ever sent, so the client's challenge list is empty and no challenge
     // flag is set: not in cooldown, not active, not unlocked (`opcode.0xc7`,
-    // `0x140c65948`).
-    ChallengeFlag(comparison:) -> #(rolls, asked(comparison:, holds: False))
+    // `0x140c65948`). Type 295 gives a unit the check has the same answer: comparison 2
+    // passes and any other fails, and every subject has a first unit.
+    NeverHolds(comparison:) -> #(rolls, asked(comparison:, holds: False))
     TitleOwned(comparison:) -> #(rolls, case subject.first_unit {
       UnknownUnit -> NotRead(prerequisite_type: 288)
       TheChecker | OtherPlayer -> asked(comparison:, holds: False)
       NonPlayer(..) -> Fails
     })
     NeverMet -> #(rolls, Fails)
-    // Type 47 is never met by a cast, an effect or a gossip entry; the visibility
-    // check does not decide it, so the creature stays shown.
-    ServerGated ->
+    // Types 47, 27, 30, 76, 142 and 167 are never met by a cast, an effect or a gossip
+    // entry; the visibility check does not decide them, so the creature stays shown.
+    ServerGated(prerequisite_type:) ->
       case purpose {
         Gating -> #(rolls, Fails)
-        Showing -> #(rolls, NotRead(prerequisite_type: 47))
+        Showing -> #(rolls, NotRead(prerequisite_type:))
       }
     IsCreature(comparison:, value:) -> #(rolls, case subject.first_unit {
       UnknownUnit -> NotRead(prerequisite_type: 38)
@@ -2642,7 +2648,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the real test of a type 47 condition, whose ids the client never reads: a cast, an effect or a gossip entry behind it fails, and a creature it hides stays shown",
+      missing: "the real test of a type 47, 27, 30, 76, 142 or 167 condition, whose ids the client never reads (the client's check of the last five calls an empty slot): a cast, an effect or a gossip entry behind it fails, and a creature it hides stays shown",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "what a persistence column of a spell or an effect does behind a type 27, 30, 76, 142 or 167 condition: the client never evaluates those columns, so the server ends the cast as a failed check does (a choice, not a client rule)",
     ),
     gap.Entry(
       area: "Prerequisites",
