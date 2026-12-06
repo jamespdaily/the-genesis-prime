@@ -28,7 +28,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import tools/dashboard/fact_view
-import tools/dashboard/history.{Rise}
+import tools/dashboard/history.{type History, Rise}
 import tools/dashboard/host_reading.{
   type Reading, type Section, ContainerRunning, Fresh, LiveLockGone, MachineDown,
   MachineUp, Never, NoNewReading, ReadFailed, Server, Stale, Unchanged,
@@ -315,32 +315,36 @@ fn log_rise_problems(reading: Reading) -> List(String) {
 /// are that report's.
 fn schedulers_busy(reading: Reading) -> List(String) {
   case reading.health {
-    Fresh(..) -> {
-      let recent = history.latest(history: reading.history, count: busy_samples)
-      let shares =
-        list.filter_map(recent, fn(sample) {
-          option.to_result(sample.busy_share, Nil)
-        })
-      case recent, shares {
-        [newest, ..], [_, ..] ->
-          case newest.busy_share {
-            Some(share) -> {
-              let mean = float.sum(shares) /. int.to_float(list.length(shares))
-              case share >=. busy_newest && mean >=. busy_mean {
-                True -> [
-                  "The schedulers are "
-                  <> int.to_string(float.round(share *. 100.0))
-                  <> " % busy.",
-                ]
-                False -> []
-              }
-            }
-            None -> []
-          }
-        [], _ | _, [] -> []
+    Fresh(..) ->
+      case busy_share(reading.history) {
+        Some(share) -> [
+          "The schedulers are "
+          <> int.to_string(float.round(share *. 100.0))
+          <> " % busy.",
+        ]
+        None -> []
+      }
+    Stale(..) | Never(..) -> []
+  }
+}
+
+/// The newest busy share, when it and the mean of the newest `busy_samples`
+/// both reach their thresholds.
+fn busy_share(history: History) -> Option(Float) {
+  let recent = history.latest(history:, count: busy_samples)
+  let shares =
+    list.filter_map(recent, fn(sample) {
+      option.to_result(sample.busy_share, Nil)
+    })
+  case recent, shares {
+    [newest, ..], [_, ..] -> {
+      let mean = float.sum(shares) /. int.to_float(list.length(shares))
+      case newest.busy_share {
+        Some(share) if share >=. busy_newest && mean >=. busy_mean -> Some(share)
+        Some(_) | None -> None
       }
     }
-    Stale(..) | Never(..) -> []
+    [], _ | _, [] -> None
   }
 }
 

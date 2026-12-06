@@ -11,6 +11,7 @@ import genesis_prime/platform/health/report.{
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import tools/dashboard/dashboard_reading_support as support
 import tools/dashboard/history.{type History, type Rise, Rise}
 import tools/owned_test
 
@@ -67,10 +68,6 @@ fn shape(ring: History) -> List(#(String, Int, List(Int))) {
       list.map(segment.samples, fn(sample) { sample.seq }),
     )
   })
-}
-
-fn seqs(ring: History) -> List(Int) {
-  list.map(history.samples(ring), fn(sample) { sample.seq })
 }
 
 type ShapeRow {
@@ -148,12 +145,14 @@ pub fn the_history_holds_at_most_720_samples_and_none_an_hour_old_test() -> Nil 
   }
   let full = every_second(720)
   assert list.length(history.samples(full)) == 720 as "720 samples are kept"
-  assert list.first(seqs(full)) == Ok(1) as "the oldest of 720 is the first"
+  assert list.first(support.seqs(full)) == Ok(1)
+    as "the oldest of 720 is the first"
   let over = every_second(721)
   assert list.length(history.samples(over)) == 720
     as "the 721st sample drops one"
-  assert list.first(seqs(over)) == Ok(2) as "the one dropped is the oldest"
-  assert list.last(seqs(over)) == Ok(721) as "the newest is kept"
+  assert list.first(support.seqs(over)) == Ok(2)
+    as "the one dropped is the oldest"
+  assert list.last(support.seqs(over)) == Ok(721) as "the newest is kept"
 
   // The age: a sample is dropped when the report that follows it is an hour
   // later or more.
@@ -166,7 +165,7 @@ pub fn the_history_holds_at_most_720_samples_and_none_an_hour_old_test() -> Nil 
       history.empty()
       |> recorded("a", report_of(1, 1), 0)
       |> recorded("a", report_of(1, 2), row.1)
-    assert seqs(ring) == row.2 as row.0
+    assert support.seqs(ring) == row.2 as row.0
   })
 }
 

@@ -8,8 +8,10 @@
 import genesis_prime/platform/health/report as health_report
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import lustre/element
+import tools/dashboard/dashboard_markup_support as markup
 import tools/dashboard/history.{
   type History, type Sample, History, Sample, Segment,
 }
@@ -55,42 +57,21 @@ fn ring(segments: List(history.Segment)) -> History {
   History(segments:)
 }
 
-/// What each opening `<tag ` of the picture holds, up to its `>`.
-fn opening_tags(svg: String, tag: String) -> List(String) {
-  case string.split(svg, "<" <> tag <> " ") {
-    [_before, ..after] ->
-      list.map(after, fn(piece) {
-        case string.split(piece, ">") {
-          [inside, ..] -> inside
-          [] -> ""
-        }
-      })
-    [] -> []
-  }
-}
-
-/// The value of the attribute `name` in one opening tag, or "" when it has none.
+/// The value of an attribute of a tag the chart draws; every one has it.
 fn attribute(tag: String, name: String) -> String {
-  case string.split(tag, name <> "=\"") {
-    [_before, after, ..] ->
-      case string.split(after, "\"") {
-        [value, ..] -> value
-        [] -> ""
-      }
-    _ -> ""
-  }
+  result.unwrap(markup.attribute_value(tag, name), "")
 }
 
 /// Every polyline as its class and its points, in the order drawn.
 fn lines(svg: String) -> List(#(String, String)) {
-  list.map(opening_tags(svg, "polyline"), fn(tag) {
+  list.map(markup.opening_tags(svg, "polyline"), fn(tag) {
     #(attribute(tag, "class"), attribute(tag, "points"))
   })
 }
 
 /// Every dot as its x and y, in the order drawn.
 fn dots(svg: String) -> List(#(String, String)) {
-  list.map(opening_tags(svg, "circle"), fn(tag) {
+  list.map(markup.opening_tags(svg, "circle"), fn(tag) {
     #(attribute(tag, "cx"), attribute(tag, "cy"))
   })
 }
@@ -368,7 +349,7 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
     let svg = drawn(row)
     assert lines(svg) == row.lines as { row.name <> ": the lines" }
     assert dots(svg) == row.dots as { row.name <> ": the dots" }
-    assert list.all(opening_tags(svg, "circle"), fn(tag) {
+    assert list.all(markup.opening_tags(svg, "circle"), fn(tag) {
       attribute(tag, "r") == "2"
     })
       as { row.name <> ": every dot has the radius 2" }

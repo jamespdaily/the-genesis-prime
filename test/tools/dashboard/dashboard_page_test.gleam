@@ -9,9 +9,8 @@
 
 import code_rule/source
 import gleam/list
-import gleam/pair
-import gleam/result
 import gleam/string
+import tools/dashboard/dashboard_markup_support as markup
 import tools/dashboard/dashboard_palette_support.{type Declaration} as support
 import tools/dashboard/page
 import tools/dashboard_support
@@ -274,28 +273,6 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
     == [".x sets fill to --ok, which has no pair"]
 }
 
-/// The text of every opening tag called `name` in `html`, from `<` to `>`.
-fn opening_tags(html: String, name: String) -> List(String) {
-  case string.split(html, "<" <> name) {
-    [] -> []
-    [_, ..pieces] ->
-      list.filter_map(pieces, fn(piece) {
-        case string.first(piece), string.split_once(piece, ">") {
-          Ok(" "), Ok(#(inside, _)) | Ok(">"), Ok(#(inside, _)) ->
-            Ok("<" <> name <> inside <> ">")
-          _, _ -> Error(Nil)
-        }
-      })
-  }
-}
-
-/// The value of an attribute of an opening tag.
-fn attribute_value(tag: String, name: String) -> Result(String, Nil) {
-  string.split_once(tag, " " <> name <> "=\"")
-  |> result.try(fn(split) { string.split_once(split.1, "\"") })
-  |> result.map(pair.first)
-}
-
 fn is_relative(link: String) -> Bool {
   link != "" && !string.starts_with(link, "/") && !string.contains(link, "://")
 }
@@ -317,18 +294,18 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(bar, _)) = string.split_once(from_bar, "</header>") as what
     let assert Ok(#(_, after_navigation)) = string.split_once(bar, "</nav>")
       as what
-    let buttons = opening_tags(after_navigation, "button")
-    assert opening_tags(document, "button") == buttons as what
+    let buttons = markup.opening_tags(after_navigation, "button")
+    assert markup.opening_tags(document, "button") == buttons as what
     let assert [button] = buttons as what
-    assert attribute_value(button, "type") == Ok("button") as what
-    assert attribute_value(button, "class") == Ok("theme-toggle") as what
+    assert markup.attribute_value(button, "type") == Ok("button") as what
+    assert markup.attribute_value(button, "class") == Ok("theme-toggle") as what
     let assert Ok(#(_, from_button)) =
       string.split_once(after_navigation, button)
       as what
     let assert Ok(#(shown, _)) = string.split_once(from_button, "</button>")
       as what
     assert string.trim(shown) != ""
-      || attribute_value(button, "aria-label") != Error(Nil)
+      || markup.attribute_value(button, "aria-label") != Error(Nil)
       as what
 
     // One classic inline script comes before the first stylesheet link, and the
@@ -336,7 +313,7 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(before_links, from_links)) =
       string.split_once(document, "<link")
       as what
-    assert opening_tags(before_links, "script") == ["<script>"] as what
+    assert markup.opening_tags(before_links, "script") == ["<script>"] as what
     assert string.contains(
       before_links,
       "<script>" <> page.theme_script <> "</script>",
@@ -345,25 +322,29 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(#(links, _)) =
       string.split_once(from_links, "<script type=\"module\"")
       as what
-    let stylesheets = opening_tags("<link" <> links, "link")
-    assert list.map(stylesheets, attribute_value(_, "rel"))
+    let stylesheets = markup.opening_tags("<link" <> links, "link")
+    assert list.map(stylesheets, markup.attribute_value(_, "rel"))
       == [Ok("stylesheet"), Ok("stylesheet")]
       as what
 
     // Every link, stylesheet and runtime route is relative to the document.
     let hrefs =
       list.flatten([
-        list.map(stylesheets, attribute_value(_, "href")),
-        list.map(opening_tags(bar, "a"), attribute_value(_, "href")),
+        list.map(stylesheets, markup.attribute_value(_, "href")),
+        list.map(markup.opening_tags(bar, "a"), markup.attribute_value(
+          _,
+          "href",
+        )),
       ])
     assert list.length(hrefs) > 2 as what
     list.each(hrefs, fn(href) {
       let assert Ok(link) = href as what
       assert is_relative(link) as { what <> ": " <> link }
     })
-    let assert [component] = opening_tags(document, "lustre-server-component")
+    let assert [component] =
+      markup.opening_tags(document, "lustre-server-component")
       as what
-    let assert Ok(route) = attribute_value(component, "route") as what
+    let assert Ok(route) = markup.attribute_value(component, "route") as what
     assert is_relative(route) as what
   })
 }

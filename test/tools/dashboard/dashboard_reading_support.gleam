@@ -41,6 +41,11 @@ pub fn shown_health(report: health_report.Report) -> host_reading.Health {
 }
 
 /// The health report a healthy report holds.
+/// The sequence number of every sample the history holds, oldest first.
+pub fn seqs(ring: history.History) -> List(Int) {
+  list.map(history.samples(ring), fn(sample) { sample.seq })
+}
+
 pub fn healthy_health() -> health_report.Report {
   health_report.Report(
     generation: 2,

@@ -11,7 +11,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/dashboard/dashboard_reading_support as support
-import tools/dashboard/history
 import tools/dashboard/host_reading.{
   type Health, type Outcome, type Report, type Section, Database, Fresh, Health,
   HealthUnreadable, LiveLockClient, LiveLockFree, LiveLockGone,
@@ -993,10 +992,7 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
       }
       case step.ring {
         Some(seqs) -> {
-          assert list.map(history.samples(current.history), fn(sample) {
-              sample.seq
-            })
-            == seqs
+          assert support.seqs(current.history) == seqs
             as { row.name <> ": history at " <> int.to_string(step.at) }
         }
         None -> Nil

@@ -50,18 +50,13 @@ type Point =
 pub fn busy(history history: History, now_ms now_ms: Int) -> Element(message) {
   let segments = history.window(history:, now_ms:)
   let marks =
-    list.flat_map(segments, fn(segment) {
-      marks(
-        kind: "busy",
-        runs: runs(segment, fn(sample) {
-          option.map(sample.busy_share, fn(share) {
-            #(
-              across(sample, now_ms),
-              height -. float.clamp(share, 0.0, 1.0) *. height,
-            )
-          })
-        }),
-      )
+    series(kind: "busy", segments:, point: fn(sample) {
+      option.map(sample.busy_share, fn(share) {
+        #(
+          across(sample, now_ms),
+          height -. float.clamp(share, 0.0, 1.0) *. height,
+        )
+      })
     })
   case list.last(samples_of(segments)) {
     Error(Nil) ->
@@ -124,13 +119,8 @@ pub fn size(history history: History, now_ms now_ms: Int) -> Element(message) {
         view_height: 172,
         body: list.flatten([
           list.flat_map(kinds, fn(kind) {
-            list.flat_map(segments, fn(segment) {
-              marks(
-                kind: kind.0,
-                runs: runs(segment, fn(sample) {
-                  Some(#(across(sample, now_ms), down(kind.1(sample), kind.2)))
-                }),
-              )
+            series(kind: kind.0, segments:, point: fn(sample) {
+              Some(#(across(sample, now_ms), down(kind.1(sample), kind.2)))
             })
           }),
           legend(kind: "memory", words: "Memory " <> memory_words, y: 134),
@@ -260,6 +250,18 @@ fn range(
 ) -> #(Float, Float) {
   list.fold(rest, #(value(first), value(first)), fn(range, sample) {
     #(float.min(range.0, value(sample)), float.max(range.1, value(sample)))
+  })
+}
+
+/// The marks of one series over the segments: a dot or a line for each run of
+/// samples that have a point.
+fn series(
+  kind kind: String,
+  segments segments: List(Segment),
+  point point: fn(Sample) -> Option(Point),
+) -> List(Element(message)) {
+  list.flat_map(segments, fn(segment) {
+    marks(kind:, runs: runs(segment, point))
   })
 }
 

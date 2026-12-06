@@ -51,7 +51,7 @@ import lustre/element.{type Element}
 import lustre/element/html
 import tools/dashboard/fact_view.{
   type Role, type Shown, RoleBad, RoleData, RoleIdle, RoleOk, RolePlain,
-  RoleWarn, Shown, container, duration_words, fact, report_fact, supervisor_name,
+  RoleWarn, Shown,
 }
 import tools/dashboard/host
 import tools/dashboard/host_reading.{type LiveLock, type Reading}
@@ -144,13 +144,13 @@ fn card(
 
 fn play_service(reading: Reading) -> List(Element(Message)) {
   [
-    fact(reading, "Machine", reading.machine, fn(machine) {
+    fact_view.fact(reading, "Machine", reading.machine, fn(machine) {
       case machine {
         host_reading.MachineUp -> Shown("up", RoleOk, None)
         host_reading.MachineDown -> Shown("down", RoleBad, None)
       }
     }),
-    fact(reading, "Server", reading.server, fn(server) {
+    fact_view.fact(reading, "Server", reading.server, fn(server) {
       let labels =
         list.filter_map(
           [
@@ -159,7 +159,7 @@ fn play_service(reading: Reading) -> List(Element(Message)) {
           ],
           option.to_result(_, Nil),
         )
-      let shown = container(server.state)
+      let shown = fact_view.container(server.state)
       Shown(..shown, detail: case labels {
         [] -> None
         labels -> Some(string.join(labels, ", "))
@@ -171,13 +171,13 @@ fn play_service(reading: Reading) -> List(Element(Message)) {
 
 fn play_database(reading: Reading) -> List(Element(Message)) {
   [
-    fact(reading, "Database", reading.database, fn(database) {
+    fact_view.fact(reading, "Database", reading.database, fn(database) {
       case database.state, database.ready {
         host_reading.ContainerRunning, True ->
           Shown("running, ready", RoleOk, None)
         host_reading.ContainerRunning, False ->
           Shown("running, not ready", RoleWarn, None)
-        state, _ -> container(state)
+        state, _ -> fact_view.container(state)
       }
     }),
   ]
@@ -185,13 +185,13 @@ fn play_database(reading: Reading) -> List(Element(Message)) {
 
 fn updater(reading: Reading) -> List(Element(Message)) {
   [
-    fact(reading, "Hold", reading.updater, fn(updater) {
+    fact_view.fact(reading, "Hold", reading.updater, fn(updater) {
       case updater.held {
         True -> Shown("held", RoleWarn, None)
         False -> Shown("not held", RoleIdle, None)
       }
     }),
-    fact(reading, "Update lock", reading.updater, fn(updater) {
+    fact_view.fact(reading, "Update lock", reading.updater, fn(updater) {
       case updater.lock {
         host_reading.UpdateLockFree -> Shown("free", RoleIdle, None)
         host_reading.UpdateLockRun(pid:) ->
@@ -205,7 +205,7 @@ fn updater(reading: Reading) -> List(Element(Message)) {
           Shown("owner gone" <> process_words(pid), RoleBad, None)
       }
     }),
-    fact(reading, "Last line", reading.updater, fn(updater) {
+    fact_view.fact(reading, "Last line", reading.updater, fn(updater) {
       case updater.last_line {
         "" -> Shown("no log line", RoleIdle, None)
         line -> Shown(line, RolePlain, None)
@@ -216,7 +216,7 @@ fn updater(reading: Reading) -> List(Element(Message)) {
 
 fn live_lock(reading: Reading) -> List(Element(Message)) {
   [
-    fact(reading, "Lock", reading.live_lock, fn(lock: LiveLock) {
+    fact_view.fact(reading, "Lock", reading.live_lock, fn(lock: LiveLock) {
       case lock {
         host_reading.LiveLockFree -> Shown("free", RoleIdle, None)
         host_reading.LiveLockClient(pid:, folder:) ->
@@ -253,14 +253,14 @@ fn health(reading: Reading) -> List(Element(Message)) {
     }
   }
   [
-    report_fact(reading, "Busy share", fn(report) {
+    fact_view.report_fact(reading, "Busy share", fn(report) {
       case report.busy_share {
         Some(share) ->
           Shown(tenths(float.round(share *. 1000.0)) <> " %", RoleData, None)
         None -> Shown("no sample yet", RoleIdle, None)
       }
     }),
-    report_fact(reading, "Memory", fn(report) {
+    fact_view.report_fact(reading, "Memory", fn(report) {
       Shown(
         tenths({ report.memory_bytes * 10 + bytes_per_mib / 2 } / bytes_per_mib)
           <> " MiB",
@@ -268,14 +268,16 @@ fn health(reading: Reading) -> List(Element(Message)) {
         None,
       )
     }),
-    report_fact(reading, "Processes", fn(report) { count(report.processes) }),
-    report_fact(reading, "Warnings", fn(report) {
+    fact_view.report_fact(reading, "Processes", fn(report) {
+      count(report.processes)
+    }),
+    fact_view.report_fact(reading, "Warnings", fn(report) {
       log_count(report, fn(counts) { counts.warning })
     }),
-    report_fact(reading, "Errors", fn(report) {
+    fact_view.report_fact(reading, "Errors", fn(report) {
       log_count(report, fn(counts) { counts.error })
     }),
-    report_fact(reading, "Critical or worse", fn(report) {
+    fact_view.report_fact(reading, "Critical or worse", fn(report) {
       log_count(report, fn(counts) { counts.critical_or_worse })
     }),
     fact_view.uptime(reading),
@@ -301,16 +303,20 @@ fn supervision(reading: Reading) -> List(Element(Message)) {
   case listed {
     Some(_) ->
       list.map(tree.all(), fn(key) {
-        report_fact(reading, supervisor_name(key), fn(report) {
-          case option.map(report.tree, dict.get(_, key)) {
-            Some(Ok(Some(counted))) -> counted_words(counted)
-            Some(Ok(None)) -> Shown("not answering", RoleIdle, None)
-            Some(Error(Nil)) | None -> Shown("not listed", RoleIdle, None)
-          }
-        })
+        fact_view.report_fact(
+          reading,
+          fact_view.supervisor_name(key),
+          fn(report) {
+            case option.map(report.tree, dict.get(_, key)) {
+              Some(Ok(Some(counted))) -> counted_words(counted)
+              Some(Ok(None)) -> Shown("not answering", RoleIdle, None)
+              Some(Error(Nil)) | None -> Shown("not listed", RoleIdle, None)
+            }
+          },
+        )
       })
     None -> [
-      report_fact(reading, "Supervisors", fn(_report) {
+      fact_view.report_fact(reading, "Supervisors", fn(_report) {
         Shown("not listed", RoleIdle, None)
       }),
     ]
@@ -336,13 +342,13 @@ fn counted_words(counted: tree.Counted) -> Shown {
 
 fn bots(reading: Reading) -> List(Element(Message)) {
   [
-    fact(reading, "Soak run", reading.bots, fn(bots: Bots) {
+    fact_view.fact(reading, "Soak run", reading.bots, fn(bots: Bots) {
       case bots {
         soak_reading.NoSoak -> Shown("no soak run on this host", RoleIdle, None)
         soak_reading.Soak(standing:, ..) -> standing_shown(standing)
       }
     }),
-    fact(reading, "Last result", reading.bots, fn(bots: Bots) {
+    fact_view.fact(reading, "Last result", reading.bots, fn(bots: Bots) {
       case bots {
         soak_reading.Soak(standing: soak_reading.Ended(outcome:), ..)
         | soak_reading.Soak(last: Some(outcome), ..) -> result_shown(outcome)
@@ -350,7 +356,7 @@ fn bots(reading: Reading) -> List(Element(Message)) {
           Shown("no earlier run", RoleIdle, None)
       }
     }),
-    fact(reading, "Cooldown", reading.bots, fn(bots: Bots) {
+    fact_view.fact(reading, "Cooldown", reading.bots, fn(bots: Bots) {
       case bots {
         soak_reading.Soak(cooldown_left_s: Some(seconds), ..) ->
           Shown(left_words(seconds), RoleIdle, None)
@@ -358,7 +364,7 @@ fn bots(reading: Reading) -> List(Element(Message)) {
           Shown("none", RoleIdle, None)
       }
     }),
-    fact(reading, "Soak last line", reading.bots, fn(bots: Bots) {
+    fact_view.fact(reading, "Soak last line", reading.bots, fn(bots: Bots) {
       case bots {
         soak_reading.Soak(last_line:, ..) if last_line != "" ->
           Shown(last_line, RolePlain, None)
@@ -395,7 +401,7 @@ fn going_words(run run: String, mib mib: Int, age_s age_s: Int) -> String {
   <> ", "
   <> int.to_string(mib)
   <> " MiB, last memory line "
-  <> duration_words(age_s * 1000)
+  <> fact_view.duration_words(age_s * 1000)
   <> " ago"
 }
 
@@ -404,7 +410,7 @@ fn going_words(run run: String, mib mib: Int, age_s age_s: Int) -> String {
 fn result_shown(outcome: Outcome) -> Shown {
   let #(words, role, reason) = end_words(outcome.end)
   let length = case outcome.length_s {
-    Some(seconds) -> ["ran " <> duration_words(seconds * 1000)]
+    Some(seconds) -> ["ran " <> fact_view.duration_words(seconds * 1000)]
     None -> []
   }
   let alarms = case outcome.alarms {
@@ -472,7 +478,7 @@ fn left_words(seconds: Int) -> String {
     True -> seconds
     False -> { seconds + 59 } / 60 * 60
   }
-  duration_words(rounded * 1000) <> " left"
+  fact_view.duration_words(rounded * 1000) <> " left"
 }
 
 const bytes_per_mib = 1_048_576
