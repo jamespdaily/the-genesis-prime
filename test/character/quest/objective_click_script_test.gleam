@@ -24,6 +24,7 @@ import genesis_prime/character/quest/objective.{
   Advanced, ReleaseUnit, SendProgress,
 }
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/id.{Creature2DifficultyId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/objective_event.{Killed, TalkedTo, Used}
 import gleam/list
@@ -221,7 +222,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
     CountCase(
       ..base,
       why: "a kill of the pane creature",
-      event: Killed(target: quest_support.unit_of(creature: pyrius)),
+      event: Killed(
+        target: quest_support.unit_of(creature: pyrius),
+        difficulty: Creature2DifficultyId(0),
+        hostile: False,
+      ),
       counts: False,
     ),
     CountCase(

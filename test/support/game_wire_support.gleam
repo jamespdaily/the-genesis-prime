@@ -209,8 +209,8 @@ pub fn listed_entries(
   game: game_client.Game,
 ) -> List(character_list_entry.CharacterListEntry) {
   game_client.send(game:, message_id: 0x07E0, body: <<>>)
-  let assert [_tier, _entitlements, _level, listed] =
-    game_client.read(game:, count: 4)
+  let assert [_tier, _entitlements, _currencies, _level, listed] =
+    game_client.read(game:, count: 5)
   let assert Ok(list) = character_list.decode(listed.body)
   list.characters
 }
@@ -290,7 +290,7 @@ pub fn connected_as(
       limit: socket_read.Open,
     )
   game_client.send(game:, message_id: 0x07E0, body: <<>>)
-  let assert [_, _, _, _] = game_client.read(game:, count: 4)
+  let assert [_, _, _, _, _] = game_client.read(game:, count: 5)
   game
 }
 

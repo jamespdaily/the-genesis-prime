@@ -5,7 +5,7 @@
 //// - A use or a cast counts a unit once by its spawn (`quest_log.used`), so the event
 ////   carries the spawn's id beside the unit id the client knows it by.
 
-import genesis_prime/data/table/id.{type Spell4Id}
+import genesis_prime/data/table/id.{type Creature2DifficultyId, type Spell4Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import gleam/option.{type Option}
@@ -23,7 +23,8 @@ pub type SpawnedUnit {
 /// unit or, for a spell aimed at the caster, at none. A use is by an item (`by_item`) when
 /// the player's item spell hit the creature and not the creature's own activate spell: the
 /// objectives that count the creature's own activate cast (types 5 and 32) take only the
-/// latter.
+/// latter. A kill also carries the unit's Creature2 difficulty id and whether the player's
+/// faction is Hostile to the unit (`hostile`), which a type 46 objective reads.
 pub type Event {
   TalkedTo(target: target_group.Unit, checklist_index: Int)
   Used(
@@ -32,7 +33,11 @@ pub type Event {
     unit: SpawnedUnit,
     by_item: Bool,
   )
-  Killed(target: target_group.Unit)
+  Killed(
+    target: target_group.Unit,
+    difficulty: Creature2DifficultyId,
+    hostile: Bool,
+  )
   Cast(spell4_id: Spell4Id, target: Option(CastTarget))
 }
 
