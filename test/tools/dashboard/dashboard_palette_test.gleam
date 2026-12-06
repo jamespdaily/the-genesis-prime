@@ -11,8 +11,9 @@ import gleam/list
 import gleam/result
 import gleam/string
 import tools/dashboard/dashboard_palette_support.{
-  type Declaration, type Scheme, type ValueProblem, Colour, Dark, Declaration,
-  Graphic, Light, Text, Underline,
+  type Declaration, type ReadProblem, type Rule, type Scheme, type ValueProblem,
+  BlockTooDeep, ClosingWithoutOpening, Colour, Dark, Declaration, Graphic, Light,
+  Rule, StrayText, Text, UnclosedBlock, Underline,
 } as support
 import tools/owned_test
 
@@ -21,9 +22,12 @@ type RoleValues {
   RoleValues(role: String, light: String, dark: String)
 }
 
-/// The 20 colour roles. Dark: `palette.css` at 8776e9cbe, unchanged. Light: the
-/// Eldan launcher's light block, except `--idle`: its `#8f978f` is 2.70 to 1 on
-/// a card, below the dark theme's 2.90 to 1, and `#888f88` is 2.99 to 1.
+/// The 21 colour roles. Dark: `palette.css` at 8776e9cbe, unchanged, except
+/// `--accent-trail`. Light: the Eldan launcher's light block, except `--idle`:
+/// its `#8f978f` is 2.70 to 1 on a card, below the dark theme's 2.90 to 1, and
+/// `#888f88` is 2.99 to 1. `--accent-trail` takes both sides from the Eldan
+/// launcher's `launcher/priv/dashboard.css`, on Jim's instruction of
+/// 2026-12-05 (the client holds no colour data).
 const colour_roles = [
   RoleValues("--ground", "#e9e6da", "#091211"),
   RoleValues("--surface", "#f6f3e8", "#0f1b1a"),
@@ -39,6 +43,11 @@ const colour_roles = [
     "--accent-wash",
     "rgba(163, 38, 138, 0.09)",
     "rgba(227, 95, 203, 0.13)",
+  ),
+  RoleValues(
+    "--accent-trail",
+    "rgba(163, 38, 138, 0.05)",
+    "rgba(227, 95, 203, 0.06)",
   ),
   RoleValues("--on-accent", "#ffffff", "#160a14"),
   RoleValues("--data", "#376b1a", "#9bd35a"),
@@ -158,7 +167,7 @@ pub fn every_colour_role_has_a_light_and_a_dark_value_test() -> Nil {
 
   let palette = source.read(support.palette_path)
 
-  // Every one of the 20 colour roles is a light and a dark value, the dark side
+  // Every one of the 21 colour roles is a light and a dark value, the dark side
   // as it was and the light side as chosen; the 3 font roles have one value.
   assert palette_problems(palette) == []
 
@@ -220,7 +229,7 @@ pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_
 /// 3 to 1 for the underline and the strokes and shapes of a picture, or the dark pair's own ratio where that is lower
 /// (a light theme is held no stricter than the dark one it joins). Left out of
 /// the rule: borders (decorative, as the dark ones are), the washes (the text on
-/// its wash is at least 4.63 to 1 in light, measured) and the faded boxes
+/// a flashed row's wash is measured in its own test) and the faded boxes
 /// (`.fact.stale` and `.lines.stale`, opacity 0.55 in both themes, a stated gap).
 fn unreadable_pairs(palette_css: String) -> List(String) {
   let roles = support.palette_roles(palette_css)
@@ -273,4 +282,310 @@ pub fn every_light_pair_is_as_readable_as_its_dark_pair_or_wcag_aa_test() -> Nil
   let low_red = string.replace(palette, "#b3341c", "#ef9a8b")
   assert unreadable_pairs(low_red)
     == ["--bad on --surface", "--bad on --log-ground", "--bad on --surface"]
+
+  // The charts are drawn on the raised track, so the axis, the lines, the dots
+  // and the caption on it are pairs on `--raised` too: a track of #bfb9a2 in
+  // light leaves the axis at 2.95 to 1 and every other mark above its floor
+  // (the lines 3.25 and 3.33, the caption 4.51).
+  let dark_track = string.replace(palette, "#ebe7da", "#bfb9a2")
+  assert dark_track != palette as "the planted edit applied"
+  assert unreadable_pairs(dark_track) == ["--text-faint on --raised"]
+}
+
+/// Each role of a flashed row's text, in a scheme, with its contrast to the
+/// wash laid over `base`.
+fn ratio_on_flash(
+  roles: List(Declaration),
+  foreground: String,
+  base: String,
+  scheme: Scheme,
+) -> Float {
+  support.contrast(
+    support.colour(roles:, role: foreground, scheme:),
+    support.wash_over(roles:, wash: "--accent-wash", base:, scheme:),
+  )
+}
+
+/// The text roles of a flashed row that are below 4.5 to 1 on the accent wash
+/// laid over `base`, as "role, scheme": the accent (the row's own mark) and the
+/// warn colour of a restart's state.
+fn unreadable_on_flash(roles: List(Declaration), base: String) -> List(String) {
+  list.flat_map(["--accent", "--warn"], fn(foreground) {
+    list.filter_map([Light, Dark], fn(scheme) {
+      case ratio_on_flash(roles, foreground, base, scheme) >=. 4.5 {
+        True -> Error(Nil)
+        False -> Ok(foreground <> ", " <> scheme_name(scheme))
+      }
+    })
+  })
+}
+
+fn scheme_name(scheme: Scheme) -> String {
+  case scheme {
+    Light -> "light"
+    Dark -> "dark"
+  }
+}
+
+/// The selector and property of each declaration in the rules that names `role`.
+fn givers_of(rules: List(Rule), role: String) -> List(#(String, String)) {
+  list.flat_map(rules, fn(rule) {
+    list.filter_map(rule.declarations, fn(declaration) {
+      case string.contains(declaration.value, "var(" <> role <> ")") {
+        True -> Ok(#(rule.selector, declaration.property))
+        False -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// The selector and property of each declaration of the stylesheet that names the
+/// accent wash.
+fn accent_wash_givers(style_css: String) -> List(#(String, String)) {
+  givers_of(support.rules(style_css), "--accent-wash")
+}
+
+pub fn a_flashed_row_reads_on_its_wash_over_the_card_in_light_and_dark_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  let palette = source.read(support.palette_path)
+  let roles = support.palette_roles(palette)
+
+  // The wash is a blend: the accent wash over a card is the card with 9 % of the
+  // light accent (13 % of the dark one) mixed in, each channel rounded.
+  assert support.wash_over(
+      roles:,
+      wash: "--accent-wash",
+      base: "--surface",
+      scheme: Light,
+    )
+    == Colour(red: 239, green: 225, blue: 224, alpha: 1.0)
+  assert support.wash_over(
+      roles:,
+      wash: "--accent-wash",
+      base: "--surface",
+      scheme: Dark,
+    )
+    == Colour(red: 43, green: 36, blue: 49, alpha: 1.0)
+
+  // The accent text of the row reads 5.16 to 1 in light and 4.83 in dark on its
+  // wash over a card; the warn text of a restart reads 4.62 and 8.10. Both clear
+  // 4.5 (WCAG 1.4.3).
+  let on_card = fn(foreground, scheme) {
+    float.to_precision(
+      ratio_on_flash(roles, foreground, "--surface", scheme),
+      2,
+    )
+  }
+  assert on_card("--accent", Light) == 5.16
+  assert on_card("--accent", Dark) == 4.83
+  assert on_card("--warn", Light) == 4.62
+  assert on_card("--warn", Dark) == 8.1
+  assert unreadable_on_flash(roles, "--surface") == []
+
+  // The check can fail: the same wash over the page ground leaves the warn text
+  // at 4.12 to 1 in light, so the row must sit on a card.
+  assert float.to_precision(
+      ratio_on_flash(roles, "--warn", "--ground", Light),
+      2,
+    )
+    == 4.12
+  assert unreadable_on_flash(roles, "--ground") == ["--warn, light"]
+
+  // The wash backs a flashed row and nothing else: it is the pair measured here.
+  let style = source.read(support.style_path)
+  let givers = accent_wash_givers(style)
+  let only_flash = fn(givers: List(#(String, String))) {
+    list.all(givers, fn(giver) {
+      string.contains(giver.0, ".flash") && giver.1 == "background"
+    })
+  }
+  assert givers != [] as "a rule backs the flashed row with the accent wash"
+  assert only_flash(givers)
+  let on_a_card = style <> "\n.card {\n  background: var(--accent-wash);\n}\n"
+  assert !only_flash(accent_wash_givers(on_a_card))
+  let as_text = style <> "\n.flash {\n  color: var(--accent-wash);\n}\n"
+  assert !only_flash(accent_wash_givers(as_text))
+}
+
+/// Each `selector property` of the stylesheet that gives a translucent role to
+/// anything but a `background` or a `fill`, in file order.
+fn wash_misuses(style_css: String, washes: List(String)) -> List(String) {
+  let rules = support.rules(style_css)
+  list.flat_map(washes, fn(wash) { givers_of(rules, wash) })
+  |> list.filter(fn(giver) { !list.contains(["background", "fill"], giver.1) })
+  |> list.map(fn(giver) { giver.0 <> " " <> giver.1 })
+}
+
+pub fn a_translucent_role_fills_or_backs_a_shape_and_never_draws_text_or_a_line_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // The roles with an alpha on either side, in the palette's order: the four
+  // washes and the trail. `support.colour` refuses an alpha, so a pair check
+  // cannot take them; their rule is that they shade a shape.
+  let palette = source.read(support.palette_path)
+  let washes = support.translucent_roles(palette)
+  assert washes
+    == [
+      "--accent-wash",
+      "--accent-trail",
+      "--data-wash",
+      "--warn-wash",
+      "--bad-wash",
+    ]
+
+  // A role with an alpha on one side only is one too.
+  let half_clear =
+    string.replace(
+      palette,
+      "--ok: light-dark(#1a6b5d, #56c7b0);",
+      "--ok: light-dark(#1a6b5d, rgba(86, 199, 176, 0.5));",
+    )
+  assert half_clear != palette as "the planted edit applied"
+  assert support.translucent_roles(half_clear)
+    == [
+      "--accent-wash",
+      "--accent-trail",
+      "--data-wash",
+      "--ok",
+      "--warn-wash",
+      "--bad-wash",
+    ]
+
+  // The stylesheet gives them to a background or a fill only.
+  let style = source.read(support.style_path)
+  assert wash_misuses(style, washes) == []
+
+  // The check can fail: a stroke, a text colour, a border and a rule inside a
+  // keyframes block each name a wash, and a background or a fill passes.
+  assert wash_misuses(
+      style <> "\n.planted {\n  stroke: var(--data-wash);\n}\n",
+      washes,
+    )
+    == [".planted stroke"]
+  assert wash_misuses(
+      style <> "\n.planted {\n  color: var(--accent-wash);\n}\n",
+      washes,
+    )
+    == [".planted color"]
+  assert wash_misuses(
+      style
+        <> "\n@keyframes planted {\n  50% {\n    border-color: var(--bad-wash);\n  }\n}\n",
+      washes,
+    )
+    == ["50% border-color"]
+  assert wash_misuses(
+      style
+        <> "\n.planted {\n  background: var(--warn-wash);\n  fill: var(--data-wash);\n}\n",
+      washes,
+    )
+    == []
+}
+
+/// The rules of a text, or why the reader does not take it.
+fn read(css: String) -> Result(List(Rule), ReadProblem) {
+  support.read_rules(css)
+}
+
+pub fn the_stylesheet_reader_reads_media_and_keyframes_blocks_and_refuses_unbalanced_braces_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // Flat CSS reads as it did: each rule at the top level, with no at-rule head.
+  assert read(".a { color: red; margin: 0; } .b { top: 1px; }")
+    == Ok([
+      Rule(
+        ".a",
+        [
+          Declaration("color", "red"),
+          Declaration("margin", "0"),
+        ],
+        within: "",
+      ),
+      Rule(".b", [Declaration("top", "1px")], within: ""),
+    ])
+  let palette = source.read(support.palette_path)
+  let assert Ok(palette_rules) = read(palette) as "the palette reads"
+  assert list.map(palette_rules, fn(rule) { #(rule.selector, rule.within) })
+    == [
+      #(":root", ""),
+      #(":root[data-theme=\"light\"]", ""),
+      #(":root[data-theme=\"dark\"]", ""),
+    ]
+
+  // A block of a media query or of keyframes is read as the rules inside it,
+  // each carrying the head of the block it sits in, and a rule after the block
+  // is at the top level again.
+  let nested =
+    "@media (prefers-reduced-motion: reduce) { .a { animation: none; } }
+@keyframes x { 0% { opacity: 0; } 100% { opacity: 1; } }
+.b { margin: 0; }"
+  assert read(nested)
+    == Ok([
+      Rule(
+        ".a",
+        [Declaration("animation", "none")],
+        within: "@media (prefers-reduced-motion: reduce)",
+      ),
+      Rule("0%", [Declaration("opacity", "0")], within: "@keyframes x"),
+      Rule("100%", [Declaration("opacity", "1")], within: "@keyframes x"),
+      Rule(".b", [Declaration("margin", "0")], within: ""),
+    ])
+
+  // An at-rule that holds declarations (a font face) is one rule, as before.
+  assert read("@font-face { font-family: \"A\"; }")
+    == Ok([
+      Rule("@font-face", [Declaration("font-family", "\"A\"")], within: ""),
+    ])
+
+  // The reader can refuse: a brace with no pair, text outside a block, and a block
+  // nested deeper than one at-rule.
+  assert read(".a { color: red;") == Error(UnclosedBlock)
+  assert read("@media x { .a { color: red; }") == Error(UnclosedBlock)
+  assert read(".a { color: red; } }") == Error(ClosingWithoutOpening)
+  assert read(".a { color: red; } stray") == Error(StrayText("stray"))
+  assert read(".a { .b { color: red; } }") == Error(BlockTooDeep(".a"))
+  assert read("@media x { @media y { .a { color: red; } } }")
+    == Error(BlockTooDeep("@media y"))
+}
+
+pub fn every_animation_in_the_stylesheet_is_switched_off_under_reduced_motion_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // The rule (WCAG 2.2.2, technique C39): a selector that animates has a rule of
+  // `@media (prefers-reduced-motion: reduce)` that sets its animation to none.
+  let style = source.read(support.style_path)
+  assert support.animations_left_running(style) == []
+
+  let covered =
+    ".dot { animation: travel 2s linear infinite; }
+.flash { animation: glow 1.4s ease-out 3; }
+.still { animation: none; }
+@keyframes travel { 0% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+  .flash { animation: none; }
+}"
+  assert support.animations_left_running(covered) == []
+
+  // The check can fail: a media rule dropped, a media query for another thing,
+  // and a media rule that sets some other animation.
+  let dropped =
+    ".dot { animation: travel 2s linear infinite; }
+.flash { animation: glow 1.4s ease-out 3; }
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+}"
+  assert support.animations_left_running(dropped) == [".flash"]
+  let other_query =
+    ".dot { animation: travel 2s linear infinite; }
+@media (min-width: 800px) {
+  .dot { animation: none; }
+}"
+  assert support.animations_left_running(other_query) == [".dot"]
+  let still_moving =
+    ".dot { animation: travel 2s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: slow 8s linear infinite; }
+}"
+  assert support.animations_left_running(still_moving) == [".dot"]
 }

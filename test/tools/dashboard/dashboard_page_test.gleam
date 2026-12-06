@@ -1,5 +1,7 @@
 //// The dashboard's document and stylesheets as a reader of the files finds
-//// them: no view or stylesheet names a colour of its own, the document carries
+//// them: no view or stylesheet names a colour of its own, the header holds the
+//// brand lockup and the tabs on a row of their own, every class a view adds for
+//// the Eldan launcher's look has a rule, the document carries
 //// the theme toggle and the script that restores the choice before the
 //// stylesheets load, and that script survives blocked storage. The behaviour
 //// of the script in a browser is the live check (CI has no JavaScript engine);
@@ -8,10 +10,20 @@
 //// on both a read and a write (Chrome 158); the ask of 2026-12-05.
 
 import code_rule/source
+import gleam/int
 import gleam/list
+import gleam/option.{Some}
+import gleam/result
 import gleam/string
+import lustre/element
+import tools/dashboard/connection_picture
 import tools/dashboard/dashboard_markup_support as markup
 import tools/dashboard/dashboard_palette_support.{type Declaration} as support
+import tools/dashboard/dashboard_reading_support as reading_support
+import tools/dashboard/developer
+import tools/dashboard/host_reading.{Fresh, Reading}
+import tools/dashboard/load_chart
+import tools/dashboard/overview
 import tools/dashboard/page
 import tools/dashboard_support
 import tools/owned_test
@@ -136,6 +148,18 @@ fn roles_used(text: String) -> List(String) {
   }
 }
 
+/// The custom properties the views set themselves and the stylesheet reads with
+/// `var(--name)`: layout, not colour, so the palette gives them no value.
+const layout_variables: List(String) = []
+
+/// The names in `text`'s `var(--name)` that are neither a role the palette gives
+/// nor one of the views' layout variables.
+fn unnamed_roles(text: String, given: List(String)) -> List(String) {
+  list.filter(roles_used(text), fn(role) {
+    !list.contains(given, role) && !list.contains(layout_variables, role)
+  })
+}
+
 /// The colour properties a pair of the contrast table can cover: `color` for
 /// text, `stroke` and `fill` for a picture.
 const paired_properties = ["color", "stroke", "fill"]
@@ -242,9 +266,7 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
       d.property
     })
   list.each(files, fn(file) {
-    list.each(roles_used(file.1), fn(role) {
-      assert list.contains(given, role) as { file.0 <> " names " <> role }
-    })
+    assert unnamed_roles(file.1, given) == [] as file.0
   })
 
   // Every colour a rule sets with `color:` has a pair in the contrast table, and
@@ -271,6 +293,31 @@ pub fn no_view_or_stylesheet_names_a_raw_colour_test() -> Nil {
   let planted_fill = style <> ".x { fill: var(--ok); }"
   assert pair_problems(planted_fill)
     == [".x sets fill to --ok, which has no pair"]
+
+  // A box-shadow of two roles set apart by a comma holds no raw colour; a raw
+  // colour in it is found, and so is one in the frame of a keyframes block.
+  assert colour_property_problems(
+      ".x { box-shadow: 0 0 4px var(--accent), 0 0 12px var(--line); }",
+    )
+    == []
+  assert colour_property_problems(
+      ".x { box-shadow: 0 0 4px var(--accent), 0 0 12px #fff; }",
+    )
+    == [".x: box-shadow: 0 0 4px var(--accent), 0 0 12px #fff"]
+  assert colour_property_problems(
+      "@keyframes glow { 50% { box-shadow: 0 0 6px #fff; } }",
+    )
+    == ["50%: box-shadow: 0 0 6px #fff"]
+
+  // `var(--dx)` is a layout variable the views set, not a role, so it needs no
+  // palette value; a misspelt role still has none.
+  assert unnamed_roles(".x { transform: translateX(var(--dx)); }", given) == []
+  assert unnamed_roles(".x { color: var(--acent); }", given) == ["--acent"]
+  assert unnamed_roles(
+      ".x { transform: translateX(var(--dx)); color: var(--acent); }",
+      given,
+    )
+    == ["--acent"]
 }
 
 fn is_relative(link: String) -> Bool {
@@ -286,21 +333,20 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let what = current.title
     let document = page.document(pages:, current:)
 
-    // One button, in the title bar after the page links: a button that submits
-    // nothing, with the toggle's class and a name.
+    // One button, in the title bar's first row before the page links, so the
+    // keyboard order is the order drawn: a button that submits nothing, with the
+    // toggle's class and a name.
     let assert Ok(#(_, from_bar)) =
       string.split_once(document, "<header class=\"bar\">")
       as what
     let assert Ok(#(bar, _)) = string.split_once(from_bar, "</header>") as what
-    let assert Ok(#(_, after_navigation)) = string.split_once(bar, "</nav>")
-      as what
-    let buttons = markup.opening_tags(after_navigation, "button")
+    let assert Ok(#(first_row, _)) = string.split_once(bar, "<nav") as what
+    let buttons = markup.opening_tags(first_row, "button")
     assert markup.opening_tags(document, "button") == buttons as what
     let assert [button] = buttons as what
     assert markup.attribute_value(button, "type") == Ok("button") as what
     assert markup.attribute_value(button, "class") == Ok("theme-toggle") as what
-    let assert Ok(#(_, from_button)) =
-      string.split_once(after_navigation, button)
+    let assert Ok(#(_, from_button)) = string.split_once(first_row, button)
       as what
     let assert Ok(#(shown, _)) = string.split_once(from_button, "</button>")
       as what
@@ -347,6 +393,228 @@ pub fn the_document_carries_the_theme_toggle_and_a_script_that_runs_before_the_s
     let assert Ok(route) = markup.attribute_value(component, "route") as what
     assert is_relative(route) as what
   })
+}
+
+pub fn the_header_holds_the_brand_a_pink_divider_and_subtitle_and_the_tabs_on_a_row_of_their_own_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  let pages = dashboard_support.pages()
+  assert pages != []
+  list.each(pages, fn(current) {
+    let what = current.title
+    let document = page.document(pages:, current:)
+    let assert Ok(#(_, from_bar)) =
+      string.split_once(document, "<header class=\"bar\">")
+      as what
+    let assert Ok(#(bar, _)) = string.split_once(from_bar, "</header>") as what
+
+    // The first row holds the lockup, then the toggle: the brand, a divider that
+    // is a mark and says nothing (hidden from reading aids, empty) and the
+    // subtitle, each directly after the one before.
+    let spans = markup.opening_tags(bar, "span")
+    assert list.map(spans, markup.attribute_value(_, "class"))
+      == [Ok("brand"), Ok("divider"), Ok("subtitle")]
+      as what
+    let assert [brand, divider, subtitle] = spans as what
+    assert markup.attribute_value(divider, "aria-hidden") == Ok("true") as what
+    assert string.starts_with(
+      bar,
+      brand
+        <> "Genesis Prime</span>"
+        <> divider
+        <> "</span>"
+        <> subtitle
+        <> "dashboard</span>",
+    )
+      as what
+
+    // The tabs come last, so that they wrap to a row of their own; the toggle is
+    // in the first row, before them.
+    let assert Ok(#(first_row, from_tabs)) = string.split_once(bar, "<nav")
+      as what
+    assert list.length(markup.opening_tags(first_row, "button")) == 1 as what
+    assert string.ends_with(bar, "</nav>") as what
+    let tabs = "<nav" <> from_tabs
+    assert list.map(markup.opening_tags(tabs, "nav"), markup.attribute_value(
+        _,
+        "class",
+      ))
+      == [Ok("tabs")]
+      as what
+
+    // Every page has a link, and the one marked as the current page is the
+    // current page's.
+    let links = markup.opening_tags(tabs, "a")
+    assert list.length(links) == list.length(pages) as what
+    let current_links =
+      list.filter(links, fn(link) {
+        markup.attribute_value(link, "aria-current") == Ok("page")
+      })
+    let assert [marked] = current_links as what
+    assert markup.attribute_value(marked, "href")
+      == Ok(page.relative_link(current.path))
+      as what
+  })
+}
+
+/// A class a view adds for the look: the view that writes it and the markup that
+/// view draws at a reading that makes the class appear.
+type Look {
+  Look(class: String, view: String, markup: String)
+}
+
+/// The classes of the elements of `markup`: each word of each `class="..."`.
+fn class_names(markup: String) -> List(String) {
+  case string.split(markup, "class=\"") {
+    [] -> []
+    [_, ..pieces] ->
+      list.flat_map(pieces, fn(piece) {
+        case string.split_once(piece, "\"") {
+          Ok(#(inside, _)) -> string.split(inside, " ")
+          Error(Nil) -> []
+        }
+      })
+  }
+}
+
+/// The classes a selector names: each word that follows a `.`.
+fn selector_classes(selector: String) -> List(String) {
+  case string.split(selector, ".") {
+    [] -> []
+    [_, ..pieces] ->
+      list.map(pieces, fn(piece) {
+        string.to_graphemes(piece)
+        |> list.take_while(is_word)
+        |> string.join("")
+      })
+  }
+}
+
+/// What is wrong between the classes the views write and the stylesheet's
+/// rules: a class its view does not write at that reading, and a class that no
+/// selector of `css` names (said once, however many views write it).
+fn look_problems(looks: List(Look), css: String) -> List(String) {
+  let named =
+    list.flat_map(support.rules(css), fn(rule) {
+      selector_classes(rule.selector)
+    })
+  let unwritten =
+    list.filter_map(looks, fn(look) {
+      case list.contains(class_names(look.markup), look.class) {
+        True -> Error(Nil)
+        False -> Ok(look.view <> " does not write " <> look.class)
+      }
+    })
+  let unruled =
+    list.filter_map(looks, fn(look) {
+      case list.contains(named, look.class) {
+        True -> Error(Nil)
+        False -> Ok(look.class <> " has no rule in the stylesheet")
+      }
+    })
+    |> list.unique
+  list.append(unwritten, unruled)
+}
+
+pub fn every_class_the_views_add_for_the_look_has_a_rule_in_the_stylesheet_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // A reading with 3 game connections, a run of two samples for the charts and a
+  // supervisor that restarted: it makes every class appear.
+  let pages = dashboard_support.pages()
+  let assert [current, ..] = pages
+  let reading =
+    Reading(
+      ..reading_support.fresh(10_000),
+      connections: Fresh(3, 10_000),
+      health: reading_support.health_with_tree(
+        reading_support.supervision_with_a_restart(),
+      ),
+      history: reading_support.history_of_two_samples(at: 10_000),
+    )
+  let document = page.document(pages:, current:)
+  let picture = element.to_string(connection_picture.view(reading:))
+  let busy =
+    element.to_string(load_chart.busy(
+      history: reading.history,
+      now_ms: reading.composed_ms,
+    ))
+  let size =
+    element.to_string(load_chart.size(
+      history: reading.history,
+      now_ms: reading.composed_ms,
+    ))
+  let overview_page =
+    element.to_string(overview.view(overview.Model(reading: Some(reading))))
+  let developer_page =
+    element.to_string(developer.view(developer.Model(reading: Some(reading))))
+  let looks = [
+    Look("divider", "the document", document),
+    Look("subtitle", "the document", document),
+    Look("link-dot", "the connection picture", picture),
+    Look("track", "the busy chart", busy),
+    Look("track", "the size chart", size),
+    Look("area", "the busy chart", busy),
+    Look("area", "the size chart", size),
+    Look("flash", "the Overview", overview_page),
+    Look("flash", "the Developer page", developer_page),
+  ]
+
+  // Each class is written by its view and is a selector in style.css.
+  let style = source.read(support.style_path)
+  assert look_problems(looks, style) == []
+
+  // The check can fail: a stylesheet without the `.area` rule names `area`, and a
+  // view that does not write the class at its reading is named.
+  let without_area = string.replace(style, ".area", ".planted")
+  assert without_area != style as "the planted edit applied"
+  assert look_problems(looks, without_area)
+    == ["area has no rule in the stylesheet"]
+  let healthy_overview =
+    element.to_string(
+      overview.view(
+        overview.Model(reading: Some(reading_support.fresh(10_000))),
+      ),
+    )
+  assert look_problems([Look("flash", "the Overview", healthy_overview)], style)
+    == ["the Overview does not write flash"]
+}
+
+/// The size of a `font-size` value written in pixels: `28px` is 28.
+fn pixels(value: String) -> Result(Int, Nil) {
+  case string.ends_with(value, "px") {
+    True -> int.parse(string.drop_end(value, 2))
+    False -> Error(Nil)
+  }
+}
+
+pub fn the_card_titles_and_the_big_figures_use_the_title_font_role_and_the_developer_facts_keep_theirs_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // This reads the stylesheet's text only: that the title font loads is the live
+  // check. A card title and the Overview's big figures (the uptime and the game
+  // connections, which sit in `.monitor`) take the title font by its role and
+  // are larger than a Developer fact's state.
+  let rules = support.rules(source.read(support.style_path))
+  let declared = fn(selector, property) {
+    support.declarations_of(rules, selector)
+    |> result.try(fn(declarations) { support.value_of(declarations, property) })
+  }
+  assert declared(".label", "font-family") == Ok("var(--font-title)")
+  assert declared(".monitor .fact .state", "font-family")
+    == Ok("var(--font-title)")
+  let assert Ok(figure) =
+    declared(".monitor .fact .state", "font-size") |> result.try(pixels)
+    as "a big figure has a size in pixels"
+
+  // The Developer page's facts keep the text font and their size: their states
+  // are long words ("children 2, restarts seen 0") that do not fit a figure.
+  assert declared(".fact .state", "font-family") == Error(Nil)
+  let assert Ok(fact) =
+    declared(".fact .state", "font-size") |> result.try(pixels)
+    as "a fact's state has a size in pixels"
+  assert fact == 16
+  assert figure > fact
 }
 
 /// What is wrong with a theme script's text, one line each: it does not both

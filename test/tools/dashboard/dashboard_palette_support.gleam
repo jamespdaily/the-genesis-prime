@@ -26,8 +26,11 @@ pub type Declaration {
   Declaration(property: String, value: String)
 }
 
+/// A rule of the stylesheet: its selector, its declarations, and the head of
+/// the at-rule block it sits in (`@media (...)` or `@keyframes name`), or `""`
+/// for a rule of the top level.
 pub type Rule {
-  Rule(selector: String, declarations: List(Declaration))
+  Rule(selector: String, declarations: List(Declaration), within: String)
 }
 
 /// The rules of flat CSS text in file order. At-rules with a block (`@font-face`)
@@ -38,7 +41,11 @@ pub fn rules(css: String) -> List(Rule) {
   |> list.filter_map(fn(chunk) {
     case string.split(chunk, "{") {
       [selector, body] ->
-        Ok(Rule(selector: squeeze(selector), declarations: declarations(body)))
+        Ok(Rule(
+          selector: squeeze(selector),
+          declarations: declarations(body),
+          within: "",
+        ))
       [text] ->
         case string.trim(text) {
           "" -> Error(Nil)
@@ -48,6 +55,27 @@ pub fn rules(css: String) -> List(Rule) {
         panic as "the CSS holds a block inside a block, which the reader does not take"
     }
   })
+}
+
+/// Why the reader refuses a stylesheet.
+pub type ReadProblem {
+  /// A `{` that no `}` closes.
+  UnclosedBlock
+  /// A `}` that closes no `{`.
+  ClosingWithoutOpening
+  /// Text that belongs to no block, or a block head that holds a `;`.
+  StrayText(text: String)
+  /// A block inside a rule that is not an at-rule, or inside a block of an
+  /// at-rule's block.
+  BlockTooDeep(head: String)
+}
+
+/// The rules of CSS text in file order, with the blocks of an at-rule read as
+/// the rules inside them (each carries the at-rule's head in `within`), or why
+/// the text is not read: a brace without its pair, text outside a block, or a
+/// block nested deeper than one at-rule.
+pub fn read_rules(_css: String) -> Result(List(Rule), ReadProblem) {
+  panic as "the reader of media and keyframes blocks is not built"
 }
 
 fn declarations(body: String) -> List(Declaration) {
@@ -100,6 +128,23 @@ pub fn value_of(
 ) -> Result(String, Nil) {
   list.find(declarations, fn(declaration) { declaration.property == property })
   |> result.map(fn(declaration) { declaration.value })
+}
+
+/// The roles of the palette that have an alpha on either side, in the palette's
+/// order: the washes, which shade a shape and are never text or a line.
+pub fn translucent_roles(palette_css: String) -> List(String) {
+  let has_alpha = fn(side) {
+    parse_colour(side)
+    |> result.map(fn(colour) { colour.alpha <. 1.0 })
+    |> result.unwrap(False)
+  }
+  palette_roles(palette_css)
+  |> list.filter(fn(declaration) {
+    light_dark_sides(declaration.value)
+    |> result.map(fn(sides) { has_alpha(sides.0) || has_alpha(sides.1) })
+    |> result.unwrap(False)
+  })
+  |> list.map(fn(declaration) { declaration.property })
 }
 
 /// The custom properties of the palette's `:root` rule: every colour and font
@@ -260,6 +305,18 @@ pub fn colour(
   colour
 }
 
+/// The opaque colour a translucent `wash` role makes when it is laid over the
+/// opaque `base` role: each channel is the wash's channel times its alpha plus
+/// the base's times what the alpha leaves, rounded to a whole number.
+pub fn wash_over(
+  roles _roles: List(Declaration),
+  wash _wash: String,
+  base _base: String,
+  scheme _scheme: Scheme,
+) -> Colour {
+  panic as "laying a wash over a base is not built"
+}
+
 /// WCAG 2.x contrast ratio of two opaque colours: (lighter luminance + 0.05)
 /// over (darker luminance + 0.05).
 pub fn contrast(first: Colour, second: Colour) -> Float {
@@ -316,6 +373,13 @@ pub type Pair {
     property: String,
     selectors: List(String),
   )
+}
+
+/// The selectors of the rules outside any block that set `animation` to
+/// something other than `none` and that no rule of the block `@media
+/// (prefers-reduced-motion: reduce)` sets to `animation: none`.
+pub fn animations_left_running(_css: String) -> List(String) {
+  panic as "the reduced-motion check is not built"
 }
 
 /// Every colour pair the stylesheet draws, with the selectors that draw it. The

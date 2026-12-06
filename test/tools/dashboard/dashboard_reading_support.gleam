@@ -86,6 +86,46 @@ pub fn supervision_with_a_restart() -> Option(Tree) {
   )
 }
 
+/// The health a reading holds when a report that is healthy but for `supervision`
+/// as its tree was read at 10 s.
+pub fn health_with_tree(
+  supervision: Option(Tree),
+) -> Section(host_reading.Health) {
+  Fresh(
+    shown_health(health_report.Report(..healthy_health(), tree: supervision)),
+    10_000,
+  )
+}
+
+/// A history of one segment with two samples 5 s apart, the newer seen at `at`:
+/// each chart has a run of two points to draw.
+pub fn history_of_two_samples(at at: Int) -> history.History {
+  history.History(segments: [
+    history.Segment(folder: "a", generation: 1, samples: [
+      history.Sample(
+        at_ms: at - 5000,
+        generation: 1,
+        seq: 1,
+        uptime_ms: 5000,
+        busy_share: Some(0.2),
+        memory_bytes: 100_000_000,
+        processes: 1000,
+        log: None,
+      ),
+      history.Sample(
+        at_ms: at,
+        generation: 1,
+        seq: 2,
+        uptime_ms: 10_000,
+        busy_share: Some(0.4),
+        memory_bytes: 120_000_000,
+        processes: 1100,
+        log: None,
+      ),
+    ]),
+  ])
+}
+
 /// The text of a health report's file: the record the play server writes.
 pub fn record_text(report: health_report.Report) -> String {
   health_report.frame(health_report.encode(report))
