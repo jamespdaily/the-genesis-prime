@@ -722,6 +722,40 @@ pub fn giver_dialog_opens_only_for_a_creature_with_a_quest_to_show_test() -> Nil
       what: "a giver whose item the player holds in a bag (location 1)",
     )
   }
+  // A quest behind a tradeskill tier (check 12, bit 10 of `giver_checks`): Prerequisite 8252 is
+  // type 19, comparison 4, on TradeskillTier 1 (tradeskill 1, tier 1), and `0x14049f0f0`
+  // measures the tier the player holds in that tradeskill, or 0 with no entry.
+  {
+    use tables <- fixture_tables.changed(table: "Quest2", id: 10_528, with: [
+      #("prerequisiteId", Integer(8252)),
+    ])
+    let walker_taught = fn(tiers) {
+      talked_to_walker_as(
+        tables:,
+        held: Asker(
+          ..quest_request_support.asker(log: [done]),
+          checker: prerequisite_support.taught_checker(tiers:),
+        ),
+        logged: set.new(),
+      )
+    }
+    assert_nothing_offered(
+      walker_taught([]),
+      what: "a giver whose only quest needs a tradeskill tier the player does not hold",
+    )
+    assert_nothing_offered(
+      walker_taught([#(12, 3)]),
+      what: "a giver whose tier the player holds only in another tradeskill (12)",
+    )
+    assert_opens(
+      walker_taught([#(1, 1)]),
+      what: "a giver whose tier 1 of tradeskill 1 the player holds",
+    )
+    assert_opens(
+      walker_taught([#(1, 3)]),
+      what: "a giver whose comparison 4 (at least tier 1) a higher tier meets",
+    )
+  }
   // Flags 1 on a received quest marks QuestReward (11) once the player may accept it.
   use tables <- fixture_tables.changed(table: "Quest2", id: 10_520, with: [
     #("flags", Integer(0x4001)),

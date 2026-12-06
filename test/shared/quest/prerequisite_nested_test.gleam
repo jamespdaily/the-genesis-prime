@@ -242,6 +242,7 @@ pub fn the_clients_rows_39321_and_29484_load_with_their_nested_rows_test() -> Ni
         rows:,
         arcs: prerequisite.table_arcs(tables:),
         quests: prerequisite.table_quests(tables:),
+        tiers: prerequisite.table_tiers(tables:),
       )
       |> result.is_ok
       as {
@@ -256,6 +257,7 @@ pub fn the_clients_rows_39321_and_29484_load_with_their_nested_rows_test() -> Ni
       rows:,
       arcs: prerequisite.table_arcs(tables:),
       quests: prerequisite.table_quests(tables:),
+      tiers: prerequisite.table_tiers(tables:),
     )
   assert prerequisite.check(
       prerequisite: stealth,

@@ -28,6 +28,7 @@ pub fn engineer() -> Wearer {
       world_difficulty: 0,
       in_duel: False,
       healthy_gaming_state: 0,
+      tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
     ),
   )
 }

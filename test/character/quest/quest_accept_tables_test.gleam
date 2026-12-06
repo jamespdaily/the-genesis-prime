@@ -19,11 +19,15 @@ import genesis_prime/character/quest/quest.{
   type Verdict, Acceptable, Asker, NotRead, Refused,
 }
 import genesis_prime/character/reputation_standing
-import genesis_prime/data/table/id.{PrerequisiteId, Quest2Id}
+import genesis_prime/data/table/id.{
+  PrerequisiteId, Quest2Id, QuestObjectiveId, TradeskillTierId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/tradeskill_material
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -53,13 +57,30 @@ fn verdict_as(
   faction faction: Int,
   mask mask: Int,
 ) -> Verdict {
+  verdict_holding(
+    tables:,
+    target:,
+    faction:,
+    mask:,
+    checker: prerequisite_support.empty_checker(),
+  )
+}
+
+/// The same for a character whose own game object is this checker.
+fn verdict_holding(
+  tables tables: table_store.Tables,
+  target target: Quest2,
+  faction faction: Int,
+  mask mask: Int,
+  checker checker: prerequisite.Checker,
+) -> Verdict {
   let asker =
     Asker(
       player: prerequisite_support.player(),
       factions: Factions(current: faction, base: faction),
       log: quest_support.log_of(rows: []),
       standings: reputation_standing.none(),
-      checker: prerequisite_support.empty_checker(),
+      checker:,
     )
   let assert Ok(verdict) =
     quest.can_accept(tables:, quest: target, asker:, mask:)
@@ -74,6 +95,17 @@ fn verdict_as(
 fn verdict_of(tables: table_store.Tables, target: Quest2) -> Verdict {
   verdict_as(tables:, target:, faction: exile, mask: quest.every_check)
 }
+
+/// The codes of the checks `0x140552550` runs before check 12, the prerequisite, in the
+/// client's order: a quest an earlier check refuses never reaches it.
+const checks_before_the_prerequisite = [11, 2, 14, 4, 5, 10, 3, 8, 9, 6, 7]
+
+/// The mask that asks check 12 alone (bit 10, `0x400`).
+const prerequisite_check = 0x400
+
+/// The mask the client's marking of a creature's quests passes (`0x1405a8d40`, `mov edx,
+/// 0xffffdfff` at `0x1405a8e26`).
+const giver_mask = 0xffff_dfff
 
 fn has_flag(target: Quest2, flag: Int) -> Bool {
   int.bitwise_and(target.flags, flag) != 0
@@ -120,7 +152,7 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   // The client's order puts check 7 before 12, 13, 15, 16 and 17: a character that holds no
   // item is refused by check 7 or an earlier check for every quest that names an item, and
   // the codes 6 and 7 are given only to a quest whose columns name a faction or an item.
-  let up_to_item = [11, 2, 14, 4, 5, 10, 3, 8, 9, 6, 7]
+  let up_to_item = checks_before_the_prerequisite
   list.each(verdicts, fn(pair) {
     let #(target, verdict) = pair
     let id = int.to_string(quest2.id(target).value)
@@ -219,6 +251,20 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   )
   assert dict.get(counts, "acceptable") != Error(Nil)
     as "some quest is acceptable to a clean level 1 Exile"
+  // Type 19 is decided for this character, who holds a checker with no tradeskill tier. Of the
+  // 5194 quests 650 sit behind a type 19 condition (`Quest2.prerequisiteId`, nested rows
+  // followed); 313 of them passed every check before check 12 and were `NotRead` there; each is
+  // now refused with code 12 (the tier 0 the client measures fails every one of the table's
+  // comparisons 1 and 4), so the 91 that check 12 refused for another type became 404. No
+  // quest changes between accepted and refused: 873 stay acceptable.
+  assert dict.get(counts, "acceptable") == Ok(873)
+    as "no quest is accepted or refused by type 19 that was not before"
+  assert dict.get(counts, "refused 12") == Ok(404)
+    as "91 quests refused by check 12 before plus the 313 that were not read at type 19"
+  assert !list.any(dict.keys(counts), fn(label) {
+    string.ends_with(label, "type 19")
+  })
+    as "no quest is left not read at type 19"
   Nil
 }
 
@@ -312,35 +358,14 @@ fn quests_behind(
 ) -> List(Int) {
   quest2.all(tables)
   |> list.filter(fn(target) {
-    reaches(tables:, type_id:, row_id: target.prerequisite_id, seen: [])
+    prerequisite_support.reaches(
+      tables:,
+      type_id:,
+      row_id: target.prerequisite_id,
+    )
   })
   |> list.map(fn(target) { quest2.id(target).value })
   |> list.sort(int.compare)
-}
-
-fn reaches(
-  tables tables: table_store.Tables,
-  type_id type_id: Int,
-  row_id row_id: Int,
-  seen seen: List(Int),
-) -> Bool {
-  case
-    list.contains(seen, row_id),
-    prerequisite_table.get(tables:, id: PrerequisiteId(row_id))
-  {
-    True, _ | _, Error(Nil) -> False
-    False, Ok(row) ->
-      list.any(prerequisite.kept_conditions(row:), fn(condition) {
-        condition.0 == type_id
-        || {
-          condition.0 == prerequisite.nested_type
-          && reaches(tables:, type_id:, row_id: condition.2, seen: [
-            row_id,
-            ..seen
-          ])
-        }
-      })
-  }
 }
 
 pub fn the_one_quest_behind_a_title_check_is_10510_and_each_store_text_objective_is_decided_test() -> Nil {
@@ -411,5 +436,167 @@ pub fn the_one_quest_behind_a_title_check_is_10510_and_each_store_text_objective
       == script
       as reason
     assert set.contains(held, objective_id) == is_held as reason
+  })
+}
+
+/// The Quest2 row of each id.
+fn quest_rows(
+  tables tables: table_store.Tables,
+  ids ids: List(Int),
+) -> List(Quest2) {
+  list.map(ids, fn(quest_id) {
+    let assert Ok(target) = quest2.get(tables:, id: Quest2Id(quest_id))
+      as "the quest has a row"
+    target
+  })
+}
+
+/// Whether one of the quest's six objective slots names a QuestObjective row of this type.
+fn has_objective_of_type(
+  tables tables: table_store.Tables,
+  target target: Quest2,
+  type_ type_: Int,
+) -> Bool {
+  [
+    target.objective0,
+    target.objective01,
+    target.objective02,
+    target.objective03,
+    target.objective04,
+    target.objective05,
+  ]
+  |> list.any(fn(objective_id) {
+    case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
+      Ok(row) -> row.type_ == type_
+      Error(Nil) -> False
+    }
+  })
+}
+
+/// Prerequisite type 19 stands behind 650 quests, every one by a row of its own (none by a nested
+/// row): for a character whose checker holds no tradeskill tier, the tier the client measures is
+/// 0, which fails every one of the table's conditions in these rows (comparisons 1 and 4 against a
+/// tier of 1 or more; no quest's row holds comparison 5), so the quest is refused with code 12
+/// unless an earlier check refused it. 260 quests have a QuestObjective of type 31 and 257 of them
+/// are among the 650.
+pub fn every_quest_behind_a_tradeskill_tier_is_refused_for_a_character_with_no_tradeskill_state_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let behind = quest_rows(tables:, ids: quests_behind(tables:, type_id: 19))
+  assert list.length(behind) == 650
+    as "650 quests have a type 19 condition in their Prerequisite row"
+  list.each([quest.every_check, giver_mask], fn(mask) {
+    let refusals =
+      list.map(behind, fn(target) {
+        let id = int.to_string(quest2.id(target).value)
+        case verdict_as(tables:, target:, faction: exile, mask:) {
+          Refused(code: 12) -> 12
+          Refused(code:) -> {
+            assert list.contains(checks_before_the_prerequisite, code)
+              as {
+                "quest "
+                <> id
+                <> " is refused by check "
+                <> int.to_string(code)
+                <> ", which does not come before check 12"
+              }
+            code
+          }
+          Acceptable ->
+            panic as {
+              "quest " <> id <> " behind a tradeskill tier is acceptable"
+            }
+          NotRead(gap:) ->
+            panic as {
+              "quest " <> id <> " is not read: " <> quest.describe_gap(gap:)
+            }
+        }
+      })
+    assert list.count(refusals, fn(code) { code == 12 }) == 313
+      as "313 of the 650 pass every check before check 12 and are refused there"
+  })
+  let type_31 =
+    list.filter(behind, fn(target) {
+      has_objective_of_type(tables:, target:, type_: 31)
+    })
+  assert list.length(type_31) == 257
+    as "257 of the 260 quests with a QuestObjective of type 31 are among the 650"
+  list.each(type_31, fn(target) {
+    assert case verdict_of(tables, target) {
+      Refused(..) -> True
+      Acceptable | NotRead(..) -> False
+    }
+      as {
+        "quest "
+        <> int.to_string(quest2.id(target).value)
+        <> " with a type 31 objective is refused"
+      }
+  })
+  list.each(behind, fn(target) {
+    let assert Ok(found) = quest.unread_gaps(tables:, quest: target)
+      as "the quest's Prerequisite row is in the table"
+    assert !list.contains(found, quest.PrerequisiteType(prerequisite_type: 19))
+      as {
+        "quest "
+        <> int.to_string(quest2.id(target).value)
+        <> ": type 19 is read, so it is no gap"
+      }
+  })
+}
+
+/// `0x14049f0f0` compares the tier the player holds in the row's tradeskill with the row's tier
+/// by the condition's comparison. The condition of a quest's row passes when the checker holds
+/// exactly the row's tier in the row's tradeskill (comparisons 1 and 4, the two the quests'
+/// rows use): the first condition is held, which is enough for the 24 quests whose row takes any
+/// one of two conditions. Check 12 alone is asked (bit 10), so no other check stands in for it.
+pub fn a_character_holding_the_tier_each_quest_names_is_not_refused_by_check_12_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let behind = quest_rows(tables:, ids: quests_behind(tables:, type_id: 19))
+  list.each(behind, fn(target) {
+    let id = int.to_string(quest2.id(target).value)
+    let assert Ok(row) =
+      prerequisite_table.get(
+        tables:,
+        id: PrerequisiteId(target.prerequisite_id),
+      )
+      as "the quest's Prerequisite row is in the table"
+    let assert [#(_, _, tier_id, _), ..] =
+      list.filter(prerequisite.kept_conditions(row:), fn(condition) {
+        condition.0 == 19
+      })
+      as { "quest " <> id <> " holds a type 19 condition in its own row" }
+    let assert Ok(tier) =
+      tradeskill_tier.get(tables:, id: TradeskillTierId(tier_id))
+      as { "quest " <> id <> " names a TradeskillTier row the table holds" }
+    assert verdict_as(
+        tables:,
+        target:,
+        faction: exile,
+        mask: prerequisite_check,
+      )
+      == Refused(code: 12)
+      as { "quest " <> id <> ": a checker with no tier fails check 12" }
+    assert verdict_holding(
+        tables:,
+        target:,
+        faction: exile,
+        mask: prerequisite_check,
+        checker: prerequisite_support.taught_checker(tiers: [
+          #(tier.trade_skill_id, tier.tier),
+        ]),
+      )
+      == Acceptable
+      as {
+        "quest "
+        <> id
+        <> ": a checker holding tier "
+        <> int.to_string(tier.tier)
+        <> " of tradeskill "
+        <> int.to_string(tier.trade_skill_id)
+        <> " passes check 12"
+      }
   })
 }

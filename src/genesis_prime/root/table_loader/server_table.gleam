@@ -90,6 +90,7 @@ import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/tutorial
 import genesis_prime/data/table/unit_property2
 import genesis_prime/data/table/world
@@ -179,6 +180,7 @@ import genesis_prime/root/table_loader/requirement
 ///   experience and credits a quest gives (genesis_prime/character/quest/quest_turn_in).
 /// - TargetGroup: the units a kill objective counts (genesis_prime/data/world/target_group).
 /// - TradeskillSchematic2: the item a type 33 objective counts (genesis_prime/character/quest/objective).
+/// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
 /// - Episode, EpisodeQuest and PeriodicQuestGroup, with Quest2 and GameFormula: whether
 ///   a player may accept a quest (genesis_prime/character/quest/quest).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
@@ -278,6 +280,7 @@ pub fn entries() -> List(store.Entry) {
     target_group.entry(),
     telegraph_damage.entry(),
     tradeskill_schematic2.entry(),
+    tradeskill_tier.entry(),
     unit_property2.entry(),
     world.entry(),
     world_location2.entry(),

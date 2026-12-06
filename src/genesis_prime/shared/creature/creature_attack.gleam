@@ -76,6 +76,9 @@ pub type Unevaluated {
   /// whose quest has an objective slot naming a QuestObjective row the client's table
   /// lacks.
   NoQuestObjectiveRow(spell4_effects_id: Int, objective_id: Int)
+  /// The prerequisite nests a row with a type 19 condition naming a TradeskillTier row the
+  /// client's table lacks.
+  NoTradeskillTierRow(spell4_effects_id: Int, tradeskill_tier_id: Int)
   /// The damage effect holds a tickTime, so it strikes every tick for its duration
   /// (`Spell4Effects.tickTime`), which a creature's attack, one blow per effect, does
   /// not do.
@@ -678,6 +681,7 @@ fn loaded(
     rows: game_prerequisite.table_rows(tables:),
     arcs: game_prerequisite.table_arcs(tables:),
     quests: game_prerequisite.table_quests(tables:),
+    tiers: game_prerequisite.table_tiers(tables:),
   )
   |> result.map(fn(loaded) { Gated(prerequisite: loaded) })
   |> result.map_error(fn(error) {
@@ -696,6 +700,11 @@ fn loaded(
         )
       game_prerequisite.NoQuestObjectiveRow(objective_id:) ->
         NoQuestObjectiveRow(spell4_effects_id: effect.id, objective_id:)
+      game_prerequisite.NoTradeskillTierRow(id: tier_id) ->
+        NoTradeskillTierRow(
+          spell4_effects_id: effect.id,
+          tradeskill_tier_id: tier_id,
+        )
     }
   })
 }
@@ -733,6 +742,12 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> int.to_string(spell4_effects_id)
       <> " has a caster prerequisite with a quest condition whose quest names QuestObjective "
       <> int.to_string(objective_id)
+      <> ", which the client's table does not hold"
+    NoTradeskillTierRow(spell4_effects_id:, tradeskill_tier_id:) ->
+      "Spell4Effects "
+      <> int.to_string(spell4_effects_id)
+      <> " has a caster prerequisite with a type 19 condition naming TradeskillTier "
+      <> int.to_string(tradeskill_tier_id)
       <> ", which the client's table does not hold"
     PeriodicDamage(spell4_effects_id:, tick_ms:) ->
       "Spell4Effects "
