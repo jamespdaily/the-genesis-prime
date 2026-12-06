@@ -531,15 +531,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // Every linked row is either started or left out for one of the selection's reasons
   // (friendly to both, a service link, health 0), so the 630 are all explained.
   let linked_selection =
-    spawn.select(
-      kills: content_support.objective_ids(table: kill_objective.table),
-      rows: linked_rows,
-      tables:,
-      formulas: rating.formulas(tables:),
-      kinds: spawn_support.kinds(),
-      vendor_creatures: set.new(),
-      factions: spawn_support.the_boss_is_given_233(tables:),
-    )
+    world_content_support.selected(tables:, rows: linked_rows)
   assert linked_selection.refusals == []
     as "no linked row is refused, so none is missing from the count"
   let linked_started_count =
@@ -786,14 +778,9 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let rows = content_support.stored_spawns(database:)
   let selection =
-    spawn.select(
-      kills: content_support.objective_ids(table: kill_objective.table),
-      rows: list.filter(rows, fn(row) { row.world_id == 3460 }),
+    world_content_support.selected(
       tables:,
-      formulas: rating.formulas(tables:),
-      kinds: spawn_support.kinds(),
-      vendor_creatures: set.new(),
-      factions: spawn_support.the_boss_is_given_233(tables:),
+      rows: list.filter(rows, fn(row) { row.world_id == 3460 }),
     )
   assert selection.refusals == [] as "every started spawn's prerequisite loads"
   let assert Ok(index) = dict.get(selection.visibility, 3460)
