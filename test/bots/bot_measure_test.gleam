@@ -135,6 +135,39 @@ pub fn a_gain_over_the_baseline_fails_with_the_line_to_record_test() -> Nil {
     "Warrior Exile\ttutorial_script\t4\tstopped: press 3 refused with result 7",
   )
     as { "the line records the stop's reason: " <> stopped_gain }
+  let dominion = fn(level, after_landing, set_aside) {
+    Measured(
+      ..medic(reached: 56),
+      key: "Warrior Dominion",
+      route: "dominion_tutorial_script",
+      level:,
+      last_quest: 8964,
+      after_landing:,
+      set_aside:,
+    )
+  }
+  let more_quests =
+    bot_measure.describe_mismatch(bot_measure.Gain(
+      baseline: dominion(3, 9, [
+        Aside(quest_id: 8967, slot: None, reason: "no unit of Creature2 51101"),
+      ]),
+      measured: dominion(4, 12, [
+        Aside(
+          quest_id: 5868,
+          slot: None,
+          reason: "no spawn row of Creature2 26072 or 26199",
+        ),
+        Aside(quest_id: 5867, slot: Some(0), reason: "type 22"),
+      ]),
+    ))
+  assert string.contains(
+    more_quests,
+    "Warrior Dominion\tdominion_tutorial_script\t56\tfinished\t4\t8964\t12\t0\t5868:-:no spawn row of Creature2 26072 or 26199 | 5867:0:type 22",
+  )
+    as {
+      "the line records the level, the quests played and the asides: "
+      <> more_quests
+    }
 }
 
 pub fn a_missing_duplicate_or_unknown_baseline_row_fails_test() -> Nil {
