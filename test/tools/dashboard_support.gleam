@@ -304,13 +304,7 @@ pub fn handshake(
   path path: String,
   headers headers: List(#(String, String)),
 ) -> #(Connection, Reply) {
-  use <- asked_until_started
-  let #(connection, status, reply_headers, body) =
-    open(
-      port,
-      request_bytes(path:, headers: list.append(headers, upgrade_headers)),
-    )
-  #(connection, Reply(status:, headers: reply_headers, body:))
+  upgrade_asked(port:, path:, headers:, upgrade: upgrade_headers)
 }
 
 /// A POST of an empty body to `path` with these headers, answered and closed.
@@ -319,16 +313,13 @@ pub fn post(
   path path: String,
   headers headers: List(#(String, String)),
 ) -> Reply {
-  let lines =
-    list.map([#("Content-Length", "0"), ..headers], fn(header) {
-      header.0 <> ": " <> header.1 <> "\r\n"
-    })
   let #(connection, status, reply_headers, body) =
     open(
       port,
-      bit_array.from_string(
-        "POST " <> path <> " HTTP/1.1\r\n" <> string.concat(lines) <> "\r\n",
-      ),
+      request_bytes(method: "POST", path:, headers: [
+        #("Content-Length", "0"),
+        ..headers
+      ]),
     )
   close(connection)
   Reply(status:, headers: reply_headers, body:)
@@ -342,11 +333,34 @@ pub fn handshake_without_key(
   path path: String,
   headers headers: List(#(String, String)),
 ) -> #(Connection, Reply) {
-  let upgrade =
-    list.filter(upgrade_headers, fn(header) { header.0 != "Sec-WebSocket-Key" })
+  upgrade_asked(
+    port:,
+    path:,
+    headers:,
+    upgrade: list.filter(upgrade_headers, fn(header) {
+      header.0 != "Sec-WebSocket-Key"
+    }),
+  )
+}
+
+/// A handshake with these upgrade headers added to the browser's, asked again
+/// while the server answers 503.
+fn upgrade_asked(
+  port port: Int,
+  path path: String,
+  headers headers: List(#(String, String)),
+  upgrade upgrade: List(#(String, String)),
+) -> #(Connection, Reply) {
   use <- asked_until_started
   let #(connection, status, reply_headers, body) =
-    open(port, request_bytes(path:, headers: list.append(headers, upgrade)))
+    open(
+      port,
+      request_bytes(
+        method: "GET",
+        path:,
+        headers: list.append(headers, upgrade),
+      ),
+    )
   #(connection, Reply(status:, headers: reply_headers, body:))
 }
 
@@ -393,13 +407,14 @@ const upgrade_headers = [
 ]
 
 fn request_bytes(
+  method method: String,
   path path: String,
   headers headers: List(#(String, String)),
 ) -> BitArray {
   let lines =
     list.map(headers, fn(header) { header.0 <> ": " <> header.1 <> "\r\n" })
   bit_array.from_string(
-    "GET " <> path <> " HTTP/1.1\r\n" <> string.concat(lines) <> "\r\n",
+    method <> " " <> path <> " HTTP/1.1\r\n" <> string.concat(lines) <> "\r\n",
   )
 }
 

@@ -43,6 +43,7 @@ import tools/dashboard/host_reading.{
   UpdateLockOwnerless, UpdateLockRun, Updater,
 }
 import tools/dashboard/redaction
+import tools/dashboard_support
 import tools/open_wait
 import tools/owned_test
 
@@ -894,11 +895,7 @@ const labels = [
 ]
 
 fn button_count(html: String, label: String) -> Int {
-  count(html, ">" <> label <> "</button>")
-}
-
-fn count(text: String, word: String) -> Int {
-  list.length(string.split(text, word)) - 1
+  dashboard_support.count(html, ">" <> label <> "</button>")
 }
 
 pub fn the_controls_card_offers_each_button_only_where_its_action_can_be_offered_test() -> Nil {
@@ -1317,12 +1314,12 @@ pub fn an_ask_while_the_commander_is_away_is_refused_as_not_running_and_not_wait
   // A page whose commander is away says so, and asks for nothing.
   let tab = rigs.open_tab_on(poller: rig.poller, commander: away)
   rigs.answer_read(rig)
-  rigs.read_until(tab, "Stop server")
+  dashboard_page_support.read_until(tab.client, "Stop server")
   rigs.click(
     tab,
     rigs.button_path(view: rigs.free_view(), label: "Stop server"),
   )
-  rigs.read_until(tab, not_running_text)
+  dashboard_page_support.read_until(tab.client, not_running_text)
   already_there.nothing(
     rig.calls,
     because: "the rig's commander was never asked, so its runner made no call",
@@ -1359,7 +1356,7 @@ pub fn a_confirm_event_sent_to_a_fresh_runtime_starts_no_command_test() -> Nil {
   login_clock.set(rig.clock, 100_000)
   let tab = rigs.open_tab(rig)
   rigs.answer_read(rig)
-  rigs.read_until(tab, "Stop server")
+  dashboard_page_support.read_until(tab.client, "Stop server")
 
   // A fresh runtime holds no offer. A click at the Confirm button's place, past
   // the minimum delay, starts nothing.
@@ -1373,7 +1370,7 @@ pub fn a_confirm_event_sent_to_a_fresh_runtime_starts_no_command_test() -> Nil {
     tab,
     rigs.button_path(view: rigs.free_view(), label: "Stop server"),
   )
-  rigs.read_until(tab, "Confirm")
+  dashboard_page_support.read_until(tab.client, "Confirm")
   already_there.nothing(
     rig.calls,
     because: "a command that ran would have made the ask above busy, and no offer would show",
@@ -1386,7 +1383,7 @@ pub fn a_confirm_event_after_the_offer_expired_or_was_cancelled_runs_nothing_tes
   login_clock.set(rig.clock, 100_000)
   let tab = rigs.open_tab(rig)
   rigs.answer_read(rig)
-  rigs.read_until(tab, "Stop server")
+  dashboard_page_support.read_until(tab.client, "Stop server")
   let ask = rigs.button_path(view: rigs.free_view(), label: "Stop server")
   let confirm = confirm_path()
   let cancel =
@@ -1395,11 +1392,11 @@ pub fn a_confirm_event_after_the_offer_expired_or_was_cancelled_runs_nothing_tes
   // A cancelled offer: the click of a stale Confirm, past the minimum delay of
   // its ask, runs nothing.
   rigs.click(tab, ask)
-  rigs.read_until(tab, "Confirm")
+  dashboard_page_support.read_until(tab.client, "Confirm")
   let _cancelled_offers_timer =
     rigs.armed_after(rig:, after_ms: control.offer_life_ms)
   rigs.click(tab, cancel)
-  rigs.read_until(tab, "Stop server")
+  dashboard_page_support.read_until(tab.client, "Stop server")
   login_clock.set(rig.clock, 101_000)
   rigs.click(tab, confirm)
 
@@ -1407,17 +1404,17 @@ pub fn a_confirm_event_after_the_offer_expired_or_was_cancelled_runs_nothing_tes
   // page shows the offer gone; the stale Confirm, past the minimum delay of its
   // ask, runs nothing.
   rigs.click(tab, ask)
-  rigs.read_until(tab, "Confirm")
+  dashboard_page_support.read_until(tab.client, "Confirm")
   let expiry = rigs.armed_after(rig:, after_ms: control.offer_life_ms)
   expiry()
-  rigs.read_until(tab, "Stop server")
+  dashboard_page_support.read_until(tab.client, "Stop server")
   login_clock.set(rig.clock, 102_000)
   rigs.click(tab, confirm)
 
   // The next ask is the proof, as in a fresh runtime: it is offered, so no
   // command ran.
   rigs.click(tab, ask)
-  rigs.read_until(tab, "Confirm")
+  dashboard_page_support.read_until(tab.client, "Confirm")
   already_there.nothing(
     rig.calls,
     because: "a command that ran would have made the ask above busy, and no offer would show",

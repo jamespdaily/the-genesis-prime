@@ -18,6 +18,7 @@ import lustre/element.{type Element}
 import lustre/server_component
 import lustre/vdom/path.{type Path}
 import lustre/vdom/vnode
+import scripts/workflow/play_service/play_service_support
 import simplifile
 import support/event_wait
 import support/login_clock.{type Clock}
@@ -196,20 +197,6 @@ pub fn click(tab tab: Tab, path path: String) -> Nil {
   lustre.send(to: tab.runtime, message:)
 }
 
-/// Reads what the tab's runtime sends its client until a message holds `text`.
-pub fn read_until(tab tab: Tab, text text: String) -> Nil {
-  let message =
-    open_wait.received(
-      from: tab.client,
-      what: "a message of the page's runtime holding " <> text,
-    )
-  let sent = json.to_string(server_component.client_message_to_json(message))
-  case string.contains(sent, text) {
-    True -> Nil
-    False -> read_until(tab:, text:)
-  }
-}
-
 /// The time the views below are made at, and their reading's.
 const view_time = 100_000
 
@@ -296,8 +283,7 @@ exit 0
 /// Plants the `control.sh` above in `home` and gives its path.
 pub fn plant_control(home home: String) -> String {
   let path = home <> "/control.sh"
-  let assert Ok(Nil) = simplifile.write(path, planted_control)
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+  play_service_support.write_executable(path, planted_control)
   path
 }
 
