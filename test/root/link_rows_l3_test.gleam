@@ -633,6 +633,7 @@ pub fn select_rows_3_test() -> Nil {
         reward_tracks: [],
         bind_point_id: 0,
         account_currencies: [],
+        tradeskills: [],
       ),
       tables:,
     )

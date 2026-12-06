@@ -423,6 +423,14 @@ pub type HeldRewardTrack {
   HeldRewardTrack(reward_track_id: Int, points: Int, claimed_mask: Int)
 }
 
+/// One tradeskill a character knows (`character_tradeskill`): the tradeskill id as the
+/// client's tables number it, the experience as the client's 32-bit word and whether the
+/// character practises it (false after it dropped it). A tradeskill with no row is not
+/// known.
+pub type HeldTradeskill {
+  HeldTradeskill(tradeskill_id: Int, experience: Int, active: Bool)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -870,7 +878,9 @@ pub type WorldAnswer {
   /// that learned none) and its reward tracks (`reward_tracks`, by track id; none for a
   /// character with no row) and the BindPoint id it holds (`bind_point_id`, 0 for a character
   /// that never bound) and the totals its account holds of each account currency
-  /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none).
+  /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
+  /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
+  /// that knows none).
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
@@ -888,6 +898,7 @@ pub type WorldAnswer {
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
+    tradeskills: List(HeldTradeskill),
   )
   /// The account has no character with the id.
   NotTheAccounts
