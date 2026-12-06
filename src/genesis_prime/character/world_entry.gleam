@@ -1371,7 +1371,8 @@ pub fn joined(
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
-        | map_message.ToldCreature(..) -> Error(Nil)
+        | map_message.ToldCreature(..)
+        | map_message.Looked(..) -> Error(Nil)
       }
     }
     Loading(..) | Filling(..) -> Error(Nil)

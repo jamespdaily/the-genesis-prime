@@ -31,8 +31,8 @@
 //// - **It owns every `retail_record` row of the two tables, and deletes none.** A row the
 ////   rule no longer produces is retired: its `retired_by_import` is the run's id, and the
 ////   content load reads only rows no run has retired. A row is the same when its creature,
-////   spell, order and (for a special) cooldown are; a changed row is retired and written
-////   again. Rows of any other source (`server_choice`, `world_database`) are never touched,
+////   spell, order and (for a special) cooldown and the rule that gave the cooldown are; a
+////   changed row is retired and written again. Rows of any other source (`server_choice`, `world_database`) are never touched,
 ////   and a row of another source that holds the same creature and spell, or the same place
 ////   in the creature's list, makes the table refuse the write, so nothing is written.
 //// - **It refuses a read that is empty or much smaller:** no spawn row of a fighting unit
@@ -344,6 +344,10 @@ fn write(
       let special_columns = fn(read: fn(Special) -> a) {
         list.map(specials, read)
       }
+      let special_sources =
+        special_columns(fn(row) {
+          retail_creature_spell.source_name(source: row.cooldown_source)
+        })
       use counted_autos <- result.try(
         sql.count_auto_attacks(
           tx,
@@ -360,6 +364,7 @@ fn write(
           special_columns(fn(row) { row.spell4_id }),
           special_columns(fn(row) { row.order_index }),
           special_columns(fn(row) { row.cooldown_ms }),
+          special_sources,
         )
         |> result.map_error(stopped),
       )
@@ -446,6 +451,7 @@ fn write(
               special_columns(fn(row) { row.spell4_id }),
               special_columns(fn(row) { row.order_index }),
               special_columns(fn(row) { row.cooldown_ms }),
+              special_sources,
             )
             |> result.map_error(stopped),
           )
@@ -467,6 +473,7 @@ fn write(
               special_columns(fn(row) { row.spell4_id }),
               special_columns(fn(row) { row.order_index }),
               special_columns(fn(row) { row.cooldown_ms }),
+              special_sources,
             )
             |> result.map_error(stopped),
           )

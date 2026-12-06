@@ -6,7 +6,7 @@
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
-////   has only a service link and a row whose health stat is 0 do not; a creature
+////   has only a station, taxi or portal link and a row whose health stat is 0 do not; a creature
 ////   that gives or receives a quest starts, Friendly to both included; a row with
 ////   no stats starts, with the creature's own level and health.
 //// - A creature with no faction (faction 0) starts and is Neutral to both player
@@ -987,7 +987,8 @@ pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
   use <- owned_test.run(120_000)
   // Crafting Trainer Thorpe (Creature2 36404, world 426) gives quests and trains a
   // tradeskill. The trainer kind, 43, only sends 0x7ea (kind table `0x140c48150`),
-  // and the quest kinds work as for any giver.
+  // and the quest kinds work as for any giver. A trainer link leaves no row out, so the
+  // quest creature starts with it as it does without it.
   let selection =
     selected_beast_changed(
       changes: [
@@ -996,23 +997,80 @@ pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
       ],
       rows: [spawn_support.beast_row(number: 1)],
     )
-  assert started(selection) == [1] as "a quest wins over a trainer link"
+  assert started(selection) == [1]
+    as "a creature that gives a quest and trains a tradeskill starts"
   assert left_out(selection:, reason: spawn.ServiceLink) == 0
 }
 
-pub fn a_creature_with_only_a_service_link_is_left_out_test() -> Nil {
+/// A beast row of faction 170 or 171, the factions of the eight stored trainer rows no quest
+/// names: Hostile to one player faction and Friendly to the other (Faction2Relationship 686
+/// and 770 for 170, 685 and 771 for 171).
+fn trainer_row(number number: Int, faction faction: Int) -> Row {
+  spawn.Row(
+    ..spawn_support.beast_row(number:),
+    faction_id: faction,
+    base_faction_id: faction,
+  )
+}
+
+pub fn a_trade_skill_trainer_with_no_quest_starts_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Creature2 tradeSkillIdTrainer is -1 on 28 rows, the Crafting Trainers among them
+  // (`FillCreatureInfoBase` 0x1404852b0 copies it into the record `Unit:GetTrainerTradeskills`
+  // reads, 0x14065efc0). A server choice (approved 2026-12-06): a trainer that no quest names
+  // starts when a player faction may attack it, like any creature that is no service link.
+  let tables = character_tables.content_tables()
+  assert spawn.faction_levels(tables:, faction: 170) == #(0, 10)
+    as "faction 170 is level 0 to Exile (686) and 10 to Dominion (770): Hostile to Exile, Friendly to Dominion"
+  assert spawn.faction_levels(tables:, faction: 171) == #(10, 0)
+    as "faction 171 is level 10 to Exile (771) and 0 to Dominion (685): Friendly to Exile, Hostile to Dominion"
+  let selection =
+    selected_beast_changed(
+      changes: [#("tradeSkillIdTrainer", Integer(-1))],
+      rows: [
+        trainer_row(number: 1, faction: 170),
+        trainer_row(number: 2, faction: 171),
+      ],
+    )
+  assert started(selection) == [1, 2]
+    as "a trainer of each faction starts, though it has a trade skill link and no quest"
+  assert left_out(selection:, reason: spawn.ServiceLink) == 0
+    as "a trainer link is no service link"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(exile_foe) = dict.get(world.by_id, SpawnId(1))
+    as "the faction 170 trainer stands"
+  assert exile_foe.combat.attackable == Attackable(exile: True, dominion: False)
+    as "only Exile may attack the unit Hostile to it"
+  let assert Ok(dominion_foe) = dict.get(world.by_id, SpawnId(2))
+    as "the faction 171 trainer stands"
+  assert dominion_foe.combat.attackable
+    == Attackable(exile: False, dominion: True)
+    as "only Dominion may attack the unit Hostile to it"
+}
+
+pub fn a_class_trainer_with_no_quest_starts_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Creature2 trainerClassIdMask sits beside tradeSkillIdTrainer in the record
+  // `FillCreatureInfoBase` 0x1404852b0 fills. No stored spawn row has a creature with it set
+  // and no quest, so this is the rule alone: a class trainer is no service link either.
+  let selection =
+    selected_beast_changed(
+      changes: [#("trainerClassIdMask", Integer(1))],
+      rows: [trainer_row(number: 1, faction: 170)],
+    )
+  assert started(selection) == [1]
+    as "a creature with a class trainer mask and no quest starts"
+  assert left_out(selection:, reason: spawn.ServiceLink) == 0
+    as "a class trainer link is no service link"
+}
+
+pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> Nil {
   use <- owned_test.run(300_000)
   // The station click acts on the client with no answer from the server
-  // (`0x14039d880` opens the crafting window), and the trainer and taxi kinds send 0x7ea
+  // (`0x14039d880` opens the crafting window), and the taxi kind sends 0x7ea
   // (`0x140c48150`): each waits for its own system. The bind click is no service link: a
   // Transmat Terminal is a unit of type 19 with its own cast (`interaction.kind_4.offer`).
-  let columns = [
-    "trainerClassIdMask",
-    "tradeSkillIdTrainer",
-    "tradeSkillIdStation",
-    "taxiNodeId",
-    "instancePortalId",
-  ]
+  let columns = ["tradeSkillIdStation", "taxiNodeId", "instancePortalId"]
   let selections =
     list.map(columns, fn(column) {
       #(
@@ -1027,13 +1085,56 @@ pub fn a_creature_with_only_a_service_link_is_left_out_test() -> Nil {
     assert left_out(selection: entry.1, reason: spawn.ServiceLink) == 1
       as { entry.0 <> " alone is a service link" }
   })
-  assert list.length(selections) == 5
+  assert list.length(selections) == 3
   let bind =
     selected_beast_changed(changes: [#("bindPointId", Integer(1))], rows: [
       spawn_support.beast_row(number: 1),
     ])
   assert left_out(selection: bind, reason: spawn.ServiceLink) == 0
     as "a bind point alone is no service link"
+}
+
+pub fn a_trainer_friendly_to_both_factions_is_left_out_as_friendly_to_both_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Faction2Relationship 803 (255, 165): faction 255 is level 10 to the parent of both
+  // player factions, so no player may attack the unit, and with no quest and no objective
+  // link the first arm of `left_out_for` leaves it out as Friendly to both. The trainer of
+  // faction 170 in the same selection is Hostile to Exile and starts.
+  let selection =
+    selected_beast_changed(
+      changes: [#("tradeSkillIdTrainer", Integer(-1))],
+      rows: [
+        trainer_row(number: 1, faction: 255),
+        trainer_row(number: 2, faction: 170),
+      ],
+    )
+  assert started(selection) == [2]
+    as "the trainer a player faction may attack starts and the other does not"
+  assert left_out(selection:, reason: FriendlyToBoth) == 1
+    as "the trainer Friendly to both is left out for that, as a Friendly creature is"
+  assert left_out(selection:, reason: spawn.ServiceLink) == 0
+    as "and no trainer is left out as a service link"
+}
+
+pub fn a_dead_trainer_is_left_out_as_dead_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // A row of health 0 is a creature the client would create dead (`opcode.0x262.creature`),
+  // so it stays out. A trainer link stops no row before that, so the trainer row of health 0
+  // is left out as Dead, and the live trainer beside it starts.
+  let selection =
+    selected_beast_changed(
+      changes: [#("tradeSkillIdTrainer", Integer(-1))],
+      rows: [
+        spawn.Row(..trainer_row(number: 1, faction: 170), health: Some(0.0)),
+        trainer_row(number: 2, faction: 170),
+      ],
+    )
+  assert started(selection) == [2]
+    as "the live trainer starts and the dead one does not"
+  assert left_out(selection:, reason: Dead) == 1
+    as "the trainer row of health 0 is left out as Dead"
+  assert left_out(selection:, reason: spawn.ServiceLink) == 0
+    as "and not as a service link"
 }
 
 pub fn dorian_walker_s_row_starts_with_the_values_the_world_tests_give_him_test() -> Nil {

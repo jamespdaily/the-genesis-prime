@@ -694,7 +694,8 @@ fn map_message_name(message: map_message.Message) -> String {
     | map_message.PlayerSnapshot(..)
     | map_message.PlayerBroadcast(..)
     | map_message.TellLanding(..)
-    | map_message.Say(..) -> "another tell"
+    | map_message.Say(..)
+    | map_message.Look -> "another tell"
   }
 }
 
@@ -717,6 +718,7 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
+    | map_message.Looked(..)
     | map_message.ToldCreature(..) -> "another send"
   }
 }
