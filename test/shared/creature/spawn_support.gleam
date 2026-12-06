@@ -19,6 +19,7 @@ import genesis_prime/platform/address/spawn_source.{Summoned}
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -1021,6 +1022,7 @@ fn put_worlds(
   content_projector_landing.put(key:, landings: projector_support.none())
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
+  content_creature_set.put(key:, sets: creature_set.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),
