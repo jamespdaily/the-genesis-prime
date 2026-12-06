@@ -82,8 +82,10 @@ import lustre
 import mist.{type Connection, type ResponseData}
 import simplifile
 import tools/dashboard/access.{type Gate, Gate}
+import tools/dashboard/commander
 import tools/dashboard/container_follow
 import tools/dashboard/container_log
+import tools/dashboard/controls
 import tools/dashboard/developer
 import tools/dashboard/follow
 import tools/dashboard/ground_cache
@@ -105,8 +107,10 @@ import tools/table_folder
 
 /// Where the dashboard listens, keeps its entry file and reads what it serves
 /// (the client's fonts and the folder of the client's ground files, one folder for
-/// each asset), which script reports the play service, how often it is read and how long a
-/// read may run before it is ended, how often the log files are read, the
+/// each asset), which script reports the play service, which script stops,
+/// starts and restarts it, the clock (monotonic milliseconds) that stamps the
+/// poller's readings and the commander's inputs, how often the state is read and
+/// how long a read may run before it is ended, how often the log files are read, the
 /// `podman` program the container logs are read through, how often they are
 /// read and how long one call of it may run, and who is told of the log
 /// followers' reads and drops (the containers' included). The Map page's zones
@@ -126,6 +130,8 @@ pub type Settings {
     figures_deadline_ms: Int,
     stylesheet_folder: String,
     state_script: String,
+    control_script: String,
+    clock_ms: fn() -> Int,
     poll_interval_ms: Int,
     read_deadline_ms: Int,
     log_interval_ms: Int,
@@ -149,6 +155,7 @@ pub type Running {
     ),
     log_runtimes: socket.Runtimes(logs.Followers, logs.Message),
     poller: Subject(host.Message),
+    commander: process.Name(commander.Message),
     updater_log: Subject(follow.Message),
     launchd_log: Subject(follow.Message),
     server_log: Subject(container_follow.Message),
@@ -201,6 +208,8 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     figures_deadline_ms: 30_000,
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "scripts/workflow/play_service/state.sh",
+    control_script: "scripts/workflow/play_service/control.sh",
+    clock_ms: runtime.monotonic_ms,
     poll_interval_ms: host.interval_ms,
     read_deadline_ms: host.deadline_ms,
     log_interval_ms: follow.interval_ms,
@@ -303,6 +312,8 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let developer_runtimes_name = process.new_name("dashboard_developer_runtimes")
   let poller_name = process.new_name("dashboard_poller")
   let poller = process.named_subject(poller_name)
+  let commander_name = process.new_name("dashboard_commander")
+  let controls_runtimes_name = process.new_name("dashboard_controls_runtimes")
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
   let ground_cache_name = process.new_name("dashboard_ground_cache")
   let map_runtimes_name = process.new_name("dashboard_map_runtimes")
@@ -336,6 +347,8 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     Served(
       runtimes_name:,
       developer_runtimes_name:,
+      controls_runtimes_name:,
+      controls_start: controls.Start(poller:, commander: commander_name),
       poller:,
       log_runtimes_name:,
       followers:,
@@ -360,7 +373,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         environment: [#("GENESIS_HOME", settings.genesis_home)],
         deadline_ms: settings.read_deadline_ms,
       ),
-      now_ms: runtime.monotonic_ms,
+      now_ms: settings.clock_ms,
       interval_ms: settings.poll_interval_ms,
       deadline_ms: settings.read_deadline_ms,
       arm: subscribers.send_after,
@@ -467,6 +480,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
             ),
             log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
             poller:,
+            commander: commander_name,
             updater_log: followers.updater,
             launchd_log: followers.launchd,
             server_log: followers.server,
@@ -581,6 +595,13 @@ type Served {
         Subject(lustre.RuntimeMessage(developer.Message)),
       ),
     ),
+    controls_runtimes_name: process.Name(
+      factory_supervisor.Message(
+        controls.Start,
+        Subject(lustre.RuntimeMessage(controls.Message)),
+      ),
+    ),
+    controls_start: controls.Start,
     poller: Subject(host.Message),
     log_runtimes_name: process.Name(
       factory_supervisor.Message(
@@ -644,6 +665,12 @@ fn respond(
           upgraded(
             runtimes_name: served.developer_runtimes_name,
             argument: served.poller,
+            request:,
+          )
+        page.ControlsKey ->
+          upgraded(
+            runtimes_name: served.controls_runtimes_name,
+            argument: served.controls_start,
             request:,
           )
       }

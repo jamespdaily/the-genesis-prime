@@ -4,7 +4,7 @@
 %% output. A script still running at the deadline gets SIGTERM, and SIGKILL if
 %% it has not ended `?end_wait_ms` later, and this returns once it has ended.
 -module(dashboard_script_ffi).
--export([run/4, find_on_path/1]).
+-export([run/4, run_to_end/3, find_on_path/1]).
 
 -define(end_wait_ms, 2000).
 
@@ -36,6 +36,14 @@ run(Path, Arguments, Environment, DeadlineMs) ->
         error:Reason ->
             {error, {not_started, Path, iolist_to_binary(io_lib:format("~p", [Reason]))}}
     end.
+
+-spec run_to_end(binary(), [binary()], [{binary(), binary()}]) ->
+    {ok, {finished, binary(), integer()}}
+    | {error, {not_found, binary()}}
+    | {error, {not_executable, binary()}}
+    | {error, {not_started, binary(), binary()}}.
+run_to_end(_Path, _Arguments, _Environment) ->
+    erlang:error(run_to_end_is_not_built).
 
 collect(Port, Deadline, DeadlineMs, Output) ->
     Remaining = max(0, Deadline - erlang:monotonic_time(millisecond)),

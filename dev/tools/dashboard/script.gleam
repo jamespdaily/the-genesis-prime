@@ -51,6 +51,18 @@ pub fn run_with(
   deadline_ms deadline_ms: Int,
 ) -> Result(Finished, Failure)
 
+/// Runs the program at `path` with these arguments to its end, with no
+/// deadline, and never sends it a signal: the caller waits for as long as the
+/// script runs. For a script that must not be cut short (`control.sh`: a signal
+/// to it frees its lock while the call it runs goes on). The result is
+/// `run_with`'s, and never `DeadlineReached`.
+@external(erlang, "dashboard_script_ffi", "run_to_end")
+pub fn run_to_end(
+  path path: String,
+  arguments arguments: List(String),
+  environment environment: List(#(String, String)),
+) -> Result(Finished, Failure)
+
 /// The path of the executable called `name` on this program's search path, as a
 /// shell would find it; a program is run by its path, so a name is looked up
 /// first.

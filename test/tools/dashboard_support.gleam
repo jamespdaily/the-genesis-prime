@@ -6,6 +6,7 @@
 //// shows what it presents; the key rides in the path, as `/k/<key>/...`.
 
 import envoy
+import genesis_prime/platform/step/runtime
 import gleam/bit_array
 import gleam/erlang/process.{type Pid}
 import gleam/http.{type Method}
@@ -100,6 +101,42 @@ fn open(
 
 @external(erlang, "dashboard_support_ffi", "close")
 pub fn close(connection: Connection) -> Nil
+
+/// What a read of a websocket gives: one text frame, or the end of the
+/// connection (the server's close frame, or its socket closed).
+pub type Frame {
+  Text(String)
+  Closed
+}
+
+@external(erlang, "dashboard_support_ffi", "send_text")
+fn send_text_frame(connection: Connection, text: BitArray) -> Nil
+
+/// Sends the text as one frame, as a browser sends it.
+pub fn send_text(connection connection: Connection, text text: String) -> Nil {
+  send_text_frame(connection, bit_array.from_string(text))
+}
+
+@external(erlang, "dashboard_support_ffi", "read_text_frame")
+fn read_text_frame_unnamed(connection: Connection) -> Frame
+
+/// The next text frame the server sent on a websocket, or `Closed` when it
+/// ended the connection: a wait that the test's deadline names while the server
+/// has sent nothing.
+pub fn read_frame(connection connection: Connection) -> Frame {
+  open_wait.named("the next frame of the page's websocket", fn() {
+    read_text_frame_unnamed(connection)
+  })
+}
+
+/// The process that owns the port that runs the operating-system process
+/// `os_pid`: the process that ran it.
+@external(erlang, "dashboard_support_ffi", "owner_of_os_pid")
+pub fn owner_of_os_pid(os_pid os_pid: Int) -> Result(Pid, Nil)
+
+/// Whether the operating-system process is alive.
+@external(erlang, "dashboard_support_ffi", "os_process_alive")
+pub fn os_process_alive(os_pid os_pid: Int) -> Bool
 
 pub fn gate() -> Gate {
   Gate(key:, port:)
@@ -250,6 +287,44 @@ pub fn kill_factory(runtimes runtimes: Runtimes(argument, message)) -> Nil {
   kill(runtimes)
 }
 
+/// A websocket handshake as a browser makes it, with a `Sec-WebSocket-Key`,
+/// asked again while the server answers 503 (`asked_until_started`). A 101
+/// reply leaves the connection open for `read_frame` and `send_text`.
+pub fn handshake(
+  port port: Int,
+  path path: String,
+  headers headers: List(#(String, String)),
+) -> #(Connection, Reply) {
+  use <- asked_until_started
+  let #(connection, status, reply_headers, body) =
+    open(
+      port,
+      request_bytes(path:, headers: list.append(headers, upgrade_headers)),
+    )
+  #(connection, Reply(status:, headers: reply_headers, body:))
+}
+
+/// A POST of an empty body to `path` with these headers, answered and closed.
+pub fn post(
+  port port: Int,
+  path path: String,
+  headers headers: List(#(String, String)),
+) -> Reply {
+  let lines =
+    list.map([#("Content-Length", "0"), ..headers], fn(header) {
+      header.0 <> ": " <> header.1 <> "\r\n"
+    })
+  let #(connection, status, reply_headers, body) =
+    open(
+      port,
+      bit_array.from_string(
+        "POST " <> path <> " HTTP/1.1\r\n" <> string.concat(lines) <> "\r\n",
+      ),
+    )
+  close(connection)
+  Reply(status:, headers: reply_headers, body:)
+}
+
 /// A handshake as `handshake` makes it but with no `Sec-WebSocket-Key`, which
 /// the server's websocket upgrade refuses, asked again while the server answers
 /// 503 (`asked_until_started`).
@@ -339,7 +414,10 @@ pub fn with_home(body body: fn(String) -> a) -> a {
 /// shows as unreadable until a test plants one; the container followers' timers
 /// never come and no call is ended by its deadline (a day). The Map page has no
 /// worlds and no language file, and no picture's wait or figures' wait is ended
-/// by its deadline (a day).
+/// by its deadline (a day). The Controls page's `control.sh` is not there
+/// (`home`'s `no-control`), so no test runs a real stop or start; a test that
+/// runs one plants its own. The dashboard reads the real monotonic clock; a test
+/// that moves time passes its own `clock_ms`.
 pub fn settings(home home: String) -> dashboard.Settings {
   dashboard.Settings(
     port: free_port(),
@@ -352,6 +430,8 @@ pub fn settings(home home: String) -> dashboard.Settings {
     figures_deadline_ms: 86_400_000,
     stylesheet_folder: "dev/tools/dashboard",
     state_script: "test/tools/dashboard_state_report.sh",
+    control_script: home <> "/no-control",
+    clock_ms: runtime.monotonic_ms,
     poll_interval_ms: 86_400_000,
     read_deadline_ms: 86_400_000,
     log_interval_ms: 86_400_000,

@@ -26,6 +26,7 @@ pub type Key {
   LogsKey
   MapKey
   DeveloperKey
+  ControlsKey
 }
 
 /// One page of the dashboard: its key, the title its link shows and the path

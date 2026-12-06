@@ -178,8 +178,9 @@ pub type Outcome {
 }
 
 /// How long a read may run before the facts last read are shown stale: three
-/// of the poller's default 2 s intervals. A guess: a read takes 0.6 to 1.6 s.
-const stale_after_ms = 6000
+/// of the poller's default 2 s intervals. A guess: a read takes 0.6 to 1.6 s. The Controls
+/// page refuses an action on a fact this old (`control`).
+pub const stale_after_ms = 6000
 
 /// How long the health report may stay the same before it is shown stale: the
 /// server writes it every 5 s and the poller reads every 2 s, so the longest gap
