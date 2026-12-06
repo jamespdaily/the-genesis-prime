@@ -136,3 +136,36 @@ pub fn a_held_standing_comes_before_any_relationship_test() -> Nil {
     })
   })
 }
+
+pub fn a_held_standing_decides_a_units_hostility_before_the_relationship_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Dominion (166) is Hostile to 171 by Faction2Relationship 685 (level 0) and Friendly to
+  // 170 by 770 (level 10). A held standing makes the level by the client's ladder
+  // (`ReputationToLevel` `0x1407a2a00`): -8000.0 is level 2, -4000.0 level 3, 32000.0 level
+  // 10; Hostile is level 0 to 2 (`0x140787830`).
+  let levels = faction_level.of(tables: character_tables.shared())
+  let rows = [
+    #("no standing over 171: its relationship, level 0", [], 171, True),
+    #("no standing over 170: its relationship, level 10", [], 170, False),
+    #("-8000.0 over 170: level 2 beats level 10", [#(170, -8000.0)], 170, True),
+    #("-4000.0 over 171: level 3 beats level 0", [#(171, -4000.0)], 171, False),
+    #(
+      "32000.0 over 171: level 10 beats level 0",
+      [#(171, 32_000.0)],
+      171,
+      False,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, standings, to, expected) = row
+    let held = dict.from_list(standings)
+    assert faction_level.hostile_with(
+        levels:,
+        held: fn(faction) { dict.get(held, faction) },
+        from: 166,
+        to:,
+      )
+      == expected
+      as why
+  })
+}

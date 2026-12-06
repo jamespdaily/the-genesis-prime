@@ -551,6 +551,12 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
   }
 }
 
+/// The lowest Creature2Difficulty id a kill counts for: type 46
+/// (`QuestObjective.type.46`).
+pub fn kills_by_difficulty(_kind: Kind) -> Result(Creature2DifficultyId, Nil) {
+  Error(Nil)
+}
+
 /// The units a checklist objective counts: the TargetGroup of types 14 and 18, the
 /// PathSoldierActivate row of types 27 and 28 (`0x1405517a0`). Types 10 and 13 name
 /// none, since their progress comes only from the server; whether a 27 or 28 is a

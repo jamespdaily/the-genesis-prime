@@ -120,7 +120,9 @@ import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
-import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId, Item2Id}
+import genesis_prime/data/table/id.{
+  type Item2Id, Creature2DifficultyId, CurrencyTypeId, Item2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
@@ -1510,7 +1512,12 @@ fn event_taken(
 ) -> #(State, List(Out)) {
   case event {
     character_message.Killed(credit:) -> {
-      let event = objective_event.Killed(killed_unit(rules:, credit:))
+      let event =
+        objective_event.Killed(
+          target: killed_unit(rules:, credit:),
+          difficulty: Creature2DifficultyId(0),
+          hostile: False,
+        )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)

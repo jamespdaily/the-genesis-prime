@@ -27,7 +27,9 @@ import genesis_prime/character/quest/objective.{
   Advanced, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
+import genesis_prime/data/table/id.{
+  Creature2DifficultyId, Creature2Id, Faction2Id, UnitRaceId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -48,12 +50,16 @@ const the_scientist = 26_037
 /// A unit of this creature, of the faction and race of the Creature2 row of 26037 (the
 /// scientist): a type 1 pane reads only the creature, so these must not count anything.
 fn killed(creature creature: Int) -> objective_event.Event {
-  Killed(target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(340),
-    unit_race_id: UnitRaceId(129),
-    set_id: 0,
-  ))
+  Killed(
+    target: target_group.Unit(
+      creature_id: Creature2Id(creature),
+      faction_id: Faction2Id(340),
+      unit_race_id: UnitRaceId(129),
+      set_id: 0,
+    ),
+    difficulty: Creature2DifficultyId(0),
+    hostile: False,
+  )
 }
 
 /// The rows of the kill table these tests use: every kill objective of the table that

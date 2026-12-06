@@ -302,7 +302,8 @@ pub fn advance(
             },
             group_member: fn(objective) {
               case event {
-                Killed(target:) -> group_member(tables:, objective:, target:)
+                Killed(target:, ..) ->
+                  group_member(tables:, objective:, target:)
                 TalkedTo(..) | Used(..) | Cast(..) -> Error(Nil)
               }
             },
@@ -519,7 +520,7 @@ pub fn counts(
         Some(CastTarget(unit:, ..)) -> in_pane(tables:, objective:, unit:)
         None -> True
       }
-    Killed(target:) -> {
+    Killed(target:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
         Ok(objective_kind.OneCreature(creature2_id:)) ->
           creature2_id == target.creature_id
