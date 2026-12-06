@@ -155,33 +155,36 @@ pub fn a_stub_type_condition_never_passes_test() -> Nil {
 
 pub fn a_constant_answer_type_295_passes_on_comparison_2_and_fails_on_1_and_every_other_test() -> Nil {
   use <- owned_test.run(5000)
+  let answers =
+    list.flat_map([0, 1, 2, 3, 4, 5, 6, 7], fn(comparison) {
+      list.flat_map([18, 0], fn(value) {
+        list.map([0, 5], fn(object_id) { #(comparison, value, object_id) })
+      })
+    })
   list.each(every_builder(), fn(builder) {
     let #(name, subject) = builder
-    list.each([0, 1, 2, 3, 4, 5, 6, 7], fn(comparison) {
-      list.each([18, 0], fn(value) {
-        list.each([0, 5], fn(object_id) {
-          let expected = case comparison {
-            2 -> Passes
-            _ -> Fails
-          }
-          assert prerequisite_support.verdict(
-              condition: #(295, comparison, object_id, value),
-              subject:,
-            )
-            == expected
-            as {
-              "type 295 on "
-              <> name
-              <> ", comparison "
-              <> int.to_string(comparison)
-              <> ", value "
-              <> int.to_string(value)
-              <> ", objectId "
-              <> int.to_string(object_id)
-              <> ": the client passes comparison 2 and fails every other"
-            }
-        })
-      })
+    list.each(answers, fn(answer) {
+      let #(comparison, value, object_id) = answer
+      let expected = case comparison {
+        2 -> Passes
+        _ -> Fails
+      }
+      assert prerequisite_support.verdict(
+          condition: #(295, comparison, object_id, value),
+          subject:,
+        )
+        == expected
+        as {
+          "type 295 on "
+          <> name
+          <> ", comparison "
+          <> int.to_string(comparison)
+          <> ", value "
+          <> int.to_string(value)
+          <> ", objectId "
+          <> int.to_string(object_id)
+          <> ": the client passes comparison 2 and fails every other"
+        }
     })
   })
   // The real Prerequisite 44550: 295 comparison 2 value 18, then 129 comparison 2 of group
