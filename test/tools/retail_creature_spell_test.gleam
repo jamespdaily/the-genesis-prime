@@ -21,6 +21,12 @@
 ////   Sharpshot) have it (flags 16385), 18917 (Corporal Bridgewater) does not (147586).
 //// - The planted zone: a Jabbithole zone is a MapZone id and MapZoneWorldJoin gives its
 ////   worlds, which the committed fixture does not hold, so the test puts one row.
+//// - A special's cooldown: the client's Spell4 `spellCoolDown` where it is above 0 (the
+////   fixture's Spell4 54838 holds 5000, Spell4 55317 holds 0; of the client's 233 special
+////   spells 36 hold one, 3500 to 10000 ms, and only Spell4 46149 holds exactly 10000); the
+////   server's guess of 10000 ms where it is 0, as the client holds no cadence for it. The
+////   load refuses a cooldown below its strike deadline of 1000 ms
+////   (`creature_special.refusal_of`), and no real row is under 3500, so that row is an edit.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
@@ -32,17 +38,19 @@ import genesis_prime/data/world/combatant
 import genesis_prime/root/table_loader/derivation
 import genesis_prime/root/table_loader/requirement
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/set
 import gleam/string
 import support/client_tables
 import support/fixture_tables
-import support/planted_table.{Integer}
+import support/planted_table.{type Cell, Integer}
 import tools/jabbithole_page.{type Page, Ability, Page}
 import tools/owned_test
 import tools/retail_creature_spell.{
-  type Outcome, Auto, AutoAttack, DeprecatedAutoAttack, Matched, NotAnAutoAttack,
-  OtherAutoAttackKept, Refused, Spawned, SpellLeftOut,
+  type Outcome, Auto, AutoAttack, Client, DeprecatedAutoAttack, Matched,
+  NotAnAutoAttack, OtherAutoAttackKept, Refused, ServerChoice, Spawned, Special,
+  SpellLeftOut,
 }
 import unitest
 
@@ -68,6 +76,11 @@ const wayward_guardian = 38_641
 
 const mistymurk_guard = 35_608
 
+/// Rootbrute Grimspore and its special Roar (Spell4 55317, `spellCoolDown` 0 in the fixture).
+const rootbrute_grimspore = 12_212
+
+const roar = 55_317
+
 /// The zone and world the planted MapZoneWorldJoin row joins.
 const zone = 15
 
@@ -76,8 +89,23 @@ const world = 1
 /// Runs the body on the fixture's tables with MapZone empty and MapZoneWorldJoin holding the
 /// one row, built on the body's heap.
 fn on_tables(body body: fn(store.Tables) -> a) -> a {
+  on_tables_changed(edits: [], body:)
+}
+
+/// `on_tables` with each edit applied to the fixture's rows first: a table, a row id and the
+/// cells to replace (`fixture_tables.change_all`). Stops the test when an edit is refused.
+fn on_tables_changed(
+  edits edits: List(#(String, Int, List(#(String, Cell)))),
+  body body: fn(store.Tables) -> a,
+) -> a {
+  let changed = case
+    fixture_tables.change_all(rows: fixture_tables.rows(), edits:)
+  {
+    Ok(rows) -> rows
+    Error(refusal) -> panic as fixture_tables.describe(refusal)
+  }
   let rows =
-    fixture_tables.rows()
+    changed
     |> dict.insert("MapZone", [])
     |> dict.insert("MapZoneWorldJoin", [
       [Integer(1), Integer(zone), Integer(world)],
@@ -85,7 +113,7 @@ fn on_tables(body body: fn(store.Tables) -> a) -> a {
   case
     fixture_tables.edited(
       rows:,
-      entries: [map_zone.entry(), map_zone_world_join.entry()],
+      entries: [map_zone.entry(), map_zone_world_join.entry(), spell4.entry()],
       requirements: requirement.all(),
       derivations: derivation.all(),
     )
@@ -390,4 +418,97 @@ pub fn a_deprecated_auto_attack_the_load_refuses_is_left_out_with_the_loads_sent
     "has a creature_kind row naming its attack",
   )
     as "the same sentence as for an [AUTO-ATTACK] spell"
+}
+
+/// The outcome of planning Rootbrute Grimspore with its page listing Roar, on the tables where
+/// Roar's `spellCoolDown` is the given value.
+fn rootbrute_grimspore_with_roar_cooldown(spell_cool_down: Int) -> Outcome {
+  use tables <- on_tables_changed(edits: [
+    #("Spell4", roar, [#("spellCoolDown", Integer(spell_cool_down))]),
+  ])
+  outcome_of(
+    tables:,
+    creature_id: rootbrute_grimspore,
+    page: page(
+      name: "Rootbrute Grimspore",
+      url: "page/rootbrute-grimspore",
+      spells: [roar],
+    ),
+    kind_creature_ids: [],
+  )
+  |> matched
+}
+
+pub fn a_special_waits_the_cooldown_its_spell_row_gives_and_10000_only_where_the_row_gives_none_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert spell(id: roar).spell_cool_down == 0
+    as "the fixture's Spell4 55317 gives no cooldown"
+  // the edit of each row is its spellCoolDown, stated with the row
+  let rows = [
+    #(0, 10_000, ServerChoice, "no cooldown in the row: the server's guess"),
+    #(5000, 5000, Client, "5000, below 10000 as 35 real spells are: the row's"),
+    #(
+      10_000,
+      10_000,
+      Client,
+      "exactly 10000, as Spell4 46149 is: the row's, and the mark says so",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(spell_cool_down, cooldown_ms, cooldown_source, why) = row
+    let assert Matched(specials:, left_out:, ..) =
+      rootbrute_grimspore_with_roar_cooldown(spell_cool_down)
+    assert specials
+      == [
+        Special(
+          creature_id: rootbrute_grimspore,
+          spell4_id: roar,
+          order_index: 0,
+          cooldown_ms:,
+          cooldown_source:,
+        ),
+      ]
+      as { "spellCoolDown " <> int.to_string(spell_cool_down) <> ", " <> why }
+    assert left_out == []
+      as {
+        "spellCoolDown "
+        <> int.to_string(spell_cool_down)
+        <> " leaves nothing out"
+      }
+  })
+}
+
+pub fn a_special_whose_row_cooldown_is_under_the_load_floor_is_left_out_with_the_loads_sentence_test() -> Nil {
+  use <- owned_test.run(5000)
+  // no real row is under 1000 ms (the least of 233 spells is 3500), so the row is an edit
+  let assert Matched(specials:, left_out:, ..) =
+    rootbrute_grimspore_with_roar_cooldown(500)
+  assert specials == [] as "the special is not written"
+  let assert [SpellLeftOut(spell4_id: 55_317, why: Refused(sentence:))] =
+    left_out
+  assert sentence
+    == "the cooldown of 500 ms of the special Spell4 55317 is below the strike deadline of 1000 ms, so two of the creature's strike rounds would be open at once"
+    as "the sentence is the load's own, with the row's cooldown"
+}
+
+pub fn every_spell_row_gives_its_cooldown_and_the_mark_of_the_rule_that_gave_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let rows = spell4.all(client_tables.shared())
+  assert list.any(rows, fn(row) { row.spell_cool_down > 0 })
+    && list.any(rows, fn(row) { row.spell_cool_down == 0 })
+    as "the table holds rows of both kinds"
+  list.each(rows, fn(row) {
+    let expected = case row.spell_cool_down > 0 {
+      True -> #(row.spell_cool_down, Client)
+      False -> #(10_000, ServerChoice)
+    }
+    assert retail_creature_spell.cooldown_of(row:) == expected
+      as {
+        "Spell4 "
+        <> int.to_string(row.id)
+        <> " has spellCoolDown "
+        <> int.to_string(row.spell_cool_down)
+      }
+  })
 }

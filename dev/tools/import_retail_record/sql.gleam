@@ -102,10 +102,11 @@ pub type CountSpecialsRow {
 /// Compares the retail-record rows of `creature_special` with the rows the import
 /// would write (`$1` to the last parameter are the columns of those rows, in the
 /// order of the table's columns): how many of the rows are new, how many are the
-/// same row of a creature and spell with another order and cooldown, how many are the same, and
-/// how many rows of the table the import would no longer write, which a run retires.
-/// A row is the same when its creature, spell, order and cooldown are. Rows of any other
-/// source and rows a run has retired are not counted.
+/// same row of a creature and spell with another order, cooldown or cooldown source, how many
+/// are the same, and how many rows of the table the import would no longer write, which a run
+/// retires. A row is the same when its creature, spell, order, cooldown and cooldown source are
+/// (a cooldown of 10000 ms the client's own and one the server guessed are two rows). Rows of any
+/// other source and rows a run has retired are not counted.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -116,6 +117,7 @@ pub fn count_specials(
   arg_2: List(Int),
   arg_3: List(Int),
   arg_4: List(Int),
+  arg_5: List(String),
 ) -> Result(pog.Returned(CountSpecialsRow), pog.QueryError) {
   let decoder = {
     use inserted <- decode.field(0, decode.int)
@@ -128,16 +130,17 @@ pub fn count_specials(
   "-- Compares the retail-record rows of `creature_special` with the rows the import
 -- would write (`$1` to the last parameter are the columns of those rows, in the
 -- order of the table's columns): how many of the rows are new, how many are the
--- same row of a creature and spell with another order and cooldown, how many are the same, and
--- how many rows of the table the import would no longer write, which a run retires.
--- A row is the same when its creature, spell, order and cooldown are. Rows of any other
--- source and rows a run has retired are not counted.
+-- same row of a creature and spell with another order, cooldown or cooldown source, how many
+-- are the same, and how many rows of the table the import would no longer write, which a run
+-- retires. A row is the same when its creature, spell, order, cooldown and cooldown source are
+-- (a cooldown of 10000 ms the client's own and one the server guessed are two rows). Rows of any
+-- other source and rows a run has retired are not counted.
 with incoming as (
-  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[])
-    as t (creature_id, spell4_id, order_index, cooldown_ms)
+  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[], $5::text[])
+    as t (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
 ),
 existing as (
-  select creature_id, spell4_id, order_index, cooldown_ms
+  select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source
   from creature_special
   where source = 'retail_record' and retired_by_import is null
 )
@@ -147,12 +150,14 @@ select
   (count(*) filter (
     where existing.creature_id is not null
       and incoming.creature_id is not null
-      and (existing.order_index, existing.cooldown_ms) is distinct from (incoming.order_index, incoming.cooldown_ms)
+      and (existing.order_index, existing.cooldown_ms, existing.cooldown_source)
+        is distinct from (incoming.order_index, incoming.cooldown_ms, incoming.cooldown_source)
   ))::int as changed,
   (count(*) filter (
     where existing.creature_id is not null
       and incoming.creature_id is not null
-      and (existing.order_index, existing.cooldown_ms) is not distinct from (incoming.order_index, incoming.cooldown_ms)
+      and (existing.order_index, existing.cooldown_ms, existing.cooldown_source)
+        is not distinct from (incoming.order_index, incoming.cooldown_ms, incoming.cooldown_source)
   ))::int as unchanged
 from incoming
 full join existing
@@ -164,6 +169,7 @@ full join existing
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -226,6 +232,7 @@ pub fn insert_new_specials(
   arg_3: List(Int),
   arg_4: List(Int),
   arg_5: List(Int),
+  arg_6: List(String),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
@@ -233,10 +240,10 @@ pub fn insert_new_specials(
 -- parameter their columns) that the table has no unretired retail-record row for, as
 -- retail-record rows with no source row. A row of another source with the same creature and
 -- spell, or the same place in the creature's list, is refused by the table's own keys.
-insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, source, import_id)
-select creature_id, spell4_id, order_index, cooldown_ms, 'retail_record', $1
-from unnest($2::int[], $3::int[], $4::smallint[], $5::int[])
-  as incoming (creature_id, spell4_id, order_index, cooldown_ms)
+insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source, import_id)
+select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, 'retail_record', $1
+from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
+  as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
 where not exists (
   select 1
   from creature_special as existing
@@ -252,6 +259,7 @@ where not exists (
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -314,6 +322,7 @@ pub fn retire_stale_specials(
   arg_3: List(Int),
   arg_4: List(Int),
   arg_5: List(Int),
+  arg_6: List(String),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
@@ -327,12 +336,13 @@ where source = 'retail_record'
   and retired_by_import is null
   and not exists (
     select 1
-    from unnest($2::int[], $3::int[], $4::smallint[], $5::int[])
-      as incoming (creature_id, spell4_id, order_index, cooldown_ms)
+    from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
+      as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
     where incoming.creature_id = creature_special.creature_id
       and incoming.spell4_id = creature_special.spell4_id
       and incoming.order_index = creature_special.order_index
       and incoming.cooldown_ms = creature_special.cooldown_ms
+      and incoming.cooldown_source = creature_special.cooldown_source
   );
 "
   |> pog.query
@@ -341,6 +351,7 @@ where source = 'retail_record'
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

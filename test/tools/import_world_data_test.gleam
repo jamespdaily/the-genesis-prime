@@ -545,18 +545,6 @@ fn import_pair_into(
   import_into(database:, folder:)
 }
 
-/// The text Postgres refused the statement with, or fails the test when it ran.
-fn refused(database database: String, statement statement: String) -> String {
-  let assert Error(database_support.CommandFailed(output:)) =
-    database_support.psql(
-      with: database_support.settings(),
-      database:,
-      arguments: ["-c", statement],
-    )
-    as { "the statement was refused: " <> statement }
-  output
-}
-
 /// The planted routes, then each rule of the writer in turn: a change keeps the
 /// row, a dropped route and a dropped spawn leave no route, a spawn of the
 /// server's own is left alone, the schema's checks name themselves, and a
@@ -663,7 +651,8 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
       #("1, 1, 2, 65505, 0, 0", "spawn_route_offset_is_a_half_float"),
     ],
     fn(case_) {
-      let output = refused(database:, statement: insert(case_.0))
+      let output =
+        content_support.refused(database:, statement: insert(case_.0))
       assert string.contains(output, case_.1)
         as { "the check " <> case_.1 <> " refuses " <> case_.0 }
     },

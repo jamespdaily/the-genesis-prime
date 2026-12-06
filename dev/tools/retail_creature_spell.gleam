@@ -32,9 +32,10 @@
 //// - **Any other listed spell is a special** when the load's own check of a special
 ////   (`creature_special.refusal_of`) passes.
 //// - **One tier of a family is kept:** the lowest `tierIndex` listed of a Spell4Base.
-//// - **Orders and the cooldown are guesses**: the auto-attacks by
-////   their number in the description then the Spell4 id, the specials as the page lists them,
-////   a special's cooldown a fixed 10,000 ms.
+//// - **A special's cooldown is its Spell4 row's `spellCoolDown` where that is above 0**
+////   (marked `client`), else the server's guess of 10,000 ms (marked `server_choice`).
+//// - **Orders are guesses**: the auto-attacks by their number in the description then the
+////   Spell4 id, the specials as the page lists them.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
@@ -57,9 +58,34 @@ import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_page.{type Ability, type Page}
 
-/// The time in milliseconds from a special's cast until the creature may cast it again:
-/// a guess, as the client holds no cadence for a special.
+/// The time in milliseconds from a special's cast until the creature may cast it again
+/// where its Spell4 row gives none (`spellCoolDown` 0): a guess, as the client reads a
+/// cooldown only for the player's own unit.
 const special_cooldown_ms = 10_000
+
+/// The rule that gave a special's cooldown: the `content_source` name the table stores.
+pub type CooldownSource {
+  /// The client's own column, Spell4 `spellCoolDown`.
+  Client
+  /// The server's guess.
+  ServerChoice
+}
+
+/// The `content_source` name of a cooldown's rule.
+pub fn source_name(source source: CooldownSource) -> String {
+  case source {
+    Client -> "client"
+    ServerChoice -> "server_choice"
+  }
+}
+
+/// A special's cooldown in milliseconds and the rule that gave it: the Spell4 row's own
+/// `spellCoolDown` where it is above 0, else the guess.
+pub fn cooldown_of(row row: spell4.Spell4) -> #(Int, CooldownSource) {
+  let given = row.spell_cool_down
+  use <- bool.guard(when: given > 0, return: #(given, Client))
+  #(special_cooldown_ms, ServerChoice)
+}
 
 /// Where creatures with a spawn stand: how many spawns a creature has in one area of one
 /// world.
@@ -74,7 +100,13 @@ pub type Auto {
 
 /// One special to write.
 pub type Special {
-  Special(creature_id: Int, spell4_id: Int, order_index: Int, cooldown_ms: Int)
+  Special(
+    creature_id: Int,
+    spell4_id: Int,
+    order_index: Int,
+    cooldown_ms: Int,
+    cooldown_source: CooldownSource,
+  )
 }
 
 /// Why a listed spell is not written.
@@ -394,11 +426,13 @@ fn matched(
       )
     }),
     specials: list.index_map(specials, fn(listed, index) {
+      let #(cooldown_ms, cooldown_source) = cooldown_of(row: listed.row)
       Special(
         creature_id:,
         spell4_id: listed.ability.spell4_id,
         order_index: index,
-        cooldown_ms: special_cooldown_ms,
+        cooldown_ms:,
+        cooldown_source:,
       )
     }),
     left_out: list.flatten([
@@ -497,7 +531,7 @@ fn special_loads(
       creature_id:,
       spell4_id: listed.ability.spell4_id,
       order_index: 0,
-      cooldown_ms: special_cooldown_ms,
+      cooldown_ms: cooldown_of(row: listed.row).0,
     )
   case
     creature_special.refusal_of(
