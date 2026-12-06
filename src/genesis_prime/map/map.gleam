@@ -797,12 +797,12 @@ import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
   type Outgoing, type Payload, Approached, Broadcast, CasterGone,
   CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
-  LifeChanged, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
-  ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerSnapshot,
-  PlayerUnseen, Ready, Relay, Relayed, Released, Retire, Say, Seen, SeenBy,
-  Snapshot, StartsUnit, StealthChanged, Summon, Summoned, TellCreature,
-  TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew,
+  LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined,
+  NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied,
+  PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, Released, Retire, Say,
+  Seen, SeenBy, Snapshot, StartsUnit, StealthChanged, Summon, Summoned,
+  TellCreature, TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
+  UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -1225,6 +1225,7 @@ pub fn step(
       landing_told(state:, from:, to:, landing:)
     OwnEvent(Told(message: Say(from:, said:))) ->
       line_said(state:, from:, said:)
+    OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
     OwnEvent(Asked(message: Moved(..), ..))
     | OwnEvent(Asked(message: PlayerSnapshot(..), ..))
     | OwnEvent(Asked(message: PlayerBroadcast(..), ..))
@@ -1242,14 +1243,38 @@ pub fn step(
     | OwnEvent(Asked(message: Released(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
-    | OwnEvent(Told(message: Summon(..))) ->
-      panic as "a map is asked Join, Leave and Summon and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
+    | OwnEvent(Told(message: Summon(..)))
+    | OwnEvent(Told(message: Look)) ->
+      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
     WatchEnded(watch:) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
         Error(Nil) -> ended(state:, watch:, now_ms: input.now.monotonic_ms)
       }
   }
+}
+
+/// A look: not built yet.
+fn looked(
+  state state: State,
+  caller caller: CallerId,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  #(
+    state,
+    Effects([
+      OwnEffect(Reply(
+        caller,
+        Looked(
+          MapLook(
+            map: map_id.MapId(world_id: 0, instance: 0),
+            incarnation: 0,
+            players: [],
+            spawns: [],
+          ),
+        ),
+      )),
+    ]),
+  )
 }
 
 /// A development summon: the creature is made a run-only spawn at the place and

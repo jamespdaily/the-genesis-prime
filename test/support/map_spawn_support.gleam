@@ -678,6 +678,7 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
     | map_message.StartsUnit(..)
+    | map_message.Looked(..)
     | map_message.UnitFailedToStart(..) -> "an answer"
   }
 }
@@ -934,6 +935,7 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.Withdrew(..)
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
+        | map_message.Looked(..)
         | map_message.ToldCreature(..) -> Error(Nil)
       }
     })
@@ -964,4 +966,80 @@ pub fn watch_of(
       _ -> Error(Nil)
     }
   })
+}
+
+/// The seven spawns of `with_a_spawn_in_each_state`: the map, the watches of the two
+/// players' connections, and the unit id and life of the creatures of spawns 1 to 4,
+/// which run.
+pub type SpawnStates {
+  SpawnStates(
+    state: State,
+    first_watch: step.WatchId,
+    second_watch: step.WatchId,
+    units: List(#(Int, Int)),
+  )
+}
+
+/// A map of seven spawns, three near the players and four far from them, with players 1
+/// and 2 standing among the near ones: spawn 1 is live, 2 respawning (its creature
+/// expired), 3 releasing (a use released it), 4 retiring (no one has seen it for the idle
+/// stop), 5 waiting to restart (its creature crashed), 6 failed (its creature did not
+/// start) and 7 dormant (its creature retired and ended with no one to see it).
+pub fn with_a_spawn_in_each_state() -> SpawnStates {
+  let near = [0.0, 20.0, 40.0]
+  let far_spawns = list.map([0.0, 20.0, 40.0, 60.0], fn(x) { far +. x })
+  let state =
+    started_with_spawns(
+      spawns: list.index_map(list.append(near, far_spawns), fn(x, index) {
+        spawn_support.battle_beast(number: index + 1, x:)
+      }),
+    )
+  let #(state, joined) = join(state:, at_ms: 6000, connection: 1, x: far)
+  let assert [#(first_watch, _)] = support.watches(joined)
+    as "the join opens a watch on the connection"
+  let life_of = fn(state, spawn) { creature_of(state:, spawn:).1 }
+  let #(state, _) =
+    creature_ended(state:, at_ms: 6100, watch: step.WatchId(life_of(state, 5)))
+  let #(state, _) =
+    creature_not_started(
+      state:,
+      at_ms: 6200,
+      watch: step.WatchId(life_of(state, 6)),
+      reason: "planted",
+    )
+  let #(state, _) = move(state:, at_ms: 6300, connection: 1, x: 0.0)
+  let #(state, joined) = join(state:, at_ms: 6400, connection: 2, x: 0.0)
+  let assert [#(second_watch, _)] = support.watches(joined)
+    as "the join opens a watch on the connection"
+  let #(unit_2, life_2) = creature_of(state:, spawn: 2)
+  let #(state, _) = expired(state:, at_ms: 6500, unit_id: unit_2, life: life_2)
+  let #(unit_3, _) = creature_of(state:, spawn: 3)
+  let #(state, _) = released(state:, at_ms: 6600, unit_id: unit_3)
+  let #(state, _) = sweep(state:, at_ms: 80_000)
+  let #(state, _) =
+    creature_ended(
+      state:,
+      at_ms: 80_100,
+      watch: step.WatchId(life_of(state, 7)),
+    )
+  let states =
+    list.map([1, 2, 3, 4, 5, 6, 7], fn(spawn) {
+      map.spawn_state(state:, spawn: SpawnId(spawn))
+    })
+  let assert [
+    Ok(map.Live(..)),
+    Ok(map.Respawning(..)),
+    Ok(map.Releasing(..)),
+    Ok(map.Retiring(..)),
+    Ok(map.WaitingForRestart),
+    Ok(map.Failed),
+    Error(Nil),
+  ] = states
+    as "the seven spawns are live, respawning, releasing, retiring, waiting to restart, failed and dormant"
+  SpawnStates(
+    state:,
+    first_watch:,
+    second_watch:,
+    units: list.map([1, 2, 3, 4], fn(spawn) { creature_of(state:, spawn:) }),
+  )
 }

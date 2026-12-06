@@ -219,6 +219,19 @@ pub fn find(
   }
 }
 
+/// One running map: its id and its process, whose incarnation says which run it is.
+pub type RunningMap {
+  RunningMap(map: MapId, process: MapProcess)
+}
+
+/// The maps that run, not built yet.
+pub fn running(
+  maps _maps: Name(Message),
+  deadline_ms _deadline_ms: Int,
+) -> Result(List(RunningMap), Nil) {
+  Ok([])
+}
+
 /// Serves a connection's ask of the run of a map: the message is sent to the
 /// run `find` finds, which is never started, and its answer goes to `reply`.
 /// `Error(Nil)` when the map is not running (the asker's shell gives its rule
