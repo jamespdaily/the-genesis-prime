@@ -6568,6 +6568,45 @@ pub fn a_special_on_cooldown_leaves_the_auto_attack_and_is_ready_again_after_it_
     as "at the cooldown's end the special is chosen"
 }
 
+pub fn a_special_with_a_cooldown_under_10000_is_ready_again_after_that_many_milliseconds_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A special whose Spell4 row gives a cooldown of 5000 ms (`spellCoolDown`, as 35 of the
+  // client's 233 special spells do): it counts from the cast's start at 1500 ms, so the
+  // special is ready again at 6500 ms.
+  let special =
+    creature_combat.Special(
+      ..spawn_support.earthen_roar(hold_ms: 1000),
+      cooldown_ms: 5000,
+    )
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special:, viewers: [2]))
+  let #(state, _, go) = roar_opened(state:, aggro:)
+  let #(state, _, strike) = first_go_passed(state:, go:)
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, Attacks(tell: Strike(key:, ..)))] = fights_told(struck)
+  let #(state, closed) = tell(state:, at_ms: 4600, message: landed(key:))
+  let hold = timer_for(closed, 1000)
+  let #(state, after) = fire(state:, at_ms: 5600, timer: hold)
+  let assert [CastStarted(start: auto_start)] = casts_of(after, 2)
+  assert auto_start.spell4_id == 5649
+    as "on cooldown at 5600 ms: the instant attack of the kind is cast"
+  let assert [#(2, Attacks(tell: Strike(key: auto_key, ..)))] =
+    fights_told(after)
+  let #(state, _) = tell(state:, at_ms: 5700, message: landed(key: auto_key))
+  let #(state, still_on) =
+    fire(state:, at_ms: 6499, timer: timer_for(after, 1500))
+  let assert [CastStarted(start: auto_again)] = casts_of(still_on, 2)
+  assert auto_again.spell4_id == 5649
+    as "1 ms before the 5000 ms cooldown ends it is still the instant attack"
+  let assert [#(2, Attacks(tell: Strike(key: again_key, ..)))] =
+    fights_told(still_on)
+  let #(state, _) = tell(state:, at_ms: 6499, message: landed(key: again_key))
+  let #(_, ready) = fire(state:, at_ms: 6500, timer: timer_for(still_on, 1500))
+  let assert [CastStarted(start: again)] = casts_of(ready, 2)
+  assert again.spell4_id == 55_317
+    as "at the cooldown's end, 5000 ms after the cast started, the special is chosen"
+}
+
 pub fn a_new_fight_starts_with_its_specials_ready_test() -> Nil {
   use <- owned_test.run(5000)
   // The special's cooldown (to 11 500 ms) is spent at 1500 ms; the leash ends the fight

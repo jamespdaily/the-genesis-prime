@@ -8,8 +8,8 @@ where source = 'retail_record'
   and retired_by_import is null
   and not exists (
     select 1
-    from unnest($2::int[], $3::int[], $4::smallint[], $5::int[])
-      as incoming (creature_id, spell4_id, order_index, cooldown_ms)
+    from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
+      as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
     where incoming.creature_id = creature_special.creature_id
       and incoming.spell4_id = creature_special.spell4_id
       and incoming.order_index = creature_special.order_index

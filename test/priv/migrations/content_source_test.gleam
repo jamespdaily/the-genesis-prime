@@ -10,7 +10,12 @@
 //// - Each table's own insert is the valid row of its refusal test: the keys the table's
 ////   other checks and its name tables allow (`game_number_name` lists the names a number
 ////   may take).
+//// - The rule that gave a special's cooldown (migration 0065, `creature_special.cooldown_source`):
+////   `client` for Spell4's `spellCoolDown` and `server_choice` for the guess. The rows of
+////   migrations 0035 and 0037 hold 10 000 ms on the Spell4 55283, 55296, 55308, 55317, 55327
+////   and 55330, whose `spellCoolDown` is 0 in the client's table, so they are `server_choice`.
 
+import gleam/int
 import gleam/list
 import gleam/string
 import support/content_support
@@ -128,7 +133,7 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
     ),
     Row(
       "creature_special",
-      "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, source) values (1, 2, 0, 10000, 'retail_record')",
+      "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source) values (1, 2, 0, 10000, 'server_choice', 'retail_record')",
     ),
     Row(
       "creature_drop_list",
@@ -158,4 +163,78 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
         row.table <> ": the row is stored with its source and no other text"
       }
   })
+}
+
+/// The text Postgres refused the statement with, or fails the test when it ran.
+fn refused(database database: String, statement statement: String) -> String {
+  let assert Error(database_support.CommandFailed(output:)) =
+    database_support.psql(
+      with: database_support.settings(),
+      database:,
+      arguments: ["-c", statement],
+    )
+    as { "the statement was refused: " <> statement }
+  output
+}
+
+pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // the insert of a special of the creature that names its cooldown_source, or none
+  let special = fn(creature_id: Int, cooldown_source: Result(String, Nil)) {
+    let #(column, value) = case cooldown_source {
+      Ok(name) -> #(", cooldown_source", ", '" <> name <> "'")
+      Error(Nil) -> #("", "")
+    }
+    "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, source"
+    <> column
+    <> ") values ("
+    <> int.to_string(creature_id)
+    <> ", 2, 0, 10000, 'retail_record'"
+    <> value
+    <> ")"
+  }
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from creature_special",
+    )
+    > 0
+    as "the migrations wrote special rows"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from creature_special where cooldown_source is distinct from 'server_choice'",
+    )
+    == 0
+    as "every row the migrations wrote holds server_choice: its 10000 ms is a guess"
+  let without = refused(database:, statement: special(1, Error(Nil)))
+  assert string.contains(without, "cooldown_source")
+    as {
+      "a row with no cooldown_source is refused; Postgres said: " <> without
+    }
+  let other = refused(database:, statement: special(1, Ok("world_database")))
+  assert string.contains(
+    other,
+    "\"creature_special_cooldown_source_is_client_or_server_choice\"",
+  )
+    as {
+      "a content source that is neither client nor server_choice is refused; Postgres said: "
+      <> other
+    }
+  let unknown = refused(database:, statement: special(1, Ok("a guess")))
+  assert string.contains(
+    unknown,
+    "\"creature_special_cooldown_source_is_a_content_source\"",
+  )
+    as {
+      "a name that is no content source is refused; Postgres said: " <> unknown
+    }
+  // the two rules are stored, one row each (a creature with no other special)
+  content_support.change(database:, sql: special(1, Ok("client")))
+  content_support.change(database:, sql: special(3, Ok("server_choice")))
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from creature_special where creature_id in (1, 3) and cooldown_source = case creature_id when 1 then 'client' else 'server_choice' end",
+    )
+    == 2
+    as "client and server_choice are each stored"
 }

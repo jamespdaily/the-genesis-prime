@@ -344,6 +344,10 @@ fn write(
       let special_columns = fn(read: fn(Special) -> a) {
         list.map(specials, read)
       }
+      let special_sources =
+        special_columns(fn(row) {
+          retail_creature_spell.source_name(source: row.cooldown_source)
+        })
       use counted_autos <- result.try(
         sql.count_auto_attacks(
           tx,
@@ -360,6 +364,7 @@ fn write(
           special_columns(fn(row) { row.spell4_id }),
           special_columns(fn(row) { row.order_index }),
           special_columns(fn(row) { row.cooldown_ms }),
+          special_sources,
         )
         |> result.map_error(stopped),
       )
@@ -446,6 +451,7 @@ fn write(
               special_columns(fn(row) { row.spell4_id }),
               special_columns(fn(row) { row.order_index }),
               special_columns(fn(row) { row.cooldown_ms }),
+              special_sources,
             )
             |> result.map_error(stopped),
           )
@@ -467,6 +473,7 @@ fn write(
               special_columns(fn(row) { row.spell4_id }),
               special_columns(fn(row) { row.order_index }),
               special_columns(fn(row) { row.cooldown_ms }),
+              special_sources,
             )
             |> result.map_error(stopped),
           )

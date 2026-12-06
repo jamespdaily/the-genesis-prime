@@ -61,6 +61,27 @@ import tools/jabbithole_page.{type Ability, type Page}
 /// a guess, as the client holds no cadence for a special.
 const special_cooldown_ms = 10_000
 
+/// The rule that gave a special's cooldown: the `content_source` name the table stores.
+pub type CooldownSource {
+  /// The client's own column, Spell4 `spellCoolDown`.
+  Client
+  /// The server's guess.
+  ServerChoice
+}
+
+/// The `content_source` name of a cooldown's rule.
+pub fn source_name(source source: CooldownSource) -> String {
+  case source {
+    Client -> "client"
+    ServerChoice -> "server_choice"
+  }
+}
+
+/// A special's cooldown in milliseconds and the rule that gave it.
+pub fn cooldown_of(row _row: spell4.Spell4) -> #(Int, CooldownSource) {
+  #(special_cooldown_ms, ServerChoice)
+}
+
 /// Where creatures with a spawn stand: how many spawns a creature has in one area of one
 /// world.
 pub type Spawned {
@@ -74,7 +95,13 @@ pub type Auto {
 
 /// One special to write.
 pub type Special {
-  Special(creature_id: Int, spell4_id: Int, order_index: Int, cooldown_ms: Int)
+  Special(
+    creature_id: Int,
+    spell4_id: Int,
+    order_index: Int,
+    cooldown_ms: Int,
+    cooldown_source: CooldownSource,
+  )
 }
 
 /// Why a listed spell is not written.
@@ -394,11 +421,13 @@ fn matched(
       )
     }),
     specials: list.index_map(specials, fn(listed, index) {
+      let #(cooldown_ms, cooldown_source) = cooldown_of(row: listed.row)
       Special(
         creature_id:,
         spell4_id: listed.ability.spell4_id,
         order_index: index,
-        cooldown_ms: special_cooldown_ms,
+        cooldown_ms:,
+        cooldown_source:,
       )
     }),
     left_out: list.flatten([

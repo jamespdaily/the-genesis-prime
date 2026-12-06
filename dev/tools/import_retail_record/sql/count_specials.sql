@@ -6,8 +6,8 @@
 -- A row is the same when its creature, spell, order and cooldown are. Rows of any other
 -- source and rows a run has retired are not counted.
 with incoming as (
-  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[])
-    as t (creature_id, spell4_id, order_index, cooldown_ms)
+  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[], $5::text[])
+    as t (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
 ),
 existing as (
   select creature_id, spell4_id, order_index, cooldown_ms
