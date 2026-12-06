@@ -171,6 +171,7 @@ pub fn healthy_lines() -> List(#(String, String)) {
     [
       #("machine", "up"),
       #("server", "running"),
+      #("server_ready", "yes"),
       #("server_revision", "9d2015a0"),
       #("server_address", "192.168.1.5"),
       #("database", "running"),
@@ -233,6 +234,7 @@ pub fn running_server() -> host_reading.Server {
     state: host_reading.ContainerRunning,
     revision: Some("9d2015a0"),
     address: Some("192.168.1.5"),
+    ready: True,
   )
 }
 

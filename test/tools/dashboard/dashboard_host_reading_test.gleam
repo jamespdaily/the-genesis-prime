@@ -30,6 +30,7 @@ fn healthy_report() -> Report {
       state: host_reading.ContainerRunning,
       revision: Some("9d2015a0"),
       address: Some("192.168.1.5"),
+      ready: True,
     )),
     connections: Ok(0),
     database: Ok(Database(state: host_reading.ContainerRunning, ready: True)),
@@ -90,8 +91,8 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
   use <- owned_test.run(5000)
   let healthy = healthy_report()
   let down = "the Podman machine is down"
-  let server = fn(state, revision, address) {
-    Ok(Server(state:, revision:, address:))
+  let server = fn(state, revision, address, ready) {
+    Ok(Server(state:, revision:, address:, ready:))
   }
   let labels = #(Some("9d2015a0"), Some("192.168.1.5"))
   let database = fn(state, ready) { Ok(Database(state:, ready:)) }
@@ -152,38 +153,53 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
     ),
     ReadRow(
       "the server is stopping",
-      support.changed([support.Set("server", "stopping")]),
+      support.changed([
+        support.Set("server", "stopping"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerStopping, labels.0, labels.1),
+        server: server(
+          host_reading.ContainerStopping,
+          labels.0,
+          labels.1,
+          False,
+        ),
       ),
     ),
     ReadRow(
       "the server has exited",
-      support.changed([support.Set("server", "exited")]),
+      support.changed([
+        support.Set("server", "exited"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerExited, labels.0, labels.1),
+        server: server(host_reading.ContainerExited, labels.0, labels.1, False),
       ),
     ),
     ReadRow(
       "the server is created",
-      support.changed([support.Set("server", "created")]),
+      support.changed([
+        support.Set("server", "created"),
+        support.Drop("server_ready"),
+      ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerCreated, labels.0, labels.1),
+        server: server(host_reading.ContainerCreated, labels.0, labels.1, False),
       ),
     ),
     ReadRow(
       "the server is missing and prints no labels",
       support.changed([
         support.Set("server", "missing"),
+        support.Drop("server_ready"),
         support.Drop("server_revision"),
         support.Drop("server_address"),
       ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerMissing, None, None),
+        server: server(host_reading.ContainerMissing, None, None, False),
       ),
     ),
     ReadRow(
@@ -194,7 +210,54 @@ pub fn a_report_gives_each_section_its_state_test() -> Nil {
       ]),
       Report(
         ..healthy,
-        server: server(host_reading.ContainerRunning, None, None),
+        server: server(host_reading.ContainerRunning, None, None, True),
+      ),
+    ),
+    ReadRow(
+      "the server runs and has not said its ready line",
+      support.changed([support.Set("server_ready", "no")]),
+      Report(
+        ..healthy,
+        server: server(host_reading.ContainerRunning, labels.0, labels.1, False),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line could not be read",
+      support.changed([
+        support.Set("server_ready", "unreadable"),
+        support.Set("server_ready_reason", "podman exited with status 125"),
+      ]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable("podman exited with status 125")),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line could not be read and no reason is given",
+      support.changed([support.Set("server_ready", "unreadable")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable("server_ready could not be read")),
+      ),
+    ),
+    ReadRow(
+      "the report has no server_ready line for a running server",
+      support.changed([support.Drop("server_ready")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable(
+          "the report has no server_ready line",
+        )),
+      ),
+    ),
+    ReadRow(
+      "the server's ready line is a word that is not yes or no",
+      support.changed([support.Set("server_ready", "soon")]),
+      Report(
+        ..healthy,
+        server: Error(host_reading.Unreadable(
+          "server_ready is \"soon\", not yes or no",
+        )),
       ),
     ),
     ReadRow(

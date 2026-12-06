@@ -59,12 +59,14 @@ pub type ContainerState {
   ContainerMissing
 }
 
-/// The play server's container: its state and the labels it was made with.
+/// The play server's container: its state, the labels it was made with and whether it has
+/// said its ready line since it last started.
 pub type Server {
   Server(
     state: ContainerState,
     revision: Option(String),
     address: Option(String),
+    ready: Bool,
   )
 }
 
@@ -297,14 +299,15 @@ fn container(
 fn server(lines: Dict(String, String)) -> Result(Server, Unreadable) {
   use state <- result.try(container(lines, "server"))
   case state {
-    ContainerMissing -> Ok(Server(state:, revision: None, address: None))
+    ContainerMissing ->
+      Ok(Server(state:, revision: None, address: None, ready: False))
     ContainerRunning | ContainerStopping | ContainerExited | ContainerCreated ->
       case dict.get(lines, "server_labels") {
         Ok("unreadable") -> Error(Unreadable(reason_of(lines, "server_labels")))
         Ok(_) | Error(Nil) -> {
           use revision <- result.try(label(lines, "server_revision"))
           use address <- result.map(label(lines, "server_address"))
-          Server(state:, revision:, address:)
+          Server(state:, revision:, address:, ready: True)
         }
       }
   }

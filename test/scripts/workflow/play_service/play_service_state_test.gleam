@@ -37,8 +37,18 @@ fn row(name: String, plant: fn(Scene) -> Nil) -> Row {
   Row(name:, plant:, present: [], absent: [], no_calls: [])
 }
 
+/// When the server container last started, in the RFC 3339 form `podman logs --since`
+/// takes (measured 2026-12-05: it refuses the raw `State.StartedAt`).
+const started_at = "2026-12-05T10:24:58.123456789-08:00"
+
+/// What the server's log holds once it has said its ready line (the line of
+/// `src/genesis_prime.gleam`).
+const ready_log =
+  "the server loaded 84 game tables and serves the STS login on port 6600, the auth login on port 23115 and the game server on port 24000\n"
+
 /// The base every row plants over: the machine up, the server and the database
-/// running and the database ready, nobody connected.
+/// running, the server's log holding its ready line and the database ready, nobody
+/// connected.
 fn healthy(scene: Scene) -> Nil {
   support.plant(scene:, key: support.info, answer: support.quiet)
   support.plant_container(
@@ -47,6 +57,12 @@ fn healthy(scene: Scene) -> Nil {
     status: "running",
     labels: "abc123 192.168.1.5 true",
   )
+  support.plant(
+    scene:,
+    key: support.started_at(server),
+    answer: Answer(..support.quiet, output: started_at <> "\n"),
+  )
+  support.plant_container_log(scene:, name: server, text: ready_log)
   support.plant_status(scene:, name: database, status: "running")
   support.plant(scene:, key: support.ready, answer: support.quiet)
   support.plant(
@@ -97,6 +113,8 @@ fn server_rows() -> List(Row) {
         #("server_revision", "abc123"),
         #("server_address", "192.168.1.5"),
       ],
+      absent: ["server_ready"],
+      no_calls: ["logs", "StartedAt"],
     )
   }
   let database_is = fn(name, status, ready_exit, expected) {
@@ -117,14 +135,74 @@ fn server_rows() -> List(Row) {
     )
   }
   [
-    Row(..server_is("the server running with its labels", "running"), present: [
-      #("machine", "up"),
-      #("server", "running"),
-      #("server_revision", "abc123"),
-      #("server_address", "192.168.1.5"),
-      #("database", "running"),
-      #("database_ready", "yes"),
-    ]),
+    Row(
+      ..server_is("the server running with its labels", "running"),
+      present: [
+        #("machine", "up"),
+        #("server", "running"),
+        #("server_ready", "yes"),
+        #("server_revision", "abc123"),
+        #("server_address", "192.168.1.5"),
+        #("database", "running"),
+        #("database_ready", "yes"),
+      ],
+      absent: [],
+      no_calls: [],
+    ),
+    Row(
+      ..row(
+        "the server running and its log since the last start holds no ready line",
+        fn(scene) {
+          support.plant_container_log(scene:, name: server, text: "starting\n")
+        },
+      ),
+      present: [#("server", "running"), #("server_ready", "no")],
+    ),
+    Row(
+      ..row("the server running and the log call fails", fn(scene) {
+        support.plant(
+          scene:,
+          key: support.container_log(server),
+          answer: Answer(
+            exits: [125],
+            output: "",
+            error: "Error: container is not there\n",
+          ),
+        )
+      }),
+      present: [
+        #("server", "running"),
+        #("server_ready", "unreadable"),
+        #(
+          "server_ready_reason",
+          "podman exited with status 125: Error: container is not there",
+        ),
+        #("server_revision", "abc123"),
+      ],
+    ),
+    Row(
+      ..row("the server running and its start time cannot be read", fn(scene) {
+        support.plant(
+          scene:,
+          key: support.started_at(server),
+          answer: Answer(
+            exits: [125],
+            output: "",
+            error: "Error: no such container\n",
+          ),
+        )
+      }),
+      present: [
+        #("server", "running"),
+        #("server_ready", "unreadable"),
+        #(
+          "server_ready_reason",
+          "podman exited with status 125: Error: no such container",
+        ),
+        #("server_revision", "abc123"),
+      ],
+      no_calls: ["logs"],
+    ),
     server_is("the server stopping", "stopping"),
     server_is("the server exited", "exited"),
     server_is("the server created", "created"),
@@ -137,7 +215,8 @@ fn server_rows() -> List(Row) {
         )
       }),
       present: [#("server", "missing")],
-      absent: ["server_revision", "server_address"],
+      absent: ["server_revision", "server_address", "server_ready"],
+      no_calls: ["logs", "StartedAt"],
     ),
     Row(
       ..row("podman cannot say whether the server exists", fn(scene) {
@@ -152,7 +231,8 @@ fn server_rows() -> List(Row) {
         #("server_reason", "podman exited with status 125"),
         #("database", "running"),
       ],
-      absent: ["server_revision", "server_address"],
+      absent: ["server_revision", "server_address", "server_ready"],
+      no_calls: ["logs", "StartedAt"],
     ),
     database_is("the database running and ready", "running", 0, "yes"),
     database_is("the database running, not ready", "running", 2, "no"),
@@ -176,6 +256,27 @@ pub fn state_sh_reports_each_container_status_as_podman_gives_it_test() -> Nil {
   list.each(server_rows(), check_row(_, healthy))
 }
 
+pub fn state_sh_reads_the_ready_line_only_from_the_log_since_the_containers_last_start_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  healthy(scene)
+  let ran = support.run_state(scene, [])
+  assert dict.get(support.report(ran), "server_ready") == Ok("yes")
+    as { "server_ready in " <> ran.output }
+  let calls = support.calls(scene)
+  // The start time is asked in the RFC 3339 layout, and the log is read since that time and
+  // never whole: the lines of an earlier run of the container do not count.
+  assert list.any(calls, string.contains(
+    _,
+    "container inspect --format {{.State.StartedAt.Format \"2006-01-02T15:04:05.999999999Z07:00\"}} "
+      <> server,
+  ))
+    as { "the start time is asked in RFC 3339: " <> string.join(calls, "; ") }
+  assert list.filter(calls, string.contains(_, "podman logs"))
+    == ["podman logs --since " <> started_at <> " " <> server]
+    as { "the log is read since the start: " <> string.join(calls, "; ") }
+}
+
 fn machine_rows() -> List(Row) {
   let down = fn(name, status) {
     Row(
@@ -189,6 +290,7 @@ fn machine_rows() -> List(Row) {
       present: [#("machine", "down")],
       absent: [
         "server",
+        "server_ready",
         "server_revision",
         "database",
         "database_ready",
@@ -262,6 +364,7 @@ fn allowed_call(call: String) -> Bool {
   call == "podman info"
   || string.starts_with(call, "podman container exists ")
   || string.starts_with(call, "podman container inspect ")
+  || string.starts_with(call, "podman logs ")
   || {
     string.starts_with(call, "podman exec ")
     && string.contains(call, " pg_isready ")

@@ -15,12 +15,16 @@
 #
 # The key is worked out from the call: info, exists.NAME, status.NAME (inspect of
 # the status), labels.NAME (inspect of the labels), running.NAME (inspect of
-# State.Running), identity.NAME (inspect of the id), logs.NAME (logs), ready (exec
-# of pg_isready), machine.start, network.exists, image.exists and image.prune,
+# State.Running), started.NAME (inspect of State.StartedAt), identity.NAME (inspect of the
+# id), logs.NAME (logs, whatever its --since), stop.NAME (stop), start.NAME (start), ready
+# (exec of pg_isready), machine.start, network.exists, image.exists and image.prune,
 # build, images, rmi, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
 # (run --rm --entrypoint /bin/sh), connections (lsof) and checks (every gh call).
 # A `server` call also writes its environment to $FAKE_DIR/server.env.
+# Each call also adds a line to $FAKE_DIR/holds, `held` or `free`, for whether the play service's
+# hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
+# of calls, so a test can tell what was written before which call.
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
 # under their names too): createdb, dropdb and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
@@ -35,6 +39,7 @@ fakes=${FAKE_DIR:?FAKE_DIR names the folder of fakes}
 answers=$fakes/answers
 tool=${0##*/}
 printf '%s %s\n' "$tool" "$*" >>"$fakes/calls"
+if [ -e "${GENESIS_HOME:-/nonexistent}/play-service/held" ]; then echo held; else echo free; fi >>"$fakes/holds"
 
 key=unplanned
 if [ "$tool" = lsof ]; then
@@ -70,6 +75,8 @@ else
   case "$1" in
     info) key=info ;;
     logs) key=logs.${*: -1} ;;
+    stop) key=stop.${*: -1} ;;
+    start) key=start.${*: -1} ;;
     exec) key=ready ;;
     machine) key=machine.$2 ;;
     network) key=network.$2 ;;
@@ -90,6 +97,7 @@ else
         exists) key=exists.$3 ;;
         inspect)
           case "$*" in
+            *State.StartedAt*) key=started.${*: -1} ;;
             *State.Status*) key=status.${*: -1} ;;
             *genesis.revision*) key=labels.${*: -1} ;;
             *State.Running*) key=running.${*: -1} ;;
