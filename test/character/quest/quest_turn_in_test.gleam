@@ -1175,7 +1175,8 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
       turn_in: rolled,
       items: [],
       currencies: support.credits(total: 0),
-      answer: store.TurnedIn(credits: 0, made: [made]),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(credits: 0, made: [made], account_currencies: []),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"
@@ -1222,7 +1223,8 @@ pub fn a_credit_reward_sends_the_gain_after_the_total_test() -> Nil {
       turn_in:,
       items: [],
       currencies: support.credits(total: 1000),
-      answer: store.TurnedIn(credits: 1145, made: []),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(credits: 1145, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"
@@ -1259,7 +1261,8 @@ pub fn a_turn_in_with_no_credits_sends_no_gain_test() -> Nil {
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
-      answer: store.TurnedIn(credits: 0, made: []),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"
@@ -1466,21 +1469,26 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
-      answer: store.TurnedIn(credits: 0, made: [
-        HeldItem(
-          item_guid: 900,
-          item2_id: Item2Id(179),
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(
+        credits: 0,
+        made: [
+          HeldItem(
+            item_guid: 900,
+            item2_id: Item2Id(179),
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+            ),
           ),
-        ),
-      ]),
+        ],
+        account_currencies: [],
+      ),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"
@@ -1544,7 +1552,8 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
-      answer: store.TurnedIn(credits: 145, made:),
+      account_currencies: support.no_account_currencies(),
+      answer: store.TurnedIn(credits: 145, made:, account_currencies: []),
       now_unix_ms: 0,
     )
     as "the store's answer is saved"

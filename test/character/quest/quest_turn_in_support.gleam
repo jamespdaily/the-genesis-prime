@@ -7,6 +7,7 @@
 ////   an experience override of 1055.
 //// - Another quest is turned in at him once a row of his `questIdReceive01` names it.
 
+import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience.{Progress}
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
@@ -16,6 +17,7 @@ import genesis_prime/character/vendor/vendor_trade.{type Effect}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/table/id.{RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/platform/store/store.{type HeldItem, type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{type Factions, Factions}
 import genesis_prime/shared/unit/interaction_player
@@ -120,6 +122,11 @@ pub fn in_bag(
 /// The credits held as the currencies the rule reads.
 pub fn credits(total total: Int) -> Currencies {
   vendor_support.credits(total:)
+}
+
+/// The account currency totals of a player whose account holds none.
+pub fn no_account_currencies() -> AccountCurrencies {
+  account_currency.from_held(held: [])
 }
 
 /// The currencies the scene's player holds: the credits and the other currencies.
@@ -306,4 +313,28 @@ pub fn server_refused(
     server_taken(scene:, tables:)
     as "the completion breaks a check, so nothing is asked"
   #(effects, logged)
+}
+
+/// The Quest2Reward rows of a quest, in record order.
+pub fn reward_rows_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Quest2Reward) {
+  list.filter(quest2_reward.all(tables), fn(row) { row.quest2_id == quest_id })
+}
+
+/// A row of a quest no table holds, fixed (flags 0).
+pub fn reward_row(
+  type_number type_number: Int,
+  object_id object_id: Int,
+  amount amount: Int,
+) -> Quest2Reward {
+  Quest2Reward(
+    id: 1,
+    quest2_id: 1,
+    quest2_reward_type_id: type_number,
+    object_id:,
+    object_amount: amount,
+    flags: 0,
+  )
 }

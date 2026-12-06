@@ -1084,21 +1084,24 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       store:,
       request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
-    == ForWorld(CharacterLoaded(
-      character,
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-      [],
-      [],
-      reward_tracks: [],
-      bind_point_id: 0,
-    ))
+    == ForWorld(
+      CharacterLoaded(
+        character,
+        character_support.epoch(1),
+        None,
+        None,
+        [],
+        [],
+        [],
+        [],
+        limited_action_set.rows(saved: limited_action_set.none()),
+        [],
+        [],
+        reward_tracks: [],
+        bind_point_id: 0,
+        account_currencies: [],
+      ),
+    )
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
 }
@@ -1171,40 +1174,43 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       store:,
       request: World(LoadCharacter(account, store.character_id(mine), 0)),
     )
-    == ForWorld(CharacterLoaded(
-      Character(
-        character_id: store.character_id(mine),
-        name: "Zed Qu",
-        gender: 1,
-        race_id: RaceId(3),
-        class_id: ClassId(12),
-        faction_id: 166,
-        level: 9,
-        path: 2,
-        place: Some(place_support.at(
-          world_id: 1387,
-          world_zone_id: 1100,
-          x: 1.5,
-          y: 2.5,
-          z: 3.5,
-        )),
-        look: [],
-        bones: [],
-        naming: NameStands,
+    == ForWorld(
+      CharacterLoaded(
+        Character(
+          character_id: store.character_id(mine),
+          name: "Zed Qu",
+          gender: 1,
+          race_id: RaceId(3),
+          class_id: ClassId(12),
+          faction_id: 166,
+          level: 9,
+          path: 2,
+          place: Some(place_support.at(
+            world_id: 1387,
+            world_zone_id: 1100,
+            x: 1.5,
+            y: 2.5,
+            z: 3.5,
+          )),
+          look: [],
+          bones: [],
+          naming: NameStands,
+        ),
+        character_support.epoch(1),
+        None,
+        None,
+        [],
+        [],
+        [],
+        [],
+        limited_action_set.rows(saved: limited_action_set.none()),
+        [],
+        [],
+        reward_tracks: [],
+        bind_point_id: 0,
+        account_currencies: [],
       ),
-      character_support.epoch(1),
-      None,
-      None,
-      [],
-      [],
-      [],
-      [],
-      limited_action_set.rows(saved: limited_action_set.none()),
-      [],
-      [],
-      reward_tracks: [],
-      bind_point_id: 0,
-    ))
+    )
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
       store:,
@@ -5419,6 +5425,7 @@ fn turn_in(
     currencies: [],
     placed:,
     reputations: [],
+    account_currencies: [],
   )
 }
 
@@ -5436,6 +5443,7 @@ fn turn_in_saving(
   currencies currencies: List(store.CurrencyChange),
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
+  account_currencies account_currencies: List(store.AccountCurrencyChange),
 ) -> store.Answer {
   account_store_support.ask(
     store:,
@@ -5462,6 +5470,7 @@ fn turn_in_saving(
       currencies:,
       placed:,
       reputations:,
+      account_currencies:,
     )),
   )
 }
@@ -5507,7 +5516,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
   let assert [first, _] = stacks
   let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
-  let assert ForItems(store.TurnedIn(credits:, made:)) =
+  let assert ForItems(store.TurnedIn(credits:, made:, ..)) =
     turn_in(
       store:,
       account:,
@@ -5730,7 +5739,7 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
   let #(epoch, found, _) = held_everything(store:, account:, character_id:)
   assert found == [store.HeldCurrency(currency_type_id: 1, amount: 1000)]
     as "the character holds credits only, so each other currency starts with no row"
-  let assert ForItems(store.TurnedIn(credits: 1145, made:)) =
+  let assert ForItems(store.TurnedIn(credits: 1145, made:, ..)) =
     turn_in_standing(
       store:,
       account:,
@@ -8336,6 +8345,7 @@ pub fn saved_tiers_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_
       currencies: [],
       placed: [],
       reputations: [],
+      account_currencies: [],
     )
   }
   let with_charged_shot = [#(0, 20_684, 2), ..quick_draws]
@@ -8586,6 +8596,7 @@ pub fn saved_amps_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_a
       currencies: [],
       placed: [],
       reputations: [],
+      account_currencies: [],
     )
   }
   let with_222 = [#(0, 220), #(0, 221), #(0, 222), #(2, 220)]
@@ -8700,6 +8711,7 @@ fn turn_in_standing(
     currencies:,
     placed:,
     reputations:,
+    account_currencies: [],
   )
 }
 
@@ -8927,4 +8939,355 @@ pub fn reputation_table_constraints_hold_test() -> Nil {
     as "the rows were counted"
   assert returned.rows == [0] as "deleting the character deletes its standings"
   account_store_support.stop(store)
+}
+
+// ---- account currency ----
+
+/// A login: the epoch it is told and the account totals it finds, by currency type. Each load
+/// raises the epoch, so a request is made under the epoch of the login just before it.
+fn login_account_currencies(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> #(Int, List(store.HeldAccountCurrency)) {
+  let assert ForWorld(CharacterLoaded(session_epoch:, account_currencies:, ..)) =
+    account_store_support.ask(
+      store:,
+      request: World(LoadCharacter(account, character_id, 0)),
+    )
+    as "the account's character loads"
+  #(store.session_epoch_number(session_epoch), account_currencies)
+}
+
+/// A turn-in of the quest 1001 that holds the credits at `credits`, leaves them at
+/// `credits_after` and adds these account currency amounts, with the stacks `placed` made.
+fn turn_in_account_currencies(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+  epoch epoch: Int,
+  sequence sequence: Int,
+  credits credits: Int,
+  credits_after credits_after: Int,
+  placed placed: List(store.Placed),
+  adds adds: List(#(Int, Int)),
+) -> store.Answer {
+  turn_in_saving(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    quests: [completed_quest(1001)],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    credits_held: credits,
+    credits_after:,
+    currencies: [],
+    placed:,
+    reputations: [],
+    account_currencies: list.map(adds, fn(add) {
+      store.AccountCurrencyChange(
+        account_currency_type_id: add.0,
+        amount: add.1,
+      )
+    }),
+  )
+}
+
+/// An account total as the store holds and answers it.
+fn account_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
+  store.HeldAccountCurrency(account_currency_type_id: id, amount:)
+}
+
+pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let id = store.character_id_number(character_id)
+  let #(epoch, found) =
+    login_account_currencies(store:, account:, character_id:)
+  assert found == [] as "an account that earned none loads none"
+  let assert ForItems(store.TurnedIn(
+    credits: 1145,
+    account_currencies: answered,
+    ..,
+  )) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1145,
+      placed: two_made(bag_index: 5),
+      adds: [#(6, 1), #(15, 100)],
+    )
+    as "the turn-in with two account changes is saved with its quest, items and credits"
+  assert answered == [account_total(6, 1), account_total(15, 100)]
+    as "the answer carries each total the store saved, in ascending currency id"
+  assert quest_states(store:, character_id: id) == [#(1001, 3)]
+    as "the quest log is saved with it"
+  let #(epoch, found) =
+    login_account_currencies(store:, account:, character_id:)
+  assert found == [account_total(6, 1), account_total(15, 100)]
+    as "the next login reads each total"
+  let assert ForItems(store.TurnedIn(account_currencies: answered, ..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits: 1145,
+      credits_after: 1145,
+      placed: [],
+      adds: [#(6, 4)],
+    )
+    as "a later turn-in adds to one currency"
+  assert answered == [account_total(6, 5)]
+    as "the answer names the currency it changed with the total after the add, and not the other"
+  let assert ForItems(store.TurnedIn(account_currencies: answered, ..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 2,
+      credits: 1145,
+      credits_after: 1145,
+      placed: [],
+      adds: [],
+    )
+    as "a turn-in with no account change is saved"
+  assert answered == [] as "and its answer names no currency"
+  let #(_, found) = login_account_currencies(store:, account:, character_id:)
+  assert found == [account_total(6, 5), account_total(15, 100)]
+    as "the totals are the sums, and a turn-in with no change left them"
+  account_store_support.stop(store)
+}
+
+pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_meanwhile_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, first, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let second =
+    store.character_id(character_support.insert(
+      pool: store.pool,
+      account:,
+      name: "Ef Gh",
+      class_id: 4,
+      path: 2,
+    ))
+  let #(epoch, _) =
+    login_account_currencies(store:, account:, character_id: first)
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id: first,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(6, 2)],
+    )
+    as "the first character earns 2"
+  let #(epoch, loaded) =
+    login_account_currencies(store:, account:, character_id: first)
+  assert loaded == [account_total(6, 2)]
+    as "the login that turns in below loaded the total as 2"
+  let #(other_epoch, _) =
+    login_account_currencies(store:, account:, character_id: second)
+  let assert ForItems(store.TurnedIn(account_currencies: meanwhile, ..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id: second,
+      epoch: other_epoch,
+      sequence: 1,
+      credits: 0,
+      credits_after: 0,
+      placed: [],
+      adds: [#(6, 3)],
+    )
+    as "another session of the account adds 3 meanwhile"
+  assert meanwhile == [account_total(6, 5)]
+    as "the account holds 5 while the first login still holds 2"
+  let assert ForItems(store.TurnedIn(account_currencies: answered, ..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id: first,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(6, 1)],
+    )
+    as "the turn-in of the login that loaded 2 is saved"
+  assert answered == [account_total(6, 6)]
+    as "it added 1 to the 5 the store holds, and its answer carries 6, not the 3 a held 2 would give"
+  let #(_, found) =
+    login_account_currencies(store:, account:, character_id: first)
+  assert found == [account_total(6, 6)]
+    as "the next login reads 6: the add lost nothing the other session saved"
+  account_store_support.stop(store)
+}
+
+pub fn a_refused_turn_in_adds_nothing_to_the_account_total_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let turn_in = fn(epoch, sequence, placed, adds) {
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence:,
+      credits: 1000,
+      credits_after: 1000,
+      placed:,
+      adds:,
+    )
+  }
+  let #(first, _) = login_account_currencies(store:, account:, character_id:)
+  let assert ForItems(store.TurnedIn(account_currencies: saved, ..)) =
+    turn_in(first, 1, [], [#(6, 2)])
+    as "the turn-in that gives the account 2 is saved"
+  assert saved == [account_total(6, 2)]
+  assert turn_in(first, 1, [], [#(6, 2)]) == ForItems(ItemsNotSaved)
+    as "the same request sent twice is refused: its save sequence is already saved, and an additive reward is not paid twice"
+  assert turn_in(first, 2, two_made(bag_index: 1), [#(6, 7)])
+    == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
+    as "a made stack on a taken slot is refused, and rolls its account change back"
+  assert turn_in(first, 2, [], [#(6, 7), #(0, 1)])
+    == ForItems(SaveRefused(constraint: "account_currency_type_is_positive"))
+    as "a currency type the table refuses is refused by its constraint's name, and rolls back the change of the type before it"
+  let #(second, found) =
+    login_account_currencies(store:, account:, character_id:)
+  assert found == [account_total(6, 2)]
+    as "the total is as the one saved turn-in left it"
+  assert turn_in(first, 1, [], [#(6, 9)]) == ForItems(ItemsNotSaved)
+    as "a turn-in under the epoch of a login another login has replaced changes nothing"
+  let #(third, found) =
+    login_account_currencies(store:, account:, character_id:)
+  assert third > second as "the last login raised the epoch"
+  assert found == [account_total(6, 2)]
+    as "and it added nothing to the account total"
+  let assert ForItems(store.TurnedIn(account_currencies: saved, ..)) =
+    turn_in(third, 1, [], [#(6, 9)])
+    as "the same turn-in under the epoch of the login that holds the character is saved"
+  assert saved == [account_total(6, 11)]
+    as "the refused turn-ins took no save sequence and added nothing"
+  account_store_support.stop(store)
+}
+
+pub fn two_characters_of_one_account_share_one_account_total_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, first, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let second =
+    store.character_id(character_support.insert(
+      pool: store.pool,
+      account:,
+      name: "Ef Gh",
+      class_id: 4,
+      path: 2,
+    ))
+  let stranger =
+    account_store_support.insert_account(store:, login_name: "login-2")
+  let strangers_character =
+    store.character_id(character_support.insert(
+      pool: store.pool,
+      account: stranger,
+      name: "Ij Kl",
+      class_id: 4,
+      path: 2,
+    ))
+  let #(epoch, _) =
+    login_account_currencies(store:, account:, character_id: first)
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id: first,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(6, 2), #(15, 100)],
+    )
+    as "the first character earns two account currencies"
+  let #(epoch, found) =
+    login_account_currencies(store:, account:, character_id: second)
+  assert found == [account_total(6, 2), account_total(15, 100)]
+    as "the second character of the account loads the totals the first earned"
+  let assert ForItems(store.TurnedIn(account_currencies: answered, ..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id: second,
+      epoch:,
+      sequence: 1,
+      credits: 0,
+      credits_after: 0,
+      placed: [],
+      adds: [#(6, 1)],
+    )
+    as "the second character earns 1 more"
+  assert answered == [account_total(6, 3)]
+    as "the answer is the one total of the account"
+  let #(_, found) =
+    login_account_currencies(store:, account:, character_id: first)
+  assert found == [account_total(6, 3), account_total(15, 100)]
+    as "the first character loads the total the second one raised"
+  let #(_, found) =
+    login_account_currencies(
+      store:,
+      account: stranger,
+      character_id: strangers_character,
+    )
+  assert found == [] as "a character of another account loads none of them"
+  account_store_support.stop(store)
+}
+
+pub fn the_character_load_returns_the_account_totals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(epoch, found) =
+    login_account_currencies(store:, account:, character_id:)
+  assert found == []
+    as "an account with no row holds nothing, and the load names no currency"
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(18, 5000), #(6, 1), #(15, 100)],
+    )
+    as "the turn-in is saved"
+  let #(_, found) = login_account_currencies(store:, account:, character_id:)
+  assert found
+    == [account_total(6, 1), account_total(15, 100), account_total(18, 5000)]
+    as "the load names each currency the account has a row for, in ascending id, and none of the other currencies"
+  account_store_support.stop(store)
+  let restarted = account_store_support.start_store_in(database:, pool_size: 2)
+  let #(_, found) =
+    login_account_currencies(store: restarted, account:, character_id:)
+  assert found
+    == [account_total(6, 1), account_total(15, 100), account_total(18, 5000)]
+    as "a new store on the same database loads the same totals"
+  account_store_support.stop(restarted)
 }

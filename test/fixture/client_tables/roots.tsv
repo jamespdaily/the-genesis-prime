@@ -2415,3 +2415,5 @@ Quest2	9741	quest rewarding 10 Elder Gems (type 3, currency 3)	quest_currency_re
 Quest2	7282	quest rewarding 10 Crafting Vouchers (type 3, currency 4)	quest_currency_reward_test
 Quest2	9760	quest rewarding 25 Shades Eve currency (type 3, currency 6)	quest_currency_reward_test
 Quest2	9758	quest rewarding 10 Winterfest currency (type 3, currency 9)	quest_currency_reward_test
+Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest2Reward type 7)	quest_account_currency_reward_test
+Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test

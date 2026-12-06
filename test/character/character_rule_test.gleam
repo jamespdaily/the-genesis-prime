@@ -1302,6 +1302,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       currencies: [],
       placed: [],
       gains: [],
+      account_currencies: [],
     )
   let turning =
     character_ask.TurningIn(turn_in:, facts: facts_support.none(), seq: Some(3))
@@ -1329,8 +1330,10 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     #(
       "a turn-in saved",
       turning,
-      items(store.TurnedIn(credits: 0, made: [])),
-      character_ask.ReadItems(answer: store.TurnedIn(credits: 0, made: [])),
+      items(store.TurnedIn(credits: 0, made: [], account_currencies: [])),
+      character_ask.ReadItems(
+        answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+      ),
     ),
     #(
       "a turn-in the store did not save",
@@ -2408,7 +2411,9 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
     driver.steps(state:, rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(
-          answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
+          answer: store.ForItems(
+            answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+          ),
         ),
       ),
     ])
@@ -2538,7 +2543,9 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     driver.steps(state: asked(), rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(
-          answer: store.ForItems(answer: store.TurnedIn(credits: 0, made: [])),
+          answer: store.ForItems(
+            answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+          ),
         ),
       ),
     ])

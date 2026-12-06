@@ -9,6 +9,7 @@
 ////   whose choice objectives are QuestObjective 21328 and 21329 of Quest2 10528.
 
 import character/world_entry_support
+import genesis_prime/character/account_currency
 import genesis_prime/character/character
 import genesis_prime/character/item/currency
 import genesis_prime/character/world_entry
@@ -17,7 +18,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
-  type Character, type QuestRow, Character,
+  type Character, type QuestRow, Character, HeldAccountCurrency,
 }
 import genesis_prime/shared/item/buyback
 import genesis_prime/unit/life/player_life
@@ -392,4 +393,34 @@ pub fn a_join_from_the_world_starts_the_unit_as_moving_as_the_stay_it_leaves_was
     assert start.moving == moving as reason
     assert movement.is_moving(state: unit.movement) == moving as reason
   })
+}
+
+/// The totals the store holds of the account's currencies are the totals the character's state
+/// starts with, and a currency the account has no row for is held at 0 (the server's rule: the
+/// table keeps a row only for a currency the account has earned).
+pub fn a_loaded_character_starts_with_the_account_totals_in_its_state_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let held_by = fn(account_currencies: List(store.HeldAccountCurrency)) {
+    let played =
+      world_entry_support.entry_with_account_currencies(
+        tables:,
+        character: tutorial_character(),
+        account_currencies:,
+      )
+    list.map([6, 15, 18], fn(id) {
+      account_currency.held(
+        account_currencies: played.account_currencies,
+        account_currency_type_id: id,
+      )
+    })
+  }
+  assert held_by([
+      HeldAccountCurrency(account_currency_type_id: 6, amount: 3),
+      HeldAccountCurrency(account_currency_type_id: 18, amount: 5000),
+    ])
+    == [3, 0, 5000]
+    as "the loaded totals are the state's, and the currency with no row is 0"
+  assert held_by([]) == [0, 0, 0]
+    as "an account that earned none holds 0 of each"
 }

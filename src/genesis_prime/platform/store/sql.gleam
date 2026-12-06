@@ -9,6 +9,85 @@ import gleam/json.{type Json}
 import gleam/option.{type Option}
 import pog
 
+/// A row you get from running the `add_account_currency` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_account_currency.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddAccountCurrencyRow {
+  AddAccountCurrencyRow(account_currency_type_id: Int, amount: Int)
+}
+
+/// Adds to the totals an account `$1` holds of its account currencies: for the type at each
+/// position of the list `$2` (an AccountCurrencyType id) the amount at the same position of the
+/// list `$3` is added to the account's total, which is made at that amount when the account has
+/// no row. It returns one row for each type, the type with the total after the add, in
+/// ascending type order. A type may be in the list once: the rule adds the rows of one currency
+/// into one change.
+///
+/// The rows are written in ascending type order, so the account's row locks are taken in that
+/// order and two transactions of one account that add to several currencies (two characters
+/// of the account turning in at once, each through its own store worker) cannot wait on each
+/// other in a circle. The amount is added to the total the table holds, not set from a total the
+/// login read, so a total another login of the account saved in between is part of the answer.
+///
+/// The statement runs after lock_character_for_save.sql, save_place.sql and
+/// turn_in_rewards.sql have each returned a row, in the same transaction, so a refused, stale
+/// or repeated turn-in never reaches it. A type the table's checks refuse (0 or less) or a
+/// total past the 64-bit range makes the statement fail, which rolls the whole turn-in back.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_account_currency(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: List(Int),
+  arg_3: List(Int),
+) -> Result(pog.Returned(AddAccountCurrencyRow), pog.QueryError) {
+  let decoder = {
+    use account_currency_type_id <- decode.field(0, decode.int)
+    use amount <- decode.field(1, decode.int)
+    decode.success(AddAccountCurrencyRow(account_currency_type_id:, amount:))
+  }
+
+  "-- Adds to the totals an account `$1` holds of its account currencies: for the type at each
+-- position of the list `$2` (an AccountCurrencyType id) the amount at the same position of the
+-- list `$3` is added to the account's total, which is made at that amount when the account has
+-- no row. It returns one row for each type, the type with the total after the add, in
+-- ascending type order. A type may be in the list once: the rule adds the rows of one currency
+-- into one change.
+--
+-- The rows are written in ascending type order, so the account's row locks are taken in that
+-- order and two transactions of one account that add to several currencies (two characters
+-- of the account turning in at once, each through its own store worker) cannot wait on each
+-- other in a circle. The amount is added to the total the table holds, not set from a total the
+-- login read, so a total another login of the account saved in between is part of the answer.
+--
+-- The statement runs after lock_character_for_save.sql, save_place.sql and
+-- turn_in_rewards.sql have each returned a row, in the same transaction, so a refused, stale
+-- or repeated turn-in never reaches it. A type the table's checks refuse (0 or less) or a
+-- total past the 64-bit range makes the statement fail, which rolls the whole turn-in back.
+insert into account_currency (account_id, account_currency_type_id, amount)
+select $1::bigint, change.account_currency_type_id, change.amount
+from unnest($2::int[], $3::bigint[])
+  as change (account_currency_type_id, amount)
+order by change.account_currency_type_id
+on conflict (account_id, account_currency_type_id) do update
+  set amount = account_currency.amount + excluded.amount
+returning
+  account_currency_type_id::int as account_currency_type_id,
+  amount;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `buy_from_vendor` query
 /// defined in `./src/genesis_prime/platform/store/sql/buy_from_vendor.sql`.
 ///
@@ -968,6 +1047,47 @@ from schema_migration
 order by name;
 "
   |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_account_currencies` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_currencies.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountCurrenciesRow {
+  LoadAccountCurrenciesRow(account_currency_type_id: Int, amount: Int)
+}
+
+/// The account currencies an account holds, one row each, by AccountCurrencyType id. A currency
+/// with no row is 0. The totals belong to the account, so every character of it reads the same.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_currencies(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LoadAccountCurrenciesRow), pog.QueryError) {
+  let decoder = {
+    use account_currency_type_id <- decode.field(0, decode.int)
+    use amount <- decode.field(1, decode.int)
+    decode.success(LoadAccountCurrenciesRow(account_currency_type_id:, amount:))
+  }
+
+  "-- The account currencies an account holds, one row each, by AccountCurrencyType id. A currency
+-- with no row is 0. The totals belong to the account, so every character of it reads the same.
+select
+  account_currency_type_id::int as account_currency_type_id,
+  amount
+from account_currency
+where account_id = $1
+order by account_currency_type_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
