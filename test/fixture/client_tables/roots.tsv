@@ -846,7 +846,7 @@ Quest2	6647	quest whose objective 11555 is a type 11 cast of Spell4 35436, whose
 Spell4	64944	cast objective spell of quest 9373, targeted, whose target Spell4CCConditions row 1 masks Stun and Sleep	cast_shortcut_test
 Creature2	57226	creature of the cast group 8755 that Spell4 64944 names	cast_shortcut_test
 Creature2	31474	creature of the cast group 3699 that Spell4 35436 names	cast_shortcut_test
-Quest2	9373	quest whose objective 17880 is a type 11 cast of Spell4 64944, targeted at cast group 8755	cast_shortcut_test
+Quest2	9373	quest whose objective 17880 is a type 11 cast of Spell4 64944, targeted at cast group 8755	cast_shortcut_test, rotation_essence_reward_test
 Spell4	35436	cast objective spell of quest 6647 whose CCStateSet row on the target lasts until removed, which the plan drops	cast_shortcut_test, spell_plan_lasting_test
 Spell4	39059	Disabled - Perma Stun - Tier 1, whose Spell4Effects 84841 is a CCStateSet on another unit held until removed	spell_plan_lasting_test
 Spell4	41514	flamewalker march - Tier 1, whose Spell4Effects 93296 is a CCStateSet on another unit held until removed	spell_plan_lasting_test
@@ -2417,3 +2417,5 @@ Quest2	9760	quest rewarding 25 Shades Eve currency (type 3, currency 6)	quest_cu
 Quest2	9758	quest rewarding 10 Winterfest currency (type 3, currency 9)	quest_currency_reward_test
 Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest2Reward type 7)	quest_account_currency_reward_test
 Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test
+Quest2	7068	quest rewarding 24 rotation essence (Quest2Reward type 10) and nothing else of type 10	rotation_essence_reward_test
+Quest2	8859	quest rewarding 240 rotation essence (Quest2Reward type 10)	rotation_essence_reward_test

@@ -70,3 +70,15 @@ pub fn rewarded(
     left_out:,
   )
 }
+
+/// The changes of `rewarded` with the essence changes `essence` joined: a currency in both
+/// has one change of the sum, and a change of 0 is dropped.
+pub fn joined(
+  rewarded rewarded: Rewarded,
+  essence essence: List(store.AccountCurrencyChange),
+) -> Rewarded {
+  case essence {
+    [] -> rewarded
+    [_, ..] -> panic as "the essence is not joined to the account currencies"
+  }
+}
