@@ -403,20 +403,11 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         settings: poller_settings,
         name: poller_name,
       ))
-      |> static_supervisor.add(
-        lustre.factory(overview.app())
-        |> factory_supervisor.restart_strategy(supervision.Temporary)
-        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
-        |> factory_supervisor.named(runtimes_name)
-        |> factory_supervisor.supervised,
-      )
-      |> static_supervisor.add(
-        lustre.factory(developer.app())
-        |> factory_supervisor.restart_strategy(supervision.Temporary)
-        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
-        |> factory_supervisor.named(developer_runtimes_name)
-        |> factory_supervisor.supervised,
-      )
+      |> static_supervisor.add(page_factory(overview.app(), runtimes_name))
+      |> static_supervisor.add(page_factory(
+        developer.app(),
+        developer_runtimes_name,
+      ))
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(
@@ -438,13 +429,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         settings: container_follower(log_lines.DatabaseLog),
         name: database_name,
       ))
-      |> static_supervisor.add(
-        lustre.factory(logs.app())
-        |> factory_supervisor.restart_strategy(supervision.Temporary)
-        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
-        |> factory_supervisor.named(log_runtimes_name)
-        |> factory_supervisor.supervised,
-      )
+      |> static_supervisor.add(page_factory(logs.app(), log_runtimes_name))
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(
@@ -459,13 +444,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         ),
         name: ground_cache_name,
       ))
-      |> static_supervisor.add(
-        lustre.factory(map.app())
-        |> factory_supervisor.restart_strategy(supervision.Temporary)
-        |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
-        |> factory_supervisor.named(map_runtimes_name)
-        |> factory_supervisor.supervised,
-      )
+      |> static_supervisor.add(page_factory(map.app(), map_runtimes_name))
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(mist.supervised(server))
@@ -555,6 +534,25 @@ pub fn start_report(gate gate: Gate) -> Report {
     ],
     print_line: "Open the dashboard: " <> access.entry_url(gate),
   )
+}
+
+/// The factory of one page's runtimes, one per open tab, under the name that
+/// page's websocket looks up. A runtime that dies is not restarted: its tab
+/// reconnects and gets a new one.
+fn page_factory(
+  app: lustre.App(argument, model, message),
+  name: process.Name(
+    factory_supervisor.Message(
+      argument,
+      Subject(lustre.RuntimeMessage(message)),
+    ),
+  ),
+) {
+  lustre.factory(app)
+  |> factory_supervisor.restart_strategy(supervision.Temporary)
+  |> factory_supervisor.restart_tolerance(intensity: 3, period: 5)
+  |> factory_supervisor.named(name)
+  |> factory_supervisor.supervised
 }
 
 /// How many page runtimes are alive, of every page.
