@@ -2503,7 +2503,8 @@ pub fn entered_with_quests_in(
   entered_as_with_quests_in(settings:, character: world_character(), quests:)
 }
 
-fn entered_as_with_quests_in(
+/// `entered_with_quests_in` for this character.
+pub fn entered_as_with_quests_in(
   settings settings: game_connection.Settings,
   character character: store.Character,
   quests quests: List(store.QuestRow),

@@ -26,9 +26,12 @@
 //// - A type 5 objective (`QuestObjective.type.5`) that no creature links follows its
 ////   `Script` (`script_of`): a row of the kill table takes a kill and a row of the click
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
-////   `counts`); an arrival one is done at its marker (`arrivals`), a named-action one by a
-////   cast that counts for it (`objective_action`), and a stand-in on accept or with the
-////   quest (`stand_in_scripts`, a server choice); a held one stays open.
+////   `counts`); a row of the tool table takes a press of its linked spell
+////   (`shared/quest/tool_link`) at a unit of its reward pane, one count for each unit
+////   (`counted_already`), and holds that spell's button while it is open (`buttons`); an
+////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
+////   for it (`objective_action`), and a stand-in on accept or with the quest
+////   (`stand_in_scripts`, a server choice); a held one stays open.
 //// - A type 11 objective (`QuestObjective.type.11`) is a cast of the spell in its data: the
 ////   client holds a button for it while it is open (a 0x176 shortcut of kind 2), and the
 ////   server counts one for each cast of the spell at its go (`buttons`, `button_changes`).
@@ -52,7 +55,7 @@ import genesis_prime/data/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Item2Id, type PathSoldierActivateId, type Spell4Id,
-  Creature2Id, Quest2Id,
+  Creature2Id, Quest2Id, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
@@ -74,6 +77,7 @@ import genesis_prime/shared/quest/objective_event.{
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
@@ -121,13 +125,15 @@ pub fn button_frame(change change: ButtonChange) -> Frame {
   Frame(message_id: quest_spell_shortcut.message_id, body:)
 }
 
-/// The buttons of the log's open cast objectives: each open objective of type 11 whose
-/// data names a spell that has a Spell4 row (`QuestObjective.type.11.button`). The client
-/// refuses a press of a spell with no record (`0x14039b340`, 22), so such a button would
-/// be dead and is not given.
+/// The buttons of the log's open objectives that a press of a spell does: each open objective
+/// of type 11 whose data names a spell that has a Spell4 row (`QuestObjective.type.11.button`),
+/// and each open row of the tool table, the button of the spell it is linked to
+/// (`tool_link.link_of`). The client refuses a press of a spell with no record (`0x14039b340`,
+/// 22), so a button for one would be dead and is not given.
 pub fn buttons(
   log log: QuestLog,
   tables tables: table_store.Tables,
+  scripts scripts: ScriptRows,
 ) -> Set(Button) {
   list.flat_map(
     quest_view.active_ids(view: quest_log.view(log: log)),
@@ -136,20 +142,42 @@ pub fn buttons(
         log:,
         quest: quest_view.quest_of(tables:, quest_id:),
       )
+      |> list.map(fn(open) { #(quest_id, open.1) })
     },
   )
   |> list.filter_map(fn(open) {
-    let objective = open.1
+    let #(quest_id, objective) = open
     case objective_kind.cast_spell(objective.kind) {
       Ok(spell4_id) ->
         case spell4.get(tables:, id: spell4_id) {
           Ok(_) -> Ok(Button(spell4_id:, objective_id: objective.objective_id))
           Error(Nil) -> Error(Nil)
         }
-      Error(Nil) -> Error(Nil)
+      Error(Nil) -> tool_button(tables:, quest_id:, objective:, scripts:)
     }
   })
   |> set.from_list
+}
+
+/// The button of an objective of the tool table: the spell it is linked to, when it has one.
+fn tool_button(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  objective objective: quest_row.Objective,
+  scripts scripts: ScriptRows,
+) -> Result(Button, Nil) {
+  use <- bool.guard(
+    !in_script_rows(objective:, rows: scripts.tools),
+    Error(Nil),
+  )
+  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  |> result.map(fn(link) {
+    Button(
+      spell4_id: Spell4Id(link.spell4_id),
+      objective_id: objective.objective_id,
+    )
+  })
+  |> result.replace_error(Nil)
 }
 
 /// The changes that take the client from the buttons it holds to these: the removes
@@ -515,10 +543,21 @@ pub fn counts(
         && in_listed_pane(tables:, objective:, unit: target)
       }
     Cast(spell4_id:, target:) ->
-      objective_kind.cast_spell(objective.kind) == Ok(spell4_id)
-      && case target {
-        Some(CastTarget(unit:, ..)) -> in_pane(tables:, objective:, unit:)
-        None -> True
+      {
+        objective_kind.cast_spell(objective.kind) == Ok(spell4_id)
+        && case target {
+          Some(CastTarget(unit:, ..)) -> in_pane(tables:, objective:, unit:)
+          None -> True
+        }
+      }
+      || {
+        in_script_rows(objective:, rows: scripts.tools)
+        && case target {
+          Some(CastTarget(unit:, ..)) ->
+            pressed_tool(tables:, quest_id:, objective:, spell4_id:)
+            && in_listed_pane(tables:, objective:, unit:)
+          None -> False
+        }
       }
     Killed(target:, difficulty:, hostile:) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
@@ -579,6 +618,19 @@ fn in_script_rows(
 ) -> Bool {
   objective.kind == objective_kind.Scripted
   && set.contains(rows, objective.objective_id)
+}
+
+/// Whether the spell is the one the objective of the tool table is linked to
+/// (`tool_link.link_of`).
+fn pressed_tool(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  objective objective: quest_row.Objective,
+  spell4_id spell4_id: Spell4Id,
+) -> Bool {
+  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  |> result.map(fn(link) { link.spell4_id == spell4_id.value })
+  |> result.unwrap(or: False)
 }
 
 /// Whether the unit is in the objective's reward pane, which counts a unit for any
@@ -1037,12 +1089,15 @@ pub type ScriptRows {
     /// The objectives done by activating a creature of their reward pane with its own
     /// activate spell (genesis_prime/character/quest/click_objective).
     clicks: Set(Int),
+    /// The objectives done by pressing the button of the spell linked to them at the units
+    /// of their reward pane (genesis_prime/character/quest/tool_objective).
+    tools: Set(Int),
   )
 }
 
 /// The rows of no table: every type 5 objective that no creature links is a stand-in.
 pub fn no_rows() -> ScriptRows {
-  ScriptRows(kills: set.new(), clicks: set.new())
+  ScriptRows(kills: set.new(), clicks: set.new(), tools: set.new())
 }
 
 /// How the rules treat an objective of a quest, decided in one place so no objective falls
@@ -1067,6 +1122,9 @@ pub type Script {
   /// Visible, required, marked and listed in the click table: done by activating a creature
   /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
   ClickScript
+  /// Visible, required, marked and listed in the tool table: done by pressing the button
+  /// of its linked spell at units of its reward pane (`counts`).
+  ToolScript
   /// Visible, required and marked, and none of the above: done when it is open, whatever
   /// else the quest holds.
   StandInOnAccept
@@ -1083,8 +1141,8 @@ pub type Script {
 /// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
 /// `worldLocationsIdIndicator` that names no WorldLocation2 row is no marker: no position is
 /// at it, `0x140485fa0`); one with a marker sends the player to a place (`0x140553890`) and is
-/// the named action's, a place script (`arrival_objectives`), a kill script or a click
-/// script (`scripts`) or a stand-in on accept, in that order. The held objectives are not
+/// the named action's, a place script (`arrival_objectives`), a kill script, a click script
+/// or a tool script (`scripts`) or a stand-in on accept, in that order. The held objectives are not
 /// looked at here: each rule leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
@@ -1123,6 +1181,10 @@ pub fn script_of(
   use <- bool.guard(
     set.contains(scripts.clicks, objective.objective_id),
     ClickScript,
+  )
+  use <- bool.guard(
+    set.contains(scripts.tools, objective.objective_id),
+    ToolScript,
   )
   StandInOnAccept
 }
@@ -1208,7 +1270,8 @@ fn stand_in_scripts(
           | NamedAction
           | PlaceScript
           | KillScript
-          | ClickScript -> Error(Nil)
+          | ClickScript
+          | ToolScript -> Error(Nil)
         }
       }),
     )

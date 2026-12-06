@@ -1883,7 +1883,12 @@ fn told(
   advanced advanced: objective.Advanced,
 ) -> #(State, Told) {
   let held = state.buttons
-  let buttons = objective.buttons(log: advanced.log, tables: rules.tables)
+  let buttons =
+    objective.buttons(
+      log: advanced.log,
+      tables: rules.tables,
+      scripts: rules.quests.script_rows,
+    )
   let completing =
     list.fold(advanced.effects, state.completing, fn(queued, effect) {
       case effect {

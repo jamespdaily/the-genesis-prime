@@ -86,6 +86,7 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/movement/projector
@@ -411,6 +412,9 @@ pub type Reason {
   /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
   /// match could finish it, so no action of the bot does.
   HeldObjective(quest_id: Int, slot: Int)
+  /// A tool slot (a row of `tool_objective`) whose reward pane lists no creature the bot can
+  /// name a unit of, so no press can be aimed at a unit the server counts.
+  NoToolUnit(quest_id: Int, slot: Int)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -462,6 +466,17 @@ pub type Action {
   /// Press the nearest unit not yet pressed of any of these creatures and wait the cast time
   /// of that unit's creature.
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
+  /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
+  /// pressed of any of these creatures, and wait the cast time. `limits` are the spell's own
+  /// range limits, which the bot stands inside.
+  UseTool(
+    quest_id: Int,
+    slot: Int,
+    spell4_id: Int,
+    creatures: List(Int),
+    cast_ms: Int,
+    limits: spell_plan.Limits,
+  )
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -652,6 +667,7 @@ fn is_departure(action action: Action) -> Bool {
     | UseUnit(..)
     | Press(..)
     | PressOneOf(..)
+    | UseTool(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -756,6 +772,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     | NoReceiverStands(quest_id:, ..) -> Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
     | HeldObjective(quest_id:, slot:)
+    | NoToolUnit(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
@@ -780,6 +797,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | UseTool(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
@@ -827,6 +845,12 @@ pub fn describe(reason reason: Reason) -> String {
       <> " slot "
       <> int.to_string(slot)
       <> " is a type 5 objective the server holds open: only an instance run or a match could finish it"
+    NoToolUnit(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a tool objective whose reward pane lists no creature the bot can aim the tool at"
     NoCollectSource(quest_id:, slot:, class:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -1115,6 +1139,7 @@ fn unplayable(
           | UseUnit(..)
           | Press(..)
           | PressOneOf(..)
+          | UseTool(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1307,7 +1332,8 @@ fn stands_in(
     | objective.NamedAction
     | objective.PlaceScript
     | objective.KillScript
-    | objective.ClickScript -> False
+    | objective.ClickScript
+    | objective.ToolScript -> False
   }
 }
 
@@ -1315,7 +1341,8 @@ fn stands_in(
 /// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
 /// rule that counts it): a held slot is a stop; a use of the creature that links it; the
 /// visit of its marker for a place script; the kill or the use of a creature of its reward
-/// pane for a kill or a click script; the wait for the server's credit for a stand-in. A
+/// pane for a kill or a click script; the press of the tool at a pane unit for a tool script;
+/// the wait for the server's credit for a stand-in. A
 /// slot the server completes by a named action (a spell effect or an item) has no action
 /// the bot takes, so it is the stop of an unhandled objective.
 fn scripted_action(
@@ -1347,8 +1374,38 @@ fn scripted_action(
         [creature, ..] -> use_or_press(tables:, quest_id:, slot:, creature:)
         [] -> unhandled
       }
+    objective.ToolScript ->
+      tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
     objective.NamedAction | objective.Optional | objective.NotScripted ->
       unhandled
+  }
+}
+
+/// The press of a tool slot: the button of the spell the slot is linked to
+/// (`tool_link.link_of`) at a unit of its reward pane, with the spell's cast time; the stop
+/// that names the slot when the pane lists no creature to aim at. A slot with no link or no
+/// Spell4 row is the stop of an unhandled objective.
+fn tool_press(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  row row: quest_row.Objective,
+  creatures creatures: List(Int),
+  unhandled unhandled: Action,
+) -> Action {
+  let tool = {
+    use link <- result.try(
+      tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
+      |> result.replace_error(Nil),
+    )
+    use spell <- result.map(spell4.get(tables:, id: Spell4Id(link.spell4_id)))
+    #(link.spell4_id, spell.cast_time, spell_plan.limits_of(row: spell))
+  }
+  case tool, creatures {
+    Ok(_), [] -> Stop(NoToolUnit(quest_id:, slot:))
+    Ok(#(spell4_id, cast_ms, limits)), _ ->
+      UseTool(quest_id:, slot:, spell4_id:, creatures:, cast_ms:, limits:)
+    Error(Nil), _ -> unhandled
   }
 }
 
@@ -1768,6 +1825,7 @@ fn brought(
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | UseTool(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)

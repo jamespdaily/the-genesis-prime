@@ -17,6 +17,7 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_list
@@ -923,6 +924,7 @@ pub fn world_with_numbers(
             script_rows: objective.ScriptRows(
               kills: objective_set.read(key:, table: kill_objective.table),
               clicks: objective_set.read(key:, table: click_objective.table),
+              tools: objective_set.read(key:, table: tool_objective.table),
             ),
           )
         False -> connection_state.Settings(..held, tables:)

@@ -24,6 +24,7 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{type Manifest}
@@ -779,6 +780,7 @@ fn game(
       script_rows: objective.ScriptRows(
         kills: objective_set.read(key: spawns, table: kill_objective.table),
         clicks: objective_set.read(key: spawns, table: click_objective.table),
+        tools: objective_set.read(key: spawns, table: tool_objective.table),
       ),
     ),
     wire_recorder: None,

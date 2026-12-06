@@ -49,6 +49,7 @@ import genesis_prime/character/quest/objective.{
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/item2
@@ -939,6 +940,7 @@ fn script_rows() -> objective.ScriptRows {
   objective.ScriptRows(
     kills: content_support.objective_ids(table: kill_objective.table),
     clicks: content_support.objective_ids(table: click_objective.table),
+    tools: content_support.objective_ids(table: tool_objective.table),
   )
 }
 
@@ -972,6 +974,7 @@ fn classes() -> List(objective.Script) {
     objective.PlaceScript,
     objective.KillScript,
     objective.ClickScript,
+    objective.ToolScript,
     objective.StandInOnAccept,
     objective.StandInWithQuest,
   ]
@@ -1130,6 +1133,7 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
         | objective.Optional, _
         | objective.KillScript, _
         | objective.ClickScript, _
+        | objective.ToolScript, _
         | objective.StandInOnAccept, _
         | objective.StandInWithQuest, _
         -> Ok(Nil)
@@ -1204,6 +1208,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
         | objective.PlaceScript
         | objective.KillScript
         | objective.ClickScript
+        | objective.ToolScript
         | objective.StandInWithQuest -> Error(Nil)
       }
     })
@@ -1238,10 +1243,11 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
       #(objective.PlaceScript, 72),
       #(objective.KillScript, 9),
       #(objective.ClickScript, 5),
-      #(objective.StandInOnAccept, 410),
+      #(objective.ToolScript, 14),
+      #(objective.StandInOnAccept, 396),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 410 stand-ins on accept (496 less the 72 places, the 9 kills and the 5 clicks moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 14 tools, 396 stand-ins on accept (496 less the 72 places, the 9 kills, the 5 clicks and the 14 tools moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146

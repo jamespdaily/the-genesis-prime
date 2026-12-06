@@ -6,6 +6,7 @@ import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
 import genesis_prime/data/table/loader/store
@@ -16,6 +17,7 @@ import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_area
@@ -64,7 +66,12 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/quest/collect_source).
 /// - The passed-in value: the family-33 budget curve at each level 0 to 150, whose missing
 ///   GameFormula rows fail the load (genesis_prime/unit/spell/passed_in_value).
-/// - The shortcut spells: the plan of each spell a cast-a-spell objective names or an item
+/// - The naming spells: the Spell4 ids whose description names each quest, the spells of cast
+///   objectives left out, built before the shortcut spells, which plan the spells a "use a tool"
+///   objective is linked to (genesis_prime/shared/quest/tool_link).
+/// - The shortcut spells: the plan of each spell a cast-a-spell objective names, each spell a
+///   type 5 objective the client's tables leave a tool row for is linked to
+///   (genesis_prime/character/quest/tool_objective `candidate_spells`), and each spell an item
 ///   casts on its user, built after the ability trees' sources
 ///   (genesis_prime/unit/spell/shortcut_spell).
 /// - The dashes: the Spell4 of each of the four directions GameFormula 477 to 480 name and its
@@ -117,7 +124,8 @@ pub fn all() -> List(store.Derivation) {
     objective_action.derivation(),
     collect_source.derivation(),
     passed_in_value.derivation(),
-    shortcut_spell.derivation(),
+    tool_link.derivation(),
+    shortcut_spell.derivation(tool_spells: tool_objective.candidate_spells),
     level_up.derivation(),
     sprint_spell.derivation(),
     sprint_spell.combat_derivation(),

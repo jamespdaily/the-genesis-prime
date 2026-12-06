@@ -438,6 +438,8 @@ union all
 select 'kill_objective', objective_id from kill_objective
 union all
 select 'click_objective', objective_id from click_objective
+union all
+select 'tool_objective', objective_id from tool_objective
 order by table_name, objective_id;
 "
   |> pog.query

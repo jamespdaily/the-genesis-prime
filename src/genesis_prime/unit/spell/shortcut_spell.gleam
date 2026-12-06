@@ -13,6 +13,10 @@
 ////
 //// - **The target** of a shortcut cast is the caster for targetType 0, 2, 6 and 7, and the
 ////   player's target for 1, 3, 5 and 8 (`0x14055bdc0`, fact `opcode.0x9d`).
+//// - **A tool's spell**, the spell of a type 5 objective that may ask for a use of a tool (the
+////   spells `derivation` is given), is planned with the objectives' spells, so the press of its
+////   button is judged as a cast of an objective's spell is; `aimed_or_why` says whether its
+////   plan takes a unit.
 //// - **The plans** are built once when the tables load, as `spell_plan.spell_alone` plans a
 ////   spell that no ability roots.
 //// - **An item's spell** (ItemSpecial.spell4IdOnActivate) of a Caster kind is planned with the
@@ -97,10 +101,14 @@ const shortcuts_key: table_store.DerivedKey(Shortcuts) =
   table_store.DerivedKey("Shortcuts")
 
 /// The shortcuts as a value the tables' load builds once, under the tables' key
-/// (genesis_prime/data/table/loader/store `derived`), after the ability trees.
-pub fn derivation() -> table_store.Derivation {
+/// (genesis_prime/data/table/loader/store `derived`), after the ability trees. `tool_spells`
+/// gives the spells of the type 5 objectives that may be tools, which the quest rules know and
+/// this module does not.
+pub fn derivation(
+  tool_spells tool_spells: fn(table_store.Tables) -> List(Int),
+) -> table_store.Derivation {
   table_store.derivation(key: shortcuts_key, build: fn(tables) {
-    Ok(build(tables:))
+    Ok(build(tables:, tool_spells:))
   })
 }
 
@@ -150,7 +158,47 @@ pub fn item_refusal_of(
   dict.get(shortcuts.item_refusals, spell4_id)
 }
 
-fn build(tables tables: table_store.Tables) -> Shortcuts {
+/// Why a spell is not one a press can aim at a unit.
+pub type NotAimed {
+  /// The spell is aimed at the caster, not at a unit the press names.
+  AimedAtTheCaster
+  /// The Spell4 table has no row for the spell.
+  HasNoSpell4Row
+  /// The spell's tree cannot be planned: the reason in words.
+  PlanNotBuilt(why: String)
+  /// The plan holds nothing for the spell.
+  HoldsNoPlan
+}
+
+/// A reason a spell is not aimed, in words.
+pub fn not_aimed_in_words(not_aimed not_aimed: NotAimed) -> String {
+  case not_aimed {
+    AimedAtTheCaster ->
+      "it is aimed at the caster, not at a unit the press names"
+    HasNoSpell4Row -> "it has no Spell4 row"
+    PlanNotBuilt(why:) -> "its plan is not built: " <> why
+    HoldsNoPlan -> "the shortcut plan holds no plan for it"
+  }
+}
+
+/// Whether the spell is planned as one that takes a unit the press names, or why not.
+pub fn aimed_or_why(
+  shortcuts shortcuts: Shortcuts,
+  spell4_id spell4_id: Int,
+) -> Result(Nil, NotAimed) {
+  case planned_of(shortcuts:, spell4_id:) {
+    Ok(Aimed(..)) -> Ok(Nil)
+    Ok(Planned(..)) -> Error(AimedAtTheCaster)
+    Ok(NoSpell4Row) -> Error(HasNoSpell4Row)
+    Ok(CannotBePlanned(why:)) -> Error(PlanNotBuilt(why:))
+    Error(Nil) -> Error(HoldsNoPlan)
+  }
+}
+
+fn build(
+  tables tables: table_store.Tables,
+  tool_spells tool_spells: fn(table_store.Tables) -> List(Int),
+) -> Shortcuts {
   let sources = spell_plan.sources_of(tables:)
   let objective_ids =
     quest_objective.all(tables)
@@ -162,7 +210,7 @@ fn build(tables tables: table_store.Tables) -> Shortcuts {
     })
   let item_ids = item_spells_on_the_user(tables:)
   let spells =
-    list.append(objective_ids, item_ids)
+    list.flatten([objective_ids, tool_spells(tables), item_ids])
     |> list.unique
     |> list.map(fn(spell4_id) {
       #(spell4_id, planned(tables:, sources:, spell4_id:))
