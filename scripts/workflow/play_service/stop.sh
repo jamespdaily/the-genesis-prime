@@ -22,7 +22,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 case "${1:-}" in
   "") ;;
-  --hold) mkdir -p "$state" && : >"$state/held" ;;
+  --hold) hold_service ;;
   *) echo "usage: stop.sh [--hold]" >&2; exit 2 ;;
 esac
 

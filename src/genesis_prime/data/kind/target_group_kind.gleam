@@ -96,6 +96,26 @@ pub fn names_creatures(kind: Kind) -> Bool {
   }
 }
 
+/// Whether the group's data words are the 18-bit set values of units: type 9.
+pub fn names_sets(kind: Kind) -> Bool {
+  case kind {
+    BySet -> True
+    ByCreature
+    | NotCreature
+    | ByFaction
+    | NotFaction
+    | ByRace
+    | NotRace
+    | ByClass
+    | NotClass
+    | AllOf
+    | AnyOf
+    | ByUnitRace
+    | NotUnitRace
+    | Unread(_) -> False
+  }
+}
+
 /// Whether the group's data words name other groups: types 10 and 11.
 pub fn names_sub_groups(kind: Kind) -> Bool {
   case kind {

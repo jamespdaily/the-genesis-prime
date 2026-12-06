@@ -459,6 +459,7 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
     creature_id: id.Creature2Id(creature),
     faction_id: id.Faction2Id(0),
     unit_race_id: id.UnitRaceId(0),
+    set_id: 0,
   )
 }
 

@@ -68,8 +68,12 @@
 ////
 //// It ends with the row for loot (tools/coverage/loot): how many of the play database's
 //// fighting creatures with a solo rank have a drop list and how many have none, then the
-//// gaps the lists leave, and the row for routes (tools/coverage/route): how many of the play
-//// database's spawns have a route, how many of those walk, and the gaps the walking leaves.
+//// gaps the lists leave, the row for routes (tools/coverage/route): how many of the play
+//// database's spawns have a route, how many of those walk, and the gaps the walking leaves,
+//// and the row for creature sets (tools/coverage/creature_set_reach): the kill objectives of
+//// types 8 and 16 whose TargetGroup reaches a group of type 9, how many a creature of the
+//// play database's creature_set table serves and how many no creature serves, with a line for
+//// each naming the creatures that serve it or the set values it waits on.
 ////
 //// The measure's own tests (`test/tools/coverage/coverage_*_test.gleam`) read the client's
 //// tables and are not part of `./check`: whoever changes the measure runs them
@@ -121,6 +125,7 @@ import pog
 import simplifile
 import tools/coverage/checklist
 import tools/coverage/collect_class
+import tools/coverage/creature_set_reach
 import tools/coverage/engine
 import tools/coverage/gaps
 import tools/coverage/item_use
@@ -197,6 +202,8 @@ pub fn main() -> Nil {
       io.println(loot.report(tables:))
       io.println("")
       io.println(route.report())
+      io.println("")
+      io.println(creature_set_reach.measure(tables:))
       let found = case named {
         Ok(_) -> breaches(measurements)
         Error(why) ->

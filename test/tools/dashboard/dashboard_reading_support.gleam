@@ -13,9 +13,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/dashboard/history
 import tools/dashboard/host_reading.{
-  type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
-  Reading, Server, Stale, UpdateLockFree, Updater,
+  type Outcome, type Reading, type Section, Database, Fresh, LiveLockFree,
+  MachineUp, Never, Ran, Reading, Server, Stale, UpdateLockFree, Updater,
 }
+import tools/dashboard/script
 import tools/dashboard/soak_reading.{type Bots, Outcome, Running, Soak}
 
 /// What would make a page or a card do something: a control, a link, or a form.
@@ -183,6 +184,7 @@ pub fn healthy_lines() -> List(#(String, String)) {
     [
       #("machine", "up"),
       #("server", "running"),
+      #("server_ready", "yes"),
       #("server_revision", "9d2015a0"),
       #("server_address", "192.168.1.5"),
       #("database", "running"),
@@ -239,12 +241,19 @@ pub fn text(lines: List(#(String, String))) -> BitArray {
   |> bit_array.from_string
 }
 
+/// A good state script run (status 0) whose lines are the healthy ones with
+/// `changes`, as the poller hands it over.
+pub fn good_run(changes: List(Change)) -> Outcome {
+  Ran(Ok(script.Finished(output: text(changed(changes)), status: 0)))
+}
+
 /// The server a healthy report holds.
 pub fn running_server() -> host_reading.Server {
   Server(
     state: host_reading.ContainerRunning,
     revision: Some("9d2015a0"),
     address: Some("192.168.1.5"),
+    ready: True,
   )
 }
 

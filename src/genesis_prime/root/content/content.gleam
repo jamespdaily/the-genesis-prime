@@ -161,6 +161,7 @@ import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
@@ -180,6 +181,7 @@ import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/quest/prerequisite
@@ -358,6 +360,15 @@ fn read(
       )
     }),
   )
+  use set_rows <- result.try(
+    content_creature_set.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_creature_set.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   use number_rows <- result.try(
     content_game_number.rows(db)
     |> result.map_error(fn(error) {
@@ -502,6 +513,14 @@ fn read(
     Ok(factions) -> factions
     Error(..) -> creature_faction.taken_of(rows: faction_rows, tables:)
   }
+  let sets = creature_set.select(rows: set_rows, tables:)
+  let set_refusals = result.unwrap_error(sets, or: [])
+  // With a set row refused, the spawns are started with the sets the load took, so the
+  // start names a bad spawn too.
+  let sets_for_spawns = case sets {
+    Ok(sets) -> sets
+    Error(..) -> creature_set.taken_of(rows: set_rows, tables:)
+  }
   // A creature with no attack row of its own, that fights and has a spawn a player can
   // attack, strikes with the shared attack of the weapon it holds, else the one set the retail
   // rows of its look hold: a guess built here from the tables and the retail rows, handed to
@@ -623,6 +642,7 @@ fn read(
       result.unwrap_error(grounds, or: []),
       kind_refusals,
       faction_refusals,
+      set_refusals,
       number_refusals,
       class_refusals,
       proxy_refusals,
@@ -645,6 +665,7 @@ fn read(
         kills:,
         kinds:,
         factions: factions_for_spawns,
+        sets: sets_for_spawns,
         vendor_creatures:,
         routes:,
         grounds: result.unwrap(grounds, or: dict.new()),
@@ -784,6 +805,10 @@ fn read(
         Ok(lists) -> content_creature_drop.put(key:, lists:)
         Error(..) -> Nil
       }
+      case sets {
+        Ok(sets) -> content_creature_set.put(key:, sets:)
+        Error(..) -> Nil
+      }
       Ok(Nil)
     }
     refusals -> {
@@ -833,6 +858,7 @@ fn judge_spawns(
   kills kills: set.Set(Int),
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
+  sets sets: creature_set.Sets,
   vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
   routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
   grounds grounds: dict.Dict(Int, Ground),
@@ -847,6 +873,7 @@ fn judge_spawns(
       formulas: rating.formulas(tables:),
       kinds:,
       factions:,
+      sets:,
       vendor_creatures:,
       bound_of: case routes {
         Ok(book) -> content_spawn_route.bound_of(book:)

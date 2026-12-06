@@ -157,6 +157,21 @@ pub fn labels(name: String) -> String {
   "labels." <> name
 }
 
+/// The key of the StartedAt inspect of container `name`.
+pub fn started_at(name: String) -> String {
+  "started." <> name
+}
+
+/// The key of `podman stop ... NAME`.
+pub fn stop(name: String) -> String {
+  "stop." <> name
+}
+
+/// The key of `podman start NAME`.
+pub fn start(name: String) -> String {
+  "start." <> name
+}
+
 /// The key of `podman exec ... pg_isready`.
 pub const ready = "ready"
 
@@ -243,10 +258,25 @@ pub fn run_script(
   script path: String,
   extra extra: List(#(String, String)),
 ) -> Ran {
+  run_script_with(scene:, script: path, arguments: [], extra:)
+}
+
+/// Runs the repository's script `path` as `run_script` does, with these
+/// command-line arguments.
+pub fn run_script_with(
+  scene scene: Scene,
+  script path: String,
+  arguments arguments: List(String),
+  extra extra: List(#(String, String)),
+) -> Ran {
   ran(
     shellout.command(
       run: "/usr/bin/env",
-      with: list.append(environment(scene:, extra:), [bash(), path]),
+      with: list.flatten([
+        environment(scene:, extra:),
+        [bash(), path],
+        arguments,
+      ]),
       in: ".",
       opt: [],
     ),
@@ -553,6 +583,45 @@ pub fn sitting_health_path(scene scene: Scene, name name: String) -> String {
 /// The hold the way `stop.sh --hold` makes it.
 pub fn plant_hold(scene: Scene) -> Nil {
   plant_home_file(scene:, name: "play-service/held", text: "")
+}
+
+/// Whether the hold file is there.
+pub fn is_held(scene: Scene) -> Bool {
+  simplifile.is_file(scene.home <> "/play-service/held") == Ok(True)
+}
+
+/// Every call the fake tools recorded, in order, with whether the hold file stood
+/// when the call was made.
+pub fn calls_with_hold(scene: Scene) -> List(#(String, Bool)) {
+  calls_with_flag(scene, file: "holds", word: "held")
+}
+
+/// Every call the fake tools recorded, in order, with whether the updater's lock
+/// folder stood when the call was made.
+pub fn calls_with_update_lock(scene: Scene) -> List(#(String, Bool)) {
+  calls_with_flag(scene, file: "locks", word: "locked")
+}
+
+fn calls_with_flag(
+  scene: Scene,
+  file file: String,
+  word word: String,
+) -> List(#(String, Bool)) {
+  let flags =
+    result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
+    |> string.split("\n")
+    |> list.filter(fn(line) { line != "" })
+    |> list.map(fn(line) { line == word })
+  list.zip(calls(scene), flags)
+}
+
+/// Plants the three values `load_environment` requires, as env.sh sets them.
+pub fn plant_environment(scene: Scene) -> Nil {
+  plant_home_file(
+    scene:,
+    name: "env.sh",
+    text: "GENESIS_PLAY_ADDRESS=192.0.2.1\nGENESIS_PLAY_ACCOUNT=planted\nGENESIS_PLAY_PGPASSWORD=planted\n",
+  )
 }
 
 /// The status a `run_library` run ended with, from its last line.

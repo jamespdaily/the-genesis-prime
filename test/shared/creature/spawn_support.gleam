@@ -19,6 +19,7 @@ import genesis_prime/platform/address/spawn_source.{Summoned}
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -40,6 +41,7 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_guard_spells
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
@@ -119,6 +121,7 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
     bases: loaded_beast().bases,
     context: loaded_beast().context,
     checklist_index: 0,
+    set_id: 0,
   )
 }
 
@@ -847,8 +850,19 @@ pub fn started_over_kinds(
   rows rows: List(Row),
   kinds kinds: Kinds,
 ) -> List(Spawn) {
+  started_with_sets(tables:, rows:, kinds:, sets: creature_set.none())
+}
+
+/// The same with these creature sets, which the start gives each spawn of a creature that has
+/// one (`Spawn.set_id`).
+pub fn started_with_sets(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> List(Spawn) {
   let selection =
-    spawn.select(
+    spawn.select_routed(
       kills: set.new(),
       rows:,
       tables:,
@@ -856,6 +870,9 @@ pub fn started_over_kinds(
       kinds:,
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
+      sets:,
+      bound_of: spawn.no_bound,
+      grounds: dict.new(),
     )
   let assert Ok(world) = dict.get(selection.worlds, 3460)
     as "the rows are in World 3460"
@@ -891,6 +908,7 @@ pub fn planned_on(
       kinds: kinds(),
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
+      sets: creature_set.none(),
       bound_of:,
       grounds: dict.from_list([#(3460, ground)]),
     )
@@ -1004,6 +1022,7 @@ fn put_worlds(
   content_projector_landing.put(key:, landings: projector_support.none())
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
+  content_creature_set.put(key:, sets: creature_set.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),

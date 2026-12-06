@@ -23,6 +23,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row, type Selection, Row}
 import gleam/dict
 import gleam/int
@@ -78,6 +79,7 @@ fn single_pass(
     formulas: rating_support.formulas(),
     kinds:,
     factions: creature_faction.none(),
+    sets: creature_set.none(),
     vendor_creatures: set.new(),
     bound_of: spawn.no_bound,
     grounds: dict.new(),
@@ -98,6 +100,7 @@ fn world_by_world(
       formulas: rating_support.formulas(),
       kinds:,
       factions: creature_faction.none(),
+      sets: creature_set.none(),
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
       grounds: dict.new(),
@@ -352,6 +355,7 @@ fn started_by_world() -> Int {
       formulas: rating_support.formulas(),
       kinds: spawn_support.kinds(),
       factions: creature_faction.none(),
+      sets: creature_set.none(),
       vendor_creatures: set.new(),
       bound_of: spawn.no_bound,
       grounds: dict.new(),

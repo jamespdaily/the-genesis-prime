@@ -81,6 +81,11 @@ fn kill(runtimes: Runtimes(argument, message)) -> Nil
 @external(erlang, "dashboard_support_ffi", "queued_calls")
 fn queued_calls(runtimes: Runtimes(argument, message)) -> Int
 
+/// Whether the factory's name is held by a live process: it is not while the
+/// tree is rebuilding the factory.
+@external(erlang, "dashboard_support_ffi", "is_running")
+fn is_running(runtimes: Runtimes(argument, message)) -> Bool
+
 @external(erlang, "dashboard_support_ffi", "open")
 fn open_unnamed(
   port: Int,
@@ -245,8 +250,12 @@ pub fn with_factory_held(
 }
 
 /// Ends the factory of page runtimes as a crash does, and with it the asks
-/// waiting in it. The tree starts a new factory.
+/// waiting in it. The tree starts a new factory. A factory that the tree is
+/// still rebuilding has no process to end, so this waits until it runs.
 pub fn kill_factory(runtimes runtimes: Runtimes(argument, message)) -> Nil {
+  event_wait.until("the factory to be running before it is ended", fn() {
+    is_running(runtimes)
+  })
   kill(runtimes)
 }
 

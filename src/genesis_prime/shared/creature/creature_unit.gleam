@@ -31,6 +31,9 @@
 ////   its tables (`0x1404585c0`).
 //// - **Create flags:** bit 4 (the vendor mark) when the spawn is a vendor's, else 0; the
 ////   vendor's prerequisite tag stays unsent, which the client reads as met.
+//// - **Creature set:** the spawn's set value (`field_20`, the third tagged entry), which the
+////   client tests a TargetGroup of type 9 against (`TargetGroup.type.9`); 0 for a creature
+////   with no row in the creature_set table (genesis_prime/shared/creature/creature_set).
 //// - Every other field 0 or empty, each by its record
 ////   (opcode.0x262.unit_fields), the tail as every spawned unit's
 ////   (`unit_fields.spawned_tail`).
@@ -93,6 +96,7 @@ pub fn create(
       outfit_info_id: spawn.outfit_info_id,
       server_time_estimate_start:,
     )
+  let tail = UnitCreateTail(..tail, field_20: spawn.set_id)
   let tail = case shield {
     Some(value) ->
       unit_fields.with_stat(
