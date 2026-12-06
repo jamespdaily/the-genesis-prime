@@ -10,10 +10,11 @@
 ////
 //// - **What hides a unit** is a verdict of `Fails` for the prerequisite named by
 ////   its Creature2 row's `prerequisiteIdVisibility`. A prerequisite the server does
-////   not read (`NotRead`) and a unit with none (0) are shown; a type 47 condition is
-////   one of those, though a cast it gates is refused. The client never tests
-////   this column itself: it only removes a unit on the server's 0x355 or 0x262 flag
-////   128 (`Creature2.prerequisiteIdVisibility`), so the server decides.
+////   not read (`NotRead`) and a unit with none (0) are shown; a condition of type 47,
+////   27, 30, 76, 142 or 167 is one of those, though a cast it gates fails. The
+////   client never tests this column itself: it only removes a unit on the server's
+////   0x355 or 0x262 flag 128 (`Creature2.prerequisiteIdVisibility`), so the server
+////   decides.
 //// - **At entry** the connection holds no cast and no unit yet, so the subject is the
 ////   player as the character and its place give it, with the quest log, the health it
 ////   enters at and no casts (`prerequisite.entering_subject`); every started spawn's

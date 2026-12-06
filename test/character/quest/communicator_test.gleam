@@ -26,6 +26,7 @@ import gleam/dict
 import gleam/list
 import gleam/string
 import support/character_tables
+import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
@@ -227,6 +228,37 @@ pub fn delivering_row_prerequisite_test() -> Nil {
   ])
   assert asked(scene: scene(1), tables: missing) == failed_with(code: 0xc)
     as "a prerequisite id with no row fails"
+  // Prerequisite 13154 (CommunicatorMessages 3452's) is one condition of type 27, comparison
+  // 2, value 4097 (`gleam run -m tools/table_rows -- Prerequisite 13154`); type 27 calls the
+  // client's empty stub `0x140001ba0`, which returns false for every unit
+  // (`Prerequisite.prerequisiteTypeId.27`), so the evaluator fails it and the row returns 0xc.
+  // The fixture holds no row 13154: it is added, as a copy of Prerequisite 3 with the cells
+  // of the client's row.
+  let assert Ok(with_row) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "Prerequisite",
+      copy_of: 3,
+      id: 13_154,
+      with: [
+        #("prerequisiteTypeId0", Integer(27)),
+        #("prerequisiteComparisonId0", Integer(2)),
+        #("objectId0", Integer(0)),
+        #("value0", Integer(4097)),
+      ],
+    )
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: with_row,
+      table: "CommunicatorMessages",
+      id: 1281,
+      with: [#("prerequisiteId", Integer(13_154))],
+    )
+  use stub <- fixture_tables.on_rows(rows:, reaching: [])
+  list.each([1, 5], fn(class_id) {
+    assert asked(scene: scene(class_id), tables: stub) == failed_with(code: 0xc)
+      as "a prerequisite of type 27 never passes, whoever asks"
+  })
 }
 
 pub fn delivering_row_creature_must_receive_the_quest_test() -> Nil {
