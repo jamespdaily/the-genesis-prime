@@ -112,9 +112,7 @@ fn colour_property_problems(css: String) -> List(String) {
 /// The words of a value, with a comma between two parts of it (a `box-shadow` of
 /// two roles) read as a space.
 fn tokens_of(value: String) -> List(String) {
-  string.replace(value, ",", " ")
-  |> string.split(" ")
-  |> list.filter(fn(token) { token != "" })
+  string.replace(value, ",", " ") |> support.squeeze |> string.split(" ")
 }
 
 fn is_colour_property(property: String) -> Bool {
@@ -142,18 +140,28 @@ fn is_colourless_token(token: String) -> Bool {
   )
 }
 
-/// The role named by each `var(--role)` in `text`.
-fn roles_used(text: String) -> List(String) {
-  case string.split(text, "var(") {
+/// The text between each `start` in `text` and the next `stop`, or to the end of
+/// the text when no `stop` follows.
+fn between(
+  text: String,
+  start start: String,
+  stop stop: String,
+) -> List(String) {
+  case string.split(text, start) {
     [] -> []
     [_, ..pieces] ->
       list.map(pieces, fn(piece) {
-        case string.split_once(piece, ")") {
+        case string.split_once(piece, stop) {
           Ok(#(inside, _)) -> inside
           Error(Nil) -> piece
         }
       })
   }
+}
+
+/// The role named by each `var(--role)` in `text`.
+fn roles_used(text: String) -> List(String) {
+  between(text, start: "var(", stop: ")")
 }
 
 /// The custom properties the views set themselves and the stylesheet reads with
@@ -502,16 +510,8 @@ type Look {
 
 /// The classes of the elements of `markup`: each word of each `class="..."`.
 fn class_names(markup: String) -> List(String) {
-  case string.split(markup, "class=\"") {
-    [] -> []
-    [_, ..pieces] ->
-      list.flat_map(pieces, fn(piece) {
-        case string.split_once(piece, "\"") {
-          Ok(#(inside, _)) -> string.split(inside, " ")
-          Error(Nil) -> []
-        }
-      })
-  }
+  between(markup, start: "class=\"", stop: "\"")
+  |> list.flat_map(string.split(_, " "))
 }
 
 /// The classes a selector names: each word that follows a `.`.
