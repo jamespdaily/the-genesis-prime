@@ -46,12 +46,6 @@ fn reading_of(
   Reading(..support.fresh(20_000), health:, connections:)
 }
 
-fn fresh_health(
-  tree: Option(Tree),
-) -> host_reading.Section(host_reading.Health) {
-  Fresh(support.shown_health(report_of(tree)), 20_000)
-}
-
 fn html_of(fact: element.Element(Nil)) -> String {
   element.to_string(fact)
 }
@@ -139,7 +133,7 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
   // The sockets cannot be read but the report is fresh: the players are a plain count.
   let reading =
     reading_of(
-      health: fresh_health(tree),
+      health: support.health_with_tree(tree),
       connections: Stale(5, host_reading.ReadFailed("lsof is not there"), 8000),
     )
   let players = html_of(fact_view.players(reading))
@@ -160,7 +154,7 @@ pub fn the_overview_shows_the_players_in_the_world_before_the_game_connections_a
     let #(units, sockets) = counts
     let reading =
       reading_of(
-        health: fresh_health(units_counted(units)),
+        health: support.health_with_tree(units_counted(units)),
         connections: Fresh(sockets, 20_000),
       )
     let page = element.to_string(overview.view(Model(reading: Some(reading))))
