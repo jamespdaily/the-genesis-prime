@@ -88,6 +88,8 @@
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
 ////   rose, 0x919 and the 0xDD of the credits gained when the credits changed (`currency.total_frames`),
 ////   the same pair for each other currency that changed, in the order of the quest's rows, a
+////   0x967 with the new total for each account currency changed (no 0xDD: the client raises its
+////   own gain line, `account_currency.total_frame`), in the order of the turn-in's account changes, a
 ////   0x1A5 for each faction gained, then 0x35C with state 3, then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
@@ -1262,8 +1264,9 @@ pub fn request(
 /// answers to other requests, and the connection takes them as an answer it did not ask for.
 /// A saved turn-in sets each account total it changed to the total the store answers with, not
 /// to the sum the rule computed: the account's row is shared and the store is its arbiter. An
-/// account currency the turn-in did not change keeps the total held. No frame tells the client
-/// of an account total (see `gaps`).
+/// account currency the turn-in did not change keeps the total held. Each account currency
+/// changed is told to the client as one 0x967 with that total (`account_currency.total_frame`),
+/// in the order of the turn-in's rows.
 pub fn answered(
   turn_in turn_in: TurnIn,
   items items: List(HeldItem),
@@ -1288,6 +1291,8 @@ pub fn answered(
         ]
         False -> turn_in.currencies
       }
+      let account_currencies =
+        account_currency.saved(account_currencies:, totals:)
       Saved(
         items: list.append(inventory.grown(items:, grow:), made),
         currencies: list.fold(changes, currencies, fn(held, change) {
@@ -1297,7 +1302,7 @@ pub fn answered(
             total: change.after,
           )
         }),
-        account_currencies: account_currency.saved(account_currencies:, totals:),
+        account_currencies:,
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {
@@ -1325,6 +1330,17 @@ pub fn answered(
               total: change.after,
             )
           })
+            |> list.append(
+              list.map(turn_in.account_currencies, fn(change) {
+                account_currency.total_frame(
+                  account_currency_type_id: change.account_currency_type_id,
+                  total: account_currency.held(
+                    account_currencies:,
+                    account_currency_type_id: change.account_currency_type_id,
+                  ),
+                )
+              }),
+            )
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
             |> list.append([
               quest_log.quest_state_frame(
@@ -1395,7 +1411,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the client is not told of an account currency reward: the account's total is saved and held, but no message of the account's currencies is sent, so the client's own totals do not show it",
+      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which the client reads as none, so its \"You receive\" line never names a Signature or an essence part; and the second bonus word's meaning on its own is unread",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the arguments of the first-OmniBits message the client raises for the first gain of account currency 6 are untraced, so the first live gain of it may show a message the server cannot vouch for",
     ),
     gap.Entry(
       area: "Quest turn-in",

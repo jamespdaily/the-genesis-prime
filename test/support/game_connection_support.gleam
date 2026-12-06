@@ -473,7 +473,12 @@ pub fn listed(
     taken:,
     outcome: step.Answer(
       FromStore(
-        ForSelect(Listed(characters: character_support.unequipped(characters))),
+        ForSelect(
+          Listed(
+            characters: character_support.unequipped(characters),
+            account_currencies: [],
+          ),
+        ),
       ),
     ),
   )
@@ -1531,7 +1536,7 @@ pub fn refused_moves() -> List(#(BitArray, String)) {
 /// The answers a save never gets: those of another group of asks.
 pub fn answers_to_other_asks() -> List(Outcome(Answer)) {
   [
-    step.Answer(FromStore(ForSelect(Listed([])))),
+    step.Answer(FromStore(ForSelect(Listed([], [])))),
     step.Answer(FromStore(ForWorld(NotTheAccounts))),
     step.Answer(FromHandOff(NoHolder)),
     step.Answer(FromSessions(Claimed)),

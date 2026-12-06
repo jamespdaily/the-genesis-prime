@@ -475,7 +475,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(state, taken) = game_connection_support.playing_from(state, 42)
   let #(state, taken) =

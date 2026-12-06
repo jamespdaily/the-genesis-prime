@@ -1210,9 +1210,14 @@ fn select(
   request: SelectRequest,
 ) -> Result(SelectAnswer, Nil) {
   case request {
-    ListCharacters(account_id:) ->
-      list_characters(pool, account_id)
-      |> result.map(Listed)
+    ListCharacters(account_id:) -> {
+      use characters <- result.try(list_characters(pool, account_id))
+      use account_currencies <- result.map(list_account_currencies(
+        pool,
+        account_id,
+      ))
+      Listed(characters:, account_currencies:)
+    }
     CreateCharacter(account_id:, character:, character_slots:) ->
       create_character(pool:, account_id:, character:, character_slots:)
       |> result.map(Created)
@@ -1422,6 +1427,27 @@ fn list_characters(
   )
 }
 
+/// The account currency totals the account holds now, in ascending id; an account with none,
+/// or no such account, has an empty list. `Error(Nil)` when the database is away.
+fn list_account_currencies(
+  pool: pog.Connection,
+  account_id: AccountId,
+) -> Result(List(store.HeldAccountCurrency), Nil) {
+  let AccountId(account_id) = account_id
+  query(fn() { sql.load_account_currencies(pool, account_id) })
+  |> result.map(list.map(_, held_account_currency))
+}
+
+/// The total one row of the account's currencies holds.
+fn held_account_currency(
+  row: sql.LoadAccountCurrenciesRow,
+) -> store.HeldAccountCurrency {
+  store.HeldAccountCurrency(
+    account_currency_type_id: row.account_currency_type_id,
+    amount: row.amount,
+  )
+}
+
 /// The rows of one kind (items, quests, currencies, action slots) of the character a
 /// load found: `read` runs only when the load found exactly one character, and no
 /// character gives no rows. A failed read is passed on, so the transaction ends.
@@ -1616,12 +1642,10 @@ fn load_character(
           )
         }),
         bind_point_id: row.bind_point_id,
-        account_currencies: list.map(account_currency_rows, fn(row) {
-          store.HeldAccountCurrency(
-            account_currency_type_id: row.account_currency_type_id,
-            amount: row.amount,
-          )
-        }),
+        account_currencies: list.map(
+          account_currency_rows,
+          held_account_currency,
+        ),
         tradeskills: list.map(tradeskill_rows, fn(row) {
           store.HeldTradeskill(
             tradeskill_id: row.tradeskill_id,

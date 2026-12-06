@@ -989,8 +989,13 @@ pub type ListedCharacter {
 /// requests.
 pub type SelectAnswer {
   /// The account's characters, in the order they were created; none when it
-  /// has none, or when no such account exists.
-  Listed(characters: List(ListedCharacter))
+  /// has none, or when no such account exists. With them the account currency
+  /// totals the account holds at the moment of the list, in ascending id, none
+  /// when it holds none.
+  Listed(
+    characters: List(ListedCharacter),
+    account_currencies: List(HeldAccountCurrency),
+  )
   Created(answer: CreateAnswer)
   Deleted(answer: DeleteAnswer)
   Renamed(answer: RenameAnswer)

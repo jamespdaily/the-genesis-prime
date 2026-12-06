@@ -415,7 +415,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
       // Another process's answers.
       #(
         game_connection_support.playing(42),
-        step.Answer(FromStore(ForSelect(Listed([])))),
+        step.Answer(FromStore(ForSelect(Listed([], [])))),
       ),
       #(game_connection_support.playing(42), step.Answer(FromSessions(Claimed))),
       #(game_connection_support.playing(42), step.Answer(FromHandOff(Kept))),

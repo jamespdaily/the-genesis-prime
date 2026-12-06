@@ -185,7 +185,10 @@ fn list_written(characters: List(store.Character)) -> List(Frame) {
         step.Answer(
           FromStore(
             ForSelect(
-              Listed(characters: character_support.unequipped(characters)),
+              Listed(
+                characters: character_support.unequipped(characters),
+                account_currencies: [],
+              ),
             ),
           ),
         ),
@@ -202,10 +205,11 @@ pub fn login_rows_2_test() -> Nil {
   let assert [
     Frame(message_id: 0x097F, ..),
     Frame(message_id: 0x0968, ..),
+    Frame(message_id: 0x0966, ..),
     Frame(message_id: 0x0036, ..),
     Frame(message_id: 0x0117, body:),
   ] = list_written([])
-    as "opcode.0x97f, opcode.0x968, opcode.0x36 and opcode.0x117 under the session key"
+    as "opcode.0x97f, opcode.0x968, opcode.0x966, opcode.0x36 and opcode.0x117 under the session key"
   assert character_list.decode(body)
     == Ok(character_list.CharacterList(
       server_time: connection_support.filetime,
@@ -226,7 +230,7 @@ pub fn login_rows_2_test() -> Nil {
   // Two characters: each field of an entry is its row's.
   let first = connection_support.character(id: 42, name: "Ab", seed: 3)
   let second = connection_support.character(id: 9, name: "Zéd Qu", seed: 8)
-  let assert [_, _, _, Frame(message_id: 0x0117, body:)] =
+  let assert [_, _, _, _, Frame(message_id: 0x0117, body:)] =
     list_written([first, second])
   let assert Ok(sent) = character_list.decode(body)
   assert sent.characters
@@ -299,7 +303,11 @@ pub fn login_rows_3_test() -> Nil {
     game_link.step(
       at(link_rule_test.in_select_waiting()),
       now(),
-      AskAnswered(step.Answer(FromStore(ForSelect(Listed(characters: []))))),
+      AskAnswered(
+        step.Answer(
+          FromStore(ForSelect(Listed(characters: [], account_currencies: []))),
+        ),
+      ),
     )
   let #(asking, outs) =
     game_link.step(sent, now(), ClientSent(Frame(0x07E0, <<>>)))
@@ -315,12 +323,17 @@ pub fn login_rows_3_test() -> Nil {
       AskAnswered(
         step.Answer(
           FromStore(
-            ForSelect(Listed(characters: character_support.unequipped([eve]))),
+            ForSelect(
+              Listed(
+                characters: character_support.unequipped([eve]),
+                account_currencies: [],
+              ),
+            ),
           ),
         ),
       ),
     )
-  let assert [_, _, _, Frame(message_id: 0x0117, body:)] = written(outs)
+  let assert [_, _, _, _, Frame(message_id: 0x0117, body:)] = written(outs)
   let assert Ok(list) = character_list.decode(body)
   assert list.map(list.characters, fn(entry) { entry.name }) == ["Eve"]
     as "the new list holds what the store gave this time"

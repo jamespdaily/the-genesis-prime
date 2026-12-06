@@ -105,7 +105,7 @@ import genesis_prime/character/quest/objective.{
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, Item2Id, Spell4Id, UnitRaceId,
+  Creature2DifficultyId, Creature2Id, Faction2Id, Item2Id, Spell4Id, UnitRaceId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -352,12 +352,26 @@ fn killed(
   creature creature: Int,
   faction faction: Int,
 ) -> objective_event.Event {
-  Killed(target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(faction),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  ))
+  killed_of_rank(creature:, faction:, difficulty: 0, hostile: False)
+}
+
+/// `killed` of a unit with this Creature2 difficulty id, Hostile to the player or not.
+fn killed_of_rank(
+  creature creature: Int,
+  faction faction: Int,
+  difficulty difficulty: Int,
+  hostile hostile: Bool,
+) -> objective_event.Event {
+  Killed(
+    target: target_group.Unit(
+      creature_id: Creature2Id(creature),
+      faction_id: Faction2Id(faction),
+      unit_race_id: UnitRaceId(0),
+      set_id: 0,
+    ),
+    difficulty: Creature2DifficultyId(difficulty),
+    hostile:,
+  )
 }
 
 pub fn a_kill_advances_each_open_type_2_objective_naming_the_creature_test() -> Nil {
@@ -513,9 +527,11 @@ pub fn a_kill_in_its_target_group_advances_types_8_and_16_test() -> Nil {
     == Advanced(log: factions, effects: [])
     as "a unit of another faction is not"
 
-  // Types 15 and 46 are not read from their own data: the server holds no cluster
-  // value and no rank of a unit. Objective 1890 is type 15 with data 4976, so a kill
-  // of Creature2 4976 is the nearest a test can come to a match.
+  // Type 15 is not read from its own data: the server holds no cluster value of a unit
+  // (0x140550c50 compares the unit's cluster with the data). Type 46 reads the unit's
+  // difficulty id and hostility (`killed_of_rank`), which `killed` sets to 0 and not
+  // hostile. Objective 1890 is type 15 with data 4976, so a kill of Creature2 4976 is the
+  // nearest a test can come to a match.
   let clustered =
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: 1805, progress: [0, 0]),
@@ -540,7 +556,127 @@ pub fn a_kill_in_its_target_group_advances_types_8_and_16_test() -> Nil {
       scripts: objective.no_rows(),
     )
     == Advanced(log: clustered, effects: [])
-    as "nor does the same objective as type 46"
+    as "nor does the same objective as type 46, whose data 4976 is a rank no Creature2Difficulty row holds, for a unit of rank 0 that is not hostile"
+}
+
+/// The columns of QuestObjective 18972 (quest 9940 "Prime Executioner": type 46, data 6,
+/// count 20, flags 1536, no reward pane), which these edits give objective 1890, the first
+/// of quest 1805's two objectives (index 0).
+const prime_executioner = [
+  #(1890, "type", 46),
+  #(1890, "data", 6),
+  #(1890, "count", 20),
+  #(1890, "flags", 1536),
+]
+
+/// What a kill of the unit does to objective 1890 (index 0) of an accepted quest 1805,
+/// edited as the caller's tables are: the progress sent for it, or nothing.
+fn difficulty_kill_progress(
+  tables tables: table_store.Tables,
+  event event: objective_event.Event,
+) -> List(objective.Effect) {
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 1805, progress: [0, 0]),
+    ])
+  objective.advance(
+    reused: set.new(),
+    log:,
+    tables:,
+    event:,
+    now_ms: 0,
+    scripts: objective.no_rows(),
+  ).effects
+}
+
+pub fn a_difficulty_kill_counts_only_a_hostile_unit_of_the_rank_or_higher_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x140550c50 case 0x2e counts a kill when the unit's difficulty id is at least the
+  // objective's data and the player's faction is Hostile to the unit; QuestObjective.type.46
+  // says ids 6 to 24 count for data 6 (Creature2Difficulty 6 is "Rank: Prime"). Flag 0x200
+  // makes the progress the raw count. A unit of Faction2 1441 and Creature2 73464 is in no
+  // pane, group or data of quest 1805.
+  let one_kill = [
+    SendProgress(quest_id: 1805, objective_index: 0, progress: 1),
+  ]
+  let rank_6 = {
+    use tables <- quest_support.with_objectives(edits: prime_executioner)
+    [
+      #("difficulty 6, hostile", 6, True, one_kill),
+      #("difficulty 7, hostile: Group Fodder is above Prime", 7, True, one_kill),
+      #("difficulty 24, hostile", 24, True, one_kill),
+      #("difficulty 5, hostile", 5, True, []),
+      #("difficulty 0, hostile", 0, True, []),
+      #("difficulty 6, not hostile", 6, False, []),
+      #("difficulty 24, not hostile", 24, False, []),
+    ]
+    |> list.map(fn(row) {
+      let #(why, difficulty, hostile, expected) = row
+      #(
+        why,
+        expected,
+        difficulty_kill_progress(
+          tables:,
+          event: killed_of_rank(
+            creature: stranger,
+            faction: unlisted_faction,
+            difficulty:,
+            hostile:,
+          ),
+        ),
+      )
+    })
+  }
+  list.each(rank_6, fn(row) {
+    let #(why, expected, effects) = row
+    assert effects == expected as why
+  })
+
+  // The compared rank is the objective's data.
+  use rank_24 <- quest_support.with_objectives(
+    edits: list.append(prime_executioner, [#(1890, "data", 24)]),
+  )
+  assert difficulty_kill_progress(
+      tables: rank_24,
+      event: killed_of_rank(
+        creature: stranger,
+        faction: unlisted_faction,
+        difficulty: 23,
+        hostile: True,
+      ),
+    )
+    == []
+    as "data 24: a hostile unit of difficulty 23 counts nothing"
+  assert difficulty_kill_progress(
+      tables: rank_24,
+      event: killed_of_rank(
+        creature: stranger,
+        faction: unlisted_faction,
+        difficulty: 24,
+        hostile: True,
+      ),
+    )
+    == one_kill
+    as "data 24: a hostile unit of difficulty 24 counts"
+
+  // Any type counts a unit of its reward pane (`killed_in_pane`), whatever its rank and
+  // hostility.
+  use paned <- quest_support.with_objectives(
+    edits: list.append(prime_executioner, [
+      #(1890, "targetGroupIdRewardPane", 307),
+    ]),
+  )
+  assert difficulty_kill_progress(
+      tables: paned,
+      event: killed_of_rank(
+        creature: group_member,
+        faction: unlisted_faction,
+        difficulty: 0,
+        hostile: False,
+      ),
+    )
+    == one_kill
+    as "a unit of the reward pane TargetGroup 307, of difficulty 0 and not hostile, counts"
 }
 
 pub fn a_kill_in_an_objectives_reward_pane_counts_test() -> Nil {

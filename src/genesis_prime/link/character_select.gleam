@@ -13,7 +13,7 @@
 ////                                               or Send(0x014B), refused
 //// play refused       ─▶ play_refused(..)     ─▶ Send(0x0162), Ask(ListCharacters(account))
 //// the store's answer ─▶ listed(..), created(..), deleted(..) or renamed(..)
-////                                            ─▶ Send 0x097F, 0x0968, 0x0036, 0x0117
+////                                            ─▶ Send 0x097F, 0x0968, 0x0966, 0x0036, 0x0117
 ////                                               or Send 0x00DC, 0x00E6 or 0x014B
 //// ```
 ////
@@ -27,6 +27,11 @@
 //// - The client counts its slots as 2 plus the BaseCharacterSlots entitlement
 ////   (lua.CharacterSelection.OnLoadFromCharacter), so the list sends 0x097F (tier 1)
 ////   before 0x0968's entry (12, `character_slots` - 2) (opcode.0x97f, opcode.0x968).
+//// - 0x0966 follows with every account currency total the account holds, in ascending id, or a
+////   count of 0 when it holds none. The client zeroes its totals on login accepted (0x591), which
+////   the auth connection sends before any list reply, so each list reply restores them before a
+////   0x0967 shows a gain; the client puts no order between 0x0966 and the list, so its place
+////   before 0x0036 is the server's choice (opcode.0x966, opcode.0x966.order).
 //// - A create is checked against the client's tables (genesis_prime/shared/player/character_creation):
 ////   a failure refuses at once; else the store is asked (opcode.0xdc).
 //// - A delete asks the store, which deletes only a character of the account (opcode.0xe6).
@@ -39,6 +44,8 @@
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/account_currency_list.{AccountCurrencyList}
+import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
 import genesis_prime/data/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_list.{CharacterList}
@@ -217,7 +224,8 @@ pub fn rename_requested(
 
 /// The store's answer to the ask for the characters: sends 0x097F and 0x0968,
 /// which give the client `character_slots` slots as its sum of 2 and an
-/// entitlement count, then 0x0036 and 0x0117 with one entry per character, in
+/// entitlement count, then 0x0966 with the `account_currencies` the account holds, then
+/// 0x0036 and 0x0117 with one entry per character, in
 /// the order given. With no list asked for,
 /// it is none this module asked for and gives an `Error`. `filetime` is the
 /// system time of the input as a Windows FILETIME (genesis_prime/platform/step/step), the
@@ -229,14 +237,16 @@ pub fn listed(
   realm_id realm_id: Int,
   max_characters max_characters: Int,
   character_slots character_slots: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   tables tables: table_store.Tables,
 ) -> Result(#(State, List(Effect)), Nil) {
   case state {
     Listing(selected:) ->
       Ok(#(
         Resting,
-        list.append(
+        list.flatten([
           slot_effects(character_slots:),
+          account_currency_effects(account_currencies:),
           list_effects(
             characters:,
             selected:,
@@ -245,7 +255,7 @@ pub fn listed(
             max_characters:,
             tables:,
           ),
-        ),
+        ]),
       ))
     Resting | Creating | Deleting(..) | Renaming(..) -> Error(Nil)
   }
@@ -430,6 +440,33 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
       body: entitlements,
     )),
   ]
+}
+
+/// 0x0966 with every account currency total held, in ascending id: the client stores each
+/// as the held amount and raises no loot event, so a later 0x0967 shows a gain as its new
+/// total minus this one. An account holding none is sent a count of 0, which the client
+/// reads as no entry and keeps the 0 its login accepted left.
+fn account_currency_effects(
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> List(Effect) {
+  let body =
+    bit_stream.must(
+      AccountCurrencyList(
+        entries: list.map(
+          list.sort(account_currencies, fn(a, b) {
+            int.compare(a.account_currency_type_id, b.account_currency_type_id)
+          }),
+          fn(held) {
+            AccountCurrencyTotal(
+              account_currency_type_id: held.account_currency_type_id,
+              total: held.amount,
+            )
+          },
+        ),
+      ),
+      account_currency_list.encode,
+    )
+  [Send(frame: Frame(message_id: account_currency_list.message_id, body:))]
 }
 
 /// 0x0036 with the highest level and 0x0117 with the list.
