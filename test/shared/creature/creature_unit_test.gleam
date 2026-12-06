@@ -13,14 +13,22 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer, Turret}
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import gleam/list
 import gleam/option
+import map/map_support
 import shared/creature/spawn_support
+import support/character_tables
+import support/creature_set_support
 import support/message_support
+import support/place_support
+import support/unit_support
 import tools/owned_test
 
 pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -> Nil {
@@ -55,6 +63,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       bases: spawn_support.loaded_beast().bases,
       context: spawn_support.loaded_beast().context,
       checklist_index: 0,
+      set_id: 0,
     )
   // The vector holds no stat 15, which every creature the server creates carries
   // (`unit.weapon_sheathed`), so the vector is compared with the create less that stat.
@@ -310,4 +319,75 @@ pub fn a_vendor_is_created_with_create_flag_4_test() -> Nil {
       tail: UnitCreateTail(..plain.tail, create_flags: 4),
     )
     as "the flag is the only difference, and first_tag stays the constant 0"
+}
+
+pub fn a_creature_with_a_set_row_is_created_with_its_set_value_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `opcode.0x262.unit_fields`: the third tagged entry of the 0x262 is the cluster id
+  // (32 bits, 0) and `field_20` (18 bits), which `InitUnitFromCreate` `0x140457ec1` stores
+  // at unit+0x140, the value TargetGroup type 9 tests (`TargetGroup.type.9`). The creature
+  // set table gives Creature2 23302 (QuestObjective 7898's Toxic Fraz Ripper) 22680, a word of
+  // TargetGroup 2351; the battle beast (Creature2 73464) has no row.
+  let tables = character_tables.content_tables()
+  let sets =
+    creature_set.taken_of(rows: creature_set_support.migrated_rows(), tables:)
+  let assert [toxic, beast] =
+    spawn_support.started_with_sets(
+      tables:,
+      kinds: spawn_support.kinds(),
+      sets:,
+      rows: [
+        spawn_support.creature_row_of(tables:, number: 1, creature_id: 23_302),
+        spawn_support.beast_row(number: 2),
+      ],
+    )
+    as "both rows start"
+  assert toxic.set_id == 22_680
+    as "the start gives the spawn of a creature with a set row that set"
+  assert beast.set_id == 0 as "a creature with no row starts with set 0"
+  let read_back = fn(spawn) {
+    let created =
+      creature_unit.create(
+        spawn:,
+        unit_id: 0x1001,
+        health: 52,
+        shield: option.None,
+        interrupt_armor: option.None,
+        server_time_estimate_start: 0,
+      )
+    let assert Ok(bytes) = unit_create_creature.encode(created)
+      as "the creature's 0x262 encodes"
+    let assert Ok(decoded) = unit_create_creature.decode(bytes)
+      as "the bytes read back as a creature's 0x262"
+    decoded.tail
+  }
+  assert read_back(toxic).field_20 == 22_680
+    as "the 0x262 of a creature with a set row carries its set as field_20"
+  assert read_back(toxic).cluster_id == 0 as "the cluster id before it stays 0"
+  assert read_back(beast).field_20 == 0
+    as "a creature with no row carries 0, which no type 9 group holds"
+  assert read_back(Spawn(..toxic, set_id: 262_143)).field_20 == 262_143
+    as "field_20 is 18 bits: the largest value reads back whole"
+  let assert static_object.CreatedWithChecklist(object) =
+    static_object.create(
+      object: spawn_support.holoring(
+        number: 3,
+        place: place_support.live_character_place(),
+      ),
+      unit_id: 3,
+      server_time_estimate_start: 0,
+    )
+    as "a simple static object is created as the checklist message"
+  assert object.tail.field_20 == 0 as "a static object carries no set"
+  let player =
+    player_unit.create(
+      unit: unit_support.bare_unit(
+        character: map_support.character(number: 1),
+        place: place_support.live_character_place(),
+        unit_id: 1,
+        body: [],
+      ),
+      realm_id: 1,
+    )
+  assert player.tail.field_20 == 0 as "a player carries no set"
 }

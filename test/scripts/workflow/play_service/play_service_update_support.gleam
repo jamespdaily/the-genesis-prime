@@ -206,13 +206,7 @@ pub fn prepare(
   server server: Server,
 ) -> Nil {
   let quiet = support.quiet
-  support.plant_home_file(
-    scene:,
-    name: "env.sh",
-    text: "GENESIS_PLAY_ADDRESS="
-      <> address
-      <> "\nGENESIS_PLAY_ACCOUNT=test\nGENESIS_PLAY_PGPASSWORD=secret\n",
-  )
+  support.plant_environment(scene)
   support.plant_home_file(
     scene:,
     name: "play-service/config.sh",

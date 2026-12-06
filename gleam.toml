@@ -115,6 +115,7 @@ effectful_modules = [
   { module = "genesis_prime/root/content/creature_names", reason = "reads the client's text file in a process of its own that ends with the lookups, so the 52 MB file is not kept" },
   { module = "genesis_prime/root/content/creature_auto_attack", reason = "runs the creature_auto_attack table's one query on the load's pool" },
   { module = "genesis_prime/root/content/creature_faction", reason = "runs the creature_faction table's one query on the load's pool and puts the factions in a persistent term" },
+  { module = "genesis_prime/root/content/creature_set", reason = "runs the creature_set table's one query on the load's pool and puts the creatures' sets in a persistent term" },
   { module = "genesis_prime/root/content/game_number", reason = "runs the game_number table's one query on the load's pool and puts the numbers in a persistent term" },
   { module = "genesis_prime/root/content/class_resource", reason = "runs the class_resource table's one query on the load's pool and puts the classes' resources in a persistent term" },
   { module = "genesis_prime/root/content/server_proxy", reason = "runs the server_proxy table's one query on the load's pool and puts the server's Proxies in a persistent term" },

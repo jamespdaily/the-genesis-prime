@@ -94,6 +94,7 @@ pub fn the_overview_shows_the_word_the_problems_the_game_connections_and_when_th
               state: host_reading.ContainerExited,
               revision: None,
               address: None,
+              ready: False,
             ),
             10_000,
           ),

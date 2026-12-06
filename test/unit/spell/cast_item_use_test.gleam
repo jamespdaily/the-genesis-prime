@@ -203,6 +203,7 @@ fn used_with(
               creature_id: Creature2Id(creature_id),
               faction_id: Faction2Id(0),
               unit_race_id: UnitRaceId(0),
+              set_id: 0,
             ),
           )
         True, activate.Unseen

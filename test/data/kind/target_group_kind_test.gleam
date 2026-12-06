@@ -61,6 +61,15 @@ pub fn only_type_1_names_creatures_test() -> Nil {
   })
 }
 
+pub fn only_type_9_names_sets_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(variants(), fn(entry) {
+    let #(type_number, kind) = entry
+    assert target_group_kind.names_sets(kind) == { type_number == 9 }
+      as "0x1403b4a20 case 9: only type 9 tests the unit's 18-bit set value against its data words"
+  })
+}
+
 pub fn only_types_10_and_11_name_sub_groups_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(variants(), fn(entry) {

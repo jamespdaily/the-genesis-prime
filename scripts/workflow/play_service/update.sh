@@ -4,7 +4,7 @@
 # one line for each action, and one line for a decision that is new (the same
 # decision at the next run is not written again):
 #
-#   live lock held, or the service held (stop.sh --hold)   does nothing at all, and once the lock or
+#   live lock held, or the service held (a hold)           does nothing at all, and once the lock or
 #                                                            hold has stood over an hour while main's
 #                                                            commit is not the one the server runs,
 #                                                            posts one alert line (alert_stale_stands
@@ -98,12 +98,6 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 
-# lock_kept: whether this process is the first run, which started it again as the
-# commit's update.sh and kept its lock (exec keeps the process id).
-lock_kept() {
-  [ -n "${GENESIS_PLAY_REEXEC:-}" ] && [ "$(update_lock_owner)" = "$$" ]
-}
-
 if lock_kept; then
   trap 'rm -rf "$update_lock"' EXIT
 fi
@@ -114,43 +108,11 @@ if live_lock_held; then
   exit 0
 fi
 if [ -e "$state/held" ]; then
-  log_once "the service is held (stop.sh --hold; start.sh releases it); nothing done"
+  log_once "the service is held (stop.sh --hold or database.sh stop; start.sh releases it); nothing done"
   exit 0
 fi
 
 mkdir -p "$state"
-
-# write_owner: records this process as the lock's owner, whole, by a move.
-write_owner() {
-  echo $$ >"$update_lock/owner.next"
-  mv -f "$update_lock/owner.next" "$update_lock/owner"
-}
-
-# take_lock: makes the lock or, when it is stale, takes it over under a second
-# folder only one run can make, so two runs never both remove a lock and make one.
-take_lock() {
-  if lock_kept; then
-    return 0
-  fi
-  if mkdir "$update_lock" 2>/dev/null; then
-    write_owner
-    return 0
-  fi
-  if older_than_a_minute "$update_lock.takeover"; then
-    rmdir "$update_lock.takeover" 2>/dev/null || true
-  fi
-  mkdir "$update_lock.takeover" 2>/dev/null || return 1
-  if update_lock_is_stale; then
-    rm -rf "$update_lock"
-    if mkdir "$update_lock" 2>/dev/null; then
-      write_owner
-      rmdir "$update_lock.takeover"
-      return 0
-    fi
-  fi
-  rmdir "$update_lock.takeover"
-  return 1
-}
 
 if ! take_lock; then
   log_once "another update runs (process $(update_lock_owner)); nothing done"

@@ -250,6 +250,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 17936	5	50	0	4	0	0	2	22	46	3553	77	0	0	0	44	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	286609	286610		IconSprites:Icon_ItemWeapon_Psyblade_01	0
 18062	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	5	9	1	0	0	0	0	0	0	0	0	0	0x00000000	293992	293993		Icon_ItemMisc_UI_Item_Book	0
 18478	0	0	0	2	4941	0	16	47	294	0	0	0	0	0	22	0	0	0	0	20	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	297019	297020		ClientSprites:Icon_ItemMisc_Tender_Meat	0
+18747	0	0	0	2	5027	0	19	66	259	0	0	0	0	0	10	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299746	299979		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18767	0	0	0	2	5035	0	19	66	259	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299766	299999		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18774	0	0	0	2	5038	0	19	66	259	0	0	0	0	0	15	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299773	300006		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18776	0	0	0	2	5039	0	19	66	259	0	0	0	0	0	15	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299775	300008		ClientSprites:Icon_TradeskillMisc_CookRecipe	0

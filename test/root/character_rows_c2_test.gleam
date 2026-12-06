@@ -1176,6 +1176,7 @@ fn used_creature(
       creature_id: Creature2Id(creature_id),
       faction_id: id.Faction2Id(0),
       unit_race_id: id.UnitRaceId(0),
+      set_id: 0,
     )
   let #(after, outs) =
     driver.steps(state:, rules:, messages: [
@@ -1422,6 +1423,7 @@ pub fn objective_rows_2_test() -> Nil {
             creature_id: Creature2Id(35_249),
             faction_id: id.Faction2Id(0),
             unit_race_id: id.UnitRaceId(0),
+            set_id: 0,
           ),
           checklist_index: 0,
           unit: quest_support.unit_ref(unit_id: 40),
@@ -2040,6 +2042,7 @@ pub fn objective_rows_7_test() -> Nil {
             creature_id: Creature2Id(17_397),
             faction_id: id.Faction2Id(0),
             unit_race_id: id.UnitRaceId(0),
+            set_id: 0,
           ),
           checklist_index: 0,
           unit: quest_support.unit_ref(unit_id: 40),
@@ -2252,6 +2255,7 @@ pub fn departures_rows_3_test() -> Nil {
         creature_id: Creature2Id(creature_id),
         faction_id: id.Faction2Id(0),
         unit_race_id: id.UnitRaceId(0),
+        set_id: 0,
       )
     let event =
       objective_event.Used(

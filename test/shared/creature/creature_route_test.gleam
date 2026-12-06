@@ -277,7 +277,7 @@ pub fn the_sampler_follows_the_models_modes_pauses_and_reverse_test() -> Nil {
       creature_route.ByTravel,
     ]
     as "modes 6 and 10 always face forward, 7 and 9 always backward"
-  // The walk-mode function against the client's 144 runs, modes 0 to 15 (E).
+  // The walk-mode function against the client's 160 runs, modes 0 to 15 and the loops at whole positions (E).
   list.each(runs.mode_runs, fn(run) {
     let #(number, p, q, sign, ended) = run
     let assert Ok(mode) = creature_route.mode(number:)

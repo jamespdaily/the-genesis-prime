@@ -34,6 +34,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
@@ -93,6 +94,10 @@ pub type Settings {
     /// (genesis_prime/root/content/creature_drop), which a kill's credit is answered from
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
+    /// The creature-set value of each creature that has one, from the content load
+    /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
+    /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
+    creature_sets: Sets,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/root/content/game_number), of which a player entering the world
     /// reads its health regeneration (genesis_prime/unit/life/player_life).
@@ -551,6 +556,7 @@ pub fn character_rules(
       script_rows: session.settings.script_rows,
       tutorial_chain: session.settings.tutorial_chain,
       vendors: session.settings.vendors,
+      creature_sets: session.settings.creature_sets,
     ),
   )
 }
