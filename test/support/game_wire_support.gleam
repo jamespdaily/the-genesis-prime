@@ -484,7 +484,7 @@ pub fn two_players_enter_saved_each(
     second_health:,
     first_acts:,
     reads_the_sprint: True,
-    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+    around_second: no_around,
   )
 }
 
@@ -504,7 +504,7 @@ pub fn two_players_enter_with_late_sends(
     second_health: None,
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: False,
-    around_second: Around(before_second: no_hook, after_second_entry: no_hook),
+    around_second: no_around,
   )
 }
 
@@ -519,6 +519,9 @@ pub type Around {
 fn no_hook() -> Nil {
   Nil
 }
+
+/// An `Around` that acts at neither point.
+pub const no_around = Around(before_second: no_hook, after_second_entry: no_hook)
 
 /// As `two_players_enter`, for a server whose maps hold the notice of sight until the test lets
 /// it go: `around_second` shuts the hold before the second plays and opens it once the second
@@ -646,6 +649,18 @@ fn next_player_create(
     Ok(_) -> #(frame, have)
     Error(Nil) -> next_player_create(game:, have:)
   }
+}
+
+/// Reads the next 0x093A of the viewer's client. `created` is the create of a player the
+/// viewer's client just read; `have` holds its unread bytes.
+pub fn read_the_sprint_property_unless_the_create_lists_it(
+  game game: game_client.Game,
+  have have: BitArray,
+  created _created: Frame,
+) -> BitArray {
+  let #(_sprint_property, have) =
+    game_client.read_message(game:, have:, message_id: 0x093A)
+  have
 }
 
 /// Whether the frame is the create of a player that lists the sprint among its casts.
