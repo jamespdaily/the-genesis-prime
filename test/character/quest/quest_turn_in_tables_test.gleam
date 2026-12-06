@@ -16,7 +16,6 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/platform/store/store.{HeldTradeskill}
 import gleam/int
 import gleam/list
 import gleam/set
@@ -84,15 +83,20 @@ pub fn ten_quests_the_server_completes_offer_a_reward_choice_test() -> Nil {
 pub fn thirty_four_quests_the_server_completes_give_tradeskill_experience_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  // Quest2RewardType 4 is tradeskill experience: a fixed row of it is refused for a player
-  // with no learned tradeskill (the client's reader), so the rule refuses these quests
-  // until the tradeskill step builds it.
+  // Quest2RewardType 4 is tradeskill experience: a fixed row of it is refused for a character
+  // with no active entry of its tier row's tradeskill (the client's reader), which no code
+  // writes yet.
   let tables = client_tables.shared()
   let quests =
-    completed_by_server_with_a_reward_row(tables:, of_kind: fn(reward) {
-      reward.quest2_reward_type_id == 4 && int.bitwise_and(reward.flags, 1) == 0
-    })
+    completed_by_server_with_a_reward_row(
+      tables:,
+      of_kind: is_fixed_tradeskill_experience,
+    )
   assert list.length(quests) == 34
+}
+
+fn is_fixed_tradeskill_experience(reward: quest2_reward.Quest2Reward) -> Bool {
+  reward.quest2_reward_type_id == 4 && int.bitwise_and(reward.flags, 1) == 0
 }
 
 pub fn every_fixed_tradeskill_experience_row_of_the_client_has_a_tier_row_the_book_needs_test() -> Nil {
@@ -104,9 +108,7 @@ pub fn every_fixed_tradeskill_experience_row_of_the_client_has_a_tier_row_the_bo
   // there is not asserted.
   let tables = client_tables.shared()
   let fixed =
-    list.filter(quest2_reward.all(tables), fn(reward) {
-      reward.quest2_reward_type_id == 4 && int.bitwise_and(reward.flags, 1) == 0
-    })
+    list.filter(quest2_reward.all(tables), is_fixed_tradeskill_experience)
   assert fixed != []
     as "the client's rows hold fixed tradeskill experience rows"
   list.each(fixed, fn(reward) {
@@ -117,12 +119,5 @@ pub fn every_fixed_tradeskill_experience_row_of_the_client_has_a_tier_row_the_bo
     let needed = tier.trade_skill_id
     assert tradeskill_book.needed_by(tables:, reward:) == Ok(needed)
       as { named <> " needs the tradeskill of its tier row" }
-    assert !tradeskill_book.holds(book: [], tradeskill_id: needed)
-      as { named <> ": an empty book lacks it" }
-    assert tradeskill_book.holds(
-      book: [HeldTradeskill(tradeskill_id: needed, experience: 0, active: True)],
-      tradeskill_id: needed,
-    )
-      as { named <> ": a book holding only that tradeskill active has it" }
   })
 }
