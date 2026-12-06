@@ -606,21 +606,13 @@ fn two_players_enter_reading(
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
     next_player_create(game: first, have: first_have)
-  // The second player, out of combat at the Sprint setting, starts its own sprint cast as it
-  // enters. Whether that start reaches the first before or after the map's create of the second
-  // is not ordered: after it, the first reads the 0x7ff, 0x7f4 and the 0x93a of property 100
-  // beyond the create; before it, the create lists the sprint among its casts and no start
-  // follows.
-  let first_have = case reads_the_sprint && !lists_the_sprint(seen_second) {
-    True -> {
-      let #(_sprint_property, first_have) =
-        game_client.read_message(
-          game: first,
-          have: first_have,
-          message_id: 0x093A,
-        )
-      first_have
-    }
+  let first_have = case reads_the_sprint {
+    True ->
+      read_the_sprint_property_unless_the_create_lists_it(
+        game: first,
+        have: first_have,
+        created: seen_second,
+      )
     False -> first_have
   }
   TwoEntered(
@@ -651,16 +643,26 @@ fn next_player_create(
   }
 }
 
-/// Reads the next 0x093A of the viewer's client. `created` is the create of a player the
-/// viewer's client just read; `have` holds its unread bytes.
+/// Reads the 0x093A of property 100 that follows `created`, the create of a player the viewer's
+/// client just read, unless the create lists the sprint among its casts. Gives the bytes the
+/// viewer's client holds after.
+/// A player out of combat at the Sprint setting starts its sprint cast as it enters, and the start
+/// reaches a viewer before or after the map's create of that player, in either order. After the
+/// create, the viewer reads the 0x7ff, 0x7f4 and the 0x093A beyond it; before it, the create lists
+/// the sprint and no start follows, so a read of the 0x093A would wait for ever.
 pub fn read_the_sprint_property_unless_the_create_lists_it(
   game game: game_client.Game,
   have have: BitArray,
-  created _created: Frame,
+  created created: Frame,
 ) -> BitArray {
-  let #(_sprint_property, have) =
-    game_client.read_message(game:, have:, message_id: 0x093A)
-  have
+  case lists_the_sprint(created) {
+    True -> have
+    False -> {
+      let #(_sprint_property, have) =
+        game_client.read_message(game:, have:, message_id: 0x093A)
+      have
+    }
+  }
 }
 
 /// Whether the frame is the create of a player that lists the sprint among its casts.
