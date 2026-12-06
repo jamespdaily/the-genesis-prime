@@ -220,14 +220,22 @@ pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
       "a content source that is neither client nor server_choice is refused; Postgres said: "
       <> other
     }
+  // a name that is no content source fails the check first (Postgres runs a row's checks
+  // before its foreign keys), and the foreign key stands behind it
   let unknown = refused(database:, statement: special(1, Ok("a guess")))
   assert string.contains(
     unknown,
-    "\"creature_special_cooldown_source_is_a_content_source\"",
+    "\"creature_special_cooldown_source_is_client_or_server_choice\"",
   )
     as {
       "a name that is no content source is refused; Postgres said: " <> unknown
     }
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from pg_constraint where conrelid = 'creature_special'::regclass and contype = 'f' and conname = 'creature_special_cooldown_source_is_a_content_source'",
+    )
+    == 1
+    as "the cooldown source is a foreign key to content_source"
   // the two rules are stored, one row each (a creature with no other special)
   content_support.change(database:, sql: special(1, Ok("client")))
   content_support.change(database:, sql: special(3, Ok("server_choice")))

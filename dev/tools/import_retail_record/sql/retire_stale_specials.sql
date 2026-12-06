@@ -14,4 +14,5 @@ where source = 'retail_record'
       and incoming.spell4_id = creature_special.spell4_id
       and incoming.order_index = creature_special.order_index
       and incoming.cooldown_ms = creature_special.cooldown_ms
+      and incoming.cooldown_source = creature_special.cooldown_source
   );
