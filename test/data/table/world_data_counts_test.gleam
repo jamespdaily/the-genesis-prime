@@ -7,8 +7,10 @@
 ////   whether or not a player faction may attack it) that gave 40,043 with the
 ////   rows of faction 0 left out: world 22 starts 11,248 spawns, 51 13,173, 426 376,
 ////   870 693, 990 739, 1061 12,897, 1387 851 and 3460 66, and the other worlds
-////   none. The rows left out in all are Friendly to both 7,400, a service link 33
-////   and health 0 215.
+////   none. The rows left out in all are Friendly to both 7,400, a service link 25
+////   and health 0 215. That script counted the eight trainer rows as a service link
+////   (33 then); a server choice (approved 2026-12-06) starts them, so each count of
+////   a started spawn below it names holds them: 5, 2 and 1 more in worlds 22, 51 and 1061.
 //// - The rows of faction 0 start (`0x14045a950.faction_zero`: Neutral to both player
 ////   factions). A scratch Python script apart from the server's code, over
 ////   `spawn.tsv` (faction1, entity type, stat 0) and the client's Creature2 rows
@@ -25,8 +27,9 @@
 ////   client's faction level walk: of the 7,400 stored rows Friendly to both with
 ////   no quest, 599, 581, 31, 9, 60 and 610 in worlds 22, 51, 426, 870, 990 and
 ////   1061 have a link, none of them a service link or health 0, so they start
-////   (11,847, 13,754, 407, 702, 799 and 13,507 stored spawns in those worlds, the
-////   faction-0 rows above not among them) and 5,510 stay Friendly to both.
+////   (11,852, 13,756, 407, 702, 799 and 13,508 stored spawns in those worlds, the
+////   faction-0 rows above not among them, the eight trainer rows among them) and
+////   5,510 stay Friendly to both.
 //// - The creatures of kill objectives that the load places at their markers
 ////   (`objective_spawn.place`, in the worlds that hold a stored spawn) start in
 ////   addition: each world starts its stored spawns' decoded number below plus the
@@ -412,12 +415,12 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       fn(world_id) { dict.size(content_spawn.world(key:, world_id:).by_id) },
     )
     == [
-      11_847 + 214 + placed_started_in(22) + 40 + 1 + class_started_in(22),
-      13_754 + 180 + placed_started_in(51) + 27 + 3 + class_started_in(51),
+      11_852 + 214 + placed_started_in(22) + 40 + 1 + class_started_in(22),
+      13_756 + 180 + placed_started_in(51) + 27 + 3 + class_started_in(51),
       407 + 20 + placed_started_in(426) + 3,
       702 + placed_started_in(870),
       799 + placed_started_in(990),
-      13_507 + 38 + placed_started_in(1061) + 39,
+      13_508 + 38 + placed_started_in(1061) + 39,
       851 + placed_started_in(1387),
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
@@ -543,11 +546,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     list.fold(linked_selection.coverage, 0, fn(total, world) {
       total + world.started
     })
-  let linked_left_out_count = fn(reason) {
-    list.flat_map(linked_selection.coverage, fn(world) { world.left_out })
-    |> list.filter(fn(entry) { entry.0 == reason })
-    |> list.fold(0, fn(total, entry) { total + entry.1 })
-  }
+  let linked_left_out_count = spawn_support.left_out_in_all(
+    selection: linked_selection,
+    reason: _,
+  )
   assert linked_started_count
     + linked_left_out_count(spawn.FriendlyToBoth)
     + linked_left_out_count(spawn.ServiceLink)
@@ -563,8 +565,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5482, 33, 215]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight), a service link, health 0"
+    == [5482, 25, 215]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight), a service link (the 30 taxi rows less the 5 Friendly to both), health 0"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -660,7 +662,8 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
   // The rows no rule starts that a player faction may attack, with no quest and health above
   // 0, are the ones left out as a service link; each one's creature has a taxi node.
   let levels = faction_level.build(tables:)
-  let started_numbers = list.map(started, fn(one) { one.1 })
+  let started_numbers =
+    set.from_list(list.map(started_in_all(selection:), fn(one) { one.1 }))
   let left_out_as_a_link =
     list.filter(rows, fn(row) {
       let assert Ok(creature) =
@@ -668,7 +671,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
         as "a stored row's creature is in the client's table"
       let SpawnId(number) = row.id
       row.entity_type == 0
-      && !list.contains(started_numbers, number)
+      && !set.contains(started_numbers, number)
       && row.health != Some(0.0)
       && list.all(creature_quest.quest_ids(creature), fn(id) { id == 0 })
       && !{

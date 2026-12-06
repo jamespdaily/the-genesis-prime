@@ -635,5 +635,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Vendor window",
       missing: "the refusal of a vendor's request for a player in combat: the server opens the window for a player in combat",
     ),
+    gap.Entry(
+      area: "Trainer window",
+      missing: "a click on a trainer unit (a creature that trains a class or a tradeskill) is not answered, and the interaction kind the client sends for it is not recorded: the unit stands in the world, the request is logged and the window does not open",
+    ),
   ]
 }

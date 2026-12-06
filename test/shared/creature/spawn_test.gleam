@@ -6,7 +6,7 @@
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
-////   has only a service link and a row whose health stat is 0 do not; a creature
+////   has only a station, taxi or portal link and a row whose health stat is 0 do not; a creature
 ////   that gives or receives a quest starts, Friendly to both included; a row with
 ////   no stats starts, with the creature's own level and health.
 //// - A creature with no faction (faction 0) starts and is Neutral to both player
@@ -986,7 +986,8 @@ pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
   use <- owned_test.run(120_000)
   // Crafting Trainer Thorpe (Creature2 36404, world 426) gives quests and trains a
   // tradeskill. The trainer kind, 43, only sends 0x7ea (kind table `0x140c48150`),
-  // and the quest kinds work as for any giver.
+  // and the quest kinds work as for any giver. A trainer link leaves no row out, so the
+  // quest creature starts with it as it does without it.
   let selection =
     selected_beast_changed(
       changes: [
@@ -995,7 +996,8 @@ pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
       ],
       rows: [spawn_support.beast_row(number: 1)],
     )
-  assert started(selection) == [1] as "a quest wins over a trainer link"
+  assert started(selection) == [1]
+    as "a creature that gives a quest and trains a tradeskill starts"
   assert left_out(selection:, reason: spawn.ServiceLink) == 0
 }
 

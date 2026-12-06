@@ -2030,7 +2030,7 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
     ]
     as "the run lists the count of bind creatures, each one without a spawn row and the service-link gap"
   assert spawn.service_link_gap
-    == "a creature with a trainer, station, taxi or portal link and no quest does not start: the service waits for its own system"
+    == "a creature with a station, taxi or portal link and no quest does not start: the service waits for its own system"
     as "the gap names the services still left out, and no longer the bind point"
   assert !string.contains(spawn.service_link_gap, "bind")
     as "a creature with a bind point is a unit of type 19, so the gap does not name it"
