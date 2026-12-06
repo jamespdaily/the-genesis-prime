@@ -87,7 +87,7 @@ pub fn owed(
   event event: Event,
 ) -> List(Item2Id) {
   case event {
-    Killed(target:) ->
+    Killed(target:, ..) ->
       shortages(view:, tables:, items:)
       |> list.filter(fn(found) {
         let #(_, _, objective, _) = found

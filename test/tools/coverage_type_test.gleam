@@ -2278,7 +2278,7 @@ pub fn the_type_112_rows_the_plan_does_not_read_are_counted_as_not_handled_test(
 /// The Spell4 ids of the Teleport recall spells: GameFormula 971's bind recall (49881) and
 /// GameFormula 777's Spell4 8568, which the Recall frame's button casts through the Recall
 /// Ability item.
-const recall_teleport_spells = [49_881, 8_568]
+const recall_teleport_spells = [49_881, 8568]
 
 pub fn the_coverage_run_plays_the_recall_teleports_test() -> Nil {
   use <- owned_test.run(600_000)
@@ -2487,6 +2487,26 @@ pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
     as "and why: nothing picks the row of a type 31 slot"
   assert string.contains(gap.reason, "no TradeskillSchematic2 row")
     as "and the rows with no TradeskillSchematic2 row"
+  assert coverage_support.has_record(
+    facts: coverage_support.fact_file(),
+    key: gap.fact_key,
+  )
+    as "the fact the type rests on is a record the fact file holds"
+}
+
+pub fn type_46_is_handled_with_a_gap_that_names_the_threat_list_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  assert engine.handles(engine: declared, type_number: 46)
+    as "type 46 is handled: a hostile kill of a unit of the rank or higher"
+  let entries = list.filter(declared.partial, fn(gap) { gap.type_number == 46 })
+  let assert [gap] = entries as "type 46 has one partial entry"
+  assert gap.fact_key == "QuestObjective.type.46"
+  assert string.contains(gap.reason, "threat list")
+    as "the gap names the threat list"
+  assert string.contains(gap.reason, "GetUnitDispositionTo")
+    as "and the client's function whose threat-list branch the server does not compute"
   assert coverage_support.has_record(
     facts: coverage_support.fact_file(),
     key: gap.fact_key,
