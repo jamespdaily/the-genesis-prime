@@ -20,7 +20,7 @@
 //// - **A set no word holds** is one no group can ever test, so a row that gives it is a
 ////   mistake and is refused, as a value the 18 bits cannot hold is.
 
-import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -60,14 +60,14 @@ pub fn select(
   tables tables: table_store.Tables,
 ) -> Result(Sets, List(Refusal)) {
   let words = target_group.set_words(tables)
-  let refused =
-    list.filter_map(rows, fn(row) {
-      refusal_of(row:, rows:, tables:, words:)
-      |> result.map(fn(rule) {
-        Refusal(table:, row: RowId(row.creature_id), rule:)
-      })
-    })
-  case refused {
+  case
+    refusal.of_rows(
+      table:,
+      rows:,
+      id_of: fn(row) { row.creature_id },
+      rule: fn(row) { refusal_of(row:, rows:, tables:, words:) },
+    )
+  {
     [] -> Ok(taken(rows:))
     refusals -> Error(refusals)
   }
@@ -80,8 +80,8 @@ pub fn taken_of(
 ) -> Sets {
   let words = target_group.set_words(tables)
   taken(
-    rows: list.filter(rows, fn(row) {
-      result.is_error(refusal_of(row:, rows:, tables:, words:))
+    rows: refusal.taken(rows:, rule: fn(row) {
+      refusal_of(row:, rows:, tables:, words:)
     }),
   )
 }

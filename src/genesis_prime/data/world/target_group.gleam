@@ -215,18 +215,24 @@ pub fn creatures_of(
 /// The Creature2 ids a row names: its non-zero words when it is of type 1, none for
 /// any other type.
 fn creatures_in(row row: TargetGroup) -> List(Creature2Id) {
-  case target_group_kind.names_creatures(target_group_kind.of_row(row)) {
-    True ->
-      words_of(row:)
-      |> list.filter(fn(word) { word != 0 })
-      |> list.map(Creature2Id)
-    False -> []
-  }
+  list.map(
+    non_zero_words(row:, when: target_group_kind.names_creatures),
+    Creature2Id,
+  )
 }
 
 /// The non-zero words of a row of type 9, none for any other type.
 fn set_words_in(row: TargetGroup) -> List(Int) {
-  case target_group_kind.names_sets(target_group_kind.of_row(row)) {
+  non_zero_words(row:, when: target_group_kind.names_sets)
+}
+
+/// The non-zero words of a row whose kind passes `when`, none for any other kind: the client
+/// skips the zero words.
+fn non_zero_words(
+  row row: TargetGroup,
+  when when: fn(target_group_kind.Kind) -> Bool,
+) -> List(Int) {
+  case when(target_group_kind.of_row(row)) {
     True -> words_of(row:) |> list.filter(fn(word) { word != 0 })
     False -> []
   }

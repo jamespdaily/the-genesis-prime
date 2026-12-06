@@ -3,8 +3,6 @@
 //// objective (`creature_set_test` of `root/content` is the test of the table's load).
 
 import genesis_prime/character/quest/objective
-import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/root/content/creature_set as content_creature_set
@@ -13,6 +11,7 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import support/content_support
 import support/database_support
+import support/quest_plan_support
 
 /// Every row of the creature_set table of a migrated database of its own, read by the
 /// load's own query.
@@ -24,21 +23,14 @@ pub fn migrated_rows() -> List(Row) {
   rows
 }
 
-/// The unit a kill of the creature is counted for: its Creature2 id, the race of its row,
-/// the set value the table gave it and no faction (a spawn's faction is not known here).
+/// The unit a kill of the creature is counted for: the unit a spawn of it is
+/// (`quest_plan_support.unit_of`) with the set value the table gave it.
 pub fn unit_of(
   tables tables: table_store.Tables,
   creature creature: Int,
   set_id set_id: Int,
 ) -> target_group.Unit {
-  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
-    as "the client's Creature2 holds the creature"
-  target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(0),
-    unit_race_id: creature2.unit_race_id(row),
-    set_id:,
-  )
+  target_group.Unit(..quest_plan_support.unit_of(tables:, creature:), set_id:)
 }
 
 /// Whether a kill of the unit counts for the objective at the index of the quest.
