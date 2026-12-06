@@ -2445,3 +2445,36 @@ Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest
 Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test, rotation_essence_reward_test
 Quest2	7068	quest rewarding 24 rotation essence (Quest2Reward type 10) and nothing else of type 10	rotation_essence_reward_test
 Quest2	8859	quest rewarding 240 rotation essence (Quest2Reward type 10)	rotation_essence_reward_test
+Quest2	10600	quest rewarding 100 each of account currencies 15, 16 and 17 (Quest2Reward type 7)	quest_account_currency_reward_test
+Quest2	10604	quest rewarding 5000 of account currency 18 (Quest2Reward type 7)	quest_account_currency_reward_test
+Quest2	4766	quest of the objective 7551 an arrival or held row names	content_load_test
+Quest2	5372	quest of the objective 7915 an arrival or held row names	content_load_test
+Quest2	5547	quest of the objective 8328 an arrival or held row names	content_load_test
+Quest2	5662	quest of the objective 8419 an arrival or held row names	content_load_test
+Quest2	5914	quest of the objective 8968 an arrival or held row names	content_load_test
+Quest2	5841	quest of the objective 9209 an arrival or held row names	content_load_test
+Quest2	6605	quest of the objective 10314 an arrival or held row names	content_load_test
+Quest2	6604	quest of the objective 11553 an arrival or held row names	content_load_test
+Quest2	8768	quest of the objective 15723 an arrival or held row names	content_load_test
+Quest2	9087	quest of the objective 16430 an arrival or held row names	content_load_test
+Quest2	9006	quest of the objective 16568 an arrival or held row names	content_load_test
+Quest2	9164	quest of the objective 16582 an arrival or held row names	content_load_test
+Quest2	9875	quest of the objective 18908 an arrival or held row names	content_load_test
+WorldLocation2	12971	marker of objective 7551 of quest 4766	content_load_test
+WorldLocation2	16524	marker of objective 7915 of quest 5372	content_load_test
+WorldLocation2	17947	marker of objective 8328 of quest 5547	content_load_test
+WorldLocation2	18029	marker of objective 8419 of quest 5662	content_load_test
+WorldLocation2	19417	marker of objective 8968 of quest 5914	content_load_test
+WorldLocation2	19549	marker of objective 9209 of quest 5841	content_load_test
+WorldLocation2	23470	marker of objective 10314 of quest 6605	content_load_test
+WorldLocation2	23726	marker of objective 11553 of quest 6604	content_load_test
+WorldLocation2	41785	marker of objective 16430 of quest 9087	content_load_test
+WorldLocation2	41787	marker of objective 16434 of quest 9087	content_load_test
+WorldLocation2	24034	marker of objective 16461 of quest 9087	content_load_test
+WorldLocation2	42410	marker of objective 16568 of quest 9006	content_load_test
+WorldLocation2	43042	marker of objective 16582 of quest 9164	content_load_test
+WorldLocation2	43043	marker of objective 16583 of quest 9164	content_load_test
+WorldLocation2	43044	marker of objective 16584 of quest 9164	content_load_test
+WorldLocation2	49376	marker of objective 18908 of quest 9875	content_load_test
+WorldLocation2	49378	marker of objective 18910 of quest 9875	content_load_test
+WorldLocation2	49377	marker of objective 18911 of quest 9875	content_load_test
