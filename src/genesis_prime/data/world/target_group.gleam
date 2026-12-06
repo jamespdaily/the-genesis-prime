@@ -226,10 +226,9 @@ fn creatures_in(row row: TargetGroup) -> List(Creature2Id) {
 
 /// The non-zero words of a row of type 9, none for any other type.
 fn set_words_in(row: TargetGroup) -> List(Int) {
-  case target_group_kind.of_row(row) {
-    target_group_kind.BySet ->
-      words_of(row:) |> list.filter(fn(word) { word != 0 })
-    _ -> []
+  case target_group_kind.names_sets(target_group_kind.of_row(row)) {
+    True -> words_of(row:) |> list.filter(fn(word) { word != 0 })
+    False -> []
   }
 }
 

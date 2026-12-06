@@ -101,41 +101,35 @@ fn refusal_of(
   tables tables: table_store.Tables,
   words words: Set(Int),
 ) -> Result(String, Nil) {
-  case creature2.get(tables:, id: Creature2Id(row.creature_id)) {
-    Error(Nil) -> Ok("the client's Creature2 table has no such creature")
-    Ok(..) ->
-      case row.set_id {
-        0 ->
+  let creature_known =
+    result.is_ok(creature2.get(tables:, id: Creature2Id(row.creature_id)))
+  let set_is_tested = set.contains(words, row.set_id)
+  case row.set_id {
+    _ if !creature_known ->
+      Ok("the client's Creature2 table has no such creature")
+    0 ->
+      Ok("a set of 0 is the value of a unit with no set, which no group holds")
+    set_id if set_id >= values_in_18_bits ->
+      Ok(
+        "the set "
+        <> int.to_string(set_id)
+        <> " does not fit the 18 bits of the 0x262's field_20",
+      )
+    set_id if !set_is_tested ->
+      Ok(
+        "no type 9 word of the client's TargetGroup table is "
+        <> int.to_string(set_id)
+        <> ", so no group can test it",
+      )
+    _ ->
+      case
+        list.count(rows, fn(other) { other.creature_id == row.creature_id })
+      {
+        1 -> Error(Nil)
+        _ ->
           Ok(
-            "a set of 0 is the value of a unit with no set, which no group holds",
+            "the creature is named in more than one row, and neither is the one the table means",
           )
-        set_id if set_id >= values_in_18_bits ->
-          Ok(
-            "the set "
-            <> int.to_string(set_id)
-            <> " does not fit the 18 bits of the 0x262's field_20",
-          )
-        set_id ->
-          case set.contains(words, set_id) {
-            False ->
-              Ok(
-                "no type 9 word of the client's TargetGroup table is "
-                <> int.to_string(set_id)
-                <> ", so no group can test it",
-              )
-            True ->
-              case
-                list.count(rows, fn(other) {
-                  other.creature_id == row.creature_id
-                })
-              {
-                1 -> Error(Nil)
-                _ ->
-                  Ok(
-                    "the creature is named in more than one row, and neither is the one the table means",
-                  )
-              }
-          }
       }
   }
 }
