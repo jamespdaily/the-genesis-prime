@@ -1,4 +1,4 @@
-//// The Overview page: a card for the play service, the play database, the
+//// The Developer page: a card for the play service, the play database, the
 //// updater, the live lock, the server's health, its supervision tree and the soak run (Bots), each
 //// saying its state in words and in the role that state deserves, as of the
 //// latest reading the poller sent.
@@ -49,50 +49,37 @@ import lustre/attribute
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
-import tools/dashboard/host
-import tools/dashboard/host_reading.{
-  type ContainerState, type LiveLock, type Reading, type Section,
+import tools/dashboard/fact_view.{
+  type Role, type Shown, RoleBad, RoleData, RoleIdle, RoleOk, RolePlain,
+  RoleWarn, Shown, container, duration_words, fact, report_fact, supervisor_name,
 }
-import tools/dashboard/page.{type Page, OverviewKey, Page}
+import tools/dashboard/host
+import tools/dashboard/host_reading.{type LiveLock, type Reading}
+import tools/dashboard/page.{type Page, DeveloperKey, Page}
 import tools/dashboard/read_poll
 import tools/dashboard/soak_reading.{
   type Bots, type End, type Outcome, type Standing,
 }
 import tools/dashboard/subscription
 
-/// What the Overview holds: the latest reading, once there is one.
+/// What the Developer page holds: the latest reading, once there is one.
 pub type Model {
   Model(reading: Option(Reading))
 }
 
-/// What the Overview is told: the poller sent a reading, or the page is to join
+/// What the Developer page is told: the poller sent a reading, or the page is to join
 /// the poller from its runtime's own process (`join`, see `subscription`).
 pub type Message {
   Received(reading: Reading)
   Joining(join: fn() -> Nil)
 }
 
-/// How a state looks: the palette role its words are shown in.
-type Role {
-  RoleOk
-  RoleWarn
-  RoleBad
-  RoleIdle
-  RoleData
-  RolePlain
-}
-
-/// A fact's value as the page shows it: its words, their role, and a detail.
-type Shown {
-  Shown(words: String, role: Role, detail: Option(String))
-}
-
-/// The Overview as an entry of the page list.
+/// The Developer page as an entry of the page list.
 pub fn page() -> Page {
-  Page(key: OverviewKey, title: "Overview", path: "/")
+  Page(key: DeveloperKey, title: "Developer", path: "/developer")
 }
 
-/// The Overview as a server component: its start argument is the poller it
+/// The Developer page as a server component: its start argument is the poller it
 /// subscribes to.
 pub fn app() -> lustre.App(Subject(host.Message), Model, Message) {
   lustre.application(init, update, view)
@@ -118,7 +105,7 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
   }
 }
 
-/// The Overview's content.
+/// The Developer page's content.
 pub fn view(model: Model) -> Element(Message) {
   let cards = [
     #("Play service", play_service),
@@ -130,7 +117,7 @@ pub fn view(model: Model) -> Element(Message) {
     #("Bots", bots),
   ]
   html.section([], [
-    html.h2([], [html.text("Overview")]),
+    html.h2([], [html.text("Developer")]),
     html.div(
       [attribute.class("grid")],
       list.map(cards, fn(entry) {
@@ -299,18 +286,6 @@ fn health(reading: Reading) -> List(Element(Message)) {
   ]
 }
 
-/// One fact of a card that reads the health report: it is read from the Health section, so it is
-/// stale, or never read, exactly when that section is.
-fn report_fact(
-  reading: Reading,
-  name: String,
-  show: fn(health_report.Report) -> Shown,
-) -> Element(Message) {
-  fact(reading, name, reading.health, fn(health: host_reading.Health) {
-    show(health.report)
-  })
-}
-
 /// The supervision tree's child counts, one row for each supervisor the report lists, from the
 /// same report as the Health card. A report with no tree gives one line saying so, and a section
 /// never read gives one line saying why. A supervisor that gave no answer at that tick is idle
@@ -343,17 +318,6 @@ fn supervision(reading: Reading) -> List(Element(Message)) {
         Shown("not listed", RoleIdle, None)
       }),
     ]
-  }
-}
-
-/// A supervisor's name on the card.
-fn supervisor_name(key: tree.Key) -> String {
-  case key {
-    tree.Store -> "Store"
-    tree.Writers -> "Writers"
-    tree.Creatures -> "Creatures"
-    tree.Units -> "Units"
-    tree.Maps -> "Maps"
   }
 }
 
@@ -544,104 +508,5 @@ fn owner_detail(
   case parts {
     [] -> None
     parts -> Some(string.join(parts, ", "))
-  }
-}
-
-fn container(state: ContainerState) -> Shown {
-  case state {
-    host_reading.ContainerRunning -> Shown("running", RoleOk, None)
-    host_reading.ContainerStopping -> Shown("stopping", RoleWarn, None)
-    host_reading.ContainerCreated -> Shown("created", RoleWarn, None)
-    host_reading.ContainerExited -> Shown("exited", RoleBad, None)
-    host_reading.ContainerMissing -> Shown("missing", RoleBad, None)
-  }
-}
-
-/// One fact of a card, from its section of the reading: its value in words,
-/// with its age and reason when it is stale, or why it was never read.
-fn fact(
-  reading: Reading,
-  name: String,
-  section: Section(a),
-  show: fn(a) -> Shown,
-) -> Element(Message) {
-  case section {
-    host_reading.Never(reason:) ->
-      html.div([attribute.class("fact")], [
-        html.span([attribute.class("name")], [html.text(name)]),
-        html.span([attribute.class("empty")], [
-          html.text("No reading: " <> reason),
-        ]),
-      ])
-    host_reading.Fresh(value:, ..) ->
-      shown(name:, shown: show(value), stale: None)
-    host_reading.Stale(value:, cause:, read_ms:) -> {
-      let age = reading.composed_ms - read_ms
-      shown(name:, shown: show(value), stale: Some(stale_words(cause, age)))
-    }
-  }
-}
-
-fn shown(
-  name name: String,
-  shown shown: Shown,
-  stale stale: Option(String),
-) -> Element(Message) {
-  html.div(
-    [
-      attribute.classes([
-        #("fact", True),
-        #("stale", option.is_some(stale)),
-        #(role_class(shown.role), True),
-      ]),
-    ],
-    list.flatten([
-      [
-        html.span([attribute.class("name")], [html.text(name)]),
-        html.span([attribute.class("state")], [html.text(shown.words)]),
-      ],
-      case shown.detail {
-        Some(detail) -> [
-          html.span([attribute.class("detail")], [html.text(detail)]),
-        ]
-        None -> []
-      },
-      case stale {
-        Some(words) -> [html.span([attribute.class("why")], [html.text(words)])]
-        None -> []
-      },
-    ]),
-  )
-}
-
-fn role_class(role: Role) -> String {
-  case role {
-    RoleOk -> "role-ok"
-    RoleWarn -> "role-warn"
-    RoleBad -> "role-bad"
-    RoleIdle -> "role-idle"
-    RoleData -> "role-data"
-    RolePlain -> "role-text"
-  }
-}
-
-/// "stale 12 s: the reason".
-fn stale_words(cause: host_reading.Cause, age_ms: Int) -> String {
-  let reason = case cause {
-    host_reading.ReadFailed(reason:) -> reason
-    host_reading.NoNewReading ->
-      "no new reading for " <> int.to_string(int.max(0, age_ms) / 1000) <> " s"
-    host_reading.Unchanged ->
-      "the report has not changed for " <> duration_words(age_ms)
-  }
-  "stale " <> duration_words(age_ms) <> ": " <> reason
-}
-
-/// A length of time in the largest whole unit: "5 s", "3 min", "138 h".
-fn duration_words(ms: Int) -> String {
-  case int.max(0, ms) / 1000 {
-    seconds if seconds < 60 -> int.to_string(seconds) <> " s"
-    seconds if seconds < 3600 -> int.to_string(seconds / 60) <> " min"
-    seconds -> int.to_string(seconds / 3600) <> " h"
   }
 }
