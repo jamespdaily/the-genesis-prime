@@ -226,7 +226,7 @@ pub fn requirements() -> List(table_store.Requirement) {
 const auto_complete_checks = 0xffff_dfff
 
 /// Quest2 flags bit 0: the quest completes without being taken.
-const auto_complete_flag = 1
+pub const auto_complete_flag = 1
 
 /// Quest2 flags bit 3: the quest is one the communicator turns in.
 const communicable_flag = 8

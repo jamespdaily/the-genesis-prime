@@ -25,11 +25,14 @@
 ////   level, exclusions, item) and the spawns of the landing world, and none left is
 ////   `Finished`: a bot with no quest left at its level ends as `Finished`, the same as a
 ////   finished zone. The bot holds no items, so a quest that needs one is never taken.
-//// - **Taking** (`taking`). A quest with Quest2 flags bit 0 completes without being taken and
-////   accepting it would hide its own receiver (`0x140553030`): it is turned in at its
-////   receivers without reading its slots, and with no creature receiver it is set aside.
-////   Past the landing in a zone family, a quest with creature receivers and none of them
-////   spawned in the landing world is set aside before it is accepted.
+//// - **Taking** (`taking`). A quest with Quest2 flags bit 0 completes without being taken:
+////   the client offers its turn-in from no log entry (`0x140553030`), so the bot takes no
+////   accept step and turns it in at its receivers without reading its slots; with no
+////   creature receiver it is set aside. Past the landing in a zone family, a quest with
+////   creature receivers and none of them spawned in the landing world is set aside, flagged
+////   or not, since the turn-in is offered in a receiver's own dialog. A flagged quest whose
+////   Quest2 flags also need a mention is turned in without one, which the server refuses
+////   (Quest2 7717, 8165, 8178, 9155 to 9158 and 9198): the bot does not mention it.
 //// - **Set aside.** With a zone family, a `Stop` that names a quest (a slot the bot has no
 ////   action for, a quest with no giver, a departure with no terminal) is a `Pass` instead,
 ////   and the bot's own passes (a halt of a step that names its quest) are folded by `sent`
@@ -980,16 +983,15 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
   }
 }
 
-/// Quest2 flags bit 0: the quest completes without being taken (`0x140553030` offers its
-/// turn-in from no log entry when `CanAcceptQuest` passes).
-const auto_complete_flag = 1
-
-/// The action that takes the quest of this row. A quest that completes without being taken
-/// (Quest2 flags bit 0) is turned in at its receivers without reading its slots, since
-/// accepting it would hide its own receiver (`0x140553030`); with no creature receiver it is a
-/// stop. Past the landing in a zone family, a quest with receivers and none of them
-/// spawned in the landing world is a stop, since nobody could receive it. Any other quest is
-/// accepted at its givers.
+/// The action that takes the quest of this row. Past the landing in a zone family, a quest
+/// with creature receivers and none of them spawned in the landing world is a stop, flagged
+/// or not: the client offers a turn-in in a receiver's own dialog (`0x140553030`, a unit
+/// dialog), so one must stand. A quest that completes without being taken (Quest2 flags bit
+/// 0) is otherwise turned in at its receivers without reading its slots, since the client
+/// offers its turn-in from no log entry; with no creature receiver it is a stop. Any other
+/// quest is accepted at its givers. A flagged quest that also needs a mention is turned in
+/// without one (the offer mask `accept_checks` leaves bit 9 out, the server's auto-complete
+/// check keeps it), which the server refuses.
 pub fn taking(
   sources sources: Sources,
   log log: Log,
@@ -1002,13 +1004,13 @@ pub fn taking(
     Some(_) | None -> True
   }
   case
-    quest_row.has_flag(flags: row.flags, flag: auto_complete_flag),
+    quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag),
     receivers
   {
+    _, [_, ..] if !standing ->
+      Stop(NoReceiverStands(quest_id: row.id, receivers:))
     True, [] -> Stop(NoReceiver(quest_id: row.id))
     True, _ -> TurnIn(quest_id: row.id, receivers:)
-    False, [_, ..] if !standing ->
-      Stop(NoReceiverStands(quest_id: row.id, receivers:))
     False, _ ->
       case unplayable(sources:, quest_id: row.id) {
         Some(stop) -> stop

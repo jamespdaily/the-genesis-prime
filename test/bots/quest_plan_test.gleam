@@ -2355,4 +2355,14 @@ pub fn no_quest_with_the_flag_in_the_fixture_is_ever_accepted_test() -> Nil {
     })
   assert without_receiver == [3721]
     as "3721 is the one flagged quest of the fixture no creature receives"
+  // The client offers the turn-in in a receiver's own dialog (0x140553030, a unit dialog), so
+  // past the landing a flagged quest none of whose receivers stands is a stop too: Quest2 3712
+  // (flags 1) has the one receiver Creature2 12677.
+  assert quest_plan.taking(
+      sources: quest_plan_support.zone_sources_over(tables:, spawned: set.new()),
+      log: departed_from_10528(),
+      row: row_of(tables:, quest: 3712),
+    )
+    == Stop(NoReceiverStands(3712, [12_677]))
+    as "a flagged quest with no receiver standing is a stop, not a turn-in"
 }
