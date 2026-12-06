@@ -12,8 +12,11 @@
 //// ```
 ////
 //// - A page that subscribes is handed the latest reading at once, when there is
-////   one. When the last page leaves, the latest reading is dropped, so the next
-////   page waits for a read and is never handed an old one.
+////   one, as of the time it joins: a fact read 6 s ago or more is stale for want
+////   of a new reading, so an old reading is never shown fresh. When the last page
+////   leaves, the latest reading stays, with the history in it, so a tab switch
+////   (a leave, then a join) loses nothing; the history has a gap while no page
+////   is open, since nothing reads then.
 //// - A tick while a read runs starts no second read; it only lets a read that
 ////   has run too long show the facts last read as stale (`host_reading`).
 //// - A read that has not ended at the deadline is sent as stale with that
@@ -116,11 +119,12 @@ fn handle(state: State, message: Message) -> actor.Next(State, Message) {
   let state = State(..state, poll:)
   actor.continue(case happened {
     read_poll.PageJoined(subscriber:) -> {
-      option.map(state.latest, process.send(subscriber, _))
-      state
+      let reading =
+        host_reading.after_read(state.latest, Waiting, state.settings.now_ms())
+      option.map(reading, process.send(subscriber, _))
+      State(..state, latest: reading)
     }
-    read_poll.PageLeft(last: True) -> State(..state, latest: None)
-    read_poll.PageLeft(last: False) | read_poll.Nothing -> state
+    read_poll.PageLeft(last: _) | read_poll.Nothing -> state
     read_poll.ReadAnswered(answer:) -> shown(state, Ran(answer))
     read_poll.ReadTimedOut ->
       shown(

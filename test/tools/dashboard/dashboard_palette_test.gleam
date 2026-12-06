@@ -12,7 +12,7 @@ import gleam/result
 import gleam/string
 import tools/dashboard/dashboard_palette_support.{
   type Declaration, type Scheme, type ValueProblem, Colour, Dark, Declaration,
-  Light, Text, Underline,
+  Graphic, Light, Text, Underline,
 } as support
 import tools/owned_test
 
@@ -217,7 +217,7 @@ pub fn the_palette_declares_the_system_scheme_and_both_theme_pins_and_style_css_
 }
 
 /// Each colour pair whose light ratio is below its floor: 4.5 to 1 for text and
-/// 3 to 1 for the underline, or the dark pair's own ratio where that is lower
+/// 3 to 1 for the underline and the strokes and shapes of a picture, or the dark pair's own ratio where that is lower
 /// (a light theme is held no stricter than the dark one it joins). Left out of
 /// the rule: borders (decorative, as the dark ones are), the washes (the text on
 /// its wash is at least 4.63 to 1 in light, measured) and the faded boxes
@@ -233,7 +233,7 @@ fn unreadable_pairs(palette_css: String) -> List(String) {
     }
     let wanted = case pair.kind {
       Text -> 4.5
-      Underline -> 3.0
+      Underline | Graphic -> 3.0
     }
     case ratio(Light) >=. float.min(wanted, ratio(Dark)) {
       True -> Error(Nil)
@@ -263,4 +263,14 @@ pub fn every_light_pair_is_as_readable_as_its_dark_pair_or_wcag_aa_test() -> Nil
   let eldans_idle = string.replace(palette, "#888f88", "#8f978f")
   assert eldans_idle != palette as "the planted edit applied"
   assert unreadable_pairs(eldans_idle) == ["--idle on --surface"]
+
+  // A stroke is held to 3 to 1, not 4.5: a red of 3.51 to 1 on a card passes as
+  // a stroke and fails as text, and one of 1.96 to 1 fails as both.
+  let mid_red = string.replace(palette, "#b3341c", "#d9573f")
+  assert mid_red != palette as "the planted edit applied"
+  assert unreadable_pairs(mid_red)
+    == ["--bad on --surface", "--bad on --log-ground"]
+  let low_red = string.replace(palette, "#b3341c", "#ef9a8b")
+  assert unreadable_pairs(low_red)
+    == ["--bad on --surface", "--bad on --log-ground", "--bad on --surface"]
 }
