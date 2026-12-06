@@ -46,10 +46,6 @@ fn reading_of(
   Reading(..support.fresh(20_000), health:, connections:)
 }
 
-fn html_of(fact: element.Element(Nil)) -> String {
-  element.to_string(fact)
-}
-
 /// The name and the words of a fact, as the page writes them side by side.
 fn name_and_state(name: String, state: String) -> String {
   "<span class=\"name\">"
@@ -99,7 +95,7 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
   let stale_health =
     Stale(support.shown_health(report_of(tree)), host_reading.Unchanged, 0)
   let reading = reading_of(health: stale_health, connections: Fresh(5, 20_000))
-  let players = html_of(fact_view.players(reading))
+  let players = element.to_string(fact_view.players(reading))
   assert string.contains(players, "<div class=\"fact stale role-data")
     as "the players are drawn stale"
   assert string.contains(
@@ -110,7 +106,7 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
   assert string.contains(players, name_and_state("Players in the world", "3"))
     as "and still the last count"
   let connections =
-    html_of(fact_view.connections(reading, "Game connections", None))
+    element.to_string(fact_view.connections(reading, "Game connections", None))
   assert !string.contains(connections, "stale")
     as "the game connections keep their own section: fresh"
   assert string.contains(connections, name_and_state("Game connections", "5"))
@@ -118,7 +114,7 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
   // No health file: the players say why they were never read, the connections have a number.
   let reading =
     reading_of(health: Never("no health file"), connections: Fresh(5, 20_000))
-  let players = html_of(fact_view.players(reading))
+  let players = element.to_string(fact_view.players(reading))
   assert string.contains(players, "No reading: no health file")
   assert string.contains(
     players,
@@ -126,7 +122,7 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
   )
   assert !string.contains(players, "class=\"state\"") as "no words of a count"
   let connections =
-    html_of(fact_view.connections(reading, "Game connections", None))
+    element.to_string(fact_view.connections(reading, "Game connections", None))
   assert !string.contains(connections, "No reading")
   assert string.contains(connections, name_and_state("Game connections", "5"))
 
@@ -136,13 +132,13 @@ pub fn the_players_fact_is_stale_and_never_read_exactly_when_the_health_report_i
       health: support.health_with_tree(tree),
       connections: Stale(5, host_reading.ReadFailed("lsof is not there"), 8000),
     )
-  let players = html_of(fact_view.players(reading))
+  let players = element.to_string(fact_view.players(reading))
   assert !string.contains(players, "stale")
     as "the players do not follow the sockets"
   assert !string.contains(players, "No reading")
   assert string.contains(players, name_and_state("Players in the world", "3"))
   let connections =
-    html_of(fact_view.connections(reading, "Game connections", None))
+    element.to_string(fact_view.connections(reading, "Game connections", None))
   assert string.contains(connections, "stale 12 s: lsof is not there")
   Nil
 }
