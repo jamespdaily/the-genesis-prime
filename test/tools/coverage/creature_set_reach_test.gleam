@@ -89,8 +89,11 @@ pub fn a_kill_objective_whose_type_9_group_no_seeded_creature_serves_is_named_un
       == list.sort(counting, int.compare)
       as "an entry names exactly the table's creatures whose kill counts for the objective"
     assert entry.words != [] as "an entry holds the set values it reaches"
-    assert entry.quests != []
-      as "an entry names a quest that holds the objective"
+    // The client's QuestObjective holds kill rows that no Quest2 row names (among those
+    // that reach a set, objectives 1014, 2461 and 14373): a kill counts only in a quest's
+    // slot, so nothing serves them.
+    assert entry.quests != [] || entry.served_by == []
+      as "an objective no quest holds is served by no creature"
   })
   assert list.all(unreached, fn(entry) {
     counting_creatures(tables:, sets:, entry:) == []
