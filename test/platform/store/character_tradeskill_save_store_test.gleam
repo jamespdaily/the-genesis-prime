@@ -12,10 +12,9 @@
 //// A save does not raise the epoch, a load does, so the rows are read straight from the table.
 
 import genesis_prime/platform/store/store.{
-  type AccountId, AccountId, CharacterLoaded, ForTradeskills, ForWorld,
-  HeldTradeskill, LoadCharacter, SaveTradeskills, Tradeskills,
-  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
-  TradeskillsSaved, World,
+  type AccountId, AccountId, ForTradeskills, HeldTradeskill, SaveTradeskills,
+  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -42,13 +41,15 @@ fn epoch_of(
   account account: AccountId,
   character_id character_id: Int,
 ) -> store.SessionEpoch {
-  let assert ForWorld(CharacterLoaded(session_epoch:, ..)) =
-    account_store_support.ask(
+  let #(number, _) =
+    account_store_support.login(
       store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+      account:,
+      character_id: store.character_id(character_id),
     )
-    as "the account has the character"
-  session_epoch
+  let assert Ok(epoch) = store.session_epoch(number)
+    as "a load's epoch is one the store accepts"
+  epoch
 }
 
 fn save(
