@@ -81,6 +81,9 @@ import genesis_prime/platform/service/service.{
 import genesis_prime/platform/step/runtime
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Name, type Pid, type Subject}
+import gleam/int
+import gleam/list
+import gleam/order
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
@@ -122,6 +125,8 @@ pub opaque type Message {
   /// Find the map; start it when `lookup` is `FindOrStart` and it is not
   /// running.
   Find(map: MapId, lookup: Lookup, reply: Subject(Result(MapProcess, Nil)))
+  /// The maps that run: each with its process, in the order of their ids.
+  Running(reply: Subject(List(RunningMap)))
   /// A map Maps started has ended.
   MapEnded(down: process.Down)
 }
@@ -224,12 +229,15 @@ pub type RunningMap {
   RunningMap(map: MapId, process: MapProcess)
 }
 
-/// The maps that run, not built yet.
+/// The maps that run, in the order of their ids, by `deadline_ms` on the monotonic clock:
+/// `Error(Nil)` when Maps is not running or gives no answer by the deadline, never an empty
+/// list, which says no map runs. A page that lists the live world uses it.
 pub fn running(
-  maps _maps: Name(Message),
-  deadline_ms _deadline_ms: Int,
+  maps maps: Name(Message),
+  deadline_ms deadline_ms: Int,
 ) -> Result(List(RunningMap), Nil) {
-  Ok([])
+  call(maps:, deadline_ms:, message: Running)
+  |> result.replace_error(Nil)
 }
 
 /// Serves a connection's ask of the run of a map: the message is sent to the
@@ -254,30 +262,40 @@ pub fn ask_run(
   }
 }
 
-/// Sends Maps the find and waits for its reply until the deadline. An ask
-/// whose deadline has passed is never sent, and a reply that is already
-/// queued once the deadline passes is never taken.
+/// Sends Maps the find and waits for its reply until the deadline.
 fn ask(
   maps maps: Name(Message),
   map map: MapId,
   lookup lookup: Lookup,
   deadline_ms deadline_ms: Int,
 ) -> Result(MapProcess, FindFailure) {
+  use found <- result.try(
+    call(maps:, deadline_ms:, message: fn(reply) { Find(map:, lookup:, reply:) }),
+  )
+  result.replace_error(found, NotFound)
+}
+
+/// Sends Maps a message that carries a reply subject and waits for the reply until
+/// the deadline. An ask whose deadline has passed is never sent, and a reply that is
+/// already queued once the deadline passes is never taken. `NotFound` when Maps is not
+/// running, `NoReply` when it gives no answer in time.
+fn call(
+  maps maps: Name(Message),
+  deadline_ms deadline_ms: Int,
+  message message: fn(Subject(answer)) -> Message,
+) -> Result(answer, FindFailure) {
   use _left <- result.try(
     time_left(deadline_ms) |> result.replace_error(NoReply),
   )
   let reply = process.new_subject()
   use _pid <- result.try(
-    service.send_by_name(maps, Find(map:, lookup:, reply:))
+    service.send_by_name(maps, message(reply))
     |> result.replace_error(NotFound),
   )
   use left <- result.try(
     time_left(deadline_ms) |> result.replace_error(NoReply),
   )
-  case process.receive(reply, within: left) {
-    Ok(found) -> result.replace_error(found, NotFound)
-    Error(Nil) -> Error(NoReply)
-  }
+  process.receive(reply, within: left) |> result.replace_error(NoReply)
 }
 
 /// The time left until the deadline on the monotonic clock, or `Error(Nil)`
@@ -296,8 +314,22 @@ fn handle(state: State, message: Message) -> actor.Next(State, Message) {
       process.send(reply, found)
       actor.continue(state)
     }
+    Running(reply:) -> {
+      process.send(reply, running_maps(state))
+      actor.continue(state)
+    }
     MapEnded(down:) -> actor.continue(forget(state:, down:))
   }
+}
+
+/// The maps Maps holds, by world and then instance.
+fn running_maps(state: State) -> List(RunningMap) {
+  dict.to_list(state.maps)
+  |> list.sort(fn(first, second) {
+    int.compare(first.0.world_id, second.0.world_id)
+    |> order.break_tie(int.compare(first.0.instance, second.0.instance))
+  })
+  |> list.map(fn(held) { RunningMap(map: held.0, process: held.1.0) })
 }
 
 /// The running map, or, for `FindOrStart`, the map just started.
