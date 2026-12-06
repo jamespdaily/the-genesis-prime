@@ -91,6 +91,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 import tools/coverage/collect_class
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings,
@@ -407,6 +408,11 @@ pub type Reason {
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
   NoTerminal(quest_id: Int)
+  /// A quest that completes without being taken has no creature that receives it.
+  NoReceiver(quest_id: Int)
+  /// A quest's receivers (Creature2 `questIdReceive`) have no spawn in the landing world, so
+  /// no one stands to receive it.
+  NoReceiverStands(quest_id: Int, receivers: List(Int))
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
   /// The server's accept checks could not be made for this quest: a table row is missing.
@@ -736,8 +742,11 @@ fn open_quest(
 /// A stop that names no quest, or one already set aside (which would pass it again), stands.
 fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
   let named = case reason {
-    NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
-      Some(#(quest_id, None))
+    NoGiver(quest_id:)
+    | UnknownQuest(quest_id:)
+    | NoTerminal(quest_id:)
+    | NoReceiver(quest_id:)
+    | NoReceiverStands(quest_id:, ..) -> Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
     | HeldObjective(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
@@ -790,6 +799,13 @@ pub fn describe(reason reason: Reason) -> String {
   case reason {
     UnreadableCheck(why:) -> "the accept checks cannot be made: " <> why
     NoGiver(quest_id:) -> "no creature gives quest " <> int.to_string(quest_id)
+    NoReceiver(quest_id:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " completes without being taken and no creature receives it"
+    NoReceiverStands(receivers:, ..) ->
+      "no spawn row of Creature2 "
+      <> string.join(list.map(receivers, int.to_string), " or ")
     UnhandledObjective(quest_id:, slot:, type_number:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -963,6 +979,15 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
           candidate(sources:, log:, faction_enum: row.quest_player_faction_enum)
       }
   }
+}
+
+/// The action that takes the quest of this row.
+pub fn taking(
+  sources _sources: Sources,
+  log _log: Log,
+  row _row: quest2.Quest2,
+) -> Action {
+  panic as "the action that takes a quest is not written"
 }
 
 /// The accept of the eligible quest with the lowest level, then id: with no zone family a

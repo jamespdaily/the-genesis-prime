@@ -8,9 +8,9 @@ import bots/quest_plan.{
   type Action, type Aside, type ChecklistClass, Accept, Accepted, Achieved,
   Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
   GatedByPrerequisite, Grant, LinkOnly, NeverOffered, NoChecklistWay,
-  NoCollectSource, NoCreatureInGroup, NoGiver, NoNextQuest, NoTerminal, Pass,
-  Press, PressOneOf, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
-  UnhandledObjective, UseUnit, Visit, Way,
+  NoCollectSource, NoCreatureInGroup, NoGiver, NoNextQuest, NoReceiver,
+  NoReceiverStands, NoTerminal, Pass, Press, PressOneOf, Project, ReadAgain,
+  Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseUnit, Visit, Way,
 }
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
@@ -30,6 +30,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -2034,4 +2035,324 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
     })
   assert uncounted_visits == []
     as "each visit is an objective the server counts a visit for"
+}
+
+// The quests the bot takes by who stands to receive them. The client gives a unit the turn-in
+// of a quest held Achieved (state 2), or of one with Quest2 flags bit 0 whose `CanAcceptQuest`
+// passes with the mask 0xffffdfff (`QuestGivesReceiverResponse`, 0x140553030); an accepted
+// quest fails that check (check 2), so accepting such a quest hides its own receiver.
+
+/// The log of a Dominion bot after its landing at Levian Bay: it departed from 10530 and
+/// completed it and these quests, and its wait for the next grant is out.
+fn dominion_after_the_landing(
+  completed completed: List(Int),
+) -> quest_plan.Log {
+  quest_plan_support.heard(frames: [
+    quest_plan_support.told(quest: 10_521, state: 3),
+    quest_plan_support.told(quest: 10_530, state: 2),
+  ])
+  |> quest_plan.sent(action: Depart(10_530, 0, 74_773, 0))
+  |> quest_plan.hear(frames: [quest_plan_support.entered_world()])
+  |> quest_plan.hear(
+    frames: list.map([10_530, ..completed], fn(quest) {
+      quest_plan_support.told(quest:, state: 3)
+    }),
+  )
+  |> after_quiet_reads(
+    action: AwaitUpdate(Grant),
+    reads: quest_plan.awaiting_reads + 1,
+  )
+}
+
+/// The Quest2 row of the tables.
+fn row_of(
+  tables tables: table_store.Tables,
+  quest quest: Int,
+) -> quest2.Quest2 {
+  let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest))
+    as "the tables hold the quest"
+  row
+}
+
+pub fn a_quest_that_completes_without_being_taken_is_turned_in_at_its_receiver_not_accepted_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables and an edited row
+  use <- owned_test.run(60_000)
+  // Quest2 8967 holds flags 1, no objective and no prerequisite; Creature2 51101 gives it and
+  // receives it (`table_rows -- Quest2 8967`, `Creature2 51101`). With that creature the only
+  // one standing, it is the quest the Dominion bot is offered after its landing.
+  let tables = fixture_tables.shared()
+  let standing =
+    quest_plan_support.dominion_zone_sources_over(
+      tables:,
+      spawned: set.from_list([51_101]),
+    )
+  assert quest_plan.next(
+      sources: standing,
+      log: dominion_after_the_landing(completed: []),
+    )
+    == TurnIn(8967, [51_101])
+    as "past the landing 8967 is turned in at Creature2 51101, never accepted"
+  // Before the landing: Quest2 3712 (flags 1, level 3, Creature2 12677 gives and receives it)
+  // names no prerequisite quest, which a plan before the landing needs, so its row is edited
+  // to name 10513 and to sit at level 0, the lowest of the quests 10513 opens.
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 3712,
+    with: [#("preq_quest0", Integer(10_513)), #("preq_level", Integer(0))],
+    body: fn(tables) {
+      assert quest_plan.next(
+          sources: quest_plan_support.sources_over(tables:),
+          log: history(quests: [10_513]),
+        )
+        == TurnIn(3712, [12_677])
+        as "before the landing 3712 is turned in at Creature2 12677, never accepted"
+    },
+  )
+}
+
+pub fn a_flagged_quest_with_an_objective_is_turned_in_without_reading_its_slots_test() -> Nil {
+  // deadline: 10 s measured: two edited rows over the fixture tables
+  use <- owned_test.run(60_000)
+  // No flagged row of the fixture holds an objective, so Quest2 3712 (flags 1) is given
+  // QuestObjective 4770 as its slot 0, edited to type 11 (cast a spell), a kind the plan has
+  // no action for. The client reads the state and the flags only (0x140553030), so the quest
+  // is turned in; with the flag clear the same slot is the stop the plan names.
+  let edited = fn(flags, body) {
+    fixture_tables.changes(
+      edits: [
+        #("QuestObjective", 4770, [#("type", Integer(11))]),
+        #("Quest2", 3712, [
+          #("objective0", Integer(4770)),
+          #("flags", Integer(flags)),
+        ]),
+      ],
+      body: fn(tables) {
+        body(quest_plan.taking(
+          sources: quest_plan_support.sources_over(tables:),
+          log: quest_plan_support.heard(frames: []),
+          row: row_of(tables:, quest: 3712),
+        ))
+      },
+    )
+  }
+  assert edited(1, fn(action) { action }) == TurnIn(3712, [12_677])
+    as "a flagged quest is turned in whatever its slots are"
+  assert edited(0, fn(action) { action })
+    == Stop(UnhandledObjective(3712, 0, 11))
+    as "the same quest with the flag clear is a stop at the slot"
+}
+
+pub fn a_flagged_quest_no_creature_receives_is_set_aside_naming_why_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables and an edited row
+  use <- owned_test.run(60_000)
+  // Quest2 3721 holds flags 1 and no creature of Creature2 gives or receives it
+  // (`table_rows -- Quest2 3721`): the client offers its turn-in at a creature or through the
+  // communicator, and the bot has neither.
+  let tables = fixture_tables.shared()
+  assert quest_plan.taking(
+      sources: quest_plan_support.zone_sources_over(
+        tables:,
+        spawned: quest_plan_support.everyone_spawned(tables:),
+      ),
+      log: departed_from_10528(),
+      row: row_of(tables:, quest: 3721),
+    )
+    == Stop(NoReceiver(3721))
+    as "a flagged quest with no receiver is a stop, not an accept"
+  assert quest_plan.describe(reason: NoReceiver(3721))
+    == "quest 3721 completes without being taken and no creature receives it"
+  // Past the landing that stop sets the quest aside: Creature2 12677 gives 3712, whose row is
+  // flagged, and the cell of 12677 that names 3712 as a quest it receives is emptied.
+  fixture_tables.changed(
+    table: "Creature2",
+    id: 12_677,
+    with: [#("questIdReceive00", Integer(0))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: set.from_list([12_677]),
+        )
+      assert quest_plan.next(sources:, log: engineer_after_3480())
+        == Pass(
+          3712,
+          None,
+          "quest 3712 completes without being taken and no creature receives it",
+        )
+        as "the quest is passed over with the words of its stop"
+    },
+  )
+}
+
+pub fn a_quest_none_of_whose_receivers_has_a_spawn_is_set_aside_before_it_is_taken_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5868 is given by Creature2 26025, which stands, and received by 26072, 26199, 26200
+  // and 30240, none of which has a spawn row (`table_rows -- Creature2 26025 26072`); 5857 and
+  // 5867, the other quests 26025 gives, are completed.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(
+      tables:,
+      spawned: set.from_list([26_025]),
+    )
+  let log = dominion_after_the_landing(completed: [5857, 5867])
+  assert quest_plan.next(sources:, log:)
+    == Pass(
+      5868,
+      None,
+      "no spawn row of Creature2 26072 or 26199 or 26200 or 30240",
+    )
+    as "a quest no one stands to receive is set aside, not accepted"
+}
+
+pub fn a_quest_with_one_receiver_standing_among_several_is_taken_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5868 is received by 26072, 26199, 26200 and 30240; one with a spawn row is enough.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(
+      tables:,
+      spawned: set.from_list([26_025, 26_199]),
+    )
+  let assert Accept(quest_id: 5868, givers: [26_025], ..) =
+    quest_plan.taking(
+      sources:,
+      log: dominion_after_the_landing(completed: [5857, 5867]),
+      row: row_of(tables:, quest: 5868),
+    )
+    as "a quest with one of its receivers standing is accepted at its giver"
+  Nil
+}
+
+pub fn a_quest_with_no_creature_receiver_that_is_not_flagged_is_taken_as_before_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9113 and 9127 hold flags 0, a creature that gives each (53533, 53620) and no
+  // creature that receives them (`table_rows -- Quest2 9113 9127`). Only a quest held
+  // Achieved is offered a turn-in by the client when its flag bit 0 is clear (0x140553030), so
+  // it is taken first, and the server completes or the communicator turns it in.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  list.each([9113, 9127], fn(quest) {
+    assert creature2.all(tables)
+      |> list.filter(fn(row) {
+        list.contains(creature_quest.received_quest_ids(row), quest)
+      })
+      == []
+      as "no creature receives the quest"
+    let assert Accept(quest_id: taken, ..) =
+      quest_plan.taking(
+        sources:,
+        log: departed_from_10528(),
+        row: row_of(tables:, quest:),
+      )
+      as "a quest with no receiver and no flag is accepted"
+    assert taken == quest
+  })
+}
+
+pub fn after_a_set_aside_the_next_candidate_by_level_then_id_is_taken_test() -> Nil {
+  // deadline: 10 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // With Creature2 26025 and 51101 standing and 5857 and 5867 completed, the Dominion bot is
+  // offered 5868 (level 1) and 8967 (level 1, the higher id): 5868 is set aside, as no
+  // receiver of it stands, and the plan takes 8967 without offering 5868 again.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(
+      tables:,
+      spawned: set.from_list([26_025, 51_101]),
+    )
+  let #(passed, action) =
+    after_the_passes(
+      sources:,
+      log: dominion_after_the_landing(completed: [5857, 5867]),
+      budget: 10,
+    )
+  assert list.map(passed, fn(aside) { aside.quest_id }) == [5868]
+    as "5868 is the one quest set aside, once"
+  assert action == TurnIn(8967, [51_101])
+    as "the next candidate by level, then id, is taken"
+}
+
+pub fn before_the_landing_the_receiver_check_is_not_made_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // `Family.spawned` holds the creatures of the landing world, so before the departure (the
+  // bot stands in the tutorial's world) it says nothing of a receiver: Quest2 5868, whose
+  // receivers have no spawn, is accepted until the landing, and set aside after it.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(
+      tables:,
+      spawned: set.from_list([26_025]),
+    )
+  let row = row_of(tables:, quest: 5868)
+  let assert Accept(quest_id: 5868, ..) =
+    quest_plan.taking(sources:, log: quest_plan_support.heard(frames: []), row:)
+    as "before the departure the quest is accepted"
+  assert quest_plan.taking(
+      sources:,
+      log: dominion_after_the_landing(completed: []),
+      row:,
+    )
+    == Stop(NoReceiverStands(5868, [26_072, 26_199, 26_200, 30_240]))
+    as "after the landing the same quest is a stop"
+}
+
+pub fn no_quest_with_the_flag_in_the_fixture_is_ever_accepted_test() -> Nil {
+  // deadline: 10 s measured: the planner over every row of the fixture's Quest2
+  use <- owned_test.run(60_000)
+  // Every Quest2 row of the fixture with flags bit 0, with every creature standing and no
+  // log entry of the quest: the plan turns it in at the creatures that receive it
+  // (Creature2 `questIdReceive`), and a quest no creature receives (3721) is a named stop.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let flagged =
+    list.filter(quest2.all(tables), fn(row) {
+      int.bitwise_and(row.flags, 1) != 0
+    })
+  assert list.length(flagged) > 1 as "the fixture holds flagged quests"
+  let without_receiver =
+    list.filter_map(flagged, fn(row) {
+      let receivers =
+        creature2.all(tables)
+        |> list.filter(fn(creature) {
+          list.contains(creature_quest.received_quest_ids(creature), row.id)
+        })
+        |> list.map(fn(creature) { { creature2.id(creature) }.value })
+      let action = quest_plan.taking(sources:, log: departed_from_10528(), row:)
+      case receivers {
+        [] -> {
+          assert action == Stop(NoReceiver(row.id))
+            as {
+              "quest "
+              <> int.to_string(row.id)
+              <> " has no receiver and is a named stop"
+            }
+          Ok(row.id)
+        }
+        [_, ..] -> {
+          assert action == TurnIn(row.id, receivers)
+            as {
+              "quest "
+              <> int.to_string(row.id)
+              <> " is turned in at its receivers"
+            }
+          Error(Nil)
+        }
+      }
+    })
+  assert without_receiver == [3721]
+    as "3721 is the one flagged quest of the fixture no creature receives"
 }
