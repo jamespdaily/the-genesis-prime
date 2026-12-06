@@ -24,7 +24,6 @@ import tools/dashboard/host_reading.{
   UpdateLockGone, UpdateLockOwnerless, UpdateLockRun, Updater,
 }
 import tools/dashboard/page.{DeveloperKey, Page}
-import tools/dashboard/script
 import tools/dashboard/soak_reading.{
   type Bots, type Outcome, Ended, Failed, NoSoak, Outcome, RanItsHours, Running,
   Silent, Soak, Starting, StoppedBySignal, WithoutRecord,
@@ -586,15 +585,12 @@ pub fn a_card_shows_its_state_in_words_and_in_the_role_that_state_deserves_test(
 /// The Developer page for the first read of a state script that printed the healthy lines
 /// with `changes`: the text goes through `host_reading`, as the poller's read does.
 fn first_read_html(changes: List(support.Change)) -> String {
-  let outcome =
-    host_reading.Ran(
-      Ok(script.Finished(
-        output: support.text(support.changed(changes)),
-        status: 0,
-      )),
-    )
   let assert Some(reading) =
-    host_reading.after_read(previous: None, outcome:, now_ms: 1000)
+    host_reading.after_read(
+      previous: None,
+      outcome: support.good_run(changes),
+      now_ms: 1000,
+    )
     as "a first read gives a reading"
   html_of(reading)
 }
