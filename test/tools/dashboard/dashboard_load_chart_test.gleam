@@ -118,8 +118,14 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [],
       dots: [],
-      has: [">No sample yet<", ">100 %<", ">0 %<"],
-      lacks: [],
+      has: [
+        ">No sample yet<",
+        ">100 %<",
+        ">0 %<",
+      ],
+      lacks: [
+        "<polygon",
+      ],
       label: "Scheduler busy: no sample yet",
     ),
     // Busy: one sample is a dot, placed by its time on the fixed scale.
@@ -130,8 +136,14 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [],
       dots: [#("720.0", "75.0")],
-      has: [">100 %<", ">0 %<"],
-      lacks: ["No sample yet"],
+      has: [
+        ">100 %<",
+        ">0 %<",
+      ],
+      lacks: [
+        "No sample yet",
+        "<polygon",
+      ],
       label: busy_label <> ": newest 25.0 %",
     ),
     // Busy: two samples are one line, the older one to the left.
@@ -147,8 +159,12 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [#("series busy", "708.0,50.0 720.0,7.0")],
       dots: [],
-      has: [],
-      lacks: ["No sample yet"],
+      has: [
+        "<polygon class=\"area busy\" points=\"708.0,50.0 720.0,7.0 720.0,100.0 708.0,100.0\">",
+      ],
+      lacks: [
+        "No sample yet",
+      ],
       label: busy_label <> ": newest 93.0 %",
     ),
     // Busy: the scale is fixed, whatever the samples hold.
@@ -183,8 +199,12 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [#("series busy", "684.0,80.0 696.0,60.0")],
       dots: [#("720.0", "40.0")],
-      has: [],
-      lacks: [],
+      has: [
+        "<polygon class=\"area busy\" points=\"684.0,80.0 696.0,60.0 696.0,100.0 684.0,100.0\">",
+      ],
+      lacks: [
+        "points=\"720.0,40.0",
+      ],
       label: busy_label <> ": newest 60.0 %",
     ),
     Row(
@@ -223,8 +243,13 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
         #("series busy", "708.0,40.0 720.0,20.0"),
       ],
       dots: [],
-      has: [],
-      lacks: [],
+      has: [
+        "<polygon class=\"area busy\" points=\"684.0,80.0 696.0,60.0 696.0,100.0 684.0,100.0\">",
+        "<polygon class=\"area busy\" points=\"708.0,40.0 720.0,20.0 720.0,100.0 708.0,100.0\">",
+      ],
+      lacks: [
+        "696.0,60.0 708.0,40.0",
+      ],
       label: busy_label <> ": newest 80.0 %",
     ),
     // Busy: only samples inside the hour are drawn.
@@ -241,7 +266,9 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: 4_000_000,
       lines: [#("series busy", "0.2,50.0 720.0,90.0")],
       dots: [],
-      has: [],
+      has: [
+        "<polygon class=\"area busy\" points=\"0.2,50.0 720.0,90.0 720.0,100.0 0.2,100.0\">",
+      ],
       lacks: [],
       label: busy_label <> ": newest 10.0 %",
     ),
@@ -253,8 +280,14 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [],
       dots: [],
-      has: [">No sample yet<"],
-      lacks: ["Memory 0", "Processes 0"],
+      has: [
+        ">No sample yet<",
+      ],
+      lacks: [
+        "Memory 0",
+        "Processes 0",
+        "<polygon",
+      ],
       label: "Memory and processes: no sample yet",
     ),
     // Size: each line on its own min to max range, both ends in the label.
@@ -274,8 +307,17 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
         #("series processes", "696.0,100.0 708.0,25.0 720.0,0.0"),
       ],
       dots: [],
-      has: [">Memory 100.0 to 200.0 MiB<", ">Processes 1000 to 2000<"],
-      lacks: ["No sample yet"],
+      has: [
+        ">Memory 100.0 to 200.0 MiB<",
+        ">Processes 1000 to 2000<",
+        "<polygon class=\"area memory\" points=\"696.0,100.0 708.0,75.0 720.0,0.0 720.0,100.0 696.0,100.0\">",
+        "<line class=\"series memory\" x1=\"0\"",
+        "<line class=\"series processes\" x1=\"0\"",
+      ],
+      lacks: [
+        "No sample yet",
+        "area processes",
+      ],
       label: size_label
         <> ": memory 100.0 to 200.0 MiB, newest 200.0 MiB; processes 1000 to 2000, newest 2000.",
     ),
@@ -295,8 +337,14 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
         #("series processes", "708.0,100.0 720.0,0.0"),
       ],
       dots: [],
-      has: [">Memory 100.0 to 300.0 MiB<", ">Processes 50 to 80<"],
-      lacks: [],
+      has: [
+        ">Memory 100.0 to 300.0 MiB<",
+        ">Processes 50 to 80<",
+        "<polygon class=\"area memory\" points=\"708.0,0.0 720.0,100.0 720.0,100.0 708.0,100.0\">",
+      ],
+      lacks: [
+        "area processes",
+      ],
       label: size_label
         <> ": memory 100.0 to 300.0 MiB, newest 100.0 MiB; processes 50 to 80, newest 80.",
     ),
@@ -312,8 +360,13 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
       now: hour_ms,
       lines: [],
       dots: [#("720.0", "50.0"), #("720.0", "50.0")],
-      has: [">Memory 100.0 to 100.0 MiB<", ">Processes 1000 to 1000<"],
-      lacks: [],
+      has: [
+        ">Memory 100.0 to 100.0 MiB<",
+        ">Processes 1000 to 1000<",
+      ],
+      lacks: [
+        "<polygon",
+      ],
       label: size_label
         <> ": memory 100.0 to 100.0 MiB, newest 100.0 MiB; processes 1000 to 1000, newest 1000.",
     ),
@@ -339,8 +392,15 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
         #("series processes", "708.0,0.0 720.0,100.0"),
       ],
       dots: [],
-      has: [">Memory 100.0 to 200.0 MiB<", ">Processes 10 to 30<"],
-      lacks: [],
+      has: [
+        ">Memory 100.0 to 200.0 MiB<",
+        ">Processes 10 to 30<",
+        "<polygon class=\"area memory\" points=\"684.0,100.0 696.0,0.0 696.0,100.0 684.0,100.0\">",
+        "<polygon class=\"area memory\" points=\"708.0,50.0 720.0,100.0 720.0,100.0 708.0,100.0\">",
+      ],
+      lacks: [
+        "area processes",
+      ],
       label: size_label
         <> ": memory 100.0 to 200.0 MiB, newest 100.0 MiB; processes 10 to 30, newest 10.",
     ),
@@ -359,6 +419,27 @@ pub fn a_chart_places_each_sample_by_time_and_cuts_its_line_where_the_history_do
     list.each(row.lacks, fn(piece) {
       assert !string.contains(svg, piece) as { row.name <> ": lacks " <> piece }
     })
+    // The raised track is one rect that covers the plot, drawn before every
+    // mark so that the lines lie on it.
+    let tracks =
+      list.filter(markup.opening_tags(svg, "rect"), fn(tag) {
+        attribute(tag, "class") == "track"
+      })
+    let assert [track] = tracks as { row.name <> ": one track" }
+    assert #(
+        attribute(track, "x"),
+        attribute(track, "y"),
+        attribute(track, "width"),
+        attribute(track, "height"),
+      )
+      == #("0", "0", "720", "100")
+      as { row.name <> ": the track covers the plot" }
+    let assert Ok(#(before_track, _)) = string.split_once(svg, track)
+      as { row.name <> ": the track is drawn" }
+    assert list.all(["<polyline", "<polygon", "<circle"], fn(mark) {
+      !string.contains(before_track, mark)
+    })
+      as { row.name <> ": the track is drawn before every mark" }
     assert string.contains(svg, "role=\"img\"")
       as { row.name <> ": the chart is an image" }
     assert string.contains(svg, "aria-label=\"" <> row.label <> "\"")

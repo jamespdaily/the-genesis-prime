@@ -191,6 +191,10 @@ pub fn target_of(
             creature_id:,
             faction_id: Faction2Id(faction_id),
             unit_race_id: creature2.unit_race_id(row),
+            // A shown unit keeps no creature set, so it carries 0 and no TargetGroup of
+            // type 9 holds it: a use or talk that waits on a type 9 group is not served
+            // (genesis_prime/shared/creature/creature_set).
+            set_id: 0,
           ),
           checklist_index,
         )

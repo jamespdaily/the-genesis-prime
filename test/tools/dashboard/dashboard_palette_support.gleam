@@ -3,8 +3,9 @@
 //// palette's `light-dark` values, WCAG 2 contrast, and the table of colour
 //// pairs the stylesheet draws.
 ////
-//// The reader takes flat CSS only (a rule inside a rule stops the test), which
-//// is all `palette.css` and `style.css` hold.
+//// The reader takes rules at the top level and the rules inside one level of
+//// at-rule block (`@media`, `@keyframes`), which is all `palette.css` and
+//// `style.css` hold; a block deeper than that stops the test.
 
 import gleam/bool
 import gleam/float
@@ -26,28 +27,124 @@ pub type Declaration {
   Declaration(property: String, value: String)
 }
 
+/// A rule of the stylesheet: its selector, its declarations, and the head of
+/// the at-rule block it sits in (`@media (...)` or `@keyframes name`), or `""`
+/// for a rule of the top level.
 pub type Rule {
-  Rule(selector: String, declarations: List(Declaration))
+  Rule(selector: String, declarations: List(Declaration), within: String)
 }
 
-/// The rules of flat CSS text in file order. At-rules with a block (`@font-face`)
-/// are rules whose selector is the at-rule's head.
+/// The rules of CSS text in file order, as `read_rules` reads them. A text the
+/// reader refuses stops the test.
 pub fn rules(css: String) -> List(Rule) {
-  without_comments(css)
-  |> string.split("}")
-  |> list.filter_map(fn(chunk) {
-    case string.split(chunk, "{") {
-      [selector, body] ->
-        Ok(Rule(selector: squeeze(selector), declarations: declarations(body)))
-      [text] ->
-        case string.trim(text) {
-          "" -> Error(Nil)
-          _ -> panic as "CSS text outside a block"
-        }
-      _ ->
-        panic as "the CSS holds a block inside a block, which the reader does not take"
+  case read_rules(css) {
+    Ok(rules) -> rules
+    Error(problem) ->
+      panic as { "the CSS is not read: " <> string.inspect(problem) }
+  }
+}
+
+/// Why the reader refuses a stylesheet.
+pub type ReadProblem {
+  /// A `{` that no `}` closes.
+  UnclosedBlock
+  /// A `}` that closes no `{`.
+  ClosingWithoutOpening
+  /// Text that belongs to no block, or a block head that holds a `;`.
+  StrayText(text: String)
+  /// A block inside a rule that is not an at-rule, or inside a block of an
+  /// at-rule's block.
+  BlockTooDeep(head: String)
+}
+
+/// A block the reader has opened and not yet closed: its head, and whether a
+/// block has opened inside it (it then holds rules, not declarations).
+type Frame {
+  Frame(head: String, holds_blocks: Bool)
+}
+
+/// The rules of CSS text in file order, with the blocks of an at-rule read as
+/// the rules inside them (each carries the at-rule's head in `within`), or why
+/// the text is not read: a brace without its pair, text outside a block, or a
+/// block nested deeper than one at-rule. An at-rule that holds declarations
+/// (`@font-face`) is one rule whose selector is its head. A brace inside a
+/// string or a comment is not told from a block's: the stylesheets hold none.
+pub fn read_rules(css: String) -> Result(List(Rule), ReadProblem) {
+  scan(string.to_graphemes(without_comments(css)), "", [], [])
+}
+
+fn scan(
+  rest: List(String),
+  text: String,
+  open: List(Frame),
+  found: List(Rule),
+) -> Result(List(Rule), ReadProblem) {
+  case rest {
+    [] ->
+      case open, string.trim(text) {
+        [_, ..], _ -> Error(UnclosedBlock)
+        [], "" -> Ok(list.reverse(found))
+        [], stray -> Error(StrayText(squeeze(stray)))
+      }
+    ["{", ..rest] -> {
+      use open <- result.try(open_block(head: squeeze(text), inside: open))
+      scan(rest, "", open, found)
     }
+    ["}", ..rest] ->
+      case open {
+        [] -> Error(ClosingWithoutOpening)
+        [frame, ..outer] -> {
+          use found <- result.try(close_block(frame, text, outer, found))
+          scan(rest, "", outer, found)
+        }
+      }
+    [grapheme, ..rest] -> scan(rest, text <> grapheme, open, found)
+  }
+}
+
+/// The blocks open after a `{` whose head is `head`: a block may open at the top
+/// level or inside an at-rule that is itself at the top level.
+fn open_block(
+  head head: String,
+  inside open: List(Frame),
+) -> Result(List(Frame), ReadProblem) {
+  use outer <- result.try(case open {
+    [] -> Ok([])
+    [Frame(head: parent, ..), ..outer] ->
+      case outer == [] && string.starts_with(parent, "@") {
+        True -> Ok([Frame(head: parent, holds_blocks: True)])
+        False -> Error(BlockTooDeep(parent))
+      }
   })
+  case string.contains(head, ";") {
+    True -> Error(StrayText(head))
+    False -> Ok([Frame(head:, holds_blocks: False), ..outer])
+  }
+}
+
+/// The rules found after a `}` that closes `frame`, whose last text is `text`: a
+/// block that holds declarations is a rule, one that holds blocks is not.
+fn close_block(
+  frame: Frame,
+  text: String,
+  outer: List(Frame),
+  found: List(Rule),
+) -> Result(List(Rule), ReadProblem) {
+  let body = string.trim(text)
+  case frame.holds_blocks, body {
+    True, "" -> Ok(found)
+    True, _ -> Error(StrayText(squeeze(body)))
+    False, _ -> {
+      let within = case outer {
+        [Frame(head:, ..), ..] -> head
+        [] -> ""
+      }
+      Ok([
+        Rule(selector: frame.head, declarations: declarations(body), within:),
+        ..found
+      ])
+    }
+  }
 }
 
 fn declarations(body: String) -> List(Declaration) {
@@ -84,12 +181,12 @@ pub fn without_comments(css: String) -> String {
   }
 }
 
-/// The declarations of the first rule with this selector.
+/// The declarations of the first rule at the top level with this selector.
 pub fn declarations_of(
   rules rules: List(Rule),
   selector selector: String,
 ) -> Result(List(Declaration), Nil) {
-  list.find(rules, fn(rule) { rule.selector == selector })
+  list.find(rules, fn(rule) { rule.within == "" && rule.selector == selector })
   |> result.map(fn(rule) { rule.declarations })
 }
 
@@ -100,6 +197,23 @@ pub fn value_of(
 ) -> Result(String, Nil) {
   list.find(declarations, fn(declaration) { declaration.property == property })
   |> result.map(fn(declaration) { declaration.value })
+}
+
+/// The roles of the palette that have an alpha on either side, in the palette's
+/// order: the washes, which shade a shape and are never text or a line.
+pub fn translucent_roles(palette_css: String) -> List(String) {
+  let has_alpha = fn(side) {
+    parse_colour(side)
+    |> result.map(fn(colour) { colour.alpha <. 1.0 })
+    |> result.unwrap(False)
+  }
+  palette_roles(palette_css)
+  |> list.filter(fn(declaration) {
+    light_dark_sides(declaration.value)
+    |> result.map(fn(sides) { has_alpha(sides.0) || has_alpha(sides.1) })
+    |> result.unwrap(False)
+  })
+  |> list.map(fn(declaration) { declaration.property })
 }
 
 /// The custom properties of the palette's `:root` rule: every colour and font
@@ -240,14 +354,8 @@ pub type Scheme {
   Dark
 }
 
-/// The opaque colour of a palette role on one side. A role the palette lacks, a
-/// side that is not a colour, or a colour with an alpha stops the test: the
-/// contrast of a wash is not this reader's.
-pub fn colour(
-  roles roles: List(Declaration),
-  role role: String,
-  scheme scheme: Scheme,
-) -> Colour {
+/// The colour of a palette role on one side, its alpha kept.
+fn role_side(roles: List(Declaration), role: String, scheme: Scheme) -> Colour {
   let assert Ok(value) = value_of(roles, role) as "the palette gives the role"
   let assert Ok(#(light, dark)) = light_dark_sides(value)
     as "the role is a light-dark pair"
@@ -256,8 +364,47 @@ pub fn colour(
     Dark -> dark
   }
   let assert Ok(colour) = parse_colour(side) as "the side is a colour"
+  colour
+}
+
+/// The opaque colour of a palette role on one side. A role the palette lacks, a
+/// side that is not a colour, or a colour with an alpha stops the test: the
+/// contrast of a wash is `wash_over`'s.
+pub fn colour(
+  roles roles: List(Declaration),
+  role role: String,
+  scheme scheme: Scheme,
+) -> Colour {
+  let colour = role_side(roles, role, scheme)
   assert colour.alpha == 1.0 as "the contrast reader takes opaque colours"
   colour
+}
+
+/// The opaque colour a translucent `wash` role makes when it is laid over the
+/// opaque `base` role: each channel is the wash's channel times its alpha plus
+/// the base's times what the alpha leaves, rounded to a whole number.
+pub fn wash_over(
+  roles roles: List(Declaration),
+  wash wash: String,
+  base base: String,
+  scheme scheme: Scheme,
+) -> Colour {
+  let top = role_side(roles, wash, scheme)
+  let under = colour(roles:, role: base, scheme:)
+  let mix = fn(over: Int, below: Int) {
+    float.round(
+      int.to_float(over)
+      *. top.alpha
+      +. int.to_float(below)
+      *. { 1.0 -. top.alpha },
+    )
+  }
+  Colour(
+    red: mix(top.red, under.red),
+    green: mix(top.green, under.green),
+    blue: mix(top.blue, under.blue),
+    alpha: 1.0,
+  )
 }
 
 /// WCAG 2.x contrast ratio of two opaque colours: (lighter luminance + 0.05)
@@ -306,9 +453,9 @@ pub type Kind {
 /// each sets `property` to the foreground role, on the box that holds it, whose
 /// background the stylesheet gives: `body` is the ground, `.card`, `.log`,
 /// `.zone`, `.controls button`, `.zone-picture` and the pictures of the
-/// Overview the surface, `.log-body` the log ground. `property` is `color` for
-/// text, `border-bottom-color` for the tab underline, and `stroke` or `fill` for
-/// a picture.
+/// Overview the surface, `.log-body` the log ground, `.track` the raised track
+/// under a chart's plot. `property` is `color` for text, `border-bottom-color`
+/// for the tab underline, and `stroke` or `fill` for a picture.
 pub type Pair {
   Pair(
     foreground: String,
@@ -319,38 +466,68 @@ pub type Pair {
   )
 }
 
+/// The selectors of the rules outside any block that set `animation` (or
+/// `animation-name`) to something other than `none` and that no rule of the
+/// block `@media (prefers-reduced-motion: reduce)` sets to `none` under the same
+/// selector. WCAG 2.2.2 and technique C39.
+pub fn animations_left_running(css: String) -> List(String) {
+  let all = rules(css)
+  let animation_values = fn(rule: Rule) {
+    list.filter_map(rule.declarations, fn(declaration) {
+      case
+        list.contains(["animation", "animation-name"], declaration.property)
+      {
+        True -> Ok(declaration.value)
+        False -> Error(Nil)
+      }
+    })
+  }
+  let stilled =
+    list.filter(all, fn(rule) {
+      rule.within == "@media (prefers-reduced-motion: reduce)"
+      && list.contains(animation_values(rule), "none")
+    })
+    |> list.map(fn(rule) { rule.selector })
+  list.filter(all, fn(rule) {
+    rule.within == ""
+    && list.any(animation_values(rule), fn(value) { value != "none" })
+  })
+  |> list.map(fn(rule) { rule.selector })
+  |> list.filter(fn(selector) { !list.contains(stilled, selector) })
+  |> list.unique
+}
+
+/// The roles of the text a flashed row draws in its own colour, and the roles
+/// whose text is measured on the accent wash laid over the card: the row's mark
+/// and the warn colour of a restart's state.
+pub const flash_text_roles = ["--accent", "--warn"]
+
+/// The roles a rule gives as a box's or a shape's backdrop, as `#(selector,
+/// property, role)`: no mark is drawn in them, so they are no foreground and
+/// have no pair. The charts' track is the background of the pairs on `--raised`.
+pub const backdrops = [#(".track", "fill", "--raised")]
+
 /// Every colour pair the stylesheet draws, with the selectors that draw it. The
-/// on-accent pair has no selector: no rule uses that role yet.
+/// on-accent pair has no selector: no rule uses that role yet. The translucent
+/// roles are in no pair: they shade a shape and draw no text or line.
 pub fn pairs() -> List(Pair) {
   let text = fn(foreground, background, selectors) {
     Pair(foreground:, background:, kind: Text, property: "color", selectors:)
   }
-  let picture_text = fn(foreground, selectors) {
-    Pair(
-      foreground:,
-      background: "--surface",
-      kind: Text,
-      property: "fill",
-      selectors:,
-    )
+  let picture_text = fn(foreground, background, selectors) {
+    Pair(foreground:, background:, kind: Text, property: "fill", selectors:)
   }
-  let stroke = fn(foreground, selectors) {
+  let stroke = fn(foreground, background, selectors) {
     Pair(
       foreground:,
-      background: "--surface",
+      background:,
       kind: Graphic,
       property: "stroke",
       selectors:,
     )
   }
-  let shape = fn(foreground, selectors) {
-    Pair(
-      foreground:,
-      background: "--surface",
-      kind: Graphic,
-      property: "fill",
-      selectors:,
-    )
+  let shape = fn(foreground, background, selectors) {
+    Pair(foreground:, background:, kind: Graphic, property: "fill", selectors:)
   }
   [
     text("--text", "--ground", [
@@ -379,6 +556,7 @@ pub fn pairs() -> List(Pair) {
     ]),
     text("--text-faint", "--log-ground", [".line .cut"]),
     text("--accent", "--log-ground", [".mark"]),
+    text("--accent", "--ground", [".subtitle"]),
     Pair(
       foreground: "--accent",
       background: "--ground",
@@ -395,24 +573,31 @@ pub fn pairs() -> List(Pair) {
     text("--bad", "--log-ground", [".line.role-bad"]),
     text("--on-accent", "--accent", []),
     text("--idle", "--surface", [".role-idle .state"]),
-    // The Overview's picture and charts, drawn on the surface. Meaning is in
-    // the words and the dash style as well; the roles never carry it alone.
-    picture_text("--text", [".part text"]),
-    picture_text("--text-dim", [".link text", ".chart text"]),
-    stroke("--ok", [".part.role-ok rect"]),
-    stroke("--warn", [".part.role-warn rect"]),
-    stroke("--bad", [".part.role-bad rect"]),
-    stroke("--text-dim", [
+    // The Overview's picture, drawn on the surface. Meaning is in the words and
+    // the dash style as well; the roles never carry it alone.
+    picture_text("--text", "--surface", [".part text"]),
+    picture_text("--text-dim", "--surface", [".link text", ".chart text"]),
+    stroke("--ok", "--surface", [".part.role-ok rect"]),
+    stroke("--warn", "--surface", [".part.role-warn rect"]),
+    stroke("--bad", "--surface", [".part.role-bad rect"]),
+    stroke("--text-dim", "--surface", [
       ".part.client rect",
       ".link.unmeasured line",
       ".link.unreadable line",
-      ".series.processes",
     ]),
-    stroke("--text-faint", [".chart .axis"]),
-    stroke("--data", [".link.game line", ".series.busy"]),
-    stroke("--accent", [".series.memory"]),
-    shape("--data", [".dot.busy"]),
-    shape("--accent", [".dot.memory"]),
-    shape("--text-dim", [".dot.processes"]),
+    stroke("--data", "--surface", [".link.game line"]),
+    shape("--accent", "--surface", [".link-dot"]),
+    // The charts: a legend line and the axis sit on the card, and the track,
+    // the lines, the dots and the "No sample yet" caption sit on the raised
+    // track, so each has its pair on both where it is drawn on both.
+    picture_text("--text-dim", "--raised", [".chart text"]),
+    stroke("--text-faint", "--surface", [".chart .axis"]),
+    stroke("--text-faint", "--raised", [".chart .axis"]),
+    stroke("--data", "--surface", [".series.busy", ".series.memory"]),
+    stroke("--data", "--raised", [".series.busy", ".series.memory"]),
+    stroke("--accent", "--surface", [".series.processes"]),
+    stroke("--accent", "--raised", [".series.processes"]),
+    shape("--data", "--raised", [".dot.busy", ".dot.memory"]),
+    shape("--accent", "--raised", [".dot.processes"]),
   ]
 }

@@ -294,6 +294,10 @@ fn counts_its_terminal(
               creature_id: Creature2Id(terminal.creature_id),
               faction_id: Faction2Id(creature.faction_id),
               unit_race_id: creature2.unit_race_id(creature),
+              // A terminal is read from its Creature2 row alone, so it carries 0 and no
+              // TargetGroup of type 9 holds it: a departure that waits on a type 9 group is
+              // not served (genesis_prime/shared/creature/creature_set).
+              set_id: 0,
             ),
           )
         Error(Nil) -> False

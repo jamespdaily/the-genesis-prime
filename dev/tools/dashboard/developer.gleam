@@ -54,7 +54,7 @@ import lustre/element.{type Element}
 import lustre/element/html
 import tools/dashboard/fact_view.{
   type Role, type Shown, RoleBad, RoleData, RoleIdle, RoleOk, RolePlain,
-  RoleWarn, Shown,
+  RoleRestarted, RoleWarn, Shown,
 }
 import tools/dashboard/host
 import tools/dashboard/host_reading.{type LiveLock, type Reading}
@@ -331,10 +331,10 @@ fn supervision(reading: Reading) -> List(Element(Message)) {
 }
 
 /// A counted supervisor's words: its active children and the restarts the sampler has seen. Any
-/// restart seen is a warning.
+/// restart seen is a warning that flashes.
 fn counted_words(counted: tree.Counted) -> Shown {
   let role = case counted.restarts > 0 {
-    True -> RoleWarn
+    True -> RoleRestarted
     False -> RoleData
   }
   Shown(

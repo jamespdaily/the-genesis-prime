@@ -139,6 +139,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, type DropLists,
 }
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/buyback.{type Buyback}
@@ -202,7 +203,8 @@ pub type Rules {
 
 /// What the quest rules read of the content load (genesis_prime/connection/state
 /// `Settings`): the objectives that count a unit again, the scripted ones a settle leaves open
-/// or completes at a marker, the script rows, the tutorial chain, and the creatures that sell.
+/// or completes at a marker, the script rows, the tutorial chain, the creatures that sell and the
+/// creature-set value of each creature that has one.
 pub type QuestRules {
   QuestRules(
     reused_unit_objectives: Set(Int),
@@ -211,6 +213,7 @@ pub type QuestRules {
     script_rows: ScriptRows,
     tutorial_chain: Chain,
     vendors: Vendors,
+    creature_sets: Sets,
   )
 }
 
@@ -1573,7 +1576,8 @@ fn event_taken(
 }
 
 /// The unit a kill's credit names, as the objectives' groups read it: its Creature2 row, the
-/// Faction2 its spawn gave it and the race of its row.
+/// Faction2 its spawn gave it, the race of its row and the creature set its row of the
+/// creature_set table gives (0 for a creature with none), which a TargetGroup of type 9 reads.
 fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
   let assert Ok(row) =
     creature2.get(tables: rules.tables, id: credit.creature_id)
@@ -1582,6 +1586,10 @@ fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
     creature_id: credit.creature_id,
     faction_id: credit.faction_id,
     unit_race_id: creature2.unit_race_id(row),
+    set_id: creature_set.value_of(
+      sets: rules.quests.creature_sets,
+      creature2_id: credit.creature_id.value,
+    ),
   )
 }
 
@@ -1618,6 +1626,7 @@ fn asker_of(
       world_difficulty: prerequisite.world_difficulty,
       in_duel: prerequisite.in_duel,
       healthy_gaming_state: prerequisite.healthy_gaming_state,
+      tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
     ),
   )
 }

@@ -36,12 +36,15 @@ body {
   margin: 0 auto;
   padding: 0 28px 40px;
 }
+/* The first row of the bar holds the lockup (the brand, a pink divider and the
+   pink subtitle) and the toggle; the tabs take the whole width of the row
+   after it. */
 .bar {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 14px 0 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px 14px;
+  padding: 14px 0 0;
+  border-bottom: 1px solid var(--line-strong);
   flex-wrap: wrap;
 }
 .brand {
@@ -51,13 +54,28 @@ body {
   text-transform: uppercase;
   font-weight: 600;
 }
+.divider {
+  width: 1px;
+  height: 28px;
+  background: var(--accent);
+}
+.subtitle {
+  color: var(--accent);
+  font-family: var(--font-title);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
 .tabs {
   display: flex;
+  flex: 1 0 100%;
   gap: 4px;
 }
 .tabs a {
   color: var(--text-dim);
   padding: 8px 14px;
+  margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   font-family: var(--font-title);
   font-size: 16px;
@@ -111,20 +129,25 @@ h2 {
 }
 .label {
   color: var(--text-faint);
-  font-size: 12px;
+  font-family: var(--font-title);
+  font-size: 14px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 .empty {
   color: var(--text-dim);
   margin: 6px 0 0;
 }
+/* Every row carries the padding a flashed row's wash and outline need, offset by an equal
+   negative margin, so a flash moves no row and no word. */
 .fact {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  margin: 10px 0 0;
+  padding: 2px 6px;
+  margin: 8px -6px -2px;
 }
 .fact .name {
   flex-basis: 100%;
@@ -137,6 +160,11 @@ h2 {
   font-size: 16px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.monitor .fact .state {
+  font-family: var(--font-title);
+  font-size: 28px;
+  line-height: 1.1;
 }
 .fact .detail {
   color: var(--text-dim);
@@ -170,6 +198,29 @@ h2 {
   color: var(--text);
   font-size: 13px;
   font-weight: 400;
+}
+/* What stopped is pink: a supervisor that restarted since the sampler began
+   keeps a pink wash and outline while its count stays above 0, and its outline
+   glows once when the row is drawn. The wash backs the row on a card; the words
+   on it are read on that wash in the contrast test. */
+.flash {
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  animation: glow 3s ease-out 1;
+}
+.fact.flash .name {
+  color: var(--accent);
+}
+.problems .flash {
+  color: var(--accent);
+}
+@keyframes glow {
+  0% {
+    box-shadow: inset 0 0 0 1px var(--accent), 0 0 10px var(--accent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 transparent;
+  }
 }
 .logs {
   display: grid;
@@ -230,6 +281,10 @@ h2 {
   margin: 8px 0 0;
   padding-left: 20px;
 }
+.problems li {
+  padding: 2px 6px;
+  margin: -2px 0 -2px -6px;
+}
 /* The Overview's picture and charts are drawn on a card. What a part, a link or a
    line means is also in its words and its dashes, never in its colour alone. */
 .picture,
@@ -279,6 +334,28 @@ h2 {
 .link.unreadable line {
   stroke: var(--text-dim);
 }
+/* A pink dot runs the length of the game link while there is a connection:
+   messages move. The view sets --dx to the link's length. */
+.link-dot {
+  fill: var(--accent);
+  animation: travel 2.4s linear infinite;
+}
+@keyframes travel {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(var(--dx));
+    opacity: 0;
+  }
+}
 .chart text {
   fill: var(--text-dim);
   font-size: 12px;
@@ -286,6 +363,12 @@ h2 {
 .chart .axis {
   stroke: var(--text-faint);
   stroke-width: 1;
+}
+.track {
+  fill: var(--raised);
+}
+.area {
+  fill: var(--data-wash);
 }
 .series {
   fill: none;
@@ -295,20 +378,20 @@ h2 {
   stroke: var(--data);
 }
 .series.memory {
-  stroke: var(--accent);
+  stroke: var(--data);
 }
 .series.processes {
-  stroke: var(--text-dim);
+  stroke: var(--accent);
   stroke-dasharray: 4 3;
 }
 .dot.busy {
   fill: var(--data);
 }
 .dot.memory {
-  fill: var(--accent);
+  fill: var(--data);
 }
 .dot.processes {
-  fill: var(--text-dim);
+  fill: var(--accent);
 }
 /* A column-reverse box starts scrolled to its bottom and stays there as lines
    are added, so the newest line is the one in view. */
@@ -458,4 +541,15 @@ h2 {
 }
 .controls button.go {
   border-color: var(--ok);
+}
+
+/* Nothing moves for a reader who asks for less motion: the dot and the glow
+   are still. */
+@media (prefers-reduced-motion: reduce) {
+  .link-dot {
+    animation: none;
+  }
+  .flash {
+    animation: none;
+  }
 }

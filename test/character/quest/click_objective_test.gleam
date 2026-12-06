@@ -28,12 +28,10 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{RowId}
-import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4_effects
-import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
@@ -334,7 +332,10 @@ pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spel
       quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
       as "the objective's row"
     let assert [creature] =
-      pane_creatures(tables:, pane: objective_row.target_group_id_reward_pane)
+      quest_support.pane_creatures(
+        tables:,
+        pane: objective_row.target_group_id_reward_pane,
+      )
       as "each pane lists one creature"
     assert creature.id == creature_id
       as { name <> "'s pane lists its creature" }
@@ -368,16 +369,4 @@ fn is_planned(
     Ok(activate.NoSpell4Row) | Ok(activate.CannotBePlanned(..)) | Error(Nil) ->
       False
   }
-}
-
-/// The Creature2 rows a TargetGroup pane lists.
-fn pane_creatures(
-  tables tables: table_store.Tables,
-  pane pane: Int,
-) -> List(Creature2) {
-  list.map(target_group.listed_creatures(tables:, group: pane), fn(creature_id) {
-    let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
-      as "the pane's creature is a row of the client's table"
-    row
-  })
 }
