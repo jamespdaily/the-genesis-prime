@@ -164,7 +164,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting recipes",
-      missing: "the tradeskill tier and profession a recipe requires: the server holds no tradeskill progress, so no recipe is refused for either",
+      missing: "the tradeskill tier and profession a recipe requires: a learn of a recipe reads neither the character's tradeskill book nor its tier, so no recipe is refused for either",
     ),
   ]
 }

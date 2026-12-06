@@ -55,6 +55,7 @@
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
@@ -70,9 +71,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
-import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/string
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.
@@ -287,8 +286,11 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           without_answer(kind:, why: "the store is unavailable")
         store.ForItems(answer:) ->
           case saved_then(kind:), kind {
-            Some(_), _ | None, Learning(..) | None, Binding(..) ->
-              not_asked(kind:)
+            Some(_), _
+            | None, Learning(..)
+            | None, Tradeskilling(..)
+            | None, Binding(..)
+            -> not_asked(kind:)
             None, _ -> ReadItems(answer:)
           }
         store.ForSchematics(answer:) ->
@@ -308,7 +310,23 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Loading
             | Joining -> not_asked(kind:)
           }
-        store.ForTradeskills(..) -> not_asked(kind:)
+        store.ForTradeskills(answer:) ->
+          case kind {
+            Tradeskilling(..) -> ReadTradeskills(answer:)
+            TurningIn(..)
+            | SavingPlace(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..)
+            | Spending(..)
+            | Learning(..)
+            | Binding(..)
+            | Summoning(..)
+            | LeavingMap(..)
+            | Loading
+            | Joining -> not_asked(kind:)
+          }
         store.ForBind(answer:) ->
           case kind {
             Binding(..) -> ReadBind(answer:)
@@ -413,12 +431,7 @@ fn what(kind kind: Kind) -> String {
     Learning(message:) ->
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
-    Tradeskilling(changes:, ..) ->
-      "the save of the tradeskills "
-      <> string.join(
-        list.map(changes, fn(entry) { int.to_string(entry.tradeskill_id) }),
-        ", ",
-      )
+    Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->

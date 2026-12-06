@@ -105,6 +105,7 @@ import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -1697,7 +1698,10 @@ fn asker_of(
       world_difficulty: prerequisite.world_difficulty,
       in_duel: prerequisite.in_duel,
       healthy_gaming_state: prerequisite.healthy_gaming_state,
-      tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+      tradeskill_tiers: tradeskill_book.tiers(
+        book: state.tradeskills,
+        tables: rules.tables,
+      ),
     ),
   )
 }
@@ -3071,25 +3075,136 @@ fn learn_answered(
   }
 }
 
-/// The client's 0x0857, not yet read: it settles the intent at once, with no ask and no frame.
+/// The client's 0x0857: a learn the window never offers, or of an entry the book holds active,
+/// settles the intent at once with no frame; an accepted learn or swap asks the store to save its
+/// entries. The book, the client's 0x0860 and the intent wait for the answer, so a second click is
+/// judged against the book that answer leaves (`tradeskill_answered`).
 fn tradeskill_taken(
   state state: State,
-  rules _rules: Rules,
+  rules rules: Rules,
   seq seq: Int,
-  learn_id _learn_id: Int,
-  replaced_id _replaced_id: Int,
+  learn_id learn_id: Int,
+  replaced_id replaced_id: Int,
 ) -> #(State, List(Out)) {
-  intent_settled(state:, seq:, before: [], frames: [], told: quiet, copied: [])
+  let named = "the learn of the tradeskill " <> int.to_string(learn_id)
+  case
+    tradeskill_book.learn(
+      book: state.tradeskills,
+      tables: rules.tables,
+      tradeskill_id: learn_id,
+      replaced_id:,
+    )
+  {
+    tradeskill_book.Learned(changes:, ..) ->
+      asks_items(
+        state:,
+        request: store.Tradeskills(store.SaveTradeskills(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          changes:,
+        )),
+        kind: character_ask.Tradeskilling(changes:, seq:),
+      )
+    tradeskill_book.AlreadyActive ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogDebug,
+            text: named
+              <> " changed nothing: the character holds it as an active entry",
+          ),
+        ],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    tradeskill_book.Refused(reason:) -> {
+      let #(level, logged) =
+        interaction.log_level(
+          key: tradeskill_book.refusal_key(reason:),
+          logged: state.logged,
+        )
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: [
+          Log(
+            level:,
+            text: named
+              <> " is refused: "
+              <> tradeskill_book.refusal_text(reason:),
+          ),
+        ],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
+  }
 }
 
-/// The store answered a tradeskill save, not yet read: it settles the intent with no frame.
+/// The store answered a tradeskill save: entries stored, or already stored, are written to the
+/// book and told in one 0x0860 each, in the order of the changes, because the client holds only
+/// an entry this login told it; the frames ride in the settled intent. A character another login
+/// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
   state state: State,
-  changes _changes: List(store.HeldTradeskill),
+  changes changes: List(store.HeldTradeskill),
   seq seq: Int,
-  answer _answer: store.TradeskillsAnswer,
+  answer answer: store.TradeskillsAnswer,
 ) -> #(State, List(Out)) {
-  intent_settled(state:, seq:, before: [], frames: [], told: quiet, copied: [])
+  let named = tradeskill_book.save_named(changes:)
+  let told = fn(logs) {
+    intent_settled(
+      state: State(
+        ..state,
+        tradeskills: tradeskill_book.applied(book: state.tradeskills, changes:),
+      ),
+      seq:,
+      before: logs,
+      frames: list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
+      told: quiet,
+      copied: [],
+    )
+  }
+  let nothing_told = fn(log) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [log],
+      frames: [],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.TradeskillsSaved -> told([])
+    store.TradeskillsAlreadyStored ->
+      told([
+        Log(
+          level: LogDebug,
+          text: named
+            <> " was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
+        ),
+      ])
+    store.TradeskillsNotHeld ->
+      nothing_told(Log(
+        level: LogWarning,
+        text: named <> " changed nothing: a later login holds the character",
+      ))
+    store.TradeskillsRefused(constraint:) ->
+      nothing_told(Log(
+        level: LogError,
+        text: "the database refused "
+          <> named
+          <> " by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      ))
+  }
 }
 
 /// The unit bound the player at the bind point `bind_point_id`: the id the character holds is
