@@ -30,7 +30,9 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/shared/item/item_property
+import gleam/int
 import gleam/list
+import gleam/result
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -207,6 +209,72 @@ pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
     as "the rows are in the tables"
   assert special == Refused(code: 144)
     as "the item's ItemSpecial 4463 holds a tradeskill tier the wearer lacks: Item_EquipPrereqFailed"
+  // Type 27 calls the client's empty stub `0x140001ba0`, which returns false for every unit
+  // (`Prerequisite.prerequisiteTypeId.27`), so the evaluator fails it and the check refuses
+  // with 144, with no type to log. Item2 7187, 12704 and 12807 name ItemSpecial 4079, 4456 and
+  // 4470, whose Prerequisite 3945, 6088 and 6323 are one condition each of type 27, comparison 1,
+  // value 1356, 2224 and 2272 (`gleam run -m tools/table_rows -- Item2 7187 12704 12807`,
+  // `ItemSpecial 4079 4456 4470`, `Prerequisite 3945 6088 6323`). The fixture holds none of the
+  // nine rows: each Item2 is added as a copy of 12631 with no prerequisite of its own, each
+  // ItemSpecial as a copy of 4463 and each Prerequisite as a copy of 3.
+  let stubs = [
+    #(7187, 4079, 3945, 1356),
+    #(12_704, 4456, 6088, 2224),
+    #(12_807, 4470, 6323, 2272),
+  ]
+  let assert Ok(rows) =
+    list.try_fold(stubs, fixture_tables.rows(), fn(rows, stub) {
+      let #(item2_id, special_id, prerequisite_id, value) = stub
+      use rows <- result.try(
+        fixture_tables.add(
+          rows:,
+          table: "Prerequisite",
+          copy_of: 3,
+          id: prerequisite_id,
+          with: [
+            #("prerequisiteTypeId0", Integer(27)),
+            #("prerequisiteComparisonId0", Integer(1)),
+            #("objectId0", Integer(0)),
+            #("value0", Integer(value)),
+          ],
+        ),
+      )
+      use rows <- result.try(
+        fixture_tables.add(
+          rows:,
+          table: "ItemSpecial",
+          copy_of: 4463,
+          id: special_id,
+          with: [#("prerequisiteIdGeneric00", Integer(prerequisite_id))],
+        ),
+      )
+      fixture_tables.add(
+        rows:,
+        table: "Item2",
+        copy_of: fixture_tables.root(table: "Item2", id: 12_631),
+        id: item2_id,
+        with: [
+          #("prerequisiteId", Integer(0)),
+          #("itemSpecialId00", Integer(special_id)),
+        ],
+      )
+    })
+    as "the rows of the three items can be added"
+  use stubbed <- fixture_tables.on_rows(rows:, reaching: [])
+  list.each(stubs, fn(stub) {
+    let #(item2_id, _, _, _) = stub
+    assert equip_requirement.check(
+        tables: stubbed,
+        item2_id: Item2Id(item2_id),
+        wearer: equip_requirement_support.engineer(),
+      )
+      == Ok(Refused(code: 144))
+      as {
+        "Item2 "
+        <> int.to_string(item2_id)
+        <> " is refused with 144 by its ItemSpecial's type 27 prerequisite, with no log line"
+      }
+  })
 }
 
 /// The fixture's rows without the row `id` of the table, which the equip check

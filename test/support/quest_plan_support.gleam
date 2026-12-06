@@ -2,8 +2,8 @@
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
 import bots/quest_plan.{
-  type Action, type Log, type Scripts, type Sources, Family, Press, Scripts,
-  Sources, UseUnit,
+  type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
+  Scripts, Sources, UseUnit,
 }
 import genesis_prime/character/character_state
 import genesis_prime/character/quest/arrival_objective
@@ -138,7 +138,11 @@ pub const dominion = 166
 /// The planner's sources of a Dominion Cassian: the fixture's, with the Veteran landing of
 /// that faction and race (WorldLocation2 42148, the Levian Bay start).
 pub fn dominion_sources() -> Sources {
-  let tables = fixture_tables.shared()
+  dominion_sources_over(tables: fixture_tables.shared())
+}
+
+/// `dominion_sources` over these tables.
+pub fn dominion_sources_over(tables tables: table_store.Tables) -> Sources {
   let assert Ok(veteran_landing) =
     start_place.of(
       tables:,
@@ -211,25 +215,63 @@ pub fn zone_sources_over(
 ) -> Sources {
   Sources(
     ..sources_over(tables:),
-    zone_family: Some(Family(
-      zones: top_zone.chain_or_zone(tables:, world_zone_id: 648),
+    zone_family: Some(family_over(
+      tables:,
       spawned:,
-      player: prerequisite.player_of(
-        tables:,
-        race_id: RaceId(1),
-        class_id: ClassId(4),
-        path: 1,
-        gender: 0,
-        world_id: 426,
-        zone: 648,
-        level: 1,
-      ),
-      factions: prerequisite.Factions(current: exile, base: exile),
-      item_proficiencies: character_state.item_proficiencies(
-        tables:,
-        class_id: ClassId(4),
-      ),
+      faction: exile,
+      world_id: 426,
+      zone: 648,
     )),
+  )
+}
+
+/// The sources of a Dominion Cassian that goes on past the landing: `dominion_sources`, with
+/// the family of the Veteran landing's zone and the creatures that have a spawn in the
+/// landing world.
+pub fn dominion_zone_sources_over(
+  tables tables: table_store.Tables,
+  spawned spawned: Set(Int),
+) -> Sources {
+  let sources = dominion_sources_over(tables:)
+  Sources(
+    ..sources,
+    zone_family: Some(family_over(
+      tables:,
+      spawned:,
+      faction: dominion,
+      world_id: start_place.world_id(sources.veteran_landing),
+      zone: start_place.world_zone_id(sources.veteran_landing),
+    )),
+  )
+}
+
+/// The family of a level 1 Human Warrior (class 4) of the faction at a landing in this zone
+/// of this world.
+fn family_over(
+  tables tables: table_store.Tables,
+  spawned spawned: Set(Int),
+  faction faction: Int,
+  world_id world_id: Int,
+  zone zone: Int,
+) -> Family {
+  Family(
+    zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
+    spawned:,
+    player: prerequisite.player_of(
+      tables:,
+      race_id: RaceId(1),
+      class_id: ClassId(4),
+      path: 1,
+      gender: 0,
+      world_id:,
+      zone:,
+      level: 1,
+    ),
+    factions: prerequisite.Factions(current: faction, base: faction),
+    item_proficiencies: character_state.item_proficiencies(
+      tables:,
+      class_id: ClassId(4),
+    ),
   )
 }
 

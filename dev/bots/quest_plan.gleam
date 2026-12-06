@@ -24,9 +24,15 @@
 ////   `offered` to the log instead, which reads the server's own checks of the row (any flag,
 ////   level, exclusions, item) and the spawns of the landing world, and none left is
 ////   `Finished`: a bot with no quest left at its level ends as `Finished`, the same as a
-////   finished zone. The bot holds no items, so a quest that needs one is never taken, and it
-////   offers a quest whose giver has a spawn without checking its receiver's: a receiver with
-////   no spawn is set aside at the turn-in.
+////   finished zone. The bot holds no items, so a quest that needs one is never taken.
+//// - **Taking** (`taking`). A quest with Quest2 flags bit 0 completes without being taken:
+////   the client offers its turn-in from no log entry (`0x140553030`), so the bot takes no
+////   accept step and turns it in at its receivers without reading its slots; with no
+////   creature receiver it is set aside. Past the landing in a zone family, a quest with
+////   creature receivers and none of them spawned in the landing world is set aside, flagged
+////   or not, since the turn-in is offered in a receiver's own dialog. A flagged quest whose
+////   Quest2 flags also need a mention is turned in without one, which the server refuses
+////   (Quest2 7717, 8165, 8178, 9155 to 9158 and 9198): the bot does not mention it.
 //// - **Set aside.** With a zone family, a `Stop` that names a quest (a slot the bot has no
 ////   action for, a quest with no giver, a departure with no terminal) is a `Pass` instead,
 ////   and the bot's own passes (a halt of a step that names its quest) are folded by `sent`
@@ -91,6 +97,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 import tools/coverage/collect_class
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings,
@@ -408,6 +415,11 @@ pub type Reason {
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
   NoTerminal(quest_id: Int)
+  /// A quest that completes without being taken has no creature that receives it.
+  NoReceiver(quest_id: Int)
+  /// A quest's receivers (Creature2 `questIdReceive`) have no spawn in the landing world, so
+  /// no one stands to receive it.
+  NoReceiverStands(quest_id: Int, receivers: List(Int))
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
   /// The server's accept checks could not be made for this quest: a table row is missing.
@@ -737,8 +749,11 @@ fn open_quest(
 /// A stop that names no quest, or one already set aside (which would pass it again), stands.
 fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
   let named = case reason {
-    NoGiver(quest_id:) | UnknownQuest(quest_id:) | NoTerminal(quest_id:) ->
-      Some(#(quest_id, None))
+    NoGiver(quest_id:)
+    | UnknownQuest(quest_id:)
+    | NoTerminal(quest_id:)
+    | NoReceiver(quest_id:)
+    | NoReceiverStands(quest_id:, ..) -> Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
     | HeldObjective(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
@@ -791,6 +806,13 @@ pub fn describe(reason reason: Reason) -> String {
   case reason {
     UnreadableCheck(why:) -> "the accept checks cannot be made: " <> why
     NoGiver(quest_id:) -> "no creature gives quest " <> int.to_string(quest_id)
+    NoReceiver(quest_id:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " completes without being taken and no creature receives it"
+    NoReceiverStands(receivers:, ..) ->
+      "no spawn row of Creature2 "
+      <> string.join(list.map(receivers, int.to_string), " or ")
     UnhandledObjective(quest_id:, slot:, type_number:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -933,14 +955,9 @@ fn slot_done(
 /// The turn-in of an achieved quest at the creatures that receive it, or the wait for its
 /// completion when none does.
 fn finish(sources sources: Sources, quest_id quest_id: Int) -> Action {
-  let receivers =
-    list.filter(creature2.all(sources.tables), fn(row) {
-      list.contains(creature_quest.received_quest_ids(row), quest_id)
-    })
-    |> list.map(fn(row) { { creature2.id(row) }.value })
-  case receivers {
+  case receivers_of(tables: sources.tables, quest_id:) {
     [] -> AwaitUpdate(StateOf(quest_id:))
-    [_, ..] -> TurnIn(quest_id:, receivers:)
+    receivers -> TurnIn(quest_id:, receivers:)
   }
 }
 
@@ -966,11 +983,59 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
   }
 }
 
+/// The action that takes the quest of this row. Past the landing in a zone family, a quest
+/// with creature receivers and none of them spawned in the landing world is a stop, flagged
+/// or not: the client offers a turn-in in a receiver's own dialog (`0x140553030`, a unit
+/// dialog), so one must stand. A quest that completes without being taken (Quest2 flags bit
+/// 0) is otherwise turned in at its receivers without reading its slots, since the client
+/// offers its turn-in from no log entry; with no creature receiver it is a stop. Any other
+/// quest is accepted at its givers. A flagged quest that also needs a mention is turned in
+/// without one (the offer mask `accept_checks` leaves bit 9 out, the server's auto-complete
+/// check keeps it), which the server refuses.
+pub fn taking(
+  sources sources: Sources,
+  log log: Log,
+  row row: quest2.Quest2,
+) -> Action {
+  let receivers = receivers_of(tables: sources.tables, quest_id: row.id)
+  let standing = case sources.zone_family {
+    Some(family) if log.departed ->
+      list.any(receivers, set.contains(family.spawned, _))
+    Some(_) | None -> True
+  }
+  case
+    quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag),
+    receivers
+  {
+    _, [_, ..] if !standing ->
+      Stop(NoReceiverStands(quest_id: row.id, receivers:))
+    True, [] -> Stop(NoReceiver(quest_id: row.id))
+    True, _ -> TurnIn(quest_id: row.id, receivers:)
+    False, _ ->
+      case unplayable(sources:, quest_id: row.id) {
+        Some(stop) -> stop
+        None ->
+          case givers_of(tables: sources.tables, quest_id: row.id) {
+            [] -> Stop(NoGiver(quest_id: row.id))
+            givers ->
+              Accept(
+                quest_id: row.id,
+                givers:,
+                mention: quest_row.has_flag(
+                  flags: row.flags,
+                  flag: quest_rule.needs_mention_flag,
+                ),
+              )
+          }
+      }
+  }
+}
+
 /// The accept of the eligible quest with the lowest level, then id: with no zone family a
 /// quest of the faction, not in the log, whose prerequisites are all completed quests, and
 /// at least one; once the departure came and there is a zone family, a quest `offered` for
 /// the log. None eligible is a stop, or past the landing with a zone family the end of the
-/// zone's quests.
+/// zone's quests. The quest taken is `taking`'s.
 fn candidate(
   sources sources: Sources,
   log log: Log,
@@ -994,23 +1059,7 @@ fn candidate(
   case eligible, in_the_zone {
     [], True -> Finished
     [], False -> Stop(NoNextQuest)
-    [row, ..], _ ->
-      case unplayable(sources:, quest_id: row.id) {
-        Some(stop) -> stop
-        None ->
-          case givers_of(tables: sources.tables, quest_id: row.id) {
-            [] -> Stop(NoGiver(quest_id: row.id))
-            givers ->
-              Accept(
-                quest_id: row.id,
-                givers:,
-                mention: quest_row.has_flag(
-                  flags: row.flags,
-                  flag: quest_rule.needs_mention_flag,
-                ),
-              )
-          }
-      }
+    [row, ..], _ -> taking(sources:, log:, row:)
   }
 }
 
@@ -1080,13 +1129,34 @@ fn unplayable(
   }
 }
 
+/// The creatures that receive the quest (Creature2 `questIdReceive`), in id order.
+fn receivers_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Int) {
+  creatures_listing(
+    tables:,
+    quest_id:,
+    listed: creature_quest.received_quest_ids,
+  )
+}
+
 /// The creatures that give the quest (Creature2 `questIdGiven`), in id order.
 fn givers_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Int) {
+  creatures_listing(tables:, quest_id:, listed: creature_quest.given_quest_ids)
+}
+
+/// The creatures whose `listed` quest ids hold the quest, in id order.
+fn creatures_listing(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  listed listed: fn(creature2.Creature2) -> List(Int),
+) -> List(Int) {
   list.filter(creature2.all(tables), fn(row) {
-    list.contains(creature_quest.given_quest_ids(row), quest_id)
+    list.contains(listed(row), quest_id)
   })
   |> list.map(fn(row) { { creature2.id(row) }.value })
 }

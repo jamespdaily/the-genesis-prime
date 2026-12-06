@@ -530,17 +530,17 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // A quest the bot cannot play is set aside and the next one is played. Each Exile row plays
   // the type 5 quests of its zone by the class of script the server gives them: 3667 (slot 0,
   // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in) as
-  // played. It waits on 3781 (slot 0, a stand-in alone) for the server's credit and sets it
-  // aside at its turn-in, whose receivers (Creature2 12959 and 16622) have no spawn row in
-  // this world data. It still sets aside 3673, a checklist whose group lists no creature, and
-  // 3486, whose slot 1 is a type 32 objective no creature links. Each
-  // Dominion row sets aside the turn-in of 5868, whose receivers (Creature2 26072, 26199,
-  // 26200 and 30240) have no spawn, naming the first of them, finishes the run instead of
-  // stopping there, and finishes at least 3 quests after the landing; its other asides are the
-  // turn-in of 5856, whose receiver (Creature2 26025) has no unit within sight of its spawn
-  // rows once the bot has finished 6780 (its prerequisite), and quest 8967, whose giver
-  // (Creature2 51101, "Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") has no
-  // unit within sight of its spawn rows. A quest the server
+  // played. It sets aside 3781 (slot 0, a stand-in alone) before it is accepted, since its
+  // receivers (Creature2 12959 and 16622) have no spawn row in this world data. It sets
+  // aside 3673, a checklist whose group lists no creature, and 3486, whose slot 1 is a type
+  // 32 objective no creature links. Each Dominion row sets aside quest 5868 before it is
+  // accepted, since its receivers (Creature2 26072, 26199, 26200 and 30240) have no spawn,
+  // naming all of them, finishes the run instead of stopping there, and finishes at least 3
+  // quests after the landing; its only other aside is quest 5867, whose slot 0 is a type 22
+  // objective the bot has no action for. Quest 8967 completes without being taken (Quest2
+  // flags bit 0) and Creature2 51101 ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian
+  // Bay - KLW") gives and receives it: the bot turns it in at once, and neither it nor 5856
+  // is set aside. A quest the server
   // stores as Accepted whose required objectives are all done, or that has none (Quest2 6142
   // has all six objective columns 0), is Achieved as the client reads it (`quest_view.state`,
   // `0x1405fbc40`), and the server's own turn-in check reads it so
@@ -560,23 +560,22 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
           as { row.key <> " sets aside quest 5868 once" }
         assert string.contains(aside.reason, "26072")
           as { row.key <> " names Creature2 26072: " <> aside.reason }
+        list.each([8967, 5856], fn(quest_id) {
+          assert sets_aside(quest_id) == []
+            as {
+              row.key <> " does not set aside quest " <> int.to_string(quest_id)
+            }
+        })
         list.each(row.set_aside, fn(other) {
           assert other.quest_id == 5868
-            || other.quest_id == 8967
-            && string.contains(
-              other.reason,
-              "no unit of Creature2 51101 stands",
-            )
-            || other.quest_id == 5856
-            && string.contains(
-              other.reason,
-              "no unit of Creature2 26025 stands",
-            )
+            || other.quest_id == 5867
+            && other.slot == Some(0)
+            && string.contains(other.reason, "type 22")
             as {
               row.key
               <> " sets aside quest "
               <> int.to_string(other.quest_id)
-              <> " for a reason other than a change the server never told or the giver of 8967 or the receiver of 5856 standing nowhere in sight: "
+              <> " for a reason other than 5868's receivers having no spawn or the type 22 slot 0 of 5867: "
               <> other.reason
             }
         })
@@ -599,7 +598,7 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
           && string.contains(past_the_stand_in.reason, "12959")
           as {
             row.key
-            <> " waits on the stand-in slot of 3781 and sets it aside at its turn-in, naming Creature2 12959: "
+            <> " sets aside 3781 before it is accepted, naming Creature2 12959: "
             <> past_the_stand_in.reason
           }
         let assert [type_32] = sets_aside(3486)

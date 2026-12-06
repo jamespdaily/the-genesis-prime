@@ -21,6 +21,9 @@
 ////   first row: the statement takes one change for each currency. No real quest has two such
 ////   rows; this is the server's marked choice.
 //// - A currency whose amount adds up to 0 gives no change.
+//// - The change of a rotation essence reward (`rotation_essence_reward`) joins these by the same
+////   rule (`joined`): a currency in both is one change of the sum. No real quest has both a
+////   type 7 and a type 10 row; this is the server's marked choice.
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_reward_sum
@@ -56,17 +59,35 @@ pub fn rewarded(
         ))
       },
     )
+  Rewarded(changes: changes_of(sums:), left_out:)
+}
+
+/// The changes of amounts by currency, each a `#(AccountCurrencyType id, amount)`: one change
+/// for each currency whose amount is not 0.
+pub fn changes_of(
+  sums sums: List(#(Int, Int)),
+) -> List(store.AccountCurrencyChange) {
+  list.filter_map(sums, fn(sum) {
+    case sum.1 {
+      0 -> Error(Nil)
+      amount ->
+        Ok(store.AccountCurrencyChange(account_currency_type_id: sum.0, amount:))
+    }
+  })
+}
+
+/// The changes of `rewarded` with the essence changes `essence` joined: a currency in both
+/// has one change of the sum, at the place of its first change, and a change of 0 is dropped.
+pub fn joined(
+  rewarded rewarded: Rewarded,
+  essence essence: List(store.AccountCurrencyChange),
+) -> Rewarded {
+  let sums =
+    list.map(list.append(rewarded.changes, essence), fn(change) {
+      #(change.account_currency_type_id, change.amount)
+    })
   Rewarded(
-    changes: list.filter_map(sums, fn(sum) {
-      case sum.1 {
-        0 -> Error(Nil)
-        amount ->
-          Ok(store.AccountCurrencyChange(
-            account_currency_type_id: sum.0,
-            amount:,
-          ))
-      }
-    }),
-    left_out:,
+    ..rewarded,
+    changes: changes_of(sums: quest_reward_sum.by_object(sums)),
   )
 }

@@ -10,8 +10,10 @@
 //// - `Prerequisite.prerequisiteTypeId.143` (0x14049ef70): the world difficulty against the
 ////   value: comparison 1 equal, 2 different, any other fails; the rows hold (1, 0) Normal
 ////   and (1, 1) Veteran.
-//// - The client's Prerequisite table, whose every condition of the nine types of this
-////   step is decided for a caster.
+//// - `Prerequisite.prerequisiteTypeId.27`, `.30`, `.76`, `.142`, `.167` and `.295`: decided
+////   without state (the stub slot 0x140001ba0 fails the five; 295 answers comparison 2).
+//// - The client's Prerequisite table, whose every condition of the types the last test
+////   lists is decided for a caster.
 
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
@@ -127,7 +129,23 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let types = [13, 14, 38, 47, 118, 130, 143, 214, 246]
+  let types = [
+    13,
+    14,
+    27,
+    30,
+    38,
+    47,
+    76,
+    118,
+    130,
+    142,
+    143,
+    167,
+    214,
+    246,
+    295,
+  ]
   let conditions =
     prerequisite_table.all(tables)
     |> list.flat_map(fn(row) {

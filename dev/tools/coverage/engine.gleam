@@ -251,7 +251,8 @@ const kill_set_gap =
 /// rewards (`0x140551ac0`). Items (type 1), reputation (type 2) and money (type 3, every
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in). The turn-in saves an account currency (type 7,
-/// every currency the AccountCurrencyType table has a row for) and does not tell the client.
+/// every currency the AccountCurrencyType table has a row for) and does not tell the client, and
+/// a rotation essence (type 10) as the amount of the day's one essence of the server's pick.
 fn quest_rewards() -> EngineDeclaration {
   let reward_type = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
@@ -268,11 +269,15 @@ fn quest_rewards() -> EngineDeclaration {
         })
       },
     ),
-    handled: Listed(ids: [1, 2, 3, 7]),
+    handled: Listed(ids: [1, 2, 3, 7, 10]),
     partial: [
       reward_type(
         7,
         "an account currency reward is saved and the client is not told (no 0x967 or 0x966)",
+      ),
+      reward_type(
+        10,
+        "the pick of the essence is the server's guess; worldDifficultyFlags is ignored; the reward window lists no essence until the server tells the client its rotation",
       ),
     ],
     unread_rows: no_unread_rows,
@@ -280,7 +285,6 @@ fn quest_rewards() -> EngineDeclaration {
     missing: [
       reward_type(4, "a tradeskill experience reward is not given"),
       reward_type(5, "a new tradeskill is not given"),
-      reward_type(10, "a rotation essence reward is not given"),
     ],
     starting_abilities: None,
   )

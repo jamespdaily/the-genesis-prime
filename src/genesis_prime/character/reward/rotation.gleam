@@ -28,3 +28,16 @@ pub fn at(rotation rotation: Rotation, turn turn: Int) -> Int {
     }
   })
 }
+
+/// The seconds of a day, the step of a daily pick: the reset comes once a day.
+const seconds_in_a_day = 86_400
+
+/// The id the day of a reset picks, `reset_time` in Unix seconds (0 before the server has told
+/// the reset): `at` the day number. The Good contracts and the rotation essence both pick by
+/// it, so the two rotate together.
+pub fn of_reset(
+  rotation rotation: Rotation,
+  reset_time reset_time: Int,
+) -> Int {
+  at(rotation:, turn: reset_time / seconds_in_a_day)
+}
