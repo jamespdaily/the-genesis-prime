@@ -979,6 +979,10 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
   }
 }
 
+/// Quest2 flags bit 0: the quest completes without being taken (`0x140553030` offers its
+/// turn-in from no log entry when `CanAcceptQuest` passes).
+const auto_complete_flag = 1
+
 /// The action that takes the quest of this row. A quest that completes without being taken
 /// (Quest2 flags bit 0) is turned in at its receivers without reading its slots, since
 /// accepting it would hide its own receiver (`0x140553030`); with no creature receiver it is a
@@ -997,7 +1001,7 @@ pub fn taking(
     Some(_) | None -> True
   }
   case
-    quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag),
+    quest_row.has_flag(flags: row.flags, flag: auto_complete_flag),
     receivers
   {
     True, [] -> Stop(NoReceiver(quest_id: row.id))
