@@ -8,7 +8,9 @@
 # stop   takes the updater's lock (update.sh's, lib.sh `take_lock`) for the whole stop, so
 #        an update run that began before the hold cannot start the database again or replace
 #        the server meanwhile, and refuses when another update run or another stop holds
-#        it, before it writes anything. It then writes the hold, so update.sh, which starts
+#        it, before it writes anything. (Run by control.sh, which holds the lock for it, it
+#        finds the lock lent to it, lib.sh `lock_lent`, and leaves it for control.sh to
+#        release.) It then writes the hold, so update.sh, which starts
 #        a stopped database within two minutes unless the service is held, leaves it stopped
 #        from then on. It refuses unless no live session holds the live lock (a live run
 #        keeps a server of its own on a database in this container) and the server
@@ -71,7 +73,7 @@ stop_database() {
   local server database code=0
   mkdir -p "$state"
   take_lock || refuse "an update or another stop runs (process $(update_lock_owner)); nothing was stopped"
-  trap 'rm -rf "$update_lock"' EXIT
+  lock_lent || trap 'rm -rf "$update_lock"' EXIT
   if [ -e "$state/held" ]; then had_hold=1; fi
   hold_service
   if live_lock_held; then refuse_stop "a live session holds $home/live.lock"; fi

@@ -605,6 +605,7 @@ pub fn caster() -> Caster {
       world_difficulty: 0,
       in_duel: False,
       healthy_gaming_state: 0,
+      tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
     ),
     bind_held: True,
   )

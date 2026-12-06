@@ -213,9 +213,7 @@ pub fn plant_container(
 
 /// Every call the fake tools recorded, in order, as `TOOL ARGUMENTS`.
 pub fn calls(scene: Scene) -> List(String) {
-  result.unwrap(simplifile.read(scene.fakes <> "/calls"), "")
-  |> string.split("\n")
-  |> list.filter(fn(line) { line != "" })
+  lines_of(scene, "calls")
 }
 
 /// The shell the scripts run in: `/bin/bash` (3.2 on a Mac, which launchd
@@ -417,6 +415,22 @@ pub fn report(ran ran: Ran) -> Dict(String, String) {
 @external(erlang, "play_service_support_ffi", "os_pid")
 pub fn os_pid() -> Int
 
+/// The process id that is the parent of every script the tests run: the VM starts a command
+/// through a helper process of its own, so it is not `os_pid`. A shell started the same way
+/// reports it.
+pub fn caller_pid() -> Int {
+  let assert Ok(output) =
+    shellout.command(
+      run: "/bin/sh",
+      with: ["-c", "echo $PPID"],
+      in: ".",
+      opt: [],
+    )
+    as "the shell ran"
+  let assert Ok(pid) = int.parse(string.trim(output))
+  pid
+}
+
 /// The host's clock in whole seconds since 1970, as `date +%s` reads it.
 @external(erlang, "play_service_support_ffi", "epoch_seconds")
 pub fn epoch_seconds() -> Int
@@ -607,12 +621,46 @@ fn calls_with_flag(
   file file: String,
   word word: String,
 ) -> List(#(String, Bool)) {
-  let flags =
-    result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
-    |> string.split("\n")
-    |> list.filter(fn(line) { line != "" })
-    |> list.map(fn(line) { line == word })
+  let flags = list.map(lines_of(scene, file), fn(line) { line == word })
   list.zip(calls(scene), flags)
+}
+
+/// Every call the fake tools recorded, in order, with the process id the updater's lock's
+/// owner file held when the call was made (`none` when it held none).
+pub fn calls_with_update_lock_owner(scene: Scene) -> List(#(String, String)) {
+  list.zip(calls(scene), lines_of(scene, "owners"))
+}
+
+/// The lines of a file the fake tool writes one line to for each call, so line n answers
+/// call n.
+fn lines_of(scene: Scene, file: String) -> List(String) {
+  result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
+  |> string.split("\n")
+  |> list.filter(fn(line) { line != "" })
+}
+
+/// Plants a `mkdir` that writes the hold when it is asked to make the update lock's
+/// folder, then makes it: a `stop.sh --hold` that ran after a check of the hold and
+/// before the lock was taken.
+pub fn plant_hold_when_the_lock_is_made(scene: Scene) -> Nil {
+  write_executable(
+    scene.fakes <> "/mkdir",
+    "#!/bin/bash\ncase \"${*: -1}\" in\n  */update.lock)\n    /bin/mkdir -p \"$GENESIS_HOME/play-service\"\n    : >\"$GENESIS_HOME/play-service/held\"\n    ;;\nesac\nexec /bin/mkdir \"$@\"\n",
+  )
+}
+
+/// Writes `text` to `path`, making its folder, as an executable.
+pub fn write_executable(path: String, text: String) -> Nil {
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(filepath.directory_name(path))
+  let assert Ok(Nil) = simplifile.write(path, text)
+  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+  Nil
+}
+
+/// Whether the updater's lock folder stands.
+pub fn update_lock_stands(scene: Scene) -> Bool {
+  simplifile.is_directory(update_lock_path(scene)) == Ok(True)
 }
 
 /// Plants the three values `load_environment` requires, as env.sh sets them.
@@ -624,16 +672,17 @@ pub fn plant_environment(scene: Scene) -> Nil {
   )
 }
 
+/// The last line of a run's output that is not empty, `""` when it printed none.
+pub fn last_line(ran ran: Ran) -> String {
+  let lines = list.filter(string.split(ran.output, "\n"), fn(l) { l != "" })
+  result.unwrap(list.last(lines), "")
+}
+
 /// The status a `run_library` run ended with, from its last line.
 pub fn returned(ran ran: Ran) -> Result(Int, Nil) {
-  let lines = list.filter(string.split(ran.output, "\n"), fn(l) { l != "" })
-  case list.last(lines) {
-    Ok(line) ->
-      case string.split_once(line, "returned ") {
-        Ok(#("", number)) -> int.parse(number)
-        _ -> Error(Nil)
-      }
-    Error(Nil) -> Error(Nil)
+  case string.split_once(last_line(ran), "returned ") {
+    Ok(#("", number)) -> int.parse(number)
+    _ -> Error(Nil)
   }
 }
 

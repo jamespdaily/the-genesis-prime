@@ -8,8 +8,9 @@
 ////   prefix the document was opened at.
 //// - A view names colours and fonts only by the roles `palette.css` defines.
 //// - The page follows the system's light or dark setting. The button at the
-////   right of the title bar switches it, and `theme_script` keeps the choice
-////   in the browser's storage.
+////   right of the title bar's first row switches it, and `theme_script` keeps
+////   the choice in the browser's storage. The page links come last in the bar,
+////   so that they wrap to a row of their own.
 
 import gleam/list
 import gleam/string
@@ -114,7 +115,11 @@ pub fn document(pages pages: List(Page), current current: Page) -> String {
       html.div([attribute.class("console")], [
         html.header([attribute.class("bar")], [
           html.span([attribute.class("brand")], [html.text("Genesis Prime")]),
-          navigation(pages:, current:),
+          html.span(
+            [attribute.class("divider"), attribute.aria_hidden(True)],
+            [],
+          ),
+          html.span([attribute.class("subtitle")], [html.text("dashboard")]),
           html.button(
             [
               attribute.type_("button"),
@@ -123,6 +128,7 @@ pub fn document(pages pages: List(Page), current current: Page) -> String {
             ],
             [html.text("Light / dark")],
           ),
+          navigation(pages:, current:),
         ]),
         html.main([attribute.class("page")], [
           server_component.element(
