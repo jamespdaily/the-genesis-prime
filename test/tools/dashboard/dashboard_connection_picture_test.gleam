@@ -45,7 +45,12 @@ fn server_in(
   state: host_reading.ContainerState,
 ) -> host_reading.Section(host_reading.Server) {
   Fresh(
-    Server(state:, revision: Some("9d2015a0"), address: Some("192.168.1.5")),
+    Server(
+      state:,
+      revision: Some("9d2015a0"),
+      address: Some("192.168.1.5"),
+      ready: state == host_reading.ContainerRunning,
+    ),
     10_000,
   )
 }
@@ -144,6 +149,7 @@ pub fn the_picture_names_each_part_and_link_by_class_dash_and_words_test() -> Ni
             state: host_reading.ContainerRunning,
             revision: None,
             address: None,
+            ready: True,
           ),
           10_000,
         ),

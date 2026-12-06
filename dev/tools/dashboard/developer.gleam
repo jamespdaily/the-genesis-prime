@@ -14,6 +14,9 @@
 //// - A fact last read some time ago is shown with its last value, dimmed,
 ////   with its age and why it is stale; a fact never read says why.
 //// - A reason or a line that came from a script is text, never markup.
+//// - The Server fact says "starting" (warn) while its container runs and the server has not
+////   said its ready line, which takes 93 to 339 s (measured); a ready line the script could
+////   not read gives no reading, never "starting" or "running" by guess.
 //// - The Health card is measurements only, so every value is in the measurement
 ////   role; a measurement the report has no value for (the first report's busy
 ////   share, a report with no log counts) is idle. Units and the largest whole
@@ -159,7 +162,11 @@ fn play_service(reading: Reading) -> List(Element(Message)) {
           ],
           option.to_result(_, Nil),
         )
-      let shown = fact_view.container(server.state)
+      let shown = case server.state, server.ready {
+        host_reading.ContainerRunning, False ->
+          Shown("starting", RoleWarn, None)
+        state, _ -> fact_view.container(state)
+      }
       Shown(..shown, detail: case labels {
         [] -> None
         labels -> Some(string.join(labels, ", "))
