@@ -684,19 +684,26 @@ const deadline_reason = "the state script did not finish in 15 s"
 
 /// One step of a health row: the clock (`at`, the dashboard's own monotonic
 /// time and the only time that is an input), what the poller's read gave, the
-/// health section after it, and the machine section after it when the row
-/// looks at that too.
+/// health section after it, and the machine section and the sequence numbers
+/// of the history's samples (oldest first) after it when the row looks at
+/// those too.
 type Step {
   Step(
     at: Int,
     outcome: Outcome,
     health: Section(Health),
     machine: Option(Section(host_reading.Machine)),
+    ring: Option(List(Int)),
   )
 }
 
 fn step(at: Int, outcome: Outcome, health: Section(Health)) -> Step {
-  Step(at:, outcome:, health:, machine: None)
+  Step(at:, outcome:, health:, machine: None, ring: None)
+}
+
+/// The step, and the sequence numbers the history holds after it.
+fn ringed(step: Step, seqs: List(Int)) -> Step {
+  Step(..step, ring: Some(seqs))
 }
 
 type HealthRow {
@@ -864,12 +871,14 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
         outcome: Waiting,
         health: fresh(first, 0),
         machine: Some(Stale(MachineUp, host_reading.NoNewReading, 0)),
+        ring: None,
       ),
       Step(
         at: 15_000,
         outcome: Waiting,
         health: stale(first, 0),
         machine: Some(Stale(MachineUp, host_reading.NoNewReading, 0)),
+        ring: None,
       ),
     ]),
     // A failed run of the whole script is the same failure for every card.
@@ -932,6 +941,33 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
       step(0, gives(first), fresh(first, 0)),
       step(4000, gives_in(newer, first), Fresh(in_newer(first), 4000)),
     ]),
+    // The history: a changed report is added once, an unchanged one is not, a
+    // read that fails or is still running leaves it as it was, a report older
+    // than the newest of its folder is a change of the section and no sample,
+    // and the same report from a newer folder is a sample of its own.
+    HealthRow("the history holds each changed report once", [
+      ringed(step(0, gives(first), fresh(first, 0)), [1]),
+      ringed(step(2000, gives(first), fresh(first, 0)), [1]),
+      ringed(step(4000, empty_file(), fresh(first, 0)), [1]),
+      ringed(step(6000, gives(second), fresh(second, 6000)), [1, 2]),
+      ringed(step(8000, exited_one(), failed(second, exited_one_reason, 6000)), [
+        1,
+        2,
+      ]),
+      Step(
+        at: 9000,
+        outcome: Waiting,
+        health: failed(second, exited_one_reason, 6000),
+        machine: None,
+        ring: Some([1, 2]),
+      ),
+      ringed(step(10_000, gives(second), fresh(second, 6000)), [1, 2]),
+      ringed(step(12_000, gives(first), fresh(first, 12_000)), [1, 2]),
+      ringed(
+        step(14_000, gives_in(newer, first), Fresh(in_newer(first), 14_000)),
+        [1, 2, 1],
+      ),
+    ]),
   ]
   list.each(rows, fn(row) {
     // Fold the steps through the real path: the text of the script's run, parsed
@@ -951,6 +987,13 @@ pub fn a_health_report_goes_stale_only_when_it_stops_changing_and_an_invalid_rea
         Some(machine) -> {
           assert current.machine == machine
             as { row.name <> ": machine at " <> int.to_string(step.at) }
+        }
+        None -> Nil
+      }
+      case step.ring {
+        Some(seqs) -> {
+          assert support.seqs(current.history) == seqs
+            as { row.name <> ": history at " <> int.to_string(step.at) }
         }
         None -> Nil
       }

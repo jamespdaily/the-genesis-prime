@@ -10,9 +10,10 @@ import gleam/http/response
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
+import tools/dashboard
 import tools/dashboard/access
 import tools/dashboard/ground_zones.{Zone, ZoneWorld}
-import tools/dashboard/page as dashboard_page
+import tools/dashboard/page.{DeveloperKey, LogsKey, MapKey, OverviewKey} as dashboard_page
 import tools/dashboard/web
 import tools/dashboard_support
 import tools/owned_test
@@ -171,4 +172,28 @@ pub fn a_ground_path_that_is_not_in_the_zone_list_is_not_found_test() -> Nil {
 fn result_text(body: BitArray) -> String {
   let assert Ok(text) = bit_array.to_string(body)
   text
+}
+
+pub fn every_page_has_its_own_path_and_websocket_path_and_the_tabs_are_in_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let pages = dashboard.pages()
+  // The tabs in order, each with its key, title and path.
+  assert list.map(pages, fn(page) { #(page.key, page.title, page.path) })
+    == [
+      #(OverviewKey, "Overview", "/"),
+      #(LogsKey, "Logs", "/logs"),
+      #(MapKey, "Map", "/map"),
+      #(DeveloperKey, "Developer", "/developer"),
+    ]
+  // The websocket path of each page follows from its path.
+  assert list.map(pages, dashboard_page.runtime_path)
+    == ["/ws", "/logs-ws", "/map-ws", "/developer-ws"]
+  // No two pages share a path, and no page's websocket path is another's page.
+  let every_path =
+    list.append(
+      list.map(pages, fn(page) { page.path }),
+      list.map(pages, dashboard_page.runtime_path),
+    )
+  assert list.length(list.unique(every_path)) == list.length(every_path)
+    as "no two pages or websockets share a path"
 }
