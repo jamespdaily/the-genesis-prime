@@ -1,8 +1,44 @@
 //// What the Controls page may do and when: the rule of its commander. Pure: a
 //// state and an input in, a new state and the effects to carry out out.
+////
+//// ```
+//// tab ──Ask(token, action, reading, now)──►┐
+//// tab ──Confirm(token, now)───────────────►│ rule(state, input)
+//// tab ──Cancel────────────────────────────►│   -> state, effects
+//// timer ──OfferExpired(id) / Overdue(id)──►│
+//// worker ──Finished / NotStarted / WorkerDown(id)─►┘
+////
+//// Idle ──Ask ok──► Offered ──Confirm in its life──► Running ──result──► Idle
+////   ▲                 │ Cancel, a new Ask, its timer, a late Confirm        │
+////   └─────────────────┘◄────────────────────────────────────────────────────┘
+//// ```
+////
+//// - An ask is checked against the reading it names (`check`): the reading's
+////   age is `now` less the time each fact was read, never its `Fresh` or `Stale`
+////   label, which only says how the last read went.
+//// - One offer or one command stands at a time. An offer belongs to one tab and
+////   one token; a confirm is accepted only from that tab with that token, after
+////   `minimum_delay_ms` and before `offer_life_ms`, judged at the confirm's own
+////   time and not by a timer's message.
+//// - An id is given to each offer and each command, never twice. A message for
+////   an id that is not the standing one changes nothing.
+//// - The overdue notice only changes what the page says. Nothing ends a command
+////   but its own result: `control.sh` is never signalled (see `script`).
 
-import gleam/option.{type Option}
-import tools/dashboard/host_reading.{type Reading}
+import gleam/bit_array
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
+import tools/dashboard/host_reading.{
+  type Reading, type Section, ContainerCreated, ContainerExited,
+  ContainerMissing as MissingContainer, ContainerRunning, ContainerStopping,
+  Fresh, LiveLockFree, MachineDown, Never, Stale, UpdateLockFree, UpdateLockGone,
+  UpdateLockOwnerless, UpdateLockRun,
+}
+import tools/dashboard/redaction
 
 /// What an action is done to.
 pub type Target {
@@ -41,6 +77,7 @@ pub type Fact {
   MachineFact
   ServerFact
   DatabaseFact
+  ConnectionsFact
   UpdaterFact
   LiveLockFact
 }
@@ -107,7 +144,8 @@ pub type Phase(tab) {
   Running(command: Command)
 }
 
-/// The commander's state.
+/// The commander's state: the id the next offer or command takes, what it is
+/// doing and the command that ended last.
 pub type State(tab) {
   State(next_id: Int, phase: Phase(tab), last: Option(Ended))
 }
@@ -152,60 +190,527 @@ pub type Standing {
   Standing(held: Held, last: Option(Ended))
 }
 
-/// How long an offer stands.
+/// How long an offer stands. A guess: long enough to read a plan, short enough
+/// that a forgotten page does not hold a stop for long.
 pub const offer_life_ms = 30_000
 
-/// How soon after an ask a confirm is taken.
+/// How soon after an ask a confirm is taken. A guess: it only guards a double
+/// click; the token and the tab are the safety.
 pub const minimum_delay_ms = 700
+
+/// How long a stop of the server may take before it is called overdue. A guess:
+/// `stop.sh` waits up to 60 s for the container to stop and then up to 30 s
+/// for the ports to be free, 90 s in all, and the age adds 30 s.
+const stop_server_ms = 120_000
+
+/// How long a stop of the database may take before it is called overdue. A
+/// guess: `database.sh stop` gives the database 60 s to stop (its own guess)
+/// and the age adds 30 s.
+const stop_database_ms = 90_000
+
+/// How long a start of the database may take before it is called overdue. A
+/// guess: `database.sh start` asks Postgres up to 120 times a second apart
+/// (`GENESIS_PLAY_POSTGRES_ATTEMPTS` in `lib.sh`), and the age adds 30 s.
+const start_database_ms = 150_000
+
+/// How long a start of the server may take before it is called overdue. A
+/// guess, the same as the database's: `start.sh` waits for Postgres first.
+const start_server_ms = 150_000
 
 /// The commander at rest.
 pub fn new() -> State(tab) {
-  panic as "control.new is not built"
+  State(next_id: 1, phase: Idle, last: None)
 }
+
+// WORDS -----------------------------------------------------------------------
 
 /// The action's word for `control.sh`.
-pub fn script_action(action _action: Action) -> String {
-  panic as "control.script_action is not built"
+pub fn script_action(action action: Action) -> String {
+  target_word(action.target) <> "-" <> verb_word(action.verb)
 }
 
-/// The plan's steps in words.
-pub fn plan_text(plan _plan: Plan) -> String {
-  panic as "control.plan_text is not built"
+fn target_word(target: Target) -> String {
+  case target {
+    PlayServer -> "server"
+    PlayDatabase -> "database"
+  }
 }
 
-/// How long a plan may take before it is called overdue.
-pub fn overdue_after_ms(plan _plan: Plan) -> Int {
-  panic as "control.overdue_after_ms is not built"
+fn verb_word(verb: Verb) -> String {
+  case verb {
+    Stop -> "stop"
+    Start -> "start"
+    Restart -> "restart"
+  }
 }
+
+/// The action in words, as the page says it: `restart the server`.
+pub fn action_text(action action: Action) -> String {
+  verb_word(action.verb) <> " the " <> target_word(action.target)
+}
+
+fn step_text(step: Step) -> String {
+  case step {
+    StopServer -> "stop the server"
+    StopDatabase -> "stop the database"
+    StartDatabase -> "start the database"
+    StartServer -> "start the server"
+  }
+}
+
+/// The plan's steps in words, numbered in the order they run.
+pub fn plan_text(plan plan: Plan) -> String {
+  list.index_map(plan.steps, fn(step, index) {
+    int.to_string(index + 1) <> " " <> step_text(step)
+  })
+  |> string.join(", ")
+}
+
+/// How long a plan may take before it is called overdue: the sum of its steps'
+/// ages.
+pub fn overdue_after_ms(plan plan: Plan) -> Int {
+  list.fold(plan.steps, 0, fn(total, step) {
+    total
+    + case step {
+      StopServer -> stop_server_ms
+      StopDatabase -> stop_database_ms
+      StartDatabase -> start_database_ms
+      StartServer -> start_server_ms
+    }
+  })
+}
+
+fn fact_text(fact: Fact) -> String {
+  case fact {
+    MachineFact -> "Podman machine"
+    ServerFact -> "play server"
+    DatabaseFact -> "play database"
+    ConnectionsFact -> "game connections"
+    UpdaterFact -> "updater"
+    LiveLockFact -> "live lock"
+  }
+}
+
+fn name_text(target: Target) -> String {
+  case target {
+    PlayServer -> "play server"
+    PlayDatabase -> "play database"
+  }
+}
+
+/// A refusal in a sentence, in plain text (the page makes the markup safe).
+pub fn describe_refusal(refusal refusal: Refusal) -> String {
+  case refusal {
+    NoReading -> "The host has not been read yet, so no action is offered."
+    FactNotRead(fact:, reason:) ->
+      "The "
+      <> fact_text(fact)
+      <> " was not read ("
+      <> reason
+      <> "), so no action is offered."
+    FactTooOld(fact:, age_ms:) ->
+      "The "
+      <> fact_text(fact)
+      <> " was read "
+      <> int.to_string(age_ms / 1000)
+      <> " s ago, which is too old to act on."
+    MachineIsDown ->
+      "The Podman machine is down, so nothing can be stopped or started."
+    UpdateRuns(pid:) ->
+      "An update runs now (process "
+      <> int.to_string(pid)
+      <> "); wait until it ends."
+    UpdateLockBeingTaken ->
+      "The update lock is being taken by an update or another command; try again in a moment."
+    LiveLockHeld -> "A live sitting holds the live lock; wait until it ends."
+    ContainerChanging(target:, change: Starting) ->
+      "The " <> name_text(target) <> " is starting; wait until it is ready."
+    ContainerChanging(target:, change: Stopping) ->
+      "The " <> name_text(target) <> " is stopping; wait until it has stopped."
+    ContainerMissing(target:) ->
+      "There is no container of the " <> name_text(target) <> " on this host."
+    AlreadyRunning(target:) ->
+      "The " <> name_text(target) <> " is already running."
+    AlreadyStopped(target:) ->
+      "The " <> name_text(target) <> " is already stopped."
+    Busy -> "Another offer or command stands; wait until it ends."
+    NoOffer -> "No offer stands for that confirm; ask again."
+    OfferTooOld -> "The offer is too old; ask again."
+    TooSoon -> "That confirm came too soon after the ask; click it again."
+  }
+}
+
+/// A command's end in a sentence, in plain text.
+pub fn describe_ended(ended ended: Ended) -> String {
+  let action = action_text(ended.action)
+  case ended.outcome {
+    Done -> action <> ": done"
+    Refused(reason:) ->
+      action <> ": refused, nothing was done, try again: " <> reason
+    Failed(status:, line:) ->
+      case line {
+        "" -> action <> ": failed with status " <> int.to_string(status)
+        _ ->
+          action
+          <> ": failed with status "
+          <> int.to_string(status)
+          <> ": "
+          <> line
+      }
+    NotRun(reason:) -> action <> ": not run: " <> reason
+    Lost -> action <> ": lost; the host may still be running it"
+  }
+}
+
+/// The last line of a script's output that holds text: what the page shows of
+/// a result. The empty line when there is none.
+pub fn last_line(output output: BitArray) -> String {
+  case bit_array.to_string(output) {
+    Error(Nil) -> "the output is not text"
+    Ok(text) ->
+      string.split(text, "\n")
+      |> list.map(string.trim)
+      |> list.filter(fn(line) { line != "" })
+      |> list.last
+      |> result.unwrap("")
+  }
+}
+
+// THE CHECK -------------------------------------------------------------------
 
 /// Whether the action may be offered on this reading at `now`, and its plan.
+/// The reading is taken only while each fact it reads is younger than
+/// `host_reading.stale_after_ms`.
 pub fn check(
-  reading _reading: Option(Reading),
-  now _now: Int,
-  action _action: Action,
+  reading reading: Option(Reading),
+  now now: Int,
+  action action: Action,
 ) -> Result(Plan, Refusal) {
-  panic as "control.check is not built"
+  use reading <- result.try(option.to_result(reading, NoReading))
+  use machine <- result.try(read_fact(reading.machine, MachineFact, now))
+  use <- bool.guard(machine == MachineDown, Error(MachineIsDown))
+  use updater <- result.try(read_fact(reading.updater, UpdaterFact, now))
+  use _ <- result.try(update_lock_is_free(updater.lock))
+  use live_lock <- result.try(read_fact(reading.live_lock, LiveLockFact, now))
+  use <- bool.guard(live_lock != LiveLockFree, Error(LiveLockHeld))
+  use steps <- result.map(steps_of(reading, now, action))
+  let players =
+    read_fact(reading.connections, ConnectionsFact, now)
+    |> option.from_result
+  Plan(action:, steps:, players:)
 }
 
-/// A refusal in a sentence.
-pub fn describe_refusal(refusal _refusal: Refusal) -> String {
-  panic as "control.describe_refusal is not built"
+/// The fact's value, when it was read less than the stale age before `now`.
+fn read_fact(section: Section(a), fact: Fact, now: Int) -> Result(a, Refusal) {
+  case section {
+    Never(reason:) -> Error(FactNotRead(fact:, reason:))
+    Fresh(value:, read_ms:) | Stale(value:, read_ms:, ..) -> {
+      let age_ms = now - read_ms
+      case age_ms >= host_reading.stale_after_ms {
+        True -> Error(FactTooOld(fact:, age_ms:))
+        False -> Ok(value)
+      }
+    }
+  }
 }
 
-/// A command's end in a sentence.
-pub fn describe_ended(ended _ended: Ended) -> String {
-  panic as "control.describe_ended is not built"
+fn update_lock_is_free(lock: host_reading.UpdateLock) -> Result(Nil, Refusal) {
+  case lock {
+    UpdateLockFree | UpdateLockGone(_) -> Ok(Nil)
+    UpdateLockRun(pid:) -> Error(UpdateRuns(pid))
+    UpdateLockOwnerless -> Error(UpdateLockBeingTaken)
+  }
 }
+
+/// What a container is doing, for the check. A container that runs but has not
+/// said its ready line counts as starting: the reading has no other starting
+/// state.
+type Unit {
+  Up
+  Down
+  Changing(Change)
+  Absent
+}
+
+fn unit_of(state: host_reading.ContainerState, ready: Bool) -> Unit {
+  case state, ready {
+    ContainerRunning, True -> Up
+    ContainerRunning, False -> Changing(Starting)
+    ContainerStopping, _ -> Changing(Stopping)
+    ContainerExited, _ | ContainerCreated, _ -> Down
+    MissingContainer, _ -> Absent
+  }
+}
+
+/// The steps of the action, or why there are none.
+fn steps_of(
+  reading: Reading,
+  now: Int,
+  action: Action,
+) -> Result(List(Step), Refusal) {
+  case action.target {
+    PlayServer -> {
+      use server <- result.try(read_fact(reading.server, ServerFact, now))
+      server_steps(action.verb, unit_of(server.state, server.ready))
+    }
+    PlayDatabase ->
+      case action.verb {
+        Start -> {
+          use database <- result.try(read_fact(
+            reading.database,
+            DatabaseFact,
+            now,
+          ))
+          database_start_steps(unit_of(database.state, database.ready))
+        }
+        Stop | Restart -> {
+          use server <- result.try(read_fact(reading.server, ServerFact, now))
+          use database <- result.try(read_fact(
+            reading.database,
+            DatabaseFact,
+            now,
+          ))
+          database_stop_steps(
+            action.verb,
+            unit_of(server.state, server.ready),
+            unit_of(database.state, database.ready),
+          )
+        }
+      }
+  }
+}
+
+fn server_steps(verb: Verb, server: Unit) -> Result(List(Step), Refusal) {
+  case verb, server {
+    _, Changing(change) -> Error(ContainerChanging(PlayServer, change))
+    _, Absent -> Error(ContainerMissing(PlayServer))
+    Stop, Up -> Ok([StopServer])
+    Restart, Up -> Ok([StopServer, StartServer])
+    Start, Down -> Ok([StartServer])
+    Start, Up -> Error(AlreadyRunning(PlayServer))
+    Stop, Down | Restart, Down -> Error(AlreadyStopped(PlayServer))
+  }
+}
+
+fn database_start_steps(database: Unit) -> Result(List(Step), Refusal) {
+  case database {
+    Down -> Ok([StartDatabase])
+    Up -> Error(AlreadyRunning(PlayDatabase))
+    Changing(change) -> Error(ContainerChanging(PlayDatabase, change))
+    Absent -> Error(ContainerMissing(PlayDatabase))
+  }
+}
+
+/// A stop or restart of the database stops the server first when it runs, and
+/// a restart starts it again. A server that is not there or is stopped is left
+/// as it is.
+fn database_stop_steps(
+  verb: Verb,
+  server: Unit,
+  database: Unit,
+) -> Result(List(Step), Refusal) {
+  use server_runs <- result.try(case server {
+    Up -> Ok(True)
+    Down | Absent -> Ok(False)
+    Changing(change) -> Error(ContainerChanging(PlayServer, change))
+  })
+  use _ <- result.try(case database {
+    Up -> Ok(Nil)
+    Down -> Error(AlreadyStopped(PlayDatabase))
+    Changing(change) -> Error(ContainerChanging(PlayDatabase, change))
+    Absent -> Error(ContainerMissing(PlayDatabase))
+  })
+  let stop_server = case server_runs {
+    True -> [StopServer]
+    False -> []
+  }
+  let start_server = case verb, server_runs {
+    Restart, True -> [StartServer]
+    _, _ -> []
+  }
+  let database_steps = case verb {
+    Restart -> [StopDatabase, StartDatabase]
+    Stop | Start -> [StopDatabase]
+  }
+  Ok(list.flatten([stop_server, database_steps, start_server]))
+}
+
+// THE RULE --------------------------------------------------------------------
 
 /// Decides what an input does.
 pub fn rule(
-  state _state: State(tab),
-  input _input: Input(tab),
+  state state: State(tab),
+  input input: Input(tab),
 ) -> #(State(tab), List(Effect(tab))) {
-  panic as "control.rule is not built"
+  case input {
+    Ask(tab:, token:, action:, reading:, now:) ->
+      ask(state, tab, token, action, reading, now)
+    Confirm(tab:, token:, now:) -> confirm(state, tab, token, now)
+    Cancel(tab:) -> cancel(state, tab)
+    OfferExpired(offer:) -> expire(state, offer)
+    Overdue(command:) -> overdue(state, command)
+    Finished(command:, status:, last_line:) ->
+      end_command(state, command, outcome_of(status, last_line))
+    NotStarted(command:, reason:) ->
+      end_command(state, command, NotRun(redaction.hide_passwords(reason)))
+    WorkerDown(command:) -> end_command(state, command, Lost)
+  }
+}
+
+/// A status of `control.sh` as an outcome: 0 is done, 3 is its refusal (nothing
+/// was done), anything else a failure. A line of a script passes the mask for
+/// passwords before it is held.
+fn outcome_of(status: Int, last_line: String) -> Outcome {
+  case status {
+    0 -> Done
+    3 -> Refused(redaction.hide_passwords(last_line))
+    _ -> Failed(status, redaction.hide_passwords(last_line))
+  }
+}
+
+fn ask(
+  state: State(tab),
+  tab: tab,
+  token: String,
+  action: Action,
+  reading: Option(Reading),
+  now: Int,
+) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Running(_) -> #(state, [Refuse(tab, Busy)])
+    Offered(offer) if offer.tab != tab -> #(state, [Refuse(tab, Busy)])
+    // The tab's own offer is dropped by its new ask, offered again or not.
+    Offered(_) ->
+      offer(State(..state, phase: Idle), True, tab, token, action, reading, now)
+    Idle -> offer(state, False, tab, token, action, reading, now)
+  }
+}
+
+fn offer(
+  state: State(tab),
+  dropped: Bool,
+  tab: tab,
+  token: String,
+  action: Action,
+  reading: Option(Reading),
+  now: Int,
+) -> #(State(tab), List(Effect(tab))) {
+  case check(reading, now, action) {
+    Ok(plan) -> {
+      let id = state.next_id
+      let offer = Offer(id:, tab:, token:, plan:, asked_ms: now)
+      #(State(..state, next_id: id + 1, phase: Offered(offer)), [
+        ExpireOffer(offer: id, after_ms: offer_life_ms),
+        Publish,
+      ])
+    }
+    Error(refusal) ->
+      case dropped {
+        True -> #(state, [Refuse(tab, refusal), Publish])
+        False -> #(state, [Refuse(tab, refusal)])
+      }
+  }
+}
+
+fn confirm(
+  state: State(tab),
+  tab: tab,
+  token: String,
+  now: Int,
+) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Offered(offer) if offer.tab == tab && offer.token == token -> {
+      let age_ms = now - offer.asked_ms
+      case age_ms < minimum_delay_ms, age_ms >= offer_life_ms {
+        True, _ -> #(state, [Refuse(tab, TooSoon)])
+        False, True -> #(State(..state, phase: Idle), [
+          Refuse(tab, OfferTooOld),
+          Publish,
+        ])
+        False, False -> start_command(state, offer, now)
+      }
+    }
+    _ -> #(state, [Refuse(tab, NoOffer)])
+  }
+}
+
+/// The offer is consumed in the same step that starts its command, under an id
+/// of its own.
+fn start_command(
+  state: State(tab),
+  offer: Offer(tab),
+  now: Int,
+) -> #(State(tab), List(Effect(tab))) {
+  let id = state.next_id
+  let action = offer.plan.action
+  let after_ms = overdue_after_ms(offer.plan)
+  let command =
+    Command(
+      id:,
+      action:,
+      started_ms: now,
+      overdue_after_ms: after_ms,
+      overdue: False,
+    )
+  #(State(..state, next_id: id + 1, phase: Running(command)), [
+    Run(command: id, action:),
+    WatchOverdue(command: id, after_ms:),
+    Publish,
+  ])
+}
+
+fn cancel(state: State(tab), tab: tab) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Offered(offer) if offer.tab == tab -> #(State(..state, phase: Idle), [
+      Publish,
+    ])
+    _ -> #(state, [])
+  }
+}
+
+/// A timer's message drops the offer it was set for, and no other.
+fn expire(state: State(tab), id: Int) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Offered(offer) if offer.id == id -> #(State(..state, phase: Idle), [
+      Publish,
+    ])
+    _ -> #(state, [])
+  }
+}
+
+/// The overdue notice changes what the page says, once, and nothing else.
+fn overdue(state: State(tab), id: Int) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Running(command) if command.id == id && !command.overdue -> #(
+      State(..state, phase: Running(Command(..command, overdue: True))),
+      [Publish],
+    )
+    _ -> #(state, [])
+  }
+}
+
+fn end_command(
+  state: State(tab),
+  id: Int,
+  outcome: Outcome,
+) -> #(State(tab), List(Effect(tab))) {
+  case state.phase {
+    Running(command) if command.id == id -> #(
+      State(..state, phase: Idle, last: Some(Ended(command.action, outcome))),
+      [Publish],
+    )
+    _ -> #(state, [])
+  }
 }
 
 /// What `tab` is shown of the state.
-pub fn standing(state _state: State(tab), tab _tab: tab) -> Standing {
-  panic as "control.standing is not built"
+pub fn standing(state state: State(tab), tab tab: tab) -> Standing {
+  let held = case state.phase {
+    Idle -> Free
+    Offered(offer) if offer.tab == tab -> YourOffer(offer.token, offer.plan)
+    Offered(_) -> AnotherOffer
+    Running(command) ->
+      Underway(command.action, command.overdue_after_ms, command.overdue)
+  }
+  Standing(held:, last: state.last)
 }
