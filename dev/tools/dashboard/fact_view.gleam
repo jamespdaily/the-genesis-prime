@@ -112,6 +112,16 @@ pub fn connections(
   })
 }
 
+/// The players in the world, a fact of the health report.
+pub fn players(reading _reading: Reading) -> Element(message) {
+  element.none()
+}
+
+/// What the players fact says of a report.
+pub fn players_shown(report _report: health_report.Report) -> Shown {
+  Shown("", RoleIdle, None)
+}
+
 fn shown(
   name name: String,
   shown shown: Shown,

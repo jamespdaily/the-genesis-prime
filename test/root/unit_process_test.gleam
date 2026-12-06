@@ -20,6 +20,7 @@ import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
+import genesis_prime/platform/health/health
 import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording
 import genesis_prime/platform/recording/writer
@@ -561,6 +562,35 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
   assert unit_registry.find(world.registry, launch.placement.address)
     == Error(Nil)
     as "no unit took the address again: a unit is a temporary child"
+}
+
+/// The Overview's players are this count: the units supervisor is `tree.Units` of the health
+/// report (`genesis_prime.gleam`), and its active children are the units alive, one for each
+/// player's stay.
+pub fn a_started_unit_is_one_active_child_of_its_supervisor_and_an_ended_unit_is_none_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let world = started_world()
+  let launch = launch()
+  let assert Ok(supervisor_pid) = process.named(world.supervisor)
+    as "the unit supervisor is registered"
+  assert health.children(supervisor_pid, bound_ms: 60_000) == Ok(0)
+    as "a supervisor with no unit counts none"
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  assert health.children(supervisor_pid, bound_ms: 60_000) == Ok(1)
+    as "a started unit is one active child"
+  let assert Ok(pid) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let monitor = process.monitor(pid)
+  process.kill(pid)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  // The supervisor has taken the child's exit once it answers a system message sent after it.
+  let _settled = mailbox_support.settled(supervisor_pid)
+  assert health.children(supervisor_pid, bound_ms: 60_000) == Ok(0)
+    as "an ended unit is no child: a unit is a temporary child"
 }
 
 pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
