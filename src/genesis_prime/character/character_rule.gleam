@@ -163,6 +163,7 @@ import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_facts
@@ -1510,7 +1511,15 @@ fn event_taken(
 ) -> #(State, List(Out)) {
   case event {
     character_message.Killed(credit:) -> {
-      let event = objective_event.Killed(killed_unit(rules:, credit:))
+      let assert Ok(row) =
+        creature2.get(tables: rules.tables, id: credit.creature_id)
+        as "the kill's creature row was read by the experience rule"
+      let event =
+        objective_event.Killed(
+          target: killed_unit(rules:, credit:, row:),
+          difficulty: creature2.creature2_difficulty_id(row),
+          hostile: killed_hostile(state:, rules:, credit:),
+        )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
@@ -1575,13 +1584,14 @@ fn event_taken(
   }
 }
 
-/// The unit a kill's credit names, as the objectives' groups read it: its Creature2 row, the
+/// The unit a kill's credit names, as the objectives' groups read it: its Creature2 `row`, the
 /// Faction2 its spawn gave it, the race of its row and the creature set its row of the
 /// creature_set table gives (0 for a creature with none), which a TargetGroup of type 9 reads.
-fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
-  let assert Ok(row) =
-    creature2.get(tables: rules.tables, id: credit.creature_id)
-    as "the kill's creature row was read by the experience rule"
+fn killed_unit(
+  rules rules: Rules,
+  credit credit: Credit,
+  row row: creature2.Creature2,
+) -> target_group.Unit {
   target_group.Unit(
     creature_id: credit.creature_id,
     faction_id: credit.faction_id,
@@ -1590,6 +1600,29 @@ fn killed_unit(rules rules: Rules, credit credit: Credit) -> target_group.Unit {
       sets: rules.quests.creature_sets,
       creature2_id: credit.creature_id.value,
     ),
+  )
+}
+
+/// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the
+/// player's faction, the standings the character holds first (`GetUnitDispositionTo`
+/// `0x14045a950`, faction-level branch; `faction_level.level_with`). A unit with no faction has
+/// faction id 0, which `level_with` answers as Neutral. Gap: a unit that holds the player on its
+/// threat list is Hostile whatever its faction, which the server does not compute (`credit_for`
+/// runs before the strike's threat is added), so a Neutral unit the player kills is not Hostile
+/// here. The other unit's faction is the spawn's Faction2 and the player's is the character's,
+/// as `asker_of` states.
+fn killed_hostile(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> Bool {
+  faction_level.hostile_with(
+    levels: faction_level.of(tables: rules.tables),
+    held: fn(faction) {
+      reputation_standing.held(standings: state.standings, faction2_id: faction)
+    },
+    from: state.loaded.faction_id,
+    to: credit.faction_id.value,
   )
 }
 

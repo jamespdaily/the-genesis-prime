@@ -39,7 +39,9 @@
 import character/world_entry_support
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
+import genesis_prime/data/table/id.{
+  Creature2DifficultyId, Creature2Id, Faction2Id, UnitRaceId,
+}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store
@@ -155,12 +157,16 @@ fn logged_in(rows rows: List(store.QuestRow), at now_ms: Int) -> QuestLog {
 }
 
 fn killed_5006() -> objective_event.Event {
-  Killed(target_group.Unit(
-    creature_id: Creature2Id(5006),
-    faction_id: Faction2Id(1441),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  ))
+  Killed(
+    target: target_group.Unit(
+      creature_id: Creature2Id(5006),
+      faction_id: Faction2Id(1441),
+      unit_race_id: UnitRaceId(0),
+      set_id: 0,
+    ),
+    difficulty: Creature2DifficultyId(0),
+    hostile: False,
+  )
 }
 
 pub fn accept_starts_the_reachable_timed_objectives_test() -> Nil {
