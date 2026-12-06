@@ -2091,6 +2091,7 @@ fn turn_in_asked(
       ),
       currencies: state.currencies,
       standings: state.standings,
+      tradeskills: state.tradeskills,
       item_proficiencies: character_state.item_proficiencies(
         tables:,
         class_id: state.loaded.class_id,
@@ -2150,6 +2151,7 @@ fn completing(
           ),
           currencies: state.currencies,
           standings: state.standings,
+          tradeskills: state.tradeskills,
           item_proficiencies: character_state.item_proficiencies(
             tables:,
             class_id: state.loaded.class_id,

@@ -260,6 +260,9 @@ pub opaque type State {
     schematics: List(Int),
     /// The reward tracks the store holds, as it held them: the join judges them once.
     reward_tracks: List(store.HeldRewardTrack),
+    /// The tradeskills the store holds, as it held them, in its order: the character keeps them
+    /// whole (an id no table names included) and the quest turn-in's rule reads them.
+    tradeskills: List(store.HeldTradeskill),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -306,6 +309,9 @@ pub opaque type State {
     /// (genesis_prime/character/tradeskill/schematic_book `judged`); a map change keeps the
     /// stay's own.
     schematics: Set(Int),
+    /// The tradeskills the character holds, as the store held them; a map change keeps the
+    /// stay's own.
+    tradeskills: List(store.HeldTradeskill),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -665,6 +671,7 @@ pub fn loaded(
         reward_tracks:,
         bind_point_id:,
         account_currencies: held_account_currencies,
+        tradeskills:,
       )
     ->
       Ok(case character.place {
@@ -707,6 +714,7 @@ pub fn loaded(
                     action_sets:,
                     schematics:,
                     reward_tracks:,
+                    tradeskills:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -733,6 +741,7 @@ pub fn loaded(
                     action_sets:,
                     schematics:,
                     reward_tracks:,
+                    tradeskills:,
                     bind_point_id:,
                     tables:,
                   )
@@ -753,6 +762,7 @@ pub fn loaded(
       action_sets:,
       schematics:,
       reward_tracks:,
+      tradeskills:,
       bind_point_id:,
       ..,
     ),
@@ -776,6 +786,7 @@ pub fn loaded(
             action_sets:,
             schematics:,
             reward_tracks:,
+            tradeskills:,
             bind_point_id:,
             connection:,
             tables:,
@@ -847,6 +858,7 @@ fn charges_asked(
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -880,6 +892,7 @@ fn charges_asked(
           action_sets:,
           schematics: stored_schematics,
           reward_tracks: held_reward_tracks,
+          tradeskills:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -953,6 +966,7 @@ fn joining_a_play(
   action_sets action_sets: store.ActionSets,
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1034,6 +1048,7 @@ fn joining_a_play(
               quests:,
               action_sets:,
               schematics: schematics.known,
+              tradeskills:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               connection:,
@@ -1129,6 +1144,7 @@ pub fn joined(
       quests:,
       action_sets:,
       schematics:,
+      tradeskills:,
       bind_point_id:,
       buyback:,
       map:,
@@ -1268,6 +1284,7 @@ pub fn joined(
               quests:,
               action_sets:,
               schematics:,
+              tradeskills:,
               bind_point_id:,
               buttons:,
               completing:,
@@ -1697,6 +1714,7 @@ pub fn rejoining(
     quests: character.quests,
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
+    tradeskills: character.tradeskills,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     connection:,
@@ -1726,6 +1744,7 @@ fn joining(
   quests quests: QuestLog,
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   connection connection: ConnectionId,
@@ -1761,6 +1780,7 @@ fn joining(
       quests:,
       action_sets:,
       schematics:,
+      tradeskills:,
       bind_point_id:,
       buyback:,
       map:,

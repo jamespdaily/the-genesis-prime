@@ -375,6 +375,7 @@ pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
         kill_named:,
         has_attack_row: False,
         no_strike: False,
+        gives_or_receives_quest: False,
         creature:,
       )
     }

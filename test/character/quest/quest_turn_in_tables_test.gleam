@@ -7,12 +7,14 @@
 
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/quest/communicator
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{Log}
-import genesis_prime/data/table/id.{Item2Id, Quest2RewardId}
+import genesis_prime/data/table/id.{Item2Id, Quest2RewardId, TradeskillTierId}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/step/step.{LogWarning}
 import gleam/int
 import gleam/list
@@ -81,13 +83,41 @@ pub fn ten_quests_the_server_completes_offer_a_reward_choice_test() -> Nil {
 pub fn thirty_four_quests_the_server_completes_give_tradeskill_experience_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  // Quest2RewardType 4 is tradeskill experience: a fixed row of it is refused for a player
-  // with no learned tradeskill (the client's reader), so the rule refuses these quests
-  // until the tradeskill step builds it.
+  // Quest2RewardType 4 is tradeskill experience: a fixed row of it is refused for a character
+  // with no active entry of its tier row's tradeskill (the client's reader), which no code
+  // writes yet.
   let tables = client_tables.shared()
   let quests =
-    completed_by_server_with_a_reward_row(tables:, of_kind: fn(reward) {
-      reward.quest2_reward_type_id == 4 && int.bitwise_and(reward.flags, 1) == 0
-    })
+    completed_by_server_with_a_reward_row(
+      tables:,
+      of_kind: is_fixed_tradeskill_experience,
+    )
   assert list.length(quests) == 34
+}
+
+fn is_fixed_tradeskill_experience(reward: quest2_reward.Quest2Reward) -> Bool {
+  reward.quest2_reward_type_id == 4 && int.bitwise_and(reward.flags, 1) == 0
+}
+
+pub fn every_fixed_tradeskill_experience_row_of_the_client_has_a_tier_row_the_book_needs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // `0x140557000` reads the TradeskillTier row a type 4 row's objectId names and tests the list
+  // for that row's tradeSkillId; a row of flags bit 0 is a choice, which it never tests. The
+  // client's Tradeskill table is not read by the server yet, so that a tradeskill has a row
+  // there is not asserted.
+  let tables = client_tables.shared()
+  let fixed =
+    list.filter(quest2_reward.all(tables), is_fixed_tradeskill_experience)
+  assert fixed != []
+    as "the client's rows hold fixed tradeskill experience rows"
+  list.each(fixed, fn(reward) {
+    let named = "Quest2Reward " <> int.to_string(reward.id)
+    let assert Ok(tier) =
+      tradeskill_tier.get(tables:, id: TradeskillTierId(reward.object_id))
+      as { named <> " names a TradeskillTier row" }
+    let needed = tier.trade_skill_id
+    assert tradeskill_book.needed_by(tables:, reward:) == Ok(needed)
+      as { named <> " needs the tradeskill of its tier row" }
+  })
 }

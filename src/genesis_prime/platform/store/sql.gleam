@@ -1639,6 +1639,48 @@ order by tradeskill_schematic2_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_tradeskills` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_tradeskills.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterTradeskillsRow {
+  LoadCharacterTradeskillsRow(tradeskill_id: Int, experience: Int, active: Bool)
+}
+
+/// The tradeskills a character knows, in id order, as the load hands them to world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_tradeskills(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterTradeskillsRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_id <- decode.field(0, decode.int)
+    use experience <- decode.field(1, decode.int)
+    use active <- decode.field(2, decode.bool)
+    decode.success(LoadCharacterTradeskillsRow(
+      tradeskill_id:,
+      experience:,
+      active:,
+    ))
+  }
+
+  "-- The tradeskills a character knows, in id order, as the load hands them to world entry.
+select tradeskill_id, experience, active
+from character_tradeskill
+where character_id = $1
+order by tradeskill_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_quest_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_quest_log.sql`.
 ///

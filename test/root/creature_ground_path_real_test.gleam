@@ -489,7 +489,7 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
       )
     })
   let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
-  assert list.length(standings) == 42_442
+  assert list.length(standings) == 42_450
     as "the stored creature rows the load starts (the placed creatures of the objectives are not rows)"
   assert count(spawn_ground.FarAbove) == 5395
     as "creatures more than 2 above their ground"
@@ -512,6 +512,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 32_933
+    == 32_941
     as "creatures within 2 of their ground that are put on it"
 }

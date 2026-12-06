@@ -84,7 +84,6 @@ import gleam/bool
 import gleam/dict
 import gleam/float
 import gleam/int
-import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 
@@ -358,8 +357,7 @@ fn talked_to(
     )
   let target = talk_targets(unit, checklist_index)
   use <- bool.guard(
-    when: !target
-      && !list.any(creature_quest.quest_ids(row), fn(id) { id != 0 }),
+    when: !target && !creature_quest.gives_or_receives_quest(row),
     return: Error(NoQuest(unit_id:, creature_id:)),
   )
   use <- bool.guard(
@@ -634,6 +632,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Vendor window",
       missing: "the refusal of a vendor's request for a player in combat: the server opens the window for a player in combat",
+    ),
+    gap.Entry(
+      area: "Trainer window",
+      missing: "a click on a trainer unit (a creature that trains a class or a tradeskill) is not answered, and the interaction kind the client sends for it is not recorded: the unit stands in the world, the request is logged and the window does not open",
     ),
   ]
 }

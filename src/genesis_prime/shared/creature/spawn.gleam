@@ -18,7 +18,7 @@
 ////   both player factions, `0x14045a950.faction_zero`), whose health
 ////   stat is not 0, and either whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   trainer, station, taxi or portal link; a row with no stats is kept. The
+////   station, taxi or portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -64,8 +64,9 @@
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
 ////   client draws as a lying body (`Creature2.uiFlags.bit8`), or one a player cannot target
-////   (`Creature2.flags.bit0`) with no attack row of its own, and that no kill objective
-////   counts, does not fight; only the lying body is out of a player's area
+////   (`Creature2.flags.bit0`) or that gives or receives a quest
+////   (`creature_quest.gives_or_receives_quest`) with no attack row of its own, and that no
+////   kill objective counts, does not fight; only the lying body is out of a player's area
 ////   (genesis_prime/data/world/combatant). Its faction's `hostile_to` and `attackable` are kept.
 //// - **What a creature brings to a fight** (`Combat`) is worked out here with the rest of
 ////   its values: the hit radius of its display (Creature2DisplayInfo.hitRadius), whom it
@@ -476,8 +477,7 @@ pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest and
   /// has no link to an objective.
   FriendlyToBoth
-  /// The creature's row has a trainer, station, taxi or portal link and
-  /// no quest.
+  /// The creature's row has a station, taxi or portal link and no quest.
   ServiceLink
   /// Health stat 0: the client creates the unit dead (`opcode.0x262.creature`).
   Dead
@@ -486,7 +486,7 @@ pub type LeftOut {
 /// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
 /// whose own systems the server lacks.
 pub const service_link_gap =
-  "a creature with a trainer, station, taxi or portal link and no quest does not start: the service waits for its own system"
+  "a creature with a station, taxi or portal link and no quest does not start: the service waits for its own system"
 
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
@@ -1269,7 +1269,7 @@ pub type SummonRefusal {
   FailsTheChecks(error: SpawnError)
   /// The row passes them, but a stored spawn of it would not start
   /// (`left_out_of`): a creature friendly to both player factions, one with
-  /// only a service link, or one with no health (a creature with a quest is
+  /// only a station, taxi or portal link, or one with no health (a creature with a quest is
   /// neither of the first two, one with an objective link is not the first). A summon is refused
   /// for the same reason, a server choice, so it starts only what a spawn
   /// starts.
@@ -1727,6 +1727,9 @@ fn combat_of(
         kill_named: catalog.kill_named,
         has_attack_row:,
         no_strike:,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(
+          creature,
+        ),
         creature:,
       ),
       area_pickable: combatant.area_pickable(
@@ -2288,7 +2291,7 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest and no objective link, a service link and no quest,
+/// `combatant.fights_on_sight`) and no quest and no objective link, a station, taxi or portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -2310,7 +2313,7 @@ fn left_out_for(
 ) -> Result(LeftOut, Nil) {
   case
     attackable.exile || attackable.dominion,
-    list.any(creature_quest.quest_ids(creature), fn(id) { id != 0 }),
+    creature_quest.gives_or_receives_quest(creature),
     has_service_link(creature),
     health == 0,
     objective_link.has_link(row: creature)
@@ -2322,15 +2325,16 @@ fn left_out_for(
   }
 }
 
-/// Whether the creature trains a class or a tradeskill, is a tradeskill station,
-/// or links to a taxi or an instance portal: the columns the client reads for a unit's
-/// services, which wait for their own systems. A bind point is no service link: a
-/// Transmat Terminal is a unit of type 19 with its own cast (`bind_creature`).
+/// Whether the creature is a tradeskill station or links to a taxi or an instance portal:
+/// the columns the client reads for a unit's services, which wait for their own systems.
+/// A creature that trains a class or a tradeskill (`trainerClassIdMask`,
+/// `tradeSkillIdTrainer`) is no service link: it starts, a server choice (approved 2026-12-06),
+/// and a click on it is answered by no step yet (`interaction.gaps`). A bind point is no
+/// service link either: a Transmat Terminal is a unit of type 19 with its own cast
+/// (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
   list.any(
     [
-      row.trainer_class_id_mask,
-      row.trade_skill_id_trainer,
       row.trade_skill_id_station,
       row.taxi_node_id,
       row.instance_portal_id,
