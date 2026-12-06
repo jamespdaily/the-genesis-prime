@@ -8,6 +8,9 @@
 ////   Creature2 28256 (flags 1073758209, bit 0 set: a player cannot target it; faction 962).
 //// - QuestObjective 15996: type 5, reward pane 6336, a type 1 group of Creature2 9635.
 ////
+//// - Creature2 11061, Commander Durek: flags 24592 (bit 0 clear), faction 171, questIdGiven00 3480,
+////   questIdReceive00 9071 and questIdReceive01 9112, and no kill objective names him.
+////
 //// A case that the client's rows do not hold is a row of these edited.
 
 import genesis_prime/data/table/creature2
@@ -16,6 +19,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_quest
 import gleam/dict
 import gleam/set
 import support/fixture_tables
@@ -28,6 +32,10 @@ const pane_creature = 28_256
 const pane_kill = 14_676
 
 const other_kill = 15_996
+
+/// Commander Durek: a quest giver and receiver of faction 171 (Hostile to the Dominion) with no attack row
+/// of his own in any test here.
+const quest_giver = 11_061
 
 fn row_of(
   tables tables: table_store.Tables,
@@ -109,6 +117,7 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
       kill_named: combatant.kill_named(tables:, kills:),
       has_attack_row: False,
       no_strike: False,
+      gives_or_receives_quest: False,
       creature:,
     )
   }
@@ -124,6 +133,7 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     kill_named:,
     has_attack_row: False,
     no_strike: True,
+    gives_or_receives_quest: False,
     creature:,
   )
     as "a kill-named creature that never strikes does not fight"
@@ -131,6 +141,7 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     kill_named: set.new(),
     has_attack_row: True,
     no_strike: True,
+    gives_or_receives_quest: False,
     creature:,
   )
     as "nor does one that is not kill-named, row or no row"
@@ -150,6 +161,7 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     kill_named:,
     has_attack_row: False,
     no_strike: False,
+    gives_or_receives_quest: False,
     creature: drawn_dead,
   )
     as "a drawn-dead creature the pane names fights, as one a type 8 objective names does"
@@ -157,7 +169,100 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     kill_named: combatant.kill_named(tables:, kills: set.new()),
     has_attack_row: False,
     no_strike: False,
+    gives_or_receives_quest: False,
     creature: drawn_dead,
   )
     as "and with its row not accepted it is a body that fights no one"
+}
+
+/// The columns that make Creature2 11061 give and receive quests, each cleared.
+const quest_columns_cleared = [
+  #("questIdGiven00", Integer(0)),
+  #("questIdReceive00", Integer(0)),
+  #("questIdReceive01", Integer(0)),
+]
+
+/// Whether `fights` says the creature takes part in combat, with the quest input read from its row.
+fn fights_with_no_kill_name(
+  creature creature: creature2.Creature2,
+  has_attack_row has_attack_row: Bool,
+) -> Bool {
+  combatant.fights(
+    kill_named: set.new(),
+    has_attack_row:,
+    no_strike: False,
+    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+    creature:,
+  )
+}
+
+pub fn a_creature_that_gives_or_receives_a_quest_with_no_attack_row_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let creature =
+    row_of(tables: fixture_tables.shared(), creature_id: quest_giver)
+  assert !combatant.untargetable(creature:)
+    as "Creature2 11061 has flags 24592, bit 0 clear: the bit 0 cut does not stop him"
+  assert creature.quest_id_given00 == 3480
+    && creature.quest_id_receive00 == 9071
+    && creature.quest_id_receive01 == 9112
+    as "he gives quest 3480 and receives 9071 and 9112"
+  assert !fights_with_no_kill_name(creature:, has_attack_row: False)
+    as "a quest giver with no attack row and no kill name does not fight"
+}
+
+pub fn the_same_row_with_its_quest_columns_cleared_still_fights_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The edit is Creature2 11061's three quest columns set to 0: the only difference from the
+  // row of the test above, so nothing else a quest giver is can be the reason it stops.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: quest_giver,
+    with: quest_columns_cleared,
+  )
+  let creature = row_of(tables:, creature_id: quest_giver)
+  assert !creature_quest.gives_or_receives_quest(creature)
+    as "no quest column is left"
+  assert fights_with_no_kill_name(creature:, has_attack_row: False)
+    as "with no quest to give or receive the creature fights, as it does today"
+}
+
+pub fn a_quest_giver_with_an_attack_row_still_fights_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 12 of the creatures that give or receive a quest and are Hostile to a player faction hold a
+  // retail attack row in the play database (`creature_auto_attack`; Creature2 22759 also holds a
+  // special row), and keep fighting: the row is what the cut waits for.
+  let creature =
+    row_of(tables: fixture_tables.shared(), creature_id: quest_giver)
+  assert creature_quest.gives_or_receives_quest(creature)
+    as "Creature2 11061 gives a quest"
+  assert fights_with_no_kill_name(creature:, has_attack_row: True)
+    as "a quest giver that holds an attack row fights"
+}
+
+pub fn a_quest_giver_a_kill_objective_names_still_fights_with_no_attack_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // No stored creature that gives or receives a quest and is Hostile to a player faction is
+  // named by a kill objective (0 of 654 in the play database), so the row is an edit: Creature2
+  // 28256, the creature of the kill table's pane 5243, given quest 3480 to give.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: pane_creature,
+    with: [#("questIdGiven00", Integer(3480))],
+  )
+  let creature = row_of(tables:, creature_id: pane_creature)
+  assert creature_quest.gives_or_receives_quest(creature)
+    as "the edited row gives a quest"
+  let fights = fn(kills) {
+    combatant.fights(
+      kill_named: combatant.kill_named(tables:, kills:),
+      has_attack_row: False,
+      no_strike: False,
+      gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+      creature:,
+    )
+  }
+  assert fights(set.from_list([pane_kill]))
+    as "the kill table names it by its pane, so it fights as a giver with no attack row"
+  assert !fights(set.new())
+    as "with its row not accepted nothing names it and it stays out of combat"
 }
