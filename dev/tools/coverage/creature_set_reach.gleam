@@ -117,8 +117,9 @@ fn slots_by_objective(tables tables: store.Tables) -> Dict(Int, List(Slot)) {
   })
 }
 
-/// The creatures of the sets whose kill counts for a slot of the objective. The unit has no
-/// faction, which no player's faction is Hostile to, so a type 46 slot counts none of them.
+/// The creatures of the sets whose kill counts for a slot of the objective. The slots are of
+/// types 8 and 16, which read neither the difficulty nor the hostility the event now carries;
+/// the unit is built with none Hostile, so a type 46 slot would count none of them.
 fn serving(
   tables tables: store.Tables,
   sets sets: Sets,

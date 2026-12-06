@@ -1,9 +1,12 @@
 //// The type 46 ("kill a unit of this rank or higher") objectives and the Creature2 rows of the
 //// client's tables, settled with the rule's reading of a kill
 //// (`genesis_prime/character/quest/objective`). Expected values come from these places.
-//// - `GetUnitDifficulty` (`0x14045ba40`): a unit's difficulty is the id of its Creature2 row
-////   (SetUnitCreature, `0x140458a75`) when that id is 24 or less; a larger one makes the client
-////   read the unit's own field or fall back to 25, which the server does not hold.
+//// - `GetUnitDifficulty` (`0x14045ba40`): a unit with a creature has the id of its Creature2
+////   row as its difficulty (SetUnitCreature, `0x140458a75`, copies it to the unit's field at
+////   +0x30, and the function reads it there or from the creature at +0x14); only a unit with
+////   no creature reads as 25. Gap: the other writers of the unit's +0x30 field were not
+////   searched, and the largest id any row holds today is 24, so a larger one in a later table
+////   makes that gap matter.
 //// - `QuestObjectiveCountsUnit` (`0x140550c50`, case 0x2e, `QuestObjective.type.46`): a
 ////   Hostile unit whose difficulty id is at least the objective's data counts.
 //// - QuestObjective 18972 is the one type 46 row (measured with `table_rows QuestObjective
@@ -30,7 +33,8 @@ import support/quest_support
 import tools/owned_test
 import unitest
 
-/// The largest difficulty id the client reads as the Creature2 row's own (`0x14045ba40`).
+/// The largest difficulty id a Creature2 row holds today; a larger one in a later table sends
+/// the reader back to the +0x30 gap named in the module doc.
 const largest_read_as_the_rows = 24
 
 pub fn every_creature_row_has_a_difficulty_id_the_client_reads_as_its_own_test() -> Nil {
@@ -44,7 +48,7 @@ pub fn every_creature_row_has_a_difficulty_id_the_client_reads_as_its_own_test()
     })
     |> list.map(fn(row) { #(row.id, row.creature2_difficulty_id) })
   assert above == []
-    as "no Creature2 row holds a difficulty id above 24, which the client replaces with the unit's own field or 25; these (creature, id) pairs do"
+    as "no Creature2 row holds a difficulty id above 24, the largest the +0x30 gap was weighed against (see the module doc); these (creature, id) pairs do"
 }
 
 /// A kill of the Creature2 `creature` by a player Hostile to it, as the objective rule takes
