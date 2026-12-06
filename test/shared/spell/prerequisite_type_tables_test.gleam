@@ -6,17 +6,31 @@
 //// - The rows: every Spell4Effects row through `spell_plan.read_row`, which counts a row under
 ////   its first error (`gleam run -m tools/table_rows -- Spell4Effects`).
 //// - The types: `gleam run -m tools/table_rows -- PrerequisiteType` holds a row for each.
+//// - Type 44 (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`): a gate holds a TargetGroup
+////   (`gleam run -m tools/table_rows -- TargetGroup`) the check walks for the first unit.
+////   The server holds a unit's Creature2 id and, for the caster's own check, its current
+////   faction, so a tree that tests only those is decided, and a tree that tests a creature
+////   set, a UnitRace, a race or a class stays undecoded. The tests read each tree's kinds
+////   straight from the table (types 1 and 2 the creature, 3 and 4 the faction, 5 to 9, 12
+////   and 13 a value the server does not hold, 10 and 11 the groups the words name but the
+////   group's own id), not through the server's own reading of it.
 //// - The gates on types 27, 30, 76, 142, 167 and 295 (`Prerequisite.prerequisiteTypeId.N`,
 ////   `0x1404a2100`: the first five reach the stub slot `0x140001ba0`, which fails; 295 answers
 ////   from whether the check has a first unit): the server decodes them, so no gate on one is
 ////   refused and no Prerequisite row that holds one fails to load or reads as undecoded.
 
-import genesis_prime/data/table/id.{PrerequisiteId, PrerequisiteTypeId}
+import genesis_prime/data/kind/target_group_kind
+import genesis_prime/data/table/id.{
+  type PrerequisiteId, Creature2Id, Faction2Id, PrerequisiteId,
+  PrerequisiteTypeId, Spell4EffectsId, TargetGroupId, UnitRaceId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/prerequisite_type
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/target_group as target_group_table
+import genesis_prime/data/world/target_group.{Unit}
 import genesis_prime/shared/column_reading
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{LeavesOut, OpenQuestion, Unbuilt}
@@ -192,13 +206,7 @@ fn undecided_types(
   label label: String,
 ) -> List(Int) {
   case
-    spell_plan.column_of(
-      id: column,
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
-    )
+    spell_plan.column_of(id: column, lookups: prerequisite.lookups_of(tables:))
   {
     Ok(None) -> []
     Ok(Some(gate)) ->
@@ -264,15 +272,16 @@ pub fn no_refusal_of_a_spell_row_names_a_stub_type_or_295_test() -> Nil {
   })
 }
 
-/// The rows that hold one of the six types, or nest a row that does, however deep, in table
+/// The rows that hold one of these types, or nest a row that does, however deep, in table
 /// order.
-fn holders_of_a_decided_type(
+fn holders_of(
   rows rows: List(prerequisite_table.Prerequisite),
+  types types: List(Int),
 ) -> List(prerequisite_table.Prerequisite) {
   let direct =
     list.filter(rows, fn(row) {
       list.any(prerequisite.kept_conditions(row:), fn(condition) {
-        list.contains(decided_types, condition.0)
+        list.contains(types, condition.0)
       })
     })
   let known = set.from_list(list.map(direct, fn(row) { row.id }))
@@ -319,15 +328,12 @@ pub fn every_gate_on_a_stub_type_or_295_decodes_to_a_condition_its_row_names_tes
       }
   })
   let subject = prerequisite_support.holding(held: [], second_unit: None)
-  list.each(holders_of_a_decided_type(rows:), fn(row) {
+  list.each(holders_of(rows:, types: decided_types), fn(row) {
     let label = "Prerequisite " <> int.to_string(row.id)
     let gate = case
       prerequisite.load(
         id: PrerequisiteId(row.id),
-        rows: prerequisite.table_rows(tables:),
-        arcs: prerequisite.table_arcs(tables:),
-        quests: prerequisite.table_quests(tables:),
-        tiers: prerequisite.table_tiers(tables:),
+        lookups: prerequisite.lookups_of(tables:),
       )
     {
       Ok(gate) -> gate
@@ -379,6 +385,304 @@ pub fn every_gate_on_a_stub_type_or_295_decodes_to_a_condition_its_row_names_tes
       _ -> Nil
     }
   })
+}
+
+/// What a type 44 tree tests a unit with, by the kinds the table gives its groups.
+type TreeReads {
+  /// Creature ids alone (types 1 and 2), or nothing a unit can match.
+  CreatureOnly
+  /// The unit's current faction (types 3 and 4), with no value the server lacks.
+  FactionToo
+  /// A creature set, a UnitRace, a race or a class (types 5 to 9, 12 and 13): a value the
+  /// server does not hold of the unit a gate is tested on.
+  ValueNotHeld
+}
+
+fn tree_reads(kinds kinds: List(target_group_kind.Kind)) -> TreeReads {
+  let not_held = fn(kind) {
+    case kind {
+      target_group_kind.BySet
+      | target_group_kind.ByUnitRace
+      | target_group_kind.NotUnitRace
+      | target_group_kind.ByRace
+      | target_group_kind.NotRace
+      | target_group_kind.ByClass
+      | target_group_kind.NotClass -> True
+      target_group_kind.ByCreature
+      | target_group_kind.NotCreature
+      | target_group_kind.ByFaction
+      | target_group_kind.NotFaction
+      | target_group_kind.AllOf
+      | target_group_kind.AnyOf
+      | target_group_kind.Unread(_) -> False
+    }
+  }
+  let faction = fn(kind) {
+    kind == target_group_kind.ByFaction || kind == target_group_kind.NotFaction
+  }
+  case list.any(kinds, not_held), list.any(kinds, faction) {
+    True, _ -> ValueNotHeld
+    False, True -> FactionToo
+    False, False -> CreatureOnly
+  }
+}
+
+/// The kinds of the groups that test a unit under the TargetGroup `group`, read from the
+/// table as the client's tester walks it: a group that names no sub-group gives its own kind,
+/// a type 10 or 11 group those of the groups its non-zero words name but its own id. A group
+/// already on the way, or one with no row, tests nothing.
+fn tested_kinds(
+  tables tables: table_store.Tables,
+  group group: Int,
+  seen seen: List(Int),
+) -> List(target_group_kind.Kind) {
+  case
+    list.contains(seen, group),
+    target_group_table.get(tables:, id: TargetGroupId(group))
+  {
+    False, Ok(row) -> {
+      let kind = target_group_kind.of_row(row)
+      case target_group_kind.names_sub_groups(kind) {
+        False -> [kind]
+        True ->
+          [
+            row.data0,
+            row.data1,
+            row.data2,
+            row.data3,
+            row.data4,
+            row.data5,
+            row.data6,
+          ]
+          |> list.filter(fn(word) { word != 0 && word != row.id })
+          |> list.flat_map(fn(sub) {
+            tested_kinds(tables:, group: sub, seen: [group, ..seen])
+          })
+      }
+    }
+    _, _ -> []
+  }
+}
+
+/// The TargetGroup values of the type 44 conditions of the row and of the rows it nests (type
+/// 11 names its row in the objectId), a row already on the way not read twice.
+fn type_44_groups(
+  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
+  row row: prerequisite_table.Prerequisite,
+  seen seen: List(Int),
+) -> List(Int) {
+  list.flat_map(prerequisite.kept_conditions(row:), fn(condition) {
+    case condition.0 {
+      44 -> [condition.3]
+      type_id if type_id == prerequisite.nested_type ->
+        case
+          list.contains(seen, condition.2),
+          rows(PrerequisiteId(condition.2))
+        {
+          False, Ok(nested) ->
+            type_44_groups(rows:, row: nested, seen: [condition.2, ..seen])
+          _, _ -> []
+        }
+      _ -> []
+    }
+  })
+}
+
+/// What each type 44 tree under the row tests, one entry for each condition.
+fn reads_under(
+  tables tables: table_store.Tables,
+  row row: prerequisite_table.Prerequisite,
+) -> List(TreeReads) {
+  type_44_groups(rows: prerequisite.table_rows(tables:), row:, seen: [row.id])
+  |> list.map(fn(group) {
+    tree_reads(kinds: tested_kinds(tables:, group:, seen: []))
+  })
+}
+
+pub fn every_prerequisite_that_holds_or_nests_type_44_loads_and_stays_unread_only_where_its_tree_reads_a_set_or_unit_race_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let lookups = prerequisite.lookups_of(tables:)
+  let holders = holders_of(rows: prerequisite_table.all(tables), types: [44])
+  assert holders != [] as "the client's Prerequisite table holds type 44"
+  let every_reading =
+    list.flat_map(holders, fn(row) {
+      let label = "Prerequisite " <> int.to_string(row.id)
+      let gate = case prerequisite.load(id: PrerequisiteId(row.id), lookups:) {
+        Ok(gate) -> gate
+        Error(error) ->
+          panic as { label <> ": " <> prerequisite.describe_load_error(error:) }
+      }
+      let readings = reads_under(tables:, row:)
+      assert list.contains(prerequisite.unread_types(prerequisite: gate), 44)
+        == list.contains(readings, ValueNotHeld)
+        as {
+          label
+          <> ": a type 44 condition is left undecoded exactly when its tree tests a creature set, UnitRace, race or class"
+        }
+      assert list.contains(
+          prerequisite.unread_on_a_struck_unit(prerequisite: gate),
+          44,
+        )
+        == list.contains(readings, FactionToo)
+        as {
+          label
+          <> ": a type 44 condition needs the unit's own state exactly when its tree tests the faction and nothing the server lacks"
+        }
+      readings
+    })
+  assert list.contains(every_reading, CreatureOnly)
+    as "the table holds a type 44 over creature groups"
+  assert list.contains(every_reading, FactionToo)
+    as "the table holds a type 44 over faction groups"
+  assert list.contains(every_reading, ValueNotHeld)
+    as "the table holds a type 44 over a creature set or a UnitRace"
+}
+
+pub fn a_creature_a_type_44_group_lists_passes_comparison_1_and_creature_0_never_does_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let lookups = prerequisite.lookups_of(tables:)
+  // The rows of one type 44 condition over a tree that tests the creature id alone.
+  let singles =
+    list.filter_map(prerequisite_table.all(tables), fn(row) {
+      case prerequisite.kept_conditions(row:) {
+        [#(44, comparison, _, group)] ->
+          case tree_reads(kinds: tested_kinds(tables:, group:, seen: [])) {
+            CreatureOnly -> Ok(#(row, comparison, group))
+            FactionToo | ValueNotHeld -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
+  assert singles != []
+    as "the client's table holds a row of one type 44 over creature groups"
+  let in_group = fn(group, creature) {
+    target_group.contains(
+      tables:,
+      group:,
+      unit: Unit(
+        creature_id: Creature2Id(creature),
+        faction_id: Faction2Id(0),
+        unit_race_id: UnitRaceId(0),
+        set_id: 0,
+      ),
+    )
+  }
+  // `0x14049ee40`: comparison 1 passes a member, 2 a non-member, any other fails.
+  let expected = fn(comparison, member) {
+    case comparison, member {
+      1, True | 2, False -> prerequisite.Passes
+      _, _ -> prerequisite.Fails
+    }
+  }
+  let passes =
+    list.flat_map(singles, fn(single) {
+      let #(row, comparison, group) = single
+      let label = "Prerequisite " <> int.to_string(row.id)
+      let assert Ok(gate) =
+        prerequisite.load(id: PrerequisiteId(row.id), lookups:)
+        as { label <> " loads" }
+      let verdict = fn(first) {
+        prerequisite.check(
+          prerequisite: gate,
+          subject: prerequisite.Subject(
+            ..prerequisite_support.holding(held: [], second_unit: None),
+            first_unit: first,
+          ),
+        )
+      }
+      let named = target_group.listed_creatures(tables:, group:)
+      list.each([1, ..named], fn(creature) {
+        assert verdict(prerequisite.NonPlayer(creature2_id: creature))
+          == expected(comparison, in_group(group, creature))
+          as {
+            label
+            <> ": creature "
+            <> int.to_string(creature)
+            <> " is checked by its membership in group "
+            <> int.to_string(group)
+          }
+      })
+      assert verdict(prerequisite.TheChecker)
+        == expected(comparison, in_group(group, 0))
+        as { label <> ": a player is creature 0, a member only of a negation" }
+      let names_creatures_only =
+        list.all(tested_kinds(tables:, group:, seen: []), fn(kind) {
+          kind == target_group_kind.ByCreature
+        })
+      assert !{ names_creatures_only && in_group(group, 0) }
+        as {
+          label
+          <> ": creature 0 is no member of a group that only names creatures"
+        }
+      list.filter(named, fn(creature) {
+        comparison == 1 && in_group(group, creature)
+      })
+    })
+  assert passes != []
+    as "a creature a type 1 group lists passes a comparison 1 gate on it"
+}
+
+pub fn no_refusal_names_type_44_except_for_a_gate_whose_tree_reads_a_set_or_unit_race_or_whose_struck_unit_needs_a_faction_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let rows = prerequisite.table_rows(tables:)
+  // What the trees under the gates of the Spell4Effects row, the caster's and the target's.
+  let readings_of = fn(effect_id) {
+    let assert Ok(effect) =
+      spell4_effects.get(tables:, id: Spell4EffectsId(effect_id))
+      as { "Spell4Effects " <> int.to_string(effect_id) <> " has a row" }
+    list.flat_map(
+      [effect.prerequisite_id_caster_apply, effect.prerequisite_id_target_apply],
+      fn(column) {
+        case rows(PrerequisiteId(column)) {
+          Ok(row) -> reads_under(tables:, row:)
+          Error(Nil) -> []
+        }
+      },
+    )
+  }
+  let by_value_not_held =
+    list.filter_map(prerequisite_refusals(), fn(error) {
+      case error {
+        spell_plan.ApplyPrerequisiteNotRead(
+          effect_id:,
+          prerequisite_type: 44,
+          ..,
+        ) -> {
+          assert list.contains(readings_of(effect_id), ValueNotHeld)
+            as {
+              "Spell4Effects "
+              <> int.to_string(effect_id)
+              <> ": refused for type 44, but no tree under its gates tests a creature set, UnitRace, race or class"
+            }
+          Ok(effect_id)
+        }
+        spell_plan.TargetPrerequisiteReadsStruckUnit(
+          effect_id:,
+          prerequisite_type: 44,
+          ..,
+        ) -> {
+          assert list.contains(readings_of(effect_id), FactionToo)
+            as {
+              "Spell4Effects "
+              <> int.to_string(effect_id)
+              <> ": refused for the state of a struck unit by type 44, but no tree under its gates tests a faction"
+            }
+          Error(Nil)
+        }
+        _ -> Error(Nil)
+      }
+    })
+  assert by_value_not_held != []
+    as "the rows behind a creature-set TargetGroup are still refused"
 }
 
 fn describe(basis basis: spell_plan.Basis) -> String {

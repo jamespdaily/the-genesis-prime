@@ -946,6 +946,107 @@ pub fn a_pressed_creatures_id_reaches_its_target_check_test() -> Nil {
     as "the condition is read, so no warning about an unread condition is written"
 }
 
+/// The fixture rows with TargetGroup 90001, a copy of the client's group 307, made a group of
+/// this type naming these words, and Prerequisite 36053 (the TargetCast of Spell4 77268, which
+/// an objective names) made one condition of type 44, comparison 1, on that group: the shape of
+/// Prerequisite 31022, type 44 on group 10538 (a type 1 group naming Creature2 62550 and 62554).
+fn rows_with_a_type_44_target_cast(
+  group_type group_type: Int,
+  words words: List(Int),
+) -> fixture_tables.Rows {
+  let cells =
+    list.zip(
+      ["data0", "data1", "data2", "data3", "data4", "data5", "data6"],
+      list.append(words, list.repeat(0, times: 7 - list.length(words))),
+    )
+    |> list.map(fn(cell) { #(cell.0, Integer(cell.1)) })
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "TargetGroup",
+      copy_of: 307,
+      id: 90_001,
+      with: [#("type", Integer(group_type)), ..cells],
+    )
+    as "the fixture holds TargetGroup 307 and no row 90001"
+  let assert Ok(rows) =
+    fixture_tables.change(rows:, table: "Prerequisite", id: 36_053, with: [
+      #("prerequisiteTypeId0", Integer(44)),
+      #("prerequisiteComparisonId0", Integer(1)),
+      #("value0", Integer(90_001)),
+    ])
+    as "the fixture holds Prerequisite 36053 and its columns"
+  rows
+}
+
+pub fn a_target_cast_gate_of_type_44_on_a_creature_group_refuses_281_for_a_creature_outside_it_and_a_faction_group_is_not_built_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 76099's TargetCast, Prerequisite 36982, holds type 44 rows nested in an any-of with
+  // type 15 conditions (`table_rows -- Prerequisite 36982 36980 36981 36983`), and no spell a
+  // press at a unit reaches holds a TargetCast of type 44 alone, so Spell4 77268's TargetCast
+  // takes the shape of Prerequisite 31022: one type 44 condition, comparison 1
+  // (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`: the unit is in the group), on a type 1
+  // group. The first unit of a TargetCast is the pressed creature (`Usable.creature_id`).
+  use creatures <- fixture_tables.on_rows(
+    rows: rows_with_a_type_44_target_cast(group_type: 1, words: [30_233, 52_428]),
+    reaching: [],
+  )
+  let shortcuts = shortcut_spell.shortcuts(tables: creatures)
+  let scene =
+    Scene(..nothing_shown(), units: [
+      unit(id: 910, of: 30_233, at: 3.0),
+      unit(id: 911, of: 41_884, at: 3.0),
+    ])
+  let #(_, inside) =
+    press_at_with(
+      shortcuts:,
+      scene:,
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 910,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: inside) == []
+    && confirmed_targets(effects: inside) == [910]
+    as "a press at the creature of Creature2 30233, which the group names, passes the gate: the cast starts"
+  let #(_, outside) =
+    press_at_with(
+      shortcuts:,
+      scene:,
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 911,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: outside)
+    == [code(cast_result.PrereqTargetCast)]
+    as "a press at a creature of Creature2 41884, which the group does not name, fails the gate: refused 281"
+  assert support.warning_lines(effects: outside) == []
+    as "the condition is read, so no warning about an unread condition is written"
+  // The same condition on a type 3 group naming Faction2 876 and 994 (the shape of Prerequisite
+  // 35898, the TargetCast of Spell4 35736) tests the pressed creature's current faction, which
+  // the connection holds no record of: it is refused as not built, naming the type.
+  use factions <- fixture_tables.on_rows(
+    rows: rows_with_a_type_44_target_cast(group_type: 3, words: [876, 994]),
+    reaching: [],
+  )
+  let #(_, unjudged) =
+    press_at_with(
+      shortcuts: shortcut_spell.shortcuts(tables: factions),
+      scene:,
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 910,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: unjudged)
+    == [code(cast_result.PrereqTargetCast)]
+    as "a faction group is tested on a faction the press does not hold: refused 281"
+  let assert [line] = support.warning_lines(effects: unjudged)
+  assert string.contains(line, "77268") && string.contains(line, "44")
+    as "the log names the spell and the type"
+}
+
 pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -> Nil {
   use <- owned_test.run(10_000)
   let scene =

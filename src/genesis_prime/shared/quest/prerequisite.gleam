@@ -49,7 +49,9 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/column_reading.{type ColumnVerdict}
@@ -868,22 +870,42 @@ pub fn table_tiers(
   fn(tier_id) { tradeskill_tier.get(tables:, id: id.TradeskillTierId(tier_id)) }
 }
 
+/// The tables `load` reads, as lookups by id: the Prerequisite rows a condition nests, the
+/// PositionalRequirement row of a type 108 condition, the quest of a quest condition, the
+/// TradeskillTier row of a type 19 condition and the TargetGroup row of a type 44 condition.
+pub type Lookups {
+  Lookups(
+    rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
+    arcs: fn(Int) -> Result(positional_requirement.PositionalRequirement, Nil),
+    quests: fn(Int) -> Result(Quest, QuestRowError),
+    tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+    groups: fn(Int) -> Result(target_group_table.TargetGroup, Nil),
+  )
+}
+
+/// The lookups over the loaded tables.
+pub fn lookups_of(tables tables: table_store.Tables) -> Lookups {
+  Lookups(
+    rows: table_rows(tables:),
+    arcs: table_arcs(tables:),
+    quests: table_quests(tables:),
+    tiers: table_tiers(tables:),
+    groups: target_group.rows_of(tables:),
+  )
+}
+
 /// The prerequisite with this id as the client keeps it (`0x1404a5190`), from the
-/// tables `rows`, `arcs`, `quests` and `tiers` read, each nested row loaded in place,
-/// each type 108 condition holding the arc of its PositionalRequirement row, each quest
-/// condition its quest and each type 19 condition its TradeskillTier row.
+/// tables `lookups` read, each nested row loaded in place, each type 108 condition holding
+/// the arc of its PositionalRequirement row, each quest condition its quest, each type 19
+/// condition its TradeskillTier row and each type 44 condition the tree of its TargetGroup.
 pub fn load(
   id id: PrerequisiteId,
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: Lookups,
 ) -> Result(Prerequisite, LoadError) {
   use row <- result.try(
-    rows(id) |> result.replace_error(NoPrerequisiteRow(id:)),
+    lookups.rows(id) |> result.replace_error(NoPrerequisiteRow(id:)),
   )
-  loaded(row:, rows:, arcs:, quests:, tiers:, above: [id])
+  loaded(row:, lookups:, above: [id])
 }
 
 /// The PrerequisiteType of a nested prerequisite (`Prerequisite.prerequisiteTypeId.11`),
@@ -894,11 +916,7 @@ pub const nested_type = 11
 /// nearest first.
 fn loaded(
   row row: prerequisite_table.Prerequisite,
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: Lookups,
   above above: List(PrerequisiteId),
 ) -> Result(Prerequisite, LoadError) {
   use conditions <- result.map(
@@ -907,10 +925,7 @@ fn loaded(
         nested_loaded(
           comparison: comparison_of(condition.1),
           id: PrerequisiteId(condition.2),
-          rows:,
-          arcs:,
-          quests:,
-          tiers:,
+          lookups:,
           above:,
         )
       })
@@ -919,9 +934,7 @@ fn loaded(
         comparison: condition.1,
         object_id: condition.2,
         value: condition.3,
-        arcs:,
-        quests:,
-        tiers:,
+        lookups:,
       )
     }),
   )
@@ -933,21 +946,17 @@ fn loaded(
 fn nested_loaded(
   comparison comparison: Comparison,
   id id: PrerequisiteId,
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: Lookups,
   above above: List(PrerequisiteId),
 ) -> Result(Condition, LoadError) {
   use <- bool.guard(
     when: list.contains(above, id),
     return: Error(PrerequisiteCycle(path: list.reverse([id, ..above]))),
   )
-  case rows(id) {
+  case lookups.rows(id) {
     Error(Nil) -> Ok(Nested(comparison:, id: id.value, row: None))
     Ok(row) ->
-      loaded(row:, rows:, arcs:, quests:, tiers:, above: [id, ..above])
+      loaded(row:, lookups:, above: [id, ..above])
       |> result.map(fn(nested) {
         Nested(comparison:, id: id.value, row: Some(nested))
       })
@@ -1076,29 +1085,26 @@ pub fn kept_conditions(
   |> list.take_while(fn(condition) { condition.0 != 0 })
 }
 
-/// A condition decoded: type 108 reads its arc through `arcs`, the quest types read
-/// their quest through `quests`, type 19 reads its tier through `tiers`, every other type
-/// is `condition_of`.
+/// A condition decoded: type 108 reads its arc through `lookups.arcs`, the quest types read
+/// their quest through `lookups.quests`, type 19 reads its tier through `lookups.tiers`, every
+/// other type is `condition_of`.
 fn condition_read(
   type_id type_id: Int,
   comparison comparison: Int,
   object_id object_id: Int,
   value value: Int,
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: Lookups,
 ) -> Result(Condition, LoadError) {
   case type_id {
     108 ->
-      arc_of(object_id:, arcs:)
+      arc_of(object_id:, arcs: lookups.arcs)
       |> result.map(fn(arc) {
         InArc(comparison: comparison_of(comparison), arc:)
       })
     19 ->
       named_row(
         object_id:,
-        rows: tiers,
+        rows: lookups.tiers,
         decoded: fn(row) {
           TierRow(tradeskill_id: row.trade_skill_id, tier: row.tier)
         },
@@ -1108,7 +1114,7 @@ fn condition_read(
         HeldTradeskillTier(relation: relation_of(code: comparison), row:)
       })
     6 | 68 | 43 | 94 | 22 | 23 | 33 | 34 | 35 | 36 ->
-      quest_named(object_id:, quests:)
+      quest_named(object_id:, quests: lookups.quests)
       |> result.map(fn(quest) {
         quest_condition(type_id:, comparison:, value:, quest:)
       })
@@ -1348,9 +1354,7 @@ fn item_held(
 /// reads and the types the client's check has no case for, which fail
 /// (`0x1404a2100`). The coverage measure's "handled".
 pub fn is_read(type_id type_id: Int) -> Bool {
-  // Types 108 and 19 are decoded by `condition_read`, which needs the arc row and the
-  // TradeskillTier row they name.
-  use <- bool.guard(when: type_id == 108 || type_id == 19, return: True)
+  use <- bool.guard(when: list.contains(row_named_types, type_id), return: True)
   case condition_of(type_id:, comparison: 0, object_id: 0, value: 0) {
     Unread(..) -> False
     TargetOfLiveCast(..)
@@ -1400,6 +1404,11 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | NoCase -> True
   }
 }
+
+/// The types whose decode needs a row of a table they name, so `condition_of` alone gives
+/// them no variant and `condition_read` decodes them: 108 (its PositionalRequirement row),
+/// 19 (its TradeskillTier row).
+pub const row_named_types = [108, 19]
 
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {

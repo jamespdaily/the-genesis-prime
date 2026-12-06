@@ -678,10 +678,7 @@ fn loaded(
 ) -> Result(Condition, Unevaluated) {
   game_prerequisite.load(
     id: PrerequisiteId(id),
-    rows: game_prerequisite.table_rows(tables:),
-    arcs: game_prerequisite.table_arcs(tables:),
-    quests: game_prerequisite.table_quests(tables:),
-    tiers: game_prerequisite.table_tiers(tables:),
+    lookups: game_prerequisite.lookups_of(tables:),
   )
   |> result.map(fn(loaded) { Gated(prerequisite: loaded) })
   |> result.map_error(fn(error) {

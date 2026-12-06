@@ -7,6 +7,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/target_group
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
@@ -198,7 +199,7 @@ pub fn load_with(
   arcs arcs: List(positional_requirement.PositionalRequirement),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
-  load_all(id:, rows:, arcs:, quests:, tiers: planted_tiers())
+  load_all(id:, rows:, arcs:, quests:, tiers: planted_tiers(), groups: [])
 }
 
 /// The same, whose type 19 conditions find their TradeskillTier rows among `tiers`.
@@ -207,7 +208,68 @@ pub fn load_with_tiers(
   rows rows: List(prerequisite_table.Prerequisite),
   tiers tiers: List(tradeskill_tier.TradeskillTier),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
-  load_all(id:, rows:, arcs: [], quests: no_quests(), tiers:)
+  load_all(id:, rows:, arcs: [], quests: no_quests(), tiers:, groups: [])
+}
+
+/// The same, whose type 44 conditions find their TargetGroup rows among `groups`.
+pub fn load_with_groups(
+  id id: Int,
+  rows rows: List(prerequisite_table.Prerequisite),
+  groups groups: List(target_group.TargetGroup),
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  load_all(
+    id:,
+    rows:,
+    arcs: [],
+    quests: no_quests(),
+    tiers: planted_tiers(),
+    groups:,
+  )
+}
+
+/// A TargetGroup row: its id, its type and its data words (the rest are 0), as the
+/// client's table holds them.
+pub fn group_row(
+  id id: Int,
+  type_ type_: Int,
+  words words: List(Int),
+) -> target_group.TargetGroup {
+  let at = fn(index) {
+    case list.drop(words, index) {
+      [word, ..] -> word
+      [] -> 0
+    }
+  }
+  target_group.TargetGroup(
+    id:,
+    localized_text_id_display_string: 0,
+    type_:,
+    data0: at(0),
+    data1: at(1),
+    data2: at(2),
+    data3: at(3),
+    data4: at(4),
+    data5: at(5),
+    data6: at(6),
+  )
+}
+
+/// The TargetGroup lookup of a planted table that holds no row: every group id is
+/// unknown to the client.
+pub fn no_groups() -> fn(Int) -> Result(target_group.TargetGroup, Nil) {
+  fn(_) { Error(Nil) }
+}
+
+/// Lookups of a planted table that holds nothing: a test names the one it plants with
+/// `Lookups(..no_lookups(), rows: ...)`.
+pub fn no_lookups() -> prerequisite.Lookups {
+  prerequisite.Lookups(
+    rows: fn(_) { Error(Nil) },
+    arcs: no_arcs(),
+    quests: no_quests(),
+    tiers: no_tiers(),
+    groups: no_groups(),
+  )
 }
 
 fn load_all(
@@ -216,13 +278,17 @@ fn load_all(
   arcs arcs: List(positional_requirement.PositionalRequirement),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
   tiers tiers: List(tradeskill_tier.TradeskillTier),
+  groups groups: List(target_group.TargetGroup),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
   prerequisite.load(
     id: PrerequisiteId(id),
-    rows: fn(wanted) { list.find(rows, fn(row) { row.id == wanted.value }) },
-    arcs: fn(wanted) { list.find(arcs, fn(arc) { arc.id == wanted }) },
-    quests:,
-    tiers: fn(wanted) { list.find(tiers, fn(tier) { tier.id == wanted }) },
+    lookups: prerequisite.Lookups(
+      rows: fn(wanted) { list.find(rows, fn(row) { row.id == wanted.value }) },
+      arcs: fn(wanted) { list.find(arcs, fn(arc) { arc.id == wanted }) },
+      quests:,
+      tiers: fn(wanted) { list.find(tiers, fn(tier) { tier.id == wanted }) },
+      groups: fn(wanted) { list.find(groups, fn(group) { group.id == wanted }) },
+    ),
   )
 }
 
@@ -253,10 +319,7 @@ pub fn from_tables(
 ) -> Result(Prerequisite, prerequisite.LoadError) {
   prerequisite.load(
     id: PrerequisiteId(row),
-    rows: prerequisite.table_rows(tables:),
-    arcs: prerequisite.table_arcs(tables:),
-    quests: prerequisite.table_quests(tables:),
-    tiers: prerequisite.table_tiers(tables:),
+    lookups: prerequisite.lookups_of(tables:),
   )
 }
 

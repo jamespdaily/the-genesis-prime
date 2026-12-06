@@ -239,10 +239,7 @@ pub fn the_clients_rows_39321_and_29484_load_with_their_nested_rows_test() -> Ni
   list.each([39_321, 29_484], fn(row_id) {
     assert prerequisite.load(
         id: PrerequisiteId(row_id),
-        rows:,
-        arcs: prerequisite.table_arcs(tables:),
-        quests: prerequisite.table_quests(tables:),
-        tiers: prerequisite.table_tiers(tables:),
+        lookups: prerequisite.Lookups(..prerequisite.lookups_of(tables:), rows:),
       )
       |> result.is_ok
       as {
@@ -254,10 +251,7 @@ pub fn the_clients_rows_39321_and_29484_load_with_their_nested_rows_test() -> Ni
   let assert Ok(stealth) =
     prerequisite.load(
       id: PrerequisiteId(39_321),
-      rows:,
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.Lookups(..prerequisite.lookups_of(tables:), rows:),
     )
   assert prerequisite.check(
       prerequisite: stealth,

@@ -369,13 +369,10 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     list.map(columns, fn(column) { column.prerequisite_id })
     |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
     |> list.unique
-  let rows = prerequisite.table_rows(tables:)
-  let arcs = prerequisite.table_arcs(tables:)
-  let quests = prerequisite.table_quests(tables:)
-  let tiers = prerequisite.table_tiers(tables:)
+  let lookups = prerequisite.lookups_of(tables:)
   use prerequisites <- result.try(
     list.try_map(prerequisite_ids, fn(prerequisite_id) {
-      spell_plan.column_of(id: prerequisite_id, rows:, arcs:, quests:, tiers:)
+      spell_plan.column_of(id: prerequisite_id, lookups:)
       |> result.map(fn(loaded) { #(prerequisite_id, loaded) })
     })
     |> result.map_error(PrerequisiteNotLoaded),
@@ -389,15 +386,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
         |> list.unique,
       [],
       fn(loaded, prerequisite_id) {
-        case
-          prerequisite.load(
-            id: PrerequisiteId(prerequisite_id),
-            rows:,
-            arcs:,
-            quests:,
-            tiers:,
-          )
-        {
+        case prerequisite.load(id: PrerequisiteId(prerequisite_id), lookups:) {
           Ok(held) -> Ok([#(prerequisite_id, held), ..loaded])
           // The client fails a prerequisite it has no row for (`Prerequisite.flags`), so
           // such a link is closed; the tables name rows they lack (see `Activations`).

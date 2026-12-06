@@ -28,6 +28,36 @@ pub type Unit {
   )
 }
 
+/// The TargetGroup rows of the loaded tables by id, for `load`.
+pub fn rows_of(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(TargetGroup, Nil) {
+  fn(group) { target_group.get(tables:, id: TargetGroupId(group)) }
+}
+
+/// A TargetGroup and the groups it names, read from the table once.
+pub opaque type Tree {
+  Tree
+}
+
+/// The tree of the TargetGroup row `group`, read through `rows`.
+pub fn load(
+  group _group: Int,
+  rows _rows: fn(Int) -> Result(TargetGroup, Nil),
+) -> Tree {
+  Tree
+}
+
+/// Whether the unit is in the tree.
+pub fn holds(tree _tree: Tree, unit _unit: Unit) -> Bool {
+  False
+}
+
+/// The kinds of the groups of the tree that test a unit, each once, depth first.
+pub fn kinds_read(tree _tree: Tree) -> List(target_group_kind.Kind) {
+  []
+}
+
 /// Whether the unit is in the TargetGroup row `group`.
 ///
 /// The client's cases: types 1, 3 and 12 are members when a non-zero data word equals
