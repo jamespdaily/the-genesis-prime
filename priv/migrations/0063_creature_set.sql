@@ -6,8 +6,9 @@
 -- and no record the project holds gives one, so every `set_id` below is the server's own pick.
 --
 -- `source` says where the creature of a row comes from, not the value: `retail_record` for a
--- creature a retail record (Jabbithole's quest page, or the objective's own client text)
--- names for the objective's quest, `server_choice` for a creature the server chose.
+-- creature a retail record (Jabbithole's quest page) names for the objective's quest, `client`
+-- for a creature the objective's own client text names, `server_choice` for a creature the
+-- server chose.
 --
 -- A row is keyed by the creature's Creature2 id. A creature with no row carries 0. The load
 -- refuses a row whose creature the client's Creature2 table lacks and a set that no type 9
@@ -27,7 +28,7 @@ create table creature_set (
 );
 comment on table creature_set is 'The creature set value the server gives a creature: field_20 of its 0x262, tested by the client''s TargetGroup type 9.';
 comment on column creature_set.set_id is 'The set value, one the server picked from the type 9 words of the objective''s group (a guess: the client holds no table of sets).';
-comment on column creature_set.source is 'Where the creature of the row comes from: retail_record or server_choice.';
+comment on column creature_set.source is 'Where the creature of the row comes from: retail_record, client or server_choice.';
 
 -- QuestObjective 4918 (type 8, quest 3797 Securing the Area): data 1177, a type 11 group
 -- over 1160, 1113, 1891, 6406 and 7235. Group 1160 (type 11) names group 1159 (type 9, words
@@ -46,13 +47,14 @@ insert into creature_set (creature_id, set_id, source) values
 
 -- QuestObjective 7898 (type 8, quest 5347 Toxin Feeders): data 2351 (type 9, words 22680
 -- and 22681). The objective's own client text names both creatures (`$m(creature=...)`),
--- Creature2 23301 and 23302; Jabbithole's name for 23301 matches no Creature2 row exactly, so
--- the text is the source of that one. Group 6209, the reward pane of QuestObjective 7911 (type 32,
--- quest 5348), also holds 22680; type 32 counts no kill, so a kill of either creature does
--- not advance it.
+-- Creature2 23301 and 23302 (client text 192462, "Kill $m(creature=23301) and
+-- $m(creature=23302)"; their name texts read Toxic Fraz and Toxic Frizlet). Jabbithole's name
+-- for 23301 matches no Creature2 row exactly, so the client's text is the source. Group 6209,
+-- the reward pane of QuestObjective 7911 (type 32, quest 5348), also holds 22680; type 32
+-- counts no kill, so a kill of either creature does not advance it.
 insert into creature_set (creature_id, set_id, source) values
-  (23301, 22680, 'retail_record'),
-  (23302, 22680, 'retail_record');
+  (23301, 22680, 'client'),
+  (23302, 22680, 'client');
 
 -- QuestObjective 7941 (type 8, quest 5397 Purging the Truth): data 2362 (type 9, words
 -- 23050, 23051, 23052, 23053, 22890, 22807 and 22809). Jabbithole's page of the quest names
@@ -82,9 +84,12 @@ insert into creature_set (creature_id, set_id, source) values
   (23427, 60157, 'server_choice');
 
 -- QuestObjective 18095 (type 8, quest 9475 Vermin): data 9008 (type 9, words 58915, 58916
--- and 58917). Ambiguous: Jabbithole's page of the quest names a Mite and a Snapper, and the
--- client's name text of Creature2 59015 reads Skitter, so the two creatures are the
--- server's choice.
+-- and 58917). Jabbithole's page of the quest names four creatures: Darkcavern Slank, Mite,
+-- Snapper and Lasher, and its objectives are "Kill slanks", "Kill spikehordes" and "Kill a
+-- Lasher". The quest's two type 2 objectives kill one creature each: QuestObjective 18094
+-- kills Creature2 59613 (the Slank) and 18096 kills 59011 (the Lasher). So the Mite and the
+-- Snapper are the spikehordes of 18095. The client's name texts agree: Creature2 59015 reads
+-- "Darkcavern Mite" (text 560905) and 59017 reads "Darkcavern Snapper" (text 560924).
 insert into creature_set (creature_id, set_id, source) values
-  (59015, 58915, 'server_choice'),
-  (59017, 58915, 'server_choice');
+  (59015, 58915, 'retail_record'),
+  (59017, 58915, 'retail_record');

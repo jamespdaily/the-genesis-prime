@@ -38,10 +38,16 @@ pub fn the_set_rows_load_into_their_term_test() -> Nil {
     as "a creature of QuestObjective 17983 reads back with the set TargetGroup 9165 holds"
   assert content_support.count(
       database:,
-      sql: "select count(*) from creature_set where source not in ('retail_record', 'server_choice')",
+      sql: "select count(*) from creature_set where source not in ('retail_record', 'client', 'server_choice')",
     )
     == 0
-    as "each row's source is a retail record or the server's choice"
+    as "each row's source is a retail record, the client's text or the server's choice"
+  assert content_support.psql(
+      database:,
+      sql: "select source || ' ' || count(*) from creature_set group by source order by source",
+    )
+    == "client 2\nretail_record 12\nserver_choice 8"
+    as "the two creatures of QuestObjective 7898 are the client's text, the eight of 17983 the server's choice, and the other twelve Jabbithole's names"
   assert content_support.psql(
       database:,
       sql: "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'creature_set' order by ordinal_position",
