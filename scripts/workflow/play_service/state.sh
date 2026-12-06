@@ -32,7 +32,7 @@
 #   database_ready=yes|no|unreadable       pg_isready's answer; no without asking when the
 #                                          container is not running
 #   game_connections=N|unreadable          the established connections on the game port
-#   held=yes|no                            stop.sh --hold's file
+#   held=yes|no                            the hold file (stop.sh --hold, database.sh stop)
 #   update_lock=free|run|ownerless|gone    update.sh's lock: free (no folder), run (its owner
 #                                          runs), ownerless (no owner file, under a minute
 #                                          old: its taker is still writing it), gone (its

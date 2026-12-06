@@ -61,6 +61,12 @@
 #   update_lock_owner              the process id the lock's owner file holds, empty when none
 #   update_lock_is_stale           whether the lock's owner is gone, or it has no owner file and
 #                                  is over a minute old
+#   take_lock                      makes the lock (or takes over a stale one) and writes this
+#                                  process as its owner; returns 1 when another process holds
+#                                  it. update.sh and database.sh stop take it; each releases it
+#   lock_kept, write_owner         take_lock's two parts: whether this process is the first run
+#                                  of update.sh, which kept the lock across its restart, and the
+#                                  owner file's write
 #   machine_running                whether the Podman machine answers
 #   machine_up                     starts the Podman machine when it is not running
 #   container_running NAME         whether the container exists and is running
@@ -198,7 +204,7 @@ remote_head() {
 live_lock_held() { [ -d "$home/live.lock" ]; }
 
 # hold_service: writes the hold, the file update.sh looks for: while it stands the updater
-# does nothing, and start.sh removes it.
+# does nothing, and start.sh removes it. stop.sh --hold and database.sh stop write it.
 hold_service() { mkdir -p "$state" && : >"$state/held"; }
 
 image_inputs() {
@@ -367,12 +373,51 @@ update_lock_is_stale() {
   fi
 }
 
+# lock_kept: whether this process is the first run of update.sh, which started it again as
+# the commit's update.sh and kept its lock (exec keeps the process id).
+lock_kept() {
+  [ -n "${GENESIS_PLAY_REEXEC:-}" ] && [ "$(update_lock_owner)" = "$$" ]
+}
+
+# write_owner: records this process as the lock's owner, whole, by a move.
+write_owner() {
+  echo $$ >"$update_lock/owner.next"
+  mv -f "$update_lock/owner.next" "$update_lock/owner"
+}
+
+# take_lock: makes the lock or, when it is stale, takes it over under a second
+# folder only one run can make, so two runs never both remove a lock and make one.
+# The caller makes $state first and releases the lock (rm -rf "$update_lock").
+take_lock() {
+  if lock_kept; then
+    return 0
+  fi
+  if mkdir "$update_lock" 2>/dev/null; then
+    write_owner
+    return 0
+  fi
+  if older_than_a_minute "$update_lock.takeover"; then
+    rmdir "$update_lock.takeover" 2>/dev/null || true
+  fi
+  mkdir "$update_lock.takeover" 2>/dev/null || return 1
+  if update_lock_is_stale; then
+    rm -rf "$update_lock"
+    if mkdir "$update_lock" 2>/dev/null; then
+      write_owner
+      rmdir "$update_lock.takeover"
+      return 0
+    fi
+  fi
+  rmdir "$update_lock.takeover"
+  return 1
+}
+
 # stale_stand_description KIND: who holds the live lock, or the hold, and the command that
 # releases it, as one phrase for the alert.
 stale_stand_description() {
   local scripts=.claude/skills/playing-live/scripts running=gone
   if [ "$1" = hold ]; then
-    echo "the service is held by stop.sh --hold; scripts/workflow/play_service/start.sh releases it"
+    echo "the service is held by stop.sh --hold or database.sh stop; scripts/workflow/play_service/start.sh releases it"
     return 0
   fi
   if [ -z "$(lock_field pid)" ]; then

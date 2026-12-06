@@ -333,7 +333,11 @@ fn server_ready(
     ContainerRunning, Ok("unreadable") ->
       Error(Unreadable(reason_of(lines, "server_ready")))
     ContainerRunning, _ -> yes_or_no(lines, "server_ready")
-    _, _ -> Ok(False)
+    ContainerStopping, _
+    | ContainerExited, _
+    | ContainerCreated, _
+    | ContainerMissing, _
+    -> Ok(False)
   }
 }
 

@@ -5,8 +5,10 @@
 //// of `start.sh` that the database is up before the server starts.
 
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
+import simplifile
 import tools/owned_test
 
 const server = support.server_container
@@ -75,11 +77,28 @@ pub fn database_sh_stop_writes_the_hold_first_then_stops_the_database_with_the_s
       as {
         row.name <> ": a call came before the hold: " <> string.inspect(calls)
       }
+    // The updater's lock stands from the first call to the last, so an update run that began
+    // before the hold cannot start the database again or replace the server meanwhile; it
+    // is released when the script ends.
+    let locked = support.calls_with_update_lock(scene)
+    assert list.all(locked, fn(call) { call.1 })
+      as {
+        row.name
+        <> ": a call came outside the updater's lock: "
+        <> string.inspect(locked)
+      }
+    assert update_lock_stands(scene) == False
+      as { row.name <> ": the updater's lock was left" }
   })
 }
 
-/// A row of a refusal: how it is asked, what the containers are, whether the hold stood
-/// before, and the words it says.
+fn update_lock_stands(scene: Scene) -> Bool {
+  simplifile.is_directory(support.update_lock_path(scene)) == Ok(True)
+}
+
+/// A row of a refusal: how it is asked, what the containers and locks are, whether the
+/// hold stood before, the words it says, and whether the updater's lock stands after it
+/// (only a lock another process holds does: the script takes its own and releases it).
 type Refusal {
   Refusal(
     name: String,
@@ -87,6 +106,7 @@ type Refusal {
     plant: fn(Scene) -> Nil,
     held_before: Bool,
     words: String,
+    lock_stands: Bool,
   )
 }
 
@@ -109,6 +129,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       server_is("running"),
       False,
       "the server container is running",
+      False,
     ),
     Refusal(
       "the server container runs and the hold stood before",
@@ -116,6 +137,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       server_is("running"),
       True,
       "the server container is running",
+      False,
     ),
     Refusal(
       "the server container is stopping",
@@ -123,6 +145,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       server_is("stopping"),
       False,
       "the server container is stopping",
+      False,
     ),
     Refusal(
       "podman cannot say whether the server container exists",
@@ -137,6 +160,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       },
       False,
       "could not say whether the server container runs",
+      False,
     ),
     Refusal(
       "the database container is stopping",
@@ -147,6 +171,45 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       },
       False,
       "the database container is stopping",
+      False,
+    ),
+    // A live run (session.sh) stops the server container and runs its own server against a
+    // database in this container, so the server being at rest is no sign it is unused.
+    Refusal(
+      "a live session holds the live lock while the server container has exited",
+      ["stop"],
+      fn(scene) {
+        server_is("exited")(scene)
+        support.plant_live_lock(scene:, record: None)
+      },
+      False,
+      "a live session holds",
+      False,
+    ),
+    Refusal(
+      "the live lock is held and the hold stood before",
+      ["stop"],
+      fn(scene) {
+        server_is("exited")(scene)
+        support.plant_live_lock(scene:, record: None)
+      },
+      True,
+      "a live session holds",
+      False,
+    ),
+    // An update run that began before the hold was written, or another stop, holds the
+    // updater's lock: this one stops nothing and writes no hold, so it cannot drop the hold
+    // the other relies on.
+    Refusal(
+      "an update run or another stop holds the updater's lock",
+      ["stop"],
+      fn(scene) {
+        server_is("exited")(scene)
+        support.plant_update_lock(scene:, owner: Some(support.os_pid()))
+      },
+      False,
+      "an update or another stop runs",
+      True,
     ),
     Refusal(
       "a word the script does not know",
@@ -154,6 +217,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
       database_runs,
       False,
       "usage: database.sh stop|start",
+      False,
     ),
   ]
   list.each(rows, fn(row) {
@@ -172,6 +236,48 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
     // A refusal changes nothing: the hold stands as it did.
     assert support.is_held(scene) == row.held_before
       as { row.name <> ": the hold is as it was" }
+    assert update_lock_stands(scene) == row.lock_stands
+      as { row.name <> ": the updater's lock is as it should be" }
+  })
+}
+
+/// A database that podman cannot stop (it ends with a status): the script says so with the
+/// status and leaves the hold as it was, whether or not one stood. It prints no word, so a
+/// caller that reads "stopped" never reads it for a database that may run.
+pub fn database_sh_stop_that_podman_cannot_finish_says_so_and_leaves_the_hold_as_it_was_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([False, True], fn(held_before) {
+    let name = case held_before {
+      True -> "the hold stood before"
+      False -> "no hold stood before"
+    }
+    use scene <- support.with_scene
+    plant_status(scene, server, "exited")
+    plant_status(scene, database, "running")
+    support.plant(
+      scene:,
+      key: support.stop(database),
+      answer: Answer(..support.quiet, exits: [125]),
+    )
+    case held_before {
+      True -> support.plant_hold(scene)
+      False -> Nil
+    }
+    let ran = run(scene, ["stop"])
+    assert ran.status == 1 as { name <> ": " <> ran.output }
+    assert string.contains(
+      ran.output,
+      "podman could not stop the database (status 125)",
+    )
+      as { name <> ": it says " <> ran.output }
+    assert !string.contains(ran.output, "stopped")
+      as { name <> ": it says stopped: " <> ran.output }
+    assert stops(scene) == ["podman stop --time 60 " <> database]
+      as { name <> ": " <> string.join(support.calls(scene), "; ") }
+    assert support.is_held(scene) == held_before
+      as { name <> ": the hold is as it was" }
+    assert update_lock_stands(scene) == False
+      as { name <> ": the updater's lock was left" }
   })
 }
 

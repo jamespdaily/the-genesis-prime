@@ -593,12 +593,26 @@ pub fn is_held(scene: Scene) -> Bool {
 /// Every call the fake tools recorded, in order, with whether the hold file stood
 /// when the call was made.
 pub fn calls_with_hold(scene: Scene) -> List(#(String, Bool)) {
-  let holds =
-    result.unwrap(simplifile.read(scene.fakes <> "/holds"), "")
+  calls_with_flag(scene, file: "holds", word: "held")
+}
+
+/// Every call the fake tools recorded, in order, with whether the updater's lock
+/// folder stood when the call was made.
+pub fn calls_with_update_lock(scene: Scene) -> List(#(String, Bool)) {
+  calls_with_flag(scene, file: "locks", word: "locked")
+}
+
+fn calls_with_flag(
+  scene: Scene,
+  file file: String,
+  word word: String,
+) -> List(#(String, Bool)) {
+  let flags =
+    result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
-    |> list.map(fn(line) { line == "held" })
-  list.zip(calls(scene), holds)
+    |> list.map(fn(line) { line == word })
+  list.zip(calls(scene), flags)
 }
 
 /// Plants the three values `load_environment` requires, as env.sh sets them.

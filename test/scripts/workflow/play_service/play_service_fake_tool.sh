@@ -24,7 +24,9 @@
 # A `server` call also writes its environment to $FAKE_DIR/server.env.
 # Each call also adds a line to $FAKE_DIR/holds, `held` or `free`, for whether the play service's
 # hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
-# of calls, so a test can tell what was written before which call.
+# of calls, so a test can tell what was written before which call. The same goes for
+# $FAKE_DIR/locks, `locked` or `free`, for whether the updater's lock folder
+# ($GENESIS_HOME/play-service/update.lock) stood.
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
 # under their names too): createdb, dropdb and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
@@ -40,6 +42,7 @@ answers=$fakes/answers
 tool=${0##*/}
 printf '%s %s\n' "$tool" "$*" >>"$fakes/calls"
 if [ -e "${GENESIS_HOME:-/nonexistent}/play-service/held" ]; then echo held; else echo free; fi >>"$fakes/holds"
+if [ -d "${GENESIS_HOME:-/nonexistent}/play-service/update.lock" ]; then echo locked; else echo free; fi >>"$fakes/locks"
 
 key=unplanned
 if [ "$tool" = lsof ]; then
