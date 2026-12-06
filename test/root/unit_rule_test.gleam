@@ -493,6 +493,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       unit_race_id: UnitRaceId(0),
+      set_id: 0,
     )
   let used =
     objective_event.Used(

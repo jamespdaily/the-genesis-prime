@@ -19,6 +19,9 @@
   --log-ground: light-dark(#fbf9f2, #070e0d);
   --accent: light-dark(#a3268a, #e35fcb);
   --accent-wash: light-dark(rgba(163, 38, 138, 0.09), rgba(227, 95, 203, 0.13));
+  /* No rule draws the trail yet: no page shows a supervision tree (the Developer page lists its
+     supervisors flat), so this role waits for the page that does. */
+  --accent-trail: light-dark(rgba(163, 38, 138, 0.05), rgba(227, 95, 203, 0.06));
   --on-accent: light-dark(#ffffff, #160a14);
   --data: light-dark(#376b1a, #9bd35a);
   --data-wash: light-dark(rgba(55, 107, 26, 0.14), rgba(155, 211, 90, 0.16));

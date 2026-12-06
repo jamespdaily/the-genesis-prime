@@ -25,6 +25,7 @@ import genesis_prime/platform/store/store.{
   Character, HeldItem, NameStands,
 }
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/player_unit
@@ -101,6 +102,7 @@ pub fn quest_rules() -> QuestRules {
     script_rows: objective.no_rows(),
     tutorial_chain: tutorial_support.none(),
     vendors: vendor.none(),
+    creature_sets: creature_set.none(),
   )
 }
 

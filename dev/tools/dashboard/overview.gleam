@@ -85,7 +85,7 @@ pub fn view(model: Model) -> Element(Message) {
 }
 
 /// The status word with the problems behind it, then the uptime and the game
-/// connections.
+/// connections. A problem that a supervisor restarted flashes.
 fn status_card(reading: Reading) -> Element(Message) {
   let verdict = monitor_status.judge(reading:)
   html.div([attribute.class("card")], [
@@ -104,11 +104,19 @@ fn status_card(reading: Reading) -> Element(Message) {
     case verdict.problems {
       [] ->
         html.p([attribute.class("empty")], [html.text("No problems found.")])
-      problems ->
+      problems -> {
+        let restarts = monitor_status.supervisors_restarted(reading:)
         html.ul(
           [attribute.class("problems")],
-          list.map(problems, fn(problem) { html.li([], [html.text(problem)]) }),
+          list.map(problems, fn(problem) {
+            let flash = case list.contains(restarts, problem) {
+              True -> [attribute.class("flash")]
+              False -> []
+            }
+            html.li(flash, [html.text(problem)])
+          }),
         )
+      }
     },
     fact_view.uptime(reading),
     fact_view.connections(
