@@ -139,12 +139,15 @@ h2 {
   color: var(--text-dim);
   margin: 6px 0 0;
 }
+/* Every row carries the padding a flashed row's wash and outline need, offset by an equal
+   negative margin, so a flash moves no row and no word. */
 .fact {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  margin: 10px 0 0;
+  padding: 2px 6px;
+  margin: 8px -6px -2px;
 }
 .fact .name {
   flex-basis: 100%;
@@ -205,15 +208,11 @@ h2 {
   box-shadow: inset 0 0 0 1px var(--accent);
   animation: glow 3s ease-out 1;
 }
-.fact.flash {
-  padding: 2px 6px;
-}
 .fact.flash .name {
   color: var(--accent);
 }
 .problems .flash {
   color: var(--accent);
-  padding: 2px 6px;
 }
 @keyframes glow {
   0% {
@@ -281,6 +280,10 @@ h2 {
 .problems {
   margin: 8px 0 0;
   padding-left: 20px;
+}
+.problems li {
+  padding: 2px 6px;
+  margin: -2px 0 -2px -6px;
 }
 /* The Overview's picture and charts are drawn on a card. What a part, a link or a
    line means is also in its words and its dashes, never in its colour alone. */
