@@ -35,6 +35,7 @@
 //// - Type 108: the second unit stands in the arc (`Prerequisite.prerequisiteTypeId.108`).
 //// - Type 179: the unit's difficulty against the objectId (`0x14049eeb0`).
 //// - Type 6: the quest's state (`Prerequisite.prerequisiteTypeId.6`, `quest_view.state`).
+//// - Type 19: the tier the checker holds in a tradeskill (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`).
 //// - Quest objectives: done, open, progress (`Prerequisite.prerequisiteTypeId.68`, `.43`, `.22`).
 //// - A type with no case fails (`0x1404a2100`); unread types or missing state are `NotRead`.
 //// - The first unit is the subject, the second the caster (`of_struck`, `of_creature`).
@@ -292,10 +293,20 @@ type Condition {
   /// facing, `None` for the objectId 0 that names no arc
   /// (`Prerequisite.prerequisiteTypeId.108`, `0x14049d940`).
   InArc(comparison: Comparison, arc: Option(Arc))
+  /// Type 19: the tier the checker holds in the tradeskill of a TradeskillTier row against
+  /// that row's tier (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`); `row` is none for
+  /// the objectId 0 that names no row, which the client reads as false.
+  HeldTradeskillTier(relation: Relation, row: Option(TierRow))
   /// A type the client's check has no case for (`0x1404a2100`): it fails.
   NoCase
   /// A type the client decides and the server does not read.
   Unread(prerequisite_type: Int)
+}
+
+/// A TradeskillTier row, decoded once: the tradeskill (`tradeSkillId`) and its tier
+/// (`tier`) a type 19 condition compares the checker's tier against.
+type TierRow {
+  TierRow(tradeskill_id: Int, tier: Int)
 }
 
 /// A PositionalRequirement row, decoded once: the arc's centre and range in degrees and
@@ -1010,6 +1021,7 @@ pub fn live_cast_of(
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | HeldTradeskillTier(..)
     | Unread(..)
     | NoCase -> Error(Nil)
   }
@@ -1067,13 +1079,25 @@ fn condition_read(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers _tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
 ) -> Result(Condition, LoadError) {
   case type_id {
     108 ->
       arc_of(object_id:, arcs:)
       |> result.map(fn(arc) {
         InArc(comparison: comparison_of(comparison), arc:)
+      })
+    19 ->
+      named_row(
+        object_id:,
+        rows: tiers,
+        decoded: fn(row) {
+          TierRow(tradeskill_id: row.trade_skill_id, tier: row.tier)
+        },
+        missing: NoTradeskillTierRow,
+      )
+      |> result.map(fn(row) {
+        HeldTradeskillTier(relation: relation_of(code: comparison), row:)
       })
     6 | 68 | 43 | 94 | 22 | 23 | 33 | 34 | 35 | 36 ->
       quest_named(object_id:, quests:)
@@ -1149,6 +1173,25 @@ fn progress_index(type_id type_id: Int) -> Int {
   }
 }
 
+/// The row a condition's objectId names, decoded: none for 0, which the client reads as no row
+/// (`0x14049d96b`, `0x14049f0f0`), else the table's row, or `missing` of the id when the table
+/// has none.
+fn named_row(
+  object_id object_id: Int,
+  rows rows: fn(Int) -> Result(row, Nil),
+  decoded decoded: fn(row) -> decoded,
+  missing missing: fn(Int) -> LoadError,
+) -> Result(Option(decoded), LoadError) {
+  case object_id {
+    0 -> Ok(None)
+    row_id ->
+      case rows(row_id) {
+        Ok(row) -> Ok(Some(decoded(row)))
+        Error(Nil) -> Error(missing(row_id))
+      }
+  }
+}
+
 /// The arc a type 108 condition's objectId names: none for 0, which the client reads as no
 /// arc (`0x14049d96b`), else the row's.
 fn arc_of(
@@ -1156,21 +1199,18 @@ fn arc_of(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
 ) -> Result(Option(Arc), LoadError) {
-  case object_id {
-    0 -> Ok(None)
-    arc_id ->
-      case arcs(arc_id) {
-        Ok(row) ->
-          Ok(
-            Some(Arc(
-              center: row.angle_center,
-              range: row.angle_range,
-              turns_with_second: int.bitwise_and(row.flags, 1) == 1,
-            )),
-          )
-        Error(Nil) -> Error(NoPositionalRequirementRow(id: arc_id))
-      }
-  }
+  named_row(
+    object_id:,
+    rows: arcs,
+    decoded: fn(row) {
+      Arc(
+        center: row.angle_center,
+        range: row.angle_range,
+        turns_with_second: int.bitwise_and(row.flags, 1) == 1,
+      )
+    },
+    missing: NoPositionalRequirementRow,
+  )
 }
 
 /// The one decode of a condition's type: every type the server reads has its own
@@ -1299,8 +1339,9 @@ fn item_held(
 /// reads and the types the client's check has no case for, which fail
 /// (`0x1404a2100`). The coverage measure's "handled".
 pub fn is_read(type_id type_id: Int) -> Bool {
-  // Type 108 is decoded by `condition_read`, which needs its arc row.
-  use <- bool.guard(when: type_id == 108, return: True)
+  // Types 108 and 19 are decoded by `condition_read`, which needs the arc row and the
+  // TradeskillTier row they name.
+  use <- bool.guard(when: type_id == 108 || type_id == 19, return: True)
   case condition_of(type_id:, comparison: 0, object_id: 0, value: 0) {
     Unread(..) -> False
     TargetOfLiveCast(..)
@@ -1345,6 +1386,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | HeldTradeskillTier(..)
     | NoCase -> True
   }
 }
@@ -1402,6 +1444,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | HeldTradeskillTier(..)
       | NoCase
       | Unread(..) -> 0
     }
@@ -1463,6 +1506,7 @@ pub fn objective_links(
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | HeldTradeskillTier(..)
       | ChallengeFlag(..)
       | TitleOwned(..)
       | NoCase
@@ -1525,6 +1569,7 @@ pub fn press_unread_types(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | HeldTradeskillTier(..)
       | NoCase -> []
     }
   })
@@ -1595,6 +1640,7 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | HeldTradeskillTier(..)
       | ChallengeFlag(..)
       | TitleOwned(..)
       | NoCase -> []
@@ -1633,8 +1679,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    19 | 27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 ->
-      column_reading.Reads
+    27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 -> column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
@@ -1786,6 +1831,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | HeldTradeskillTier(..)
     | ChallengeFlag(..)
     | TitleOwned(..)
     | NoCase
@@ -1958,6 +2004,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | HeldTradeskillTier(..)
     | NoCase
     | Unread(..) -> None
   }
@@ -2338,6 +2385,21 @@ fn condition_decided(
       rolls,
       arc_verdict(comparison:, arc:, positions: subject.positions),
     )
+    // The tier is the player's own whatever the first unit is (`0x14049f0f0` reads neither
+    // unit); an objectId with no row is false before any entry is read.
+    HeldTradeskillTier(relation:, row:) -> #(rolls, case row, subject.checker {
+      None, _ -> Fails
+      Some(_), None -> NotRead(prerequisite_type: 19)
+      Some(row), Some(checker) ->
+        verdict_of(compare(
+          relation:,
+          measured: result.unwrap(
+            dict.get(checker.tradeskill_tiers, row.tradeskill_id),
+            0,
+          ),
+          value: row.tier,
+        ))
+    })
     NoCase -> #(rolls, Fails)
     Unread(prerequisite_type:) -> #(rolls, NotRead(prerequisite_type:))
   }
@@ -2656,6 +2718,10 @@ fn floats_compare(
 /// What the prerequisite conditions read that the server does not hold.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the tier a player holds in each tradeskill (type 19): the server sends the client no tradeskill list (0x856, 0x860), so every tradeskill measures tier 0 and a condition that needs a tier of 1 or more fails",
+    ),
     gap.Entry(
       area: "Prerequisites",
       missing: "the status of a public event objective (type 118): the server holds no public event, so every objective reads inactive",

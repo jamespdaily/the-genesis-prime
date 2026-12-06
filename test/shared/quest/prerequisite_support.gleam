@@ -245,18 +245,25 @@ pub fn loaded_with_arcs(
   loaded
 }
 
+/// The Prerequisite row of this id from these tables, loaded as the plan loads it, with
+/// every row it nests.
+pub fn from_tables(
+  tables tables: table_store.Tables,
+  row row: Int,
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  prerequisite.load(
+    id: PrerequisiteId(row),
+    rows: prerequisite.table_rows(tables:),
+    arcs: prerequisite.table_arcs(tables:),
+    quests: prerequisite.table_quests(tables:),
+    tiers: prerequisite.table_tiers(tables:),
+  )
+}
+
 /// The client's Prerequisite row of this id from the committed rows, loaded as the plan
 /// loads it, with every row it nests.
 pub fn fixture_row(row row: Int) -> Prerequisite {
-  let tables = fixture_tables.shared()
-  let assert Ok(loaded) =
-    prerequisite.load(
-      id: PrerequisiteId(row),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
-    )
+  let assert Ok(loaded) = from_tables(tables: fixture_tables.shared(), row:)
     as "the committed rows hold the prerequisite and what it reads"
   loaded
 }
