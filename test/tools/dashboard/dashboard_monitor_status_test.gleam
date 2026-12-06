@@ -83,7 +83,12 @@ fn late(value: a, read_ms: Int) -> Section(a) {
 }
 
 fn server_in(state: host_reading.ContainerState) -> host_reading.Server {
-  Server(state:, revision: Some("9d2015a0"), address: Some("192.168.1.5"))
+  Server(
+    state:,
+    revision: Some("9d2015a0"),
+    address: Some("192.168.1.5"),
+    ready: state == host_reading.ContainerRunning,
+  )
 }
 
 fn database_in(
