@@ -120,9 +120,7 @@ import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
-import genesis_prime/data/table/id.{
-  type Creature2DifficultyId, type Item2Id, CurrencyTypeId, Item2Id,
-}
+import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
