@@ -338,6 +338,32 @@ pub fn control_sh_refuses_while_an_update_holds_the_lock_and_runs_nothing_test()
   })
 }
 
+/// A lock lent to the script by its caller is not the script's to use: the environment names
+/// the live owner of the updater's lock, and that owner is the script's parent, yet the script
+/// refuses like any other command and leaves the other run's lock (its exit trap would remove
+/// it otherwise). Only the script's own `unset` of the value stands between the two here.
+pub fn control_sh_refuses_a_lock_its_caller_lent_it_and_leaves_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(actions, fn(action) {
+    use scene <- support.with_scene
+    plant_plan(scene, server_runs: True, database_stopped: True)
+    let owner = support.caller_pid()
+    support.plant_update_lock(scene:, owner: Some(owner))
+    let before = support.snapshot(path: support.update_lock_path(scene))
+    let ran =
+      support.run_script_with(scene:, script:, arguments: [action], extra: [
+        #("GENESIS_PLAY_LOCK_OWNER", int.to_string(owner)),
+        ..quick
+      ])
+    assert ran.status == 3
+      as { action <> ": it ended with " <> int.to_string(ran.status) }
+    assert support.calls(scene) == []
+      as { action <> ": " <> string.join(support.calls(scene), "; ") }
+    assert support.snapshot(path: support.update_lock_path(scene)) == before
+      as { action <> ": the other run's lock changed" }
+  })
+}
+
 pub fn control_sh_refuses_while_a_live_session_holds_its_lock_and_runs_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(actions, fn(action) {

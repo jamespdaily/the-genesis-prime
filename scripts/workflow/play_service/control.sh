@@ -23,6 +23,11 @@
 # while a live session holds the live lock: exit status 3, the reason on standard error as the
 # last line. A call that fails ends the plan, and its status is this script's. Exit status 2
 # for any other word.
+#
+# A caller must let it end and must not kill it: a signal to it runs its exit trap, which
+# frees the lock while the call it is running goes on, and an update run can then take the
+# lock (a stop is safe, its hold stands; a start is not). A caller that must stop waiting
+# stops waiting, and leaves the script to finish.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

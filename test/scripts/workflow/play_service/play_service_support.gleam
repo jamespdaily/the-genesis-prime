@@ -415,6 +415,22 @@ pub fn report(ran ran: Ran) -> Dict(String, String) {
 @external(erlang, "play_service_support_ffi", "os_pid")
 pub fn os_pid() -> Int
 
+/// The process id that is the parent of every script the tests run: the VM starts a command
+/// through a helper process of its own, so it is not `os_pid`. A shell started the same way
+/// reports it.
+pub fn caller_pid() -> Int {
+  let assert Ok(output) =
+    shellout.command(
+      run: "/bin/sh",
+      with: ["-c", "echo $PPID"],
+      in: ".",
+      opt: [],
+    )
+    as "the shell ran"
+  let assert Ok(pid) = int.parse(string.trim(output))
+  pid
+}
+
 /// The host's clock in whole seconds since 1970, as `date +%s` reads it.
 @external(erlang, "play_service_support_ffi", "epoch_seconds")
 pub fn epoch_seconds() -> Int

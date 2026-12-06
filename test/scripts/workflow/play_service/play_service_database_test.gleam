@@ -4,6 +4,7 @@
 //// rule that a stopped database is started again unless the service is held, and the rule
 //// of `start.sh` that the database is up before the server starts.
 
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -234,6 +235,34 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
     assert support.update_lock_stands(scene) == row.lock_stands
       as { row.name <> ": the updater's lock is as it should be" }
   })
+}
+
+/// A lock lent by an environment value alone is not lent: the value names the live owner of
+/// the updater's lock, but the owner is not this script's parent, so the script refuses and
+/// leaves the other run's lock as it was, and nothing is stopped.
+pub fn database_sh_stop_refuses_a_lent_lock_whose_owner_is_not_its_parent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  plant_status(scene, server, "exited")
+  plant_status(scene, database, "running")
+  support.plant(scene:, key: support.stop(database), answer: support.quiet)
+  // The test VM is alive and is not the parent of a script it runs.
+  let owner = support.os_pid()
+  assert owner != support.caller_pid() as "the VM is the scripts' parent"
+  support.plant_update_lock(scene:, owner: Some(owner))
+  let before = support.snapshot(path: support.update_lock_path(scene))
+  let ran =
+    support.run_script_with(scene:, script:, arguments: ["stop"], extra: [
+      #("GENESIS_PLAY_POLL_SECONDS", "0"),
+      #("GENESIS_PLAY_LOCK_OWNER", int.to_string(owner)),
+    ])
+  assert ran.status != 0 as { "it ended well: " <> ran.output }
+  assert string.contains(ran.output, "an update or another stop runs")
+    as { "it says " <> ran.output }
+  assert stops(scene) == [] as string.join(support.calls(scene), "; ")
+  assert !support.is_held(scene) as "it wrote the hold"
+  assert support.snapshot(path: support.update_lock_path(scene)) == before
+    as "the other run's lock changed"
 }
 
 /// A database that podman cannot stop (it ends with a status): the script says so with the

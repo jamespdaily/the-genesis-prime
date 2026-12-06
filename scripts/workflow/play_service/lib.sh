@@ -383,11 +383,14 @@ lock_kept() {
 }
 
 # lock_lent: whether the process that started this one holds the lock for it. control.sh
-# exports its own process id as GENESIS_PLAY_LOCK_OWNER to the scripts of its plan, and the
-# lock's owner file names it; database.sh stop, which takes the lock itself, then runs under
-# the lock control.sh holds, and does not release it.
+# exports its own process id as GENESIS_PLAY_LOCK_OWNER to the scripts of its plan, the lock's
+# owner file names it, and it is this process's parent (a value an environment passed on its
+# own lends nothing); database.sh stop, which takes the lock itself, then runs under the lock
+# control.sh holds, and does not release it.
 lock_lent() {
-  [ -n "${GENESIS_PLAY_LOCK_OWNER:-}" ] && [ "$(update_lock_owner)" = "$GENESIS_PLAY_LOCK_OWNER" ]
+  [ -n "${GENESIS_PLAY_LOCK_OWNER:-}" ] \
+    && [ "$(update_lock_owner)" = "$GENESIS_PLAY_LOCK_OWNER" ] \
+    && [ "$PPID" = "$GENESIS_PLAY_LOCK_OWNER" ]
 }
 
 # write_owner: records this process as the lock's owner, whole, by a move.
