@@ -22,6 +22,12 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
+//// Tradeskilling an answer of the tradeskills ─▶ ReadTradeskills   (TradeskillsSaved, TradeskillsAlreadyStored,
+////                                                                 TradeskillsNotHeld, TradeskillsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the book stays;
+////                                                the next login loads what the table holds)
 //// Binding     an answer of the bind     ─▶ ReadBind   (BindSaved, BindNotHeld, BindRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -64,7 +70,9 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
+import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/string
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.
@@ -121,6 +129,11 @@ pub type Kind {
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.
   Learning(message: SchematicLearned)
+  /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
+  /// or a swap: `tradeskill_book.learn` made them), for the client's intent `seq`: the book change
+  /// and the frames of 0x0860 wait for the store's answer, and so does the intent, so a second
+  /// learn is judged against the book this answer leaves.
+  Tradeskilling(changes: List(store.HeldTradeskill), seq: Int)
   /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
   /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
   /// answer.
@@ -166,6 +179,8 @@ pub type Next {
   ReadMove(answer: store.MoveAnswer)
   /// The store's answer of a learned recipe, the ask's own.
   ReadSchematics(answer: store.SchematicsAnswer)
+  /// The store's answer of saved tradeskill entries, the ask's own.
+  ReadTradeskills(answer: store.TradeskillsAnswer)
   /// The store's answer of a saved bind point, the ask's own.
   ReadBind(answer: store.BindAnswer)
   /// The store's answer of the character's load, which world entry reads.
@@ -206,6 +221,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Granting(..)
     | Spending(..)
     | Learning(..)
+    | Tradeskilling(..)
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
@@ -227,6 +243,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Granting(..)
     | Spending(..)
     | Learning(..)
+    | Tradeskilling(..)
     | Binding(..)
     | Summoning(..) -> True
   }
@@ -247,6 +264,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Granting(..)
     | Spending(..)
     | Learning(..)
+    | Tradeskilling(..)
     | Binding(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -283,12 +301,14 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Selling(..)
             | Granting(..)
             | Spending(..)
+            | Tradeskilling(..)
             | Binding(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
             | Joining -> not_asked(kind:)
           }
+        store.ForTradeskills(..) -> not_asked(kind:)
         store.ForBind(answer:) ->
           case kind {
             Binding(..) -> ReadBind(answer:)
@@ -300,6 +320,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Granting(..)
             | Spending(..)
             | Learning(..)
+            | Tradeskilling(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
@@ -392,6 +413,12 @@ fn what(kind kind: Kind) -> String {
     Learning(message:) ->
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
+    Tradeskilling(changes:, ..) ->
+      "the save of the tradeskills "
+      <> string.join(
+        list.map(changes, fn(entry) { int.to_string(entry.tradeskill_id) }),
+        ", ",
+      )
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->
@@ -431,6 +458,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
+    Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->

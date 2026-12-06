@@ -11,14 +11,72 @@
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
+import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{TradeskillTierId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/result
+
+/// What a learn of one tradeskill comes to.
+pub type Learn {
+  /// The book takes the tradeskill: `book` is the book after the learn, and `changes` the entries
+  /// the store is asked to save and the client is told, in the order of the frames (a swap: the
+  /// replaced entry off first, then the learned one on).
+  Learned(book: List(store.HeldTradeskill), changes: List(store.HeldTradeskill))
+  /// The book holds the tradeskill as an active entry: nothing changes and the client is told
+  /// nothing, since the client sends no learn for an entry it shows active.
+  AlreadyActive
+  /// The learn is none the client's window offers, so it is not taken.
+  Refused(reason: Refusal)
+}
+
+/// Why a learn is not taken.
+pub type Refusal {
+  /// The Tradeskill table has no row for the id.
+  NoTradeskillRow
+  /// The row is a hobby or an auto-learn tradeskill, which no trainer teaches.
+  NotTrainable
+  /// The character holds the most tradeskills at once and named none to drop.
+  AtMax
+  /// A drop was named below the most: the window sends a swap only at the most.
+  SwapBelowMax
+  /// The tradeskill named to drop is not an active entry of the book.
+  ReplacedNotActive
+  /// The tradeskill named to drop is one no trainer teaches, so the window never offers it.
+  ReplacedNotTrainable
+  /// The tradeskill named to drop is the one to learn.
+  CannotReplaceItself
+}
+
+/// What a learn of `tradeskill_id` comes to for a character whose book is `book`, naming
+/// `replaced_id` to drop (0 for none).
+pub fn learn(
+  book _book: List(store.HeldTradeskill),
+  tables _tables: table_store.Tables,
+  tradeskill_id _tradeskill_id: Int,
+  replaced_id _replaced_id: Int,
+) -> Learn {
+  AlreadyActive
+}
+
+/// The tier the client measures for each active entry of the book, by tradeskill id.
+pub fn tiers(
+  book _book: List(store.HeldTradeskill),
+  tables _tables: table_store.Tables,
+) -> Dict(Int, Int) {
+  dict.new()
+}
+
+/// 0x0860 for an entry.
+pub fn frame(entry _entry: store.HeldTradeskill) -> Frame {
+  Frame(message_id: tradeskill_update.message_id, body: <<>>)
+}
 
 /// Whether the book holds the tradeskill as an active entry.
 pub fn holds(

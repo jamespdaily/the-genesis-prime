@@ -747,6 +747,8 @@ fn answered(
         character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
         character_ask.ReadSchematics(answer:) ->
           read_schematics(state:, kind:, answer:)
+        character_ask.ReadTradeskills(answer:) ->
+          read_tradeskills(state:, kind:, answer:)
         character_ask.ReadBind(answer:) -> read_bind(state:, kind:, answer:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
@@ -798,6 +800,7 @@ fn read_items(
       )
     character_ask.SavingPlace(..)
     | character_ask.Learning(..)
+    | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
@@ -832,6 +835,7 @@ fn read_move(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
@@ -857,12 +861,39 @@ fn read_schematics(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.Spending(..)
+    | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
     | character_ask.Joining ->
       panic as "the table reads an answer of the recipes only for a learn"
+  }
+}
+
+/// The store's answer of saved tradeskill entries, read for the learn.
+fn read_tradeskills(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer answer: store.TradeskillsAnswer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.Tradeskilling(changes:, seq:) ->
+      tradeskill_answered(state:, changes:, seq:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Binding(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of the tradeskills only for a tradeskill save"
   }
 }
 
@@ -883,6 +914,7 @@ fn read_bind(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Tradeskilling(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -952,6 +984,7 @@ fn read_map(
     | character_ask.Granting(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
@@ -999,6 +1032,7 @@ fn ended_without_reading(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadTradeskills(..)
     | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
@@ -1046,6 +1080,7 @@ fn ended_without_a_save(
     | character_ask.ReadItems(..)
     | character_ask.ReadMove(..)
     | character_ask.ReadSchematics(..)
+    | character_ask.ReadTradeskills(..)
     | character_ask.ReadBind(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
@@ -1219,6 +1254,8 @@ fn forwarded(
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
     intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
+    intent_character.TradeskillLearn(learn_id:, replaced_id:) ->
+      tradeskill_taken(state:, rules:, seq:, learn_id:, replaced_id:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
   }
@@ -3032,6 +3069,27 @@ fn learn_answered(
       ),
     ])
   }
+}
+
+/// The client's 0x0857, not yet read: it settles the intent at once, with no ask and no frame.
+fn tradeskill_taken(
+  state state: State,
+  rules _rules: Rules,
+  seq seq: Int,
+  learn_id _learn_id: Int,
+  replaced_id _replaced_id: Int,
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: [], frames: [], told: quiet, copied: [])
+}
+
+/// The store answered a tradeskill save, not yet read: it settles the intent with no frame.
+fn tradeskill_answered(
+  state state: State,
+  changes _changes: List(store.HeldTradeskill),
+  seq seq: Int,
+  answer _answer: store.TradeskillsAnswer,
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: [], frames: [], told: quiet, copied: [])
 }
 
 /// The unit bound the player at the bind point `bind_point_id`: the id the character holds is

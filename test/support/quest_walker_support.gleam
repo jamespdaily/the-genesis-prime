@@ -30,6 +30,17 @@ pub fn walker(
   alive alive: Bool,
   hostile hostile: Bool,
 ) -> shown.Picture {
+  creature(creature_id: 74_812, gap:, alive:, hostile:)
+}
+
+/// The creature Creature2 `creature_id`, standing where `walker` stands, as unit 40 in a picture:
+/// the giver of a quest whose giver the test finds in the tables.
+pub fn creature(
+  creature_id creature_id: Int,
+  gap gap: Float,
+  alive alive: Bool,
+  hostile hostile: Bool,
+) -> shown.Picture {
   let entry = connection_support.entry_place()
   // The gap is between the two edges: the player's hit radius 1.2 (Race.hitRadius) and
   // Dorian Walker's 1.1 (Creature2DisplayInfo 25510) lie in between (`0x1403ad690`).
@@ -45,7 +56,7 @@ pub fn walker(
       40,
       shown.ShownCreature(
         spawn_id: SpawnId(1),
-        creature_id: id.Creature2Id(74_812),
+        creature_id: id.Creature2Id(creature_id),
         faction_id: 0,
         checklist_index: 0,
         path: creature_path.Standing(at: place),

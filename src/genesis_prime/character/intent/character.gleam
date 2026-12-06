@@ -1,7 +1,7 @@
 //// What the client asked of the player's character in the world, read from its
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
-//// the inventory messages and the vendor's trade. The character's rules take
+//// the inventory messages, the vendor's trade and the learn of a tradeskill. The character's rules take
 //// these values and never the bytes.
 ////
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
@@ -37,4 +37,6 @@ pub type Intent {
   BuyBack(back: VendorBuyback)
   /// 0x0166 or 0x0167, the sale to the open vendor.
   Sale(asked: vendor_sale.Asked)
+  /// 0x0857, the learn of the tradeskill `learn_id`, dropping `replaced_id` (0 for none).
+  TradeskillLearn(learn_id: Int, replaced_id: Int)
 }

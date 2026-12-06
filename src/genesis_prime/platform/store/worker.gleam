@@ -62,14 +62,15 @@ import genesis_prime/platform/store/store.{
   type MoveAnswer, type MoveRequest, type Naming, type NewCharacter,
   type NewItem, type QuestRow, type RenameAnswer, type Request,
   type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
-  type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
-  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  ActionSetRefused, ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow,
-  Bind, BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, Character,
-  CharacterCreated, CharacterDeleted, CharacterLoaded, CharacterRenamed,
-  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
-  FindAccount, ForBind, ForItems, ForLogin, ForMove, ForSchematics, ForSelect,
+  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
+  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
+  AbilityTierRow, Account, AccountFound, AccountId, ActionSetRefused,
+  ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
+  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
+  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
   ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
   ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
@@ -78,7 +79,8 @@ import genesis_prime/platform/store/store.{
   NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
   RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
   SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
-  SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+  SplitItem, Tradeskills, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -333,6 +335,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    Tradeskills(request:) ->
+      tradeskills(pool, request)
+      |> result.map(ForTradeskills)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -376,6 +381,14 @@ fn schematics(
     Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
   }
+}
+
+/// Not yet written: every save of tradeskills answers `TradeskillsSaved` and stores nothing.
+fn tradeskills(
+  _pool: pog.Connection,
+  _request: TradeskillsRequest,
+) -> Result(TradeskillsAnswer, Nil) {
+  Ok(TradeskillsSaved)
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock

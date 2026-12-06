@@ -90,6 +90,7 @@ import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/telegraph_damage
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/tutorial
@@ -180,6 +181,7 @@ import genesis_prime/root/table_loader/requirement
 /// - Quest2Difficulty and LevelDifferentialAttribute, with Quest2 and XpPerLevel: the
 ///   experience and credits a quest gives (genesis_prime/character/quest/quest_turn_in).
 /// - TargetGroup: the units a kill objective counts (genesis_prime/data/world/target_group).
+/// - Tradeskill: the tradeskills a learn may name and which of them a trainer teaches, by the flags (genesis_prime/character/tradeskill/tradeskill_book).
 /// - TradeskillSchematic2: the item a type 33 objective counts (genesis_prime/character/quest/objective).
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
 /// - Episode, EpisodeQuest and PeriodicQuestGroup, with Quest2 and GameFormula: whether
@@ -283,6 +285,7 @@ pub fn entries() -> List(store.Entry) {
     spell_phase.entry(),
     target_group.entry(),
     telegraph_damage.entry(),
+    tradeskill.entry(),
     tradeskill_schematic2.entry(),
     tradeskill_tier.entry(),
     unit_property2.entry(),
