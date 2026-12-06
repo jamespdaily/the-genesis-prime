@@ -24,6 +24,10 @@
 # last line. A call that fails ends the plan, and its status is this script's. Exit status 2
 # for any other word.
 #
+# The output of the calls goes to control.log in the state folder (each run replaces it), not to
+# the caller, so a caller that goes away does not end the plan. A plan that ends well prints
+# nothing; one that fails prints the last line of that file on standard error as its last line.
+#
 # A caller must let it end and must not kill it: a signal to it runs its exit trap, which
 # frees the lock while the call it is running goes on, and an update run can then take the
 # lock (a stop is safe, its hold stands; a start is not). A caller that must stop waiting
@@ -102,6 +106,11 @@ trap 'rm -rf "$update_lock"' EXIT
 if live_lock_held; then decline "a live session holds $home/live.lock"; fi
 
 export GENESIS_PLAY_LOCK_OWNER=$$
+# The plan's output goes to a file, so a caller whose output stream has closed cannot cut the plan
+# short: stop.sh, start.sh and database.sh each print a progress line, and a write to a closed
+# stream ends a script at that line.
+plan_log=$state/control.log
 status=0
-plan || status=$?
+plan >"$plan_log" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then tail -n 1 "$plan_log" >&2 || true; fi
 exit "$status"

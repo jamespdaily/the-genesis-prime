@@ -417,3 +417,65 @@ pub fn control_sh_takes_over_a_lock_whose_owner_is_gone_test() -> Nil {
     == Ok(False)
     as "the takeover folder was left"
 }
+
+/// A caller that has gone must not cut the plan short. The scripts the plan calls write a
+/// progress line (`stop.sh` prints "stopped", `start.sh` prints "started"), and a write to a
+/// stream its reader closed ends each of them at that line. A page's worker ends when its
+/// dashboard restarts, and its port closes with it. Here the caller's output and error streams
+/// are closed before the script starts, so the first line any call writes would fail.
+pub fn control_sh_runs_its_whole_plan_when_its_caller_has_closed_its_output_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  plant_plan(scene, server_runs: True, database_stopped: True)
+  let ran =
+    support.run_shell(
+      scene:,
+      commands: "exec bash " <> script <> " database-restart >&- 2>&-",
+      extra: quick,
+    )
+  assert ran.status == 0 as { "it ended with " <> ran.output }
+  assert changes(scene)
+    == [
+      "podman stop --time 60 " <> server,
+      "podman stop --time 60 " <> database,
+      "podman start " <> database,
+      "podman start " <> server,
+    ]
+    as string.join(support.calls(scene), "; ")
+  assert support.update_lock_stands(scene) == False as "the lock was left"
+}
+
+/// A plan that fails gives its caller the last line the failing call wrote, as the last line
+/// of the script's own output, and keeps the whole output in `control.log` of the play
+/// service's state folder. A plan that ends well prints nothing.
+pub fn control_sh_gives_its_caller_the_last_line_of_a_failed_call_and_keeps_the_rest_in_its_log_test() -> Nil {
+  use <- owned_test.run(60_000)
+  {
+    use scene <- support.with_scene
+    plant_plan(scene, server_runs: True, database_stopped: True)
+    support.plant(
+      scene:,
+      key: support.stop(server),
+      answer: Answer(exits: [125], output: "", error: "podman: no such thing"),
+    )
+    let ran = run(scene, "server-stop")
+    assert ran.status == 125 as { "it ended with " <> ran.output }
+    assert support.last_line(ran) == "podman: no such thing"
+      as { "the last line is " <> support.last_line(ran) }
+    let assert Ok(log) =
+      simplifile.read(scene.home <> "/play-service/control.log")
+    assert string.contains(log, "podman: no such thing")
+      as { "the log holds " <> log }
+  }
+  {
+    use scene <- support.with_scene
+    plant_plan(scene, server_runs: True, database_stopped: True)
+    let ran = run(scene, "server-stop")
+    assert ran.status == 0 as { "it ended with " <> ran.output }
+    assert ran.output == ""
+      as { "a plan that ended well printed " <> ran.output }
+    let assert Ok(log) =
+      simplifile.read(scene.home <> "/play-service/control.log")
+    assert string.contains(log, "stopped") as { "the log holds " <> log }
+  }
+}
