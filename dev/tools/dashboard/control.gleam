@@ -105,6 +105,8 @@ pub type Refusal {
   NoOffer
   OfferTooOld
   TooSoon
+  PlanChanged
+  OfferNoLongerHolds(reason: Refusal)
 }
 
 /// An offer made to one tab.
@@ -159,7 +161,7 @@ pub type Input(tab) {
     reading: Option(Reading),
     now: Int,
   )
-  Confirm(tab: tab, token: String, now: Int)
+  Confirm(tab: tab, token: String, reading: Option(Reading), now: Int)
   Cancel(tab: tab)
   OfferExpired(offer: Int)
   Overdue(command: Int)
@@ -337,6 +339,8 @@ pub fn describe_refusal(refusal refusal: Refusal) -> String {
     NoOffer -> "No offer stands for that confirm; ask again."
     OfferTooOld -> "The offer is too old; ask again."
     TooSoon -> "That confirm came too soon after the ask; click it again."
+    PlanChanged -> "not built"
+    OfferNoLongerHolds(reason: _) -> "not built"
   }
 }
 
@@ -545,7 +549,8 @@ pub fn rule(
   case input {
     Ask(tab:, token:, action:, reading:, now:) ->
       ask(state, tab, token, action, reading, now)
-    Confirm(tab:, token:, now:) -> confirm(state, tab, token, now)
+    Confirm(tab:, token:, reading:, now:) ->
+      confirm(state, tab, token, reading, now)
     Cancel(tab:) -> cancel(state, tab)
     OfferExpired(offer:) -> expire(state, offer)
     Overdue(command:) -> overdue(state, command)
@@ -616,6 +621,7 @@ fn confirm(
   state: State(tab),
   tab: tab,
   token: String,
+  _reading: Option(Reading),
   now: Int,
 ) -> #(State(tab), List(Effect(tab))) {
   case state.phase {

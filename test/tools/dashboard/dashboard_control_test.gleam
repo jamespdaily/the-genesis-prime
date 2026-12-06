@@ -12,7 +12,7 @@
 
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import lustre/element
@@ -514,6 +514,11 @@ fn ask(
   rule(state, Ask(tab:, token:, action:, reading: Some(healthy()), now: at))
 }
 
+/// A confirm from `tab` at `at`, on a reading the tab read just then.
+fn confirm(tab: Tab, token: String, at: Int) -> control.Input(Tab) {
+  Confirm(tab:, token:, reading: Some(support.fresh(at)), now: at)
+}
+
 /// The state in which `tab` holds an offer of `action` asked at `now`, and
 /// the offer's id.
 fn offer_of(
@@ -544,8 +549,7 @@ fn offer_of(
 /// id.
 fn command_of(tab: Tab, action: control.Action) -> #(State(Tab), Int) {
   let #(offered, _) = offer_of(tab, "token-1", action)
-  let #(state, effects) =
-    rule(offered, Confirm(tab:, token: "token-1", now: now + 1000))
+  let #(state, effects) = rule(offered, confirm(tab, "token-1", now + 1000))
   let assert [
     Run(command: id, action: ran),
     WatchOverdue(command: watched, ..),
@@ -560,7 +564,7 @@ fn command_of(tab: Tab, action: control.Action) -> #(State(Tab), Int) {
 pub fn a_confirm_starts_one_command_with_a_new_id_and_consumes_the_offer_test() -> Nil {
   use <- owned_test.run(5000)
   let #(offered, offer_id) = offer_of("a", "token-1", database_restart)
-  let #(running, effects) = rule(offered, Confirm("a", "token-1", now + 1000))
+  let #(running, effects) = rule(offered, confirm("a", "token-1", now + 1000))
   let assert Running(command) = running.phase
     as "a confirm of the offer starts the command"
   let assert Offered(Offer(plan:, ..)) = offered.phase
@@ -577,17 +581,17 @@ pub fn a_confirm_starts_one_command_with_a_new_id_and_consumes_the_offer_test() 
     ]
     as "one run, one watch of its age, one telling of the tabs"
   // The same token again runs nothing and leaves the command as it is.
-  let #(again, effects) = rule(running, Confirm("a", "token-1", now + 2000))
+  let #(again, effects) = rule(running, confirm("a", "token-1", now + 2000))
   assert effects == [Refuse("a", NoOffer)]
   assert again == running
   // After the command ended, the used token is still no offer, and a new offer
   // and its command have ids of their own.
   let #(ended, _) = rule(running, Finished(command.id, 0, "done"))
-  let #(after_end, effects) = rule(ended, Confirm("a", "token-1", now + 3000))
+  let #(after_end, effects) = rule(ended, confirm("a", "token-1", now + 3000))
   assert effects == [Refuse("a", NoOffer)]
   assert after_end == ended
   let #(second_offer, _) = ask(ended, "a", "token-2", server_stop, now + 4000)
-  let #(second, _) = rule(second_offer, Confirm("a", "token-2", now + 5000))
+  let #(second, _) = rule(second_offer, confirm("a", "token-2", now + 5000))
   let assert Running(next) = second.phase
   assert next.id != command.id
   assert next.id != offer_id
@@ -598,23 +602,23 @@ pub fn a_confirm_with_no_offer_a_wrong_token_or_another_tabs_is_refused_and_runs
   let #(offered, _) = offer_of("a", "token-1", server_restart)
   let #(running, _) = command_of("a", server_restart)
   let rows = [
-    #("no offer stands", control.new(), Confirm("a", "token-1", now + 1000)),
-    #("a wrong token", offered, Confirm("a", "token-2", now + 1000)),
-    #("an empty token", offered, Confirm("a", "", now + 1000)),
+    #("no offer stands", control.new(), confirm("a", "token-1", now + 1000)),
+    #("a wrong token", offered, confirm("a", "token-2", now + 1000)),
+    #("an empty token", offered, confirm("a", "", now + 1000)),
     #(
       "another tab's confirm of the right token",
       offered,
-      Confirm("b", "token-1", now + 1000),
+      confirm("b", "token-1", now + 1000),
     ),
     #(
       "a confirm while a command runs",
       running,
-      Confirm("a", "token-1", now + 2000),
+      confirm("a", "token-1", now + 2000),
     ),
     #(
       "another tab's confirm while a command runs",
       running,
-      Confirm("b", "token-1", now + 2000),
+      confirm("b", "token-1", now + 2000),
     ),
   ]
   list.each(rows, fn(row) {
@@ -623,8 +627,8 @@ pub fn a_confirm_with_no_offer_a_wrong_token_or_another_tabs_is_refused_and_runs
     assert state == row.1 as { row.0 <> ": the state is as it was" }
   })
   // The offer stands after the wrong confirms and its tab can still confirm.
-  let #(wrong, _) = rule(offered, Confirm("b", "token-1", now + 1000))
-  let #(started, effects) = rule(wrong, Confirm("a", "token-1", now + 1000))
+  let #(wrong, _) = rule(offered, confirm("b", "token-1", now + 1000))
+  let #(started, effects) = rule(wrong, confirm("a", "token-1", now + 1000))
   assert list.any(effects, fn(effect) {
     case effect {
       Run(..) -> True
@@ -632,6 +636,155 @@ pub fn a_confirm_with_no_offer_a_wrong_token_or_another_tabs_is_refused_and_runs
     }
   })
   assert started.phase != wrong.phase
+}
+
+/// A reading at confirm: the rows below say how it differs from the ask's.
+type Later {
+  Later(reading: Option(Reading), at: Int)
+}
+
+pub fn a_confirm_on_a_reading_that_no_longer_gives_the_offered_plan_is_refused_runs_nothing_and_drops_the_offer_test() -> Nil {
+  use <- owned_test.run(5000)
+  let at = now + 1000
+  let server_exited = with_server(healthy(), ContainerExited, False)
+  let on_the_later = fn(change: fn(Reading) -> Reading) {
+    Later(Some(change(support.fresh(at))), at)
+  }
+  // The expected plans are the scripts': a database stop or restart stops the
+  // server first when it runs (`database.sh`), and a stop of a stopped server is
+  // refused.
+  let rows = [
+    #(
+      "a database stop offered with the server down, the server started since",
+      server_exited,
+      database_stop,
+      on_the_later(fn(reading) { reading }),
+      control.PlanChanged,
+    ),
+    #(
+      "a database restart offered with the server down, the server started since",
+      server_exited,
+      database_restart,
+      on_the_later(fn(reading) { reading }),
+      control.PlanChanged,
+    ),
+    #(
+      "a database stop offered with the server running, the server stopped since",
+      healthy(),
+      database_stop,
+      on_the_later(with_server(_, ContainerExited, False)),
+      control.PlanChanged,
+    ),
+    #(
+      "a server stop, the server stopped since",
+      healthy(),
+      server_stop,
+      on_the_later(with_server(_, ContainerExited, False)),
+      control.OfferNoLongerHolds(AlreadyStopped(PlayServer)),
+    ),
+    #(
+      "a server stop, an update started since",
+      healthy(),
+      server_stop,
+      on_the_later(with_updater(
+        _,
+        Updater(
+          held: False,
+          lock: UpdateLockRun(4321),
+          last_line: support.last_line,
+        ),
+      )),
+      control.OfferNoLongerHolds(UpdateRuns(4321)),
+    ),
+    #(
+      "a server stop, a live sitting started since",
+      healthy(),
+      server_stop,
+      on_the_later(with_live_lock(_, LiveLockRun(8, None))),
+      control.OfferNoLongerHolds(LiveLockHeld),
+    ),
+    #(
+      "a server stop, the machine went down since",
+      healthy(),
+      server_stop,
+      on_the_later(fn(reading) {
+        Reading(..reading, machine: Fresh(MachineDown, at))
+      }),
+      control.OfferNoLongerHolds(MachineIsDown),
+    ),
+    #(
+      "a server stop, the tab holds no reading at its confirm",
+      healthy(),
+      server_stop,
+      Later(None, at),
+      control.OfferNoLongerHolds(NoReading),
+    ),
+    #(
+      "a server stop, the tab's reading is 7000 ms old at its confirm",
+      healthy(),
+      server_stop,
+      Later(Some(healthy()), now + 7000),
+      control.OfferNoLongerHolds(FactTooOld(MachineFact, 7000)),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(offered, _) =
+      rule(control.new(), Ask("a", "token-1", row.2, Some(row.1), now))
+    let assert Offered(_) = offered.phase
+      as { row.0 <> ": the ask was offered" }
+    let later = row.3
+    let #(refused, effects) =
+      rule(
+        offered,
+        Confirm("a", "token-1", reading: later.reading, now: later.at),
+      )
+    assert effects == [Refuse("a", row.4), Publish] as row.0
+    assert refused.phase == Idle as { row.0 <> ": the offer is dropped" }
+    assert refused.last == None as { row.0 <> ": nothing ran" }
+    // The token of the dropped offer confirms nothing.
+    let #(again, effects) = rule(refused, confirm("a", "token-1", later.at))
+    assert effects == [Refuse("a", NoOffer)] as { row.0 <> ": the token again" }
+    assert again == refused
+  })
+  // A confirm on a reading that gives the offered steps runs them, whatever else
+  // it says: the plan is its steps, and the player count is shown, not decided
+  // on.
+  let #(offered, _) = offer_of("a", "token-1", server_stop)
+  let counted = Reading(..support.fresh(at), connections: Fresh(3, at))
+  let #(started, effects) =
+    rule(offered, Confirm("a", "token-1", reading: Some(counted), now: at))
+  let assert Running(command) = started.phase
+    as "the same steps on another player count run"
+  assert list.contains(effects, Run(command.id, server_stop))
+}
+
+/// A refusal of a confirm that found the offer no longer holds says that nothing
+/// was run and that the person asks again, and a refusal that has a cause of its
+/// own says it.
+pub fn a_refused_confirm_says_nothing_was_run_and_to_ask_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #(control.PlanChanged, None),
+    #(
+      control.OfferNoLongerHolds(FactTooOld(MachineFact, 7000)),
+      Some(control.describe_refusal(FactTooOld(MachineFact, 7000))),
+    ),
+    #(
+      control.OfferNoLongerHolds(AlreadyStopped(PlayServer)),
+      Some(control.describe_refusal(AlreadyStopped(PlayServer))),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let sentence = control.describe_refusal(row.0)
+    assert string.contains(sentence, "Nothing was run") as sentence
+    assert string.ends_with(sentence, "Ask again.") as sentence
+    case row.1 {
+      Some(cause) -> {
+        assert string.contains(sentence, cause) as sentence
+      }
+      None -> Nil
+    }
+  })
 }
 
 fn tab_of(input: control.Input(Tab)) -> Tab {
@@ -651,20 +804,20 @@ pub fn a_confirm_after_the_offers_life_or_inside_the_minimum_delay_is_refused_an
     as "the minimum delay is the marked guess"
   let #(offered, offer_id) = offer_of("a", "token-1", server_stop)
   // Too soon: refused, and the offer stands for a later confirm.
-  let #(soon, effects) = rule(offered, Confirm("a", "token-1", now + 699))
+  let #(soon, effects) = rule(offered, confirm("a", "token-1", now + 699))
   assert effects == [Refuse("a", TooSoon)]
   assert soon == offered
-  let #(on_time, effects) = rule(soon, Confirm("a", "token-1", now + 700))
+  let #(on_time, effects) = rule(soon, confirm("a", "token-1", now + 700))
   assert list.any(effects, fn(effect) { effect == Publish })
   let assert Running(_) = on_time.phase
-  let #(last_moment, _) = rule(offered, Confirm("a", "token-1", now + 29_999))
+  let #(last_moment, _) = rule(offered, confirm("a", "token-1", now + 29_999))
   let assert Running(_) = last_moment.phase
   // Past its life by the confirm's own time, with no timer message yet: refused
   // and the offer is dropped.
-  let #(late, effects) = rule(offered, Confirm("a", "token-1", now + 30_000))
+  let #(late, effects) = rule(offered, confirm("a", "token-1", now + 30_000))
   assert effects == [Refuse("a", OfferTooOld), Publish]
   assert late.phase == Idle
-  let #(later, effects) = rule(late, Confirm("a", "token-1", now + 30_001))
+  let #(later, effects) = rule(late, confirm("a", "token-1", now + 30_001))
   assert effects == [Refuse("a", NoOffer)]
   assert later == late
   // A timer for an offer that was replaced drops nothing; the timer of the
@@ -703,7 +856,7 @@ pub fn an_ask_while_a_command_runs_or_another_tab_holds_an_offer_is_refused_as_b
   })
   // The offer stands: its tab confirms it after another tab's refused ask.
   let #(after, _) = ask(offered, "b", "token-9", database_stop, now + 2000)
-  let #(started, _) = rule(after, Confirm("a", "token-1", now + 3000))
+  let #(started, _) = rule(after, confirm("a", "token-1", now + 3000))
   let assert Running(command) = started.phase
   assert command.action == server_stop
   // What each tab is shown of the state.
@@ -745,7 +898,7 @@ pub fn a_cancel_or_a_new_ask_from_the_same_tab_drops_the_offer_and_runs_nothing_
     assert effects == [] as row.0
   })
   // The cancelled token is no offer.
-  let #(_, effects) = rule(cancelled, Confirm("a", "token-1", now + 1000))
+  let #(_, effects) = rule(cancelled, confirm("a", "token-1", now + 1000))
   assert effects == [Refuse("a", NoOffer)]
   // A new ask from the same tab drops the old offer and makes a new one with a
   // token of its own; the old token confirms nothing.
@@ -755,7 +908,7 @@ pub fn a_cancel_or_a_new_ask_from_the_same_tab_drops_the_offer_and_runs_nothing_
   let assert Offered(Offer(token:, plan:, ..)) = second.phase
   assert token == "token-2"
   assert plan.action == database_restart
-  let #(old, effects) = rule(second, Confirm("a", "token-1", now + 2000))
+  let #(old, effects) = rule(second, confirm("a", "token-1", now + 2000))
   assert effects == [Refuse("a", NoOffer)]
   assert old == second
   // A new ask that is refused still drops the old offer.
@@ -1146,7 +1299,12 @@ fn offered_to(
 fn confirmed_by(rig: Rig, tab: Watcher, token: String, at: Int) -> Nil {
   login_clock.set(rig.clock, at)
   let assert Ok(Nil) =
-    commander.confirm(commander: rig.commander, tab: tab.pid, token:)
+    commander.confirm(
+      commander: rig.commander,
+      tab: tab.pid,
+      token:,
+      reading: Some(support.fresh(at)),
+    )
     as "the commander took the confirm"
   Nil
 }
@@ -1286,6 +1444,39 @@ pub fn a_worker_that_dies_during_a_command_ends_it_as_lost_and_the_commander_is_
   Nil
 }
 
+pub fn a_confirm_on_the_tabs_changed_reading_is_refused_to_that_tab_and_the_runner_is_never_called_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use rig <- rigs.with_rig
+  let first = join(rig)
+  let second = join(rig)
+  assert told(first) == nothing_held()
+  assert told(second) == nothing_held()
+  // A stop of the database is offered with the server running, so its plan
+  // starts with the server's stop. Its tab then holds a reading that says the
+  // server is down: the plan the person confirmed no longer holds.
+  let token = offered_to(rig, first, [second], database_stop, 100_000)
+  login_clock.set(rig.clock, 101_000)
+  let server_down = with_server(support.fresh(101_000), ContainerExited, False)
+  let assert Ok(Nil) =
+    commander.confirm(
+      commander: rig.commander,
+      tab: first.pid,
+      token:,
+      reading: Some(server_down),
+    )
+    as "the commander took the confirm"
+  assert told(first) == commander.Refused(control.PlanChanged)
+  assert told(first) == nothing_held()
+  assert told(second) == nothing_held()
+
+  // Nothing ran: the commander is idle, and the next ask is offered.
+  let _token = offered_to(rig, second, [first], server_stop, 110_000)
+  already_there.nothing(
+    rig.calls,
+    because: "a command that ran would have held the commander, and the ask above would have been refused as busy",
+  )
+}
+
 const not_running_text =
   "The commander is not running. Nothing was asked. Try again in a moment."
 
@@ -1304,7 +1495,12 @@ pub fn an_ask_while_the_commander_is_away_is_refused_as_not_running_and_not_wait
       reading: Some(healthy()),
     )
     == Error(commander.NotRunning)
-  assert commander.confirm(commander: away, tab: me, token: "token-1")
+  assert commander.confirm(
+      commander: away,
+      tab: me,
+      token: "token-1",
+      reading: Some(healthy()),
+    )
     == Error(commander.NotRunning)
   assert commander.cancel(commander: away, tab: me)
     == Error(commander.NotRunning)

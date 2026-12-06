@@ -57,7 +57,7 @@ pub opaque type Message {
   Pages(request: subscribers.Request(Told))
   Tick(chain: Int)
   Asking(tab: Pid, action: control.Action, reading: Option(Reading))
-  Confirming(tab: Pid, token: String)
+  Confirming(tab: Pid, token: String, reading: Option(Reading))
   Cancelling(tab: Pid)
   Happened(input: control.Input(Pid))
   MonitorDown(down: process.Down)
@@ -204,13 +204,15 @@ pub fn ask(
   sent(commander, Asking(tab:, action:, reading:))
 }
 
-/// A tab confirms its offer with the offer's token.
+/// A tab confirms its offer with the offer's token, on the reading it holds
+/// now: the rule checks the offer's plan against it again.
 pub fn confirm(
   commander commander: Name(Message),
   tab tab: Pid,
   token token: String,
+  reading reading: Option(Reading),
 ) -> Result(Nil, NotRunning) {
-  sent(commander, Confirming(tab:, token:))
+  sent(commander, Confirming(tab:, token:, reading:))
 }
 
 /// A tab cancels its offer.
@@ -247,8 +249,11 @@ fn handle(state: State, message: Message) -> actor.Next(State, Message) {
           now: state.settings.now_ms(),
         ),
       )
-    Confirming(tab:, token:) ->
-      ruled(state, control.Confirm(tab:, token:, now: state.settings.now_ms()))
+    Confirming(tab:, token:, reading:) ->
+      ruled(
+        state,
+        control.Confirm(tab:, token:, reading:, now: state.settings.now_ms()),
+      )
     Cancelling(tab:) -> ruled(state, control.Cancel(tab:))
     Happened(input:) -> ruled(state, input)
     MonitorDown(down:) -> down_of(state, down)

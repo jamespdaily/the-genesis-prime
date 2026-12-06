@@ -156,7 +156,12 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
         control.YourOffer(token:, plan: _) -> #(
           Model(..model, refusal: None),
           calling(fn(tab) {
-            commander.confirm(commander: model.commander, tab:, token:)
+            commander.confirm(
+              commander: model.commander,
+              tab:,
+              token:,
+              reading: model.reading,
+            )
           }),
         )
         _ -> #(
