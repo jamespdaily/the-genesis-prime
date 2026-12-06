@@ -4,7 +4,7 @@
 //// ```
 //// store.CharacterLoaded.account_currencies ─▶ from_held ─▶ AccountCurrencies ─▶ held(id)
 //// store.TurnedIn.account_currencies        ─▶ saved(held, totals) ─▶ AccountCurrencies
-//// AccountCurrencies.total ─▶ total_frame ─▶ 0x0967 (one total's new value)
+//// AccountCurrencies ─▶ held(id) ─▶ total_frame(id, total) ─▶ 0x0967 (one total's new value)
 //// ```
 ////
 //// - **An account currency** is a row of the client's AccountCurrencyType table (ids 1 to 9

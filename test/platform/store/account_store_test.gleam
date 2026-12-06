@@ -9004,6 +9004,40 @@ fn account_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
   store.HeldAccountCurrency(account_currency_type_id: id, amount:)
 }
 
+pub fn a_list_answer_carries_the_account_totals_the_store_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let other =
+    account_store_support.insert_account(store:, login_name: "login-2")
+  let #(epoch, _) = login_account_currencies(store:, account:, character_id:)
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(15, 100), #(6, 1)],
+    )
+    as "the account earns two currencies, the higher id first"
+  let assert ForSelect(Listed(characters: [_], account_currencies: listed)) =
+    account_store_support.ask(store:, request: Select(ListCharacters(account)))
+    as "the list answers the account's one character with its totals"
+  assert listed == [account_total(6, 1), account_total(15, 100)]
+    as "the list carries each total the account holds now, in ascending currency id"
+  assert account_store_support.ask(
+      store:,
+      request: Select(ListCharacters(other)),
+    )
+    == ForSelect(Listed([], []))
+    as "another account of the same database holds none of them"
+  account_store_support.stop(store)
+}
+
 pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)

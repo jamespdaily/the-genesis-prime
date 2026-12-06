@@ -691,7 +691,7 @@ pub fn the_select_answer_rows_test() -> Nil {
       )
     }
   }
-  let listed = fn(select) {
+  let listed = fn(select, held) {
     character_select.listed(
       select,
       characters: [],
@@ -699,22 +699,26 @@ pub fn the_select_answer_rows_test() -> Nil {
       realm_id: 5,
       max_characters: 9,
       character_slots: 3,
-      account_currencies: [],
+      account_currencies: held,
       tables: connection_support.settings().tables,
     )
   }
+  let held = [
+    store.HeldAccountCurrency(account_currency_type_id: 6, amount: 40),
+    store.HeldAccountCurrency(account_currency_type_id: 15, amount: 250),
+  ]
   let rows = [
     #(
-      "a list with the list asked for",
+      "a list with the list asked for hands the totals the store answered to the 0x966 it sends, none dropped",
       in_select(waiting_on_list),
-      store.ForSelect(Listed(characters: [], account_currencies: [])),
-      listed(waiting_on_list),
+      store.ForSelect(Listed(characters: [], account_currencies: held)),
+      listed(waiting_on_list, held),
     ),
     #(
       "a list with select not waiting",
       selecting(),
       store.ForSelect(Listed(characters: [], account_currencies: [])),
-      listed(character_select.new()),
+      listed(character_select.new(), []),
     ),
     #(
       "a delete answer with a delete asked for",
