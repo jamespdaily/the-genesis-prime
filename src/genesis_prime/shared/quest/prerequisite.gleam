@@ -244,13 +244,15 @@ type Condition {
     value: Int,
     quest: Option(Quest),
   )
-  /// A question the client answers that nothing the server holds can make true: comparison 1
-  /// fails, 2 passes, any other fails (`asked`). Types 125, 69 and 74: a flag of the player's
-  /// challenge record (in cooldown, active, unlocked: a guess for 74); the server holds no
-  /// challenge record, so every flag is clear (`Prerequisite.prerequisiteTypeId.125`, `.69`,
-  /// `.74`). Type 295: a constant answer the client's check gives a unit it has, whatever the
-  /// value and the objectId hold (`Prerequisite.prerequisiteTypeId.295`, `0x1404a2100` case 295).
-  NeverHolds(comparison: Comparison)
+  /// Types 125, 69 and 74: a flag of the player's challenge record (in cooldown,
+  /// active, unlocked: a guess for 74); the server holds no challenge record, so every flag is clear
+  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`).
+  ChallengeFlag(comparison: Comparison)
+  /// Type 295: the first unit's presence. With a first unit, comparison 2 passes and any other
+  /// fails; the value and the objectId are not read (`Prerequisite.prerequisiteTypeId.295`,
+  /// `0x1404a2100` case 295). It is the client's own rule and not the challenge record's: a
+  /// subject with no first unit would fail it.
+  FirstUnitPresent(comparison: Comparison)
   /// Type 288: whether the client's own set of owned titles holds a title
   /// (`Prerequisite.prerequisiteTypeId.288`, `0x1404a1830`). The set is empty, as the server
   /// sends the client no title.
@@ -1013,7 +1015,8 @@ pub fn live_cast_of(
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | NeverHolds(..)
+    | ChallengeFlag(..)
+    | FirstUnitPresent(..)
     | TitleOwned(..)
     | NeverMet
     | ServerGated(..)
@@ -1286,7 +1289,8 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    125 | 69 | 74 | 295 -> NeverHolds(comparison: comparison_of(comparison))
+    125 | 69 | 74 -> ChallengeFlag(comparison: comparison_of(comparison))
+    295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     243 -> NeverMet
     47 | 27 | 30 | 76 | 142 | 167 -> ServerGated(prerequisite_type: type_id)
@@ -1378,7 +1382,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | NeverHolds(..)
+    | ChallengeFlag(..)
+    | FirstUnitPresent(..)
     | TitleOwned(..)
     | NeverMet
     | ServerGated(..)
@@ -1436,7 +1441,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | NeverHolds(..)
+      | ChallengeFlag(..)
+      | FirstUnitPresent(..)
       | TitleOwned(..)
       | NeverMet
       | ServerGated(..)
@@ -1512,7 +1518,8 @@ pub fn objective_links(
       | CarriesCasterGroup(..)
       | InArc(..)
       | HeldTradeskillTier(..)
-      | NeverHolds(..)
+      | ChallengeFlag(..)
+      | FirstUnitPresent(..)
       | TitleOwned(..)
       | NoCase
       | Unread(..) -> []
@@ -1563,7 +1570,8 @@ pub fn press_unread_types(
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | NeverHolds(..)
+      | ChallengeFlag(..)
+      | FirstUnitPresent(..)
       | TitleOwned(..)
       | NeverMet
       | ServerGated(..)
@@ -1646,7 +1654,8 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | CarriesCasterGroup(..)
       | InArc(..)
       | HeldTradeskillTier(..)
-      | NeverHolds(..)
+      | ChallengeFlag(..)
+      | FirstUnitPresent(..)
       | TitleOwned(..)
       | NoCase -> []
     }
@@ -1837,7 +1846,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     | CarriesCasterGroup(..)
     | InArc(..)
     | HeldTradeskillTier(..)
-    | NeverHolds(..)
+    | ChallengeFlag(..)
+    | FirstUnitPresent(..)
     | TitleOwned(..)
     | NoCase
     | Unread(..) -> ReadElsewhere
@@ -1996,7 +2006,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | NeverHolds(..)
+    | ChallengeFlag(..)
+    | FirstUnitPresent(..)
     | TitleOwned(..)
     | NeverMet
     | ServerGated(..)
@@ -2284,9 +2295,18 @@ fn condition_decided(
     )
     // No 0xc7 is ever sent, so the client's challenge list is empty and no challenge
     // flag is set: not in cooldown, not active, not unlocked (`opcode.0xc7`,
-    // `0x140c65948`). Type 295 gives a unit the check has the same answer: comparison 2
-    // passes and any other fails, and every subject has a first unit.
-    NeverHolds(comparison:) -> #(rolls, asked(comparison:, holds: False))
+    // `0x140c65948`).
+    ChallengeFlag(comparison:) -> #(rolls, asked(comparison:, holds: False))
+    // Type 295 reads only that the first unit exists: comparison 2 passes, any other fails
+    // (`0x1404a2100` case 295). Each subject here has a first unit, so no other answer exists;
+    // a subject with none would have to fail, and this case then needs an arm for it.
+    FirstUnitPresent(comparison:) -> #(rolls, case subject.first_unit {
+      UnknownUnit | TheChecker | OtherPlayer | NonPlayer(..) ->
+        case comparison {
+          NotFound -> Passes
+          Found | OtherComparison(..) -> Fails
+        }
+    })
     TitleOwned(comparison:) -> #(rolls, case subject.first_unit {
       UnknownUnit -> NotRead(prerequisite_type: 288)
       TheChecker | OtherPlayer -> asked(comparison:, holds: False)

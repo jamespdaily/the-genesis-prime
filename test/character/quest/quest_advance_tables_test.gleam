@@ -98,7 +98,7 @@ pub fn every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test()
     })
   }
   assert count("applied") == 222
-    as "222 rows are applied: aimed at the caster (189 with flags 1, 3 with 3) or at the primary target alone (51 with 2), less the rows below; row 48892 is one of them since #1802, its caster prerequisite 6472 being one condition of type 27, which the server decides"
+    as "222 rows are applied: aimed at the caster (189 with flags 1, 3 with 3) or at the primary target alone (51 with 2), less the rows below; row 48892 is one of them since #1802, its caster prerequisite 6472 being one condition of type 27, which the server decides and which always fails, so the row never advances a quest"
   assert count("aimed at the area") == 8
     as "8 rows hold flags 4, which reach no quest log"
   assert count("an unread column") == 18
