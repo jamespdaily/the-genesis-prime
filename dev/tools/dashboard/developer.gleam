@@ -165,9 +165,7 @@ fn play_service(reading: Reading) -> List(Element(Message)) {
         labels -> Some(string.join(labels, ", "))
       })
     }),
-    fact(reading, "Connections", reading.connections, fn(count) {
-      Shown(int.to_string(count), RoleData, None)
-    }),
+    fact_view.connections(reading, "Connections", None),
   ]
 }
 
@@ -280,9 +278,7 @@ fn health(reading: Reading) -> List(Element(Message)) {
     report_fact(reading, "Critical or worse", fn(report) {
       log_count(report, fn(counts) { counts.critical_or_worse })
     }),
-    report_fact(reading, "Uptime", fn(report) {
-      Shown(duration_words(report.uptime_ms), RoleData, None)
-    }),
+    fact_view.uptime(reading),
   ]
 }
 

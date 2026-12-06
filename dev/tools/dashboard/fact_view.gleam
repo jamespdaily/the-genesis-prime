@@ -90,6 +90,25 @@ pub fn report_fact(
   })
 }
 
+/// How long the server has run, a fact of the health report.
+pub fn uptime(reading reading: Reading) -> Element(message) {
+  report_fact(reading, "Uptime", fn(report) {
+    Shown(duration_words(report.uptime_ms), RoleData, None)
+  })
+}
+
+/// The game connections the host counts, under `name`, with `detail` beside
+/// the count.
+pub fn connections(
+  reading reading: Reading,
+  name name: String,
+  detail detail: Option(String),
+) -> Element(message) {
+  fact(reading, name, reading.connections, fn(count) {
+    Shown(int.to_string(count), RoleData, detail)
+  })
+}
+
 fn shown(
   name name: String,
   shown shown: Shown,

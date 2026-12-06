@@ -2,12 +2,20 @@
 //// poller sent.
 
 import gleam/erlang/process.{type Subject}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import lustre
+import lustre/attribute
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
+import lustre/element/html
+import tools/dashboard/connection_picture
+import tools/dashboard/fact_view
+import tools/dashboard/history
 import tools/dashboard/host
 import tools/dashboard/host_reading.{type Reading}
+import tools/dashboard/load_chart
+import tools/dashboard/monitor_status
 import tools/dashboard/page.{type Page, OverviewKey, Page}
 import tools/dashboard/read_poll
 import tools/dashboard/subscription
@@ -55,8 +63,91 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
   }
 }
 
-/// The Overview's content.
+/// The Overview's content: the one word, the problems behind it, the two facts
+/// that tell most at a glance, the picture and the charts; or the words that
+/// there is no reading yet.
 pub fn view(model: Model) -> Element(Message) {
-  let _ = model
-  panic as "the monitor Overview is not built yet"
+  html.section([], [
+    html.h2([], [html.text("Overview")]),
+    case model.reading {
+      None -> html.p([attribute.class("empty")], [html.text("No reading yet")])
+      Some(reading) ->
+        html.div([attribute.class("monitor")], [
+          status_card(reading),
+          html.div([attribute.class("card")], [
+            html.div([attribute.class("label")], [html.text("Connections")]),
+            connection_picture.view(reading:),
+          ]),
+          charts_card(reading),
+        ])
+    },
+  ])
+}
+
+/// The status word with the problems behind it, then the uptime and the game
+/// connections.
+fn status_card(reading: Reading) -> Element(Message) {
+  let verdict = monitor_status.judge(reading:)
+  html.div([attribute.class("card")], [
+    html.div(
+      [
+        attribute.class(
+          "status " <> fact_view.role_class(word_role(verdict.word)),
+        ),
+      ],
+      [
+        html.span([attribute.class("word")], [
+          html.text(monitor_status.word_text(word: verdict.word)),
+        ]),
+      ],
+    ),
+    case verdict.problems {
+      [] ->
+        html.p([attribute.class("empty")], [html.text("No problems found.")])
+      problems ->
+        html.ul(
+          [attribute.class("problems")],
+          list.map(problems, fn(problem) { html.li([], [html.text(problem)]) }),
+        )
+    },
+    fact_view.uptime(reading),
+    fact_view.connections(
+      reading,
+      "Game connections",
+      Some(
+        "Sockets on port 24000 as this Mac sees them; a client on this Mac counts twice.",
+      ),
+    ),
+  ])
+}
+
+fn word_role(word: monitor_status.Word) -> fact_view.Role {
+  case word {
+    monitor_status.Up -> fact_view.RoleOk
+    monitor_status.NeedsALook -> fact_view.RoleWarn
+    monitor_status.Down -> fact_view.RoleBad
+  }
+}
+
+/// The two charts, when they began and when they record.
+fn charts_card(reading: Reading) -> Element(Message) {
+  html.div([attribute.class("card")], [
+    html.div([attribute.class("label")], [html.text("Last hour")]),
+    html.p([attribute.class("empty")], [
+      html.text(case history.samples(reading.history) {
+        [oldest, ..] ->
+          "The charts began "
+          <> fact_view.duration_words(reading.composed_ms - oldest.at_ms)
+          <> " ago."
+        [] -> "The charts have no sample yet."
+      }),
+    ]),
+    load_chart.busy(history: reading.history, now_ms: reading.composed_ms),
+    load_chart.size(history: reading.history, now_ms: reading.composed_ms),
+    html.p([attribute.class("empty")], [
+      html.text(
+        "The charts record only while an Overview or Developer tab is open; a gap in a line means no tab was open.",
+      ),
+    ]),
+  ])
 }
