@@ -3,6 +3,7 @@
 //// objective (`creature_set_test` of `root/content` is the test of the table's load).
 
 import genesis_prime/character/quest/objective
+import genesis_prime/data/table/id.{Creature2DifficultyId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/root/content/creature_set as content_creature_set
@@ -43,7 +44,11 @@ pub fn counted(
 ) -> Bool {
   objective.counts(
     tables:,
-    event: objective_event.Killed(target: unit),
+    event: objective_event.Killed(
+      target: unit,
+      difficulty: Creature2DifficultyId(0),
+      hostile: False,
+    ),
     quest_id: quest,
     index:,
     objective: row,

@@ -15,7 +15,6 @@
 import character/character_loot_support as loot
 import genesis_prime/character/character_rule.{QuestRules, Rules}
 import genesis_prime/shared/creature/creature_set
-import gleam/list
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/creature_set_support
@@ -24,13 +23,6 @@ import support/quest_support
 import tools/owned_test
 
 const quest = 4536
-
-/// The frames of the objectives' progress and the quest's state the outs write.
-fn quest_frames(outs outs: List(character_rule.Out)) -> List(#(Int, BitArray)) {
-  loot.written(outs:)
-  |> list.filter(fn(frame) { frame.message_id == 0x0361 })
-  |> list.map(fn(frame) { #(frame.message_id, frame.body) })
-}
 
 pub fn a_kill_of_a_creature_with_a_set_row_advances_its_type_9_objective_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -48,7 +40,7 @@ pub fn a_kill_of_a_creature_with_a_set_row_advances_its_type_9_objective_test() 
       driver.steps(state: entered.character, rules:, messages: [
         driver.a_kill_of(creature:, from: entered.unit.address),
       ])
-    quest_frames(outs:)
+    loot.quest_frames(outs:)
   }
   assert killed(16_632)
     == [message_support.quest_progress_frame(quest:, index: 0, progress: 250)]
@@ -64,6 +56,6 @@ pub fn a_kill_of_a_creature_with_a_set_row_advances_its_type_9_objective_test() 
     driver.steps(state: entered.character, rules: without_rows, messages: [
       driver.a_kill_of(creature: 16_632, from: entered.unit.address),
     ])
-  assert quest_frames(outs:) == []
+  assert loot.quest_frames(outs:) == []
     as "with no set rows the same kill counts nothing: the set is what the rule reads"
 }

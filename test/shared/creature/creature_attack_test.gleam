@@ -10,11 +10,18 @@
 ////   and one of difficulty 7 with the second.
 //// - The client reads a damage multiplier, dataBits00, as a 32-bit float; a NaN or an
 ////   infinity has no value (`float32.of_column`).
+//// - A target conditions row refuses a target only through the states its ccStateMask names:
+////   `CheckSpellCCConditions` (`0x1403b2c40`) tests a state where the mask has its bit and
+////   returns 0 otherwise (`table_rows -- Spell4CCConditions`).
 
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/creature/creature_attack.{
-  FormulaNotRead, MultiplierNotFinite,
+  FormulaNotRead, MultiplierNotFinite, NoTargetConditionsRow,
+  TargetStatesNotRead,
 }
+import genesis_prime/shared/spell/spell_plan
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -156,6 +163,84 @@ pub fn the_derived_damage_effects_of_every_spell_are_its_type_8_rows_in_order_te
     )
     == [#(141_368, -1)]
     as "Spell4Effects 141368 (phaseFlags 1 in the table) is read as every pulse"
+}
+
+pub fn every_spell_whose_target_row_masks_no_state_passes_the_target_check_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  // The masks as the table holds them, read apart from the check under test.
+  let masks =
+    spell4_cc_conditions.all(tables)
+    |> list.map(fn(row) { #(row.id, row.cc_state_mask) })
+    |> dict.from_list
+  let sources = spell_plan.sources_of(tables:)
+  let spells = spell4.all(tables)
+  let naming_a_row =
+    list.filter(spells, fn(row) { row.spell4_cc_conditions_id_target != 0 })
+  let mask_of = fn(row: spell4.Spell4) {
+    let assert Ok(mask) = dict.get(masks, row.spell4_cc_conditions_id_target)
+      as {
+        "Spell4 "
+        <> int.to_string(row.id)
+        <> " names a target conditions row the client's table holds"
+      }
+    mask
+  }
+  let masking_nothing = list.filter(naming_a_row, fn(row) { mask_of(row) == 0 })
+  let masking_states = list.filter(naming_a_row, fn(row) { mask_of(row) != 0 })
+  assert masking_nothing != []
+    as "the client's Spell4 table has spells whose target row masks no state"
+  assert masking_states != []
+    as "the client's Spell4 table has spells whose target row masks states"
+  // No refusal of any spell names a target row that masks nothing or one the table lacks.
+  list.each(spells, fn(row) {
+    case creature_attack.special_checked(tables:, sources:, spell4_id: row.id) {
+      Error(TargetStatesNotRead(conditions_id:, ..)) -> {
+        assert conditions_id == row.spell4_cc_conditions_id_target
+          as "the refusal names the row the Spell4 names"
+        assert dict.get(masks, conditions_id) |> result.unwrap(or: 0) != 0
+          as {
+            "Spell4 "
+            <> int.to_string(row.id)
+            <> " is refused for target conditions row "
+            <> int.to_string(conditions_id)
+            <> ", which masks no state"
+          }
+      }
+      Error(NoTargetConditionsRow(conditions_id:, ..)) ->
+        panic as {
+          "Spell4 "
+          <> int.to_string(row.id)
+          <> " is refused for target conditions row "
+          <> int.to_string(conditions_id)
+          <> ", which the client's table holds"
+        }
+      _ -> Nil
+    }
+  })
+  // A spell the earlier checks pass and whose target row masks states is refused naming that
+  // row, as the check before the plan reads it.
+  let reaching_the_check =
+    list.filter(masking_states, fn(row) {
+      creature_attack.evaluated(tables:, spell4_id: row.id) == Ok(Nil)
+    })
+  assert reaching_the_check != []
+    as "some spell with a masked target row is one the attack rule evaluates"
+  list.each(reaching_the_check, fn(row) {
+    assert creature_attack.special_checked(tables:, sources:, spell4_id: row.id)
+      == Error(TargetStatesNotRead(
+        spell4_id: row.id,
+        conditions_id: row.spell4_cc_conditions_id_target,
+        mask: mask_of(row),
+      ))
+      as {
+        "Spell4 "
+        <> int.to_string(row.id)
+        <> " with a masked target row is refused naming it"
+      }
+  })
 }
 
 pub fn a_spell_whose_damage_gives_every_caster_nothing_is_worth_nothing_test() -> Nil {
