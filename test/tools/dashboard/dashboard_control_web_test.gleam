@@ -206,7 +206,16 @@ pub fn a_commander_that_crashes_restarts_idle_with_its_worker_ended_and_the_tab_
     as "the script was ended when its worker ended"
 
   // A tab that opens finds the new commander idle and subscribed to it: its
-  // ask is offered and its cancel takes the offer back.
+  // ask is offered and its cancel takes the offer back. The state script of
+  // this dashboard always reports the update lock free, so the ask is offered
+  // here; the real `control.sh` takes the update lock (`take_lock`) and holds it
+  // while it runs, and the real state script then reports it held (`update_lock=run`
+  // and its pid), so a real tab at this point is refused with "An update runs
+  // now". That refusal comes from the tab's reading, not from the commander,
+  // which the restart changes nothing in, and the offer table's row "an update
+  // runs (its lock is held by a live run)" in `dashboard_control_test` covers it
+  // for each action. A planted lock here would test the planted script, not the
+  // dashboard.
   let after = open_page(d)
   read_until(after, "Stop server")
   click(after, rigs.free_view(), "Stop server")
