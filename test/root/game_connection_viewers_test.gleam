@@ -388,7 +388,7 @@ pub fn a_player_that_enters_again_shows_no_unit_and_has_none_gone_test() -> Nil 
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(again, _) =
     game_connection_support.entered_again_from(
@@ -1039,7 +1039,7 @@ pub fn a_viewer_set_is_empty_after_a_camp_and_a_new_join_and_comes_back_only_by_
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(again, _) =
     game_connection_support.entered_again_from(
@@ -4204,7 +4204,7 @@ pub fn a_viewer_holds_at_most_sixteen_chunks_of_a_unit_drops_the_oldest_with_one
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
+      outcome: step.Answer(FromStore(ForSelect(Listed([], [])))),
     )
   let #(again, _) =
     game_connection_support.entered_again_from(

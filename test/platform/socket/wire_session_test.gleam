@@ -662,8 +662,8 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
         limit: socket_read.Open,
       )
     game_client.send(game:, message_id: 0x07E0, body: <<>>)
-    let assert [_, _, _, listed] = game_client.read(game:, count: 4)
-      as "0x07E0 is answered by four messages, the last the character list"
+    let assert [_, _, _, _, listed] = game_client.read(game:, count: 5)
+      as "0x07E0 is answered by five messages, the last the character list"
     let _closed = mug.shutdown(auth)
     #(game, listed)
   }

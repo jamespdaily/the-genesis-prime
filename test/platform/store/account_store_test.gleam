@@ -357,54 +357,57 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
       request: Select(ListCharacters(account)),
     )
     == ForSelect(
-      Listed([
-        store.ListedCharacter(
-          worn: character_support.novice_worn(class_id: 4),
-          character: Character(
-            character_id: store.character_id(first),
-            name: "Zed Qu",
-            gender: 1,
-            race_id: RaceId(3),
-            class_id: ClassId(4),
-            faction_id: 166,
-            level: 9,
-            path: 2,
-            place: Some(place_support.at(
-              world_id: 1387,
-              world_zone_id: 1100,
-              x: 1.5,
-              y: 2.5,
-              z: 3.5,
-            )),
-            look: [],
-            bones: [],
-            naming: NameStands,
+      Listed(
+        [
+          store.ListedCharacter(
+            worn: character_support.novice_worn(class_id: 4),
+            character: Character(
+              character_id: store.character_id(first),
+              name: "Zed Qu",
+              gender: 1,
+              race_id: RaceId(3),
+              class_id: ClassId(4),
+              faction_id: 166,
+              level: 9,
+              path: 2,
+              place: Some(place_support.at(
+                world_id: 1387,
+                world_zone_id: 1100,
+                x: 1.5,
+                y: 2.5,
+                z: 3.5,
+              )),
+              look: [],
+              bones: [],
+              naming: NameStands,
+            ),
           ),
-        ),
-        store.ListedCharacter(
-          worn: [],
-          character: Character(
-            character_id: store.character_id(second),
-            name: "Abe Qu",
-            gender: 1,
-            race_id: RaceId(3),
-            class_id: ClassId(12),
-            faction_id: 166,
-            level: 9,
-            path: 0,
-            place: Some(place_support.at(
-              world_id: 1387,
-              world_zone_id: 1100,
-              x: 1.5,
-              y: 2.5,
-              z: 3.5,
-            )),
-            look: [],
-            bones: [],
-            naming: NameStands,
+          store.ListedCharacter(
+            worn: [],
+            character: Character(
+              character_id: store.character_id(second),
+              name: "Abe Qu",
+              gender: 1,
+              race_id: RaceId(3),
+              class_id: ClassId(12),
+              faction_id: 166,
+              level: 9,
+              path: 0,
+              place: Some(place_support.at(
+                world_id: 1387,
+                world_zone_id: 1100,
+                x: 1.5,
+                y: 2.5,
+                z: 3.5,
+              )),
+              look: [],
+              bones: [],
+              naming: NameStands,
+            ),
           ),
-        ),
-      ]),
+        ],
+        [],
+      ),
     )
     as "the account's two rows as inserted, in the order of their ids, the first holding the Novice set its class is made with, and not the other account's row"
   account_store_support.stop(store)
@@ -495,7 +498,7 @@ pub fn the_character_list_answers_each_characters_items_worn_at_location_0_in_ba
       stack_count: 1,
     )
     as "the item of the earlier bag index is stored second"
-  let assert ForSelect(Listed(characters)) =
+  let assert ForSelect(Listed(characters, _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "one ask answers the list"
   assert list.map(characters, fn(listed) { listed.worn })
@@ -516,13 +519,13 @@ pub fn an_account_with_no_characters_or_no_account_gives_an_empty_list_test() ->
       store:,
       request: Select(ListCharacters(account)),
     )
-    == ForSelect(Listed([]))
+    == ForSelect(Listed([], []))
     as "no row has that account's id"
   assert account_store_support.ask(
       store:,
       request: Select(ListCharacters(AccountId(account_id_nobody_has))),
     )
-    == ForSelect(Listed([]))
+    == ForSelect(Listed([], []))
     as "the contract of store.Characters: none when no such account exists"
   account_store_support.stop(store)
 }
@@ -743,6 +746,7 @@ pub fn a_character_the_developer_tool_adds_is_listed_with_the_values_it_was_give
             naming: NameStands,
           ),
         ]),
+        [],
       ),
     )
     as "the tool's doc comment: level 1, path 0, no world, zone or position"
@@ -765,7 +769,7 @@ pub fn a_character_the_developer_tool_adds_is_listed_with_the_values_it_was_give
 
 /// The names of the account's characters, in the order they were created.
 fn names_listed(store: Store, account: AccountId) -> List(String) {
-  let assert ForSelect(Listed(characters)) =
+  let assert ForSelect(Listed(characters, _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "a list is answered with a list"
   list.map(characters, fn(listed) { listed.character.name })
@@ -894,7 +898,7 @@ pub fn a_rename_of_a_marked_character_stores_the_name_clears_the_mark_and_answer
 /// How each of the account's characters stands for a rename, in the order they
 /// were created.
 fn naming_of(store: Store, account: AccountId) -> List(store.Naming) {
-  let assert ForSelect(Listed(characters)) =
+  let assert ForSelect(Listed(characters, _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "a list is answered with a list"
   list.map(characters, fn(listed) { listed.character.naming })
@@ -1039,6 +1043,7 @@ pub fn a_create_stores_the_character_at_the_level_it_was_given_with_the_values_i
             naming: NameStands,
           ),
         ]),
+        [],
       ),
     )
     as "the create's result: race, sex, class and faction from the creation row, the level the create gave (3, not 1), the start place the create gave (World 3460, zone 6009 and the position of WorldLocation2 row 51596, as 32-bit floats), the look and the bones as the client sent them (32-bit values come back as they went in)"
@@ -1078,7 +1083,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       store:,
       request: Select(ListCharacters(account)),
     )
-    == ForSelect(Listed(character_support.unequipped([character])))
+    == ForSelect(Listed(character_support.unequipped([character]), []))
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
   assert account_store_support.ask(
       store:,
@@ -1248,9 +1253,9 @@ pub fn a_name_taken_in_any_case_is_name_taken_and_nothing_is_stored_test() -> Ni
       store:,
       request: Select(ListCharacters(other)),
     )
-    == ForSelect(Listed([]))
+    == ForSelect(Listed([], []))
     as "nothing was stored for the refused create"
-  let assert ForSelect(Listed([_])) =
+  let assert ForSelect(Listed([_], _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "the account still holds its one character"
   let assert CharacterCreated(_) =
@@ -1290,7 +1295,7 @@ pub fn a_name_taken_in_any_case_is_refused_on_a_database_made_with_the_c_locale_
       store:,
       request: Select(ListCharacters(other)),
     )
-    == ForSelect(Listed([]))
+    == ForSelect(Listed([], []))
     as "nothing was stored for the refused create"
   account_store_support.stop(store)
 }
@@ -1308,7 +1313,7 @@ pub fn an_account_at_its_slot_count_gets_no_free_slot_and_nothing_is_stored_test
     create(store:, account: account, name: "Ef Gh", slots: 2)
   assert create(store:, account: account, name: "Ij Kl", slots: 2) == NoFreeSlot
     as "lua.CharacterSelection.OnLoadFromCharacter: 2 slots without an entitlement; a create past them is account full (9)"
-  let assert ForSelect(Listed([_, _])) =
+  let assert ForSelect(Listed([_, _], _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "nothing was stored for the refused create"
   let assert CharacterCreated(_) =
@@ -1336,7 +1341,7 @@ pub fn with_6_slots_an_account_with_6_characters_gets_no_free_slot_and_with_5_ge
     as "with 5 characters and 6 slots the sixth is accepted"
   assert create(store:, account: account, name: "Yz Ab", slots: 6) == NoFreeSlot
     as "lua.CharacterSelection.OnLoadFromCharacter: 2 slots and an entitlement 12 of 4 are 6; the client shows no create entry at 6 of 6, and the server's refusal is account full (9)"
-  let assert ForSelect(Listed(six)) =
+  let assert ForSelect(Listed(six, _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
     as "the characters are listed"
   assert list.length(six) == 6 as "nothing was stored for the refused create"
@@ -1362,7 +1367,7 @@ pub fn two_creates_at_once_for_an_account_with_one_slot_make_one_character_test(
   assert list.count(received, is_created) == 1
     as "storing-data: the slot count is held by Postgres, in one statement under the account's row lock, so racing creates of one account make one character"
   assert list.count(received, fn(answer) { answer == NoFreeSlot }) == 3
-  let assert ForSelect(Listed([_])) =
+  let assert ForSelect(Listed([_], _)) =
     account_store_support.ask(store:, request: Select(ListCharacters(account)))
   account_store_support.stop(store)
 }
@@ -2055,7 +2060,7 @@ pub fn a_create_with_a_name_that_breaks_rule_0_is_name_breaks_rule_and_nothing_i
       store:,
       request: Select(ListCharacters(account)),
     )
-    == ForSelect(Listed([]))
+    == ForSelect(Listed([], []))
     as "nothing was stored for a refused create"
   let assert CharacterCreated(_) =
     create(store:, account:, name: "Ab Cd", slots: 2)
@@ -8997,6 +9002,40 @@ fn turn_in_account_currencies(
 /// An account total as the store holds and answers it.
 fn account_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
   store.HeldAccountCurrency(account_currency_type_id: id, amount:)
+}
+
+pub fn a_list_answer_carries_the_account_totals_the_store_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let other =
+    account_store_support.insert_account(store:, login_name: "login-2")
+  let #(epoch, _) = login_account_currencies(store:, account:, character_id:)
+  let assert ForItems(store.TurnedIn(..)) =
+    turn_in_account_currencies(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      sequence: 1,
+      credits: 1000,
+      credits_after: 1000,
+      placed: [],
+      adds: [#(15, 100), #(6, 1)],
+    )
+    as "the account earns two currencies, the higher id first"
+  let assert ForSelect(Listed(characters: [_], account_currencies: listed)) =
+    account_store_support.ask(store:, request: Select(ListCharacters(account)))
+    as "the list answers the account's one character with its totals"
+  assert listed == [account_total(6, 1), account_total(15, 100)]
+    as "the list carries each total the account holds now, in ascending currency id"
+  assert account_store_support.ask(
+      store:,
+      request: Select(ListCharacters(other)),
+    )
+    == ForSelect(Listed([], []))
+    as "another account of the same database holds none of them"
+  account_store_support.stop(store)
 }
 
 pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
