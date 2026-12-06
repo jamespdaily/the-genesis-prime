@@ -165,18 +165,6 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
   })
 }
 
-/// The text Postgres refused the statement with, or fails the test when it ran.
-fn refused(database database: String, statement statement: String) -> String {
-  let assert Error(database_support.CommandFailed(output:)) =
-    database_support.psql(
-      with: database_support.settings(),
-      database:,
-      arguments: ["-c", statement],
-    )
-    as { "the statement was refused: " <> statement }
-  output
-}
-
 pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
   use <- owned_test.run(10_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -206,12 +194,17 @@ pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
     )
     == 0
     as "every row the migrations wrote holds server_choice: its 10000 ms is a guess"
-  let without = refused(database:, statement: special(1, Error(Nil)))
+  let without =
+    content_support.refused(database:, statement: special(1, Error(Nil)))
   assert string.contains(without, "cooldown_source")
     as {
       "a row with no cooldown_source is refused; Postgres said: " <> without
     }
-  let other = refused(database:, statement: special(1, Ok("world_database")))
+  let other =
+    content_support.refused(
+      database:,
+      statement: special(1, Ok("world_database")),
+    )
   assert string.contains(
     other,
     "\"creature_special_cooldown_source_is_client_or_server_choice\"",
@@ -222,7 +215,8 @@ pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
     }
   // a name that is no content source fails the check first (Postgres runs a row's checks
   // before its foreign keys), and the foreign key stands behind it
-  let unknown = refused(database:, statement: special(1, Ok("a guess")))
+  let unknown =
+    content_support.refused(database:, statement: special(1, Ok("a guess")))
   assert string.contains(
     unknown,
     "\"creature_special_cooldown_source_is_client_or_server_choice\"",

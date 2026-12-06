@@ -262,6 +262,21 @@ pub fn change(database database: String, sql sql: String) -> Nil {
   Nil
 }
 
+/// The text Postgres refused the statement with, or fails the test when it ran.
+pub fn refused(
+  database database: String,
+  statement statement: String,
+) -> String {
+  let assert Error(database_support.CommandFailed(output:)) =
+    database_support.psql(
+      with: database_support.settings(),
+      database:,
+      arguments: ["-c", statement],
+    )
+    as { "the statement was refused: " <> statement }
+  output
+}
+
 /// The QuestObjective ids the migrated database holds in the table (`objective_set.tables`),
 /// read from a database of the test's own.
 pub fn objective_ids(table table: String) -> Set(Int) {
