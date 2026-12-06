@@ -1,9 +1,9 @@
 //// The sampler's truncating write when it cannot finish: the health file is swapped for a named
-//// pipe, and a write-only open of a pipe waits for a reader, so the sampler stays inside the
-//// native call until the test releases it (`slot_pipe`). The tests wait by event, never for a
-//// time. The dashboard is a development tool, so the client has no say: the evidence is OTP's
-//// file and supervisor behaviour and the measurements on issue 1805 (comment "Design"), named
-//// in each test.
+//// pipe, and a write-only open of a pipe waits for a reader, so the sampler's call cannot return
+//// until the test opens a reader (`slot_pipe`). The tests wait by event, never for a time. The
+//// dashboard is a development tool, so the client has no say: the evidence is OTP's file and
+//// supervisor behaviour and the measurements on issue 1805 (comment "Design"), named in each
+//// test.
 
 import genesis_prime/platform/health/health.{Tick}
 import genesis_prime/platform/health/report
