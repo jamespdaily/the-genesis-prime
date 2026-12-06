@@ -20,6 +20,10 @@
 ////   one token; a confirm is accepted only from that tab with that token, after
 ////   `minimum_delay_ms` and before `offer_life_ms`, judged at the confirm's own
 ////   time and not by a timer's message.
+//// - A confirm names the reading its tab holds, and the plan is checked on it
+////   again at the confirm's time: a reading that is missing or old, or that now
+////   gives other steps, ends the offer and runs nothing, so a command never runs
+////   steps the person did not see.
 //// - An id is given to each offer and each command, never twice. A message for
 ////   an id that is not the standing one changes nothing.
 //// - The overdue notice only changes what the page says. Nothing ends a command
@@ -339,8 +343,12 @@ pub fn describe_refusal(refusal refusal: Refusal) -> String {
     NoOffer -> "No offer stands for that confirm; ask again."
     OfferTooOld -> "The offer is too old; ask again."
     TooSoon -> "That confirm came too soon after the ask; click it again."
-    PlanChanged -> "not built"
-    OfferNoLongerHolds(reason: _) -> "not built"
+    PlanChanged ->
+      "Nothing was run: the host changed since the offer, so its plan no longer holds. Ask again."
+    OfferNoLongerHolds(reason:) ->
+      "Nothing was run: the offer no longer holds. "
+      <> describe_refusal(reason)
+      <> " Ask again."
   }
 }
 
@@ -617,11 +625,15 @@ fn offer(
   }
 }
 
+/// A confirm of the offer's tab and token starts the command only when the offer
+/// stands, is not too new or too old, and still gives the same steps on the
+/// reading the tab holds at the confirm. Any other confirm that names the offer
+/// ends it and runs nothing.
 fn confirm(
   state: State(tab),
   tab: tab,
   token: String,
-  _reading: Option(Reading),
+  reading: Option(Reading),
   now: Int,
 ) -> #(State(tab), List(Effect(tab))) {
   case state.phase {
@@ -629,15 +641,39 @@ fn confirm(
       let age_ms = now - offer.asked_ms
       case age_ms < minimum_delay_ms, age_ms >= offer_life_ms {
         True, _ -> #(state, [Refuse(tab, TooSoon)])
-        False, True -> #(State(..state, phase: Idle), [
-          Refuse(tab, OfferTooOld),
-          Publish,
-        ])
-        False, False -> start_command(state, offer, now)
+        False, True -> dropped(state, tab, OfferTooOld)
+        False, False ->
+          case offer_still_holds(offer.plan, reading, now) {
+            Ok(Nil) -> start_command(state, offer, now)
+            Error(refusal) -> dropped(state, tab, refusal)
+          }
       }
     }
     _ -> #(state, [Refuse(tab, NoOffer)])
   }
+}
+
+/// The offer's plan is held while the reading at the confirm, checked as an ask
+/// is, gives the same steps. The players' count is shown and does not decide.
+fn offer_still_holds(
+  plan: Plan,
+  reading: Option(Reading),
+  now: Int,
+) -> Result(Nil, Refusal) {
+  case check(reading, now, plan.action) {
+    Ok(checked) if checked.steps == plan.steps -> Ok(Nil)
+    Ok(_) -> Error(PlanChanged)
+    Error(reason) -> Error(OfferNoLongerHolds(reason))
+  }
+}
+
+/// The offer ends and the tab is told why its confirm ran nothing.
+fn dropped(
+  state: State(tab),
+  tab: tab,
+  refusal: Refusal,
+) -> #(State(tab), List(Effect(tab))) {
+  #(State(..state, phase: Idle), [Refuse(tab, refusal), Publish])
 }
 
 /// The offer is consumed in the same step that starts its command, under an id
