@@ -604,6 +604,7 @@ pub fn cripples_second_hit_needs_the_casters_own_group_464_cast_test() -> Nil {
       rows: prerequisite.table_rows(tables:),
       arcs: prerequisite.table_arcs(tables:),
       quests: prerequisite.table_quests(tables:),
+      tiers: prerequisite.table_tiers(tables:),
     )
     as "the client's rows hold Prerequisite 13148"
   let whiplash =

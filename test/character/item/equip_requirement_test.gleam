@@ -9,8 +9,8 @@
 //// - `0x1403ca2b0` (HasItemProficiency): the character's item proficiencies must
 ////   hold the mask of the ItemProficiency row of the item's category.
 //// - `Prerequisite.prerequisiteTypeId.10`, `.109`, `.19` and `.270`: the gender
-////   (0 male, 1 female) and the world the equip prerequisites read, and the two
-////   the server does not read, a tradeskill tier and a loyalty.
+////   (0 male, 1 female) and the world the equip prerequisites read, the tradeskill
+////   tier (`0x14049f0f0`, which the server reads) and a loyalty, which it does not.
 //// - The test character is the Engineer: class 2, whose
 ////   Class.startingItemProficiencies is 66 (bits 2 and 64), race Human (1),
 ////   faction 166 (Exile), gender 0, level 1, in world 870. The Item2 rows are the
@@ -185,15 +185,16 @@ pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
     )
     == Refused(code: 144)
     as "a male wearer fails it: Item_EquipPrereqFailed"
-  // The server reads no loyalty (type 270) or tradeskill tier (type 19): the
-  // client would decide them, so the item is refused with 144 and the type is
-  // named for the log, as the cast rule does with a condition it cannot read.
+  // The server reads no loyalty (type 270): the client would decide it, so the
+  // item is refused with 144 and the type is named for the log, as the cast
+  // rule does with a condition it cannot read.
   assert verdict(item2_id: 77_689, wearer: equip_requirement_support.engineer())
     == PrerequisiteNotRead(prerequisite_type: 270)
     as "prerequisite 39240 is a loyalty"
   // Item 12631's own prerequisite 40040 is a tradeskill tier too, which would
   // refuse before its ItemSpecial 4463 is looked at; the row is edited to have
   // none, so only the ItemSpecial's prerequisite 11693 (type 19) can refuse it.
+  // The wearer holds no tradeskill tier, which `0x14049f0f0` measures as 0.
   use tables <- fixture_tables.changed(
     table: "Item2",
     id: fixture_tables.root(table: "Item2", id: 12_631),
@@ -206,8 +207,8 @@ pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
       wearer: equip_requirement_support.engineer(),
     )
     as "the rows are in the tables"
-  assert special == PrerequisiteNotRead(prerequisite_type: 19)
-    as "the item's ItemSpecial 4463 holds a tradeskill tier prerequisite"
+  assert special == Refused(code: 144)
+    as "the item's ItemSpecial 4463 holds a tradeskill tier the wearer lacks: Item_EquipPrereqFailed"
   // Type 27 calls the client's empty stub `0x140001ba0`, which returns false for every unit
   // (`Prerequisite.prerequisiteTypeId.27`), so the evaluator fails it and the check refuses
   // with 144, with no type to log. Item2 7187, 12704 and 12807 name ItemSpecial 4079, 4456 and

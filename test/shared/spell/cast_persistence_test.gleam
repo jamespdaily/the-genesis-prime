@@ -633,6 +633,7 @@ pub fn an_empowering_probes_buff_persists_while_its_caster_holds_a_group_704_cas
       rows: prerequisite.table_rows(tables:),
       arcs: prerequisite.table_arcs(tables:),
       quests: prerequisite.table_quests(tables:),
+      tiers: prerequisite.table_tiers(tables:),
     )
     as "the client's rows hold Prerequisite 43156"
   let buff =

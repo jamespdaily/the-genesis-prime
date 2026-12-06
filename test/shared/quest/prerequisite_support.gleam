@@ -4,8 +4,10 @@
 import genesis_prime/data/table/id.{
   Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
 import genesis_prime/shared/quest/prerequisite.{
@@ -56,6 +58,42 @@ pub fn row(
   )
 }
 
+/// Whether the Prerequisite row `row_id` of the tables holds a condition of the type, itself or
+/// in a row it nests (`Prerequisite.prerequisiteTypeId.11`); a row met twice on one path is
+/// not followed again, and a row the tables lack holds nothing.
+pub fn reaches(
+  tables tables: table_store.Tables,
+  type_id type_id: Int,
+  row_id row_id: Int,
+) -> Bool {
+  reaches_below(tables:, type_id:, row_id:, seen: [])
+}
+
+fn reaches_below(
+  tables tables: table_store.Tables,
+  type_id type_id: Int,
+  row_id row_id: Int,
+  seen seen: List(Int),
+) -> Bool {
+  case
+    list.contains(seen, row_id),
+    prerequisite_table.get(tables:, id: PrerequisiteId(row_id))
+  {
+    True, _ | _, Error(Nil) -> False
+    False, Ok(row) ->
+      list.any(prerequisite.kept_conditions(row:), fn(condition) {
+        condition.0 == type_id
+        || {
+          condition.0 == prerequisite.nested_type
+          && reaches_below(tables:, type_id:, row_id: condition.2, seen: [
+            row_id,
+            ..seen
+          ])
+        }
+      })
+  }
+}
+
 /// A condition type the server does not read: the lowest of 1 to 300 that
 /// `prerequisite.is_read` refuses.
 pub fn unread_type() -> Int {
@@ -94,10 +132,53 @@ pub fn load_from(
   load_with_arcs(id:, rows:, arcs: [])
 }
 
+/// The TradeskillTier lookup of a planted table that holds no row: every tier id is
+/// unknown to the client.
+pub fn no_tiers() -> fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil) {
+  fn(_) { Error(Nil) }
+}
+
 /// The Quest2 lookup of a planted table that holds no quest: every quest is unknown to
 /// the client.
 pub fn no_quests() -> fn(Int) -> Result(Quest, QuestRowError) {
   fn(_) { Error(quest_row.NoQuestRow) }
+}
+
+/// A TradeskillTier row: its id, the tradeskill it names and the tier it stands for, as
+/// the client's table holds them (`table_rows -- TradeskillTier 1`: tradeSkillId 1, tier 1).
+pub fn tier_row(
+  id id: Int,
+  tradeskill tradeskill: Int,
+  tier tier: Int,
+) -> tradeskill_tier.TradeskillTier {
+  tradeskill_tier.TradeskillTier(
+    id:,
+    trade_skill_id: tradeskill,
+    tier:,
+    required_xp: 0,
+    learn_xp: 0,
+    craft_xp: 0,
+    first_craft_xp: 0,
+    quest_xp: 0,
+    fail_xp: 0,
+    item_level_min: 0,
+    max_additives: 0,
+    relearn_cost: 0,
+    achievement_category_id: 0,
+  )
+}
+
+/// The TradeskillTier rows of a planted table that `load_from` and its kin read, as the
+/// client's table holds them (`table_rows -- TradeskillTier 1 2 3 9`): row 1 is tradeskill
+/// 1 at tier 1, rows 2 and 3 the same tradeskill at tiers 2 and 3, row 9 tradeskill 12 at
+/// tier 1.
+pub fn planted_tiers() -> List(tradeskill_tier.TradeskillTier) {
+  [
+    tier_row(id: 1, tradeskill: 1, tier: 1),
+    tier_row(id: 2, tradeskill: 1, tier: 2),
+    tier_row(id: 3, tradeskill: 1, tier: 3),
+    tier_row(id: 9, tradeskill: 12, tier: 1),
+  ]
 }
 
 /// The same, whose type 108 conditions find their PositionalRequirement rows among
@@ -117,11 +198,31 @@ pub fn load_with(
   arcs arcs: List(positional_requirement.PositionalRequirement),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
+  load_all(id:, rows:, arcs:, quests:, tiers: planted_tiers())
+}
+
+/// The same, whose type 19 conditions find their TradeskillTier rows among `tiers`.
+pub fn load_with_tiers(
+  id id: Int,
+  rows rows: List(prerequisite_table.Prerequisite),
+  tiers tiers: List(tradeskill_tier.TradeskillTier),
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  load_all(id:, rows:, arcs: [], quests: no_quests(), tiers:)
+}
+
+fn load_all(
+  id id: Int,
+  rows rows: List(prerequisite_table.Prerequisite),
+  arcs arcs: List(positional_requirement.PositionalRequirement),
+  quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: List(tradeskill_tier.TradeskillTier),
+) -> Result(Prerequisite, prerequisite.LoadError) {
   prerequisite.load(
     id: PrerequisiteId(id),
     rows: fn(wanted) { list.find(rows, fn(row) { row.id == wanted.value }) },
     arcs: fn(wanted) { list.find(arcs, fn(arc) { arc.id == wanted }) },
     quests:,
+    tiers: fn(wanted) { list.find(tiers, fn(tier) { tier.id == wanted }) },
   )
 }
 
@@ -144,17 +245,25 @@ pub fn loaded_with_arcs(
   loaded
 }
 
+/// The Prerequisite row of this id from these tables, loaded as the plan loads it, with
+/// every row it nests.
+pub fn from_tables(
+  tables tables: table_store.Tables,
+  row row: Int,
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  prerequisite.load(
+    id: PrerequisiteId(row),
+    rows: prerequisite.table_rows(tables:),
+    arcs: prerequisite.table_arcs(tables:),
+    quests: prerequisite.table_quests(tables:),
+    tiers: prerequisite.table_tiers(tables:),
+  )
+}
+
 /// The client's Prerequisite row of this id from the committed rows, loaded as the plan
 /// loads it, with every row it nests.
 pub fn fixture_row(row row: Int) -> Prerequisite {
-  let tables = fixture_tables.shared()
-  let assert Ok(loaded) =
-    prerequisite.load(
-      id: PrerequisiteId(row),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-    )
+  let assert Ok(loaded) = from_tables(tables: fixture_tables.shared(), row:)
     as "the committed rows hold the prerequisite and what it reads"
   loaded
 }
@@ -263,7 +372,22 @@ pub fn checker(
     world_difficulty:,
     in_duel: False,
     healthy_gaming_state: 0,
+    tradeskill_tiers: dict.new(),
   )
+}
+
+/// The same subject, whose checker holds these tiers, as (tradeskill id, tier), and nothing
+/// else.
+pub fn taught(
+  subject subject: Subject,
+  tiers tiers: List(#(Int, Int)),
+) -> Subject {
+  Subject(..subject, checker: option.Some(taught_checker(tiers:)))
+}
+
+/// A checker that holds nothing but these tiers, as (tradeskill id, tier).
+pub fn taught_checker(tiers tiers: List(#(Int, Int))) -> Checker {
+  Checker(..empty_checker(), tradeskill_tiers: dict.from_list(tiers))
 }
 
 fn held(item item: #(Int, Int), index index: Int) -> HeldItem {

@@ -183,6 +183,7 @@ pub fn no_activate_spell_is_refused_for_a_type_42_row_and_the_use_rule_counts_th
                 creature_id: creature2.id(row),
                 faction_id: Faction2Id(0),
                 unit_race_id: creature2.unit_race_id(row),
+                set_id: 0,
               ),
               checklist_index: 0,
               unit: quest_support.unit_ref(unit_id: { creature2.id(row) }.value),

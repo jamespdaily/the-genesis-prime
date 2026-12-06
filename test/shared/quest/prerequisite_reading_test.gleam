@@ -45,23 +45,25 @@ pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil 
 pub fn a_decoded_type_reads_test() -> Nil {
   use <- owned_test.run(5000)
   // 1 the unit's level, 15 and 59 and 129 the casts held on a unit, 179 the unit's difficulty,
+  // 19 the tier the player holds in a tradeskill (`0x14049f0f0`).
   // 27, 30, 76, 142 and 167 the stub slot `0x140001ba0` that fails, 295 a constant answer.
-  [1, 15, 27, 30, 59, 76, 129, 142, 167, 179, 295]
+  [1, 15, 19, 27, 30, 59, 76, 129, 142, 167, 179, 295]
   |> list.each(fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
     assert prerequisite.is_read(type_id:)
-      as { "prerequisite type " <> int.to_string(type_id) <> " is decoded" }
+      as { label <> " is decoded by the server" }
     assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
       == Reads
-      as { "prerequisite type " <> int.to_string(type_id) <> " reads" }
+      as { label <> " is decoded" }
   })
 }
 
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
   // 44: a TargetGroup membership test.
-  // 19, 61, 67 and 117: the client's read of the player's tradeskill tier, path mission count,
-  // path mission completion and public event (2026-12-05) settled each; the server holds none.
-  [44, 19, 61, 67, 117]
+  // 61, 67 and 117: the client's read of the player's path mission count, path mission
+  // completion and public event (2026-12-05) settled each; the server holds none.
+  [44, 61, 67, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

@@ -140,6 +140,7 @@ fn plain_unit(creature creature: id.Creature2Id) -> target_group.Unit {
     creature_id: creature,
     faction_id: Faction2Id(0),
     unit_race_id: UnitRaceId(0),
+    set_id: 0,
   )
 }
 
@@ -355,6 +356,7 @@ fn killed(
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(faction),
     unit_race_id: UnitRaceId(0),
+    set_id: 0,
   ))
 }
 

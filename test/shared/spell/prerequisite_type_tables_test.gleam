@@ -197,6 +197,7 @@ fn undecided_types(
       rows: prerequisite.table_rows(tables:),
       arcs: prerequisite.table_arcs(tables:),
       quests: prerequisite.table_quests(tables:),
+      tiers: prerequisite.table_tiers(tables:),
     )
   {
     Ok(None) -> []
@@ -326,6 +327,7 @@ pub fn every_gate_on_a_stub_type_or_295_decodes_to_a_condition_its_row_names_tes
         rows: prerequisite.table_rows(tables:),
         arcs: prerequisite.table_arcs(tables:),
         quests: prerequisite.table_quests(tables:),
+        tiers: prerequisite.table_tiers(tables:),
       )
     {
       Ok(gate) -> gate

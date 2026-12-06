@@ -133,6 +133,7 @@ pub fn check(
         rows: prerequisite.table_rows(tables:),
         arcs: prerequisite.table_arcs(tables:),
         quests: prerequisite.table_quests(tables:),
+        tiers: prerequisite.table_tiers(tables:),
       )
       |> result.map_error(PrerequisiteNotLoaded(id: prerequisite_id, error: _))
     }),

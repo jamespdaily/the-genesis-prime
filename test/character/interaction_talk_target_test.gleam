@@ -77,6 +77,7 @@ fn unit_of(
     creature_id: id.Creature2Id(creature),
     faction_id: id.Faction2Id(0),
     unit_race_id: creature2.unit_race_id(row),
+    set_id: 0,
   )
 }
 

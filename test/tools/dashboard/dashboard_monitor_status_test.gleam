@@ -162,14 +162,6 @@ type Row {
 
 pub fn the_status_word_and_each_problem_follow_the_table_test() -> Nil {
   use <- owned_test.run(5000)
-  let with_tree = fn(supervision) {
-    Fresh(
-      support.shown_health(
-        health_report.Report(..support.healthy_health(), tree: supervision),
-      ),
-      10_000,
-    )
-  }
   let report_at_100s =
     Reading(..support.fresh(100_000), history: busy_ring(0.9, 0.8))
   let rows = [
@@ -363,20 +355,26 @@ pub fn the_status_word_and_each_problem_follow_the_table_test() -> Nil {
       "L6 a supervisor restarted",
       Reading(
         ..healthy(),
-        health: with_tree(support.supervision_with_a_restart()),
+        health: support.health_with_tree(support.supervision_with_a_restart()),
       ),
       NeedsALook,
       ["Creatures restarted 2 times since the sampler began."],
     ),
     Row(
       "L6 one restart is one time",
-      Reading(..healthy(), health: with_tree(store_restarted_once())),
+      Reading(
+        ..healthy(),
+        health: support.health_with_tree(store_restarted_once()),
+      ),
       NeedsALook,
       ["Store restarted 1 time since the sampler began."],
     ),
     Row(
       "a supervision tree with no restart is not a problem",
-      Reading(..healthy(), health: with_tree(support.supervision())),
+      Reading(
+        ..healthy(),
+        health: support.health_with_tree(support.supervision()),
+      ),
       Up,
       [],
     ),
@@ -616,6 +614,65 @@ pub fn the_status_word_and_each_problem_follow_the_table_test() -> Nil {
       == Verdict(word: row.word, problems: row.problems)
       as row.name
   })
+}
+
+pub fn the_restart_sentences_the_overview_flashes_are_the_supervisor_restarts_in_the_problems_test() -> Nil {
+  use <- owned_test.run(5000)
+  let creatures =
+    Reading(
+      ..healthy(),
+      health: support.health_with_tree(support.supervision_with_a_restart()),
+    )
+  let store =
+    Reading(
+      ..healthy(),
+      health: support.health_with_tree(store_restarted_once()),
+    )
+
+  // The two L6 readings: the list holds exactly the restart sentence, and the
+  // verdict's problems hold each sentence of the list.
+  assert monitor_status.supervisors_restarted(reading: creatures)
+    == ["Creatures restarted 2 times since the sampler began."]
+  assert monitor_status.supervisors_restarted(reading: store)
+    == ["Store restarted 1 time since the sampler began."]
+  list.each([creatures, store], fn(reading) {
+    let problems = monitor_status.judge(reading:).problems
+    list.each(monitor_status.supervisors_restarted(reading:), fn(sentence) {
+      assert list.contains(problems, sentence) as sentence
+    })
+  })
+
+  // A reading with no restart, and one whose tree has none, give none.
+  assert monitor_status.supervisors_restarted(reading: healthy()) == []
+  assert monitor_status.supervisors_restarted(
+      reading: Reading(
+        ..healthy(),
+        health: support.health_with_tree(support.supervision()),
+      ),
+    )
+    == []
+
+  // A problem of another kind is not in the list: a log rise beside a restart
+  // is a problem of the verdict and not a restart sentence.
+  let rising =
+    Reading(
+      ..creatures,
+      history: ring([
+        sample(
+          at: 10_000,
+          seq: 1,
+          busy: None,
+          log: counts(0, 2, 1),
+          uptime: 10_000,
+        ),
+      ]),
+    )
+  assert monitor_status.supervisors_restarted(reading: rising)
+    == ["Creatures restarted 2 times since the sampler began."]
+  assert list.contains(
+    monitor_status.judge(reading: rising).problems,
+    "3 error or worse log lines in the last 10 s.",
+  )
 }
 
 pub fn the_problems_list_the_down_rows_first_and_each_fact_once_test() -> Nil {
