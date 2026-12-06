@@ -19,7 +19,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import lustre/attribute.{type Attribute}
+import lustre/attribute
 import lustre/element.{type Element}
 import lustre/element/svg
 import tools/dashboard/fact_view.{type Role, RoleBad, RoleOk, RoleWarn}
@@ -28,6 +28,7 @@ import tools/dashboard/host_reading.{
   ContainerRunning, Fresh, Never, NoNewReading, ReadFailed, Server, Stale,
   Unchanged,
 }
+import tools/dashboard/svg_attribute
 
 /// The picture's width and height in its own units; the page scales it.
 const width = 940
@@ -290,17 +291,17 @@ fn part(
   let centre = left + width / 2
   svg.g([attribute.class(class)], [
     svg.rect([
-      number("x", left),
-      number("y", box_top),
-      number("width", width),
-      number("height", box_height),
-      number("rx", 3),
+      svg_attribute.whole("x", left),
+      svg_attribute.whole("y", box_top),
+      svg_attribute.whole("width", width),
+      svg_attribute.whole("height", box_height),
+      svg_attribute.whole("rx", 3),
     ]),
     svg.text(
       [
         attribute.class("name"),
-        number("x", centre),
-        number("y", 60),
+        svg_attribute.whole("x", centre),
+        svg_attribute.whole("y", 60),
         attribute.attribute("text-anchor", "middle"),
       ],
       name,
@@ -308,8 +309,8 @@ fn part(
     ..list.index_map(lines, fn(line, index) {
       svg.text(
         [
-          number("x", centre),
-          number("y", 96 + 24 * index),
+          svg_attribute.whole("x", centre),
+          svg_attribute.whole("y", 96 + 24 * index),
           attribute.attribute("text-anchor", "middle"),
         ],
         line,
@@ -371,10 +372,10 @@ fn link(link: Link, from from: Int, to to: Int, y y: Int) -> Element(message) {
     svg.line(
       list.flatten([
         [
-          number("x1", from),
-          number("y1", y),
-          number("x2", to),
-          number("y2", y),
+          svg_attribute.whole("x1", from),
+          svg_attribute.whole("y1", y),
+          svg_attribute.whole("x2", to),
+          svg_attribute.whole("y2", y),
         ],
         case link.dash {
           Some(dash) -> [attribute.attribute("stroke-dasharray", dash)]
@@ -384,23 +385,19 @@ fn link(link: Link, from from: Int, to to: Int, y y: Int) -> Element(message) {
     ),
     svg.text(
       [
-        number("x", centre),
-        number("y", y - 8),
+        svg_attribute.whole("x", centre),
+        svg_attribute.whole("y", y - 8),
         attribute.attribute("text-anchor", "middle"),
       ],
       link.name,
     ),
     svg.text(
       [
-        number("x", centre),
-        number("y", y + 18),
+        svg_attribute.whole("x", centre),
+        svg_attribute.whole("y", y + 18),
         attribute.attribute("text-anchor", "middle"),
       ],
       link.words,
     ),
   ])
-}
-
-fn number(name: String, value: Int) -> Attribute(message) {
-  attribute.attribute(name, int.to_string(value))
 }

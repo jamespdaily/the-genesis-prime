@@ -172,6 +172,12 @@ fn drop_oldest(segments: List(Segment), count count: Int) -> List(Segment) {
   }
 }
 
+/// The segments of the window ending at `now_ms`: the samples that are less than
+/// `window_ms` old, and the segments that keep one.
+pub fn window(history history: History, now_ms now_ms: Int) -> List(Segment) {
+  kept(history.segments, now_ms:)
+}
+
 /// Every sample, oldest first.
 pub fn samples(history history: History) -> List(Sample) {
   list.flat_map(history.segments, fn(segment) { segment.samples })
