@@ -48,6 +48,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/column_reading.{type ColumnVerdict}
@@ -404,10 +405,16 @@ pub const in_duel = False
 /// server sends none, so the state is 0.
 pub const healthy_gaming_state = 0
 
+/// The tier the client holds in each tradeskill (type 19): none, until the server sends the
+/// tradeskill list (0x856 and 0x860, which it does not), so every tradeskill measures 0.
+pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
+  dict.new()
+}
+
 /// What the player whose client runs the check holds of its own, apart from the check's
 /// units: its items as the store saved them, its ability book (the abilities in bar
 /// order, then its innate), the world difficulty the client was told, whether it holds a
-/// duel and its Healthy Gaming state.
+/// duel, its Healthy Gaming state and the tier it holds in each tradeskill.
 pub type Checker {
   Checker(
     items: List(HeldItem),
@@ -415,6 +422,10 @@ pub type Checker {
     world_difficulty: Int,
     in_duel: Bool,
     healthy_gaming_state: Int,
+    /// The tier the player holds in each tradeskill, by the tradeskill's id
+    /// (`TradeskillTier.tradeSkillId`); a tradeskill with no entry measures 0
+    /// (`0x14049f0f0`).
+    tradeskill_tiers: Dict(Int, Int),
   )
 }
 
@@ -783,6 +794,10 @@ pub type LoadError {
   /// A quest a condition names has an objective slot whose QuestObjective row the table
   /// lacks. No slot of the game's quests does, so the load refuses it.
   NoQuestObjectiveRow(objective_id: Int)
+  /// A type 19 condition names a TradeskillTier row the table lacks. The client reads an
+  /// objectId with no row as false (`0x14049f0f0`); no row of the game names one but 0, so
+  /// the load refuses it.
+  NoTradeskillTierRow(id: Int)
 }
 
 /// A sentence that says which row the load could not read, for the log.
@@ -800,6 +815,8 @@ pub fn describe_load_error(error error: LoadError) -> String {
       "the table PositionalRequirement has no row " <> int.to_string(id)
     NoQuestObjectiveRow(objective_id:) ->
       "the table QuestObjective has no row " <> int.to_string(objective_id)
+    NoTradeskillTierRow(id:) ->
+      "the table TradeskillTier has no row " <> int.to_string(id)
   }
 }
 
@@ -826,21 +843,29 @@ pub fn table_quests(
   fn(quest_id) { quest_row.quest_of(tables:, id: quest_id) }
 }
 
+/// The TradeskillTier rows of the loaded tables by id, for `load`.
+pub fn table_tiers(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil) {
+  fn(tier_id) { tradeskill_tier.get(tables:, id: id.TradeskillTierId(tier_id)) }
+}
+
 /// The prerequisite with this id as the client keeps it (`0x1404a5190`), from the
-/// tables `rows`, `arcs` and `quests` read, each nested row loaded in place, each type
-/// 108 condition holding the arc of its PositionalRequirement row and each quest
-/// condition its quest.
+/// tables `rows`, `arcs`, `quests` and `tiers` read, each nested row loaded in place,
+/// each type 108 condition holding the arc of its PositionalRequirement row, each quest
+/// condition its quest and each type 19 condition its TradeskillTier row.
 pub fn load(
   id id: PrerequisiteId,
   rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
 ) -> Result(Prerequisite, LoadError) {
   use row <- result.try(
     rows(id) |> result.replace_error(NoPrerequisiteRow(id:)),
   )
-  loaded(row:, rows:, arcs:, quests:, above: [id])
+  loaded(row:, rows:, arcs:, quests:, tiers:, above: [id])
 }
 
 /// The PrerequisiteType of a nested prerequisite (`Prerequisite.prerequisiteTypeId.11`),
@@ -855,6 +880,7 @@ fn loaded(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
   above above: List(PrerequisiteId),
 ) -> Result(Prerequisite, LoadError) {
   use conditions <- result.map(
@@ -866,6 +892,7 @@ fn loaded(
           rows:,
           arcs:,
           quests:,
+          tiers:,
           above:,
         )
       })
@@ -876,6 +903,7 @@ fn loaded(
         value: condition.3,
         arcs:,
         quests:,
+        tiers:,
       )
     }),
   )
@@ -891,6 +919,7 @@ fn nested_loaded(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
   above above: List(PrerequisiteId),
 ) -> Result(Condition, LoadError) {
   use <- bool.guard(
@@ -900,7 +929,7 @@ fn nested_loaded(
   case rows(id) {
     Error(Nil) -> Ok(Nested(comparison:, id: id.value, row: None))
     Ok(row) ->
-      loaded(row:, rows:, arcs:, quests:, above: [id, ..above])
+      loaded(row:, rows:, arcs:, quests:, tiers:, above: [id, ..above])
       |> result.map(fn(nested) {
         Nested(comparison:, id: id.value, row: Some(nested))
       })
@@ -1028,7 +1057,8 @@ pub fn kept_conditions(
 }
 
 /// A condition decoded: type 108 reads its arc through `arcs`, the quest types read
-/// their quest through `quests`, every other type is `condition_of`.
+/// their quest through `quests`, type 19 reads its tier through `tiers`, every other type
+/// is `condition_of`.
 fn condition_read(
   type_id type_id: Int,
   comparison comparison: Int,
@@ -1037,6 +1067,7 @@ fn condition_read(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers _tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
 ) -> Result(Condition, LoadError) {
   case type_id {
     108 ->
@@ -1602,7 +1633,8 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    19 | 27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 -> column_reading.Reads
+    19 | 27 | 30 | 44 | 61 | 67 | 76 | 117 | 142 | 167 | 295 ->
+      column_reading.Reads
     7 -> open("Which message fills the achievement list")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->

@@ -1618,6 +1618,7 @@ fn asker_of(
       world_difficulty: prerequisite.world_difficulty,
       in_duel: prerequisite.in_duel,
       healthy_gaming_state: prerequisite.healthy_gaming_state,
+      tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
     ),
   )
 }

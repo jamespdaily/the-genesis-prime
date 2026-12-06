@@ -2818,6 +2818,7 @@ fn loaded_prerequisite(
           rows: prerequisite.table_rows(tables:),
           arcs: prerequisite.table_arcs(tables:),
           quests: prerequisite.table_quests(tables:),
+          tiers: prerequisite.table_tiers(tables:),
         )
       #(dict.insert(cache, prerequisite_id.value, found), found)
     }

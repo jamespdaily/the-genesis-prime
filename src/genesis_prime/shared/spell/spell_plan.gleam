@@ -68,6 +68,7 @@ import genesis_prime/data/table/spell4_thresholds
 import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
+import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/column_reading
 import genesis_prime/shared/combat/cooldown
@@ -3953,6 +3954,7 @@ fn spell_of(
   let rows = prerequisite.table_rows(tables:)
   let arcs = prerequisite.table_arcs(tables:)
   let quests = prerequisite.table_quests(tables:)
+  let tiers = prerequisite.table_tiers(tables:)
   use caster_cast <- result.try(caster_cast_of(
     prerequisite_id: row.prerequisite_id_caster_cast,
     property_flags: row.property_flags,
@@ -3964,24 +3966,28 @@ fn spell_of(
     rows:,
     arcs:,
     quests:,
+    tiers:,
   ))
   use target_cast <- result.try(column_of(
     id: row.prerequisite_id_target_cast,
     rows:,
     arcs:,
     quests:,
+    tiers:,
   ))
   use caster_persistence <- result.try(column_of(
     id: row.prerequisite_id_caster_persistence,
     rows:,
     arcs:,
     quests:,
+    tiers:,
   ))
   use target_persistence <- result.try(column_of(
     id: row.prerequisite_id_target_persistence,
     rows:,
     arcs:,
     quests:,
+    tiers:,
   ))
   use caster_conditions <- result.try(conditions_row_of(
     tables:,
@@ -7848,6 +7854,7 @@ fn proxy_reading(
             rows: prerequisite.table_rows(tables:),
             arcs: prerequisite.table_arcs(tables:),
             quests: prerequisite.table_quests(tables:),
+            tiers: prerequisite.table_tiers(tables:),
           ))
           read(Some(Periodic(schedule:, persistence:)))
         }
@@ -8001,6 +8008,7 @@ fn prerequisite_of(
     rows: prerequisite.table_rows(tables:),
     arcs: prerequisite.table_arcs(tables:),
     quests: prerequisite.table_quests(tables:),
+    tiers: prerequisite.table_tiers(tables:),
     id:,
   )
 }
@@ -8012,9 +8020,10 @@ fn prerequisite_in(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
   id id: Int,
 ) -> Result(Prerequisite, PlanError) {
-  prerequisite.load(id: PrerequisiteId(id), rows:, arcs:, quests:)
+  prerequisite.load(id: PrerequisiteId(id), rows:, arcs:, quests:, tiers:)
   |> result.map_error(fn(error) {
     case error {
       prerequisite.NoPrerequisiteRow(id: missing) ->
@@ -8027,6 +8036,8 @@ fn prerequisite_in(
         NoRow(table: "PositionalRequirement", id: missing)
       prerequisite.NoQuestObjectiveRow(objective_id: missing) ->
         NoRow(table: "QuestObjective", id: missing)
+      prerequisite.NoTradeskillTierRow(id: missing) ->
+        NoRow(table: "TradeskillTier", id: missing)
     }
   })
 }
@@ -8039,10 +8050,11 @@ pub fn column_of(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
 ) -> Result(Option(Prerequisite), PlanError) {
   case id {
     0 -> Ok(None)
-    _ -> prerequisite_in(rows:, arcs:, quests:, id:) |> result.map(Some)
+    _ -> prerequisite_in(rows:, arcs:, quests:, tiers:, id:) |> result.map(Some)
   }
 }
 
@@ -8058,8 +8070,15 @@ pub fn caster_cast_of(
   arcs arcs: fn(Int) ->
     Result(positional_requirement.PositionalRequirement, Nil),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
+  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
 ) -> Result(CasterCast, PlanError) {
-  use column <- result.map(column_of(id: prerequisite_id, rows:, arcs:, quests:))
+  use column <- result.map(column_of(
+    id: prerequisite_id,
+    rows:,
+    arcs:,
+    quests:,
+    tiers:,
+  ))
   let has_block = block.0 != 0 || block.1 != 0 || block.2 != 0
   case column {
     None -> NoCasterCast

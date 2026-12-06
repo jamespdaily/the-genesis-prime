@@ -473,6 +473,7 @@ pub fn the_clients_72_rows_with_a_type_108_condition_all_decode_test() -> Nil {
         rows: prerequisite.table_rows(tables:),
         arcs: prerequisite.table_arcs(tables:),
         quests: prerequisite.table_quests(tables:),
+        tiers: prerequisite.table_tiers(tables:),
       )
       as "every objectId of a type 108 condition names a PositionalRequirement row"
   })
@@ -537,6 +538,7 @@ pub fn a_row_naming_a_positional_requirement_the_clients_table_lacks_fails_the_l
       rows: fn(_) { Ok(row) },
       arcs: prerequisite.table_arcs(tables:),
       quests: prerequisite.table_quests(tables:),
+      tiers: prerequisite.table_tiers(tables:),
     )
     == Error(prerequisite.NoPositionalRequirementRow(id: 999))
     as "the client's table holds 52 rows and none is 999"
