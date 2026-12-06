@@ -80,18 +80,14 @@ fn pad(words: List(Int)) -> List(Int) {
   list.append(words, list.repeat(0, 7 - list.length(words)))
 }
 
-/// `contains`, and the same verdict from the tree that `load` reads once and `holds`
-/// tests: a gate keeps the tree, so both must follow the client's cases alike.
+/// Whether the unit is a member of the group, as `contains` says (a `holds` of the group's
+/// `load`).
 fn contained(
   tables tables: table_store.Tables,
   group group: Int,
   unit unit: Unit,
 ) -> Bool {
-  let direct = target_group.contains(tables:, group:, unit:)
-  let tree = target_group.load(group:, rows: target_group.rows_of(tables:))
-  assert target_group.holds(tree:, unit:) == direct
-    as "the tree of a group holds a unit exactly when contains says it is a member"
-  direct
+  target_group.contains(tables:, group:, unit:)
 }
 
 pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {

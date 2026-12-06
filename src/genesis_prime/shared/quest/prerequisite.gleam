@@ -856,7 +856,7 @@ pub fn table_rows(
 }
 
 /// The PositionalRequirement rows of the loaded tables by id, for `load`.
-pub fn table_arcs(
+fn table_arcs(
   tables tables: table_store.Tables,
 ) -> fn(Int) -> Result(positional_requirement.PositionalRequirement, Nil) {
   fn(arc_id) {
@@ -872,7 +872,7 @@ pub fn table_quests(
 }
 
 /// The TradeskillTier rows of the loaded tables by id, for `load`.
-pub fn table_tiers(
+fn table_tiers(
   tables tables: table_store.Tables,
 ) -> fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil) {
   fn(tier_id) { tradeskill_tier.get(tables:, id: id.TradeskillTierId(tier_id)) }
