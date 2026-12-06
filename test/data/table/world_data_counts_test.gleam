@@ -643,10 +643,9 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
     )
     == [5482, 25, 215]
     as "the rows left out in all worlds: a service link 25, the 30 taxi rows less the 5 Friendly to both"
+  let started_all = started_in_all(selection:)
   let started =
-    list.map(started_in_all(selection:), fn(one) {
-      #(one.0, { one.2.creature_id }.value)
-    })
+    list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })
   assert list.all(trainer_creatures, fn(trainer) {
     list.contains(started, trainer)
   })
@@ -654,8 +653,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
   // The rows no rule starts that a player faction may attack, with no quest and health above
   // 0, are the ones left out as a service link; each one's creature has a taxi node.
   let levels = faction_level.build(tables:)
-  let started_numbers =
-    set.from_list(list.map(started_in_all(selection:), fn(one) { one.1 }))
+  let started_numbers = set.from_list(list.map(started_all, fn(one) { one.1 }))
   let left_out_as_a_link =
     list.filter(rows, fn(row) {
       let assert Ok(creature) =
@@ -737,6 +735,15 @@ pub fn no_started_trainer_fights_on_sight_test() -> Nil {
         "Creature2 "
         <> name
         <> " is Hostile to one player faction and Friendly to the other"
+      }
+    // What decides whether a Hostile creature aggroes is `Combat.fights` (the creature's
+    // `aggro` returns at once for a creature that does not fight): a trainer has no attack row
+    // of its own, so it starts no fight even for the player faction it is Hostile to.
+    assert !unit.combat.fights
+      as {
+        "Creature2 "
+        <> name
+        <> " starts no fight, though it is Hostile to a player faction"
       }
     // A creature fights on sight whatever its faction says only when a kill objective names it
     // and its faction is Friendly To All (`combatant.fights_on_sight`).
