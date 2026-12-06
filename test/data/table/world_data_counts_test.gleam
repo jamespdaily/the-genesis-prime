@@ -720,7 +720,6 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
     #(7961, 5395, 29_724, 51),
     #(9690, 6332, 32_748, 9),
     #(7722, 5257, 29_062, 1),
-    #(8366, 5594, 31_056, 1),
     #(8855, 5881, 31_721, 17),
     #(8965, 5881, 31_721, 27),
     #(8966, 5881, 31_721, 23),
@@ -750,7 +749,7 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   let table = content_support.objective_ids(table: tool_objective.table)
   assert list.sort(set.to_list(table), int.compare)
     == list.sort(list.map(tool_units(), fn(row) { row.0 }), int.compare)
-    as "the tool table holds the 15 rows the units are counted for"
+    as "the tool table holds the 14 rows the units are counted for"
   list.each(tool_units(), fn(expected) {
     let #(objective_id, quest_id, spell4_id, units) = expected
     let name = int.to_string(objective_id)

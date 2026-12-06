@@ -103,13 +103,22 @@ pub fn the_self_aimed_objective_spells_plan_test() -> Nil {
   })
 }
 
-fn aimed_ids(shortcuts shortcuts: shortcut_spell.Shortcuts) -> List(Int) {
+/// The type 11 objectives' spells that plan as Aimed: the plan holds the tool spells and the
+/// items' spells too, which are not the cast objectives' own.
+fn aimed_ids(
+  tables tables: Tables,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+) -> List(Int) {
+  let named = set.from_list(list.map(cast_rows(tables:), fn(row) { row.data }))
   dict.to_list(shortcuts.spells)
   |> list.filter_map(fn(entry) {
-    case entry.1 {
-      Aimed(..) -> Ok(entry.0)
-      Planned(..) | shortcut_spell.NoSpell4Row | CannotBePlanned(..) ->
-        Error(Nil)
+    case entry.1, set.contains(named, entry.0) {
+      Aimed(..), True -> Ok(entry.0)
+      _, False -> Error(Nil)
+      Planned(..), True
+      | shortcut_spell.NoSpell4Row, True
+      | CannotBePlanned(..), True
+      -> Error(Nil)
     }
   })
   |> list.sort(by: int.compare)
@@ -152,7 +161,7 @@ pub fn the_targeted_objective_spells_plan_test() -> Nil {
       }
     })
     |> list.sort(by: int.compare)
-  assert list.length(aimed_ids(shortcuts:)) == 58
+  assert list.length(aimed_ids(tables:, shortcuts:)) == 58
     as "58 of the 59 distinct spells the 73 targeted type 11 rows name plan as Aimed (`spell_plan.spell_alone`, measured over the client's table), Spell4 35436 among them without its until-removed Knockdown row, and Spell4 34470, 34471 and 34474, whose effect type 17 rows 68247, 68258 and 68251 (flags 3, the caster and the primary target) the plan refused as an unread aim before #794"
   assert cannot_be_planned == [43_461]
     as "the other spell cannot be planned (`spell_plan.spell_alone`), so its press is refused 285 as not built; Spell4 43461's effect 99378 (type 17, aimed at the primary target) is behind target gate Prerequisite 21, whose condition is of type 12, which the server does not read (#818)"

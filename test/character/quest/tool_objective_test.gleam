@@ -19,7 +19,8 @@
 ////   is linked by Creature2 27768; 4849 (quest 3769) is named by Spell4Effects 89873.
 //// - Rows of the client's tables outside the fixture (`table_rows -- QuestObjective 7848 7562`):
 ////   7848 (quest 5360, pane 7608) is the row whose spell can never count; 7562 (quest 5207,
-////   count 5) is named by a self-aimed spell.
+////   count 5) is named by a self-aimed spell and its pane shares no creature with the spell's
+////   cast group.
 //// - A row of the migration is a `server_choice`.
 
 import genesis_prime/character/quest/arrival_objective
@@ -46,7 +47,7 @@ import unitest
 
 /// The objectives the migration lists, in id order.
 const tool_ids = [
-  7224, 7225, 7367, 7722, 7854, 7961, 8366, 8855, 8920, 8965, 8966, 9690, 10_277,
+  7224, 7225, 7367, 7722, 7854, 7961, 8855, 8920, 8965, 8966, 9690, 10_277,
   13_777, 13_904,
 ]
 
@@ -126,10 +127,12 @@ pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> N
   let tables = client_tables.shared()
   // Quest 5360's objective 7848 (pane 7608) is linked to spell 29581, whose cast group and
   // the pane share no creature: no press at a pane unit could count. Quest 5207's objective
-  // 7562 is named by a spell cast at the caster, which a press at a unit does not play.
+  // 7562 is named by a spell cast at the caster and its pane lists no creature the press is
+  // let through at; the plan is asked only of a row no other rule refuses, so the reason is
+  // the pane's alone.
   let expected = [
     #(7848, "share no creature"),
-    #(7562, "is not one a press can aim at a unit: it is aimed at the caster"),
+    #(7562, "share no creature"),
   ]
   list.each(expected, fn(row) {
     let #(objective, saying) = row
@@ -141,6 +144,8 @@ pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> N
       as {
         name <> ": the rule says " <> saying <> "; it said " <> refusal.rule
       }
+    assert !string.contains(refusal.rule, "holds no plan")
+      as { name <> ": a row another rule refuses is not blamed on the plan" }
   })
 }
 
@@ -302,7 +307,7 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
   let ids =
     objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
-  assert ids == tool_ids as "the table holds the 15 rows of migration 0066"
+  assert ids == tool_ids as "the table holds the 14 rows of migration 0066"
   let elsewhere =
     list.flat_map(
       [
@@ -318,17 +323,17 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
     as "each row is a visible, required, marked script that no creature links, no spell effect or item names and no other table holds, with one aimed spell its pane can be pressed at, over the client's own rows"
 }
 
-pub fn the_tool_migration_seeds_15_server_choice_rows_test() -> Nil {
+pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, rows) = migrated()
   assert objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
     == tool_ids
-    as "migration 0066 seeds the 15 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5594, 5881, 5924, 6616, 7411 and 5489"
+    as "migration 0066 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
   assert content_support.count(
       database:,
       sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",
     )
-    == 15
+    == 14
     as "each row is the server's choice"
 }

@@ -8,12 +8,13 @@
 import bots/bot_frames
 import bots/game_client.{type Game}
 import genesis_prime/data/message/cast_activate.{CastActivate}
-import genesis_prime/data/message/cast_objective_ability
+import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
@@ -104,12 +105,14 @@ pub fn talk(
   read read: Reading,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    interaction_request.encode(InteractionRequest(
-      unit_id:,
-      kind: quest_talk_kind,
-    ))
-    as "0x7EA encodes"
+  let body =
+    encoded(
+      result: interaction_request.encode(InteractionRequest(
+        unit_id:,
+        kind: quest_talk_kind,
+      )),
+      message: "0x7EA encodes",
+    )
   acted(game:, have:, read:, message_id: interaction_request.message_id, body:)
 }
 
@@ -121,9 +124,11 @@ pub fn mention(
   read read: Reading,
   quest_id quest_id: Int,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    quest_mention.encode(QuestMention(quest_id:, mentioned: 1))
-    as "0x360 encodes"
+  let body =
+    encoded(
+      result: quest_mention.encode(QuestMention(quest_id:, mentioned: 1)),
+      message: "0x360 encodes",
+    )
   acted(game:, have:, read:, message_id: quest_mention.message_id, body:)
 }
 
@@ -135,12 +140,14 @@ pub fn accept(
   read read: Reading,
   quest_id quest_id: Int,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    quest_accept.encode(QuestAccept(
-      item: ItemPlace(location: 300, bag_index: 4_294_967_295),
-      quest_id:,
-    ))
-    as "0x35B encodes"
+  let body =
+    encoded(
+      result: quest_accept.encode(QuestAccept(
+        item: ItemPlace(location: 300, bag_index: 4_294_967_295),
+        quest_id:,
+      )),
+      message: "0x35B encodes",
+    )
   acted(game:, have:, read:, message_id: quest_accept.message_id, body:)
 }
 
@@ -154,21 +161,36 @@ pub fn activate(
   client_cast_id client_cast_id: Int,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    cast_activate.encode(CastActivate(client_cast_id:, target_unit_id: unit_id))
-    as "0x97 encodes"
+  let body =
+    encoded(
+      result: cast_activate.encode(CastActivate(
+        client_cast_id:,
+        target_unit_id: unit_id,
+      )),
+      message: "0x97 encodes",
+    )
   acted(game:, have:, read:, message_id: cast_activate.message_id, body:)
 }
 
 /// The body of the client's press of a tool's shortcut (0x9d): its own id for the cast, the
 /// Spell4 id the shortcut holds, the target unit and the unit's position.
 pub fn tool_press_body(
-  client_cast_id _client_cast_id: Int,
-  spell4_id _spell4_id: Int,
-  unit_id _unit_id: Int,
-  at _at: #(Float, Float, Float),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  unit_id unit_id: Int,
+  at at: #(Float, Float, Float),
 ) -> BitArray {
-  <<>>
+  encoded(
+    result: cast_objective_ability.encode(CastObjectiveAbility(
+      client_cast_id:,
+      spell4_id:,
+      target_unit_id: unit_id,
+      position_x: float32.to_bits(at.0),
+      position_y: float32.to_bits(at.1),
+      position_z: float32.to_bits(at.2),
+    )),
+    message: "0x9D encodes",
+  )
 }
 
 /// Presses the button of a tool's shortcut at the unit (`tool_press_body`): the answer holds
@@ -199,9 +221,11 @@ pub fn use_unit(
   read read: Reading,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    client_activate_unit.encode(ClientActivateUnit(unit_id:))
-    as "0xB3 encodes"
+  let body =
+    encoded(
+      result: client_activate_unit.encode(ClientActivateUnit(unit_id:)),
+      message: "0xB3 encodes",
+    )
   acted(game:, have:, read:, message_id: client_activate_unit.message_id, body:)
 }
 
@@ -217,13 +241,15 @@ pub fn answer_window(
   spell4_base_id spell4_base_id: Int,
   result result: InteractionResult,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) =
-    client_side_interaction_result.encode(ClientSideInteractionResult(
-      cast_id:,
-      result:,
-      spell4_base_id_plus_one: spell4_base_id + 1,
-    ))
-    as "0x805 encodes"
+  let body =
+    encoded(
+      result: client_side_interaction_result.encode(ClientSideInteractionResult(
+        cast_id:,
+        result:,
+        spell4_base_id_plus_one: spell4_base_id + 1,
+      )),
+      message: "0x805 encodes",
+    )
   acted(
     game:,
     have:,
@@ -293,10 +319,14 @@ pub fn turn_in_settled(
 }
 
 fn turn_in_body(quest_id quest_id: Int, reward_id reward_id: Int) -> BitArray {
-  let assert Ok(body) =
-    quest_turn_in.encode(QuestTurnIn(quest_id:, reward_id:, by_communicator: 0))
-    as "0x35D encodes"
-  body
+  encoded(
+    result: quest_turn_in.encode(QuestTurnIn(
+      quest_id:,
+      reward_id:,
+      by_communicator: 0,
+    )),
+    message: "0x35D encodes",
+  )
 }
 
 fn acted(
@@ -309,4 +339,13 @@ fn acted(
   game_client.send_world(game:, message_id:, body:)
   let #(frames, have) = read(game, have)
   #(answer_in(frames:), have)
+}
+
+/// The bytes of an encoded message. An encode that fails is the bot's own fault, which stops it.
+fn encoded(
+  result result: Result(BitArray, error),
+  message message: String,
+) -> BitArray {
+  let assert Ok(body) = result as message
+  body
 }

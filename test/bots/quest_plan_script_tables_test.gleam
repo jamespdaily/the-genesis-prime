@@ -412,13 +412,13 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let rows = sources.scripts.rows
-  assert set.size(rows.tools) == 15
-    as "the tool table the migration seeds holds the 15 rows"
+  assert set.size(rows.tools) == 14
+    as "the tool table the migration seeds holds the 14 rows"
   let slots =
     list.filter(required_slots(tables:), fn(slot) {
       set.contains(rows.tools, slot.objective.objective_id)
     })
-  assert list.length(slots) == 15 as "each row is a required slot of one quest"
+  assert list.length(slots) == 14 as "each row is a required slot of one quest"
   let wrong =
     list.filter_map(slots, fn(slot) {
       let planned =

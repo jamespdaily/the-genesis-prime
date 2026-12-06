@@ -17,6 +17,7 @@
 ////   of the fixture names quest 6591.
 
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
@@ -154,7 +155,6 @@ fn shipped() -> List(#(Int, Int, Int, tool_link.Rule)) {
     #(7961, 5395, 29_724, ByCastGroup),
     #(9690, 6332, 32_748, ByCastGroup),
     #(7722, 5257, 29_062, ByOnlyName),
-    #(8366, 5594, 31_056, ByOnlyName),
     #(8855, 5881, 31_721, ByOnlyName),
     #(8965, 5881, 31_721, ByOnlyName),
     #(8966, 5881, 31_721, ByOnlyName),
@@ -233,13 +233,13 @@ fn aimed(
 pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
   use <- owned_test.run(300_000)
   let fixture = fixture_tables.shared()
-  let linked = tool_link.linked_spells(tables: fixture)
+  let linked = tool_objective.candidate_spells(tables: fixture)
   assert list.contains(linked, 28_447)
     as "spell 28447 is the link of quest 5041's objective 7367"
   assert list.contains(linked, 29_062)
     as "spell 29062 is the link of quest 5257's objective 7722"
   assert !list.contains(linked, 28_479)
-    as "spell 28479 names quest 5041 but is the link of no objective"
+    as "spell 28479 names quest 5041 but is the link of no tool row"
   assert linked == list.sort(linked, int.compare)
     as "the spells are in Spell4 id order"
   let shortcuts = shortcut_spell.shortcuts(tables: fixture)
@@ -252,10 +252,10 @@ pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
     list.map(shipped(), fn(row) { row.2 })
     |> list.unique
     |> list.sort(int.compare)
-  assert list.length(spells) == 13 as "the 15 rows use 13 spells"
+  assert list.length(spells) == 12 as "the 14 rows use 12 spells"
   list.each(spells, fn(spell4_id) { aimed(shortcuts:, spell4_id:) })
   assert list.all(spells, fn(spell4_id) {
-    list.contains(tool_link.linked_spells(tables:), spell4_id)
+    list.contains(tool_objective.candidate_spells(tables:), spell4_id)
   })
-    as "the tool spells are among the spells the link planning gives"
+    as "the tool spells are among the spells the shortcut plan is built for"
 }

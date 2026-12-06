@@ -1243,11 +1243,11 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
       #(objective.PlaceScript, 72),
       #(objective.KillScript, 9),
       #(objective.ClickScript, 5),
-      #(objective.ToolScript, 15),
-      #(objective.StandInOnAccept, 395),
+      #(objective.ToolScript, 14),
+      #(objective.StandInOnAccept, 396),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 15 tools, 395 stand-ins on accept (496 less the 72 places, the 9 kills, the 5 clicks and the 15 tools moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 9 kills, 5 clicks, 14 tools, 396 stand-ins on accept (496 less the 72 places, the 9 kills, the 5 clicks and the 14 tools moved), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146

@@ -85,12 +85,7 @@ fn button_of(
 
 /// A 0x35c of the client's reader with objective id 0.
 fn state_frame(state state: Int) -> #(Int, BitArray) {
-  state_of(quest:, state:)
-}
-
-/// A 0x35c of the client's reader for this quest with objective id 0.
-fn state_of(quest quest: Int, state state: Int) -> #(Int, BitArray) {
-  #(0x035C, message_support.packed([#(15, quest), #(32, state), #(32, 0)]))
+  message_support.quest_state_frame(quest:, state:)
 }
 
 /// A 0x361 of the client's reader for the quest's only objective.
@@ -915,13 +910,18 @@ pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progre
         level: 20,
         faction_id: 167,
       ),
-      quests: [quest_support.known(tool_quest, 5)],
+      quests: [
+        // Quest 5041's Prerequisite 6692: type 6, comparison 1, value 1: quest 5044 is
+        // Accepted, with its four objectives open.
+        quest_support.accepted(quest_id: 5044, progress: [0, 0, 0, 0]),
+        quest_support.known(tool_quest, 5),
+      ],
     )
   let #(state, taken) =
     connection_support.read(state, accept(quest_id: tool_quest))
   assert quest_frames(frames: connection_support.written(taken:))
     == [
-      state_of(quest: tool_quest, state: 1),
+      message_support.quest_state_frame(quest: tool_quest, state: 1),
       button_of(spell4_id: tool_spell, objective_id: tool_objective, add: 1),
     ]
     as "opcode.0x35c 1 for the accept, then opcode.0x176 {28447, kind 2, objective 7367, add}: a type 5 row of the tool table is given its button after the quest's state"
@@ -1006,7 +1006,7 @@ pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progre
   assert last
     == [
       progress_of(quest: tool_quest, progress: 5),
-      state_of(quest: tool_quest, state: 2),
+      message_support.quest_state_frame(quest: tool_quest, state: 2),
       button_of(spell4_id: tool_spell, objective_id: tool_objective, add: 0),
     ]
     as "opcode.0x361 {5041, 0, 5}, opcode.0x35c 2 for the quest's only objective done, then opcode.0x176 {28447, 2, 7367, remove}"
