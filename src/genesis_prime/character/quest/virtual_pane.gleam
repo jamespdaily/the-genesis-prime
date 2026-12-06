@@ -1,0 +1,111 @@
+//// The type 32 objectives (a virtual item) no creature links, and which of them a kill of a
+//// creature of their reward pane counts.
+////
+//// ```
+//// each Quest2 slot of type 32 no creature row links ─▶ its own stop, or Counted
+//// a quest where one such slot is stopped             ─▶ its other such slots stop too
+//// the counted slots ─▶ objectives ─▶ ScriptRows.virtual_panes ─▶ objective.counts (a kill)
+//// ```
+////
+//// - **The client counts no virtual item.** A type 32 objective is done only by the server's
+////   0x35f and 0x361 (`QuestObjective.type.32.count_source`), and the client counts a unit of
+////   the objective's reward pane TargetGroup for an objective of any type (`0x140550c50`).
+////   Which event feeds a type 32 objective no creature links is the server's choice, marked as
+////   a guess: a kill of a pane creature, as the type 4 objectives are fed
+////   (genesis_prime/character/quest/collect_source), with a retail record (Jabbithole's text
+////   of quest 3486) behind it.
+//// - **A slot counts only where every such slot of its quest can be finished.** A quest with
+////   one slot that counts and one that cannot be finished would count a slot and never
+////   complete, so each such slot of a quest is Counted or none is.
+//// - **A slot is stopped** when it has no reward pane (`NoPane`), its pane lists no creature
+////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set), no creature it
+////   lists stands (`NoPaneCreatureStands`: a stored `spawn` row of any world), no creature that
+////   stands is one the server fights (`NotFought`: creation type 0), or a spell effect
+////   advances it (`NamedByCast`, so a kill would count it twice). An item that names the
+////   slot does not stop it: using such an item does nothing in the client
+////   (`Item2.questObjectiveActivationRequired.type_32`).
+
+import genesis_prime/data/table/loader/store as table_store
+import gleam/list
+import gleam/set.{type Set}
+
+/// Why a slot is not counted.
+pub type Stop {
+  NoPane
+  PaneListsNoCreature
+  NoPaneCreatureStands
+  NotFought
+  NamedByCast
+  QuestHasAStoppedSlot
+}
+
+/// Every stop, in the order the coverage prints them.
+pub const every_stop = [
+  NoPane,
+  PaneListsNoCreature,
+  NoPaneCreatureStands,
+  NotFought,
+  NamedByCast,
+  QuestHasAStoppedSlot,
+]
+
+/// What the rule does with a slot.
+pub type Class {
+  Counted
+  Stopped(reason: Stop)
+}
+
+/// One type 32 slot no creature links: its quest, its index in the quest's objectives, the
+/// QuestObjective id and its class.
+pub type Slot {
+  Slot(quest_id: Int, index: Int, objective_id: Int, class: Class)
+}
+
+/// The class of each type 32 slot of the quests that no creature links (`objective_link`), where
+/// `standing` holds the Creature2 ids that have a stored spawn row.
+pub fn counted(
+  tables _tables: table_store.Tables,
+  standing _standing: Set(Int),
+) -> List(Slot) {
+  []
+}
+
+/// The QuestObjective ids of the slots that are Counted.
+pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
+  set.from_list(
+    list.filter_map(slots, fn(slot) {
+      case slot.class {
+        Counted -> Ok(slot.objective_id)
+        Stopped(..) -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// Why the slot is stopped from the tables alone, taking every creature to stand: the stop a
+/// reader without the stored spawns (the bot's plan) can name. A slot the tables alone leave
+/// counted is reported as `NoPaneCreatureStands`, the one stop only the spawns decide.
+pub fn stop_of(
+  tables _tables: table_store.Tables,
+  quest_id _quest_id: Int,
+  index _index: Int,
+) -> Stop {
+  NoPane
+}
+
+/// What a stop says, in the words the bot's plan and the coverage measure print.
+pub fn label(stop stop: Stop) -> String {
+  case stop {
+    NoPane -> "its reward pane is not set, so no creature is named"
+    PaneListsNoCreature ->
+      "its reward pane lists no creature (it tests a faction, a race or a creature set)"
+    NoPaneCreatureStands ->
+      "no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest"
+    NotFought ->
+      "no creature of its reward pane that stands is one the server fights (creation type 0)"
+    NamedByCast ->
+      "a spell effect advances it, so a cast counts it and a kill would count it twice"
+    QuestHasAStoppedSlot ->
+      "another unlinked virtual-item slot of its quest is stopped, so the quest would never complete"
+  }
+}

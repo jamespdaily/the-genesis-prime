@@ -62,6 +62,7 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
@@ -409,6 +410,9 @@ pub type Reason {
   /// A checklist slot has no creature the bot can press for the server to count (`class` says
   /// why).
   NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
+  /// A type 32 slot no creature links that a kill of a pane creature does not count (`class`
+  /// says why, as the coverage measure names it).
+  NoVirtualWay(quest_id: Int, slot: Int, class: virtual_pane.Stop)
   /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
   /// match could finish it, so no action of the bot does.
   HeldObjective(quest_id: Int, slot: Int)
@@ -774,6 +778,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     | HeldObjective(quest_id:, slot:)
     | NoToolUnit(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
+    | NoVirtualWay(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
   }
@@ -858,6 +863,13 @@ pub fn describe(reason reason: Reason) -> String {
       <> int.to_string(slot)
       <> " collects an item the server gives no source for: "
       <> class
+    NoVirtualWay(quest_id:, slot:, class:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a type 32 objective no creature links, and "
+      <> virtual_pane.label(stop: class)
     UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)

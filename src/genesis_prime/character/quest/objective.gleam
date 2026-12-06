@@ -1092,12 +1092,21 @@ pub type ScriptRows {
     /// The objectives done by pressing the button of the spell linked to them at the units
     /// of their reward pane (genesis_prime/character/quest/tool_objective).
     tools: Set(Int),
+    /// The type 32 objectives no creature links that a kill of a creature of their reward
+    /// pane counts, where every such slot of their quest has a pane creature that stands
+    /// (genesis_prime/character/quest/virtual_pane).
+    virtual_panes: Set(Int),
   )
 }
 
 /// The rows of no table: every type 5 objective that no creature links is a stand-in.
 pub fn no_rows() -> ScriptRows {
-  ScriptRows(kills: set.new(), clicks: set.new(), tools: set.new())
+  ScriptRows(
+    kills: set.new(),
+    clicks: set.new(),
+    tools: set.new(),
+    virtual_panes: set.new(),
+  )
 }
 
 /// How the rules treat an objective of a quest, decided in one place so no objective falls

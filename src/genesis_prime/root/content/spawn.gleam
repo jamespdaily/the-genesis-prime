@@ -262,6 +262,29 @@ pub fn reused_unit_objectives(key key: Key) -> Set(Int) {
   store.content(key:, table: reused_unit_objectives_table, id: 0)
 }
 
+/// The table name of the virtual pane objectives in a term.
+const virtual_pane_objectives_table = "spawn_virtual_pane_objectives"
+
+/// Writes the QuestObjective ids of the type 32 objectives a kill of a pane creature counts
+/// (`virtual_pane.objectives`) under the key, once.
+pub fn put_virtual_pane_objectives(
+  key key: Key,
+  objectives objectives: Set(Int),
+) -> Nil {
+  store.put_content(
+    key:,
+    table: virtual_pane_objectives_table,
+    id: 0,
+    value: objectives,
+  )
+}
+
+/// The virtual pane objectives the load put under the key. The load puts the term before
+/// the tree starts, so a reader that finds none is a bug and crashes.
+pub fn virtual_pane_objectives(key key: Key) -> Set(Int) {
+  store.content(key:, table: virtual_pane_objectives_table, id: 0)
+}
+
 /// The table name of the loaded spawns in a term.
 const loaded_spawns_table = "loaded_spawns"
 

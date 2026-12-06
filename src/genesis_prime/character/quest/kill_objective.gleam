@@ -80,7 +80,8 @@ pub fn select(
   )
 }
 
-fn fights(
+/// Whether the server fights the creature: a Creature2 row of creation type 0 (a non-player).
+pub fn fights(
   tables tables: table_store.Tables,
   creature_id creature_id: Int,
 ) -> Bool {

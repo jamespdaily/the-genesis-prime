@@ -925,6 +925,7 @@ pub fn world_with_numbers(
               kills: objective_set.read(key:, table: kill_objective.table),
               clicks: objective_set.read(key:, table: click_objective.table),
               tools: objective_set.read(key:, table: tool_objective.table),
+              virtual_panes: content_spawn.virtual_pane_objectives(key:),
             ),
           )
         False -> connection_state.Settings(..held, tables:)

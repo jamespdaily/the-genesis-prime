@@ -781,6 +781,7 @@ fn game(
         kills: objective_set.read(key: spawns, table: kill_objective.table),
         clicks: objective_set.read(key: spawns, table: click_objective.table),
         tools: objective_set.read(key: spawns, table: tool_objective.table),
+        virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
       ),
     ),
     wire_recorder: None,

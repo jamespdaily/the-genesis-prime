@@ -9,15 +9,16 @@ import bots/quest_plan.{
   Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
   GatedByPrerequisite, Grant, LinkOnly, NeverOffered, NoChecklistWay,
   NoCollectSource, NoCreatureInGroup, NoGiver, NoNextQuest, NoReceiver,
-  NoReceiverStands, NoTerminal, NoToolUnit, Pass, Press, PressOneOf, Project,
-  ReadAgain, Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
-  UseUnit, Visit, Way,
+  NoReceiverStands, NoTerminal, NoToolUnit, NoVirtualWay, Pass, Press,
+  PressOneOf, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
+  UnhandledObjective, UseTool, UseUnit, Visit, Way,
 }
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -1788,6 +1789,129 @@ pub fn a_collect_objective_with_a_source_plans_the_kill_or_the_use_and_one_witho
         as "a collect objective with no source is a stop naming its class"
     },
   )
+}
+
+/// One type 32 slot no creature links, planned: the edits to the fixture, the objectives in the
+/// counted set, the frames of the log, the action expected and, for a stop, a phrase its
+/// words must hold.
+type VirtualScene {
+  VirtualScene(
+    why: String,
+    edits: List(#(String, Int, List(#(String, planted_table.Cell)))),
+    counted: List(Int),
+    frames: List(Frame),
+    action: Action,
+    phrase: String,
+  )
+}
+
+pub fn an_unlinked_type_32_slot_in_the_counted_set_plans_a_kill_and_the_others_stop_naming_their_reason_test() -> Nil {
+  // deadline: 5 s measured: edited rows over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 3486's slot 1 (QuestObjective 4485, type 32, count 5) has the reward pane 4985 of
+  // Creature2 11924 and 11925 (`table_rows -- TargetGroup 4985`), after slot 0 (4987), which
+  // is done. The server counts a kill of either, so the plan is a kill of them; a slot the
+  // server does not count is a stop that names why, in the words the coverage measure prints.
+  let in_3486 = quest_plan_support.holding_at(quest: 3486, slot: 1, progress: 0)
+  let base =
+    VirtualScene(
+      why: "a slot in the counted set is a kill of its pane's creatures",
+      edits: [],
+      counted: [4485],
+      frames: in_3486,
+      action: Slay(3486, 1, [11_924, 11_925]),
+      phrase: "",
+    )
+  let stopped = fn(slot: Int, why: virtual_pane.Stop) {
+    Stop(NoVirtualWay(3486, slot, why))
+  }
+  let scenes = [
+    base,
+    VirtualScene(
+      ..base,
+      why: "a slot the set leaves out, though its tables count it, has no creature of its pane that stands",
+      counted: [],
+      action: stopped(1, virtual_pane.NoPaneCreatureStands),
+      phrase: "stored spawn row",
+    ),
+    VirtualScene(
+      ..base,
+      why: "a slot with no reward pane",
+      edits: [
+        #("QuestObjective", 4485, [
+          #("targetGroupIdRewardPane", Integer(0)),
+        ]),
+      ],
+      counted: [],
+      action: stopped(1, virtual_pane.NoPane),
+      phrase: "reward pane is not set",
+    ),
+    VirtualScene(
+      ..base,
+      why: "a slot whose pane is a type 9 test lists no creature",
+      edits: [
+        #("QuestObjective", 4485, [
+          #("targetGroupIdRewardPane", Integer(959)),
+        ]),
+      ],
+      counted: [],
+      action: stopped(1, virtual_pane.PaneListsNoCreature),
+      phrase: "lists no creature",
+    ),
+    VirtualScene(
+      ..base,
+      why: "a slot whose only listed creature that has a row is not one the server fights",
+      edits: [#("Creature2", 11_925, [#("CreationTypeEnum", Integer(8))])],
+      counted: [],
+      action: stopped(1, virtual_pane.NotFought),
+      phrase: "creation type 0",
+    ),
+    VirtualScene(
+      ..base,
+      why: "a slot a spell effect advances stays with the cast",
+      edits: [
+        #("Spell4Effects", 89_873, [
+          #("dataBits00", Integer(3486)),
+          #("dataBits01", Integer(1)),
+        ]),
+      ],
+      counted: [],
+      action: stopped(1, virtual_pane.NamedByCast),
+      phrase: "spell effect",
+    ),
+    VirtualScene(
+      why: "a slot whose quest holds another unlinked type 32 slot with no pane",
+      edits: [
+        #("QuestObjective", 16_574, [
+          #("targetGroupIdRewardPane", Integer(4985)),
+        ]),
+      ],
+      counted: [],
+      frames: quest_plan_support.holding_at(quest: 9161, slot: 1, progress: 0),
+      action: Stop(NoVirtualWay(9161, 1, virtual_pane.QuestHasAStoppedSlot)),
+      phrase: "another unlinked",
+    ),
+  ]
+  list.each(scenes, fn(scene) {
+    use tables <- fixture_tables.changes(edits: scene.edits)
+    let action =
+      quest_plan.next(
+        sources: quest_plan_support.counting(
+          sources: quest_plan_support.sources_over(tables:),
+          panes: scene.counted,
+        ),
+        log: quest_plan_support.heard(frames: scene.frames),
+      )
+    assert action == scene.action as scene.why
+    case action {
+      Stop(reason) -> {
+        assert string.contains(quest_plan.describe(reason:), scene.phrase)
+          as { scene.why <> ": the stop's words name the reason" }
+        Nil
+      }
+      _ -> Nil
+    }
+  })
 }
 
 /// A type 14 objective of a quest of the client's tables: the quest, the slot it holds the
