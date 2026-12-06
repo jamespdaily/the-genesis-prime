@@ -67,8 +67,12 @@
 ////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
 ////   character of the account, so the store adds the amount to the total it holds and answers
 ////   with the new total, which `answered` takes. A currency with no row is logged once and gives
-////   nothing. Reward kinds the server does not build (rotation essence, tradeskill kinds,
-////   contracts) are logged once per kind and the turn-in goes on.
+////   nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
+////   joined to the account currencies as one more change
+////   (`genesis_prime/character/quest/rotation_essence_reward`); the character's level after the
+////   quest's experience says which essences are open, and a level with none logs the reward once
+////   and gives nothing. Reward kinds the server does not build (tradeskill kinds, contracts)
+////   are logged once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -110,6 +114,7 @@ import genesis_prime/character/quest/quest_account_currency_reward
 import genesis_prime/character/quest/quest_currency_reward
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
@@ -628,8 +633,16 @@ fn rewarded(
     )
   let other_currencies =
     quest_currency_reward.rewarded(tables:, given:, held: currencies)
+  let essence =
+    rotation_essence_reward.rewarded(
+      tables:,
+      given:,
+      level: credited.progress.level,
+      reset_time: quest_log.told_reset(log:),
+    )
   let account_currencies =
     quest_account_currency_reward.rewarded(tables:, given:)
+    |> quest_account_currency_reward.joined(essence: essence.changes)
   let reputation =
     reputation_standing.rewarded(tables:, row:, given:, standings:)
   Ok(#(
@@ -653,6 +666,7 @@ fn rewarded(
           other_currencies.left_out,
           account_currencies.left_out,
         ),
+        essence_left: essence.left_out != [],
       ),
       list.map(reputation.without_row, fn(faction2_id) {
         #(
@@ -1080,6 +1094,7 @@ fn left_out(
   row row: Quest2,
   given given: List(Quest2Reward),
   currencies_left currencies_left: List(Int),
+  essence_left essence_left: Bool,
 ) -> List(#(String, String)) {
   let kinds_given = list.map(given, quest_reward_kind.of_row)
   let has = fn(left: Left) {
@@ -1098,7 +1113,7 @@ fn left_out(
       #("currency reward", line("a reward of a currency but credits")),
     ),
     #(
-      has(RotationLeft),
+      essence_left,
       #("rotation essence reward", line("a rotation essence reward")),
     ),
     #(
@@ -1136,20 +1151,20 @@ fn left_out(
 
 /// The reward kinds the server leaves out, one for each line `left_out` gives.
 type Left {
-  RotationLeft
   TradeskillLeft
   NotLeft
 }
 
-/// Which left-out line a reward kind belongs to: money, account currency, items, reputation and
-/// the unread types have none (an unread type has its own line; money of a currency but credits
-/// is left out only when `quest_currency_reward` leaves it out, and an account currency only
-/// when `quest_account_currency_reward` leaves it out, which `left_out` is told).
+/// Which left-out line a reward kind belongs to: money, account currency, rotation essence,
+/// items, reputation and the unread types have none (an unread type has its own line; money of
+/// a currency but credits is left out only when `quest_currency_reward` leaves it out, an
+/// account currency only when `quest_account_currency_reward` leaves it out, and rotation
+/// essence only when `rotation_essence_reward` leaves it out, which `left_out` is told).
 fn left_of(kind: quest_reward_kind.Kind) -> Left {
   case kind {
     quest_reward_kind.Money(_) -> NotLeft
     quest_reward_kind.AccountCurrency -> NotLeft
-    quest_reward_kind.RotationEssence -> RotationLeft
+    quest_reward_kind.RotationEssence -> NotLeft
     quest_reward_kind.TradeskillExperience
     | quest_reward_kind.TradeskillGrant -> TradeskillLeft
     quest_reward_kind.Item(_)

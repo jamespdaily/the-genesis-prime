@@ -72,7 +72,10 @@
 # Only one run goes at a time: the lock is the folder $state/update.lock, whose
 # owner file (the process id) is written whole by a move. A lock whose owner is
 # gone is taken over, and one with no owner file stays held for a minute (its
-# taker is still writing it). Needs git, gh (logged in: it reads the commit's
+# taker is still writing it). control.sh and database.sh stop take the same lock. The hold
+# ($state/held) is looked at once the lock is held, not before: a hold made while the run took
+# its lock (stop.sh --hold writes it without the lock) ends the run, which releases the lock.
+# Needs git, gh (logged in: it reads the commit's
 # check runs; the build holds no login), podman, and ~/.genesis-prime/play-service/
 # config.sh from install.sh: the remote, the repository and, to follow a branch
 # other than main before it merges, a `branch=` line. Exits 0 when it did nothing
@@ -107,10 +110,6 @@ if live_lock_held; then
   log_once "a live session holds $home/live.lock; nothing done"
   exit 0
 fi
-if [ -e "$state/held" ]; then
-  log_once "the service is held (stop.sh --hold or database.sh stop; start.sh releases it); nothing done"
-  exit 0
-fi
 
 mkdir -p "$state"
 
@@ -128,6 +127,14 @@ cleanup() {
   [ -z "$launcher_folder" ] || rm -rf "$launcher_folder"
 }
 trap cleanup EXIT
+
+# The hold is looked at once the lock is held: a stop.sh --hold or database.sh stop run while
+# this run took the lock (stop.sh writes the hold without the lock) is seen here, and the
+# run ends and releases the lock at once, before it asks GitHub or Podman anything.
+if [ -e "$state/held" ]; then
+  log_once "the service is held (stop.sh --hold or database.sh stop; start.sh releases it); nothing done"
+  exit 0
+fi
 
 load_environment
 load_config

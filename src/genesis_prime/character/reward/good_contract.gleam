@@ -34,9 +34,6 @@ const pvp_group = 49
 /// The PeriodicQuestGroup of the PvE Good contracts: contract type 2, quality 1.
 const pve_group = 52
 
-/// The seconds of a day, the step of the pick: the reset comes once a day.
-const seconds_in_a_day = 86_400
-
 /// The quest ids of each group's pool, as the load builds them.
 pub type Pools {
   Pools(pvp: Rotation, pve: Rotation)
@@ -166,11 +163,10 @@ pub fn good_contracts(
   reset_time reset_time: Int,
 ) -> GoodContracts {
   let Pools(pvp:, pve:) = pools(tables:)
-  let day = reset_time / seconds_in_a_day
   GoodContracts(
     field_1: 0,
-    pvp_quest_id: rotation.at(rotation: pvp, turn: day),
-    pve_quest_id: rotation.at(rotation: pve, turn: day),
+    pvp_quest_id: rotation.of_reset(rotation: pvp, reset_time:),
+    pve_quest_id: rotation.of_reset(rotation: pve, reset_time:),
   )
 }
 
