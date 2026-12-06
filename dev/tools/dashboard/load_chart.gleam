@@ -3,7 +3,8 @@
 ////
 //// ```text
 //// History ──window(now_ms)──► segments ──► runs of samples with a value ──► marks
-////                                           │ a run of 2 or more is a polyline,
+////                                           │ a run of 2 or more is a polyline, with an
+////                                           │ area down to the baseline under a green one,
 ////                                           │ a run of 1 is a dot,
 ////                                           ▼ a gap or a cut is the end of a run
 ////                          x: the sample's age in the hour, 0 to 720 (left is an hour ago)
@@ -14,7 +15,9 @@
 //// process-count chart draws each of the two on its own range, lowest to highest
 //// in the window, and says both ends in words; a range with no width is drawn at
 //// the middle. A sample with no value is a gap and never a zero. Each chart is
-//// one image whose `aria-label` says the same in a sentence.
+//// one image whose `aria-label` says the same in a sentence. A raised track is
+//// drawn first, behind the plot; the area under a line is shading, and the line
+//// and its words carry the meaning.
 
 import gleam/float
 import gleam/int
@@ -50,7 +53,7 @@ type Point =
 pub fn busy(history history: History, now_ms now_ms: Int) -> Element(message) {
   let segments = history.window(history:, now_ms:)
   let marks =
-    series(kind: "busy", segments:, point: fn(sample) {
+    series(kind: "busy", shaded: True, segments:, point: fn(sample) {
       option.map(sample.busy_share, fn(share) {
         #(
           across(sample, now_ms),
@@ -103,8 +106,8 @@ pub fn size(history history: History, now_ms now_ms: Int) -> Element(message) {
         <> " to "
         <> int.to_string(float.round(processes_range.1))
       let kinds = [
-        #("memory", memory, memory_range),
-        #("processes", processes, processes_range),
+        #("memory", True, memory, memory_range),
+        #("processes", False, processes, processes_range),
       ]
       chart(
         label: "Memory and processes, last hour, each on its own range: memory "
@@ -119,8 +122,8 @@ pub fn size(history history: History, now_ms now_ms: Int) -> Element(message) {
         view_height: 172,
         body: list.flatten([
           list.flat_map(kinds, fn(kind) {
-            series(kind: kind.0, segments:, point: fn(sample) {
-              Some(#(across(sample, now_ms), down(kind.1(sample), kind.2)))
+            series(kind: kind.0, shaded: kind.1, segments:, point: fn(sample) {
+              Some(#(across(sample, now_ms), down(kind.2(sample), kind.3)))
             })
           }),
           legend(kind: "memory", words: "Memory " <> memory_words, y: 134),
@@ -135,7 +138,8 @@ pub fn size(history history: History, now_ms now_ms: Int) -> Element(message) {
   }
 }
 
-/// A chart: its axes and the labels of its two ends in time, then its body.
+/// A chart: the raised track behind the plot, its axes and the labels of its two
+/// ends in time, then its body.
 fn chart(
   label label: String,
   view_height view_height: Int,
@@ -152,6 +156,7 @@ fn chart(
       ),
     ],
     [
+      track(),
       axis(x1: 0, y1: 0, x2: 0, y2: 100),
       axis(x1: 0, y1: 100, x2: 720, y2: 100),
       caption(x: 0, y: 118, anchor: "start", text: "1 h ago"),
@@ -159,6 +164,17 @@ fn chart(
       ..body
     ],
   )
+}
+
+/// The raised track under the plot: the whole of it, from the top left corner.
+fn track() -> Element(message) {
+  svg.rect([
+    attribute.class("track"),
+    svg_attribute.whole("x", 0),
+    svg_attribute.whole("y", 0),
+    svg_attribute.whole("width", 720),
+    svg_attribute.whole("height", 100),
+  ])
 }
 
 fn axis(x1 x1: Int, y1 y1: Int, x2 x2: Int, y2 y2: Int) -> Element(message) {
@@ -254,14 +270,16 @@ fn range(
 }
 
 /// The marks of one series over the segments: a dot or a line for each run of
-/// samples that have a point.
+/// samples that have a point, and an area under each line when the series is
+/// `shaded`.
 fn series(
   kind kind: String,
+  shaded shaded: Bool,
   segments segments: List(Segment),
   point point: fn(Sample) -> Option(Point),
 ) -> List(Element(message)) {
   list.flat_map(segments, fn(segment) {
-    marks(kind:, runs: runs(segment, point))
+    marks(kind:, shaded:, runs: runs(segment, point))
   })
 }
 
@@ -277,40 +295,70 @@ fn runs(
   |> list.map(fn(chunk) { list.filter_map(chunk, option.to_result(_, Nil)) })
 }
 
-/// A dot for a run of one point and a polyline for a longer run.
+/// A dot for a run of one point, and for a longer run a polyline with, when
+/// `shaded`, the area between it and the baseline drawn first.
 fn marks(
   kind kind: String,
+  shaded shaded: Bool,
   runs runs: List(List(Point)),
 ) -> List(Element(message)) {
-  list.filter_map(runs, fn(run) {
+  list.flat_map(runs, fn(run) {
     case run {
-      [] -> Error(Nil)
-      [#(x, y)] ->
-        Ok(
-          svg.circle([
-            attribute.class("dot " <> kind),
-            attribute.attribute("cx", tenths(x)),
-            attribute.attribute("cy", tenths(y)),
-            attribute.attribute("r", dot_radius),
-          ]),
-        )
-      [_, _, ..] ->
-        Ok(
+      [] -> []
+      [#(x, y)] -> [
+        svg.circle([
+          attribute.class("dot " <> kind),
+          attribute.attribute("cx", tenths(x)),
+          attribute.attribute("cy", tenths(y)),
+          attribute.attribute("r", dot_radius),
+        ]),
+      ]
+      [first, ..rest] -> {
+        let line =
           svg.polyline([
             attribute.class("series " <> kind),
-            attribute.attribute(
-              "points",
-              string.join(
-                list.map(run, fn(point) {
-                  tenths(point.0) <> "," <> tenths(point.1)
-                }),
-                " ",
-              ),
+            attribute.attribute("points", points_of(run)),
+          ])
+        case shaded {
+          False -> [line]
+          True -> [
+            area(
+              kind:,
+              run:,
+              first:,
+              last: result.unwrap(list.last(rest), first),
             ),
-          ]),
-        )
+            line,
+          ]
+        }
+      }
     }
   })
+}
+
+/// The area of a run of points: the run, then the baseline from the last x back to
+/// the first.
+fn area(
+  kind kind: String,
+  run run: List(Point),
+  first first: Point,
+  last last: Point,
+) -> Element(message) {
+  svg.polygon([
+    attribute.class("area " <> kind),
+    attribute.attribute(
+      "points",
+      points_of(list.append(run, [#(last.0, height), #(first.0, height)])),
+    ),
+  ])
+}
+
+/// The `points` of a line or a shape: "x,y" for each point, set apart by spaces.
+fn points_of(points: List(Point)) -> String {
+  string.join(
+    list.map(points, fn(point) { tenths(point.0) <> "," <> tenths(point.1) }),
+    " ",
+  )
 }
 
 /// A number to one decimal place, as a chart unit: "708.0".

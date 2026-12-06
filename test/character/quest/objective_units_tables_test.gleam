@@ -79,6 +79,7 @@ fn unit_of(
       Ok(row) -> creature2.unit_race_id(row)
       Error(Nil) -> UnitRaceId(0)
     },
+    set_id: 0,
   )
 }
 

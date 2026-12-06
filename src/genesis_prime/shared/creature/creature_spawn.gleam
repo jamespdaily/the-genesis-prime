@@ -70,6 +70,10 @@ pub type Spawn {
     /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31
     /// (genesis_prime/data/world/checklist_index): the 0x262 sends it.
     checklist_index: Int,
+    /// The creature-set value the 0x262 sends as `field_20`, 0 for a creature with no
+    /// row in the creature_set table (genesis_prime/shared/creature/creature_set): the
+    /// client tests a TargetGroup of type 9 against it.
+    set_id: Int,
   )
 }
 

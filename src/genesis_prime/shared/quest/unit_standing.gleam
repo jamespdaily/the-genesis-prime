@@ -44,6 +44,9 @@ pub fn of_facts(
               creature_id: talkable.creature_id,
               faction_id: Faction2Id(talkable.faction_id),
               unit_race_id: creature2.unit_race_id(row),
+              // A talkable unit keeps no creature set, so it carries 0 and no TargetGroup of
+              // type 9 holds it (genesis_prime/shared/creature/creature_set).
+              set_id: 0,
             ),
             checklist_index: talkable.checklist_index,
             place: talkable.place,

@@ -16,13 +16,15 @@ import gleam/result
 import gleam/set.{type Set}
 
 /// What the client's tester reads of a unit (`0x140b66440`): the unit's Creature2 id,
-/// its current Faction2 id (the one its 0x262 gave it, which its spawn row holds) and
-/// the UnitRace id of its Creature2 row.
+/// its current Faction2 id (the one its 0x262 gave it, which its spawn row holds), the
+/// UnitRace id of its Creature2 row and its creature-set value (the third tagged entry of
+/// its 0x262, 0 for a unit that carries none).
 pub type Unit {
   Unit(
     creature_id: Creature2Id,
     faction_id: Faction2Id,
     unit_race_id: UnitRaceId,
+    set_id: Int,
   )
 }
 
@@ -31,10 +33,11 @@ pub type Unit {
 /// The client's cases: types 1, 3 and 12 are members when a non-zero data word equals
 /// the unit's Creature2, Faction2 or UnitRace id, and types 2, 4 and 13 are their
 /// negations. Type 10 needs every sub-group its words name (not its own id) and type 11
-/// any. A missing row, or a type the client has no case for, is not a member. Types 5 to
-/// 9 read the unit's race, class and the third tagged value of its 0x262, which the
-/// server does not hold, so they are never members here, though server rules reach type 9
-/// groups.
+/// any. A missing row, or a type the client has no case for, is not a member. Type 9 is a
+/// member when a non-zero word equals the unit's creature-set value (the third tagged
+/// entry of its 0x262: `TargetGroup.type.9`), so a unit with the value 0 is in none. Types
+/// 5 to 8 read the unit's race and class, which the server does not hold, so they are
+/// never members here.
 pub fn contains(
   tables tables: table_store.Tables,
   group group: Int,
@@ -53,7 +56,28 @@ pub fn listed_creatures(
   tables tables: table_store.Tables,
   group group: Int,
 ) -> List(Int) {
-  listed(tables:, group:, path: []) |> list.unique
+  leaves(tables:, group:, path: [], of_row: fn(row) {
+    list.map(creatures_in(row:), fn(creature) { creature.value })
+  })
+  |> list.unique
+}
+
+/// The creature-set values a group holds, each once, depth first through the groups a
+/// type 10 or 11 group names: the non-zero words of a type 9 group. The other types hold
+/// no set value.
+pub fn set_words_of(
+  tables tables: table_store.Tables,
+  group group: Int,
+) -> List(Int) {
+  leaves(tables:, group:, path: [], of_row: set_words_in) |> list.unique
+}
+
+/// Every creature-set value the table's type 9 groups hold, the words a creature's set
+/// value can match. No other value can ever make a unit a member of a type 9 group.
+pub fn set_words(tables tables: table_store.Tables) -> Set(Int) {
+  target_group.all(tables)
+  |> list.flat_map(set_words_in)
+  |> set.from_list
 }
 
 /// The Creature2 ids a kill objective's placed target names: the one creature of a type 2
@@ -99,10 +123,13 @@ pub fn kill_targets(
   })
 }
 
-fn listed(
+/// What `of_row` takes from each group that names no sub-group, depth first through the
+/// groups a type 10 or 11 group names (a group already on `path` ends the walk there).
+fn leaves(
   tables tables: table_store.Tables,
   group group: Int,
   path path: List(Int),
+  of_row of_row: fn(TargetGroup) -> List(Int),
 ) -> List(Int) {
   use <- bool.guard(when: list.contains(path, group), return: [])
   case target_group.get(tables:, id: TargetGroupId(group)) {
@@ -111,9 +138,9 @@ fn listed(
       case target_group_kind.names_sub_groups(target_group_kind.of_row(row)) {
         True ->
           list.flat_map(others(words: words_of(row:), row:), fn(sub) {
-            listed(tables:, group: sub, path: [group, ..path])
+            leaves(tables:, group: sub, path: [group, ..path], of_row:)
           })
-        False -> list.map(creatures_in(row:), fn(creature) { creature.value })
+        False -> of_row(row)
       }
     }
   }
@@ -150,6 +177,7 @@ fn row_has(
       names(words:, value: unit.unit_race_id.value)
     target_group_kind.NotUnitRace ->
       !names(words:, value: unit.unit_race_id.value)
+    target_group_kind.BySet -> names(words:, value: unit.set_id)
     target_group_kind.AllOf ->
       list.all(others(words:, row:), fn(sub) {
         member(tables:, group: sub, unit:, path:)
@@ -158,12 +186,11 @@ fn row_has(
       list.any(others(words:, row:), fn(sub) {
         member(tables:, group: sub, unit:, path:)
       })
-    // The unit's race, class and 0x262 set value are not held: never members.
+    // The unit's race and class are not held: never members.
     target_group_kind.ByRace
     | target_group_kind.NotRace
     | target_group_kind.ByClass
     | target_group_kind.NotClass
-    | target_group_kind.BySet
     | target_group_kind.Unread(_) -> False
   }
 }
@@ -188,11 +215,25 @@ pub fn creatures_of(
 /// The Creature2 ids a row names: its non-zero words when it is of type 1, none for
 /// any other type.
 fn creatures_in(row row: TargetGroup) -> List(Creature2Id) {
-  case target_group_kind.names_creatures(target_group_kind.of_row(row)) {
-    True ->
-      words_of(row:)
-      |> list.filter(fn(word) { word != 0 })
-      |> list.map(Creature2Id)
+  list.map(
+    non_zero_words(row:, when: target_group_kind.names_creatures),
+    Creature2Id,
+  )
+}
+
+/// The non-zero words of a row of type 9, none for any other type.
+fn set_words_in(row: TargetGroup) -> List(Int) {
+  non_zero_words(row:, when: target_group_kind.names_sets)
+}
+
+/// The non-zero words of a row whose kind passes `when`, none for any other kind: the client
+/// skips the zero words.
+fn non_zero_words(
+  row row: TargetGroup,
+  when when: fn(target_group_kind.Kind) -> Bool,
+) -> List(Int) {
+  case when(target_group_kind.of_row(row)) {
+    True -> words_of(row:) |> list.filter(fn(word) { word != 0 })
     False -> []
   }
 }
@@ -220,7 +261,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Target groups",
-      missing: "the membership of a TargetGroup of types 5 to 9, which read a unit's race, class and the third tagged value of its 0x262: the server holds none, so no unit is a member",
+      missing: "the membership of a TargetGroup of types 5 to 8, which read a unit's race and class: the server holds neither, so no unit is a member",
+    ),
+    gap.Entry(
+      area: "Target groups",
+      missing: "the membership of a TargetGroup of type 9 for a unit that is not a kill's: a kill carries its creature's set value (the creature_set table), but a unit a use, a talk, a standing, a departure or a checklist target is built for carries 0, so a use or checklist objective whose group reaches type 9 holds none",
     ),
   ]
 }

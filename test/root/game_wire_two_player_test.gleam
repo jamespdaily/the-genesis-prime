@@ -1,6 +1,7 @@
 //// Two players on one map: the burst a player entering is written before the 0x0262 of a
-//// player in sight, how each sees the other appear, move and leave, and the worn visuals one
-//// sees of the other.
+//// player in sight, how each sees the other appear, move and leave, the worn visuals one
+//// sees of the other, and the first's reads when the second plays again, whichever order the
+//// second's sprint and the map's create of it reach the first in.
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
@@ -11,10 +12,15 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/list
 import gleam/result
+import support/character_tables
 import support/driven_time
+import support/game_connection_support
 import support/game_wire_support.{
-  TwoEntered, send_play, two_players_enter_one_map, unit_of,
+  type Around, Around, TwoEntered, no_around,
+  read_the_sprint_property_unless_the_create_lists_it, send_play,
+  started_with_late_maps, two_players_enter, two_players_enter_one_map, unit_of,
 }
+import support/late_sends_support
 import support/login_support
 import tools/owned_test
 
@@ -77,6 +83,127 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
       #(104.5, 50.25, -200.75),
     ]
     as "opcode.0x638: each move is sent to the viewer, in the order sent"
+  let #(back, first_have) =
+    second_camps_out_and_rejoins(
+      first:,
+      second:,
+      second_character:,
+      first_have:,
+      second_have:,
+      around_rejoin: no_around,
+    )
+  assert unit_of(back) == 3 as "a new unit, never an id given before"
+  let first_have =
+    read_the_sprint_property_unless_the_create_lists_it(
+      game: first,
+      have: first_have,
+      created: back,
+    )
+  the_rejoined_player_moves_and_drops(first:, second:, first_have:)
+  game_client.close(game: first)
+  login_support.stop(started)
+}
+
+/// When the map's notice that the first sees the rejoined unit goes out, against that unit's
+/// `Begin`, which starts its sprint.
+type Notice {
+  /// The notice waits at a gate until the unit has taken its `Begin`: the sprint starts with no
+  /// viewer to tell, so the create lists it and no start follows.
+  HeldUntilTheUnitBegins
+  /// The notice goes out at once, and the real timing leaves the order open: the create
+  /// lists the sprint, or lacks it and the start follows.
+  Unheld
+}
+
+// The rejoined unit's sprint reaches the first before the map's create of the unit or after it,
+// and either is right (`player_streams_test`: the sprint of a player is held once or not at all in
+// every legal order). After the create the first reads the 0x7ff, 0x7f4 and the 0x93a of property
+// 100; before it, the create lists Spell4 80529 and nothing of the sprint follows. The first reads
+// the 0x93a only when its create lacks the sprint, so it waits for no frame the server will not send.
+pub fn two_players_rejoin_reads_the_sprint_property_only_when_the_create_does_not_list_it_in_both_orders_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([HeldUntilTheUnitBegins, Unheld], the_second_rejoins_with)
+}
+
+/// A world of two players, the second camps out and plays again, with the notice of sight of the
+/// rejoined unit `notice` says; the first reads the create, the sprint if the create lacks it, then
+/// the unit's move and its removal.
+fn the_second_rejoins_with(notice: Notice) -> Nil {
+  let time = driven_time.new()
+  let gate = late_sends_support.new_gate()
+  let started =
+    started_with_late_maps(
+      tables: character_tables.shared(),
+      time:,
+      maps_reach: late_sends_support.slowing_sight(hold: fn() {
+        late_sends_support.wait_at(gate:)
+      }),
+    )
+  let TwoEntered(
+    first:,
+    second:,
+    second_character:,
+    first_have:,
+    second_have:,
+    ..,
+  ) = two_players_enter(started:, first_class: 4, level: 1)
+  let around_rejoin = case notice {
+    HeldUntilTheUnitBegins ->
+      Around(
+        before_second: fn() { late_sends_support.shut(gate:) },
+        after_second_entry: fn() { late_sends_support.open(gate:) },
+      )
+    Unheld -> no_around
+  }
+  let #(back, first_have) =
+    second_camps_out_and_rejoins(
+      first:,
+      second:,
+      second_character:,
+      first_have:,
+      second_have:,
+      around_rejoin:,
+    )
+  assert unit_of(back) == 3 as "a new unit, never an id given before"
+  case notice {
+    HeldUntilTheUnitBegins -> {
+      let assert Ok(created) = game_client.player_created_in(frames: [back])
+        as "the first frame after the rejoin is a player's create"
+      assert list.any(created.tail.casts, fn(cast) {
+        cast.spell4_id == game_connection_support.sprint_spell
+      })
+        as "the rejoined unit sprinted at its Begin before the map's notice reached it, so its create lists the sprint"
+      assert list.any(created.tail.properties, fn(property) {
+        property.property_id == 100
+      })
+        as "the create carries property 100, the move speed multiplier the sprint raises"
+    }
+    Unheld -> Nil
+  }
+  let first_have =
+    read_the_sprint_property_unless_the_create_lists_it(
+      game: first,
+      have: first_have,
+      created: back,
+    )
+  // The next frame is the move's 0x638, so no 0x93a, 0x7ff or 0x7f4 of the sprint follows the create.
+  the_rejoined_player_moves_and_drops(first:, second:, first_have:)
+  game_client.close(game: first)
+  login_support.stop(started)
+}
+
+/// The second player camps out and plays again as a new unit, the first reading its unit go and
+/// then the create of the new unit: gives that create and the bytes the first holds after it.
+/// `around_rejoin` acts before the second's play is sent and once the second has read its entry
+/// burst, as `Around` says for an entry.
+fn second_camps_out_and_rejoins(
+  first first: game_client.Game,
+  second second: game_client.Game,
+  second_character second_character: Int,
+  first_have first_have: BitArray,
+  second_have second_have: BitArray,
+  around_rejoin around_rejoin: Around,
+) -> #(Frame, BitArray) {
   // The second player camps out: the first sees its unit go, after its moves.
   game_client.send_world(game: second, message_id: 0x00BF, body: <<1>>)
   let #(_countdown, second_have) =
@@ -103,13 +230,21 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
       have: second_have,
       message_id: 0x0117,
     )
+  around_rejoin.before_second()
   send_play(game: second, character_id: second_character)
   let #(_again, _second_have) =
     game_client.read_entry_kept(game: second, have: second_have)
-  let #(back, first_have) = game_client.next(game: first, have: first_have)
-  assert unit_of(back) == 3 as "a new unit, never an id given before"
-  let #(_sprint_property, first_have) =
-    game_client.read_message(game: first, have: first_have, message_id: 0x093A)
+  around_rejoin.after_second_entry()
+  game_client.next(game: first, have: first_have)
+}
+
+/// The rejoined unit (3) moves and then its connection ends, which the first reads: the move as the
+/// unit's connection sent it, then the unit's removal by the map's `Gone`.
+fn the_rejoined_player_moves_and_drops(
+  first first: game_client.Game,
+  second second: game_client.Game,
+  first_have first_have: BitArray,
+) -> Nil {
   // The first's 0x262 of it shows the second's connection knows the first sees
   // it, so this move is sent to the first.
   game_client.send_world(
@@ -132,6 +267,4 @@ pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil
   let assert Ok(destroyed) = unit_destroyed.decode(dropped.body)
   assert destroyed.unit_id == 3
     as "the connection that drops is removed for the first player by the map's Gone"
-  game_client.close(game: first)
-  login_support.stop(started)
 }
