@@ -666,13 +666,34 @@ pub fn the_types_the_server_decides_are_those_is_read_names_test() -> Nil {
     })
     == [
       0, 1, 2, 3, 4, 6, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23, 26, 27, 28, 30,
-      32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 45, 47, 50, 52, 57, 58, 59, 60, 64,
-      68, 69, 71, 72, 73, 74, 75, 76, 94, 108, 109, 116, 118, 125, 129, 130, 132,
-      142, 143, 144, 156, 157, 158, 161, 165, 167, 179, 181, 202, 204, 214, 243,
-      246, 247, 249, 250, 257, 258, 269, 274, 282, 284, 288, 295, 296, 297, 298,
-      299, 300,
+      32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 47, 50, 52, 57, 58, 59, 60,
+      64, 68, 69, 71, 72, 73, 74, 75, 76, 94, 108, 109, 116, 118, 125, 129, 130,
+      132, 142, 143, 144, 156, 157, 158, 161, 165, 167, 179, 181, 202, 204, 214,
+      243, 246, 247, 249, 250, 257, 258, 269, 274, 282, 284, 288, 295, 296, 297,
+      298, 299, 300,
     ]
-    as "the types the server reads (1 to 4, 6, 10, 11, 13, 14, 15, 19, 22, 23, 26 to 28, 30, 33 to 40, 43, 47, 50, 52, 59, 60, 64, 68, 69, 71, 73, 74, 76, 94, 108, 109, 116, 118, 125, 129, 130, 142, 143, 167, 179, 204, 214, 243, 246, 250, 269, 288, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .10, .11, .13, .14, .19, .22, .26, .27, .30, .38, .39, .40, .43, .47, .52, .60, .64, .68, .69, .74, .76, .94, .108, .109, .116, .118, .129, .130, .142, .143, .167, .204, .214, .243, .246, .250, .269, .288, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
+    as "the types the server reads (1 to 4, 6, 10, 11, 13, 14, 15, 19, 22, 23, 26 to 28, 30, 33 to 40, 43, 44, 47, 50, 52, 59, 60, 64, 68, 69, 71, 73, 74, 76, 94, 108, 109, 116, 118, 125, 129, 130, 142, 143, 167, 179, 204, 214, 243, 246, 250, 269, 288, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .10, .11, .13, .14, .19, .22, .26, .27, .30, .38, .39, .40, .43, .44, .47, .52, .60, .64, .68, .69, .74, .76, .94, .108, .109, .116, .118, .129, .130, .142, .143, .167, .204, .214, .243, .246, .250, .269, .288, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
+}
+
+pub fn is_read_is_true_for_a_type_exactly_when_condition_of_decodes_it_or_it_needs_a_named_row_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert prerequisite.row_named_types == [108, 19, 44]
+    as "the types whose decode needs a row of a table they name: 108 (PositionalRequirement), 19 (TradeskillTier) and 44 (TargetGroup)"
+  let unread_when_loaded = fn(type_id) {
+    let row =
+      prerequisite_support.row(id: 1, flags: 0, conditions: [
+        #(type_id, 1, 0, 0),
+      ])
+    let assert Ok(loaded) = prerequisite_support.load_from(id: 1, rows: [row])
+      as "a row of one condition with objectId 0 loads"
+    prerequisite.unread_types(prerequisite: loaded) != []
+  }
+  list.each(types_up_to_300(), fn(type_id) {
+    let needs_a_row = list.contains(prerequisite.row_named_types, type_id)
+    assert prerequisite.is_read(type_id:)
+      == { needs_a_row || !unread_when_loaded(type_id) }
+      as "a type that needs a named row is read, as its decode reads the row; any other type is read exactly when the row of one such condition has no unread type: `is_read` and the load say the same"
+  })
 }
 
 fn types_up_to_300() -> List(Int) {

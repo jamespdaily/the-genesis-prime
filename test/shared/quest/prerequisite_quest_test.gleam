@@ -472,10 +472,7 @@ pub fn an_objective_progress_condition_compares_the_client_progress_test() -> Ni
   let assert Ok(row_9207) =
     prerequisite.load(
       id: PrerequisiteId(9207),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's table holds Prerequisite 9207 and the quests it names"
   let row_9207_for = fn(log) {

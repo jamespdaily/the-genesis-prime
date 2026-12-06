@@ -7,6 +7,7 @@
 
 import code_rule/source.{SourceFile}
 import code_rule/syntax
+import genesis_prime/data/table/target_group
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{
   type Basis, FailsLoad, LeavesOut, OpenQuestion, Unexplained,
@@ -137,13 +138,16 @@ pub fn a_press_gate_on_a_decoded_type_the_press_cannot_check_is_unbuilt_not_a_qu
   use <- owned_test.run(10_000)
   // Each gate is the condition the press refuses, as the client's rows hold them:
   // 37 a roll against 50, 50 under a cast of Spell4 1, 60 two stacks of Spell4 1 by the
-  // second unit's caster, 108 the arc of PositionalRequirement 53, 130 spell group 3.
+  // second unit's caster, 108 the arc of PositionalRequirement 53, 130 spell group 3, 44 the
+  // creature-set groups of TargetGroup 1808 (a type 11 group over the type 9 groups 1805 to
+  // 1807; `table_rows -- TargetGroup 1808`), whose value the server holds of no unit.
   [
     #(37, gate_of(type_id: 37, comparison: 4, object_id: 0, value: 50)),
     #(50, gate_of(type_id: 50, comparison: 1, object_id: 0, value: 1)),
     #(60, gate_of(type_id: 60, comparison: 4, object_id: 1, value: 2)),
     #(108, gate_of(type_id: 108, comparison: 1, object_id: 53, value: 0)),
     #(130, gate_of(type_id: 130, comparison: 1, object_id: 3, value: 0)),
+    #(44, type_44_gate(group: 1808, groups: creature_set_groups())),
   ]
   |> list.each(fn(case_) {
     let #(type_id, gate) = case_
@@ -164,4 +168,53 @@ pub fn a_press_gate_on_a_decoded_type_the_press_cannot_check_is_unbuilt_not_a_qu
         <> ": the check is decoded, so the press not building it is no open question"
       }
   })
+  assert prerequisite.press_unread_types(
+      type_44_gate(group: 10_538, groups: [
+        support.group_row(id: 10_538, type_: 1, words: [62_550, 62_554]),
+      ]),
+    )
+    == []
+    as "type 44 over a creature group is checked by the press: the caster is the unit, whose Creature2 id is 0"
+}
+
+/// A prerequisite of one type 44 condition, comparison 1, on this group of these rows.
+fn type_44_gate(
+  group group: Int,
+  groups groups: List(target_group.TargetGroup),
+) -> prerequisite.Prerequisite {
+  let assert Ok(gate) =
+    support.load_with_groups(
+      id: 1,
+      rows: [support.row(id: 1, flags: 0, conditions: [#(44, 1, 0, group)])],
+      groups:,
+    )
+    as "the planted rows load"
+  gate
+}
+
+/// TargetGroup 1808 and the three type 9 groups it holds, as the client's table does.
+fn creature_set_groups() -> List(target_group.TargetGroup) {
+  [
+    support.group_row(id: 1808, type_: 11, words: [1805, 1806, 1807]),
+    support.group_row(id: 1805, type_: 9, words: [
+      17_762,
+      17_763,
+      17_870,
+      17_871,
+    ]),
+    support.group_row(id: 1806, type_: 9, words: [
+      17_764,
+      17_765,
+      17_766,
+      17_872,
+      17_873,
+      17_874,
+    ]),
+    support.group_row(id: 1807, type_: 9, words: [
+      17_767,
+      17_768,
+      17_875,
+      17_876,
+    ]),
+  ]
 }

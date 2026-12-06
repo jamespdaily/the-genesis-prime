@@ -1760,32 +1760,6 @@ type NamedDifference {
 }
 
 fn named_differences() -> List(NamedDifference) {
-  list.append(pyrokinetic_flame_tiers(), other_named_differences())
-}
-
-/// Tiers 2 to 9 of Pyrokinetic Flame (base 22282) are left out for an apply prerequisite of
-/// condition type 44, and each names the area row 410 where tier 1 names 398: the two rows
-/// hold the same angle (360), targetCount (1), ranges (0 to 35 m) and targetSelection (1)
-/// (`table_rows -- Spell4AoeTargetConstraints 398 410`).
-fn pyrokinetic_flame_tiers() -> List(NamedDifference) {
-  list.map([2, 3, 4, 5, 6, 7, 8, 9], fn(tier) {
-    NamedDifference(
-      base: 22_282,
-      tier:,
-      reason: "the area row is 410 against 398, rows that hold the same angle, targetCount, ranges and targetSelection",
-      cleared: fn(held, played) {
-        assert held.spell4_aoe_target_constraints_id == 410
-        assert played.spell4_aoe_target_constraints_id == 398
-        #(
-          spell4.Spell4(..held, spell4_aoe_target_constraints_id: 0),
-          spell4.Spell4(..played, spell4_aoe_target_constraints_id: 0),
-        )
-      },
-    )
-  })
-}
-
-fn other_named_differences() -> List(NamedDifference) {
   [
     NamedDifference(
       base: 23_468,

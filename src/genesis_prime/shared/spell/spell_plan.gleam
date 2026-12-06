@@ -44,9 +44,9 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/id.{
-  type ItemSlotId, type PrerequisiteId, type Spell4BaseId, type Spell4EffectsId,
-  type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId,
-  PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
+  type ItemSlotId, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+  type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId, PrerequisiteId,
+  Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
   Spell4EffectsId, Spell4GroupListId, Spell4Id, Spell4StackGroupId,
   Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
 }
@@ -54,8 +54,6 @@ import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/positional_requirement
-import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_base
@@ -68,7 +66,6 @@ import genesis_prime/data/table/spell4_thresholds
 import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
-import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/column_reading
 import genesis_prime/shared/combat/cooldown
@@ -79,7 +76,6 @@ import genesis_prime/shared/item/loadout
 import genesis_prime/shared/item/look
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
-import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/cast_bar_kind
 import genesis_prime/shared/spell/class_resource
@@ -3951,10 +3947,7 @@ fn spell_of(
     base_id: Spell4BaseId(row.spell4_base_id_base_spell),
   ))
   use global_cooldown <- result.try(global_cooldown_of(tables:, row:))
-  let rows = prerequisite.table_rows(tables:)
-  let arcs = prerequisite.table_arcs(tables:)
-  let quests = prerequisite.table_quests(tables:)
-  let tiers = prerequisite.table_tiers(tables:)
+  let lookups = prerequisite.lookups_of(tables:)
   use caster_cast <- result.try(caster_cast_of(
     prerequisite_id: row.prerequisite_id_caster_cast,
     property_flags: row.property_flags,
@@ -3963,31 +3956,19 @@ fn spell_of(
       row.caster_innate_requirement1,
       row.target_begin_innate_requirement,
     ),
-    rows:,
-    arcs:,
-    quests:,
-    tiers:,
+    lookups:,
   ))
   use target_cast <- result.try(column_of(
     id: row.prerequisite_id_target_cast,
-    rows:,
-    arcs:,
-    quests:,
-    tiers:,
+    lookups:,
   ))
   use caster_persistence <- result.try(column_of(
     id: row.prerequisite_id_caster_persistence,
-    rows:,
-    arcs:,
-    quests:,
-    tiers:,
+    lookups:,
   ))
   use target_persistence <- result.try(column_of(
     id: row.prerequisite_id_target_persistence,
-    rows:,
-    arcs:,
-    quests:,
-    tiers:,
+    lookups:,
   ))
   use caster_conditions <- result.try(conditions_row_of(
     tables:,
@@ -7851,10 +7832,7 @@ fn proxy_reading(
         Ok(schedule) -> {
           use persistence <- result.try(column_of(
             id: effect.prerequisite_id_caster_persistence,
-            rows: prerequisite.table_rows(tables:),
-            arcs: prerequisite.table_arcs(tables:),
-            quests: prerequisite.table_quests(tables:),
-            tiers: prerequisite.table_tiers(tables:),
+            lookups: prerequisite.lookups_of(tables:),
           ))
           read(Some(Periodic(schedule:, persistence:)))
         }
@@ -8004,26 +7982,16 @@ fn prerequisite_of(
   tables tables: table_store.Tables,
   id id: Int,
 ) -> Result(Prerequisite, PlanError) {
-  prerequisite_in(
-    rows: prerequisite.table_rows(tables:),
-    arcs: prerequisite.table_arcs(tables:),
-    quests: prerequisite.table_quests(tables:),
-    tiers: prerequisite.table_tiers(tables:),
-    id:,
-  )
+  prerequisite_in(lookups: prerequisite.lookups_of(tables:), id:)
 }
 
-/// The Prerequisite with this id, nested rows loaded, from the rows given: a row
-/// the rows lack and a cycle fail the load.
+/// The Prerequisite with this id, nested rows loaded, from the lookups given: a row
+/// the lookups lack and a cycle fail the load.
 fn prerequisite_in(
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: prerequisite.Lookups,
   id id: Int,
 ) -> Result(Prerequisite, PlanError) {
-  prerequisite.load(id: PrerequisiteId(id), rows:, arcs:, quests:, tiers:)
+  prerequisite.load(id: PrerequisiteId(id), lookups:)
   |> result.map_error(fn(error) {
     case error {
       prerequisite.NoPrerequisiteRow(id: missing) ->
@@ -8046,15 +8014,11 @@ fn prerequisite_in(
 /// which the rows must hold.
 pub fn column_of(
   id id: Int,
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: prerequisite.Lookups,
 ) -> Result(Option(Prerequisite), PlanError) {
   case id {
     0 -> Ok(None)
-    _ -> prerequisite_in(rows:, arcs:, quests:, tiers:, id:) |> result.map(Some)
+    _ -> prerequisite_in(lookups:, id:) |> result.map(Some)
   }
 }
 
@@ -8066,19 +8030,9 @@ pub fn caster_cast_of(
   prerequisite_id prerequisite_id: Int,
   property_flags property_flags: Int,
   requirement_block block: #(Int, Int, Int),
-  rows rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
-  arcs arcs: fn(Int) ->
-    Result(positional_requirement.PositionalRequirement, Nil),
-  quests quests: fn(Int) -> Result(Quest, QuestRowError),
-  tiers tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
+  lookups lookups: prerequisite.Lookups,
 ) -> Result(CasterCast, PlanError) {
-  use column <- result.map(column_of(
-    id: prerequisite_id,
-    rows:,
-    arcs:,
-    quests:,
-    tiers:,
-  ))
+  use column <- result.map(column_of(id: prerequisite_id, lookups:))
   let has_block = block.0 != 0 || block.1 != 0 || block.2 != 0
   case column {
     None -> NoCasterCast

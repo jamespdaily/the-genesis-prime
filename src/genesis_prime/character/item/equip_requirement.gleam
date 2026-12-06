@@ -130,10 +130,7 @@ pub fn check(
     list.try_map(required.prerequisite_ids, fn(prerequisite_id) {
       prerequisite.load(
         id: PrerequisiteId(prerequisite_id),
-        rows: prerequisite.table_rows(tables:),
-        arcs: prerequisite.table_arcs(tables:),
-        quests: prerequisite.table_quests(tables:),
-        tiers: prerequisite.table_tiers(tables:),
+        lookups: prerequisite.lookups_of(tables:),
       )
       |> result.map_error(PrerequisiteNotLoaded(id: prerequisite_id, error: _))
     }),

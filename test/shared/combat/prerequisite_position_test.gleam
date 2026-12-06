@@ -470,10 +470,7 @@ pub fn the_clients_72_rows_with_a_type_108_condition_all_decode_test() -> Nil {
     let assert Ok(_) =
       prerequisite.load(
         id: PrerequisiteId(row.id),
-        rows: prerequisite.table_rows(tables:),
-        arcs: prerequisite.table_arcs(tables:),
-        quests: prerequisite.table_quests(tables:),
-        tiers: prerequisite.table_tiers(tables:),
+        lookups: prerequisite.lookups_of(tables:),
       )
       as "every objectId of a type 108 condition names a PositionalRequirement row"
   })
@@ -535,10 +532,10 @@ pub fn a_row_naming_a_positional_requirement_the_clients_table_lacks_fails_the_l
     prerequisite_support.row(id: 1, flags: 0, conditions: [#(108, 1, 999, 0)])
   assert prerequisite.load(
       id: PrerequisiteId(1),
-      rows: fn(_) { Ok(row) },
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.Lookups(
+        ..prerequisite.lookups_of(tables:),
+        rows: fn(_) { Ok(row) },
+      ),
     )
     == Error(prerequisite.NoPositionalRequirementRow(id: 999))
     as "the client's table holds 52 rows and none is 999"

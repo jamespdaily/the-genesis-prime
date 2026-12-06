@@ -237,10 +237,7 @@ fn client_row(id id: Int) -> Prerequisite {
   let assert Ok(loaded) =
     prerequisite.load(
       id: PrerequisiteId(id),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's table holds the row"
   loaded

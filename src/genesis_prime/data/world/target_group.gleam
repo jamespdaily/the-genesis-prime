@@ -28,7 +28,60 @@ pub type Unit {
   )
 }
 
-/// Whether the unit is in the TargetGroup row `group`.
+/// The TargetGroup rows of the loaded tables by id, for `load`.
+pub fn rows_of(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(TargetGroup, Nil) {
+  fn(group) { target_group.get(tables:, id: TargetGroupId(group)) }
+}
+
+/// A TargetGroup and the groups it names, read from the table once: a gate keeps the
+/// tree and asks `holds` of each unit it meets.
+pub opaque type Tree {
+  /// A group the client reads: its kind, its non-zero data words, and for a type 10 or
+  /// 11 group the trees of the groups its words name (not its own id).
+  Group(kind: target_group_kind.Kind, words: List(Int), subs: List(Tree))
+  /// A group with no row, or one met again on the way to itself: no unit is a member.
+  NoMember
+}
+
+/// The tree of the TargetGroup row `group`, read through `rows`.
+pub fn load(
+  group group: Int,
+  rows rows: fn(Int) -> Result(TargetGroup, Nil),
+) -> Tree {
+  loaded(group:, rows:, path: [])
+}
+
+/// The tree of a group reached through the groups of `path`: a group naming itself again
+/// through the others ends as no member (the client would not return).
+fn loaded(
+  group group: Int,
+  rows rows: fn(Int) -> Result(TargetGroup, Nil),
+  path path: List(Int),
+) -> Tree {
+  use <- bool.guard(when: list.contains(path, group), return: NoMember)
+  case rows(group) {
+    Error(Nil) -> NoMember
+    Ok(row) -> {
+      let kind = target_group_kind.of_row(row)
+      let words = words_of(row:)
+      Group(
+        kind:,
+        words: list.filter(words, fn(word) { word != 0 }),
+        subs: case target_group_kind.names_sub_groups(kind) {
+          True ->
+            list.map(others(words:, row:), fn(sub) {
+              loaded(group: sub, rows:, path: [group, ..path])
+            })
+          False -> []
+        },
+      )
+    }
+  }
+}
+
+/// Whether the unit is in the tree.
 ///
 /// The client's cases: types 1, 3 and 12 are members when a non-zero data word equals
 /// the unit's Creature2, Faction2 or UnitRace id, and types 2, 4 and 13 are their
@@ -38,12 +91,58 @@ pub type Unit {
 /// entry of its 0x262: `TargetGroup.type.9`), so a unit with the value 0 is in none. Types
 /// 5 to 8 read the unit's race and class, which the server does not hold, so they are
 /// never members here.
+pub fn holds(tree tree: Tree, unit unit: Unit) -> Bool {
+  case tree {
+    NoMember -> False
+    Group(kind:, words:, subs:) ->
+      case kind {
+        target_group_kind.ByCreature ->
+          names(words:, value: unit.creature_id.value)
+        target_group_kind.NotCreature ->
+          !names(words:, value: unit.creature_id.value)
+        target_group_kind.ByFaction -> by_faction(words:, unit:, wanted: True)
+        target_group_kind.NotFaction -> by_faction(words:, unit:, wanted: False)
+        target_group_kind.ByUnitRace ->
+          names(words:, value: unit.unit_race_id.value)
+        target_group_kind.NotUnitRace ->
+          !names(words:, value: unit.unit_race_id.value)
+        target_group_kind.BySet -> names(words:, value: unit.set_id)
+        target_group_kind.AllOf ->
+          list.all(subs, fn(sub) { holds(tree: sub, unit:) })
+        target_group_kind.AnyOf ->
+          list.any(subs, fn(sub) { holds(tree: sub, unit:) })
+        // The unit's race and class are not held: never members.
+        target_group_kind.ByRace
+        | target_group_kind.NotRace
+        | target_group_kind.ByClass
+        | target_group_kind.NotClass
+        | target_group_kind.Unread(_) -> False
+      }
+  }
+}
+
+/// The kinds of the groups of the tree that test a unit, each once, depth first: the
+/// groups a type 10 or 11 group combines are not listed, nor is a group with no row or a
+/// type the client has no case for (which tests nothing).
+pub fn kinds_read(tree tree: Tree) -> List(target_group_kind.Kind) {
+  case tree {
+    NoMember -> []
+    Group(kind: target_group_kind.Unread(_), ..) -> []
+    Group(kind: target_group_kind.AllOf, subs:, ..)
+    | Group(kind: target_group_kind.AnyOf, subs:, ..) ->
+      list.flat_map(subs, fn(sub) { kinds_read(tree: sub) }) |> list.unique
+    Group(kind:, ..) -> [kind]
+  }
+}
+
+/// Whether the unit is in the TargetGroup row `group` of the loaded tables: `holds` of
+/// its `load`.
 pub fn contains(
   tables tables: table_store.Tables,
   group group: Int,
   unit unit: Unit,
 ) -> Bool {
-  member(tables:, group:, unit:, path: [])
+  holds(tree: load(group:, rows: rows_of(tables:)), unit:)
 }
 
 /// The Creature2 ids a group lists, each once, in the order of its words and
@@ -143,55 +242,6 @@ fn leaves(
         False -> of_row(row)
       }
     }
-  }
-}
-
-/// The membership of a group reached through the groups of `path`, which a group naming
-/// itself again through the others ends as no member (the client would not return).
-fn member(
-  tables tables: table_store.Tables,
-  group group: Int,
-  unit unit: Unit,
-  path path: List(Int),
-) -> Bool {
-  use <- bool.guard(when: list.contains(path, group), return: False)
-  target_group.get(tables:, id: TargetGroupId(group))
-  |> result.map(fn(row) { row_has(tables:, row:, unit:, path: [group, ..path]) })
-  |> result.unwrap(or: False)
-}
-
-fn row_has(
-  tables tables: table_store.Tables,
-  row row: TargetGroup,
-  unit unit: Unit,
-  path path: List(Int),
-) -> Bool {
-  let words = words_of(row:)
-  case target_group_kind.of_row(row) {
-    target_group_kind.ByCreature -> names(words:, value: unit.creature_id.value)
-    target_group_kind.NotCreature ->
-      !names(words:, value: unit.creature_id.value)
-    target_group_kind.ByFaction -> by_faction(words:, unit:, wanted: True)
-    target_group_kind.NotFaction -> by_faction(words:, unit:, wanted: False)
-    target_group_kind.ByUnitRace ->
-      names(words:, value: unit.unit_race_id.value)
-    target_group_kind.NotUnitRace ->
-      !names(words:, value: unit.unit_race_id.value)
-    target_group_kind.BySet -> names(words:, value: unit.set_id)
-    target_group_kind.AllOf ->
-      list.all(others(words:, row:), fn(sub) {
-        member(tables:, group: sub, unit:, path:)
-      })
-    target_group_kind.AnyOf ->
-      list.any(others(words:, row:), fn(sub) {
-        member(tables:, group: sub, unit:, path:)
-      })
-    // The unit's race and class are not held: never members.
-    target_group_kind.ByRace
-    | target_group_kind.NotRace
-    | target_group_kind.ByClass
-    | target_group_kind.NotClass
-    | target_group_kind.Unread(_) -> False
   }
 }
 

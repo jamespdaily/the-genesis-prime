@@ -2,8 +2,8 @@
 %% (a write-only open of a pipe waits for a reader), and a raw handle for a late write. No timer
 %% and no timed receive: the test waits by event.
 -module(slot_pipe_ffi).
--export([swap/1, guard/1, in_the_open/1, release/1, remove/1,
-         open_late/1, write_late/2, close_late/1]).
+-export([swap/1, guard/1, in_the_open/1, open_reader/1, open_reader_that_waits_for_no_writer/1,
+         drain/1, remove/1, open_late/1, write_late/2, close_late/1]).
 
 %% Replaces the regular file with a named pipe at the same path.
 swap(File) ->
@@ -29,21 +29,36 @@ guard(File) ->
               end),
     nil.
 
-%% Whether the process is blocked inside the native open: its current function is `prim_file:open_nif/2`
-%% and it is running (the NIF holds a dirty IO thread). Before that call it is in Erlang code of
-%% `prim_file`, or queued for the thread (status `runnable`), and a kill still stops it there.
+%% Whether the process runs in the native open: its current function is `prim_file:open_nif/2`
+%% and it is running (the NIF holds a dirty IO thread). That does not tell that the native code
+%% has reached `open(2)`. Before the call it is in Erlang code of `prim_file`, or queued for the
+%% thread (status `runnable`).
 in_the_open(Pid) ->
     case {erlang:process_info(Pid, current_function), erlang:process_info(Pid, status)} of
         {{current_function, {prim_file, open_nif, 2}}, {status, running}} -> true;
         _ -> false
     end.
 
-%% A read-only open, which a blocked write-only open is waiting for, and a read to the end of
-%% the file: the bytes the writer wrote.
-release(File) ->
-    {ok, Handle} = file:open(File, [read, raw, binary]),
-    Bytes = read_all(Handle, []),
-    ok = file:close(Handle),
+%% A read-only open, which a blocked write-only open is waiting for and which returns once a
+%% writer has reached `open(2)`. The reader stays open until `drain`.
+open_reader(File) ->
+    {ok, Reader} = file:open(File, [read, raw, binary]),
+    Reader.
+
+%% A read-only open that waits for no writer: a read-write open has both ends and does not wait,
+%% so the read-only open finds a writer at once; closing the read-write handle leaves the reader,
+%% which lets in a writer that comes later.
+open_reader_that_waits_for_no_writer(File) ->
+    {ok, Both} = file:open(File, [read, write, raw]),
+    {ok, Reader} = file:open(File, [read, raw, binary]),
+    ok = file:close(Both),
+    Reader.
+
+%% A read to the end of the pipe, and the close of the reader: the bytes written while it was
+%% open.
+drain(Reader) ->
+    Bytes = read_all(Reader, []),
+    ok = file:close(Reader),
     Bytes.
 
 read_all(Handle, Chunks) ->

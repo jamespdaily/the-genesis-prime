@@ -588,6 +588,71 @@ pub fn a_proxy_target_gate_names_the_struck_unit_test() -> Nil {
     as "a unit the picture names decides, so it is not logged"
 }
 
+pub fn a_proxy_target_gate_of_type_44_starts_for_a_unit_in_the_group_and_not_for_one_outside_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Prerequisite 31022 (`table_rows -- Prerequisite 31022 TargetGroup 10538`) is one type 44
+  // condition, comparison 1, on TargetGroup 10538, a type 1 group naming Creature2 62550 and
+  // 62554: the gate's first unit, which is the struck unit, must be one of them
+  // (`Prerequisite.prerequisiteTypeId.44`, 0x14049ee40). Unit 20 is a creature of 62550, 21 a
+  // creature of 1 and 22 a player; unit 23 is shown but not named.
+  let assert Ok(gate) =
+    prerequisite_support.load_with_groups(
+      id: 31_022,
+      rows: [
+        prerequisite_support.row(id: 31_022, flags: 0, conditions: [
+          #(44, 1, 0, 10_538),
+        ]),
+      ],
+      groups: [
+        prerequisite_support.group_row(id: 10_538, type_: 1, words: [
+          62_550,
+          62_554,
+        ]),
+      ],
+    )
+    as "the planted rows load: 31022 names the one group the test plants"
+  let at_origin = prerequisite_support.pose(x: 0.0, z: 0.0, yaw: 0.0)
+  let effects =
+    press_closing_known(
+      spell: spell_with(proxies: [
+        proxy(effect: 1, child: 100, caster_gates: [], target_gate: gate),
+      ]),
+      stealthed: False,
+      pressed_by: support.caster_at(x: 0.0, z: 5.0),
+      closed_by: support.caster_at(x: 0.0, z: 5.0),
+      units: [
+        #(20, at_origin),
+        #(21, at_origin),
+        #(22, at_origin),
+        #(23, at_origin),
+      ],
+      known: dict.from_list([
+        #(20, prerequisite.NonPlayer(creature2_id: 62_550)),
+        #(21, prerequisite.NonPlayer(creature2_id: 1)),
+        #(22, prerequisite.OtherPlayer),
+      ]),
+      hit_units: [20, 21, 22, 23],
+    )
+  assert children_started(effects:) == [#(100, 20)]
+    as "only the creature the group names starts the child: a creature outside it and a player (Creature2 id 0) are no members"
+  let lines =
+    list.filter(support.logs(effects:), fn(line) {
+      string.contains(line.1, "unit 23")
+    })
+  assert lines != [] as "a debug line names the unit the picture does not name"
+  list.each(lines, fn(line) {
+    assert line.0 == LogDebug
+    assert string.contains(line.1, "type 44")
+      as "and the type the server could not decide for it"
+  })
+  assert list.all(support.logs(effects:), fn(line) {
+    !string.contains(line.1, "unit 20")
+    && !string.contains(line.1, "unit 21")
+    && !string.contains(line.1, "unit 22")
+  })
+    as "a unit the picture names decides, whether it passes or fails, so it is not logged"
+}
+
 pub fn cripples_second_hit_needs_the_casters_own_group_464_cast_test() -> Nil {
   use <- owned_test.run(60_000)
   // Prerequisite 13148 (`table_rows -- Prerequisite 13148`) is one type 130 condition,
@@ -601,10 +666,7 @@ pub fn cripples_second_hit_needs_the_casters_own_group_464_cast_test() -> Nil {
   let assert Ok(gate) =
     prerequisite.load(
       id: PrerequisiteId(13_148),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's rows hold Prerequisite 13148"
   let whiplash =

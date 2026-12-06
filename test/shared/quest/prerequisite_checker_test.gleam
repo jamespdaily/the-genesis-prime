@@ -13,9 +13,13 @@
 //// - `Prerequisite.prerequisiteTypeId.27`, `.30`, `.76`, `.142`, `.167` and `.295`: decided
 ////   without state (the stub slot 0x140001ba0 fails the five; 295 answers comparison 2).
 //// - The client's Prerequisite table, whose every condition of the types the last test
-////   lists is decided for a caster.
+////   lists is decided for a caster, and so is every type 44 condition (`0x14049ee40`) over a
+////   TargetGroup that tests a unit's Creature2 id alone.
 
+import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/target_group as target_group_table
+import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
 import gleam/int
 import gleam/list
@@ -146,7 +150,7 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
     246,
     295,
   ]
-  let conditions =
+  let every_condition =
     prerequisite_table.all(tables)
     |> list.flat_map(fn(row) {
       [
@@ -170,7 +174,10 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
         ),
       ]
     })
-    |> list.filter(fn(condition) { list.contains(types, condition.0) })
+  let conditions =
+    list.filter(every_condition, fn(condition) {
+      list.contains(types, condition.0)
+    })
   list.each(types, fn(type_id) {
     assert list.any(conditions, fn(condition) { condition.0 == type_id })
       as {
@@ -198,6 +205,46 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
         <> ", "
         <> int.to_string(condition.3)
         <> ") of the client's table"
+      }
+  })
+  // Type 44 holds a TargetGroup the check walks, so a condition is decided for a caster only
+  // when the groups it reaches test the unit's Creature2 id alone: a faction group needs the
+  // unit's faction and a creature-set or UnitRace group a value the server does not hold.
+  let groups = target_group_table.all(tables)
+  let creature_only =
+    list.filter(every_condition, fn(condition) {
+      condition.0 == 44
+      && list.all(
+        target_group.kinds_read(tree: target_group.load(
+          group: condition.3,
+          rows: target_group.rows_of(tables:),
+        )),
+        fn(kind) {
+          kind == target_group_kind.ByCreature
+          || kind == target_group_kind.NotCreature
+        },
+      )
+    })
+  assert creature_only != []
+    as "the client's table holds a type 44 condition over creature groups"
+  list.each(creature_only, fn(condition) {
+    let assert Ok(loaded) =
+      prerequisite_support.load_with_groups(
+        id: 1,
+        rows: [
+          prerequisite_support.row(id: 1, flags: 0, conditions: [condition]),
+        ],
+        groups:,
+      )
+      as "a condition of the table loads over the table's groups"
+    assert case prerequisite.check(prerequisite: loaded, subject: caster) {
+      Passes | Fails -> True
+      NotRead(..) -> False
+    }
+      as {
+        "a caster decides the type 44 condition over group "
+        <> int.to_string(condition.3)
+        <> " of the client's table"
       }
   })
 }

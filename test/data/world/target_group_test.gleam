@@ -23,7 +23,7 @@
 
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/target_group.{Unit}
+import genesis_prime/data/world/target_group.{type Unit, Unit}
 import gleam/int
 import gleam/list
 import support/fixture_tables
@@ -80,6 +80,16 @@ fn pad(words: List(Int)) -> List(Int) {
   list.append(words, list.repeat(0, 7 - list.length(words)))
 }
 
+/// Whether the unit is a member of the group, as `contains` says (a `holds` of the group's
+/// `load`).
+fn contained(
+  tables tables: table_store.Tables,
+  group group: Int,
+  unit unit: Unit,
+) -> Bool {
+  target_group.contains(tables:, group:, unit:)
+}
+
 pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_groups(groups: [
@@ -125,23 +135,21 @@ pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
     #(90_033, 11, [90_030, 90_028]),
     #(90_034, 11, [90_030, 90_029]),
   ])
-  let member = fn(group) {
-    target_group.contains(tables:, group:, unit: unit())
-  }
+  let member = fn(group) { contained(tables:, group:, unit: unit()) }
   assert [90_001, 90_005, 90_009, 90_003, 90_007, 90_011]
     |> list.all(member)
     as "types 1, 3 and 12 name the unit's creature, faction and race, and types 2, 4 and 13 a unit they do not name"
   assert [90_002, 90_006, 90_010, 90_004, 90_008, 90_012]
     |> list.all(fn(group) { !member(group) })
     as "the opposite of each"
-  assert target_group.contains(
+  assert contained(
       tables:,
       group: 90_001,
       unit: Unit(..unit(), creature_id: Creature2Id(0)),
     )
     == False
     as "a zero data word is skipped, not equal to a unit value of 0"
-  assert target_group.contains(
+  assert contained(
       tables:,
       group: 90_003,
       unit: Unit(..unit(), creature_id: Creature2Id(0)),
@@ -164,7 +172,7 @@ pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
     |> list.all(fn(group) { !member(group) })
     as "types 5 to 8 are never members, a gap of the server (it holds no race or class of a unit); any type the client has no case for is never a member"
   let in_set = fn(group, value) {
-    target_group.contains(tables:, group:, unit: Unit(..unit(), set_id: value))
+    contained(tables:, group:, unit: Unit(..unit(), set_id: value))
   }
   assert in_set(90_028, set)
     as "type 9: a non-zero word equals the unit's creature-set value"
@@ -188,26 +196,26 @@ pub fn target_group_membership_follows_the_clients_cases_test() -> Nil {
   assert !in_set(90_034, set) as "type 11: no type 9 sub-group holds the unit"
   assert !member(99_998) as "a group with no row is not a member"
 
-  assert target_group.contains(
+  assert contained(
     tables:,
     group: 307,
     unit: Unit(..unit(), creature_id: Creature2Id(5007)),
   )
     as "the client's group 307 holds 5007"
   assert !member(307) as "and not creature 100"
-  assert target_group.contains(
+  assert contained(
     tables:,
     group: 847,
     unit: Unit(..unit(), faction_id: Faction2Id(248)),
   )
     as "the client's group 847 holds faction 248"
-  assert target_group.contains(
+  assert contained(
     tables:,
     group: 12_511,
     unit: Unit(..unit(), unit_race_id: UnitRaceId(170)),
   )
     as "the client's group 12511 holds what its type 12 sub-group 12512 holds, race 170"
-  assert target_group.contains(
+  assert contained(
       tables:,
       group: 12_511,
       unit: Unit(..unit(), unit_race_id: UnitRaceId(171)),

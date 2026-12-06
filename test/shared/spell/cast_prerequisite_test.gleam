@@ -778,10 +778,7 @@ fn real_prerequisite(row row: Int) -> Prerequisite {
   let assert Ok(loaded) =
     prerequisite.load(
       id: id.PrerequisiteId(row),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's rows hold the prerequisite and what it reads"
   loaded

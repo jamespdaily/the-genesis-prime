@@ -4,7 +4,9 @@
 //// dropped.
 
 import gleam/erlang/atom.{type Atom}
-import gleam/erlang/process.{type Pid}
+import gleam/erlang/process.{type Monitor, type Pid}
+import gleam/list
+import support/event_wait
 import tools/open_wait
 
 /// The process, once it has taken every message that was in its mailbox when
@@ -80,3 +82,22 @@ pub fn linked(pid: Pid) -> List(Pid)
 /// The processes the process holds a monitor on, one entry for each monitor.
 @external(erlang, "mailbox_support_ffi", "monitored")
 pub fn monitored(pid: Pid) -> List(Pid)
+
+/// The processes that hold a monitor on the process, one entry for each monitor. Empty when
+/// the process has ended.
+@external(erlang, "mailbox_support_ffi", "monitored_by")
+pub fn monitored_by(pid: Pid) -> List(Pid)
+
+/// Monitors the process from the caller and waits until the process lists the caller among
+/// those that monitor it. A monitor signal and an exit signal sent by other processes have no
+/// order between them, so a monitor set after the process was asked to end may find it gone
+/// (`noproc`) or running. Set while the process is idle, and waited for here, it is in place
+/// before anything is sent that ends the process.
+pub fn monitor_in_place(pid: Pid) -> Monitor {
+  let monitor = process.monitor(pid)
+  let caller = process.self()
+  event_wait.until("the process lists the caller as a monitor of it", fn() {
+    list.contains(monitored_by(pid), caller)
+  })
+  monitor
+}
