@@ -3,10 +3,11 @@
 //// the client function that ran and the fact record that states it
 //// (`.claude/skills/decoding-the-client/references/client-facts.toml`).
 ////
-//// - `mode_runs`: `0x1407a3400` (fact `0x1407a3400`) run 144 times, modes 0 to 15 at p = -0.25, 0, 0.3,
-////   0.95, 1, 1.25, 1.75, 2.3 and 3.6, with the first travelled node's pause 0.1 and the last's 0.2
-////   (as parameter): the parameter q the unit stands at, the travel sign (unset for modes 11 to 15:
-////   0.0 here) and whether the end flag is set.
+//// - `mode_runs`: `0x1407a3400` (fact `0x1407a3400`) run 160 times: modes 0 to 15 at p = -0.25, 0, 0.3,
+////   0.95, 1, 1.25, 1.75, 2.3 and 3.6, and the loops (modes 2 and 5) at p = 0.5, 1, 1.5, 2, 2.5, 3, 4
+////   and 13, with the first travelled node's pause 0.1 and the last's 0.2 (as parameter): the
+////   parameter q the unit stands at, the travel sign (unset for modes 11 to 15: 0.0 here) and
+////   whether the end flag is set.
 //// - `located_runs`: the sampler `0x1407a37c0` (fact `movement_command.kind_5.timing`) run from its
 ////   entry to its point call on the planted spline below, 160 times: the node it reached and the
 ////   curve parameter t within the node's leg. Its node table and sample table were planted from the
@@ -178,6 +179,23 @@ pub const mode_runs = [
   #(15, 1.75, 1.75, 0.0, False),
   #(15, 2.3, 2.299999952316284, 0.0, False),
   #(15, 3.6, 3.5999999046325684, 0.0, False),
+  // Whole positions (and halves) of the loops, run apart from the 144: where a loop wraps.
+  #(2, 0.5, 0.5, 1.0, False),
+  #(2, 1.0, 1.0, 1.0, False),
+  #(2, 1.5, 0.5, 1.0, False),
+  #(2, 2.0, 0.0, 1.0, False),
+  #(2, 2.5, 0.5, 1.0, False),
+  #(2, 3.0, 0.0, 1.0, False),
+  #(2, 4.0, 0.0, 1.0, False),
+  #(2, 13.0, 0.0, 1.0, False),
+  #(5, 0.5, 0.5, -1.0, False),
+  #(5, 1.0, 0.0, -1.0, False),
+  #(5, 1.5, 0.5, -1.0, False),
+  #(5, 2.0, 1.0, -1.0, False),
+  #(5, 2.5, 0.5, -1.0, False),
+  #(5, 3.0, 1.0, -1.0, False),
+  #(5, 4.0, 1.0, -1.0, False),
+  #(5, 13.0, 1.0, -1.0, False),
 ]
 
 /// The sampler's runs: spline type, speed, mode, raw position p, the node reached and

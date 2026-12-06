@@ -15,6 +15,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import genesis_prime/shared/creature/creature_route_phase.{Rejoin}
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -303,29 +304,112 @@ fn cases() -> qcheck.Generator(Case) {
   })
 }
 
-pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use drawn <- qcheck.run(
-    qcheck.default_config() |> qcheck.with_test_count(100),
-    cases(),
+/// What a landing can break: one claim a right landing keeps.
+type Claim {
+  /// No catch inside the horizon.
+  Uncaught
+  /// The catch is before the start.
+  BeforeTheStart
+  /// The aimed place is not the walker's at the catch.
+  NotTheWalkers
+  /// The runner's reach has not met the aimed place by the catch time.
+  NotThereByTheCatch
+  /// The millisecond before, the runner had already got there.
+  NotTheFirstMillisecond
+  /// The aimed place is this far from the walker's place the millisecond before, with no wrap of the walker's clock.
+  Jump(Float)
+}
+
+fn is_jump(claim: Claim) -> Bool {
+  case claim {
+    Jump(_) -> True
+    _ -> False
+  }
+}
+
+fn route_of(drawn: Case) -> Route {
+  notice.route(
+    curve: case drawn.curved {
+      True -> spline_kind.Curved
+      False -> spline_kind.Straight
+    },
+    stops: drawn.stops,
+    mode: drawn.mode,
+    speed: drawn.speed,
+    offset: drawn.offset,
   )
-  let route =
-    notice.route(
-      curve: case drawn.curved {
-        True -> spline_kind.Curved
-        False -> spline_kind.Straight
-      },
-      stops: drawn.stops,
-      mode: drawn.mode,
-      speed: drawn.speed,
-      offset: drawn.offset,
-    )
+}
+
+/// Where the runner of a case starts: the walker's place at `now_ms`, moved by the case's `away`.
+fn start_of(drawn: Case, route: Route) -> Vector {
   let here = notice.walker(route:, base_ms: drawn.base_ms, at_ms: drawn.now_ms)
-  let from = #(
-    here.0 +. drawn.away.0,
-    here.1 +. drawn.away.1,
-    here.2 +. drawn.away.2,
-  )
+  #(here.0 +. drawn.away.0, here.1 +. drawn.away.1, here.2 +. drawn.away.2)
+}
+
+/// The claims a landing (`found`: the catch the rule gave, or a wrong one a test makes) breaks, none for a right
+/// landing.
+fn claims_of(
+  drawn drawn: Case,
+  route route: Route,
+  from from: Vector,
+  found found: Option(creature_route_phase.Rejoin),
+) -> List(Claim) {
+  case found {
+    None -> [Uncaught]
+    Some(Rejoin(at_ms:, place:)) -> {
+      let walker_at = fn(ms) {
+        notice.walker(route:, base_ms: drawn.base_ms, at_ms: ms)
+      }
+      // The runner arrives where its reach meets the distance: within a millisecond before the catch time.
+      let arrival =
+        int.to_float(drawn.now_ms)
+        +. notice.spaced(from, place)
+        /. drawn.run
+        *. 1000.0
+      // The route's place at the arrival is the aimed place to the metres of a millisecond's walk. A restart of a
+      // one-way route and the wrap of a loop jump the walker back in that millisecond: the catch is then the jump
+      // and has no neighbour to compare to (the places a millisecond apart are far apart, over 0.05).
+      let before = int.max(drawn.now_ms, at_ms - 1)
+      let jump = notice.spaced(walker_at(before), place)
+      let length = case creature_route_phase.pass_ms(route:) {
+        Some(pass) -> pass
+        None -> option.unwrap(creature_route.period_ms(route:), 1.0e12)
+      }
+      let passes = fn(ms) {
+        float.floor(int.to_float(int.max(0, ms - drawn.base_ms)) /. length)
+      }
+      // The offset is drawn in the frame of the route's heading, so a turn (a corner of the spline, the turn of a
+      // back-and-forth route) moves a spawn with an offset by at most twice the offset's length in one millisecond.
+      let turn = 2.0 *. notice.spaced(origin, drawn.offset)
+      let jumps = jump >. 0.05 +. turn && passes(before) == passes(at_ms)
+      [
+        #(at_ms < drawn.now_ms, BeforeTheStart),
+        #(place != walker_at(at_ms), NotTheWalkers),
+        #(arrival >. int.to_float(at_ms) +. 0.001, NotThereByTheCatch),
+        // The first millisecond: the millisecond before, the runner's reach is short of its distance to the walker's
+        // place then (not to the aimed place, which is the walker's a millisecond later).
+        #(
+          at_ms != drawn.now_ms
+            && notice.spaced(from, walker_at(at_ms - 1))
+            <=. drawn.run *. int.to_float(at_ms - 1 - drawn.now_ms) /. 1000.0,
+          NotTheFirstMillisecond,
+        ),
+        #(jumps, Jump(jump)),
+      ]
+      |> list.filter_map(fn(claim) {
+        case claim.0 {
+          True -> Ok(claim.1)
+          False -> Error(Nil)
+        }
+      })
+    }
+  }
+}
+
+/// The claims the rule's own landing breaks for a case.
+fn broken_claims(drawn: Case) -> List(Claim) {
+  let route = route_of(drawn)
+  let from = start_of(drawn, route)
   let found =
     creature_route_phase.rejoin(
       route:,
@@ -334,64 +418,316 @@ pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
       from:,
       speed: drawn.run,
     )
-  case found {
-    None ->
-      panic as {
-        "a runner 2 to 6 units a second faster than the walker, within 56 units, is caught inside 60 s: "
+  claims_of(drawn:, route:, from:, found:)
+}
+
+pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use drawn <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(100),
+    cases(),
+  )
+  // A runner 2 to 6 units a second faster than the walker, within 56 units, is caught inside 60 s.
+  let claims = broken_claims(drawn)
+  assert claims == []
+    as {
+      "the landing breaks "
+      <> string.inspect(claims)
+      <> ": "
+      <> described(drawn)
+    }
+  Nil
+}
+
+/// The issue's route: two stops 18 units apart with no wait, straight, no offset, started at base 0.
+fn eighteen_apart(
+  mode mode: Int,
+  speed speed: Float,
+  run run: Float,
+  now_ms now_ms: Int,
+  away away: Vector,
+) -> Case {
+  Case(
+    stops: [#(origin, 0.0), #(#(8.0, 8.0, -14.0), 0.0)],
+    curved: False,
+    mode:,
+    speed:,
+    offset: origin,
+    base_ms: 0,
+    now_ms:,
+    away:,
+    run:,
+  )
+}
+
+pub fn a_catch_on_the_millisecond_after_a_loops_whole_pass_is_not_a_broken_landing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The pass of 18 units is a whole number of milliseconds at these speeds (9,000, 6,000 and 4,500 ms), so the loop's
+  // position is exactly 1.0 at the end of the pass and the wrap is the millisecond after it, where the walker's place
+  // goes from the last stop to the first (a jump of 18 units). Rows (modes 2 and 5 are the loops):
+  // - the issue's counterexample: mode 5 at speed 2 caught at 9,001 ms, the wrap at p = 1.0;
+  // - mode 2 at speed 3, the first wrap at p over 1.0, from 6,000 to 6,001 ms;
+  // - mode 5 at speed 4, a wrap at p = 2.0: the client gives q 1.0 there, so the walker wraps at 9,001 ms where
+  //   the server's old q 0.0 wrapped it at 9,000 ms.
+  let rows = [
+    eighteen_apart(mode: 5, speed: 2.0, run: 4.0, now_ms: 0, away: #(
+      0.0,
+      0.0,
+      -21.0,
+    )),
+    eighteen_apart(mode: 2, speed: 3.0, run: 5.0, now_ms: 4000, away: #(
+      0.0,
+      0.0,
+      15.0,
+    )),
+    eighteen_apart(mode: 5, speed: 4.0, run: 6.0, now_ms: 4000, away: #(
+      0.0,
+      0.0,
+      -30.0,
+    )),
+  ]
+  list.each(rows, fn(drawn) {
+    let claims = broken_claims(drawn)
+    assert claims == []
+      as {
+        "the landing breaks "
+        <> string.inspect(claims)
+        <> ": "
         <> described(drawn)
       }
-    Some(Rejoin(at_ms:, place:)) -> {
-      assert at_ms >= drawn.now_ms as "the catch is not before the start"
-      assert place == notice.walker(route:, base_ms: drawn.base_ms, at_ms:)
-        as {
-          "the aimed place is the walker's at the catch: " <> described(drawn)
-        }
-      // The runner arrives where its reach meets the distance: within a millisecond before the catch time. The route's
-      // place at that arrival is the aimed place, to the 12 units a second of a millisecond; a restart of a one-way
-      // route in that millisecond is the one jump, and has no neighbour to compare to.
-      let arrival =
-        int.to_float(drawn.now_ms)
-        +. notice.spaced(from, place)
-        /. drawn.run
-        *. 1000.0
-      assert arrival <=. int.to_float(at_ms) +. 0.001
-        as { "the runner is there by the catch time: " <> described(drawn) }
-      // The first millisecond: the millisecond before, the runner's reach is short of its distance to the walker's
-      // place then (not to the aimed place, which is the walker's a millisecond later).
-      assert at_ms == drawn.now_ms
-        || notice.spaced(
-          from,
-          notice.walker(route:, base_ms: drawn.base_ms, at_ms: at_ms - 1),
-        )
-        >. drawn.run *. int.to_float(at_ms - 1 - drawn.now_ms) /. 1000.0
-        as {
-          "the catch is the first millisecond the runner has got there: "
-          <> described(drawn)
-        }
-      // The route's place at the arrival is the aimed place to the metres of a millisecond's walk. A restart of a
-      // one-way route and the wrap of a loop jump the walker back in that millisecond: the catch is then the jump
-      // and has no neighbour to compare to (the places a millisecond apart are far apart, over 0.05).
-      let before = int.max(drawn.now_ms, at_ms - 1)
-      let then = notice.walker(route:, base_ms: drawn.base_ms, at_ms: before)
-      let length = case creature_route_phase.pass_ms(route:) {
-        Some(pass) -> pass
-        None -> option.unwrap(creature_route.period_ms(route:), 1.0e12)
-      }
-      let passes = fn(at_ms) {
-        float.floor(int.to_float(int.max(0, at_ms - drawn.base_ms)) /. length)
-      }
-      // The offset is drawn in the frame of the route's heading, so a turn (a corner of the spline, the turn of a
-      // back-and-forth route) moves a spawn with an offset by at most twice the offset's length in one millisecond.
-      let turn = 2.0 *. notice.spaced(#(0.0, 0.0, 0.0), drawn.offset)
-      assert notice.spaced(then, place) <=. 0.05 +. turn
-        || passes(before) != passes(at_ms)
-        as {
-          "a place that jumps in the millisecond is the start of a new pass or loop, or a turn of the offset's frame: "
-          <> described(drawn)
-        }
-      Nil
-    }
+  })
+}
+
+pub fn the_landing_check_names_each_claim_a_wrong_landing_breaks_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A loop of 100 at 3 units a second, the walker's place at 2 s, the runner 30 to the side (caught at about 5,145 ms).
+  let drawn =
+    Case(
+      stops: notice.leg(),
+      curved: False,
+      mode: 2,
+      speed: 3.0,
+      offset: origin,
+      base_ms: 0,
+      now_ms: 2000,
+      away: #(0.0, 0.0, 30.0),
+      run:,
+    )
+  let route = route_of(drawn)
+  let from = start_of(drawn, route)
+  let walker_at = fn(ms) { notice.walker(route:, base_ms: 0, at_ms: ms) }
+  let real =
+    creature_route_phase.rejoin(
+      route:,
+      base_ms: 0,
+      now_ms: 2000,
+      from:,
+      speed: run,
+    )
+  let assert Some(Rejoin(at_ms:, ..)) = real as "the runner catches the walker"
+  assert claims_of(drawn:, route:, from:, found: real) == []
+    as "the rule's own landing breaks no claim"
+  let names = fn(found, claim) {
+    list.contains(claims_of(drawn:, route:, from:, found:), claim)
   }
+  assert names(None, Uncaught) as "no landing names it"
+  assert names(
+    Some(Rejoin(at_ms: 1999, place: walker_at(1999))),
+    BeforeTheStart,
+  )
+    as "a landing before the start names it"
+  assert names(Some(Rejoin(at_ms:, place: walker_at(at_ms + 1))), NotTheWalkers)
+    as "a place one millisecond off the walker's names it"
+  assert names(
+    Some(Rejoin(at_ms: at_ms - 5, place: walker_at(at_ms - 5))),
+    NotThereByTheCatch,
+  )
+    as "a landing the runner has not reached by the catch time names it"
+  assert names(
+    Some(Rejoin(at_ms: at_ms + 5, place: walker_at(at_ms + 5))),
+    NotTheFirstMillisecond,
+  )
+    as "a landing after the first millisecond names it"
+  // A back-and-forth walker (mode 1, 100 at 10 a second: 10 s out, 10 s back) is near its start at 19,999 ms; a place
+  // from another pass, 50 along, at the 20,000 ms where its period ends is a jump at no wrap.
+  let back_and_forth =
+    Case(..drawn, mode: 1, speed: 10.0, now_ms: 0, away: origin)
+  let route = route_of(back_and_forth)
+  let jumped =
+    claims_of(
+      drawn: back_and_forth,
+      route:,
+      from: origin,
+      found: Some(Rejoin(at_ms: 20_000, place: #(50.0, 0.0, 0.0))),
+    )
+  assert list.any(jumped, is_jump)
+    as {
+      "a place from another pass at a back-and-forth walker's turn names the jump: "
+      <> string.inspect(jumped)
+    }
+}
+
+pub fn a_loop_may_jump_only_where_its_position_crosses_a_whole_number_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A route of 100 at 20 a second is a pass of 5,000 ms and a position of 0.0002 a millisecond: 1.0 at 5,000 ms, 2.0 at
+  // 10,000 ms and 13.0 at 65,000 ms exactly (checked below). The loops' rows: base ms, the millisecond before, the
+  // millisecond at, and whether the walker's clock wraps between them (a whole number from 1 up in the closed span
+  // of the two positions). Base -4,000 puts the walker's 5,000 ms at the monotonic 1,000 ms.
+  let loop_rows = [
+    #(0, 4998, 4999, False),
+    #(0, 4999, 5000, True),
+    #(0, 5000, 5001, True),
+    #(0, 5001, 5002, False),
+    #(0, 9998, 9999, False),
+    #(0, 9999, 10_000, True),
+    #(0, 10_000, 10_001, True),
+    #(0, 10_001, 10_002, False),
+    #(0, 64_998, 64_999, False),
+    #(0, 64_999, 65_000, True),
+    #(0, 65_000, 65_001, True),
+    #(0, 65_001, 65_002, False),
+    #(0, 1000, 1001, False),
+    #(0, 2500, 2501, False),
+    #(0, 0, 1, False),
+    #(-4000, 999, 1000, True),
+    #(-4000, 1000, 1001, True),
+    #(-4000, 1001, 1002, False),
+  ]
+  let on_a_leg = fn(mode, speed) { straight(mode:, speed:, offset: origin) }
+  list.each([2, 5], fn(mode) {
+    let route = on_a_leg(mode, 20.0)
+    assert creature_route.raw_position(route:, elapsed_ms: 5000) == 1.0
+      && creature_route.raw_position(route:, elapsed_ms: 10_000) == 2.0
+      && creature_route.raw_position(route:, elapsed_ms: 65_000) == 13.0
+      as "the rows' whole positions are exact"
+    list.each(loop_rows, fn(row) {
+      let #(base_ms, before_ms, at_ms, expected) = row
+      assert notice.wraps_between(route:, base_ms:, before_ms:, at_ms:)
+        == expected
+        as {
+          "mode "
+          <> int.to_string(mode)
+          <> " row "
+          <> string.inspect(row)
+          <> " wraps: "
+          <> string.inspect(expected)
+        }
+    })
+  })
+  // The back-and-forth modes never wrap: the millisecond either side of each turn at 5,000 ms and each period end.
+  list.each([1, 4, 6, 7, 8], fn(mode) {
+    let route = on_a_leg(mode, 20.0)
+    list.each(
+      [#(4999, 5000), #(5000, 5001), #(9999, 10_000), #(10_000, 10_001)],
+      fn(span) {
+        assert !notice.wraps_between(
+          route:,
+          base_ms: 0,
+          before_ms: span.0,
+          at_ms: span.1,
+        )
+          as {
+            "mode "
+            <> int.to_string(mode)
+            <> " turns, it does not wrap: "
+            <> string.inspect(span)
+          }
+      },
+    )
+  })
+  // A one-way route of 100 at 12 is a pass of 8,333.33 ms: `cycles_at` is 0 at 8,333 ms and 1 at 8,334, 1 at 16,666 and 2
+  // at 16,667. It wraps exactly where that count changes.
+  list.each([0, 3], fn(mode) {
+    let route = on_a_leg(mode, 12.0)
+    list.each(
+      [
+        #(8332, 8333, False),
+        #(8333, 8334, True),
+        #(8334, 8335, False),
+        #(16_666, 16_667, True),
+        #(16_667, 16_668, False),
+      ],
+      fn(row) {
+        let #(before_ms, at_ms, expected) = row
+        assert notice.wraps_between(route:, base_ms: 0, before_ms:, at_ms:)
+          == expected
+          as {
+            "mode "
+            <> int.to_string(mode)
+            <> " row "
+            <> string.inspect(row)
+            <> " wraps: "
+            <> string.inspect(expected)
+          }
+      },
+    )
+  })
+}
+
+/// The first millisecond from `at_ms` and before `until_ms` at which the walker's place moves over 0.05 units where its
+/// clock does not wrap, or over `length` + 0.05 where it does, with that millisecond and the move; None when there
+/// is none. `previous` is the place the millisecond before `at_ms`.
+fn first_unexcused_step(
+  route route: Route,
+  at_ms at_ms: Int,
+  until_ms until_ms: Int,
+  previous previous: Vector,
+  length length: Float,
+) -> Option(#(Int, Float)) {
+  use <- bool.guard(at_ms >= until_ms, None)
+  let place = notice.walker(route:, base_ms: 0, at_ms:)
+  let step = notice.spaced(previous, place)
+  let excused =
+    step <=. 0.05
+    || notice.wraps_between(route:, base_ms: 0, before_ms: at_ms - 1, at_ms:)
+    && step <=. length +. 0.05
+  use <- bool.guard(!excused, Some(#(at_ms, step)))
+  first_unexcused_step(
+    route:,
+    at_ms: at_ms + 1,
+    until_ms:,
+    previous: place,
+    length:,
+  )
+}
+
+pub fn the_walker_jumps_only_at_a_wrap_and_never_at_a_turn_with_no_wait_test() -> Nil {
+  use <- owned_test.run(600_000)
+  // The issue's route (two stops 18 units apart, no wait, straight, base 0): every millisecond of 60 s at modes 0 to 8
+  // and speeds 2 to 12. A step over 0.05 units is allowed only where `wraps_between` says the walker's clock wraps,
+  // and then by at most the first-to-last distance: so the back-and-forth modes 1, 4, 6, 7 and 8 never step over 0.05
+  // (the measured scan: modes 0, 2, 3 and 5 jump 253, 253, 253 and 249 times, each at a wrap or a restart).
+  let last = #(8.0, 8.0, -14.0)
+  let length = notice.spaced(origin, last)
+  list.each([0, 1, 2, 3, 4, 5, 6, 7, 8], fn(mode) {
+    list.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], fn(speed) {
+      let route =
+        notice.route(
+          curve: spline_kind.Straight,
+          stops: [#(origin, 0.0), #(last, 0.0)],
+          mode:,
+          speed: int.to_float(speed),
+          offset: origin,
+        )
+      let found =
+        first_unexcused_step(
+          route:,
+          at_ms: 1,
+          until_ms: 60_001,
+          previous: notice.walker(route:, base_ms: 0, at_ms: 0),
+          length:,
+        )
+      assert found == None
+        as {
+          "mode "
+          <> int.to_string(mode)
+          <> " at speed "
+          <> int.to_string(speed)
+          <> " steps over 0.05 where it does not wrap, at ms and by: "
+          <> string.inspect(found)
+        }
+    })
+  })
 }
 
 pub fn the_offset_of_the_spawn_is_kept_in_the_aimed_place_test() -> Nil {

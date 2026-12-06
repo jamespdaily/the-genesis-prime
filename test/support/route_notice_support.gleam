@@ -159,6 +159,18 @@ pub fn walker(
   )
 }
 
+/// Whether the walker's own clock wraps between monotonic times `before_ms` and `at_ms`, so its place may jump there
+/// and nowhere else: a one-way route when `cycles_at` changes, a loop (modes 2 and 5) when a whole position from 1 up
+/// lies in the closed span of its raw positions, a back-and-forth route never.
+pub fn wraps_between(
+  route _route: Route,
+  base_ms _base_ms: Int,
+  before_ms _before_ms: Int,
+  at_ms _at_ms: Int,
+) -> Bool {
+  panic as "wraps_between is not built yet"
+}
+
 /// A straight leg of 100 along x from the origin, no pause.
 pub fn leg() -> List(#(Vector, Float)) {
   [#(#(0.0, 0.0, 0.0), 0.0), #(#(100.0, 0.0, 0.0), 0.0)]
