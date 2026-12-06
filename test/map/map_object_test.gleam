@@ -107,6 +107,7 @@ fn object_notices(
       | map_message.Withdrew(..)
       | map_message.PlayerDied(..)
       | map_message.CasterGone(..)
+      | map_message.Looked(..)
       | map_message.ToldCreature(..) -> Error(Nil)
     }
   })
@@ -226,6 +227,7 @@ pub fn objects_creatures_and_players_share_one_id_space_test() -> Nil {
           | map_message.Withdrew(..)
           | map_message.PlayerDied(..)
           | map_message.CasterGone(..)
+          | map_message.Looked(..)
           | map_message.ToldCreature(..) -> Error(Nil)
         }
       })

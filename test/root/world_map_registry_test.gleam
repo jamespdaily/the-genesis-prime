@@ -330,6 +330,38 @@ pub fn a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_
     == Ok(again)
 }
 
+pub fn maps_lists_each_running_map_with_its_incarnation_and_drops_one_that_ended_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  let listed = fn() {
+    world_map_registry.running(
+      world.maps,
+      deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+    )
+  }
+  assert listed() == Ok([])
+    as "Maps answered and no map runs yet: an empty list"
+  let first = started(world, ship)
+  let other = started(world, nexus)
+  assert listed()
+    == Ok([
+      world_map_registry.RunningMap(map: nexus, process: other),
+      world_map_registry.RunningMap(map: ship, process: first),
+    ])
+    as "each running map with the process and incarnation the find answered, in the order of the maps' ids"
+  let ended = process.monitor(first.pid)
+  process.kill(first.pid)
+  let _reason =
+    ask_support.ended(
+      watched: ended,
+      what: "the first map run to end when killed",
+    )
+  event_wait.until("Maps stops listing the map that ended", fn() {
+    listed() == Ok([world_map_registry.RunningMap(map: nexus, process: other)])
+  })
+}
+
 pub fn a_map_that_ended_keeps_no_player_so_the_same_connection_joins_the_new_run_as_unit_1_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -746,6 +778,34 @@ pub fn a_find_that_maps_does_not_answer_by_its_deadline_is_no_reply_and_not_not_
     as "a deadline that has passed leaves no time to ask, and says nothing about the map"
   assert finds_sent_to_stand_in() == asked
     as "the find whose deadline had passed asked Maps nothing"
+}
+
+pub fn maps_gives_no_list_in_time_when_it_does_not_answer_and_never_an_empty_list_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let nobody = process.new_name("no_maps")
+  assert world_map_registry.running(
+      nobody,
+      deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+    )
+    == Error(Nil)
+    as "Maps is not running: no process holds its name, which says nothing of the maps, so it is no list and not an empty one"
+  let stand_in = process.new_name("stand_in_maps")
+  let assert Ok(Nil) = process.register(process.self(), stand_in)
+    as "the test process holds the name Maps would and never answers"
+  assert find_left_unanswered(find: fn(deadline_ms) {
+      world_map_registry.running(stand_in, deadline_ms:)
+    })
+    == Error(Nil)
+    as "Maps was asked and gave no answer: a live map may be running, so the list is no list and not an empty one"
+  let asked = finds_sent_to_stand_in()
+  assert world_map_registry.running(
+      stand_in,
+      deadline_ms: ask_support.monotonic_ms() - 1,
+    )
+    == Error(Nil)
+    as "a deadline that has passed leaves no time to ask, and says nothing about the maps"
+  assert finds_sent_to_stand_in() == asked
+    as "the ask whose deadline had passed asked Maps nothing"
 }
 
 pub fn a_find_that_maps_takes_and_ends_before_answering_is_no_reply_in_time_at_the_deadline_test() -> Nil {

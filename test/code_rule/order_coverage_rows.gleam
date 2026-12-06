@@ -69,6 +69,9 @@ const not_a_relation_fact =
 const fenced_ask =
   "a fenced lifecycle ask: its answer is taken as the ask's outcome and the map does not order it against a stream"
 
+const a_read =
+  "a look only reads: it changes nothing in the map and sends nothing to a unit or a creature, so no other input's effect depends on where it arrives, and its answer is the map as it is when the look is taken"
+
 /// The rows for the types the map and the processes tell each other.
 pub fn rows() -> List(Row) {
   list.flatten([
@@ -643,6 +646,12 @@ fn map_message_rows() -> List(Row) {
       cover: Owner(
         "map/map_summon_test.a_summon_starts_the_creature_at_the_players_place_and_facing_for_the_players_who_see_that_place_test",
       ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["Look"],
+      cover: Independent(a_read),
     ),
   ]
 }

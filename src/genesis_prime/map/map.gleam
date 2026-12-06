@@ -795,14 +795,16 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
-  type Outgoing, type Payload, Approached, Broadcast, CasterGone,
-  CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
-  LifeChanged, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
-  ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerSnapshot,
-  PlayerUnseen, Ready, Relay, Relayed, Released, Retire, Say, Seen, SeenBy,
-  Snapshot, StartsUnit, StealthChanged, Summon, Summoned, TellCreature,
-  TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew,
+  type Outgoing, type Payload, type SpawnLookState, Approached, Broadcast,
+  CasterGone, CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined,
+  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
+  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
+  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
+  Relay, Relayed, Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
+  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
+  TellCreature, TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
+  UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -1225,6 +1227,7 @@ pub fn step(
       landing_told(state:, from:, to:, landing:)
     OwnEvent(Told(message: Say(from:, said:))) ->
       line_said(state:, from:, said:)
+    OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
     OwnEvent(Asked(message: Moved(..), ..))
     | OwnEvent(Asked(message: PlayerSnapshot(..), ..))
     | OwnEvent(Asked(message: PlayerBroadcast(..), ..))
@@ -1242,13 +1245,71 @@ pub fn step(
     | OwnEvent(Asked(message: Released(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
-    | OwnEvent(Told(message: Summon(..))) ->
-      panic as "a map is asked Join, Leave and Summon and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
+    | OwnEvent(Told(message: Summon(..)))
+    | OwnEvent(Told(message: Look)) ->
+      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
     WatchEnded(watch:) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
         Error(Nil) -> ended(state:, watch:, now_ms: input.now.monotonic_ms)
       }
+  }
+}
+
+/// A look: the map and the run it is, each player at the place its last move gave it, in the
+/// order of their addresses, and each spawn that is not dormant at its home place with the word for
+/// its state, in the order of the ids. A read: no creature is asked and the state is as it was.
+fn looked(
+  state state: State,
+  caller caller: CallerId,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let players =
+    list.map(players_in_order(state), fn(entry) {
+      PlayerLook(address: entry.0, place: player_unit.place({ entry.1 }.unit))
+    })
+  let spawns =
+    dict.to_list(state.spawns)
+    |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
+    |> list.map(fn(entry) {
+      SpawnLook(
+        spawn: entry.0,
+        place: home_place(state:, spawn: entry.0),
+        state: look_state(entry.1),
+      )
+    })
+  let look =
+    MapLook(
+      map: state.settings.map,
+      incarnation: state.settings.incarnation,
+      players:,
+      spawns:,
+    )
+  #(state, Effects([OwnEffect(Reply(caller, Looked(look)))]))
+}
+
+/// The place a spawn stands at when its creature is at home: the run-only spawn's, else the
+/// stored spawn's.
+fn home_place(state state: State, spawn spawn: SpawnId) -> Place {
+  case
+    dict.get(state.run_spawns, spawn),
+    dict.get(state.settings.spawns.by_id, spawn)
+  {
+    Ok(run_spawn), _ -> run_spawn.place
+    Error(Nil), Ok(stored) -> stored.place
+    Error(Nil), Error(Nil) ->
+      panic as "the map holds a state for a spawn that is neither in its world nor a run-only spawn"
+  }
+}
+
+/// The word a look gives a spawn's state.
+fn look_state(state: SpawnState) -> SpawnLookState {
+  case state {
+    Live(..) -> SpawnLive
+    Retiring(..) -> SpawnRetiring
+    Respawning(..) -> SpawnRespawning
+    Releasing(..) -> SpawnReleasing
+    WaitingForRestart -> SpawnWaitingForRestart
+    Failed -> SpawnFailed
   }
 }
 
