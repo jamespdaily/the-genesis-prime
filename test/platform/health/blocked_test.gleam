@@ -16,6 +16,7 @@ import gleam/erlang/process
 import gleam/option.{Some}
 import gleam/otp/actor
 import gleam/otp/static_supervisor as supervisor
+import gleam/string
 import root/ask_support
 import simplifile
 import support/event_wait
@@ -32,7 +33,10 @@ fn record_of(bytes: BitArray) -> report.Report {
   let assert Ok(text) = bit_array.to_string(bytes)
     as "the pipe's bytes are text"
   let assert Ok(_json) = report.unframe(text)
-    as "the pipe holds exactly one whole record"
+    as {
+      "the pipe holds exactly one whole record, and gave "
+      <> string.inspect(bytes)
+    }
   let assert Some(found) = report.latest(text)
     as "latest returns the record the pipe held"
   found
