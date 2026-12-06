@@ -4,6 +4,7 @@
 //// ```
 //// store.CharacterLoaded.account_currencies ─▶ from_held ─▶ AccountCurrencies ─▶ held(id)
 //// store.TurnedIn.account_currencies        ─▶ saved(held, totals) ─▶ AccountCurrencies
+//// AccountCurrencies.total ─▶ total_frame ─▶ 0x0967 (one total's new value)
 //// ```
 ////
 //// - **An account currency** is a row of the client's AccountCurrencyType table (ids 1 to 9
@@ -14,6 +15,9 @@
 ////   login of the account saved in between is part of the answer and the snapshot takes it.
 ////   The client's AccountCurrencyType table has no cap column, so no cap is applied.
 
+import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/dict.{type Dict}
 import gleam/list
@@ -56,5 +60,27 @@ pub fn saved(
     amounts: list.fold(totals, account_currencies.amounts, fn(amounts, total) {
       dict.insert(amounts, total.account_currency_type_id, total.amount)
     }),
+  )
+}
+
+/// The 0x0967 that tells the client an account currency's new total. The client stores the
+/// total and, for a greater one, raises its own loot event for the gain, so no 0xDD goes with
+/// it (`opcode.0x967`, `opcode.0xdd.account_currency`). Both bonus words are 0: no Signature or
+/// essence part is modelled, and the client reads 0 in both as none.
+pub fn total_frame(
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> Frame {
+  Frame(
+    message_id: account_currency_set.message_id,
+    body: bit_stream.must(
+      AccountCurrencySet(
+        account_currency_type_id:,
+        total:,
+        signature_bonus: 0,
+        field_4: 0,
+      ),
+      account_currency_set.encode,
+    ),
   )
 }

@@ -238,14 +238,6 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
     )
     == 3
     as "a turn-in with no account change leaves the totals as they were"
-  let effects = fn(answered: quest_turn_in.Answered) {
-    let assert quest_turn_in.Saved(rewards:, then:, ..) = answered
-      as "the store's answer is saved"
-    #(rewards, then)
-  }
-  assert effects(saved([], [#(15, 100), #(16, 100), #(17, 100)]))
-    == effects(saved([], [#(15, 999), #(16, 1), #(17, 5)]))
-    as "no frame carries an account total: the client is not told"
 }
 
 /// The frames the store's answer `TurnedIn` to the scene's turn-in sends after the items, when

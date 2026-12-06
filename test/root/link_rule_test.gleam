@@ -707,13 +707,13 @@ pub fn the_select_answer_rows_test() -> Nil {
     #(
       "a list with the list asked for",
       in_select(waiting_on_list),
-      store.ForSelect(Listed(characters: [])),
+      store.ForSelect(Listed(characters: [], account_currencies: [])),
       listed(waiting_on_list),
     ),
     #(
       "a list with select not waiting",
       selecting(),
-      store.ForSelect(Listed(characters: [])),
+      store.ForSelect(Listed(characters: [], account_currencies: [])),
       listed(character_select.new()),
     ),
     #(
@@ -2039,7 +2039,9 @@ fn sent_for(out: Out) -> List(Mailed) {
       mail(
         from: ByAnswer,
         name: "the list",
-        input: AskAnswered(step.Answer(FromStore(store.ForSelect(Listed([]))))),
+        input: AskAnswered(
+          step.Answer(FromStore(store.ForSelect(Listed([], [])))),
+        ),
       ),
     ]
     Do(..)

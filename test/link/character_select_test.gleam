@@ -247,7 +247,10 @@ pub fn a_list_is_0x0036_with_the_accounts_highest_level_and_then_0x0117_test() -
         stored(id: 2, name: "Ef Gh", level: 50),
       ],
       character_slots: 2,
-      account_currencies: [held_total(6, 2), held_total(15, 300)],
+      account_currencies: [
+        store.HeldAccountCurrency(account_currency_type_id: 6, amount: 2),
+        store.HeldAccountCurrency(account_currency_type_id: 15, amount: 300),
+      ],
     )
   let assert [
     Frame(message_id: 0x097F, ..),
@@ -261,19 +264,12 @@ pub fn a_list_is_0x0036_with_the_accounts_highest_level_and_then_0x0117_test() -
     as "opcode.0x36: the highest level is still 50"
 }
 
-/// The account's total of one account currency, as the store's list answer holds it.
-fn held_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
-  store.HeldAccountCurrency(account_currency_type_id: id, amount:)
-}
-
 /// The totals the 0x0966 in the effects carries, in its order.
 fn account_totals_of(
   effects: List(character_select.Effect),
 ) -> List(AccountCurrencyTotal) {
-  let assert Ok(Frame(body:, ..)) =
-    list.find(sent(effects), fn(frame) { frame.message_id == 0x0966 })
-    as "the effects send 0x0966"
-  let assert Ok(message) = account_currency_list.decode(body)
+  let assert Ok(message) =
+    account_currency_list.decode(body_of(effects, message_id: 0x0966))
     as "0x0966 decodes"
   message.entries
 }
@@ -281,7 +277,13 @@ fn account_totals_of(
 pub fn a_list_reply_sends_0x966_with_each_account_total_before_the_character_list_test() -> Nil {
   use <- owned_test.run(60_000)
   // The store answers the rows in any order; the frame lists them in ascending id.
-  let held = [held_total(15, 5_000_000_000), held_total(6, 2)]
+  let held = [
+    store.HeldAccountCurrency(
+      account_currency_type_id: 15,
+      amount: 5_000_000_000,
+    ),
+    store.HeldAccountCurrency(account_currency_type_id: 6, amount: 2),
+  ]
   let characters = [stored(id: 1, name: "Ab Cd", level: 4)]
   let ids = fn(effects) {
     list.map(sent(effects), fn(frame) { frame.message_id })
@@ -866,12 +868,22 @@ pub fn after_a_refused_play_the_character_it_named_is_selected_by_the_clients_ru
     == [0]
 }
 
+/// The body of the message with this id that the effects send.
+fn body_of(
+  effects: List(character_select.Effect),
+  message_id message_id: Int,
+) -> BitArray {
+  let assert Ok(Frame(body:, ..)) =
+    list.find(sent(effects), fn(frame) { frame.message_id == message_id })
+    as "the effects send the message"
+  body
+}
+
 /// The entries of the 0x0117 in the effects.
 fn entries(effects: List(character_select.Effect)) -> List(CharacterListEntry) {
-  let assert Ok(Frame(body:, ..)) =
-    list.find(sent(effects), fn(frame) { frame.message_id == 0x0117 })
-    as "the effects send 0x0117"
-  let assert Ok(list) = character_list.decode(body) as "0x0117 decodes"
+  let assert Ok(list) =
+    character_list.decode(body_of(effects, message_id: 0x0117))
+    as "0x0117 decodes"
   list.characters
 }
 
@@ -881,10 +893,9 @@ fn entries(effects: List(character_select.Effect)) -> List(CharacterListEntry) {
 fn entitlements_of(
   effects: List(character_select.Effect),
 ) -> List(HeldEntitlement) {
-  let assert Ok(Frame(body:, ..)) =
-    list.find(sent(effects), fn(frame) { frame.message_id == 0x0968 })
-    as "the effects send 0x0968"
-  let assert Ok(message) = account_entitlements.decode(body) as "0x0968 decodes"
+  let assert Ok(message) =
+    account_entitlements.decode(body_of(effects, message_id: 0x0968))
+    as "0x0968 decodes"
   message.entitlements
 }
 
