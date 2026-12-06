@@ -15,6 +15,7 @@ import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/creature/creature_set
 import gleam/dict
 import gleam/option.{None}
 import gleam/set
@@ -70,6 +71,7 @@ pub fn game_settings() -> connection_state.Settings {
     zone_welcomes: zone_welcome_support.none(),
     vendors: vendor.none(),
     drops: creature_drop.none(),
+    creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),
