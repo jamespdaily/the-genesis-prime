@@ -25,7 +25,9 @@
 ////   the node's end, after those frames; a spell that finishes at its go writes the 0x7fe
 ////   before the count (`cast_shortcut_test`).
 
+import genesis_prime/character/quest/objective
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
@@ -44,6 +46,7 @@ import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
+import gleam/set
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/message_support
@@ -60,14 +63,33 @@ const spell = 40_471
 
 /// A shortcut message of the client's reader for the quest's objective.
 fn shortcut_frame(add add: Int) -> #(Int, BitArray) {
+  button_of(spell4_id: spell, objective_id: objective, add:)
+}
+
+/// A shortcut message of the client's reader: this spell, kind 2 and this objective.
+fn button_of(
+  spell4_id spell4_id: Int,
+  objective_id objective_id: Int,
+  add add: Int,
+) -> #(Int, BitArray) {
   #(
     0x0176,
-    message_support.packed([#(18, spell), #(3, 2), #(32, objective), #(1, add)]),
+    message_support.packed([
+      #(18, spell4_id),
+      #(3, 2),
+      #(32, objective_id),
+      #(1, add),
+    ]),
   )
 }
 
 /// A 0x35c of the client's reader with objective id 0.
 fn state_frame(state state: Int) -> #(Int, BitArray) {
+  state_of(quest:, state:)
+}
+
+/// A 0x35c of the client's reader for this quest with objective id 0.
+fn state_of(quest quest: Int, state state: Int) -> #(Int, BitArray) {
   #(0x035C, message_support.packed([#(15, quest), #(32, state), #(32, 0)]))
 }
 
@@ -102,11 +124,11 @@ fn press(client_cast_id client_cast_id: Int) -> BitArray {
 }
 
 /// The dialog's accept of the quest: location 300 and bag index -1 (`opcode.0x35b`).
-fn accept() -> BitArray {
+fn accept(quest_id quest_id: Int) -> BitArray {
   let assert Ok(body) =
     quest_accept.encode(QuestAccept(
       item: ItemPlace(location: 300, bag_index: 4_294_967_295),
-      quest_id: quest,
+      quest_id:,
     ))
     as "the dialog's accept fits the message"
   connection_support.world_message(message_id: quest_accept.message_id, body:)
@@ -130,7 +152,7 @@ pub fn accepting_a_cast_objective_quest_sends_its_button_after_the_state_test() 
         quest_support.known(quest, 5),
       ],
     )
-  let #(_, taken) = connection_support.read(state, accept())
+  let #(_, taken) = connection_support.read(state, accept(quest_id: quest))
   assert quest_frames(frames: connection_support.written(taken:))
     == [state_frame(state: 1), shortcut_frame(add: 1)]
     as "opcode.0x35c 1 for the accept, then opcode.0x176 {40471, kind 2, objective 13884, add}: the button comes after the quest's state"
@@ -242,6 +264,14 @@ fn seeing(
     connection_support.entered_with_quests(quests: [
       quest_support.accepted(quest_id: quest, progress: [0]),
     ])
+  shown(state:, events:)
+}
+
+/// The connection after it is shown these units.
+fn shown(
+  state state: game_connection.State,
+  events events: List(Event(ConnectionEvent(Message, Answer))),
+) -> game_connection.State {
   list.fold(events, state, fn(state, event) {
     connection_support.feed(state:, event:).0
   })
@@ -255,6 +285,24 @@ fn pressed_and_run(
   press press: BitArray,
   until_ms until_ms: Int,
 ) -> #(game_connection.State, List(#(Int, BitArray))) {
+  pressed_and_kept(state:, ms:, press:, until_ms:, keeping: [
+    0x07FD,
+    0x07F4,
+    0x07FE,
+    0x07FC,
+    0x0361,
+    0x035C,
+  ])
+}
+
+/// `pressed_and_run` keeping the frames of these message ids.
+fn pressed_and_kept(
+  state state: game_connection.State,
+  ms ms: Int,
+  press press: BitArray,
+  until_ms until_ms: Int,
+  keeping keeping: List(Int),
+) -> #(game_connection.State, List(#(Int, BitArray))) {
   let #(state, started) =
     connection_support.at(state:, ms:, event: OwnEvent(step.Read(press)))
   let #(state, steps) =
@@ -267,9 +315,7 @@ fn pressed_and_run(
   let frames =
     list.flat_map(steps, fn(taken) { connection_support.written(taken:) })
     |> list.map(fn(frame) { #(frame.message_id, frame.body) })
-    |> list.filter(fn(pair) {
-      list.contains([0x07FD, 0x07F4, 0x07FE, 0x07FC, 0x0361, 0x035C], pair.0)
-    })
+    |> list.filter(fn(pair) { list.contains(keeping, pair.0) })
   #(state, frames)
 }
 
@@ -821,4 +867,147 @@ pub fn a_delayed_row_does_not_count_the_cast_the_go_counted_test() -> Nil {
         as why
     },
   )
+}
+
+/// Quest 5041's only objective, 7367: type 5, count 5, flags 4, reward pane TargetGroup 2049
+/// (Creature2 19895, 19897, 19894, 20781, 61852, 61854, 61855). Its tool is Spell4 28447
+/// (castTime 1500, spellCoolDown 0, targetMaxRange 20.0; Spell4Base 14929 has the cast group
+/// 2049). The quest names preq_level 20 and the Exile (`questPlayerFactionEnum` 0, Faction2
+/// 167), and has no giver in the tests' world; its flags 0x40C hold the communicator bit.
+const tool_quest = 5041
+
+const tool_objective = 7367
+
+const tool_spell = 28_447
+
+/// The press of the tool at this unit, run to the end of its cast: the frames about the quest,
+/// the button and the refusals.
+fn pressed_tool(
+  state state: game_connection.State,
+  ms ms: Int,
+  unit_id unit_id: Int,
+  client_cast_id client_cast_id: Int,
+) -> #(game_connection.State, List(#(Int, BitArray))) {
+  pressed_and_kept(
+    state:,
+    ms:,
+    press: press_at(spell4_id: tool_spell, unit_id:, client_cast_id:),
+    until_ms: ms + 4999,
+    keeping: [0x07FC, 0x0361, 0x035C, 0x0176],
+  )
+}
+
+pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progress_on_a_running_connection_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      script_rows: objective.ScriptRows(
+        ..objective.no_rows(),
+        tools: set.from_list([tool_objective]),
+      ),
+    )
+  let #(state, _) =
+    connection_support.entered_as_with_quests_in(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 20,
+        faction_id: 167,
+      ),
+      quests: [quest_support.known(tool_quest, 5)],
+    )
+  let #(state, taken) =
+    connection_support.read(state, accept(quest_id: tool_quest))
+  assert quest_frames(frames: connection_support.written(taken:))
+    == [
+      state_of(quest: tool_quest, state: 1),
+      button_of(spell4_id: tool_spell, objective_id: tool_objective, add: 1),
+    ]
+    as "opcode.0x35c 1 for the accept, then opcode.0x176 {28447, kind 2, objective 7367, add}: a type 5 row of the tool table is given its button after the quest's state"
+  // Creature2 19895 (display group 26052, display 23465) is in the pane; Creature2 41604
+  // (display 25705, outfit 9152) is not.
+  let state =
+    shown(state:, events: [
+      appears_at_ten(
+        unit_id: 40,
+        creature_id: 19_895,
+        display_info_id: 23_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+      appears_at_ten(
+        unit_id: 41,
+        creature_id: 19_895,
+        display_info_id: 23_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+      appears_at_ten(
+        unit_id: 42,
+        creature_id: 19_895,
+        display_info_id: 23_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+      appears_at_ten(
+        unit_id: 43,
+        creature_id: 19_895,
+        display_info_id: 23_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+      appears_at_ten(
+        unit_id: 44,
+        creature_id: 19_895,
+        display_info_id: 23_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+      appears_at_ten(
+        unit_id: 45,
+        creature_id: 41_604,
+        display_info_id: 25_705,
+        outfit_info_id: 9152,
+        hit_radius: 1.0,
+      ),
+    ])
+  let #(state, outside) =
+    pressed_tool(state:, ms: 0, unit_id: 45, client_cast_id: 6)
+  let assert [#(0x07FC, refusal)] = outside
+    as "opcode.0x7fc alone: a press at a unit outside the cast group is refused and counts nothing"
+  let assert Ok(refused) = spell_cast_refused.decode(refusal)
+  assert refused.client_cast_id == 6
+    && refused.spell4_id == tool_spell
+    && cast_result.to_value(refused.result) == 89
+    as "opcode.0x7fc {6, 28447, 89}: Creature2 41604 is not in the cast group 2049 (cast result 89, 0x1403b44b0)"
+  let #(state, first) =
+    pressed_tool(state:, ms: 5000, unit_id: 40, client_cast_id: 7)
+  assert first == [progress_of(quest: tool_quest, progress: 1)]
+    as "opcode.0x361 {5041, 0, 1}: the first unit of the pane counts one of the 5"
+  let #(state, again) =
+    pressed_tool(state:, ms: 10_000, unit_id: 40, client_cast_id: 8)
+  assert again == []
+    as "the same unit counts once: its second press writes no frame about the quest"
+  let #(state, second) =
+    pressed_tool(state:, ms: 15_000, unit_id: 41, client_cast_id: 9)
+  assert second == [progress_of(quest: tool_quest, progress: 2)]
+    as "opcode.0x361 {5041, 0, 2}: a second unit counts again"
+  let #(state, third) =
+    pressed_tool(state:, ms: 20_000, unit_id: 42, client_cast_id: 10)
+  assert third == [progress_of(quest: tool_quest, progress: 3)]
+    as "opcode.0x361 {5041, 0, 3}"
+  let #(state, fourth) =
+    pressed_tool(state:, ms: 25_000, unit_id: 43, client_cast_id: 11)
+  assert fourth == [progress_of(quest: tool_quest, progress: 4)]
+    as "opcode.0x361 {5041, 0, 4}"
+  let #(_, last) =
+    pressed_tool(state:, ms: 30_000, unit_id: 44, client_cast_id: 12)
+  assert last
+    == [
+      progress_of(quest: tool_quest, progress: 5),
+      state_of(quest: tool_quest, state: 2),
+      button_of(spell4_id: tool_spell, objective_id: tool_objective, add: 0),
+    ]
+    as "opcode.0x361 {5041, 0, 5}, opcode.0x35c 2 for the quest's only objective done, then opcode.0x176 {28447, 2, 7367, remove}"
 }

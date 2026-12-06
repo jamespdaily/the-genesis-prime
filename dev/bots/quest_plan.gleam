@@ -411,6 +411,9 @@ pub type Reason {
   /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
   /// match could finish it, so no action of the bot does.
   HeldObjective(quest_id: Int, slot: Int)
+  /// A tool slot (a row of `tool_objective`) whose reward pane lists no creature the bot can
+  /// name a unit of, so no press can be aimed at a unit the server counts.
+  NoToolUnit(quest_id: Int, slot: Int)
   /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
   /// No terminal of the departure's group lands at the bot's Veteran landing.
@@ -462,6 +465,15 @@ pub type Action {
   /// Press the nearest unit not yet pressed of any of these creatures and wait the cast time
   /// of that unit's creature.
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
+  /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
+  /// pressed of any of these creatures, and wait the cast time.
+  UseTool(
+    quest_id: Int,
+    slot: Int,
+    spell4_id: Int,
+    creatures: List(Int),
+    cast_ms: Int,
+  )
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -652,6 +664,7 @@ fn is_departure(action action: Action) -> Bool {
     | UseUnit(..)
     | Press(..)
     | PressOneOf(..)
+    | UseTool(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -756,6 +769,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     | NoReceiverStands(quest_id:, ..) -> Some(#(quest_id, None))
     UnhandledObjective(quest_id:, slot:, ..)
     | HeldObjective(quest_id:, slot:)
+    | NoToolUnit(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
@@ -780,6 +794,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | UseTool(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
@@ -827,6 +842,12 @@ pub fn describe(reason reason: Reason) -> String {
       <> " slot "
       <> int.to_string(slot)
       <> " is a type 5 objective the server holds open: only an instance run or a match could finish it"
+    NoToolUnit(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a tool objective whose reward pane lists no creature the bot can aim the tool at"
     NoCollectSource(quest_id:, slot:, class:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -1115,6 +1136,7 @@ fn unplayable(
           | UseUnit(..)
           | Press(..)
           | PressOneOf(..)
+          | UseTool(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1307,7 +1329,8 @@ fn stands_in(
     | objective.NamedAction
     | objective.PlaceScript
     | objective.KillScript
-    | objective.ClickScript -> False
+    | objective.ClickScript
+    | objective.ToolScript -> False
   }
 }
 
@@ -1347,8 +1370,10 @@ fn scripted_action(
         [creature, ..] -> use_or_press(tables:, quest_id:, slot:, creature:)
         [] -> unhandled
       }
-    objective.NamedAction | objective.Optional | objective.NotScripted ->
-      unhandled
+    objective.ToolScript
+    | objective.NamedAction
+    | objective.Optional
+    | objective.NotScripted -> unhandled
   }
 }
 
@@ -1768,6 +1793,7 @@ fn brought(
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | UseTool(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)

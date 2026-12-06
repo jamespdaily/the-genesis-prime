@@ -11,6 +11,7 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
@@ -124,6 +125,7 @@ pub fn scripts() -> Scripts {
       rows: objective.ScriptRows(
         kills: content_support.objective_ids(table: kill_objective.table),
         clicks: content_support.objective_ids(table: click_objective.table),
+        tools: content_support.objective_ids(table: tool_objective.table),
       ),
     )
   })

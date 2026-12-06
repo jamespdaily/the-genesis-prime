@@ -10,23 +10,28 @@
 //// that built this); here a class that holds none fails, so no claim below is empty.
 
 import bots/quest_plan.{
-  AwaitUpdate, DestroyTurret, HeldObjective, Press, Slay, StandIn, Stop,
-  UnhandledObjective, UseUnit, Visit,
+  AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, Press, Slay, StandIn,
+  Stop, UnhandledObjective, UseTool, UseUnit, Visit,
 }
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{Creature2DifficultyId, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  Creature2DifficultyId, QuestObjectiveId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
-import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/objective_event.{CastTarget}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
+import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -148,6 +153,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         | DestroyTurret(..)
         | UseUnit(..)
         | Press(..)
+        | UseTool(..)
         | Stop(..) -> False
         _ -> True
       }
@@ -282,6 +288,9 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
           #(quest_id, index) != named(slot)
           || number != type_number(tables:, slot:)
           || set.contains(scripts.held, slot.objective.objective_id)
+        NoToolUnit(quest_id:, slot: index) ->
+          #(quest_id, index) != named(slot)
+          || !set.contains(scripts.rows.tools, slot.objective.objective_id)
         _ -> True
       }
     })
@@ -381,7 +390,8 @@ fn has_a_way(
           })
         Error(..) -> False
       }
-    objective.KillScript | objective.ClickScript -> listed
+    objective.KillScript | objective.ClickScript | objective.ToolScript ->
+      listed
     objective.NamedAction | objective.Optional | objective.NotScripted ->
       case slot.objective.kind {
         objective_kind.CollectVirtualItem(..) ->
@@ -394,4 +404,90 @@ fn has_a_way(
         _ -> False
       }
   }
+}
+
+pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_test() -> Nil {
+  use <- owned_test.run(900_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = quest_plan_support.sources_over(tables:)
+  let rows = sources.scripts.rows
+  assert set.size(rows.tools) == 15
+    as "the tool table the migration seeds holds the 15 rows"
+  let slots =
+    list.filter(required_slots(tables:), fn(slot) {
+      set.contains(rows.tools, slot.objective.objective_id)
+    })
+  assert list.length(slots) == 15 as "each row is a required slot of one quest"
+  let wrong =
+    list.filter_map(slots, fn(slot) {
+      let planned =
+        quest_plan.slot_action(
+          sources:,
+          quest_id: slot.quest.id,
+          slot: slot.index,
+          objective: slot.objective,
+          stored: 0,
+        )
+      let pane =
+        target_group.listed_creatures(
+          tables:,
+          group: slot.objective.reward_pane,
+        )
+      case planned {
+        UseTool(quest_id:, slot: index, spell4_id:, creatures:, cast_ms:) -> {
+          let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+            as "the tool's spell has a Spell4 row"
+          let counted =
+            list.all(creatures, fn(creature) {
+              objective.counts(
+                tables:,
+                event: objective_event.Cast(
+                  spell4_id: Spell4Id(spell4_id),
+                  target: Some(CastTarget(
+                    unit: quest_plan_support.unit_of(tables:, creature:),
+                    ref: quest_support.unit_ref(unit_id: 1),
+                  )),
+                ),
+                quest_id: slot.quest.id,
+                index: slot.index,
+                objective: slot.objective,
+                scripts: rows,
+              )
+            })
+          case
+            #(quest_id, index) == named(slot)
+            && creatures == pane
+            && creatures != []
+            && cast_ms == spell.cast_time
+            && counted
+          {
+            True -> Error(Nil)
+            False -> Ok(#(named(slot), planned))
+          }
+        }
+        _ -> Ok(#(named(slot), planned))
+      }
+    })
+  assert wrong == []
+    as {
+      "tool slots not planned as the press of the pane's creatures by the spell the server counts, in the cast time of the spell, as quest, slot and action: "
+      <> string.inspect(wrong)
+    }
+
+  // Quest 5041's objective 7367 counts 5 (a tool of Spell4 28447, castTime 1500, at the seven
+  // creatures of TargetGroup 2049): each count short of it asks one more press, never a wait.
+  let pane = [19_895, 19_897, 19_894, 20_781, 61_852, 61_854, 61_855]
+  list.each([0, 1, 2, 3, 4], fn(pressed) {
+    assert quest_plan.next(
+        sources:,
+        log: quest_plan_support.heard(
+          frames: quest_plan_support.holding(quest: 5041, credits: [
+            #(0, pressed),
+          ]),
+        ),
+      )
+      == UseTool(5041, 0, 28_447, pane, 1500)
+      as { int.to_string(pressed) <> " of 5 is asked one press more" }
+  })
 }

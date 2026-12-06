@@ -71,6 +71,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into click_objective (objective_id, source) values (1, 'server_choice')",
     ),
     Row(
+      "tool_objective",
+      "insert into tool_objective (objective_id, source) values (1, 'server_choice')",
+    ),
+    Row(
       "kill_objective",
       "insert into kill_objective (objective_id, source) values (1, 'server_choice')",
     ),

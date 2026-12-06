@@ -2209,7 +2209,11 @@ const the_shared_cast_quest = 6372
 const the_shared_cast_spell = 33_300
 
 fn buttons_of(log log: quest_log.QuestLog) -> List(#(Int, Int)) {
-  objective.buttons(log:, tables: fixture_tables.shared())
+  objective.buttons(
+    log:,
+    tables: fixture_tables.shared(),
+    scripts: objective.no_rows(),
+  )
   |> set.to_list
   |> list.map(fn(button) { #({ button.spell4_id }.value, button.objective_id) })
 }

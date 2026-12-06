@@ -128,6 +128,7 @@ pub fn button_frame(change change: ButtonChange) -> Frame {
 pub fn buttons(
   log log: QuestLog,
   tables tables: table_store.Tables,
+  scripts _scripts: ScriptRows,
 ) -> Set(Button) {
   list.flat_map(
     quest_view.active_ids(view: quest_log.view(log: log)),
@@ -1037,12 +1038,15 @@ pub type ScriptRows {
     /// The objectives done by activating a creature of their reward pane with its own
     /// activate spell (genesis_prime/character/quest/click_objective).
     clicks: Set(Int),
+    /// The objectives done by pressing the button of the spell linked to them at the units
+    /// of their reward pane (genesis_prime/character/quest/tool_objective).
+    tools: Set(Int),
   )
 }
 
 /// The rows of no table: every type 5 objective that no creature links is a stand-in.
 pub fn no_rows() -> ScriptRows {
-  ScriptRows(kills: set.new(), clicks: set.new())
+  ScriptRows(kills: set.new(), clicks: set.new(), tools: set.new())
 }
 
 /// How the rules treat an objective of a quest, decided in one place so no objective falls
@@ -1067,6 +1071,9 @@ pub type Script {
   /// Visible, required, marked and listed in the click table: done by activating a creature
   /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
   ClickScript
+  /// Visible, required, marked and listed in the tool table: done by pressing the button
+  /// of its linked spell at units of its reward pane (`counts`).
+  ToolScript
   /// Visible, required and marked, and none of the above: done when it is open, whatever
   /// else the quest holds.
   StandInOnAccept
@@ -1208,7 +1215,8 @@ fn stand_in_scripts(
           | NamedAction
           | PlaceScript
           | KillScript
-          | ClickScript -> Error(Nil)
+          | ClickScript
+          | ToolScript -> Error(Nil)
         }
       }),
     )

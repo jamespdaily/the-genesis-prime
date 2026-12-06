@@ -8,6 +8,7 @@
 import bots/bot_frames
 import bots/game_client.{type Game}
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
@@ -157,6 +158,37 @@ pub fn activate(
     cast_activate.encode(CastActivate(client_cast_id:, target_unit_id: unit_id))
     as "0x97 encodes"
   acted(game:, have:, read:, message_id: cast_activate.message_id, body:)
+}
+
+/// The body of the client's press of a tool's shortcut (0x9d): its own id for the cast, the
+/// Spell4 id the shortcut holds, the target unit and the unit's position.
+pub fn tool_press_body(
+  client_cast_id _client_cast_id: Int,
+  spell4_id _spell4_id: Int,
+  unit_id _unit_id: Int,
+  at _at: #(Float, Float, Float),
+) -> BitArray {
+  <<>>
+}
+
+/// Presses the button of a tool's shortcut at the unit (`tool_press_body`): the answer holds
+/// the cast's confirmation, and the go follows when the cast time has passed (`went`).
+pub fn press_tool(
+  game game: Game,
+  have have: BitArray,
+  read read: Reading,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  unit_id unit_id: Int,
+  at at: #(Float, Float, Float),
+) -> #(Answer, BitArray) {
+  acted(
+    game:,
+    have:,
+    read:,
+    message_id: cast_objective_ability.message_id,
+    body: tool_press_body(client_cast_id:, spell4_id:, unit_id:, at:),
+  )
 }
 
 /// Uses the unit by the client's own use of a unit whose creature has no activate

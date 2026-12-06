@@ -1563,7 +1563,7 @@ fn quest_log_sent(
         }
         None -> #(told, [])
       }
-      let buttons = objective.buttons(log: told, tables:)
+      let buttons = objective.buttons(log: told, tables:, scripts:)
       #(told, buttons, objective.server_completions(log: told, tables:), [
         Send(frame:),
         ..list.append(
@@ -1576,7 +1576,7 @@ fn quest_log_sent(
       ])
     }
     InWorldEntry(completing:, ..) -> {
-      let buttons = objective.buttons(log: quests, tables:)
+      let buttons = objective.buttons(log: quests, tables:, scripts:)
       #(
         quests,
         buttons,

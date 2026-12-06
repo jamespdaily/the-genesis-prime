@@ -70,6 +70,12 @@
 ////   and 27101), each placed at its marker; the table's other candidate, objective 13760's
 ////   Creature2 36601 of faction 219, is Friendly to both player factions with no quest or
 ////   link, so the selection leaves it out and the objective stays on the stand-in.
+//// - The tool table's rows (`tool_objective`): the stored spawn rows are Jim's world database,
+////   a retail record. A row is pressed at a unit of the creatures in both the linked spell's
+////   cast group and the objective's reward pane (`0x140550c50` counts a pane unit; the press is
+////   refused 89 outside the cast group), each unit a different one, so the world of the
+////   objective's marker must hold at least as many such rows as its count, and a giver of its
+////   quest (Creature2 `questIdGive`).
 //// The test needs the client's tables and the world database (`GENESIS_WORLD_DATA`),
 //// so it is skipped where either is missing (a fork's CI run without the client's
 //// data); it imports the whole file into a database of its own.
@@ -82,12 +88,16 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, WorldId, WorldZoneId,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4BaseId, Spell4Id, WorldId,
+  WorldZoneId,
 }
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/combatant
@@ -102,6 +112,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -121,6 +132,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/owned_key
+import support/quest_support
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -692,4 +704,123 @@ pub fn every_bind_place_names_a_world_row_test() -> Nil {
     |> list.map(fn(entry) { entry.0 })
   assert without_zone == []
     as "and its zone is a row of the client's WorldZone table"
+}
+
+/// The tool table's rows with what each needs of the world: its quest, the spell it is linked
+/// to and the number of stored spawn rows of the creatures in both the spell's cast group and
+/// the objective's pane (the pane alone where the cast group is 0), in the world of the
+/// objective's marker, that the rows of the issue's table name (`table_rows -- QuestObjective
+/// <id>`, `Spell4 <spell>`, `Spell4Base`, `TargetGroup`, `WorldLocation2`).
+fn tool_units() -> List(#(Int, Int, Int, Int)) {
+  [
+    #(7367, 5041, 28_447, 82),
+    #(7224, 5056, 28_353, 108),
+    #(7225, 5056, 28_315, 26),
+    #(7854, 5367, 29_633, 23),
+    #(7961, 5395, 29_724, 51),
+    #(9690, 6332, 32_748, 9),
+    #(7722, 5257, 29_062, 1),
+    #(8366, 5594, 31_056, 1),
+    #(8855, 5881, 31_721, 17),
+    #(8965, 5881, 31_721, 27),
+    #(8966, 5881, 31_721, 23),
+    #(8920, 5924, 31_756, 10),
+    #(10_277, 6616, 34_275, 25),
+    #(13_777, 7411, 39_937, 8),
+    #(13_904, 5489, 40_527, 88),
+  ]
+}
+
+pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let tables = client_tables.shared()
+  let rows = content_support.stored_spawns(database:)
+  let table = content_support.objective_ids(table: tool_objective.table)
+  assert list.sort(set.to_list(table), int.compare)
+    == list.sort(list.map(tool_units(), fn(row) { row.0 }), int.compare)
+    as "the tool table holds the 15 rows the units are counted for"
+  list.each(tool_units(), fn(expected) {
+    let #(objective_id, quest_id, spell4_id, units) = expected
+    let name = int.to_string(objective_id)
+    let assert Ok(objective) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as { name <> " is a row of the client's table" }
+    let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+      as { name <> "'s spell has a Spell4 row" }
+    let assert Ok(base) =
+      spell4_base.get(
+        tables:,
+        id: Spell4BaseId(spell.spell4_base_id_base_spell),
+      )
+      as { name <> "'s spell has a Spell4Base row" }
+    let cast_group = base.target_group_id_cast_group
+    let pane = objective.target_group_id_reward_pane
+    let in_group = fn(group, creature_id) {
+      target_group.contains(
+        tables:,
+        group:,
+        unit: quest_support.unit_of(creature: creature_id),
+      )
+    }
+    let pressable = fn(creature_id) {
+      in_group(pane, creature_id)
+      && { cast_group == 0 || in_group(cast_group, creature_id) }
+    }
+    let worlds =
+      place_objective.markers(tables:, objective:)
+      |> list.map(fn(marker) { marker.world_id })
+      |> list.unique
+    assert list.length(worlds) == 1
+      as { name <> "'s markers are all in one world" }
+    let assert [world_id] = worlds
+    let stands =
+      list.filter(rows, fn(row) {
+        row.world_id == world_id && pressable(row.creature_id)
+      })
+    assert list.length(stands) >= objective.count
+      as {
+        name
+        <> ": "
+        <> int.to_string(list.length(stands))
+        <> " stored units in world "
+        <> int.to_string(world_id)
+        <> " for a count of "
+        <> int.to_string(objective.count)
+      }
+    assert list.length(stands) >= units
+      as {
+        name
+        <> ": the issue's table expects at least "
+        <> int.to_string(units)
+        <> " units in world "
+        <> int.to_string(world_id)
+      }
+    let givers =
+      list.filter(creature2.all(tables), fn(creature) {
+        list.contains(creature_quest.given_quest_ids(creature), quest_id)
+      })
+      |> list.map(fn(creature) { creature.id })
+    assert list.any(rows, fn(row) {
+      row.world_id == world_id && list.contains(givers, row.creature_id)
+    })
+      as {
+        name
+        <> ": a giver of quest "
+        <> int.to_string(quest_id)
+        <> " has a stored spawn in world "
+        <> int.to_string(world_id)
+      }
+  })
 }

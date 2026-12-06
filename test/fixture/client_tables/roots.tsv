@@ -490,7 +490,7 @@ Quest2	3244	quest whose one objective 4242 is a type 5 objective	cast_activate_u
 Creature2	53445	a creature with both link columns: questAnim 9110 index 5 and prerequisiteIdAnimState 29873, a type 36 condition on quest 9110's objective 5	cast_activate_test
 Quest2	9110	quest whose objective 5 (18164, type 5, flags 3) is the questAnim link of Creature2 53445 and the one Prerequisite 29873 reads	cast_activate_test
 Creature2	19277	a creature whose prerequisiteIdAnimState 7341 reaches the type 5 objective 15980 of quest 4975 only through the nested Prerequisite 7340	objective_test
-Quest2	4975	quest whose objective 0 (15980) is type 5 with count 3, named by Prerequisite 7340	objective_test
+Quest2	4975	quest whose objective 0 (15980) is type 5 with count 3, named by Prerequisite 7340	tool_link_test, objective_test, tool_objective_test
 Quest2	7540	quest whose two objectives are type 24, naming quests 6305 and 6306	objective_test
 Quest2	6305	quest named by a type 24 objective	objective_test
 Quest2	6306	quest named by a type 24 objective	objective_test
@@ -523,7 +523,7 @@ Quest2	9161	quest whose objective 18165 is a type 11 cast of Spell4 70503, castM
 Quest2	6674	quest whose objective 10349 is a type 11 cast of Spell4 34448 with a caster cast prerequisite	cast_shortcut_test
 Quest2	4832	quest whose objective 6761 is a type 11 cast of Spell4 30173, a targeted spell	cast_shortcut_test
 Spell4	40471	cast objective spell of quest 7618	objective_test, game_connection_objective_cast_test
-Spell4	25306	cast objective spell of quest 3915, self-aimed, cast time 2000	cast_shortcut_test, objective_test
+Spell4	25306	cast objective spell of quest 3915, self-aimed, cast time 2000	cast_shortcut_test, objective_test, tool_link_test
 Spell4	25287	cast objective spell of quest 3955	objective_test
 Spell4	33300	cast objective spell of quest 6372	objective_test
 Spell4	70503	cast objective spell of castMethod 5 (quest 9161)	cast_shortcut_test
@@ -693,7 +693,7 @@ Spell4	30485	cast objective spell of row 1913, targeted, no cast group, range 0 
 Spell4	36050	cast objective spell of row 12624, range 5 to 15, Spell4Conditions 15	cast_shortcut_test
 Spell4	38090	cast objective spell of row 13003, Spell4Conditions 16, cast group 4075	cast_shortcut_test
 Spell4	36212	cast objective spell of row 12612, Spell4Conditions 17, cast group 3829	cast_shortcut_test
-Spell4	27684	cast objective spell of row 7082, valid targets 10	cast_shortcut_test
+Spell4	27684	cast objective spell of row 7082, valid targets 10	tool_link_test, cast_shortcut_test, tool_objective_test
 Spell4	77268	cast objective spell of row 18770, mechanics flags 11, a TargetCast of type 15	cast_shortcut_test
 Spell4	77269	the Spell4 that Prerequisite 36053 of spell 77268 names	cast_shortcut_test
 Spell4	43164	cast objective spell of row 15363, a TargetCast of type 71	cast_shortcut_test
@@ -2478,3 +2478,10 @@ WorldLocation2	43044	marker of objective 16584 of quest 9164	content_load_test
 WorldLocation2	49376	marker of objective 18908 of quest 9875	content_load_test
 WorldLocation2	49378	marker of objective 18910 of quest 9875	content_load_test
 WorldLocation2	49377	marker of objective 18911 of quest 9875	content_load_test
+Quest2	5041	Control, Halt, Defeat: objective 7367 (flags 4, count 5, pane 2049, marker WorldLocation2 33227) is a use of tool spell 28447, whose cast group is 2049 (rule B); spell 28479 names the quest too	tool_link_test, tool_objective_test, objective_script_place_test, game_connection_objective_cast_test
+Spell4	28447	the tool spell of quest 5041: its description names the quest and its cast group 2049 is the objective pane	tool_link_test, tool_objective_test, game_connection_objective_cast_test
+Spell4	28479	the second spell whose description names quest 5041, its cast group not the pane	tool_link_test, tool_objective_test
+Quest2	5257	You Can Run: objective 7722 (index 1, flags 7, count 1, pane 7595) waits for 7721 and is a use of tool spell 29062 (rule A: cast group 12687 is not the pane)	tool_link_test, tool_objective_test
+Spell4	29062	the one spell whose description names quest 5257, its cast group 12687 not the pane 7595	tool_link_test, tool_objective_test
+Spell4	25450	the second spell naming quest 3915, whose first, 25306, is its type 11 objective spell	tool_link_test, tool_objective_test
+Creature2	19895	a creature of target group 2049, the pane and cast group of objective 7367	tool_objective_test, game_connection_objective_cast_test

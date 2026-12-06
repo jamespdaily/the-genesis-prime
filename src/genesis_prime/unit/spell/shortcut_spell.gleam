@@ -150,6 +150,37 @@ pub fn item_refusal_of(
   dict.get(shortcuts.item_refusals, spell4_id)
 }
 
+/// Why a spell is not one a press can aim at a unit.
+pub type NotAimed {
+  /// The spell is aimed at the caster, not at a unit the press names.
+  AimedAtTheCaster
+  /// The Spell4 table has no row for the spell.
+  HasNoSpell4Row
+  /// The spell's tree cannot be planned: the reason in words.
+  PlanNotBuilt(why: String)
+  /// The plan holds nothing for the spell.
+  HoldsNoPlan
+}
+
+/// A reason a spell is not aimed, in words.
+pub fn not_aimed_in_words(not_aimed not_aimed: NotAimed) -> String {
+  case not_aimed {
+    AimedAtTheCaster ->
+      "it is aimed at the caster, not at a unit the press names"
+    HasNoSpell4Row -> "it has no Spell4 row"
+    PlanNotBuilt(why:) -> "its plan is not built: " <> why
+    HoldsNoPlan -> "the shortcut plan holds no plan for it"
+  }
+}
+
+/// Whether the spell is planned as one that takes a unit the press names, or why not.
+pub fn aimed_or_why(
+  shortcuts _shortcuts: Shortcuts,
+  spell4_id _spell4_id: Int,
+) -> Result(Nil, NotAimed) {
+  Ok(Nil)
+}
+
 fn build(tables tables: table_store.Tables) -> Shortcuts {
   let sources = spell_plan.sources_of(tables:)
   let objective_ids =

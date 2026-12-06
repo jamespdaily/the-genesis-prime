@@ -75,6 +75,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import pog
 import simplifile
@@ -779,6 +780,7 @@ fn game(
       script_rows: objective.ScriptRows(
         kills: objective_set.read(key: spawns, table: kill_objective.table),
         clicks: objective_set.read(key: spawns, table: click_objective.table),
+        tools: set.new(),
       ),
     ),
     wire_recorder: None,

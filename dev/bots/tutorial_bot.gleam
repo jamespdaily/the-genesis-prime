@@ -827,6 +827,15 @@ fn name_of(action action: quest_plan.Action) -> String {
           <> creatures_named(list.map(ways, fn(way) { way.creature }))
           <> slot(at),
       )
+    quest_plan.UseTool(quest_id:, slot: at, spell4_id:, creatures:, ..) ->
+      quest(
+        quest_id,
+        "press tool "
+          <> int.to_string(spell4_id)
+          <> " at one of "
+          <> creatures_named(creatures)
+          <> slot(at),
+      )
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -877,6 +886,8 @@ fn carry_out(
     quest_plan.Press(creature:, cast_ms:, ..) ->
       press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
     quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
+    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, ..) ->
+      use_tool(bot:, spell4_id:, creatures:, cast_ms:)
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -961,6 +972,7 @@ fn judged(
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
         | quest_plan.PressOneOf(..)
+        | quest_plan.UseTool(..)
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
@@ -1667,6 +1679,17 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   let #(went, have) =
     quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
   Ok(took(bot:, frames: went.frames, have:))
+}
+
+/// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
+/// creatures (the client's 0x9d), lets the cast time pass and reads what its go counts.
+fn use_tool(
+  bot bot: Bot,
+  spell4_id _spell4_id: Int,
+  creatures _creatures: List(Int),
+  cast_ms _cast_ms: Int,
+) -> Result(Bot, Halt) {
+  Error(Blocked(bot:, reason: "the press of a tool is not carried out"))
 }
 
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and

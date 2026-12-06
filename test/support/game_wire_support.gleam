@@ -923,6 +923,7 @@ pub fn world_with_numbers(
             script_rows: objective.ScriptRows(
               kills: objective_set.read(key:, table: kill_objective.table),
               clicks: objective_set.read(key:, table: click_objective.table),
+              tools: set.new(),
             ),
           )
         False -> connection_state.Settings(..held, tables:)
