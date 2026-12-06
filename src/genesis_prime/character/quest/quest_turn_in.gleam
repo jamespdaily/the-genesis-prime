@@ -67,8 +67,12 @@
 ////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
 ////   character of the account, so the store adds the amount to the total it holds and answers
 ////   with the new total, which `answered` takes. A currency with no row is logged once and gives
-////   nothing. Reward kinds the server does not build (rotation essence, tradeskill kinds,
-////   contracts) are logged once per kind and the turn-in goes on.
+////   nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
+////   joined to the account currencies as one more change
+////   (`genesis_prime/character/quest/rotation_essence_reward`); the character's level after the
+////   quest's experience says which essences are open, and a level with none logs the reward once
+////   and gives nothing. Reward kinds the server does not build (tradeskill kinds, contracts)
+////   are logged once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
