@@ -49,6 +49,7 @@ import genesis_prime/shared/creature/creature_combat.{
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit_type.{Turret}
 import genesis_prime/shared/creature/spawn.{
@@ -2967,11 +2968,14 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
   let drawn_dead = fn(row: creature2.Creature2) {
     int.bitwise_and(row.ui_flags, 0x100) != 0
   }
+  // The quest input is off: this property is about the bit 0 and lying-body cuts, and the cut of
+  // a creature that gives or receives a quest has its own property below.
   let fights = fn(row: creature2.Creature2) {
     combatant.fights(
       kill_named:,
       has_attack_row: creature_kind.has_row(kinds:, creature2_id: row.id),
       no_strike: False,
+      gives_or_receives_quest: False,
       creature: row,
     )
   }
@@ -3000,6 +3004,47 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
     == { !drawn_dead(row) || set.contains(kill_named, row.id) }
   })
     as "no row's area pick follows its flags bit 0 or its attack row: only the lying-body rule decides it"
+}
+
+pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
+  // No creature has a kind row here (`has_attack_row` is False for every row), so only a kill
+  // objective keeps a creature that gives or receives a quest (a column questIdGiven00 to 24 or
+  // questIdReceive00 to 24 that is not 0) in combat.
+  let fights = fn(row: creature2.Creature2) {
+    combatant.fights(
+      kill_named:,
+      has_attack_row: False,
+      no_strike: False,
+      gives_or_receives_quest: creature_quest.gives_or_receives_quest(row),
+      creature: row,
+    )
+  }
+  let #(givers, others) =
+    list.partition(creature2.all(tables), fn(row) {
+      list.any(creature_quest.quest_ids(row), fn(id) { id != 0 })
+    })
+  assert givers != []
+    as "Creature2.tbl holds creatures that give or receive a quest"
+  assert list.all(givers, fn(row) {
+    fights(row) == set.contains(kill_named, row.id)
+  })
+    as "a creature that gives or receives a quest fights only when a kill objective names it"
+  assert list.all(others, fn(row) {
+    let ordinary =
+      int.bitwise_and(row.flags, 0x1) == 0
+      && int.bitwise_and(row.ui_flags, 0x100) == 0
+    !ordinary || fights(row)
+  })
+    as "a row that gives and receives no quest, has flags bit 0 clear and is not drawn dead fights: the cut widens to no other row"
 }
 
 pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without_it_only_if_a_kill_objective_names_it_test() -> Nil {
@@ -3046,10 +3091,13 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
     assert int.bitwise_and(row.flags, 0x1) != 0
       && int.bitwise_and(row.ui_flags, 0x100) == 0
       as "the creature has flags bit 0 and not uiFlags bit 8"
+    // The quest input is off: a creature that gives or receives a quest has its own cut
+    // (`every_creature2_row_that_gives_or_receives_a_quest_...`).
     combatant.fights(
       kill_named:,
       has_attack_row: creature_kind.has_row(kinds:, creature2_id: creature_id),
       no_strike: False,
+      gives_or_receives_quest: False,
       creature: row,
     )
   }
@@ -3093,6 +3141,7 @@ pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_o
       kill_named:,
       has_attack_row: True,
       no_strike: False,
+      gives_or_receives_quest: False,
       creature: row,
     )
   }
@@ -3135,6 +3184,30 @@ pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_att
   assert member.hostile_to == other.hostile_to
     && member.attackable == other.attackable
     as "a member keeps hostile_to and attackable as its faction gives them"
+}
+
+pub fn a_quest_giver_with_no_attack_row_starts_with_fights_false_and_keeps_its_factions_hostility_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Creature2 11061, Commander Durek (spawned in world 426 of the world database, started here
+  // in World 3460 like the crash site's bodies): faction 171 is level 0 to the Dominion 166
+  // (Faction2Relationship 685, Hostile) and 10 to Exile 167 (771, Friendly). He gives quest 3480
+  // and holds no attack row of his own, so he fights no one, but a click, a quest offer and the
+  // refusal codes still read his faction (the client drops a Hostile giver's quest click itself,
+  // `PickInteractionKind` `0x14047a060`).
+  let tables = character_tables.content_over(tables: character_tables.shared())
+  let assert [started] =
+    spawn_support.started_over(tables:, rows: [
+      spawn_support.creature_row_of(tables:, number: 1, creature_id: 11_061),
+    ])
+    as "the quest giver starts"
+  assert started.creature_id == Creature2Id(11_061)
+  assert started.health != 0
+  assert !started.combat.fights
+    as "no ring aggro, no approach, no strike starts a fight"
+  assert started.combat.hostile_to == Hostile(exile: False, dominion: True)
+    as "the faction's disposition is not blanked"
+  assert started.combat.attackable == Attackable(exile: False, dominion: True)
+    as "who may attack it is the faction's"
 }
 
 /// The creature's maximum shield and its shield numbers from its own properties, as its

@@ -1727,6 +1727,9 @@ fn combat_of(
         kill_named: catalog.kill_named,
         has_attack_row:,
         no_strike:,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(
+          creature,
+        ),
         creature:,
       ),
       area_pickable: combatant.area_pickable(
