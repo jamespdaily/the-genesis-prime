@@ -665,6 +665,7 @@ pub fn loaded(
         reward_tracks:,
         bind_point_id:,
         account_currencies: held_account_currencies,
+        tradeskills: _,
       )
     ->
       Ok(case character.place {
@@ -1268,6 +1269,7 @@ pub fn joined(
               quests:,
               action_sets:,
               schematics:,
+              tradeskills: [],
               bind_point_id:,
               buttons:,
               completing:,

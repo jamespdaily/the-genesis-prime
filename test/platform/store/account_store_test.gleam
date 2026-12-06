@@ -1100,6 +1100,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
         reward_tracks: [],
         bind_point_id: 0,
         account_currencies: [],
+        tradeskills: [],
       ),
     )
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
@@ -1209,6 +1210,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
         reward_tracks: [],
         bind_point_id: 0,
         account_currencies: [],
+        tradeskills: [],
       ),
     )
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"

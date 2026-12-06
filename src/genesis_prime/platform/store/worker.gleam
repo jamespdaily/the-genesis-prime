@@ -1615,6 +1615,7 @@ fn load_character(
             amount: row.amount,
           )
         }),
+        tradeskills: [],
       )
     }
     [] -> NotTheAccounts
