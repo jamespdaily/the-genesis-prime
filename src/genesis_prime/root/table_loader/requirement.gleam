@@ -5,6 +5,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
@@ -44,6 +45,8 @@ import gleam/list
 ///   (genesis_prime/character/quest/collect_source).
 /// - The BindPoint row of each Creature2 row whose bindPointId is not 0
 ///   (genesis_prime/shared/creature/bind_creature).
+/// - The AccountCurrencyType row of each RewardRotationEssence row, the currency a rotation
+///   essence reward adds to (genesis_prime/character/quest/rotation_essence_reward).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 pub fn all() -> List(store.Requirement) {
@@ -62,5 +65,6 @@ pub fn all() -> List(store.Requirement) {
     quest_turn_in.requirements(),
     collect_source.requirements(),
     bind_creature.requirements(),
+    rotation_essence_reward.requirements(),
   ])
 }

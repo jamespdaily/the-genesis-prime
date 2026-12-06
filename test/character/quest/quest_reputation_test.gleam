@@ -355,7 +355,7 @@ pub fn turn_in_still_logs_the_other_left_out_reward_types_test() -> Nil {
       "a reward of a currency but credits",
     ),
     #(
-      "type 10, rotation essence",
+      "type 10 with object 0 for the scene's level 1 character, below the level 50 every RewardRotationEssence row needs",
       with_row(10, 0, 24),
       "a rotation essence reward",
     ),

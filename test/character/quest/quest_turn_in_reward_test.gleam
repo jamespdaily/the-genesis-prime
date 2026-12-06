@@ -222,7 +222,7 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       [Reward(type_number: 10, object_id: 1, amount: 1, flags: 0)],
       "rotation essence reward",
       "a rotation essence reward",
-      "type 10 is rotation essence",
+      "type 10 for a level 1 character, below the level 50 every RewardRotationEssence row needs, is still left out",
     ),
     #(
       [Reward(type_number: 4, object_id: 1, amount: 1, flags: 1)],
