@@ -15,6 +15,7 @@
 import gleam/dict
 import gleam/list
 import gleam/string
+import support/content_support
 import support/database_support
 import tools/owned_test
 
@@ -63,24 +64,12 @@ fn insert_with(changes: List(#(String, String))) -> String {
   <> ")"
 }
 
-/// The text Postgres refused the statement with, or fails the test when it ran.
-fn refused(statement statement: String) -> String {
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Error(database_support.CommandFailed(output:)) =
-    database_support.psql(
-      with: database_support.settings(),
-      database:,
-      arguments: ["-c", statement],
-    )
-    as { "the statement was refused: " <> statement }
-  output
-}
-
 fn assert_refused_by(
   statement statement: String,
   constraint constraint: String,
 ) -> Nil {
-  let output = refused(statement:)
+  let database = database_support.new_database(on: database_support.shared())
+  let output = content_support.refused(database:, statement:)
   assert string.contains(output, "\"" <> constraint <> "\"")
     as {
       "the constraint "

@@ -21,7 +21,7 @@ import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/platform/store/store.{NewStack, Placed}
+import genesis_prime/platform/store/store.{HeldTradeskill, NewStack, Placed}
 import gleam/list
 import gleam/option
 import gleam/set
@@ -122,6 +122,135 @@ pub fn a_fixed_tradeskill_experience_reward_declines_the_turn_in_and_a_new_trade
       "quest 10520 has a tradeskill reward the server does not give; the turn-in goes on without it",
     ]
     as "a fixed type 5 row does not refuse the turn-in; it is left out with the tradeskill line"
+}
+
+/// How a turn-in with a fixed tradeskill experience row ends, as the player meets it.
+type Ending {
+  /// Declined with the one warning of the refused tradeskill reward.
+  Declined
+  /// The store is asked, with the credits the turn-in pays and the lines it logs for the
+  /// rewards it leaves out.
+  Goes(credits: Int, left_out: List(String))
+}
+
+/// How a turn-in or a server completion ended: the one warning of a refusal must be the
+/// tradeskill's, and the lines of a turn-in that goes on are all its warnings.
+fn ending_of(taken taken: quest_turn_in.Taken) -> Ending {
+  let texts = fn(effects) {
+    list.map(effects, fn(effect) {
+      let assert Log(level: LogWarning, text:) = effect
+        as "each line is a warning the first time"
+      text
+    })
+  }
+  case taken {
+    quest_turn_in.Refused(effects:, ..) -> {
+      let assert [text] = texts(effects)
+        as "a refusal is one warning and nothing sent"
+      assert string.contains(text, "fixed tradeskill experience reward")
+        as "the refusal names the reward"
+      Declined
+    }
+    quest_turn_in.Asks(turn_in:, effects:, ..) ->
+      Goes(
+        credits: turn_in.credits_after - turn_in.credits_held,
+        left_out: texts(effects),
+      )
+  }
+}
+
+pub fn a_fixed_tradeskill_experience_row_declines_the_turn_in_unless_its_tradeskill_is_held_active_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x140557000` refuses a fixed type 4 row when the character's list holds no active entry of
+  // the tradeskill the row's TradeskillTier row names: tier 1 names tradeskill 1 (the committed
+  // rows). The client tests no choice row (`Quest2Reward.quest2RewardTypeId.4`), and goes on
+  // when the tier row is missing. The server completes a quest no creature receives itself,
+  // since the client never sends 0x35D for it, so its check mirrors the client's.
+  let tier_1 = Reward(type_number: 4, object_id: 1, amount: 1, flags: 0)
+  let left_out = [
+    "quest 10520 has a tradeskill reward the server does not give; the turn-in goes on without it",
+  ]
+  let held = fn(tradeskill_id, active) {
+    [HeldTradeskill(tradeskill_id:, experience: 0, active:)]
+  }
+  let taking = fn(rewards, book) {
+    use tables <- with_rewards(rewards)
+    ending_of(taken: support.taken(
+      scene: support.Scene(..scene_for(rewards:), tradeskills: book),
+      tables:,
+    ))
+  }
+  list.each(
+    [
+      #(
+        [tier_1],
+        [],
+        Declined,
+        "a character with no tradeskill is refused, as the rule has always refused it",
+      ),
+      #(
+        [tier_1],
+        held(1, True),
+        Goes(credits: 0, left_out:),
+        "an active entry of the tier row's tradeskill lets the turn-in go on, the tradeskill reward left out",
+      ),
+      #(
+        [tier_1],
+        held(1, False),
+        Declined,
+        "an entry that is not active does not count",
+      ),
+      #(
+        [tier_1],
+        held(12, True),
+        Declined,
+        "an active entry of another tradeskill does not count",
+      ),
+      #(
+        [tier_1, Reward(type_number: 3, object_id: 1, amount: 50, flags: 0)],
+        held(1, True),
+        Goes(credits: 50, left_out:),
+        "the credits are given and the tradeskill line is the only warning",
+      ),
+      #(
+        [Reward(..tier_1, flags: 1)],
+        [],
+        Goes(credits: 0, left_out:),
+        "a choice row of type 4 is never refused: the client tests no choice row",
+      ),
+      // No client row of type 4 names a tier id with no TradeskillTier row, so the row is made
+      // here: the client's check starts at the tier row and goes on when it is missing.
+      #(
+        [Reward(..tier_1, object_id: 9999)],
+        [],
+        Goes(credits: 0, left_out:),
+        "a tier id with no row is not refused",
+      ),
+    ],
+    fn(row) {
+      let #(rewards, book, expected, why) = row
+      assert taking(rewards, book) == expected as why
+    },
+  )
+  // Quest 5084 (flags 0x8008, no creature receives it; Quest2Reward 2471 is its fixed type 4
+  // row of tier 1, and difficulty 6 pays no credits and no experience) is one the server
+  // completes.
+  let completing = fn(book) {
+    use tables <- support.with_changes(changes: [])
+    ending_of(taken: support.server_taken(
+      scene: support.Scene(..support.scene(quest_id: 5084), tradeskills: book),
+      tables:,
+    ))
+  }
+  assert completing([]) == Declined
+    as "the server's completion with no tradeskill is refused, the quest stays Achieved"
+  assert completing(held(1, True))
+    == Goes(credits: 0, left_out: [
+      "quest 5084 has a tradeskill reward the server does not give; the turn-in goes on without it",
+    ])
+    as "the server's completion with an active entry of tradeskill 1 goes on, the tradeskill reward left out"
+  assert completing(held(1, False)) == Declined
+    as "an entry that is not active does not count for the server's completion either"
 }
 
 pub fn only_money_of_currency_1_pays_credits_test() -> Nil {

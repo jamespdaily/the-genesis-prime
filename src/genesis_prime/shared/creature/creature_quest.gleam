@@ -11,6 +11,12 @@ pub fn quest_ids(row: Creature2) -> List(Int) {
   list.append(given_quest_ids(row), received_quest_ids(row))
 }
 
+/// Whether the creature gives or receives a quest: any of its columns questIdGiven00 to 24
+/// and questIdReceive00 to 24 holds a quest id (is not 0).
+pub fn gives_or_receives_quest(row: Creature2) -> Bool {
+  list.any(quest_ids(row), fn(id) { id != 0 })
+}
+
 /// The quests the creature gives, by quest id, in the order of its Creature2
 /// columns questIdGiven00 to 24; 0 is an empty column.
 pub fn given_quest_ids(row: Creature2) -> List(Int) {

@@ -30,6 +30,7 @@ import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -121,6 +122,7 @@ pub fn registry() -> List(Entry) {
     world_entry.gaps(),
     contract_track.gaps(),
     schematic_book.gaps(),
+    tradeskill_book.gaps(),
     spell_plan.gaps(),
     spell_area.gaps(),
     spell_effect.gaps(),

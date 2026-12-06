@@ -51,6 +51,12 @@ import unitest
 /// The creature the cases stand on: Creature2 27669, faction 248.
 const staff_holder = 27_669
 
+/// Commander Durek: gives quest 3480 and holds no attack row of his own.
+const quest_giver = 11_061
+
+/// His faction, Hostile to the Dominion (Faction2Relationship 685).
+const quest_giver_faction = 171
+
 /// A faction Hostile to both player factions.
 const hostile_faction = 248
 
@@ -1040,6 +1046,13 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   // 30233 holds a Sword_1Hand whose Item2Type slot is 43 (1017). 11710 and 12722 hold nothing
   // and share look group 28300 with 12487 and 12537, which hold the claws' pair in the stored
   // retail rows; 11071 shares group 23899 with 12518 (claws) and 25977 (the punch).
+  // 11061 is a quest giver, which takes no part in combat with no attack row; its three quest
+  // columns are set to 0 here so it stays the creature that reaches the look-share reason.
+  use tables <- fixture_tables.changed(table: "Creature2", id: 11_061, with: [
+    #("questIdGiven00", Integer(0)),
+    #("questIdReceive00", Integer(0)),
+    #("questIdReceive01", Integer(0)),
+  ])
   let spawns = [
     #(27_669, 248),
     #(27_669, 248),
@@ -1063,7 +1076,7 @@ pub fn every_creature_is_guessed_or_counted_once_by_reason_test() -> Nil {
   let derived =
     creature_attack_guess.plan(
       names: dict.new(),
-      tables: fixture_tables.shared(),
+      tables:,
       kill_named: set.new(),
       named: set.new(),
       summoned: set.new(),
@@ -1308,6 +1321,35 @@ pub fn a_chosen_faction_replaces_the_creatures_own_for_a_creature_with_no_spawn_
     ).guesses
     != []
     as "without the row the own faction 218 stands and the creature is guessed"
+}
+
+pub fn a_quest_giver_with_no_attack_row_is_judged_as_taking_no_part_in_combat_by_the_attack_guess_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11061, Commander Durek: flags 24592 (bit 0 clear), faction 171 (Hostile to the
+  // Dominion), questIdGiven00 3480, and no attack row of its own. The guess reads `fights` as
+  // the load does (`candidate_of`), so a creature the load starts out of combat is not guessed
+  // an attack that it would never use.
+  let tables = fixture_tables.shared()
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(quest_giver))
+    as "Creature2 11061 is a fixture row"
+  let candidate =
+    creature_attack_guess.candidate_of(
+      name: None,
+      creature: row,
+      tables:,
+      kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
+      with_attack_row: set.new(),
+      with_any_row: set.new(),
+      spawn_factions: dict.from_list([#(quest_giver, [quest_giver_faction])]),
+      retail_by_group: dict.new(),
+      factions: creature_faction.none(),
+    )
+  assert !candidate.fights
+    as "a quest giver with no attack row takes no part in combat"
+  assert reason_of(candidate:) == TakesNoPartInCombat
+    as "the verdict is the punch with that reason, not a guessed attack"
 }
 
 pub fn a_creature_that_does_not_fight_is_not_judged_test() -> Nil {
@@ -1775,6 +1817,7 @@ pub fn an_untargetable_creature_whose_only_row_is_set_aside_is_guessed_and_fight
     kill_named: set.new(),
     has_attack_row: False,
     no_strike: False,
+    gives_or_receives_quest: False,
     creature: row,
   )
     as "with no row at all it would not fight"
@@ -1782,6 +1825,7 @@ pub fn an_untargetable_creature_whose_only_row_is_set_aside_is_guessed_and_fight
     kill_named: set.new(),
     has_attack_row: True,
     no_strike: False,
+    gives_or_receives_quest: False,
     creature: row,
   )
     as "with the guess row it fights"

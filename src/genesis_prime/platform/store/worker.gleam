@@ -1535,6 +1535,11 @@ fn load_character(
           sql.load_character_reward_tracks(connection, character_id)
         }),
       )
+      use tradeskill_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_tradeskills(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1554,6 +1559,7 @@ fn load_character(
             action_amps: action_amp_rows.rows,
             schematics: schematic_rows.rows,
             reward_tracks: reward_track_rows.rows,
+            tradeskills: tradeskill_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1574,6 +1580,7 @@ fn load_character(
         action_amps: action_amp_rows,
         schematics: schematic_rows,
         reward_tracks: reward_track_rows,
+        tradeskills: tradeskill_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1639,6 +1646,13 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        tradeskills: list.map(tradeskill_rows, fn(row) {
+          store.HeldTradeskill(
+            tradeskill_id: row.tradeskill_id,
+            experience: row.experience,
+            active: row.active,
+          )
+        }),
       )
     }
     [] -> NotTheAccounts
@@ -1647,7 +1661,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1660,6 +1674,7 @@ type LoadRow {
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
+    tradeskills: List(sql.LoadCharacterTradeskillsRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }

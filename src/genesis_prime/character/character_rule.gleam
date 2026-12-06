@@ -938,6 +938,7 @@ fn read_map(
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
+        | map_message.Looked(..)
         | map_message.Noticed(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
@@ -2095,6 +2096,7 @@ fn turn_in_asked(
       ),
       currencies: state.currencies,
       standings: state.standings,
+      tradeskills: state.tradeskills,
       item_proficiencies: character_state.item_proficiencies(
         tables:,
         class_id: state.loaded.class_id,
@@ -2154,6 +2156,7 @@ fn completing(
           ),
           currencies: state.currencies,
           standings: state.standings,
+          tradeskills: state.tradeskills,
           item_proficiencies: character_state.item_proficiencies(
             tables:,
             class_id: state.loaded.class_id,

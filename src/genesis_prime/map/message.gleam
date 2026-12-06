@@ -16,6 +16,7 @@ import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
@@ -282,6 +283,11 @@ pub type Message {
   /// unit of this run is dropped, and one whose speaker names
   /// another unit than the sender's is dropped with an error line.
   Say(from: UnitAddress, said: ChatSaid)
+  /// Ask the map where its players stand and where its spawns that have a creature
+  /// or a failure are at home, for the live map page. An ask, answered `Looked`;
+  /// it changes nothing in the map, and asks no creature (a creature is shown at
+  /// its spawn's place, not where it walks).
+  Look
 }
 
 /// Why a join is refused: the data of the one character, which the load's
@@ -382,6 +388,44 @@ pub type Outgoing {
   /// held on the creature end. The map sends it once for each running
   /// creature, in spawn order, after the sends the removal makes.
   CasterGone(by: UnitAddress)
+  /// What the map holds now: the answer to a `Look`, never a send.
+  Looked(look: MapLook)
+}
+
+/// What a map says of itself to a `Look`: which run it is, so a page can tell a map
+/// that restarted, each player in it and each of its spawns that is not dormant. The
+/// players are in the order of their addresses (`unit_address.compare`), the spawns in
+/// the order of their ids.
+pub type MapLook {
+  MapLook(
+    map: MapId,
+    incarnation: Int,
+    players: List(PlayerLook),
+    spawns: List(SpawnLook),
+  )
+}
+
+/// One player in a map: the address of its unit and the place its last move (or its
+/// join) gave it.
+pub type PlayerLook {
+  PlayerLook(address: UnitAddress, place: Place)
+}
+
+/// One spawn of a map that is not dormant: its id, the place it is at home (the spawn's
+/// own place, not where its creature walks) and what its creature is doing.
+pub type SpawnLook {
+  SpawnLook(spawn: SpawnId, place: Place, state: SpawnLookState)
+}
+
+/// What a spawn's creature is doing, one word for each state the map keeps for a spawn
+/// that is not dormant (`map.SpawnState`).
+pub type SpawnLookState {
+  SpawnLive
+  SpawnRetiring
+  SpawnRespawning
+  SpawnReleasing
+  SpawnWaitingForRestart
+  SpawnFailed
 }
 
 /// What a map tells the connection of a player in it about who sees whom, sent to the
