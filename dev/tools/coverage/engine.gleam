@@ -279,7 +279,7 @@ fn quest_rewards() -> EngineDeclaration {
     partial: [
       reward_type(
         7,
-        "an account currency reward is saved and the client is not told (no 0x967 or 0x966)",
+        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): no Signature or essence part is modelled, so the client's gain line never names one",
       ),
       reward_type(
         10,

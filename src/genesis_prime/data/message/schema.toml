@@ -282,6 +282,38 @@ fields = [
 ]
 
 [[message]]
+id = 0x0966
+name = "account_currency_list"
+direction = "server_to_client"
+evidence = "opcode.0x966"
+summary = "every account currency total the account holds: the client stores each as the held amount and raises no loot event, so a later 0x0967 shows a gain as its new total minus the held one; the client zeroes its totals on login accepted, so the server sends this on each character-list reply; the server sends at most one entry for each id"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "account_currency_total", evidence = "0x1400a0430", named_by = "opcode.0x966" },
+]
+
+[[record]]
+name = "account_currency_total"
+evidence = "0x1400a0430"
+summary = "one entry of the account's currency list: the AccountCurrencyType id (the client skips 1 to 3 and writes outside its 19 totals for an id above 18, so the schema bounds it below 19) and the total held"
+fields = [
+  { name = "account_currency_type_id", kind = "unsigned_below", bits = 5, limit = 19, evidence = "0x1400a0430", named_by = "opcode.0x966" },
+  { name = "total", kind = "unsigned", bits = 64, evidence = "0x1400a0430", named_by = "opcode.0x966" },
+]
+
+[[message]]
+id = 0x0967
+name = "account_currency_set"
+direction = "server_to_client"
+evidence = "opcode.0x967"
+summary = "one account currency's new total (a total, not a change): the client stores it, and for a greater total raises its own Currency loot event for the gain (new total minus held), so no 0x00DD goes with it; the two bonus words only name a Signature part and an essence part in that line, and 0 in both means none"
+fields = [
+  { name = "account_currency_type_id", kind = "unsigned_below", bits = 5, limit = 19, evidence = "0x140082110", named_by = "opcode.0x967" },
+  { name = "total", kind = "unsigned", bits = 64, evidence = "0x140082110", named_by = "opcode.0x967" },
+  { name = "signature_bonus", kind = "unsigned", bits = 64, evidence = "0x140082110", named_by = "opcode.0x967" },
+  { name = "field_4", kind = "unsigned", bits = 64, evidence = "0x140082110", open = "What does the second bonus word mean on its own? The client uses it only added to the Signature word, and 0 in both means no bonus text (opcode.0x967).", safe_by = "opcode.0x967" },
+]
+
+[[message]]
 id = 0x025B
 name = "create_character"
 direction = "client_to_server"
