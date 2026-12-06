@@ -8,7 +8,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
-import simplifile
 import tools/owned_test
 
 const server = support.server_container
@@ -87,13 +86,9 @@ pub fn database_sh_stop_writes_the_hold_first_then_stops_the_database_with_the_s
         <> ": a call came outside the updater's lock: "
         <> string.inspect(locked)
       }
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { row.name <> ": the updater's lock was left" }
   })
-}
-
-fn update_lock_stands(scene: Scene) -> Bool {
-  simplifile.is_directory(support.update_lock_path(scene)) == Ok(True)
 }
 
 /// A row of a refusal: how it is asked, what the containers and locks are, whether the
@@ -236,7 +231,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
     // A refusal changes nothing: the hold stands as it did.
     assert support.is_held(scene) == row.held_before
       as { row.name <> ": the hold is as it was" }
-    assert update_lock_stands(scene) == row.lock_stands
+    assert support.update_lock_stands(scene) == row.lock_stands
       as { row.name <> ": the updater's lock is as it should be" }
   })
 }
@@ -276,7 +271,7 @@ pub fn database_sh_stop_that_podman_cannot_finish_says_so_and_leaves_the_hold_as
       as { name <> ": " <> string.join(support.calls(scene), "; ") }
     assert support.is_held(scene) == held_before
       as { name <> ": the hold is as it was" }
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { name <> ": the updater's lock was left" }
   })
 }

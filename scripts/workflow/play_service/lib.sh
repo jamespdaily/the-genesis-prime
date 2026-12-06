@@ -63,10 +63,13 @@
 #                                  is over a minute old
 #   take_lock                      makes the lock (or takes over a stale one) and writes this
 #                                  process as its owner; returns 1 when another process holds
-#                                  it. update.sh and database.sh stop take it; each releases it
-#   lock_kept, write_owner         take_lock's two parts: whether this process is the first run
-#                                  of update.sh, which kept the lock across its restart, and the
-#                                  owner file's write
+#                                  it. update.sh, control.sh and database.sh stop take it; each
+#                                  releases it, except a database.sh stop run by control.sh,
+#                                  which finds the lock lent to it and leaves it
+#   lock_kept, lock_lent, write_owner   take_lock's parts: whether this process is the first run
+#                                  of update.sh, which kept the lock across its restart; whether
+#                                  the process that started this one (control.sh) holds the
+#                                  lock for it; and the owner file's write
 #   machine_running                whether the Podman machine answers
 #   machine_up                     starts the Podman machine when it is not running
 #   container_running NAME         whether the container exists and is running
@@ -355,7 +358,7 @@ older_than_a_minute() {
 }
 
 # The updater's lock: a folder whose owner file holds the process id of the run that
-# took it (update.sh takes and releases it).
+# took it (update.sh, control.sh and database.sh stop take and release it).
 update_lock=$state/update.lock
 
 # update_lock_owner: the process id in the lock's owner file, empty when it has none.
@@ -379,6 +382,14 @@ lock_kept() {
   [ -n "${GENESIS_PLAY_REEXEC:-}" ] && [ "$(update_lock_owner)" = "$$" ]
 }
 
+# lock_lent: whether the process that started this one holds the lock for it. control.sh
+# exports its own process id as GENESIS_PLAY_LOCK_OWNER to the scripts of its plan, and the
+# lock's owner file names it; database.sh stop, which takes the lock itself, then runs under
+# the lock control.sh holds, and does not release it.
+lock_lent() {
+  [ -n "${GENESIS_PLAY_LOCK_OWNER:-}" ] && [ "$(update_lock_owner)" = "$GENESIS_PLAY_LOCK_OWNER" ]
+}
+
 # write_owner: records this process as the lock's owner, whole, by a move.
 write_owner() {
   echo $$ >"$update_lock/owner.next"
@@ -387,9 +398,10 @@ write_owner() {
 
 # take_lock: makes the lock or, when it is stale, takes it over under a second
 # folder only one run can make, so two runs never both remove a lock and make one.
-# The caller makes $state first and releases the lock (rm -rf "$update_lock").
+# The caller makes $state first and releases the lock (rm -rf "$update_lock") unless
+# lock_lent. It succeeds at once for the lock kept or lent.
 take_lock() {
-  if lock_kept; then
+  if lock_kept || lock_lent; then
     return 0
   fi
   if mkdir "$update_lock" 2>/dev/null; then

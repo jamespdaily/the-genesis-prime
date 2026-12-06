@@ -8,6 +8,7 @@
 //// the lock rules of `update.sh` (its lock is taken over when its owner is gone, and is
 //// released by a trap).
 
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -43,7 +44,9 @@ const quick = [
 /// moment its reader asks: the server container runs or not when the plan begins
 /// (`running.`) and is at rest when `database.sh stop` reads its status (`status.`), which
 /// comes after a stop of it; the database runs when `database.sh stop` reads its status and
-/// is stopped when a start asks (`running.`) only when `database_stopped`.
+/// is stopped at the first ask of `running.` (a start asks) only when `database_stopped`,
+/// then runs at every later ask, as a started container does: `start.sh`, which asks again
+/// after `database.sh start`, must not start it a second time.
 fn plant_plan(
   scene: Scene,
   server_runs server_runs: Bool,
@@ -55,13 +58,20 @@ fn plant_plan(
   support.plant(
     scene:,
     key: "running." <> server,
-    answer: Answer(..support.quiet, output: truth(server_runs)),
+    // `podman container inspect --format {{.State.Running}}` prints true or false.
+    answer: Answer(
+      ..support.quiet,
+      output: string.lowercase(bool.to_string(server_runs)) <> "\n",
+    ),
   )
   support.plant_status(scene:, name: database, status: "running")
   support.plant(
     scene:,
     key: "running." <> database,
-    answer: Answer(..support.quiet, output: truth(!database_stopped)),
+    answer: case database_stopped {
+      True -> Answer(..support.quiet, exits: [1, 0], output: "true\n")
+      False -> Answer(..support.quiet, output: "true\n")
+    },
   )
   list.each([server, database], fn(name) {
     support.plant(scene:, key: support.stop(name), answer: support.quiet)
@@ -76,31 +86,12 @@ fn plant_plan(
   )
 }
 
-fn truth(yes: Bool) -> String {
-  case yes {
-    True -> "true\n"
-    False -> "false\n"
-  }
-}
-
 /// The calls that stop or start a container, in order: the plan's effects.
 fn changes(scene: Scene) -> List(String) {
   list.filter(support.calls(scene), fn(call) {
     string.starts_with(call, "podman stop")
     || string.starts_with(call, "podman start")
   })
-}
-
-fn last_line(ran: support.Ran) -> String {
-  let lines = list.filter(string.split(ran.output, "\n"), fn(l) { l != "" })
-  case list.last(lines) {
-    Ok(line) -> line
-    Error(Nil) -> ""
-  }
-}
-
-fn update_lock_stands(scene: Scene) -> Bool {
-  simplifile.is_directory(support.update_lock_path(scene)) == Ok(True)
 }
 
 /// A row of the plan: the action, whether the server container runs when it begins, whether
@@ -268,7 +259,7 @@ pub fn control_sh_holds_the_update_lock_for_the_whole_plan_and_releases_it_after
     })
     assert list.all(support.calls_with_update_lock(scene), fn(call) { call.1 })
       as { name <> ": a call came outside the lock" }
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { name <> ": the lock was left" }
   }
   // Success: every call stands under the lock the script owns, and the lock is gone after.
@@ -332,12 +323,12 @@ pub fn control_sh_refuses_while_an_update_holds_the_lock_and_runs_nothing_test()
       }
     // The reason is the last line, for a page that shows it.
     assert string.contains(
-      last_line(ran),
+      support.last_line(ran),
       "an update or a command holds the lock (process "
         <> int.to_string(owner)
         <> ")",
     )
-      as { action <> ": the last line is " <> last_line(ran) }
+      as { action <> ": the last line is " <> support.last_line(ran) }
     assert support.calls(scene) == []
       as { action <> ": " <> string.join(support.calls(scene), "; ") }
     assert !support.is_held(scene) as { action <> ": it wrote the hold" }
@@ -363,15 +354,15 @@ pub fn control_sh_refuses_while_a_live_session_holds_its_lock_and_runs_nothing_t
         <> ran.output
       }
     assert string.contains(
-      last_line(ran),
+      support.last_line(ran),
       "a live session holds " <> scene.home <> "/live.lock",
     )
-      as { action <> ": the last line is " <> last_line(ran) }
+      as { action <> ": the last line is " <> support.last_line(ran) }
     assert support.calls(scene) == []
       as { action <> ": " <> string.join(support.calls(scene), "; ") }
     assert !support.is_held(scene) as { action <> ": it wrote the hold" }
     // The script's own lock is released, and the live lock is not touched.
-    assert update_lock_stands(scene) == False
+    assert support.update_lock_stands(scene) == False
       as { action <> ": the update lock was left" }
     assert simplifile.is_directory(support.live_lock_path(scene)) == Ok(True)
       as { action <> ": the live lock was removed" }
@@ -395,7 +386,7 @@ pub fn control_sh_takes_over_a_lock_whose_owner_is_gone_test() -> Nil {
     call.1 != int.to_string(gone) && call.1 != "none"
   })
     as { "a call stood under the old lock: " <> string.inspect(calls) }
-  assert update_lock_stands(scene) == False as "the lock was left"
+  assert support.update_lock_stands(scene) == False as "the lock was left"
   assert simplifile.is_directory(support.update_lock_path(scene) <> ".takeover")
     == Ok(False)
     as "the takeover folder was left"
