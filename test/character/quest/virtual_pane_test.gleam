@@ -83,7 +83,7 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
   use <- owned_test.run(120_000)
   let scenes = [
     Scene(
-      name: "a creature of the pane stands and is fought",
+      name: "a creature of the pane stands and is fought, though the pane's other creature (11924) has no stored row",
       edits: [],
       standing: [crystal_guardian],
       quest_id: 3486,
@@ -202,6 +202,39 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
       quest_id: 9161,
       objective_id: 18_168,
       class: Ok(Stopped(NoPane)),
+    ),
+    Scene(
+      name: "quest 9161: a slot whose pane lists a creature that does not stand stops with its own reason",
+      edits: [
+        pane_of(objective: 16_574, group: 4985),
+        pane_of(objective: 18_168, group: 2452),
+      ],
+      standing: [crystal_guardian],
+      quest_id: 9161,
+      objective_id: 18_168,
+      class: Ok(Stopped(NoPaneCreatureStands)),
+    ),
+    Scene(
+      name: "quest 9161: the slot that stands stops with the quest's slot whose pane has no standing creature",
+      edits: [
+        pane_of(objective: 16_574, group: 4985),
+        pane_of(objective: 18_168, group: 2452),
+      ],
+      standing: [crystal_guardian],
+      quest_id: 9161,
+      objective_id: 16_574,
+      class: Ok(Stopped(QuestHasAStoppedSlot)),
+    ),
+    Scene(
+      name: "quest 9161: an optional slot (flag 0x20) with no pane stops the quest's other slot too",
+      edits: [
+        pane_of(objective: 16_574, group: 4985),
+        #("QuestObjective", 18_168, [#("flags", Integer(32))]),
+      ],
+      standing: [crystal_guardian],
+      quest_id: 9161,
+      objective_id: 16_574,
+      class: Ok(Stopped(QuestHasAStoppedSlot)),
     ),
     Scene(
       name: "quest 9161: both slots have a pane with a creature that stands, so both count",
