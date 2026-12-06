@@ -253,6 +253,9 @@ fn server_rows() -> List(Row) {
 
 pub fn state_sh_reports_each_container_status_as_podman_gives_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The rows are in `server_rows`: the server's ready line read yes or no, unreadable when
+  // the log or the start time cannot be read, and left out, with no log call, when the
+  // container does not run.
   list.each(server_rows(), check_row(_, healthy))
 }
 
