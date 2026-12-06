@@ -229,7 +229,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "a creature spell taken from a retail record has an order and a cooldown the server guessed: an auto-attack's place is its description number and then its Spell4 id, a special's place is the order its retail page lists it in with a cooldown of 10000 ms, and a page is matched to a creature by its name and world, as no client table links a creature to a page; of a spell a page lists at several tiers the lowest tier is kept, as the client holds no creature spell list",
+      missing: "a creature spell taken from a retail record has an order the server guessed: an auto-attack's place is its description number and then its Spell4 id, and a special's place is the order its retail page lists it in; a special whose Spell4 row has a `spellCoolDown` of 0 keeps a cooldown of 10000 ms, the server's guess, as the client reads a cooldown only for the player's own unit, and one whose row gives a cooldown waits that long; a page is matched to a creature by its name and world, as no client table links a creature to a page; of a spell a page lists at several tiers the lowest tier is kept, as the client holds no creature spell list",
     ),
 
     gap.Entry(

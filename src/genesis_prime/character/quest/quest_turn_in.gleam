@@ -45,8 +45,9 @@
 ////      Hostile to the player's current faction
 ////   5. the reward id: 0 only when the quest has no choice rows, else the Quest2Reward id of a
 ////      choice row the player is offered (`equip_requirement.offered`)
-////   6. the quest has a fixed TradeSkillXp row (Quest2Reward type 4): refused, as the client
-////      refuses it for a player with no learned tradeskill
+////   6. the quest has a fixed TradeSkillXp row (Quest2Reward type 4) whose TradeskillTier row names
+////      a tradeskill the player holds no active entry of: refused, as the client refuses it
+////      (genesis_prime/character/tradeskill/tradeskill_book)
 ////   Then the rewards are computed and placed: a bag with no room for an item is the one refusal
 ////   the player sees, 0x106 code 27 (Item_InventoryFull).
 //// - **The rewards** are the quest's Quest2Reward rows of type 1 (the fixed items and the
@@ -118,6 +119,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
@@ -311,6 +313,7 @@ pub fn take(
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   standings standings: Standings,
+  tradeskills tradeskills: List(store.HeldTradeskill),
   item_proficiencies item_proficiencies: Int,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -328,6 +331,7 @@ pub fn take(
       progress:,
       currencies:,
       standings:,
+      tradeskills:,
       item_proficiencies:,
       tables:,
       unix_seconds:,
@@ -373,6 +377,7 @@ pub fn completed_by_server(
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   standings standings: Standings,
+  tradeskills tradeskills: List(store.HeldTradeskill),
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -419,6 +424,7 @@ pub fn completed_by_server(
         progress:,
         currencies:,
         standings:,
+        tradeskills:,
         item_proficiencies:,
         tables:,
         unix_ms:,
@@ -465,6 +471,7 @@ fn checked(
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   standings standings: Standings,
+  tradeskills tradeskills: List(store.HeldTradeskill),
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -515,6 +522,7 @@ fn checked(
     progress:,
     currencies:,
     standings:,
+    tradeskills:,
     item_proficiencies:,
     tables:,
     unix_ms:,
@@ -578,6 +586,7 @@ fn rewarded(
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   standings standings: Standings,
+  tradeskills tradeskills: List(store.HeldTradeskill),
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -600,12 +609,16 @@ fn rewarded(
   })
   use <- bool.guard(
     when: list.any(fixed, fn(reward) {
-      quest_reward_kind.of_row(reward) == quest_reward_kind.TradeskillExperience
+      case tradeskill_book.needed_by(tables:, reward:) {
+        Ok(tradeskill_id) ->
+          !tradeskill_book.holds(book: tradeskills, tradeskill_id:)
+        Error(Nil) -> False
+      }
     }),
     return: Error(Declined(
       key: "tradeskill reward",
       text: turning
-        <> ", which has a fixed tradeskill experience reward the client refuses for a player with no learned tradeskill",
+        <> ", which has a fixed tradeskill experience reward of a tradeskill the player does not hold active, which the client refuses",
     )),
   )
   let given =

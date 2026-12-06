@@ -14,15 +14,20 @@
 import data/world/terrain_support
 import envoy
 import genesis_prime
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/content
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/spawn
 import gleam/erlang/process
 import gleam/int
 import gleam/io
 import gleam/option.{Some}
+import gleam/set
+import shared/creature/spawn_support
 import simplifile
 import support/client_tables
 import support/content_support
@@ -62,6 +67,40 @@ pub fn spawn_file_sha256() -> String {
 /// later call, in any test process.
 pub fn world_content() -> WorldContent {
   database_support.once("world_content", load)
+}
+
+/// The stored spawn rows of the world database, read back once for the run from the database
+/// the world content imported them into.
+pub fn stored_rows() -> List(spawn.Row) {
+  let database = world_content().database
+  database_support.once("world_content_stored_rows", fn() {
+    content_support.stored_spawns(database:)
+  })
+}
+
+/// The selection over these stored rows with the client's tables and the kill objectives, the
+/// boss given faction 233: the spawns the load keeps and the left-out counts it logs.
+pub fn selected(
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
+) -> spawn.Selection {
+  spawn.select(
+    kills: content_support.objective_ids(table: kill_objective.table),
+    rows:,
+    tables:,
+    formulas: rating.formulas(tables:),
+    kinds: spawn_support.kinds(),
+    vendor_creatures: set.new(),
+    factions: spawn_support.the_boss_is_given_233(tables:),
+  )
+}
+
+/// The selection over the world database's stored rows (`stored_rows`), taken once for the run.
+pub fn selection() -> spawn.Selection {
+  let rows = stored_rows()
+  database_support.once("world_content_selection", fn() {
+    selected(tables: client_tables.with_content_tables(), rows:)
+  })
 }
 
 fn load() -> WorldContent {

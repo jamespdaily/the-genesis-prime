@@ -1,9 +1,9 @@
 //// The sampler's truncating write when it cannot finish: the health file is swapped for a named
-//// pipe, and a write-only open of a pipe waits for a reader, so the sampler stays inside the
-//// native call until the test releases it (`slot_pipe`). The tests wait by event, never for a
-//// time. The dashboard is a development tool, so the client has no say: the evidence is OTP's
-//// file and supervisor behaviour and the measurements on issue 1805 (comment "Design"), named
-//// in each test.
+//// pipe, and a write-only open of a pipe waits for a reader, so the sampler's call cannot return
+//// until the test opens a reader (`slot_pipe`). The tests wait by event, never for a time. The
+//// dashboard is a development tool, so the client has no say: the evidence is OTP's file and
+//// supervisor behaviour and the measurements on issue 1805 (comment "Design"), named in each
+//// test.
 
 import genesis_prime/platform/health/health.{Tick}
 import genesis_prime/platform/health/report
@@ -16,6 +16,7 @@ import gleam/erlang/process
 import gleam/option.{Some}
 import gleam/otp/actor
 import gleam/otp/static_supervisor as supervisor
+import gleam/string
 import root/ask_support
 import simplifile
 import support/event_wait
@@ -32,7 +33,10 @@ fn record_of(bytes: BitArray) -> report.Report {
   let assert Ok(text) = bit_array.to_string(bytes)
     as "the pipe's bytes are text"
   let assert Ok(_json) = report.unframe(text)
-    as "the pipe holds exactly one whole record"
+    as {
+      "the pipe holds exactly one whole record, and gave "
+      <> string.inspect(bytes)
+    }
   let assert Some(found) = report.latest(text)
     as "latest returns the record the pipe held"
   found
@@ -105,11 +109,12 @@ pub fn a_blocked_write_ended_by_an_outside_kill_leaves_the_replacement_blocked_t
     let replacement = health_support.replacement_of(status, killed)
     slot_pipe.wait_until_inside_the_call(replacement)
 
-    let released = record_of(slot_pipe.release(pipe))
-    assert released.seq == 3 && released.generation == 2
-      as "the pipe holds the replacement's record whole and nothing from the killed call"
+    let reader = slot_pipe.open_reader(pipe)
     let sampler = health_support.await_tick(rig)
     slot_pipe.remove(pipe)
+    let released = record_of(slot_pipe.drain(reader))
+    assert released.seq == 3 && released.generation == 2
+      as "the pipe holds the replacement's record whole and nothing from the killed call"
     let _sampler =
       health_support.tick(
         rig,
@@ -146,15 +151,16 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
       })
     let _status = open_wait.received(started, "the status supervisor's start")
     let sampler = health_support.await_tick(rig)
+    // The monitor is in place while the sampler is idle, before anything is sent that ends it.
+    let blocked = health_support.pid_of(sampler)
+    let monitor = mailbox_support.monitor_in_place(blocked)
     let _first = health_support.whole_record(rig, seq: 1, generation: 1)
 
     let pipe = slot_pipe.swap(file: rig.file)
     health_support.feed(rig, health_support.reading(active: 20, total: 200))
     process.send(sampler, Tick)
-    let blocked = health_support.pid_of(sampler)
     slot_pipe.wait_until_inside_the_call(blocked)
 
-    let monitor = process.monitor(blocked)
     process.kill(parent)
     let assert process.ProcessDown(reason:, ..) =
       process.new_selector()
@@ -163,9 +169,10 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     assert reason == process.Abnormal(atom.to_dynamic(atom.create("shutdown")))
       as "the sampler's exit reason is shutdown"
 
-    assert slot_pipe.release(pipe) == <<>>
-      as "the killed call wrote nothing, so the pipe gives eof"
+    let reader = slot_pipe.open_reader_that_waits_for_no_writer(pipe)
     slot_pipe.remove(pipe)
+    assert slot_pipe.drain(reader) == <<>>
+      as "the killed call wrote nothing, so the pipe gives eof"
   })
 
   // The row of the count call: the sampler is blocked in a call to a supervisor that is
@@ -198,6 +205,8 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
       })
     let _status = open_wait.received(started, "the status supervisor's start")
     let sampler = health_support.await_tick(rig)
+    let blocked = health_support.pid_of(sampler)
+    let monitor = mailbox_support.monitor_in_place(blocked)
     assert health_support.tree_of(rig)
       == Some(
         dict.from_list([
@@ -210,13 +219,11 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     ask_support.while_suspended(process: supervisor_pid, body: fn() {
       health_support.feed(rig, health_support.reading(active: 20, total: 200))
       process.send(sampler, Tick)
-      let blocked = health_support.pid_of(sampler)
       event_wait.until(
         "the sampler's count call waits in the suspended supervisor's mailbox",
         fn() { mailbox_support.call_waiting_from(supervisor_pid, blocked) },
       )
 
-      let monitor = process.monitor(blocked)
       process.kill(parent)
       let assert process.ProcessDown(reason:, ..) =
         process.new_selector()

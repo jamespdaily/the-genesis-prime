@@ -1263,3 +1263,13 @@ pub fn size_of_read(entries entries: List(table_store.Entry)) -> Int {
   }
   read(entries) - read([])
 }
+
+/// How many rows of all worlds the selection left out for the reason.
+pub fn left_out_in_all(
+  selection selection: spawn.Selection,
+  reason reason: spawn.LeftOut,
+) -> Int {
+  list.flat_map(selection.coverage, fn(world) { world.left_out })
+  |> list.filter(fn(entry) { entry.0 == reason })
+  |> list.fold(0, fn(total, entry) { total + entry.1 })
+}
