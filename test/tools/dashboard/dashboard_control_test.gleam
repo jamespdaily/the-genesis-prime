@@ -1175,6 +1175,28 @@ pub fn after_an_ask_the_view_holds_the_plan_in_words_one_confirm_and_one_cancel_
   assert !string.contains(late, "<button")
 }
 
+pub fn the_actions_card_beside_the_tabs_own_offer_asks_to_confirm_or_cancel_and_does_not_say_another_offer_stands_test() -> Nil {
+  use <- owned_test.run(5000)
+  let reading = healthy()
+  let #(state, _) =
+    rule(control.new(), Ask("a", "token-1", server_stop, Some(reading), now))
+  let busy = control.describe_refusal(Busy)
+
+  // The tab that asked holds the offer itself: its page says what to do with
+  // it, not that another offer or command stands.
+  let mine = html_of(model(reading, control.standing(state, "a")))
+  assert !string.contains(mine, busy)
+    as "the tab's own offer is not another offer"
+  assert string.contains(mine, "Confirm or cancel the offer first.")
+
+  // Another tab's offer and a running command are what the Busy sentence is for.
+  let other = html_of(model(reading, control.standing(state, "b")))
+  assert string.contains(other, busy)
+  let #(running, _) = command_of("a", server_restart)
+  let underway = html_of(model(reading, control.standing(running, "a")))
+  assert string.contains(underway, busy)
+}
+
 pub fn a_command_that_ran_shows_its_result_its_last_line_as_text_and_the_password_masked_test() -> Nil {
   use <- owned_test.run(5000)
   let reason = "control.sh: an update runs; nothing was done"
