@@ -28,10 +28,7 @@ fn start_arrow() -> Prerequisite {
   let assert Ok(loaded) =
     prerequisite.load(
       id: PrerequisiteId(41_803),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's rows hold Prerequisite 41803 and the quests it reads"
   loaded
@@ -139,10 +136,7 @@ pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile
   let assert Ok(exiles_only) =
     prerequisite.load(
       id: PrerequisiteId(19),
-      rows: prerequisite.table_rows(tables:),
-      arcs: prerequisite.table_arcs(tables:),
-      quests: prerequisite.table_quests(tables:),
-      tiers: prerequisite.table_tiers(tables:),
+      lookups: prerequisite.lookups_of(tables:),
     )
     as "the client's rows hold Prerequisite 19"
   let faction = fn(faction_id) {

@@ -124,10 +124,7 @@ pub fn bit_2_with_no_requirement_block_makes_the_cast_condition_a_gate_test() ->
       prerequisite_id: 903,
       property_flags: 4,
       requirement_block: #(0, 0, 0),
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Ok(CastGate(prerequisite: expected(id: 903)))
     as "0x1403ace00 skips the gate only for a spell with the block as well as bit 2"
@@ -140,10 +137,7 @@ pub fn bit_2_with_any_one_of_the_three_block_columns_makes_it_a_waiver_test() ->
         prerequisite_id: 19_750,
         property_flags: 4,
         requirement_block: block,
-        rows: rows(),
-        arcs: support.no_arcs(),
-        quests: support.no_quests(),
-        tiers: support.no_tiers(),
+        lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
       )
       == Ok(RequirementWaiver(prerequisite: expected(id: 19_750)))
       as "casterInnateRequirement0, casterInnateRequirement1 or targetBeginInnateRequirement alone makes the block"
@@ -156,10 +150,7 @@ pub fn a_block_without_bit_2_leaves_the_cast_condition_a_gate_test() -> Nil {
       prerequisite_id: 903,
       property_flags: 0x4100002,
       requirement_block: #(6, 0, 0),
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Ok(CastGate(prerequisite: expected(id: 903)))
     as "propertyFlags 0x4100002 lacks bit 2 (0x4)"
@@ -171,18 +162,12 @@ pub fn no_prerequisite_id_is_no_cast_condition_test() -> Nil {
       prerequisite_id: 0,
       property_flags: 4,
       requirement_block: #(6, 0, 0),
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Ok(NoCasterCast)
   assert spell_plan.column_of(
       id: 0,
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Ok(None)
     as "a column holding 0 names no row"
@@ -192,20 +177,14 @@ pub fn a_column_naming_no_row_fails_the_load_test() -> Nil {
   use <- owned_test.run(5000)
   assert spell_plan.column_of(
       id: 77_777,
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Error(NoRow(table: "Prerequisite", id: 77_777))
   assert spell_plan.caster_cast_of(
       prerequisite_id: 77_777,
       property_flags: 0,
       requirement_block: #(0, 0, 0),
-      rows: rows(),
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(..support.no_lookups(), rows: rows()),
     )
     == Error(NoRow(table: "Prerequisite", id: 77_777))
     as "the same for the cast condition, waiver or gate"
@@ -219,12 +198,12 @@ pub fn a_column_whose_rows_nest_each_other_fails_the_load_naming_the_ids_test() 
   ]
   assert spell_plan.column_of(
       id: 10,
-      rows: fn(wanted: id.PrerequisiteId) {
-        list.find(looping, fn(row) { row.id == wanted.value })
-      },
-      arcs: support.no_arcs(),
-      quests: support.no_quests(),
-      tiers: support.no_tiers(),
+      lookups: prerequisite.Lookups(
+        ..support.no_lookups(),
+        rows: fn(wanted: id.PrerequisiteId) {
+          list.find(looping, fn(row) { row.id == wanted.value })
+        },
+      ),
     )
     == Error(spell_plan.PrerequisiteCycle(path: [10, 20, 10]))
     as "a cycle fails the load, as the module's doc says"

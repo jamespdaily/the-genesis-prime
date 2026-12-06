@@ -28,6 +28,7 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -415,6 +416,87 @@ pub fn ccstateset_row_past_the_caster_behind_a_creature_state_gate_is_left_to_th
     as "Spell4Effects.122821: prerequisiteIdTargetApply 24214"
   assert gate.aim == spell_plan.AimsAtArea
     as "Spell4Effects.122821: targetFlags 4, the area"
+}
+
+/// Kept edits: a TargetGroup row 90001, a copy of the client's group 307 made this type and
+/// these data words, and Prerequisite 3476, the target gate of damage row 38307, made one
+/// condition of type 44 (comparison 1) on that group, the shape of Prerequisite 31022 (type
+/// 44 on group 10538, which names Creature2 62550 and 62554).
+fn rows_with_the_gate_made_type_44(
+  group_type group_type: Int,
+  words words: List(Int),
+) -> fixture_tables.Rows {
+  let cells =
+    list.index_map(
+      list.append(words, list.repeat(0, times: 7 - list.length(words))),
+      fn(word, index) {
+        #("data" <> int.to_string(index), planted_table.Integer(word))
+      },
+    )
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "TargetGroup",
+      copy_of: 307,
+      id: 90_001,
+      with: [#("type", planted_table.Integer(group_type)), ..cells],
+    )
+    as "the fixture holds TargetGroup 307 and no row 90001"
+  spell_tables.changed_rows(rows:, table: "Prerequisite", id: 3476, with: [
+    #("prerequisiteTypeId0", planted_table.Integer(44)),
+    #("prerequisiteComparisonId0", planted_table.Integer(1)),
+    #("objectId0", planted_table.Integer(0)),
+    #("value0", planted_table.Integer(90_001)),
+  ])
+}
+
+pub fn a_type_44_gate_on_a_struck_unit_is_decided_for_a_creature_group_and_not_built_for_a_faction_group_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Damage row 38307 aimed at the caster and the area (targetFlags 5), so that the caster's
+  // check reads each unit it strikes by its place alone (`reach_of_aim`: past the caster).
+  let past_the_caster = fn(tables) {
+    spell4_effects.Spell4Effects(
+      ..spell_tables.effect_row_in(tables:, id: 38_307),
+      target_flags: 5,
+    )
+  }
+  use creatures <- fixture_tables.on_rows(
+    rows: rows_with_the_gate_made_type_44(group_type: 1, words: [
+      62_550,
+      62_554,
+    ]),
+    reaching: [],
+  )
+  let assert Ok(spell_area.Once(effect:)) =
+    spell_area.damage_row_of(
+      tables: creatures,
+      spell4_id: 23_980,
+      effect: past_the_caster(creatures),
+    )
+    as "a damage row behind a type 44 gate over a creature group is read: who the struck unit is, is known from its place"
+  let assert GatedOnTarget(prerequisite: gate) = effect.condition
+    as "the cast rule checks the gate for each unit the row reaches"
+  assert prerequisite.id(gate) == PrerequisiteId(3476)
+    as "Spell4Effects.38307: prerequisiteIdTargetApply 3476"
+  assert prerequisite.unread_types(prerequisite: gate) == []
+    as "the gate holds no condition the server cannot read"
+  use factions <- fixture_tables.on_rows(
+    rows: rows_with_the_gate_made_type_44(group_type: 3, words: [876, 994]),
+    reaching: [],
+  )
+  assert spell_area.damage_row_of(
+      tables: factions,
+      spell4_id: 23_980,
+      effect: past_the_caster(factions),
+    )
+    == Error(
+      spell_area.ApplyGateNotRead(spell_plan.TargetPrerequisiteReadsStruckUnit(
+        spell4_id: 23_980,
+        effect_id: 38_307,
+        prerequisite_type: 44,
+      )),
+    )
+    as "a gate over a faction group reads the struck unit's faction, which the caster's check holds none of (of_struck): the row is not built, as for type 4"
 }
 
 pub fn no_planned_spell_holds_a_refused_damage_or_control_row_test() -> Nil {
