@@ -7,10 +7,13 @@
 //// ```text
 //// start ──► key ──► entry file written (private, not yet published)
 ////                         │
-////          supervisor ────┼── (rebuilt together, poller first)
-////                         │     poller of the state script ──► Overview and Developer runtimes' readings
+////          supervisor ────┼── (rebuilt together, commander first)
+////                         │     commander ──► runs control.sh through a worker of its factory
+////                         │     factory of the commander's workers (one per command)
+////                         │     poller of the state script ──► Overview, Developer and Controls runtimes' readings
 ////                         │     factory of the Overview's runtimes (one per tab)
 ////                         │     factory of the Developer page's runtimes (one per tab)
+////                         │     factory of the Controls page's runtimes (one per tab) ──► asks the commander
 ////                         ├── (rebuilt together, followers first)
 ////                         │     follower of each log file ──► Logs runtimes' lines
 ////                         │     follower of each container's log (reads through podman)
@@ -32,11 +35,18 @@
 ////   `GENESIS_CLIENT_FILES_DIR` (else `client-files` under the home). The
 ////   state script is `scripts/workflow/play_service/state.sh` of the worktree the dashboard
 ////   runs from; it is run with `GENESIS_HOME` set to the settings' home.
-//// - A poller that dies is rebuilt together with the Overview's and the Developer
-////   page's runtimes (so is the Developer factory when the Overview's dies), and a
-////   log follower that dies with the Logs page's runtimes, whose sockets then
-////   close, so every open page reconnects and subscribes again instead of
-////   showing its last reading or lines as if they were fresh.
+//// - A poller that dies is rebuilt together with the Overview's, the Developer
+////   page's and the Controls page's runtimes (so is each factory after the one
+////   that dies), and a log follower that dies with the Logs page's runtimes,
+////   whose sockets then close, so every open page reconnects and subscribes
+////   again instead of showing its last reading or lines as if they were fresh.
+//// - The commander runs `scripts/workflow/play_service/control.sh` of the
+////   worktree, with `GENESIS_HOME` set to the settings' home, through a worker
+////   that waits for it to end and sends it no signal (`script.run_to_end`): the
+////   script's own update lock is the one guard of a command. A commander that
+////   dies is rebuilt with its workers' factory and the pages, and an offer it
+////   held is gone; a command that was running is not known to the new commander,
+////   and the update lock refuses the next one while the script still runs.
 //// - The Logs page follows `play-service.log` and `play-service.launchd.log`
 ////   inside the settings' home, which the updater's scripts write, and the
 ////   containers `genesis-play` and `genesis-play-postgres` through `podman`
@@ -85,6 +95,7 @@ import tools/dashboard/access.{type Gate, Gate}
 import tools/dashboard/commander
 import tools/dashboard/container_follow
 import tools/dashboard/container_log
+import tools/dashboard/control
 import tools/dashboard/controls
 import tools/dashboard/developer
 import tools/dashboard/follow
@@ -153,6 +164,7 @@ pub type Running {
       Subject(host.Message),
       developer.Message,
     ),
+    controls_runtimes: socket.Runtimes(controls.Start, controls.Message),
     log_runtimes: socket.Runtimes(logs.Followers, logs.Message),
     poller: Subject(host.Message),
     commander: process.Name(commander.Message),
@@ -188,7 +200,13 @@ const default_port = 7700
 
 /// The pages of the dashboard, in the order of the navigation.
 pub fn pages() -> List(Page) {
-  [overview.page(), logs.page(), map.page(), developer.page()]
+  [
+    overview.page(),
+    logs.page(),
+    map.page(),
+    developer.page(),
+    controls.page(),
+  ]
 }
 
 /// Reads the settings from the environment.
@@ -313,6 +331,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let poller_name = process.new_name("dashboard_poller")
   let poller = process.named_subject(poller_name)
   let commander_name = process.new_name("dashboard_commander")
+  let commander_workers_name = process.new_name("dashboard_commander_workers")
   let controls_runtimes_name = process.new_name("dashboard_controls_runtimes")
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
   let ground_cache_name = process.new_name("dashboard_ground_cache")
@@ -378,6 +397,20 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       deadline_ms: settings.read_deadline_ms,
       arm: subscribers.send_after,
     )
+  let commander_settings =
+    commander.Settings(
+      now_ms: settings.clock_ms,
+      arm: subscribers.send_after,
+      token: fn() { secret.make(crypto.strong_random_bytes) },
+      runner: fn(action) {
+        script.run_to_end(
+          path: settings.control_script,
+          arguments: [control.script_action(action)],
+          environment: [#("GENESIS_HOME", settings.genesis_home)],
+        )
+      },
+      workers: commander_workers_name,
+    )
   let log_follower = fn(source) {
     let assert Ok(file_name) = log_lines.file_name(source)
       as "the updater's log and launchd's log are files"
@@ -412,6 +445,13 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
     |> static_supervisor.add(
       static_supervisor.new(static_supervisor.RestForOne)
       |> static_supervisor.restart_tolerance(intensity: 3, period: 5)
+      |> static_supervisor.add(commander.supervised(
+        settings: commander_settings,
+        name: commander_name,
+      ))
+      |> static_supervisor.add(commander.worker_factory(
+        name: commander_workers_name,
+      ))
       |> static_supervisor.add(host.supervised(
         settings: poller_settings,
         name: poller_name,
@@ -420,6 +460,10 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       |> static_supervisor.add(page_factory(
         developer.app(),
         developer_runtimes_name,
+      ))
+      |> static_supervisor.add(page_factory(
+        controls.app(),
+        controls_runtimes_name,
       ))
       |> static_supervisor.supervised,
     )
@@ -477,6 +521,9 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
             runtimes: factory_supervisor.get_by_name(runtimes_name),
             developer_runtimes: factory_supervisor.get_by_name(
               developer_runtimes_name,
+            ),
+            controls_runtimes: factory_supervisor.get_by_name(
+              controls_runtimes_name,
             ),
             log_runtimes: factory_supervisor.get_by_name(log_runtimes_name),
             poller:,
@@ -573,14 +620,16 @@ fn page_factory(
 pub fn runtime_count(running running: Running) -> Int {
   factory_supervisor.count_children(running.runtimes)
   + factory_supervisor.count_children(running.developer_runtimes)
+  + factory_supervisor.count_children(running.controls_runtimes)
   + factory_supervisor.count_children(running.log_runtimes)
   + factory_supervisor.count_children(running.map_runtimes)
 }
 
 /// What the pages' runtimes are started with and where their factories are
-/// named: the Overview's and the Developer page's by the poller, the Logs page's by the log followers, the
-/// Map page's by the zones and the cache; and what a request for a ground picture
-/// asks the cache with.
+/// named: the Overview's and the Developer page's by the poller, the Controls
+/// page's by the poller and the commander, the Logs page's by the log followers,
+/// the Map page's by the zones and the cache; and what a request for a ground
+/// picture asks the cache with.
 type Served {
   Served(
     runtimes_name: process.Name(
