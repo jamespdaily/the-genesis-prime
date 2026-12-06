@@ -24,12 +24,9 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal.{type Refusal, RowId}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
-import genesis_prime/data/world/start_place
 import genesis_prime/root/content/objective_set
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn.{type Row}
-import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -42,6 +39,7 @@ import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/place_support
 import support/quest_support
 import tools/owned_test
 import unitest
@@ -311,13 +309,12 @@ fn listed_rows(
   tables tables: table_store.Tables,
   ids ids: Set(Int),
 ) -> List(#(Int, Int)) {
-  quest2.all(tables)
-  |> list.flat_map(fn(row) {
-    let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
-      as "the Quest2 row's objectives are rows of the table"
-    quest.objectives
-    |> list.filter(fn(objective) { set.contains(ids, objective.objective_id) })
-    |> list.map(fn(objective) { #(objective.objective_id, quest.id) })
+  list.filter_map(quest_support.type_5_places(tables:), fn(place) {
+    let #(quest, _, objective) = place
+    case set.contains(ids, objective.objective_id) {
+      True -> Ok(#(objective.objective_id, quest.id))
+      False -> Error(Nil)
+    }
   })
 }
 
@@ -351,17 +348,15 @@ fn is_at_marker(
   objective_id objective_id: Int,
   spawn spawn: Row,
 ) -> Bool {
-  case
-    start_place.place(
+  place_objective.at_marker(
+    tables:,
+    objective_id:,
+    place: place_support.at(
       world_id: spawn.world_id,
       world_zone_id: spawn.area_id,
       x: spawn.x,
       y: spawn.y,
       z: spawn.z,
-      facing: start_place.unturned,
-    )
-  {
-    Ok(place) -> place_objective.at_marker(tables:, objective_id:, place:)
-    Error(Nil) -> False
-  }
+    ),
+  )
 }

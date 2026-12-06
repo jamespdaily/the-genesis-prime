@@ -53,7 +53,6 @@ import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
@@ -868,22 +867,6 @@ fn arrival_ids() -> Set(Int) {
   content_support.objective_ids(table: arrival_objective.table)
 }
 
-/// Every type 5 objective of the client's quests: the quest as the log reads it, the index,
-/// and the objective.
-fn type_5_places(
-  tables tables: table_store.Tables,
-) -> List(#(quest_row.Quest, Int, quest_row.Objective)) {
-  quest2.all(tables)
-  |> list.flat_map(fn(row) {
-    let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
-      as "the Quest2 row's objectives are rows of the table"
-    list.index_map(quest.objectives, fn(objective, index) {
-      #(quest, index, objective)
-    })
-    |> list.filter(fn(place) { { place.2 }.kind == objective_kind.Scripted })
-  })
-}
-
 /// The (quest, objective index) pairs the Item2 rows name: a quest and a non-negative index
 /// (`0x140398cc0`: -1 names the whole quest).
 fn item2_pairs(tables tables: table_store.Tables) -> List(#(Int, Int)) {
@@ -926,7 +909,7 @@ pub fn the_spell_advanced_set_names_every_type_42_and_item_objective_test() -> N
   // Of the visible, required, marked, unlinked type 5 objectives, 70 are named by an effect
   // or an item: 53 by an effect and 17 only by an item.
   let named =
-    type_5_places(tables:)
+    quest_support.type_5_places(tables:)
     |> list.filter(fn(place) {
       objective.script_of(
         tables:,
@@ -966,7 +949,7 @@ fn counted_classes(
   rows rows: objective.ScriptRows,
 ) -> List(#(objective.Script, Int)) {
   let scripts =
-    list.map(type_5_places(tables:), fn(place) {
+    list.map(quest_support.type_5_places(tables:), fn(place) {
       objective.script_of(
         tables:,
         quest_id: { place.0 }.id,
@@ -1068,7 +1051,7 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
   let rows = script_rows()
   let none = set.new()
   let scripted =
-    list.map(type_5_places(tables:), fn(place) {
+    list.map(quest_support.type_5_places(tables:), fn(place) {
       #(
         place,
         objective.script_of(
@@ -1168,7 +1151,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
   let held = content_support.objective_ids(table: held_objective.table)
   let rows = script_rows()
   let wrong =
-    list.filter_map(type_5_places(tables:), fn(place) {
+    list.filter_map(quest_support.type_5_places(tables:), fn(place) {
       let id = { place.2 }.objective_id
       let class =
         objective.script_of(
@@ -1235,7 +1218,7 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
   let rows = script_rows()
-  let places = type_5_places(tables:)
+  let places = quest_support.type_5_places(tables:)
   assert list.length(places) == 1498
     as "1556 QuestObjective rows of type 5, 58 of them in no quest, the others in one quest each"
   assert quest_objective.all(tables)
@@ -1423,7 +1406,7 @@ fn place_of(
   objective_id objective_id: Int,
 ) -> #(quest_row.Quest, Int, quest_row.Objective) {
   let assert Ok(place) =
-    list.find(type_5_places(tables:), fn(place) {
+    list.find(quest_support.type_5_places(tables:), fn(place) {
       { place.2 }.objective_id == objective_id
     })
     as "the objective is a type 5 objective of a quest in the tables"

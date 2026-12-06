@@ -496,3 +496,19 @@ pub fn held_for(
     )
   })
 }
+
+/// Every type 5 objective of the client's quests: the quest as the log reads it, the index,
+/// and the objective.
+pub fn type_5_places(
+  tables tables: table_store.Tables,
+) -> List(#(quest_row.Quest, Int, quest_row.Objective)) {
+  quest2.all(tables)
+  |> list.flat_map(fn(row) {
+    let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
+      as "the Quest2 row's objectives are rows of the table"
+    list.index_map(quest.objectives, fn(objective, index) {
+      #(quest, index, objective)
+    })
+    |> list.filter(fn(place) { { place.2 }.kind == objective_kind.Scripted })
+  })
+}
