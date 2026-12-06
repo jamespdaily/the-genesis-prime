@@ -11,6 +11,12 @@
 ////   the request lists its changes in ascending currency id (the statement takes its row locks in
 ////   that order), and the store's answer is the arbiter of a total two sessions of one account may
 ////   write.
+//// - `opcode.0x967`: the message sets the client's total of the account currency to the new total
+////   and raises its own Currency loot event for the gain, so a turn-in sends one 0x967 for each
+////   account change and no 0xDD (`opcode.0xdd.account_currency`); the two bonus words are 0, which
+////   the client reads as no Signature or essence part. Server choices, marked: the frames come
+////   after the credits' 0x919 and 0xDD and before the reputation's, and each carries the total
+////   the store's answer holds.
 //// - Fixture rows: Quest2Reward 9494 is quest 10525's row (currency 6 for 1); 9857 is quest
 ////   10604's (currency 18 for 5000); 9849, 9850 and 9851 are quest 10600's (currencies 15, 16 and
 ////   17 for 100 each).
@@ -21,9 +27,15 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/quest/quest_account_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
+import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/reputation_changed.{ReputationChanged}
 import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/id.{AccountCurrencyTypeId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{
   AccountCurrencyChange, HeldAccountCurrency,
@@ -38,7 +50,8 @@ import support/character_support
 import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
-import support/planted_table.{Integer}
+import support/planted_table.{Float, Integer}
+import support/vendor_support
 import tools/owned_test
 import unitest
 
@@ -225,14 +238,114 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
     )
     == 3
     as "a turn-in with no account change leaves the totals as they were"
-  let effects = fn(answered: quest_turn_in.Answered) {
-    let assert quest_turn_in.Saved(rewards:, then:, ..) = answered
-      as "the store's answer is saved"
-    #(rewards, then)
+}
+
+/// The frames the store's answer `TurnedIn` to the scene's turn-in sends after the items, when
+/// the account holds `held` and the store answers with the totals `totals`.
+fn frames_after_saving(
+  scene scene: support.Scene,
+  tables tables: table_store.Tables,
+  held held: List(#(Int, Int)),
+  totals totals: List(#(Int, Int)),
+) -> List(Frame) {
+  let #(turn_in, _) = support.asked(scene:, tables:)
+  let held_totals = fn(pairs: List(#(Int, Int))) {
+    list.map(pairs, fn(total) {
+      HeldAccountCurrency(account_currency_type_id: total.0, amount: total.1)
+    })
   }
-  assert effects(saved([], [#(15, 100), #(16, 100), #(17, 100)]))
-    == effects(saved([], [#(15, 999), #(16, 1), #(17, 5)]))
-    as "no frame carries an account total: the client is not told"
+  let assert quest_turn_in.Saved(then:, ..) =
+    quest_turn_in.answered(
+      turn_in:,
+      items: [],
+      currencies: support.held_currencies(scene:),
+      account_currencies: account_currency.from_held(held: held_totals(held)),
+      answer: store.TurnedIn(
+        credits: turn_in.credits_after,
+        made: [],
+        account_currencies: held_totals(totals),
+      ),
+      now_unix_ms: 0,
+    )
+    as "the store's answer is saved"
+  vendor_support.frames(effects: then)
+}
+
+pub fn a_saved_turn_in_sends_0x967_with_the_new_total_and_no_0xdd_for_each_account_change_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Each quest has 500 credits and a reputation of 40 with faction 260 added through its own
+  // columns (its Quest2Reward rows are only type 7). The account holds `held`, the store
+  // answers with `totals`, and the frames carry `sent`, in the order of the rows. A total the
+  // store answers is not the held amount plus the quest's amount: another session saved too.
+  let cases = [
+    #(
+      10_525,
+      [#(6, 40)],
+      [#(6, 50)],
+      [#(6, 50)],
+      "quest 10525 gives 1 of currency 6: the account held 40 and the store answers 50, not 41",
+    ),
+    #(
+      10_600,
+      [#(15, 40)],
+      [#(15, 250), #(16, 100), #(17, 100)],
+      [#(15, 250), #(16, 100), #(17, 100)],
+      "quest 10600 gives 100 each of 15, 16 and 17: three frames in row order, each with the store's total",
+    ),
+  ]
+  list.each(cases, fn(entry) {
+    let #(quest_id, held, totals, sent, why) = entry
+    use tables <- support.with_changes(changes: [
+      support.receiving(quest_id),
+      #("Quest2", quest_id, [
+        #("reward_cashOverride", Integer(500)),
+        #("faction2IdRewardReputation00", Integer(260)),
+        #("rewardReputationOverride00", Float(40.0)),
+      ]),
+    ])
+    let scene = support.Scene(..support.scene(quest_id:), credits: 1000)
+    let frames = frames_after_saving(scene:, tables:, held:, totals:)
+    assert list.map(frames, fn(frame) { frame.message_id })
+      == list.flatten([
+        [currency_changed.message_id, currency_gained.message_id],
+        list.map(sent, fn(_) { account_currency_set.message_id }),
+        [reputation_changed.message_id, 0x035C],
+      ])
+      as {
+        why
+        <> ": the credits' 0x919 and 0xDD, one 0x967 for each account change and no other 0xDD, the 0x1A5, then the 0x35C"
+      }
+    let assert [credits_total, credits_gain, ..rest] = frames
+    assert currency_changed.decode(credits_total.body)
+      == Ok(CurrencyChanged(kind: 0, total: 1500, field_3: 0, field_4: 0))
+      as { why <> ": the credits' total, 1000 plus 500" }
+    assert currency_gained.decode(credits_gain.body)
+      == Ok(CurrencyGained(
+        currency_type_id: 1,
+        amount: 500,
+        signature_amount: 0,
+      ))
+      as { why <> ": the credits' gain, the only 0xDD" }
+    assert list.map(list.take(rest, list.length(sent)), fn(frame) {
+        account_currency_set.decode(frame.body)
+      })
+      == list.map(sent, fn(total) {
+        Ok(AccountCurrencySet(
+          account_currency_type_id: total.0,
+          total: total.1,
+          signature_bonus: 0,
+          field_4: 0,
+        ))
+      })
+      as {
+        why
+        <> ": opcode.0x967 carries the currency and the total the store answered, and 0 in both bonus words"
+      }
+    let assert [reputation, ..] = list.drop(rest, list.length(sent))
+    assert reputation_changed.decode(reputation.body)
+      == Ok(ReputationChanged(faction_id: 260, delta: 0x42200000))
+      as { why <> ": the reputation's frame follows the account's" }
+  })
 }
 
 pub fn an_account_currency_reward_with_no_account_currency_type_row_is_left_out_with_its_line_test() -> Nil {

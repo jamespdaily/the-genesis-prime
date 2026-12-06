@@ -107,6 +107,7 @@ pub fn the_premium_tier_and_the_reward_values_name_the_same_tier_test() -> Nil {
       realm_id: 1,
       max_characters: 2,
       character_slots: 6,
+      account_currencies: [],
       tables: character_tables.shared(),
     )
   let assert Ok(character_select.Send(frame: tier_frame)) =
