@@ -17,6 +17,11 @@
 -- guesses of the server, not a client rule. A type 5 step that asks for a tool and has no row
 -- here (its spell is aimed at the caster, no unit of it is spawned, no press could count, or
 -- several spells or none name its quest) keeps finishing when the quest is accepted.
+--
+-- Objective 8366 (quest 5594) has no row: the one creature of its reward pane has Creature2.flags
+-- bit 0 set and the spell's cast group is 0, so the client refuses every press at it (result 89,
+-- the cast-group check 0x1403b44b0) and the step could never count. It keeps finishing when the
+-- quest is accepted.
 
 create table tool_objective (
   objective_id integer not null,

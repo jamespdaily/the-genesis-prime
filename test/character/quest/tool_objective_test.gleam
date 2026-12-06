@@ -21,6 +21,8 @@
 ////   7848 (quest 5360, pane 7608) is the row whose spell can never count; 7562 (quest 5207,
 ////   count 5) is named by a self-aimed spell and its pane shares no creature with the spell's
 ////   cast group.
+////   8366 (quest 5594, pane 7684) has no row: its one pane creature, 39962, has flags bit 0 set
+////   and the spell 31056 has no cast group, so every press is refused 89.
 //// - A row of the migration is a `server_choice`.
 
 import genesis_prime/character/quest/arrival_objective
@@ -129,10 +131,13 @@ pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> N
   // the pane share no creature: no press at a pane unit could count. Quest 5207's objective
   // 7562 is named by a spell cast at the caster and its pane lists no creature the press is
   // let through at; the plan is asked only of a row no other rule refuses, so the reason is
-  // the pane's alone.
+  // the pane's alone. Quest 5594's objective 8366 (spell 31056, cast group 0) has one pane
+  // creature, 39962, whose Creature2.flags bit 0 is set and whose activate spell is another:
+  // the client refuses every press at it (89), so the step could never count.
   let expected = [
     #(7848, "share no creature"),
     #(7562, "share no creature"),
+    #(8366, "every creature listed has Creature2.flags bit 0 set"),
   ]
   list.each(expected, fn(row) {
     let #(objective, saying) = row

@@ -28,7 +28,9 @@
 //// - **The pane holds a creature the spell can be pressed at.** The press is refused 89 at a
 ////   creature outside the cast group, or, with no cast group, at one whose Creature2.flags bit 0
 ////   is set (`activate.passes_cast_group`), so a pane with no creature the cast group lets
-////   through could never count.
+////   through could never count. Objective 8366
+////   (quest 5594) is such a row, spell 31056 with cast group 0 and one pane creature with
+////   flags bit 0 set, so it has no row and keeps finishing when the quest is accepted.
 ////
 //// The failure points are those of `objective_row`.
 
@@ -291,7 +293,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tool objectives",
-      missing: "a tool objective that has no row in the table: one aimed at the caster, one with no spawned unit, one no press could count, and one whose quest several spells or none name keep finishing when the quest is accepted",
+      missing: "a tool objective that has no row in the table: one aimed at the caster, one with no spawned unit, one no press could count (objective 8366: the client refuses a press at its pane's only creature), and one whose quest several spells or none name keep finishing when the quest is accepted",
     ),
     gap.Entry(
       area: "Tool objectives",
