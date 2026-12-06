@@ -14,6 +14,10 @@
 ////   and the refusal of the tab's last ask or confirm. The page decides
 ////   nothing: a button is shown where `control.check` offers its action on the
 ////   reading, and the commander checks again when it is clicked.
+//// - The commander tells a refusal and each change of the standing only to the
+////   tabs that joined it, so a tab whose join found the commander away (it was
+////   restarting) would stay deaf. Each click therefore joins again first; a
+////   commander that already holds the tab ignores it.
 //// - A refusal is the answer to the tab's last click and stays until its next
 ////   click: a refused ask may drop the tab's own offer, and the change that
 ////   says so must not hide why.
@@ -62,17 +66,19 @@ pub type Model {
     standing: control.Standing,
     refusal: Option(String),
     commander: Name(commander.Message),
+    rejoin: fn() -> Nil,
   )
 }
 
 /// What the Controls page is told: the poller sent a reading, the commander told
-/// the tab something, the page is to join one of them from its runtime's own
-/// process (`join`, see `subscription`), a button was clicked, or the commander
-/// was not there to be asked.
+/// the tab something, the page is to join the poller or the commander from its
+/// runtime's own process (`join`, see `subscription`), a button was clicked, or
+/// the commander was not there to be asked.
 pub type Message {
   Received(reading: Reading)
   Told(told: commander.Told)
   Joining(join: fn() -> Nil)
+  JoiningCommander(join: fn() -> Nil)
   Asked(action: Action)
   Confirmed
   Cancelled
@@ -100,6 +106,7 @@ fn init(start: Start) -> #(Model, Effect(Message)) {
       standing: control.Standing(Free, None),
       refusal: None,
       commander: start.commander,
+      rejoin: fn() { Nil },
     ),
     effect.batch([
       subscription.open(
@@ -111,7 +118,7 @@ fn init(start: Start) -> #(Model, Effect(Message)) {
       ),
       subscription.open(
         join: fn(subject) {
-          // A commander that is away is told by the tab's first ask.
+          // A commander that is away is joined again at the tab's next click.
           case
             commander.subscribe(commander: start.commander, subscriber: subject)
           {
@@ -119,7 +126,7 @@ fn init(start: Start) -> #(Model, Effect(Message)) {
           }
         },
         received: Told,
-        joining: Joining,
+        joining: JoiningCommander,
       ),
     ]),
   )
@@ -140,9 +147,13 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       effect.none(),
     )
     Joining(join:) -> #(model, subscription.joined(join))
+    JoiningCommander(join:) -> #(
+      Model(..model, rejoin: join),
+      subscription.joined(join),
+    )
     Asked(action:) -> #(
       Model(..model, refusal: None),
-      calling(fn(tab) {
+      calling(model, fn(tab) {
         commander.ask(
           commander: model.commander,
           tab:,
@@ -155,7 +166,7 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       case model.standing.held {
         control.YourOffer(token:, plan: _) -> #(
           Model(..model, refusal: None),
-          calling(fn(tab) {
+          calling(model, fn(tab) {
             commander.confirm(
               commander: model.commander,
               tab:,
@@ -174,19 +185,26 @@ fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
       }
     Cancelled -> #(
       Model(..model, refusal: None),
-      calling(fn(tab) { commander.cancel(commander: model.commander, tab:) }),
+      calling(model, fn(tab) {
+        commander.cancel(commander: model.commander, tab:)
+      }),
     )
     Away -> #(Model(..model, refusal: Some(away_sentence)), effect.none())
   }
 }
 
 /// A call to the commander, made from the runtime's own process: the tab is that
-/// process, the owner of the subject the commander tells. A commander that is
-/// not running answers at once, and the page says so.
+/// process, the owner of the subject the commander tells. The tab joins the
+/// commander first, so a commander that was away when the tab started tells it
+/// from now on, before the call reaches the commander (both come from this
+/// process, in this order). A commander that is not running answers the call at
+/// once, and the page says so.
 fn calling(
+  model: Model,
   call: fn(process.Pid) -> Result(Nil, commander.NotRunning),
 ) -> Effect(Message) {
   effect.from(fn(dispatch) {
+    model.rejoin()
     case call(process.self()) {
       Ok(Nil) -> Nil
       Error(commander.NotRunning) -> dispatch(Away)

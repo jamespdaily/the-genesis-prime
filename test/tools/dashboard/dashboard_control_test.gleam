@@ -1032,6 +1032,7 @@ fn model(reading: Reading, standing: control.Standing) -> controls.Model {
     standing:,
     refusal: None,
     commander: process.new_name("controls_view_test"),
+    rejoin: fn() { Nil },
   )
 }
 
@@ -1103,12 +1104,15 @@ pub fn the_controls_card_offers_each_button_only_where_its_action_can_be_offered
   )
   // The page with no reading offers nothing and says so.
   let none =
-    controls.view(Model(
-      reading: None,
-      standing: Standing(Free, None),
-      refusal: None,
-      commander: process.new_name("controls_view_test"),
-    ))
+    controls.view(
+      Model(
+        reading: None,
+        standing: Standing(Free, None),
+        refusal: None,
+        commander: process.new_name("controls_view_test"),
+        rejoin: fn() { Nil },
+      ),
+    )
     |> element.to_string
   list.each(labels, fn(label) {
     assert button_count(none, label) == 0

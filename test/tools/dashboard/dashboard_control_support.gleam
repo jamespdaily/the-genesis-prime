@@ -222,12 +222,15 @@ const view_time = 100_000
 pub fn view_of(
   standing standing: control.Standing,
 ) -> Element(controls.Message) {
-  controls.view(controls.Model(
-    reading: Some(support.fresh(view_time)),
-    standing:,
-    refusal: None,
-    commander: process.new_name("controls_view_paths"),
-  ))
+  controls.view(
+    controls.Model(
+      reading: Some(support.fresh(view_time)),
+      standing:,
+      refusal: None,
+      commander: process.new_name("controls_view_paths"),
+      rejoin: fn() { Nil },
+    ),
+  )
 }
 
 /// The page as it is when nothing is held.
