@@ -1,6 +1,6 @@
 -module(dashboard_support_ffi).
 -export([free_port/0, bound_addresses/1, accepts/1, open/2, close/1, suspend/1,
-         resume/1, kill/1, queued_calls/1]).
+         resume/1, kill/1, queued_calls/1, is_running/1]).
 
 %% A loopback port the system chose: listens on port 0 and closes the socket
 %% again, so nothing listens on the port that is returned. The dashboard's
@@ -101,6 +101,15 @@ resume(Pid) ->
 kill(Factory) ->
     exit(factory_pid(Factory), kill),
     nil.
+
+%% Whether a live process holds the factory's name now. While the tree rebuilds
+%% the factory its name is unregistered and `whereis` gives `undefined`.
+-spec is_running({supervisor, atom() | pid()}) -> boolean().
+is_running(Factory) ->
+    case factory_pid(Factory) of
+        undefined -> false;
+        Pid -> is_process_alive(Pid)
+    end.
 
 %% How many messages wait in the mailbox of a factory supervisor.
 -spec queued_calls({supervisor, atom() | pid()}) -> integer().

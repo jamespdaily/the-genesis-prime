@@ -696,15 +696,21 @@ pub fn walk_mode(
         sign: 1.0,
         ended: False,
       )
-    LoopBackward ->
+    LoopBackward -> {
+      // from_end = 1 - p: for p above 1 (from_end below 0), 1 less the remainder of p - 1; for p from 0 to 1,
+      // from_end itself (so 0.0 at p = 1); for p below 0, its remainder. Past p = 1 the whole positions give q 1.0
+      // (the client's runs at p 2, 3, 4 and 13), not 0.0.
+      let from_end = 1.0 -. p
       Walked(
-        q: case 1.0 -. p == 1.0 {
-          True -> 1.0
-          False -> floored(1.0 -. p, 1.0)
+        q: case from_end <. 0.0, from_end <=. 1.0 {
+          True, _ -> 1.0 -. c_fmod(p -. 1.0, 1.0)
+          _, True -> from_end
+          False, False -> c_fmod(from_end, 1.0)
         },
         sign: -1.0,
         ended: False,
       )
+    }
     BackAndForth -> folded(folded_to_two(p))
     BackAndForthFromEnd -> {
       let folded = folded_to_two(p)
@@ -1876,6 +1882,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Creature routes",
       missing: int.to_string(jumping_open_loops)
         <> " spawns whose route is an open loop (data mode 2 or 5, first and last travelled node 1 unit or more apart) jump from the last point back to the first, as the client draws it",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a loop whose pass is a whole number of milliseconds is at a whole raw position on one exact millisecond, and which millisecond it wraps on depends on the last bit of the server's product of elapsed time and rate; the client's own order of that product (its sampler) was not run at such a position, so the millisecond a walker wraps at may differ from the client's by one",
     ),
     gap.Entry(
       area: "Creature routes",
