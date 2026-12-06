@@ -900,13 +900,17 @@ pub fn the_server_completion_rows_test() -> Nil {
   assert credits_held == first_credits
     as "the second completion reads the credits the first one gave"
   // A reward the rule refuses is a warning and nothing asked; the quest stays Achieved and the
-  // player in the world. Quest 1857's reward row 4819 is a fixed TradeSkillXp row (Quest2Reward
-  // type 4), which the rule refuses for every player.
+  // player in the world. Quest 1857's reward row 4819 is changed to a fixed TradeSkillXp row
+  // (Quest2Reward type 4) of TradeskillTier 1. The client refuses such a row for a player who holds
+  // no active entry of the tier row's tradeskill (`0x140557000` starts at the tier row), so the
+  // row names a real tier row: the fixture's object id 81917 is no tier row, and the rule
+  // declines only for the tradeskill a tier row names (it did before for every type 4 row).
   use refusing <- quest_turn_in_support.with_changes(changes: [
     #("QuestObjective", 1961, [#("data", Integer(beast))]),
     #("Quest2Reward", 4819, [
       #("quest2Id", Integer(1857)),
       #("quest2RewardTypeId", Integer(4)),
+      #("objectId", Integer(1)),
     ]),
   ])
   let #(player, rules, _) =

@@ -45,8 +45,9 @@ pub const unix_seconds = 1_700_000_000
 pub const walker_unit = 40
 
 /// Everything a turn-in reads, with Dorian Walker in reach, the player at level 1 with no
-/// experience and no credits, a race 3, class 5 Exile in World 870 and zone 1411 under 1305
-/// under 1304, alive, and quest 10520 Achieved; each test changes what it is about.
+/// experience, no credits and no tradeskill, a race 3, class 5 Exile in World 870 and zone
+/// 1411 under 1305 under 1304, alive, and quest 10520 Achieved; each test changes what it is
+/// about.
 pub type Scene {
   Scene(
     quest_id: Int,
@@ -59,6 +60,7 @@ pub type Scene {
     credits: Int,
     other_currencies: List(store.HeldCurrency),
     reputations: List(store.HeldReputation),
+    tradeskills: List(store.HeldTradeskill),
     picture: shown.Picture,
     proficiencies: Int,
     logged: Set(String),
@@ -84,6 +86,7 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     credits: 0,
     other_currencies: [],
     reputations: [],
+    tradeskills: [],
     picture: quest_walker_support.walker(gap: 1.0, alive: True, hostile: False),
     proficiencies: 0,
     logged: set.new(),
@@ -170,6 +173,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
+    tradeskills: scene.tradeskills,
     item_proficiencies: scene.proficiencies,
     tables:,
     unix_seconds:,
@@ -284,6 +288,7 @@ pub fn server_taken(
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
+    tradeskills: scene.tradeskills,
     item_proficiencies: scene.proficiencies,
     tables:,
     unix_seconds:,
