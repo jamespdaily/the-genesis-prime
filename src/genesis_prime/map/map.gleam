@@ -1264,16 +1264,12 @@ fn looked(
   caller caller: CallerId,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let players =
-    list.map(unit_address.sorted_entries(state.players), fn(entry) {
+    list.map(players_in_order(state), fn(entry) {
       PlayerLook(address: entry.0, place: player_unit.place({ entry.1 }.unit))
     })
   let spawns =
     dict.to_list(state.spawns)
-    |> list.sort(fn(first, second) {
-      let SpawnId(first_number) = first.0
-      let SpawnId(second_number) = second.0
-      int.compare(first_number, second_number)
-    })
+    |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
     |> list.map(fn(entry) {
       SpawnLook(
         spawn: entry.0,
