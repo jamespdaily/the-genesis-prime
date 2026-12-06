@@ -12452,9 +12452,8 @@ grade = "sure"
 
 ["0x14049f0f0"]
 statement = "Prerequisite type 19's test. See Prerequisite.prerequisiteTypeId.19."
-proof = "As Prerequisite.prerequisiteTypeId.19."
-grade = "guess"
-gap = "As Prerequisite.prerequisiteTypeId.19."
+proof = "Saved C 0x14049f0f0.c (e9b6b6af37d00314), whole body: 0x14049f0f0 calls 0x140246480 with the objectId for the TradeskillTier row (none returns false); walks game words 0x1698 / count 0x16a0 for the entry whose word 8 equals row offset 4; measured is entry word 0x54 when word 0xc is nonzero, else 0; then calls ComparePrerequisiteValue 0x1404a2090 with the comparison, measured and row offset 8. As Prerequisite.prerequisiteTypeId.19."
+grade = "sure"
 name = "PrerequisiteTradeskillTier"
 
 ["Prerequisite.prerequisiteTypeId.22"]

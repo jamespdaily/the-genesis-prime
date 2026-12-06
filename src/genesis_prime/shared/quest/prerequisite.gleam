@@ -2720,7 +2720,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
-      missing: "the tier a player holds in each tradeskill (type 19): the server sends the client no tradeskill list (0x856, 0x860), so every tradeskill measures tier 0 and a condition that needs a tier of 1 or more fails",
+      missing: "the tier a player holds in each tradeskill (type 19): the server sends the client no tradeskill list (0x856, 0x860), so every tradeskill measures tier 0 and a condition that needs a tier of 1 or more fails; the 650 quests with a type 19 condition are never offered or accepted while this holds",
     ),
     gap.Entry(
       area: "Prerequisites",
