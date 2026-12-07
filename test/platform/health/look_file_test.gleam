@@ -10,9 +10,14 @@
 import genesis_prime/platform/health/look.{type Look}
 import genesis_prime/platform/health/look_file
 import gleam/bit_array
-import gleam/erlang/process
+import gleam/erlang/atom.{type Atom}
+import gleam/erlang/process.{type Pid}
+import gleam/otp/system
 import gleam/string
 import simplifile
+import support/already_there
+import support/event_wait
+import support/mailbox_support
 import support/recording_support
 import support/slot_pipe
 import tools/owned_test
@@ -167,6 +172,108 @@ pub fn a_stale_sibling_from_a_killed_write_is_replaced_by_the_next_write_test() 
       as "look.rec holds the whole record, no junk"
     assert simplifile.read_directory(folder) == Ok(["look.rec"])
       as "the stale sibling is gone"
+    Nil
+  })
+}
+
+/// The process of a registered name. The caller names `file_server_2`, which every running
+/// node has.
+@external(erlang, "erlang", "whereis")
+fn registered(name: Atom) -> Pid
+
+/// Resumes `server` when `owner` ends, so a test that ends with the hold still on cannot leave
+/// the node's file server suspended for the tests that run after it.
+fn resume_when_owner_ends(server: Pid, owner: Pid) -> Nil {
+  let _guardian =
+    process.spawn_unlinked(fn() {
+      let _down =
+        process.new_selector()
+        |> process.select_specific_monitor(process.monitor(owner), fn(down) {
+          down
+        })
+        |> process.selector_receive_forever
+      system.resume(server)
+    })
+  Nil
+}
+
+/// Source: measured on OTP 29.1.3 (issue 1805's "Failures of the write itself" and this step's
+/// own measurement): with `file_server_2` suspended, a raw write and `prim_file:rename/2`
+/// return, and `file:rename/2` and `file:read_file_info/1` wait for the server (`file.erl`
+/// asks the server for a rename; `file_server.erl` answers it with `prim_file:rename`), so a
+/// write that renamed through `file:` would hold the node's file server on a hung mount.
+/// The test holds this node's file server only between the hold and the resume below, and
+/// ends the hold at the first of two events: the write has ended, or its call waits in the
+/// held server's mailbox. So no wait in it is open on the write, and a write that needs the
+/// server fails at once instead of waiting. A guardian resumes the server if the test process
+/// ends first. The control is a probe's file call, which must wait in the held server, so the
+/// write cannot pass by the hold being no hold. The helpers run once before the hold, so no
+/// module is loaded from disk while it lasts.
+pub fn a_write_completes_while_the_nodes_file_server_is_held_test() -> Nil {
+  use <- owned_test.run(30_000)
+  recording_support.in_folder(fn(folder) {
+    let file = folder <> "/look.rec"
+    let second = look_number(2)
+    assert look_file.write(file, look.encode(look_number(1))) == Ok(Nil)
+      as "the first write succeeds before the hold, and loads what a write uses"
+    event_wait.until("the helpers are loaded", fn() {
+      process.is_alive(process.self())
+      && !mailbox_support.call_waiting_from(
+        pid: process.self(),
+        caller: process.self(),
+      )
+    })
+    already_there.nothing(
+      on: process.new_subject(),
+      because: "no one sends to a subject made here",
+    )
+
+    let server = registered(atom.create("file_server_2"))
+    resume_when_owner_ends(server, process.self())
+    system.suspend(server)
+
+    let probe_done = process.new_subject()
+    let probe =
+      process.spawn_unlinked(fn() {
+        process.send(probe_done, simplifile.is_file(folder))
+      })
+    event_wait.until("the probe's file call waits in the held server", fn() {
+      mailbox_support.call_waiting_from(pid: server, caller: probe)
+      || !process.is_alive(probe)
+    })
+    let probe_ended =
+      already_there.look(
+        from: probe_done,
+        because: "the probe sends its result before it ends, and the wait saw it end",
+      )
+
+    let write_done = process.new_subject()
+    let writer =
+      process.spawn_unlinked(fn() {
+        process.send(write_done, look_file.write(file, look.encode(second)))
+      })
+    event_wait.until(
+      "the write ends or its call waits in the held server",
+      fn() {
+        !process.is_alive(writer)
+        || mailbox_support.call_waiting_from(pid: server, caller: writer)
+      },
+    )
+    let write_ended =
+      already_there.look(
+        from: write_done,
+        because: "the write sends its result before it ends, and the wait saw it end",
+      )
+    system.resume(server)
+
+    assert probe_ended == Error(Nil)
+      as "the probe's file call waited for the held server, so the hold held"
+    assert write_ended == Ok(Ok(Nil))
+      as "the write finished while the file server was held"
+    assert look_at(file) == Ok(second)
+      as "look.rec holds the record the held-server write wrote"
+    assert simplifile.read_directory(folder) == Ok(["look.rec"])
+      as "the folder holds look.rec and nothing else"
     Nil
   })
 }
