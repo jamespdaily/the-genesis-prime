@@ -2,6 +2,7 @@
 //// tables a rule reads, and stores under the tables' key.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/experience
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
@@ -109,6 +110,8 @@ import gleam/set.{type Set}
 ///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
 /// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
 ///   hold one (genesis_prime/character/reward/good_contract).
+/// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
+///   level takes to pass, whose missing rows fail the load (genesis_prime/character/experience).
 pub fn all() -> List(store.Derivation) {
   [
     spell_tier.derivation(),
@@ -142,6 +145,7 @@ pub fn all() -> List(store.Derivation) {
     creature_attack.derivation(),
     contract_track.derivation(),
     good_contract.derivation(),
+    experience.derivation(),
   ]
 }
 

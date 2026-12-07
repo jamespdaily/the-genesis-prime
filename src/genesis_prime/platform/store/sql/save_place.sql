@@ -1,7 +1,9 @@
 -- Saves where a character stands: its world, zone, position and facing, and the
--- health, experience and level it has, and its quest log, in one statement, so
--- they are saved together or not at all; the experience is $15 and the level it
--- makes $16. The health is $13 when $14 is true, and NULL (nothing saved: the
+-- health, experience and level it has, its rested pool and its quest log, in one
+-- statement, so they are saved together or not at all; the experience is $15 and
+-- the level it makes $16. The rested pool is $21 (the experience a kill adds to
+-- its own); the same write sets `last_saved_at` to the database's clock, which
+-- is the time load_character.sql counts the time away from. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
 -- squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 -- which its next entry is dead at. It writes only
@@ -71,7 +73,9 @@ with saved as (
     save_sequence = $12,
     health = case when $14 then $13::int end,
     experience = $15::int,
-    level = $16::int
+    level = $16::int,
+    rest_experience = $21::int,
+    last_saved_at = now()
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
   returning character_id

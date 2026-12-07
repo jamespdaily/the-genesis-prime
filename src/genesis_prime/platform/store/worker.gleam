@@ -31,8 +31,8 @@
 ////   ids and raises `session_epoch` under the row lock, so the item and quest
 ////   reads on the same connection see the row as taken.
 //// - **A save is one statement** (save_place.sql) naming the account,
-////   character, epoch and sequence, writing the health, experience, level
-////   and place with the quest log (character_quest) and the action sets
+////   character, epoch and sequence, writing the health, experience, level, rested
+////   pool, the time of the save and the place with the quest log (character_quest) and the action sets
 ////   (character_action_slot, character_ability_tier, character_action_amp).
 //// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
 ////   row lock, fenced by the epoch; the load reads the character's recipes
@@ -40,6 +40,9 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
+//// - **The time away is the database's**: the save sets `last_saved_at` to the database's
+////   clock and the load answers the whole seconds since it (`seconds_since_save`), without
+////   moving it, so the rule never reads a clock of this machine for it.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -109,6 +112,12 @@ const character_health_is_not_negative = "character_health_is_not_negative"
 const character_experience_is_not_negative =
   "character_experience_is_not_negative"
 
+/// The table's check that a saved rested pool is not below 0 (migration 0071). The
+/// rule never asks for less, so a save it refuses answers `PlaceRefused` with this
+/// name.
+const character_rest_experience_is_not_negative =
+  "character_rest_experience_is_not_negative"
+
 /// The checks of the character_quest table (migrations 0021, 0026, 0028 and 0052), one for each limit of
 /// the client's a quest row can break. A save one of them refuses answers
 /// `QuestLogRefused` with the check's own name. The table's primary key and its
@@ -177,6 +186,7 @@ pub fn mapped_constraints() -> List(String) {
     character_name_follows_rule_0,
     character_health_is_not_negative,
     character_experience_is_not_negative,
+    character_rest_experience_is_not_negative,
     character_schematic_id_is_positive,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
@@ -1414,7 +1424,7 @@ fn save_place(
     place:,
     health:,
     experience:,
-    rest_experience: _,
+    rest_experience:,
     level:,
     quests:,
     action_sets:,
@@ -1466,6 +1476,7 @@ fn save_place(
         #("eldan_augmentation_id", json.int(amp.eldan_augmentation_id)),
       ]
     }),
+    rest_experience,
   )
 }
 
@@ -1713,8 +1724,8 @@ fn load_character(
             active: row.active,
           )
         }),
-        rest_experience: 0,
-        seconds_since_save: 0,
+        rest_experience: row.rest_experience,
+        seconds_since_save: row.seconds_since_save,
       )
     }
     [] -> NotTheAccounts

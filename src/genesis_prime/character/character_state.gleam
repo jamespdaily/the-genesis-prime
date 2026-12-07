@@ -79,14 +79,14 @@ pub fn item_proficiencies(
   class_row.starting_item_proficiencies
 }
 
-/// 0x025E for the character at its class with its `experience`, `currencies` and `standings`,
-/// the class's item proficiencies, the client's start values, and every other field 0 or
-/// empty.
+/// 0x025E for the character at its class with its `experience`, the `rest_experience` pool
+/// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies` and `standings`, the
+/// class's item proficiencies, the client's start values, and every other field 0 or empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
   experience experience: Int,
-  rest_experience _rest_experience: Int,
+  rest_experience rest_experience: Int,
   currencies currencies: Currencies,
   standings standings: Standings,
   bind_point bind_point: Int,
@@ -98,7 +98,7 @@ pub fn frame(
         currencies: currency.bytes(currencies:),
         money_trade_limit: 0,
         experience:,
-        rest_experience: 0,
+        rest_experience:,
         item_proficiencies: item_proficiencies(
           tables:,
           class_id: character.class_id,

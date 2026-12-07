@@ -456,6 +456,25 @@ fn int_pair_of(
   row
 }
 
+/// A load's answer with its seconds since the last save set to 0, after checking they are
+/// below `limit`: the row of a test is made a moment before its load, and the database's clock
+/// (`last_saved_at` defaults to the insert's time) makes that moment a number of seconds that
+/// no test can state exactly, so a whole-answer equality compares the rest and the bound
+/// checks this one. Any other answer is returned as it is.
+pub fn with_time_away_below(
+  answer answer: store.Answer,
+  limit limit: Int,
+) -> store.Answer {
+  case answer {
+    ForWorld(CharacterLoaded(seconds_since_save:, ..) as loaded) -> {
+      assert seconds_since_save >= 0 && seconds_since_save < limit
+        as "the character was made a moment before its load, so the seconds from its last save to the database's clock are few"
+      ForWorld(CharacterLoaded(..loaded, seconds_since_save: 0))
+    }
+    other -> other
+  }
+}
+
 /// Sets the character's last save back, `seconds` before the database's own clock: the time a
 /// character that has been away has, without waiting for it.
 pub fn set_saved_back(

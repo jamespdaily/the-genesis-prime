@@ -1085,9 +1085,16 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     )
     == ForSelect(Listed(character_support.unequipped([character]), []))
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
-  assert account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+  assert account_store_support.with_time_away_below(
+      answer: account_store_support.ask(
+        store:,
+        request: World(LoadCharacter(
+          account,
+          store.character_id(character_id),
+          0,
+        )),
+      ),
+      limit: 600,
     )
     == ForWorld(CharacterLoaded(
       character,
@@ -1176,9 +1183,12 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       class_id: 12,
       path: 2,
     )
-  assert account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, store.character_id(mine), 0)),
+  assert account_store_support.with_time_away_below(
+      answer: account_store_support.ask(
+        store:,
+        request: World(LoadCharacter(account, store.character_id(mine), 0)),
+      ),
+      limit: 600,
     )
     == ForWorld(CharacterLoaded(
       Character(

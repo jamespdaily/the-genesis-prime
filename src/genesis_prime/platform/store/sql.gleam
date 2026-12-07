@@ -1124,13 +1124,18 @@ pub type LoadCharacterRow {
     health: Option(Int),
     experience: Option(Int),
     bind_point_id: Int,
+    rest_experience: Int,
+    seconds_since_save: Int,
   )
 }
 
 /// The account's character with this id, as the world's entry needs it: the
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
-/// 0061), and the character taken by
+/// 0061), the rested pool and the whole seconds from the last save to the
+/// database's clock (`seconds_since_save`: the time the character was away; the
+/// load does not move `last_saved_at`, so a load that no save follows leaves the
+/// time away growing), and the character taken by
 /// this login: `session_epoch` is raised by one in the same statement, with
 /// `save_sequence` back to 0 for the new login, and the new epoch returned, so
 /// the login that read the character is the one that holds that epoch, and a
@@ -1172,6 +1177,8 @@ pub fn load_character(
     use health <- decode.field(21, decode.optional(decode.int))
     use experience <- decode.field(22, decode.optional(decode.int))
     use bind_point_id <- decode.field(23, decode.int)
+    use rest_experience <- decode.field(24, decode.int)
+    use seconds_since_save <- decode.field(25, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -1197,13 +1204,18 @@ pub fn load_character(
       health:,
       experience:,
       bind_point_id:,
+      rest_experience:,
+      seconds_since_save:,
     ))
   }
 
   "-- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
--- 0061), and the character taken by
+-- 0061), the rested pool and the whole seconds from the last save to the
+-- database's clock (`seconds_since_save`: the time the character was away; the
+-- load does not move `last_saved_at`, so a load that no save follows leaves the
+-- time away growing), and the character taken by
 -- this login: `session_epoch` is raised by one in the same statement, with
 -- `save_sequence` back to 0 for the new login, and the new epoch returned, so
 -- the login that read the character is the one that holds that epoch, and a
@@ -1238,7 +1250,9 @@ returning
   needs_rename,
   health,
   experience,
-  bind_point_id;
+  bind_point_id,
+  rest_experience,
+  floor(extract(epoch from now() - last_saved_at))::int as seconds_since_save;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
@@ -2343,9 +2357,11 @@ pub type SavePlaceRow {
 }
 
 /// Saves where a character stands: its world, zone, position and facing, and the
-/// health, experience and level it has, and its quest log, in one statement, so
-/// they are saved together or not at all; the experience is $15 and the level it
-/// makes $16. The health is $13 when $14 is true, and NULL (nothing saved: the
+/// health, experience and level it has, its rested pool and its quest log, in one
+/// statement, so they are saved together or not at all; the experience is $15 and
+/// the level it makes $16. The rested pool is $21 (the experience a kill adds to
+/// its own); the same write sets `last_saved_at` to the database's clock, which
+/// is the time load_character.sql counts the time away from. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
 /// squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 /// which its next entry is dead at. It writes only
@@ -2427,6 +2443,7 @@ pub fn save_place(
   arg_18: Json,
   arg_19: Json,
   arg_20: Json,
+  arg_21: Int,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -2434,9 +2451,11 @@ pub fn save_place(
   }
 
   "-- Saves where a character stands: its world, zone, position and facing, and the
--- health, experience and level it has, and its quest log, in one statement, so
--- they are saved together or not at all; the experience is $15 and the level it
--- makes $16. The health is $13 when $14 is true, and NULL (nothing saved: the
+-- health, experience and level it has, its rested pool and its quest log, in one
+-- statement, so they are saved together or not at all; the experience is $15 and
+-- the level it makes $16. The rested pool is $21 (the experience a kill adds to
+-- its own); the same write sets `last_saved_at` to the database's clock, which
+-- is the time load_character.sql counts the time away from. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
 -- squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 -- which its next entry is dead at. It writes only
@@ -2506,7 +2525,9 @@ with saved as (
     save_sequence = $12,
     health = case when $14 then $13::int end,
     experience = $15::int,
-    level = $16::int
+    level = $16::int,
+    rest_experience = $21::int,
+    last_saved_at = now()
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
   returning character_id
@@ -2726,6 +2747,7 @@ select character_id from saved;
   |> pog.parameter(pog.text(json.to_string(arg_18)))
   |> pog.parameter(pog.text(json.to_string(arg_19)))
   |> pog.parameter(pog.text(json.to_string(arg_20)))
+  |> pog.parameter(pog.int(arg_21))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
